@@ -60,7 +60,7 @@ jobs:
           node-version: 26.12.1
 
       # gremlins needs Go, and some tools tests that Stryker runs call the go command.
-      - uses: actions/setup-go@v7.0.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: hooks/go/go.mod
           cache-dependency-path: hooks/go/go.mod
