@@ -30,7 +30,7 @@ jobs:
         with:
           node-version: 26.12.1
 
-      - uses: actions/setup-go@v7.0.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: hooks/go/go.mod
           cache: ${{ inputs.cache != 'cold' }}
@@ -158,7 +158,7 @@ jobs:
           node-version: 26.12.1
           architecture: ${{ matrix.os == 'windows-11-arm' && 'arm64' || '' }}
 
-      - uses: actions/setup-go@v7.0.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: hooks/go/go.mod
           cache: ${{ inputs.cache != 'cold' }}

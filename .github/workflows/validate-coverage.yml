@@ -58,7 +58,7 @@ jobs:
         with:
           node-version: 26.12.1
 
-      - uses: actions/setup-go@v7.0.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: hooks/go/go.mod
           cache: ${{ inputs.cache != 'cold' }}
@@ -177,7 +177,7 @@ jobs:
         run: npm ci --ignore-scripts --prefix .github/release
 
       - name: Set up the TypeScript fixture toolchain
-        uses: actions/setup-go@v7.0.0
+        uses: actions/setup-go@v7.1.0
         with:
           go-version-file: hooks/go/go.mod
           cache: ${{ inputs.cache != 'cold' }}
