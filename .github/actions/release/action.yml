@@ -123,7 +123,7 @@ runs:
     # conformance in prepare. The independent stage starts with a fresh build cache.
     - name: Set up Go
       if: inputs.command == 'bundle' && env.AGX_GO_CACHE_RESTORED != format('{0}/hooks/go/go.mod', inputs.checkout)
-      uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
         go-version-file: ${{ inputs.checkout }}/hooks/go/go.mod
         cache: false
