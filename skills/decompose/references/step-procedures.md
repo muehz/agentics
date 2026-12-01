@@ -153,9 +153,10 @@ the ignored `temp/`.
 - **Challenge record.** Record an `ok` `challenge plan.md` row only after the challenge completes and findings are
   resolved or explicitly accepted. Record the five fields of the record rule in `## Plan challenge` under
   `**Challenge record:**` ([chain-artifacts.md](chain-artifacts.md)): target and scope, execution reference (session
-  date plus rounds and question numbers asked), resolutions, remaining questions, and concerns set aside. A decline
-  before any round reads `declined <YYYY-MM-DD>, no round asked` and names what went unexamined. Question
-  recommendations alone are not resolutions.
+  date plus rounds and question numbers asked—for a pending unanswered round,
+  `<date>, 1 round asked, Q1–Q<n> unanswered`, never `and answered`), resolutions, remaining questions, and concerns set
+  aside. A decline before any round reads `declined <YYYY-MM-DD>, no round asked` and names what went unexamined.
+  Question recommendations alone are not resolutions.
 
 ---
 
@@ -237,7 +238,9 @@ the ignored `temp/`.
 
 ## Checklist edge cases
 
-- **Row 4 (Task index).** The Task index clause applies only when the plan has a `## Task index` section.
+- **Row 4 (Task index).** The Task index clause applies only when the plan has a `## Task index` section. When a
+  mechanical mismatch appears between a task body and `## Task index`, treat the task body as authoritative, update
+  `## Task index` in place without asking, and rerun the checklist.
 - **Row 8 (No code).** On a pre-4.22 plan, the no-code clause covers only tasks the update adds or changes; the
   specific-steps clause covers every task. Before any waiver, quote any needed existing code with concrete `path:lines`
   citations. Under a `waive no-code` row, comply across every affected task the user named, list every waived task's

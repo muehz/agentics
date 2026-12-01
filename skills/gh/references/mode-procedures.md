@@ -57,7 +57,8 @@ Answer each action you want to confirm. For example, `close #482 and delete feat
 2. **Gather context.** Get repository info and milestones. **List the existing labels first** (`gh label list` or the
    MCP equivalent). Label names are exact-match and vary by repo, such as `priority:p1` rather than `P1`. Never guess
    them.
-3. **Search for duplicates** before you create. If the search finds a match:
+3. **Search for duplicates** before you create (include all states—for CLI fallback, pass `--state all`, e.g.
+   `gh issue list --state all`). If the search finds a match:
     - Surface the match.
     - Ask, as one ❓ question, whether to link to it, comment on it, or create anyway.
     - Give a ➡️ recommendation based on how closely the match describes the same work.

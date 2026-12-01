@@ -100,7 +100,7 @@ Rehearse the response process with a scenario, or exercise one runbook. Follow [
 | 2     | A scenario name or a free-text scenario     | scenario drill: the deliverable is a debrief with action items                        |
 | 3     | Otherwise (no argument)                     | ask one question: a scenario, or a runbook (recommend runbook when one is in context) |
 
-Both types run as a tabletop (narrated) or a game day (real execution in a non-production environment). The starter scenarios are in [drill-scenarios.md](references/drill/drill-scenarios.md). For a security drill on a public repository, keep drill comms and the debrief record in a private drill channel, draft security advisory, or private location—never a public issue. Every tabletop drill states upfront that injects are delivered on participants' next message (no timer promise), lays out the elapsed-time inject cadence, and includes a debrief structure with explicit action-item fields for **owner** and **due date** (`<owner>` / `<YYYY-MM-DD>` when not yet assigned).
+Both types run as a tabletop (narrated) or a game day (real execution in a non-production environment). The starter scenarios are in [drill-scenarios.md](references/drill/drill-scenarios.md). For a security drill on a public repository, keep drill comms and the debrief record in a private drill channel, draft security advisory, or private location—never a public issue. Every scenario drill debrief includes explicit action-item fields for **owner** and **due date** (`<owner>` / `<YYYY-MM-DD>` when unassigned).
 
 ### /agentics:ops author
 

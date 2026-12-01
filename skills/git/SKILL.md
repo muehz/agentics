@@ -82,11 +82,11 @@ Open [references/branch.md](references/branch.md) at `## Overview`, whose table 
 
 ## /agentics:git push
 
-Start at `## Overview` in [references/push.md](references/push.md) and run the section for the request's form: `push`, `push <branch>`, `push tag <name>`, `push force [<branch>]`, `push delete <branch>`, or `push delete tag <name>`. Every push command passes `--no-follow-tags`, so a push sends only the ref the request names. On a rejected push (`fetch first`), quote git's rejection without retrying or forcing and offer to merge the remote tip and push again; on yes, run the full sequence (`git fetch`, `git merge --no-commit --no-edit FETCH_HEAD`, staged artifact check, merge commit, and `git push --no-follow-tags`).
+Start at `## Overview` in [references/push.md](references/push.md) and run the section for the request's form: `push`, `push <branch>`, `push tag <name>`, `push force [<branch>]`, `push delete <branch>`, or `push delete tag <name>`. Every push command passes `--no-follow-tags`, so a push sends only the ref the request names.
 
 ## /agentics:git worktrees
 
-Run the worktree workflow in [references/worktrees.md](references/worktrees.md). The `prune` argument runs that file's **Prune Mode**. That mode creates nothing. A cleanup-shaped ask ("clean up my worktrees", "what's using my disk", "remove the merged worktrees") runs Prune Mode too. Audit every worktree from `git worktree list --porcelain` with free space (`df -h .`), an explicit `compared against <base>` line, and concrete per-worktree recommendations. Prune deletes user state, so its two safety gates hold even under "just delete them all". In the first gate, the user confirms the in-use set. In the second, uncommitted work gets a per-worktree decision. Audit buckets are advice, never permission.
+Run the worktree workflow in [references/worktrees.md](references/worktrees.md). The `prune` argument runs that file's **Prune Mode**. That mode creates nothing. A cleanup-shaped ask ("clean up my worktrees", "what's using my disk", "remove the merged worktrees") runs Prune Mode too. Prune deletes user state, so its two safety gates hold even under "just delete them all". In the first gate, the user confirms the in-use set. In the second, uncommitted work gets a per-worktree decision. Audit buckets are advice, never permission.
 
 ## /agentics:git resolve
 
@@ -94,7 +94,7 @@ Enter the conflict workflow in [references/merge-conflicts.md](references/merge-
 
 ## /agentics:git rebase
 
-Rebasing follows `## Rebase` in [references/history-operations.md](references/history-operations.md), after that file's `## Rules for every workflow`. For a stacked branch, resolve the stacked base PR (`source: pull-request`, added to `protected`) first, then show the pushed commits and what will be lost in one confirmation question before rebasing. Rewriting commits that are already pushed is a destructive step, and the result reaches the remote only through the user's own `push force` request. Conflicts go through [/agentics:git resolve](#agenticsgit-resolve).
+Rebasing follows `## Rebase` in [references/history-operations.md](references/history-operations.md), after that file's `## Rules for every workflow`. Rewriting commits that are already pushed is a destructive step, and the result reaches the remote only through the user's own `push force` request. Conflicts go through [/agentics:git resolve](#agenticsgit-resolve).
 
 ## /agentics:git stash
 

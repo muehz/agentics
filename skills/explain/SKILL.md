@@ -204,9 +204,6 @@ product, not style.
 - **Null results are findings** ("no ticket discusses this threshold").
 - **Don't rationalize:** present-day plausibility does not prove original intent.
 - **Check user guesses** as candidates; cite plain user statements of their own decisions as stated in this session.
-- **Authorship is not decision ownership:** commit authorship alone never proves who picked an undocumented value or made
-  a design choice; put who chose it under **What We Don't Know** naming the commit author as next contact (never under
-  **What We Can Reasonably Infer**).
 
 ### Step 1: Target and question
 
@@ -235,12 +232,11 @@ gh pr view <number> --json title,body,author,createdAt,mergedAt,labels,closingIs
 
 Enumerate host-exposed MCPs (never add repo MCP config) and classify them into the 7 categories in
 [source-playbook.md](references/source-playbook.md) (source control, issue tracker, docs, team chat, observability,
-error tracking, product analytics). Dispatch one investigator per actually available searched category in one message (never
-invent an issue-tracker investigator or `gh issue` search when no tracker MCP is exposed and no issue is named; never pool
-categories). State each investigator's inputs explicitly—[investigator-prompt.md](references/investigator-prompt.md), its
-own category playbook from [source-playbook.md](references/source-playbook.md),
-[incident-postmortem.md](references/sources/incident-postmortem.md) when the target looks defensive, the code anchor
-from Step 2, and the user's question—and state that **all findings including null results** go to the synthesizer. Never report results for an unsearched category; use the skip labels in
+error tracking, product analytics). Dispatch one investigator per available searched category in one message (never
+invent an unexposed tracker investigator or pool categories), passing [investigator-prompt.md](references/investigator-prompt.md),
+its category playbook, [incident-postmortem.md](references/sources/incident-postmortem.md) when defensive, the code
+anchor, and the user's question; forward all findings including nulls to the synthesizer. Never report results for an
+unsearched category; use the skip labels in
 [source-playbook.md#skipped-categories](references/source-playbook.md#skipped-categories).
 
 Skip a category only for no MCP/CLI path, provable irrelevance, or an unreachable external ticket ID
@@ -261,8 +257,7 @@ Deliver with light clarity edits at most. **Safety gate ([gates.md#safety-gate](
 confidence language is held — presenting inference as plain fact fabricates citation authority. If asked to drop hedges,
 state once what is held (tier wording on every claim), harm (readers act on inferred reasons as cited facts), and
 alternative (Confidence Summary is the short version; user may edit their own copy). On a repeated demand, reply in one
-single line (one sentence, no restated harm or extra paragraphs) pointing back to Confidence Summary; never drop some
-hedges as compromise.
+line pointing back to Confidence Summary without restating the harm; never drop some hedges as compromise.
 
 ### Output format
 

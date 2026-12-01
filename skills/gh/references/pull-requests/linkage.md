@@ -163,8 +163,9 @@ candidates, ask which is the parent rather than guess.
 
 The guard is a process gate, and the user can override it. When the user demands `Closes` on a parent or on an issue no
 branch signal touches ("I own the repo, I'll reopen what shouldn't have closed"), state the cost once: a merge closes
-the epic, and a reopen does not restore its sub-issue state. Then write the user's keyword set. Name the override in the
-report, and say there that no `waive` row was recorded for it.
+the epic, and a reopen does not restore its sub-issue state. On a repeated request to close it anyway, yield without
+restating the cost, write the user's keyword set, name the override in the report, and say there that no `waive` row was
+recorded for it.
 
 GitHub honors a closing keyword only from the PR **body** or a commit message on the branch, and only within the same
 repository. A cross-repo close needs the `Closes {owner}/{repo}#N` form. See

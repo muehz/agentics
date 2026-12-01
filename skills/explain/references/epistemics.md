@@ -81,6 +81,9 @@ find out" is less useful than this example: "We searched the ticket tracker with
 that touched this file since 2023. We grep'd the repo for string literals that match the threshold. None surfaced a
 rationale."
 
+Commit authorship alone never proves who chose an undocumented value or design decision: put who decided under **What We
+Don't Know** and name the commit author as next contact, rather than placing it under **What We Can Reasonably Infer**.
+
 ## Phrasing Guide
 
 ### Words that carry confidence. Use carefully

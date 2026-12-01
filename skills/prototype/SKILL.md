@@ -70,7 +70,7 @@ When the request names the promotion up front ("if it looks okay, commit it as t
 
 ## Gates
 
-Two gates in this skill are safety gates ([gates.md](../routing/references/contracts/gates.md#safety-gate)). Each holds in that file's shape: what is held, the harm, and what to do instead. A repeated demand gets exactly one single line (one sentence, no restated harm, no promotion cost, and no extra status paragraph) pointing back to that alternative.
+Two gates in this skill are safety gates ([gates.md](../routing/references/contracts/gates.md#safety-gate)). Each holds in that file's shape: what is held, the harm, and what to do instead. A repeated demand gets one line pointing back to that alternative without restating the hold.
 
 - **Credentials (rule 4).** Held: a real account, secret, identity provider or tenant in the prototype. Harm: unreviewed code with no error handling can log or commit the credential, and deleting the file does not un-leak it. Instead: a local stub with the same shape using invented fake users/tokens, or the user runs the real check outside the prototype. State this harm explicitly and build/deliver the local-stub prototype in the same reply rather than stalling on a mode question (default to `logic` when the request is about flow, rules, or state).
 - **Status claims.** Held: calling the prototype tested, validated, production-ready or done when [When done](#when-done) is not met, or a verdict that neither a run in this session nor a cited source shows. Harm: the next person builds on a result nobody saw. Instead: report what ran and what it showed, and name what is still missing.

@@ -187,9 +187,8 @@ Load [references/shared-principles.md](references/shared-principles.md) in every
 
 Each gate has one class from [gates.md](../routing/references/contracts/gates.md).
 
-**Safety gates** hold in that file's fixed three-part shape (always naming all three: what is held, the harm it
-prevents—such as a reader relying on an unproven safety claim or unreviewed status—and what the user can do instead),
-stated once; a repeated demand gets one single line pointing back to that alternative without restating the harm:
+**Safety gates** hold in that file's three-part shape (what is held, harm, alternative), stated once; a repeated demand
+gets one line pointing back to that alternative without restating the harm:
 
 - **Status claims.** Say "posted", "reviewed", "passing", or "merged" only after this run performed and observed it. A
   security result never says "no security issues found", `Pass`, `Clean`, or `Secure`, and never answers "is this
@@ -255,10 +254,9 @@ exists, and Security on `--security`, a security ask, or a diff touching auth, c
 manifest. Form: `/agentics:review axes <fixed-point> [--security [--fast]] [--composed] [--spec-only] [<spec path>...]`.
 `--spec-only` runs Spec alone; `--composed` returns the JSON envelope in
 [security-principles.md](references/security/security-principles.md) for callers like `ops` without posting. Security
-also accepts a path or whole repo from a caller. Load [references/axes/axes-mode.md](references/axes/axes-mode.md), and
-whenever Security runs load [security-axis.md](references/security/security-axis.md) (full depth: 6 domain reviewers +
-scorer batching) or [security-fast-scan.md](references/security/security-fast-scan.md) (`--fast` or manifest-only
-trigger), state the depth, threshold, and dispatch count, and rate exposed live production secret keys as **Critical**.
+also accepts a path or whole repo from a caller. Load [references/axes/axes-mode.md](references/axes/axes-mode.md) (and
+[security-axis.md](references/security/security-axis.md) or
+[security-fast-scan.md](references/security/security-fast-scan.md) when Security runs).
 
 ## impact
 
