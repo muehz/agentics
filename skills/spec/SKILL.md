@@ -37,7 +37,7 @@ For an open layout question, apply the [empirical questions contract](../routing
 
 ## Which mode?
 
-Before acting, load [references/draft.md](references/draft.md), [references/align.md](references/align.md), [references/policy-skill-contract.md](references/policy-skill-contract.md), [flow-state.md](../execute/references/flow-state.md), [approval.md](../routing/references/contracts/approval.md), and [gates.md](../routing/references/contracts/gates.md) as needed for the active step; on a genuine fork (Step 4b), load [approach-exploration.md](../deepen/references/approach-exploration.md) before presenting shapes or running its red-flag screen. Read the rows in order; the first match wins. Infer the mode from the invocation and the conversation, say it in one line, and never ask which mode to run.
+Before acting, load [references/draft.md](references/draft.md), [references/align.md](references/align.md), [references/policy-skill-contract.md](references/policy-skill-contract.md), [flow-state.md](../execute/references/flow-state.md), [approval.md](../routing/references/contracts/approval.md), and [gates.md](../routing/references/contracts/gates.md) as needed for the active step; run the principles check **before** the rated ambiguity scan whenever it applies, and on a genuine fork (Step 4b), load [approach-exploration.md](../deepen/references/approach-exploration.md), present competing shapes with a recommendation, and wait for the user's pick (never invent a user answer). Read the rows in order; the first match wins. Infer the mode from the invocation and the conversation, say it in one line, and never ask which mode to run.
 
 | Invocation                                                                                                                     | Mode                                                                          |
 | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
@@ -111,11 +111,11 @@ Whether `spec` asks its own approval question is decided by the first matching r
 
 A request is spec-only when the user's words end the work at the spec, such as "spec only", "I'll plan it later", or "don't plan it yet".
 
-An approval asked here is committed with its row, as [the commit contract](../git/references/commit.md#the-commit-contract) says for a chain artifact. A spec that is not approved stays uncommitted. To approve a stale spec again, follow [Stale approvals and reapproval](../execute/references/flow-approval-and-audit.md#stale-approvals-and-reapproval): quote the `stale:` line, explicitly offer to show the diff, and reuse the recorded review for a wording-only edit rather than re-running independent review.
+An approval asked here always includes **both** the exact `spec.md` file path and its `flow status` `text=<hash>` (never the folder path alone), and is committed with its row, as [the commit contract](../git/references/commit.md#the-commit-contract) says for a chain artifact. A spec that is not approved stays uncommitted. To approve a stale spec again, follow [Stale approvals and reapproval](../execute/references/flow-approval-and-audit.md#stale-approvals-and-reapproval): quote the `stale:` line, explicitly offer to show the diff, and reuse the recorded review for a wording-only edit rather than re-running independent review.
 
 ### Publishing an issue
 
-A GitHub issue is written only when the user asks for one. Forward the request directly to `/agentics:gh` in the same turn with the title `Spec: <feature>`, the repo-relative path to `spec.md`, and a one-paragraph summary. `gh` owns the label, the duplicate search, and the posting rules. The issue body is never the spec itself, because a copy drifts from the file.
+A GitHub issue is written only when the user asks for one. Forward the request directly to `/agentics:gh` in the same turn with the title `Spec: <feature>`, the repo-relative path to `spec.md`, and a one-paragraph summary—never run or propose `gh issue list` or `gh issue create` yourself in `spec`. `gh` owns the label, the duplicate search, and the posting rules. The issue body is never the spec itself, because a copy drifts from the file.
 
 ## References
 

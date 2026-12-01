@@ -55,7 +55,7 @@ Pick first match (no menu): (1) explicit `pair`, `arena`, or wave pauses; (2) st
 
 **Dispatch permission.** Typed `/agentics:execute` grants dispatch on request-gated surfaces; `routing`/forwarded runs ask once ([surface-dispatch](../routing/references/surface-dispatch.md#dispatch-permission)), stopping per [Native dispatch by surface](#native-dispatch-by-surface) on no.
 
-**Dispatch preview.** Print once in Step 1 (before native task load, without waiting) with concrete computed values ([output-discipline](../routing/references/contracts/output-discipline.md)): plan path, proportionality, waves/tiers/demotions, review groups & cycle check, verification preflight, Stage 1 statuses, total dispatch count, and selection records ([model-ladders](../routing/references/model-ladders.md#unavailable-selections-and-reporting)). Checklist: [execution-rubrics.md](references/execution-rubrics.md#dispatch-preview).
+**Dispatch preview.** Always run and print the five-item [Independence Assessment Checklist](#independence-assessment-checklist) and concrete Dispatch preview once in Step 1 (before native task load, without waiting; never summarize waves without the checklist and preview) with computed values ([output-discipline](../routing/references/contracts/output-discipline.md)): plan path, proportionality, waves/tiers/demotions, review groups & cycle check, verification preflight, Stage 1 statuses, total dispatch count, and selection records ([model-ladders](../routing/references/model-ladders.md#unavailable-selections-and-reporting)). Checklist: [execution-rubrics.md](references/execution-rubrics.md#dispatch-preview).
 
 **Demotions never block.** A claimed-parallel group failing independence runs as 1-task waves in `auto`, stays one review group, logs `demote wave-<N>`. When only a subset of tasks in a group shares a file, serialize only the conflicting tasks (`demote`) and keep the remaining independent tasks fanned out in parallel—never collapse the whole group to 1-task waves. Overriding is a process gate: state finding/cost once; on next asking reply, run parallel with `waive "independence <group>"` (shared-file tasks stay serial).
 
@@ -120,7 +120,7 @@ Two failures bring one fresh implementer; two more stop that task (not the run) 
 
 ## Wave pauses
 
-In `pair` and `auto pause`, stop at each wave's end for user review. Load [wave-pauses.md](references/wave-pauses.md) at first boundary.
+In `pair` and `auto pause`, log `enter run` (`mode=auto`, `why="auto with wave pauses"` for `auto pause`), complete each wave's aggregate review verdict before printing `"Ready for feedback."`, and stop at each wave's end for user review. Load [wave-pauses.md](references/wave-pauses.md) at first boundary.
 
 ## Plan divergence
 

@@ -76,9 +76,7 @@ on `feat/x`: tests, review, and a destination proposal." Auto-detect's announcem
 [question-format.md](../routing/references/contracts/question-format.md). Branch mode's exit is a plain-text proposal,
 not a decision question.
 
-**`check` mode.** Load [references/check/check-workflow.md](references/check/check-workflow.md) and follow it. It
-produces a pass or fail note, not a completion artifact, and writes no row. With no artifact in hand yet, it says so and
-runs no checkpoint.
+**`check` mode.** Load [references/check/check-workflow.md](references/check/check-workflow.md) and follow it. It writes no row; on FAIL, name every missing field, state what would make it pass, and direct a recheck. With no artifact yet, say so and stop.
 
 ## Step 0: Preflight
 
@@ -105,11 +103,7 @@ matching row by its kind. Gate produces no empty or partial artifact for a misma
 
 ## `/agentics:gate branch`
 
-Load [references/branch/branch-workflow.md](references/branch/branch-workflow.md) and follow it. Its opening list is the
-only statement of the step order, and its [Step 11](references/branch/propose-and-execute.md#step-11-propose-the-next-step)
-says how findings, the status lines and the proposal work. When tests cannot run (`Tests: not run (…)`, `Gate status: BLOCKED`),
-still run review, controller audit, and converge and report their findings. When the user accepts audit findings (e.g.
-"accept both"), record the acceptance rows directly without asking a follow-up question.
+Load [references/branch/branch-workflow.md](references/branch/branch-workflow.md) and follow it; [Step 11](references/branch/propose-and-execute.md#step-11-propose-the-next-step) defines findings, status lines, and the proposal. Apply any dependent PR base resolved in Step 2 across review, audit, and converge. Always print the status lines (`Tests:`, `Review:`, `Controller audit:`, `Converge:`) and destination proposal (never withhold them on an unspecified `Lanes` line). When tests cannot run (`Tests: not run (…)`, `Gate status: BLOCKED`), still run review, audit, and converge. Record user-accepted audit findings directly without re-asking.
 
 - A small fix with no work folder is gated as the
   [small-fix hand-off](references/branch/branch-workflow.md#small-fix-hand-off) describes.

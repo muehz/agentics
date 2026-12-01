@@ -83,11 +83,7 @@ Recommended action**. Add a **Wiring** column on feedback-loop rows. Order the c
    [conformance criteria](references/init.md#conformance-criteria).
 6. Release state.
 
-Audit the categories the request names. A request that names none, including bare `scaffold`, gets all six in exact
-order — even with thin evidence, never omit categories or replace the table with a narrative summary (mark unobserved
-categories `unverified` or `blocked`, keep category 1 in one table with invocation source, selection, and observed
-counts, keep hosted secret scanning and hosted push protection on separate rows, and give each applicable consumer
-option in category 2 its own row). "Does lint work here?" gets the feedback-loop rows for lint and nothing else.
+Audit the categories the request names (none = all six in order; never omit categories or replace the table with prose). Mark unobserved rows `unverified`/`blocked`, keep category 1 in one table with source, selection, and counts, and keep local scanning, CI scanning, hosted scanning, hosted push protection, branch protection, environments, tags, automation, and each applicable consumer option on separate rows (never combined). "Does lint work here?" gets only lint rows.
 
 Use only `pass | missing | failed | blocked | unverified | inapplicable`. Within each category, list demonstrated
 failures and missing requirements first, then blocked or unverified checks, then passing or inapplicable items. A removed or stale script referenced by repo docs/config is `failed` in the loops table, not `missing`. State
@@ -117,13 +113,8 @@ and the conformance criteria. Init runs in this order, and each step asks at mos
 1. **Scan** every catalog file, the optional additions, the [standard protections](references/protections.md) and
    [planning protection](references/planning-protection.md). An existing file is never regenerated wholesale; only its
    gaps are offered.
-2. **Select** in one menu after reporting the scan: mark absent catalog files `[ ] ❌` and existing conformant files
-   `✅` with no `[ ]` (use `?` only when a file's existence is genuinely unknown), plus optional additions and applicable
-   protections (exact file/helper paths, keeping environments separate from writers). Preselect user-named files.
-3. **Ask** only missing facts in one round (`❓ **Q<n>** - **<title>**:` and `➡️`). When the user says to take your
-   recommendations or confirms (`yes`), adopt your `➡️` defaults immediately (using template defaults and an inline
-   `.gitignore` when offline) and proceed directly to the shared preview (`Create these <N> files?`) and standalone
-   `AGENTS.md` preview without stalling in a second question round. Fetch published license text when available and fill in any stated copyright holder and year in the preview (never leave `<year> <copyright holders>` unfilled).
+2. **Select** in one menu after reporting the scan: keep existing conformant files visible as `✅` (no `[ ]`), mark absent catalog files `[ ] ❌` (`?` only if truly unknown), plus optional additions and applicable protections (exact paths, environments separate from writers). Preselect user-named files.
+3. **Ask** only missing facts in one round (`❓ **Q<n>** - **<title>**:` and `➡️`). On recommendation acceptance/`yes`, adopt `➡️` defaults immediately (inline `.gitignore` offline) and show the shared preview (`Create these <N> files?`) and standalone `AGENTS.md` preview without a second question round. Fetch published `LICENSE` text and populate any stated copyright holder with the current year by default (never ask for the year or leave `<year> <copyright holders>` unfilled).
 4. **Show and confirm**, as [Previews and confirmation](#previews-and-confirmation) says.
 5. **Summarize** what was written, skipped, declined, and proposed.
 
