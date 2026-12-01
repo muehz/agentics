@@ -68,9 +68,8 @@ skills:
     eval-digest: 1baf5d9461ac77e8ff80351a70704a5666107e1e2f3fd81d60c33166b8c17ed7
   principles:
     last-evaluated: 2026-11-24
-    eval-status: passing
+    eval-status: not-run
     eval-digest: ba2099354bbf483353260f0a5ab58abce836fd7d500904353702ee8cf46da454
-    grading-method: separate-provider-v1
   prototype:
     last-evaluated: 2026-11-20
     eval-status: not-run

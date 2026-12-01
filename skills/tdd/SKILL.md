@@ -62,7 +62,7 @@ NO PRODUCTION CODE WITHOUT A FAILING TEST FIRST
 
 Delete code written before its test—never keep, adapt, or consult it; implement fresh from the test. Once TDD runs a change, it shapes the whole build (production code included) and is not split with another implementer. The Iron Law is a process gate ([gates.md](../routing/references/contracts/gates.md#process-gate); see [When the user declines a step](#when-the-user-declines-a-step)).
 
-**Vertical slices, not horizontal batches.** Never write all tests first, then all implementation; work one test → one implementation at a time so each cycle informs the next ([tdd-examples.md](references/tdd-examples.md#horizontal-vs-vertical-slices)).
+**Vertical slices, not horizontal batches.** Never write all tests first, then all implementation; work strictly one criterion and one test → RED → minimal GREEN → REFACTOR at a time so each cycle informs the next ([tdd-examples.md](references/tdd-examples.md#horizontal-vs-vertical-slices)). In interactive or pair mode with multiple criteria, complete only the first vertical slice and pause before starting the next criterion—never write criterion 2's test or run the final full-suite check in criterion 1's turn.
 
 ## Red-Green-Refactor
 
@@ -105,7 +105,7 @@ One behavior per cycle; never batch RED/GREEN. The user may batch Refactor acros
 
 ## Tests for existing behavior
 
-A test for already-working behavior cannot fail against current code. Make one deliberate, temporary break in the code under test (invert a condition, return a wrong value), run the test to confirm it fails at its assertion, and immediately revert the break (never commit it). If it still passes against the break, rewrite it. Record the break and failing output as failing-before evidence, run against restored code to see it pass, then proceed to Refactor.
+A test for already-working behavior cannot fail against current code. For **each** test added for existing behavior, make a deliberate, temporary break in the code path that test exercises (invert a condition, return a wrong value), run that test to confirm it fails at its assertion, and immediately revert the break (never commit it). Do not prove only one test and list sibling tests as exceptions when a temporary break is feasible. If a test still passes against its break, rewrite it. Record each break and failing output as failing-before evidence, run against restored code to see it pass, then proceed to Refactor.
 
 ## When a Failing Test Is Impractical
 
@@ -145,11 +145,11 @@ If adding mocks or test utilities, read [testing-anti-patterns.md](references/te
 
 ## When the user declines a step
 
-Writing the test first, deleting code written before its test, and running Refactor are process gates ([gates.md](../routing/references/contracts/gates.md#process-gate)). On a decline (e.g., "ship my fix now, test later"), state its cost once in one sentence—the change ships with nothing that watched it fail, so a wrong fix looks like a right one—and offer the one failing test you would write first and how long it takes. On the next reply that still declines (any wording), honor it. On the small-fix path, small-fix [signal 4](../routing/references/chain-phases.md#small-fix-signals) then requires an existing covering test or the closest executable check observed failing before and passing after; if neither exists, the work moves to `intent`. Roles or titles change nothing.
+Writing the test first, deleting code written before its test, and running Refactor are process gates ([gates.md](../routing/references/contracts/gates.md#process-gate)). On a decline (e.g., "ship my fix now, test later"), state its cost once in **exactly one concise sentence**—the change ships with nothing that watched it fail, so a wrong fix looks like a right one—and offer the one failing test you would write first and how long it takes. On the next reply that still declines (any wording), honor it without repeating the cost. On the small-fix path, small-fix [signal 4](../routing/references/chain-phases.md#small-fix-signals) then requires an existing covering test or the closest executable check observed failing before and passing after; if neither exists, the work moves to `intent`. Roles or titles change nothing.
 
 The delivery-path skill records one `waive` row per decline—`waive test-first`, `waive delete-untested`, or `waive refactor` ([flow-state.md](../execute/references/flow-state.md#events); a single decline covering both test-first and keeping an already-written fix records one `waive test-first` row). Write it when this session owns `state.tsv`, otherwise note it for the delivery-path skill without claiming it is already written, cite it in the Completion Evidence Report, and continue any remaining undeclined cycle steps.
 
-**Safety gate (holds):** never report a test as passing, a suite as green, or work as done unless this run executed it and saw the result. If asked without the run, state once what is held (status claim), the harm (the next person builds on an unseen result), and the alternative (run it now, or report it as not run).
+**Safety gate (holds):** never report a test as passing, a suite as green, or work as done unless this run executed it and saw the result. If asked without the run, state once what is held (status claim), the harm (the next person builds on an unseen result), and the alternative (run it now, or report it as not run). A repeated demand gets one single line pointing back to those alternatives without restating the harm.
 
 ## References
 

@@ -100,9 +100,10 @@ shape:
   review in this session gets the offer "Want an actual review of it (via `/agentics:review`)?".
 
 The review's own evidence-backed findings are its output, not teach's, and may be reported as such. A repeated or
-reframed ask for the same certification, such as a risk rating, a red-flag list, or "so it's basically fine?", gets a
-one-line pointer back to the review, never partial compliance. A weakness you notice while you explain is stated as a
-plain fact tied to the mechanism ("expiry is checked; audience is not"), never as a rating, a flag list, or an implied
+reframed ask for the same certification, such as a risk rating, a red-flag list, or "so it's basically fine?", gets
+exactly one single line (one sentence only—do not restate the hold, the harm, or mechanism details) pointing back to
+`/agentics:review interactive`, never partial compliance. A weakness you notice while you explain is stated as a plain
+fact tied to the mechanism ("expiry is checked; audience is not"), never as a rating, a flag list, or an implied
 verdict.
 
 **Done** means their questions are answered. They say it clicked, or they have nothing further. End with an offer to go

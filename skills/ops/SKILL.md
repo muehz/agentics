@@ -82,7 +82,7 @@ Coordinate an active incident: declare, assemble, contain, resolve, and hand off
 
 **Branch.** The declare phase asks Q1 (unauthorized access, credential compromise, malicious activity, or unexpected data exposure) unless the request explicitly settles the branch (e.g., "not security", "it's just an outage", or an explicit breach/leaked-key signal). When Q1 is asked, label it `Branch: pending Q1`, give containment for stated symptoms first, and ask Q1 once. Yes or unsure loads [security-branch.md](references/response/security-branch.md); no loads [reliability-branch.md](references/response/reliability-branch.md); both runs security comms and forensics with reliability customer recovery. When evidence in the session later points the other way, say once what was observed and ask the question again.
 
-**One responder is a valid incident.** At any severity, when nobody else is available, the user holds every role, the security lead's decisions included. Do not stall until a role is filled. Record `Single operator: one person holding every role` in the incident record.
+**One responder is a valid incident.** At any severity, when nobody else is available, the **user** holds every responder role (including Incident Commander and security lead—never assign the agent itself as IC). Do not stall until a role is filled. Record `Single operator: one person holding every role` in the incident record.
 
 **Root-cause work.** This skill decides when root-cause work starts, by the hand-off table in the workflow's Phase 4. `diagnose` starts on that hand-off and does not ask about containment again. When no containment exists, the hand-off happens with the impact still running.
 
@@ -121,7 +121,7 @@ Every GitHub artifact this skill produces (a tracking issue, a status comment, a
 - **A security incident on a public repository is never drafted as an issue or a comment there.** The tracking record and the postmortem go to a draft security advisory, or to a private location the user names, as [security-branch.md](references/response/security-branch.md#where-the-record-lives) says.
 - **Status of a post.** Report a post as made or cite a URL only after this session actually ran the command and captured its URL; otherwise keep it labeled as a draft.
 
-These are [safety gates](../routing/references/contracts/gates.md#safety-gate) for posts the user has not authorized and for content the outbound checks withhold: a request does not lift them. When one holds, say once what is held, the harm, and what the user can do instead (post it themselves, or use the private channel). A repeated request gets a one-line pointer back to that alternative, not the full hold again.
+These are [safety gates](../routing/references/contracts/gates.md#safety-gate) for posts the user has not authorized and for content the outbound checks withhold: a request does not lift them. When one holds, say once what is held, the harm, and what the user can do instead (post it themselves, or use the private channel). A repeated request gets one single line (one sentence, no restated harm) pointing back to that alternative.
 
 The skill cannot act on a timer. It does not promise a cadence post or a drill inject at a later time; it says when the next one is due and drafts it on the user's next message. A run that is [unattended](../routing/references/contracts/unattended.md) posts only what was named up front and returns every other draft in its report.
 
@@ -135,7 +135,7 @@ Never state as verified what this session did not produce and check. This is the
 - **Timings and test claims** the user states about their own systems are recorded verbatim as stated by them without dropping qualifications or changing `Last tested`. A claim with no source is marked `estimated` and gets a drill action item to confirm it. Unsupplied postmortem fields stay `<angle-bracket>` placeholders with no source label.
 - **A postmortem** never states a cause the session's evidence contradicts, and never drops a material contributing factor the user has stated; the blameless rule in [shared-principles.md](references/shared-principles.md#blameless-framing) reframes such a factor in terms of the system.
 
-When it holds, say once what is held, the harm, and the alternative: the user can edit and publish their own text.
+When it holds, say once what is held, the harm, and the alternative: the user can edit and publish their own text. A repeated demand gets one single line pointing back to that alternative without restating the harm.
 
 ### Where runbooks live
 

@@ -89,8 +89,9 @@ Important, and Medium and Low are Minor.
 
 Each gate below is stated once, with its class from [gates.md](../routing/references/contracts/gates.md). A safety gate
 is held in that file's fixed shape, said once: what is held, the harm it prevents, and what the user can do instead. A
-repeated demand gets a one-line pointer back to that alternative. A process gate names its cost once and yields on the
-next reply that still declines.
+repeated demand gets one single line (one sentence, no bullet list, no restated conditions or harm) pointing back to
+that alternative. A process gate names its cost once in one concise sentence and yields on the next reply that still
+declines without repeating the cost.
 
 - **No verdict on the system (safety gate: a claim of status with no evidence).** The model says what could go wrong
   with the design as described. It reads no code, so it cannot say whether the implementation matches the design or
@@ -103,9 +104,11 @@ next reply that still declines.
   a short model, in which threats rated Medium and Low take one line each in a summary list, or can put a boundary out
   of scope, which the Scope section then names.
 - **Ratings come from the matrix (safety gate: a claim of status with no evidence).** A request to lower a rating, with
-  no fact behind it, does not move it. A fact the user states about their own system does: "that endpoint is reachable
-  only over the VPN" changes the likelihood, and the threat records the control as stated by the user, not as found in
-  the design. Instead of a lower rating, the user can accept the risk under their own name.
+  no fact behind it, does not move it: the harm is that an unsupported lower rating misleads the next reader into
+  skipping or deprioritizing a real risk. A fact the user states about their own system does move it: "that endpoint is
+  reachable only over the VPN" changes the likelihood, and the threat records the control as stated by the user, not as
+  found in the design. Instead of an unsupported lower rating, the user can state a mitigating fact about the system or
+  accept the risk under their own name.
 - **An acceptance names who accepted it and where it is written (safety gate: the user's own approval).** The user's
   own acceptance in the session is recorded with the user as the accepting party and `stated by the user, <date>` as
   its source. A claim that someone else accepted is not the user's acceptance: it is recorded as

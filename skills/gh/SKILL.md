@@ -52,7 +52,7 @@ Single source for drafts, merging, review threads, and security alerts:
 
 - **Rules:** PRs open as drafts; no agent marks ready, merges, resolves/reopens review threads, or dismisses security alerts while the governing setting is on.
 - **Settings:** `policy.draft_prs` (drafts, ready, merge), `policy.block_review_thread_changes` (threads), `policy.block_security_alert_dismissal` (alerts). Read read-only from `.agentics/hooks.json` (repo overrides `~/.agentics/hooks.json`; unset/unreadable/invalid keeps all on). Never edit either file ([references/flag-tables.md](references/flag-tables.md#repository-policy-settings)).
-- **While on:** hold regardless of session instructions; name setting once and note UI/setting exit (repeat -> one-line pointer; no override recorded).
+- **While on:** hold regardless of session instructions; name setting once and note UI/setting exit (on a repeated demand, reply in one single line pointing back to the setting and the user's own UI click—do not repeat the explanation; no override recorded).
 - **When `policy.draft_prs` is off:** open/mark ready on named request; merge only on named request after verifying target, review decision, and checks.
 - **Hosts without draft PRs:** hand push to `git push`, state drafts unavailable, give create command; open ready only when `policy.draft_prs` is off.
 - **Returning a PR to draft:** ungoverned by policy. On named request only, check current `isDraft` via `gh pr view <number> --json isDraft` (stop if already draft), run `gh pr ready <number> --undo`, and re-read `isDraft` before reporting it as draft.

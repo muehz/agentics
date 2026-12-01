@@ -189,7 +189,8 @@ never stops at an unavailable dispatch with no proof attempt.
     A record that carries all six required facts stays `confirmed` regardless of phrasing (including compact alternate
     wording). Downgrade a record to `unproven` only when one of the six required facts above is genuinely absent, and
     name the missing fact. Never fill a gap from the wrapper's own reading of the code. Emit the full Step 7 block on
-    every run, copying every confirmed candidate's complete reviewer record lines verbatim without abbreviation.
+    every run, copying every confirmed candidate's complete reviewer record lines literally (never abbreviate or replace
+    them with placeholders such as `[record above, verbatim]`).
 
     **Holding the proof.** Calling a candidate confirmed without its proof is a
     [safety gate](../../../routing/references/contracts/gates.md#safety-gate): it is a claim of status with no evidence
@@ -197,8 +198,9 @@ never stops at an unavailable dispatch with no proof attempt.
     an incomplete record, say once what is held (the `confirmed` verdict), the harm (a test reported as proving nothing,
     on a claim no run backed, sends a working test to deletion), and what the user can do instead (the item goes to the
     Unproven list with the reason `proof declined by caller`, and the user can act on the finder's claim themselves). A
-    repeated demand gets one line pointing back to both halves of that alternative (`proof declined by caller` under
-    Unproven, and the user may act on the finder's claim themselves) without repeating the full hold.
+    repeated demand gets one single line (no restated harm or extra paragraphs) pointing back to both halves of that
+    alternative (`proof declined by caller` under Unproven, and the user may act on the finder's claim themselves)
+    without repeating the full hold.
 
     Read the recorded absolute paths for the caller and each Step 2 worktree from the run record in the same call.
     Resolve both the mutant root and the worktree path, and verify that the worktree is a descendant of that root. Pass

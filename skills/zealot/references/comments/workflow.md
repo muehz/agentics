@@ -84,11 +84,12 @@ finder, and one investigator for each batch of up to 20 unverified keeps, a numb
     - the per-file diff from Step 2's path-names-are-data example, only for each file in `git diff --name-only` after
       the finder that is not on the pre-finder list. A path the user had changed or deleted is on that list, so its
       state is never judged as a finder edit,
-    - for each snapshotted file, read its relative path from the saved list in the same call. Derive the absolute
-      `$saved_copy` and `$working_copy` paths from that value and the snapshot and checkout directories. Run
-      `git diff --no-index -- "$saved_copy" "$working_copy"`. A snapshotted file is judged only on this diff, so the
-      user's own uncommitted edits are never judged as finder edits. A snapshotted untracked file that no longer exists
-      is a deletion the finder made,
+    - for each snapshotted file (including every snapshotted untracked file saved in host temp outside the repository),
+      read its relative path from the saved list in the same call, derive the absolute `$saved_copy` and `$working_copy`
+      paths from that value and the snapshot and checkout directories, and pass the reviewer the explicit
+      `git diff --no-index -- "$saved_copy" "$working_copy"` diff alongside tracked `git diff`. A snapshotted file is
+      judged only on this diff, so the user's own uncommitted edits are never judged as finder edits. A snapshotted
+      untracked file that no longer exists is a deletion the finder made. Delete every saved copy before reporting,
     - each path on `git ls-files --others --exclude-standard` after the finder that is not on the pre-finder untracked
       list, with its content. The finder creates no files, so each one is a scope escape,
     - the scope from Step 1,

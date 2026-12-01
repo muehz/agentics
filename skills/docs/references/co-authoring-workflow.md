@@ -218,9 +218,10 @@ Detailed step rules and reporting contract for [Unslop mode](../SKILL.md#unslop-
 
 ### The change report
 
-List each fixed catalog pattern and Layer 3 STE rule with its verified number and short rule text from
-[slop-patterns.md](slop-patterns.md) or
-[technical-writing.md](technical-writing.md#layer-3-make-statements-load-one-at-a-time-ste), followed by verbatim
-`Before:` and `After:` excerpts quoting the original and delivered text. A fix counts only when the problem is in the
-original and gone from the final text. Patterns found only in protected text are not reported. Do not claim full STE
-compliance. If you skipped the STE pass, say so.
+List each fixed catalog pattern and Layer 3 STE rule individually—one entry with its own verified number, short rule
+text from [slop-patterns.md](slop-patterns.md) or
+[technical-writing.md](technical-writing.md#layer-3-make-statements-load-one-at-a-time-ste), and dedicated verbatim
+`Before:` and `After:` excerpts quoting the actual original and delivered text (never lump multiple pattern or rule
+numbers under one `Before:`/`After:` pair, and never describe the rewrite in prose instead of quoting the delivered
+`After:` text). A fix counts only when the problem is in the original and gone from the final text. Patterns found only
+in protected text are not reported. Do not claim full STE compliance. If you skipped the STE pass, say so.

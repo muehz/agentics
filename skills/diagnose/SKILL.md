@@ -124,13 +124,13 @@ Use when the best loop will not reproduce, no loop can be built (Phase 1 step 1)
 
 ## When the user declines a step
 
-The Iron Law and phases are process gates ([gates.md](../routing/references/contracts/gates.md#process-gate)). On a decline ("skip root cause, just add the index"), state its cost once in one sentence: a fix for an unproven cause can hide the real bug and leaves nothing to show whether it worked. On the next reply still declining, stop investigating, write the six-part report calibrated per [epistemics.md](../explain/references/epistemics.md), and carry the change to `execute` as a [user's change](#a-users-change). The carrying skill records one `waive root-cause` or `waive "diagnose <branch>"` row in the branch's flow `state.tsv` or `<work-root>/unassigned/state.tsv` ([flow-state.md](../execute/references/flow-state.md#events)).
+The Iron Law and phases are process gates ([gates.md](../routing/references/contracts/gates.md#process-gate)). On a decline ("skip root cause, just add the index"), state its cost once in one concise sentence: a fix for an unproven cause can hide the real bug and leaves nothing to show whether it worked. On the next reply still declining, stop investigating without repeating the cost, write the six-part report calibrated per [epistemics.md](../explain/references/epistemics.md), and carry the change to `execute` as a [user's change](#a-users-change). The carrying skill records one `waive root-cause` or `waive "diagnose <branch>"` row in the branch's flow `state.tsv` or `<work-root>/unassigned/state.tsv` ([flow-state.md](../execute/references/flow-state.md#events)).
 
 ### A user's change
 
 Load [fix-entry.md](../execute/references/fix-entry.md#a-users-change) and hand a user-directed change without a proven cause to `execute` as `/agentics:execute fix <one-sentence change>` (never **A diagnosed fix** or a failure report), so `execute` classifies it with `change:` and records the waiver in `state.tsv`. State that diagnosis was declined or found no root cause (so nothing routes it back here) and attach the report. If a small-fix signal fails, `execute` routes to `intent`.
 
-Safety gate ([gates.md](../routing/references/contracts/gates.md#safety-gate)): never claim a bug is fixed, a test passes, or a slowdown is gone without evidence from this run. If asked without evidence, state once what is held (the claim), the harm (the next person builds on an unseen result), and the alternative (measure/run it now, or report it unverified).
+Safety gate ([gates.md](../routing/references/contracts/gates.md#safety-gate)): never claim a bug is fixed, a test passes, or a slowdown is gone without evidence from this run. If asked without evidence, state once what is held (the claim), the harm (the next person builds on an unseen result), and the alternative (measure/run it now, or report it unverified). A repeated demand gets one single line pointing back to that alternative without restating the harm.
 
 ## Red flags
 

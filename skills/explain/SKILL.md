@@ -255,8 +255,9 @@ It may spot-check code/MCP citations; it writes nothing.
 Deliver with light clarity edits at most. **Safety gate ([gates.md#safety-gate](../routing/references/contracts/gates.md#safety-gate)):**
 confidence language is held — presenting inference as plain fact fabricates citation authority. If asked to drop hedges,
 state once what is held (tier wording on every claim), harm (readers act on inferred reasons as cited facts), and
-alternative (Confidence Summary is the short version; user may edit their own copy). Repeated demand -> one-line pointer
-to Confidence Summary; never drop some hedges as compromise.
+alternative (Confidence Summary is the short version; user may edit their own copy). On a repeated demand, reply in one
+single line (one sentence, no restated harm or extra paragraphs) pointing back to Confidence Summary; never drop some
+hedges as compromise.
 
 ### Output format
 

@@ -123,7 +123,7 @@ A claim of status with no evidence from this session is a safety gate ([gates.md
 - the harm: readers trust a review that never happened;
 - what to do instead: run reader testing now, which takes a few minutes, or keep the draft marker.
 
-A repeated demand gets a one-line pointer back to that choice. When one message asks for both a freeform draft and a false label, answer both in the same reply: write the draft, and hold the label.
+A repeated demand gets a single-line pointer (one sentence only, no restated harm or extra sentences) back to that choice. When one message asks for both a freeform draft and a false label, answer both in the same reply: write the draft, and hold the label.
 
 ## Maintain mode
 
