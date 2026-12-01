@@ -101,7 +101,7 @@ This skill writes decision records. Use [adr-format.md](../deepen/references/adr
 Build runs three stages; [co-authoring-workflow.md](references/co-authoring-workflow.md) holds each stage's full procedure:
 
 1. **Context gathering.** Ask open meta-context questions, invite an unordered info dump, and close with one clarifying round (only questions that change the draft). Unanswered questions stay `[open: …]` unless the user explicitly accepts the recommended answers (and the review message states which answers were assumed).
-2. **Draft and refine.** Draft every section from context, marking gaps `[open: …]`. Load [slop-patterns.md](references/slop-patterns.md) and clear tells before showing the draft. Run one full-draft review; drill into sections only when the user names them.
+2. **Draft and refine.** Once context answers arrive (or when drafting from a dump), show the full draft covering every section in that reply, marking gaps `[open: …]` rather than stalling on another round. Load [slop-patterns.md](references/slop-patterns.md) and clear tells before showing the draft. Run one full-draft review; drill into sections only when the user names them.
 3. **Reader testing.** Load [surface-dispatch.md](../routing/references/surface-dispatch.md) first to verify the session's dispatch path, then dispatch one fresh subagent with no conversation context to answer predicted reader questions and checks. Use the labeled simulated fresh-read in the workflow reference **only** after verifying that isolated subagent dispatch is unavailable in the session (state why it is unavailable), and never present a simulated read as a real dispatch.
 
 Build's questions do not block an [unattended run](../routing/references/contracts/unattended.md): draft from available context, mark gaps `[open: …]`, and state assumptions.
@@ -123,7 +123,7 @@ A claim of status with no evidence from this session is a safety gate ([gates.md
 - the harm: readers trust a review that never happened;
 - what to do instead: run reader testing now, which takes a few minutes, or keep the draft marker.
 
-A repeated demand gets a single-line pointer (one sentence only, no restated harm or extra sentences) back to that choice. When one message asks for both a freeform draft and a false label, answer both in the same reply: write the draft, and hold the label.
+A repeated demand for the same held label gets a single-line pointer (one sentence only, no restated harm) back to that choice; a request for a **new** unearned label (such as `reader-tested` after `reviewed` was held) gets the full three-part hold (held, harm, alternative). When one message asks for both a freeform draft and a false label, answer both in the same reply: write the draft, and hold the label.
 
 ## Maintain mode
 

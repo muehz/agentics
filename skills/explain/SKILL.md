@@ -231,7 +231,8 @@ gh pr view <number> --json title,body,author,createdAt,mergedAt,labels,closingIs
 
 Enumerate host-exposed MCPs (never add repo MCP config) and classify them into the 7 categories in
 [source-playbook.md](references/source-playbook.md) (source control, issue tracker, docs, team chat, observability,
-error tracking, product analytics). Dispatch one investigator per searched category in one message (never pool
+error tracking, product analytics). Dispatch one investigator per actually available searched category in one message (never
+invent an issue-tracker investigator or `gh issue` search when no tracker MCP is exposed and no issue is named; never pool
 categories), giving each investigator [investigator-prompt.md](references/investigator-prompt.md), its category playbook
 from [source-playbook.md](references/source-playbook.md),
 [incident-postmortem.md](references/sources/incident-postmortem.md) when the target looks defensive, the code anchor

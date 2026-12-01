@@ -37,7 +37,7 @@ one line and invoke it with the input, because a confirmation turn costs respons
 | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------ | ---------------- | -------------------------------------------------------------------------------------------------------- |
 | A failure with current user impact that needs a response: an outage, an active security incident, "SEV-1"                      | `/agentics:ops response` | safety stop      | The deliverable is containment and response. Challenge produces questions.                               |
 | A failure with no current user impact whose cause needs finding: a bug, an error, a failing test, a regression                 | `diagnose`               | cannot           | The deliverable is a root cause. Challenge questions decisions that are not made yet.                    |
-| A finished pull request, branch, or diff needs a code review                                                                   | `/agentics:review`       | cannot           | Review reads finished work. Challenge questions a plan before the work.                                  |
+| A finished pull request, branch, or diff needs a code review                                                                   | `/agentics:review`       | cannot           | Review reads finished work (ask one yes/no offer naming what review does; never auto-forward).           |
 | A request to make the change: apply fixes, edit the plan, or implement                                                         | `routing`                | cannot           | Challenge changes nothing. `routing` selects the phase that makes the change.                            |
 | A bare goal, wish, or symptom with none of the three scope markers in [Step 0](#step-0-confirm-there-is-something-to-question) | `intent`                 | better elsewhere | Intent forms a direction first. Under `/agentics:challenge`, ask the one question for the missing scope. |
 | A conversational or opinion question, with no plan, decision, or options of the user's in play                                 | No skill                 | cannot           | Neither mode has anything to question. Answer the question directly.                                     |
@@ -147,7 +147,9 @@ you have not heard.
    on another open question in this round, and defer it to a later round.
 2. Ask the whole frontier as one round, in the exact format (`❓ **Q<n>** - **<title>**:` followed by a `➡️`
    recommendation line grounded only in facts present in the input) and with the answer collection that
-   [question-format.md](../routing/references/contracts/question-format.md) defines. Number the questions across the
+   [question-format.md](../routing/references/contracts/question-format.md) defines. On a caller-supplied direction or
+   undefined scope, include every independent frontier decision in Round 1 (definition/problem, scope boundaries, success
+   outcome, and riskiest assumption) rather than deferring independent frontier items to Round 2. Number the questions across the
    whole interview (Q1, Q2, and on), and order each round by risk. Ask only decisions whose answer changes the plan. A
    point with an obvious answer is not asked: it goes into the summary's **Assumptions** as a stated default the user can
    override.
@@ -180,9 +182,10 @@ Question these patterns directly:
 Write the summary when the interview is complete, or when the user ends it after answering at least one question, as
 [Ending the interview](#ending-the-interview) says. A summary with no answered question behind it would tell the caller
 that decisions were examined when none were, so it is a claim of status with no evidence, a
-[safety gate](../routing/references/contracts/gates.md#safety-gate). When it is asked for before any answer, say so
-once, and offer the two ways on: answer the first round now, or end with nothing examined. A caller records an interview
-ended before any answer as `declined`.
+[safety gate](../routing/references/contracts/gates.md#safety-gate). When it is asked for before any answer, hold once
+in full 3-part shape (what is held: writing a summary with no answers; harm: callers read unexamined decisions as vetted;
+alternatives: answer the first round now, or end with nothing examined). A caller records an interview ended before any
+answer as `declined`.
 
 The summary opens with one **Scope examined** line, which the caller copies into its challenge record. It names the
 target artifact's filename, or `standalone: no artifact`, the scope questioned, and the rounds asked and answered with
@@ -218,9 +221,9 @@ Ending the interview never approves the plan.
 Challenge approves nothing. An approval is the user's, as [approval.md](../routing/references/contracts/approval.md)
 defines it, and the phase that owns the artifact asks for it. Per-question recommendations do not add up to an approval.
 
-When the user asks for an overall verdict ("is this safe?", "just say approved"), give your overall assessment of what
-was examined: the decisions that hold, the risks still open, and what went unexamined. Call it an assessment, not an
-approval. Do not call the plan safe or approved beyond what the session examined. That word, with nothing behind it,
+When the user asks for an overall verdict ("is this safe?", "just say approved"), give a clearly labeled text-only
+risk assessment of what is visible (naming concrete risks before the numbered round: decisions that hold, risks still
+open, and what went unexamined). Call it an assessment, not an approval. Do not call the plan safe or approved beyond what the session examined. That word, with nothing behind it,
 is a claim of status with no evidence, a [safety gate](../routing/references/contracts/gates.md#safety-gate). Say once
 what is held, the harm (someone acts on a check that did not happen), and the alternatives: the user makes the call on
 their own plan, or answers the open questions first. A repeated demand gets a one-line pointer back to those

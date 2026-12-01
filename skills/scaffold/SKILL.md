@@ -90,7 +90,7 @@ counts, keep hosted secret scanning and hosted push protection on separate rows,
 option in category 2 its own row). "Does lint work here?" gets the feedback-loop rows for lint and nothing else.
 
 Use only `pass | missing | failed | blocked | unverified | inapplicable`. Within each category, list demonstrated
-failures and missing requirements first, then blocked or unverified checks, then passing or inapplicable items. State
+failures and missing requirements first, then blocked or unverified checks, then passing or inapplicable items. A removed or stale script referenced by repo docs/config is `failed` in the loops table, not `missing`. State
 the evidence for each status. File presence, age, or absence of a protection signal alone never proves enforcement. An unrun command cannot pass, nor can a run that
 executed no tests or whose selection misses in-scope files. Run only the repository's own local checks, as
 [Running it](../routing/references/repo-conventions.md#running-it) allows. Report a missing tool, credential, or access
@@ -123,7 +123,7 @@ and the conformance criteria. Init runs in this order, and each step asks at mos
 3. **Ask** only missing facts in one round (`❓ **Q<n>** - **<title>**:` and `➡️`). When the user says to take your
    recommendations or confirms (`yes`), adopt your `➡️` defaults immediately (using template defaults and an inline
    `.gitignore` when offline) and proceed directly to the shared preview (`Create these <N> files?`) and standalone
-   `AGENTS.md` preview without stalling in a second question round. Fetch published license text when available.
+   `AGENTS.md` preview without stalling in a second question round. Fetch published license text when available and fill in any stated copyright holder and year in the preview (never leave `<year> <copyright holders>` unfilled).
 4. **Show and confirm**, as [Previews and confirmation](#previews-and-confirmation) says.
 5. **Summarize** what was written, skipped, declined, and proposed.
 
@@ -137,7 +137,7 @@ organization. Init does not make those decisions. When the user states them, ini
 | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
 | A file that tells later agents what to do: `AGENTS.md` or an addition to it, `REVIEW.md`, a code-review skill, a verification skill or its helpers | Show its exact text in its own message and get the user's yes after it. Naming the file up front does not replace this ([approval.md](../routing/references/contracts/approval.md#the-two-exceptions)). | Safety gate  |
 | A remote setting: rulesets, hosted scanning, environments, tags                                                                                    | Prepare the exact proposal. Apply it only on the user's yes to that proposal, or leave it for the user to apply. A local confirmation never covers it.                                                  | Safety gate  |
-| A file whose exact content the user dictated                                                                                                       | Nothing. Write it and show its path.                                                                                                                                                                    | —            |
+| A file whose exact content the user dictated                                                                                                       | Nothing. Write the dictated file directly without asking to preview/confirm it, and show its path (only preview non-dictated edits).                                                                    | —            |
 | Any other file or local configuration                                                                                                              | Show the generated files together in one preview, then ask one question: yes, edit a named file, or skip a named file.                                                                                  | Process gate |
 
 Rows are exclusive: first matching row wins. Before previewing any starter file or protection snippet, read its template

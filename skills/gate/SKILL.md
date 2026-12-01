@@ -46,9 +46,10 @@ names work gate can do, which another skill does better.
 | A code review of a diff, with no completion decision                      | `/agentics:review`     | better elsewhere | Gate runs the same review, but adds the tests, the audit and a disposition.                  |
 
 **Cannot.** Load [forwarding.md](../routing/references/forwarding.md) and carry the input directly to the owner: announce and
-run any local-only target directly without asking permission; ask one yes/no question only before a target that writes,
-pushes, or posts externally (including a merge via `gh` or a plain push via `git`), and forward once. After a forwarded
-fix, offer one re-run of gate on the fixed work.
+run any local-only target directly without asking permission; a request to fix a finding (`Fix a finding…` → `/agentics:execute`
+as a fix task under the plan or `execute fix`) is already authorized—forward it directly in one line without a yes/no
+question, then offer one re-run of gate on the fixed work. Ask one yes/no question before a target that pushes or posts
+externally (including a merge via `gh` or a plain push via `git`), and forward once.
 
 **Better elsewhere.** Under an explicit invocation, say in one line that the other skill fits better, name it, and run
 gate: `/agentics:gate branch` for a review request on a diff, branch, or pull request. Under `/agentics:gate check`, a
@@ -106,7 +107,9 @@ matching row by its kind. Gate produces no empty or partial artifact for a misma
 
 Load [references/branch/branch-workflow.md](references/branch/branch-workflow.md) and follow it. Its opening list is the
 only statement of the step order, and its [Step 11](references/branch/propose-and-execute.md#step-11-propose-the-next-step)
-says how findings, the status lines and the proposal work.
+says how findings, the status lines and the proposal work. When tests cannot run (`Tests: not run (…)`, `Gate status: BLOCKED`),
+still run review, controller audit, and converge and report their findings. When the user accepts audit findings (e.g.
+"accept both"), record the acceptance rows directly without asking a follow-up question.
 
 - A small fix with no work folder is gated as the
   [small-fix hand-off](references/branch/branch-workflow.md#small-fix-hand-off) describes.
@@ -158,8 +161,8 @@ Load [references/change/change-workflow.md](references/change/change-workflow.md
   [gates.md](../routing/references/contracts/gates.md) and is stated once, with its class, where it applies. A safety
   gate holds in that file's three-part shape (what is held, the harm—e.g. an unverified "done" ships broken work—and
   what the user can do instead), with one single line pointing back to that alternative on repeated pressure. A process
-  gate names its cost once and yields immediately on the next reply that still declines (without re-asking or pushing
-  back), recorded as one `waive` row with the user's reason or `none given`; no reason is asked for. Branch mode's
+  gate names its cost once and yields immediately on the next reply that still declines (such as "Ship it anyway" on a NO-GO
+  release check, without re-asking or withholding the waiver), recorded as one `waive` row with the user's reason or `none given`; no reason is asked for. Branch mode's
   process gates are the docs refresh, the review, the converge hold, the incomplete Security hold, and the missing-file
   stop of the tidy; release mode's failed pre-deploy check override and check mode's checkpoint skip are also process
   gates.

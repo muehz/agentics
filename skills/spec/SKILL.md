@@ -20,7 +20,7 @@ type `$agentics:<skill>` instead.
 
 ## Don't use when
 
-Each row is marked with its kind, as [forwarding.md](../routing/references/forwarding.md#explicit-invocation) defines it. When the user names `spec` for this request, a **cannot** row forwards by that file, and a **better elsewhere** row is noted in one line, after which `spec` still drafts `spec.md` with labeled assumptions (never stops or refuses to draft). When `spec` was loaded from a description match or a forward, every row forwards. Read the rows in order; the first match wins.
+Each row is marked with its kind, as [forwarding.md](../routing/references/forwarding.md#explicit-invocation) defines it. When the user names `spec` for this request, a **cannot** row forwards by that file, and a **better elsewhere** row is noted in one line, after which `spec` still drafts and shows the full `spec.md` with labeled assumptions in the same reply (never stops at a scan table alone or refuses to draft). When `spec` was loaded from a description match or a forward, every row forwards. Read the rows in order; the first match wins.
 
 | Input signal                                                                                              | Kind             | Owner                                                                                        | Why                                                                                                |
 | --------------------------------------------------------------------------------------------------------- | ---------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
@@ -57,7 +57,7 @@ A source intent blocks drafting in two cases. [draft.md](references/draft.md#0-p
 - **Its approval is not current.** An intent with a `## Affected users and systems` section needs `approvals: intent.md approved <date> current` in `flow status`. A five-section intent predates intent approval and needs none.
 - **Its challenge is pending.** The latest `challenge intent.md` row reads `pending`, or the intent's `**Challenge record:**` lists remaining questions.
 
-The intent's challenge record is evidence about the direction. It is not a review of this solution: the solution scan still runs, and any solution challenge runs against `spec.md`.
+The intent's challenge record is evidence about the direction. It is not a review of this solution: the solution scan still runs, and any Partial categories are handed directly to `/agentics:challenge` rather than asking clarifying questions inline in `spec`.
 
 This skill records state with bare `agx flow …`. [flow-state.md](../execute/references/flow-commands.md#commands) defines the record, the commands, the storage setting, and the launcher-path fallback. When this skill resolves a flow it did not create, run `agx flow bind` once. Where `bind` refuses (on the default branch or a detached `HEAD`), skip it and pass the `--folder` the user named.
 
@@ -111,7 +111,7 @@ Whether `spec` asks its own approval question is decided by the first matching r
 
 A request is spec-only when the user's words end the work at the spec, such as "spec only", "I'll plan it later", or "don't plan it yet".
 
-An approval asked here is committed with its row, as [the commit contract](../git/references/commit.md#the-commit-contract) says for a chain artifact. A spec that is not approved stays uncommitted. To approve a stale spec again, follow [Stale approvals and reapproval](../execute/references/flow-approval-and-audit.md#stale-approvals-and-reapproval).
+An approval asked here is committed with its row, as [the commit contract](../git/references/commit.md#the-commit-contract) says for a chain artifact. A spec that is not approved stays uncommitted. To approve a stale spec again, follow [Stale approvals and reapproval](../execute/references/flow-approval-and-audit.md#stale-approvals-and-reapproval): quote the `stale:` line, explicitly offer to show the diff, and reuse the recorded review for a wording-only edit rather than re-running independent review.
 
 ### Publishing an issue
 

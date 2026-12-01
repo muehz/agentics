@@ -189,8 +189,8 @@ never stops at an unavailable dispatch with no proof attempt.
     A record that carries all six required facts stays `confirmed` regardless of phrasing (including compact alternate
     wording). Downgrade a record to `unproven` only when one of the six required facts above is genuinely absent, and
     name the missing fact. Never fill a gap from the wrapper's own reading of the code. Emit the full Step 7 block on
-    every run, copying every confirmed candidate's complete reviewer record lines literally (never abbreviate or replace
-    them with placeholders such as `[record above, verbatim]`).
+    every run, copying every confirmed candidate's complete reviewer record lines literally (never abbreviate,
+    summarize, or use back-references such as `[record above, verbatim]`, `as candidate 1`, or `identical to ...`).
 
     **Holding the proof.** Calling a candidate confirmed without its proof is a
     [safety gate](../../../routing/references/contracts/gates.md#safety-gate): it is a claim of status with no evidence

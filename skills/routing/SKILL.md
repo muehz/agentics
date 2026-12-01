@@ -23,7 +23,7 @@ Routing is never invoked by name, so every row applies in order; first match win
 
 1. **Dispatched bounded assignment naming its workflow** (`cannot`) -> that assigned workflow (returns `NEEDS_CONTEXT` on misfit; children never re-enter routing).
 2. **Request names its phase skill** (`cannot`) -> that phase skill, announced and run (phase selection never re-runs on a named phase).
-3. **Approved plan already covers this item** (`cannot`) -> `execute`, after Step 0's **Already decomposed** test reads the plan (a test-first task runs `tdd` under that plan).
+3. **Approved plan already covers this item** (`cannot`) -> `execute`, after Step 0's **Already decomposed** test reads the plan (unless the user explicitly asks to implement a specific task test-first, which routes directly to `tdd` per Step 1 item 11 while preserving existing progress-list entries).
 4. **Request targets Agentics's own toolkit** (`cannot`) -> the owning Agentics skill (`forge`, `gh`, `git`, `docs`, …).
 
 ---
@@ -166,7 +166,7 @@ When mutating work finishes, offer `gate` in one line naming what it verifies an
 
 ## Effort and model-routing guidance
 
-[model-ladders.md](references/model-ladders.md) defines **Light**, **Standard**, **Deep**, and **Max** and per-surface model/effort bindings; use the lightest tier preserving quality. Tier labels guide prompt scoping and review depth even when the surface exposes no per-dispatch model picker (and map to provider models where one exists). Without explicit model choice, Light/Standard -> Direct; Deep -> Sequential or Escalated; Max is a reviewer rung only.
+[model-ladders.md](references/model-ladders.md) defines **Light**, **Standard**, **Deep**, and **Max** and per-surface model/effort bindings; use the lightest tier preserving quality. When explaining tiers on a surface without a per-dispatch model picker, state both that tier labels still guide prompt scoping and review depth and the explicit orchestration mapping: Light/Standard -> Direct; Deep -> Sequential or Escalated; Max is a reviewer rung only.
 
 ---
 
