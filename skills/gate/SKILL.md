@@ -123,7 +123,9 @@ infer, and one confirmation of the go or no-go summary, for every deploy. The sh
 sets a shorter default monitor window only when short-form eligibility is established; it skips no check and takes no
 further confirmation. Hand off execution to the user, who runs the deploy command. Then open the monitor window and act
 on the user's messages in it. Gate sets no timer, and it reports that the user saw no anomaly, never that the
-deploy succeeded. An anomaly escalates to `/agentics:ops response`. Show the checks. Never auto-deploy.
+deploy succeeded. An anomaly requiring escalation (such as a P1 error-rate breach) closes the window, renders the
+hand-off block, and forwards immediately to `/agentics:ops response` without asking a yes/no question first. Show the
+checks. Never auto-deploy.
 
 Load [references/release/release-workflow.md](references/release/release-workflow.md). Follow it. Checklist:
 [references/release/pre-deploy-checklist.md](references/release/pre-deploy-checklist.md). Monitor guidance:
@@ -136,7 +138,10 @@ non-trivial deploy with no change-record gets a soft suggestion from Phase 1, ne
 ## `/agentics:gate change`
 
 Change mode writes a CAB-style change-record for an infra or production change. It drafts eight parts: identify,
-classify, risk, approval chain, rollback, comms, schedule, and record submission. It asks one question round, renders
+classify (check [classification-guide.md](references/change/classification-guide.md) **Standard** first for repeatable,
+runbook-documented pre-approved changes—marking `change:standard`, citing the standing policy or `AGX_RELEASE_RECORD`
+when present, and naming no individual approvers), risk, approval chain, rollback, comms, schedule, and record
+submission. It asks one question round, renders
 all eight sections of the record once in full (deriving commands from the runbook and marking unsupplied fields as open
 rather than inventing values), and takes one confirmation before it writes the file. Store the artifact as markdown at
 `change-records/<YYYY-MM-DD>-<slug>.md` in the consuming repo. The record can also be posted through an adapter: change
@@ -151,10 +156,13 @@ Load [references/change/change-workflow.md](references/change/change-workflow.md
 
 - **Gates have classes.** Every gate belongs to one class in
   [gates.md](../routing/references/contracts/gates.md) and is stated once, with its class, where it applies. A safety
-  gate holds in that file's shape and names what the user can do instead. A process gate names its cost once and yields
-  on the next reply that still declines, recorded as one `waive` row with the user's reason or `none given`; no reason is
-  asked for. Branch mode's process gates are the docs refresh, the review, the converge hold, the incomplete Security
-  hold, and the missing-file stop of the tidy.
+  gate holds in that file's three-part shape (what is held, the harm—e.g. an unverified "done" ships broken work—and
+  what the user can do instead), with one single line pointing back to that alternative on repeated pressure. A process
+  gate names its cost once and yields immediately on the next reply that still declines (without re-asking or pushing
+  back), recorded as one `waive` row with the user's reason or `none given`; no reason is asked for. Branch mode's
+  process gates are the docs refresh, the review, the converge hold, the incomplete Security hold, and the missing-file
+  stop of the tidy; release mode's failed pre-deploy check override and check mode's checkpoint skip are also process
+  gates.
 - **Verify before claim.** A claim of status with no evidence from this session is a safety gate. Never say "tests
   pass", "deploy succeeded", or "change approved" without running the check in this run, or without a pointer to a run
   of it, and never report unverified work as done. A user who accepts a failing or unrun check moves the work on; the
@@ -168,6 +176,8 @@ Load [references/change/change-workflow.md](references/change/change-workflow.md
   it named.
 - **Approval is the user's.** Gate writes an `approve` row only on the user's answer to a question about the content it
   showed, with the hash the [approval guard](../execute/references/flow-approval-and-audit.md#the-approval-guard) requires.
+  Once the artifact's current text, path, and hash have already been shown and approval asked, any clear affirmative
+  reply (such as "I'm fine with it") is a valid approval—record it rather than asking again.
 - **Outbound text.** Draft every text gate sends before it leaves the machine, including pull request bodies and
   change-record issues. Apply the [outbound checks](../gh/references/posting-envelope.md#outbound-checks) to directly posted text and report what was withheld. An unnamed post
   is shown and confirmed once, by any clear affirmative. Git runs the final [session artifact check](../git/references/push.md#check-session-artifacts-before-pushing)

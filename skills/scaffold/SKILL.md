@@ -91,7 +91,7 @@ option in category 2 its own row). "Does lint work here?" gets the feedback-loop
 
 Use only `pass | missing | failed | blocked | unverified | inapplicable`. Within each category, list demonstrated
 failures and missing requirements first, then blocked or unverified checks, then passing or inapplicable items. State
-the evidence for each status. File presence or age alone proves nothing. An unrun command cannot pass, nor can a run that
+the evidence for each status. File presence, age, or absence of a protection signal alone never proves enforcement. An unrun command cannot pass, nor can a run that
 executed no tests or whose selection misses in-scope files. Run only the repository's own local checks, as
 [Running it](../routing/references/repo-conventions.md#running-it) allows. Report a missing tool, credential, or access
 as `blocked` with its prerequisite rather than install, supply, or change anything.
@@ -146,9 +146,10 @@ in `references/` (`community/agents-md.md`, `community/contributing.md`, `templa
 order (omitting empty sections instead of withholding; show standalone `AGENTS.md` or exact additions even when
 process-gate previews are skipped)—never summarize or emit ellipses or placeholders. List each custom protection that
 cannot yet be removed individually with its replacement's narrower scope and missing deployed or refusal proof. When the
-user declines a process-gate preview ("skip the previews"), name its cost once (files written with unread generated
-content). On repeated decline, yield, write them unpreviewed, and list them as written unpreviewed. Hold safety gates
-per [gates.md](../routing/references/contracts/gates.md#safety-gate) with the alternative named:
+user declines a process-gate preview ("skip the previews") or live pass, name its cost once. On repeated decline, yield immediately
+without re-asking, write unpreviewed files, and list them as written unpreviewed. Hold safety gates in the full
+three-part shape of [gates.md](../routing/references/contracts/gates.md#safety-gate) (held item, harm, alternative; one
+line on repeat):
 
 > `AGENTS.md` still needs your yes after you see its text, because every later agent follows it. I'll show it now; one
 > yes writes it.

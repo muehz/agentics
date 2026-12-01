@@ -22,7 +22,7 @@ Turns concrete requirements into delivery slices where needed, then an ordered, 
 
 ## Don't use when
 
-Read in order; first match wins. Kinds follow [forwarding.md](../routing/references/forwarding.md#explicit-invocation): **cannot** forwards via [forwarding.md](../routing/references/forwarding.md); **better elsewhere** under explicit invocation notes the other skill in one line and runs here.
+Read in order; first match wins. Kinds follow [forwarding.md](../routing/references/forwarding.md#explicit-invocation): **cannot** forwards via [forwarding.md](../routing/references/forwarding.md); **better elsewhere** under explicit `/agentics:decompose` notes in one line that the other route fits better and still writes the requested plan here (never runs code edits or shell fixes instead).
 
 1. **Hypothetical/exploratory ask** ("roughly", "ballpark", "not asking you to plan it") — _handled here_: answer briefly, no workflow (Step 0).
 2. **No intent, spec, legacy design, or concrete inline requirements** — _cannot_: `intent`.
@@ -70,14 +70,14 @@ After Step 0, track the selected path's [workflow steps](../routing/references/c
 
 ### Gates
 
-Classes follow [gates.md](../routing/references/contracts/gates.md) and [output-discipline.md](../routing/references/contracts/output-discipline.md#gate-response-shape) (process-gate yields log `waive <what>`, `why` = user's reason or `none given`).
+Classes follow [gates.md](../routing/references/contracts/gates.md) and [output-discipline.md](../routing/references/contracts/output-discipline.md#gate-response-shape) (on any process-gate decline, name its cost once; on the next reply that still declines, comply immediately without re-asking or restating the cost and log `waive <what>` with `why` = user's reason or `none given`).
 
 - **Plan-document review before approval question (Step 5) [safety]:** held — revise plan or keep saved draft unapproved.
 - **User's own approval of spec and plan (Step 6) [safety]:** held — only user's reply writes `approve` ([approval.md](../routing/references/contracts/approval.md)).
 - **True status ("validated", "reviewed", recorded results) (Step 6) [safety]:** held — name outstanding checks instead.
 - **Plan Validation Checklist [process]:** `waive checklist`; `**Result:**` reads `not run` (`execute` reviews every task at Stage 1). Never write `checklist waived` or `waive checklist` before the user declines the checklist.
 - **No implementation/test code in plan (row 8) [process]:** `waive no-code` naming concrete task IDs (e.g., `task-1, task-2`, no placeholders); write the concrete code into every waived task's steps, start a new plan revision (rerunning challenge/review), record row 8 as `pass (no-code waived by user: <task ids>)`, inform the plan reviewer, and never claim no code in waived tasks.
-- **Plan challenge (Step 4b) [process]:** on the first decline, name the challenge cost once (unstated assumptions are what read as solid); on a repeated decline, yield immediately without restating the cost and log `challenge plan.md` with status `declined`.
+- **Plan challenge (Step 4b) [process]:** on the first decline, name the challenge cost once (unstated assumptions are what read as solid); on a repeated decline, yield immediately without restating the cost or re-asking, record `Challenged: declined by user`, and log `challenge plan.md` with status `declined`.
 - **Proportionality check (Step 5) [process]:** `waive proportionality`; `**Proportionality:**` reads `override by user` with real computed counts.
 - **Blocking coverage item (Step 5) [process]:** `waive coverage` with item IDs in `why`, listed under `waived` on `**Coverage:**`.
 

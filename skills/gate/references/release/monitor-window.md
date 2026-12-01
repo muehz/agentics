@@ -70,7 +70,8 @@ The severity guess is a starting point for `/agentics:ops response`, which owns 
     Rollback: <staged in Section 4 | not staged: <the reason the checklist recorded>>
     ```
 
-3. **Forward once** to `/agentics:ops response`, as the workflow says.
+3. **Forward immediately once** to `/agentics:ops response` without asking a yes/no confirmation question first (an
+   active incident is a safety-stop hand-off).
 4. **Stop monitoring.** Gate does not re-monitor this release.
 
 ## Rollback shortcut

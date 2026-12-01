@@ -53,7 +53,10 @@ read is not proof of absence. Preserve any existing scanner/advisor checks. Repo
 1. Discover the actual hook manager and installation path. Read package/build scripts, manager configuration, hook files
    and referenced scripts. Inspect effective `core.hooksPath`, its origin, generated launchers and the active pre-commit
    path. A Husky, Lefthook, pre-commit or custom file that Git never invokes is not an installed check. Inspect all
-   discovered managers for conflicts. Recommend that the active manager be extended, not that another be added.
+   discovered managers for conflicts. Recommend that the active manager be extended, not that another be added; when
+   previewing a secret-scan integration in init, also preview the full minimal scanner config (such as `.gitleaks.toml`)
+   and never pre-fill `➡️` default answers for consumer-owned security policy decisions that belong to the repository
+   owner.
 2. Trace each scan invocation through wrappers to its executable, supported version/flags and policy. Record index
    versus working-tree/history scope, include/exclude selection, redaction and handling of findings, missing tools,
    scanner errors and incomplete scans. Read ignored paths, baselines, suppressions and flags or shell control flow that
