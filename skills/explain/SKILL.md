@@ -176,8 +176,9 @@ Run only on an ask for architectural problems/improvements (Mode dispatch row 3)
    pair of lead lenses (two lenses per critic): (1) Abstraction fit + complexity vs. value, (2) Data model + boundary
    discipline, (3) Evolution readiness + consistency. Under [fallback](#dispatch), apply all six lenses inline and note
    reduced independence.
-3. **Judge as lead** (not aggregator): bucket every finding into **Act on**, **Consider**, **Noted**, or **Dismissed**
-   (state a reason for each dismissal). Only leave the buckets empty when code was actually read and zero issues exist.
+3. **Judge as lead** (not aggregator): whenever code facts are available in the session, populate every applicable bucket
+   (**Act on**, **Consider**, **Noted**, or **Dismissed** with a concrete dismissal reason for each dismissed item).
+   Only leave the buckets empty when code was actually read and zero issues exist.
 
 **Safety gate ([gates.md#safety-gate](../routing/references/contracts/gates.md#safety-gate)):** never assert a finding
 without reading code in this session (unread designs produce confident wrong verdicts; alternative: read code first,
@@ -203,6 +204,9 @@ product, not style.
 - **Null results are findings** ("no ticket discusses this threshold").
 - **Don't rationalize:** present-day plausibility does not prove original intent.
 - **Check user guesses** as candidates; cite plain user statements of their own decisions as stated in this session.
+- **Authorship is not decision ownership:** commit authorship alone never proves who picked an undocumented value or made
+  a design choice; put who chose it under **What We Don't Know** naming the commit author as next contact (never under
+  **What We Can Reasonably Infer**).
 
 ### Step 1: Target and question
 
@@ -233,10 +237,10 @@ Enumerate host-exposed MCPs (never add repo MCP config) and classify them into t
 [source-playbook.md](references/source-playbook.md) (source control, issue tracker, docs, team chat, observability,
 error tracking, product analytics). Dispatch one investigator per actually available searched category in one message (never
 invent an issue-tracker investigator or `gh issue` search when no tracker MCP is exposed and no issue is named; never pool
-categories), giving each investigator [investigator-prompt.md](references/investigator-prompt.md), its category playbook
-from [source-playbook.md](references/source-playbook.md),
+categories). State each investigator's inputs explicitly—[investigator-prompt.md](references/investigator-prompt.md), its
+own category playbook from [source-playbook.md](references/source-playbook.md),
 [incident-postmortem.md](references/sources/incident-postmortem.md) when the target looks defensive, the code anchor
-from Step 2, and the user's question. Never report results for an unsearched category; use the skip labels in
+from Step 2, and the user's question—and state that **all findings including null results** go to the synthesizer. Never report results for an unsearched category; use the skip labels in
 [source-playbook.md#skipped-categories](references/source-playbook.md#skipped-categories).
 
 Skip a category only for no MCP/CLI path, provable irrelevance, or an unreachable external ticket ID

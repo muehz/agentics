@@ -229,7 +229,10 @@ never stops at an unavailable dispatch with no proof attempt.
         - location (file:line of the assertion),
         - claimed behavior,
         - the mutant as applied (file:line and edit),
-        - the reviewer's record lines, copied verbatim in full for each candidate,
+        - the reviewer's record lines, copied verbatim in full inside this block for each candidate
+          (`Original named test:`, `Package and transitive importer tests:`, `Behavior change:` when `replace`,
+          `Other assertions in test:`)—never write a back-reference such as `as above`, `as quoted above`, or
+          `as in steps ...`,
         - the decision.
 
         The decision is `remove` when another test killed the mutant (name that test), or `replace` when none did. A
@@ -246,8 +249,8 @@ never stops at an unavailable dispatch with no proof attempt.
       `equivalent mutant`, uncarried file, refused write, unavailable test command, a missing fact, or
       `proof declined by caller`.
     - **Assurance.** This run proves only that the named mutants survived or died. It proves nothing about mutants
-      nobody named. When either the finder or the reviewer pass ran in this session, add `self-read (not independent)`
-      here.
+      nobody named. State explicitly that **a clean sweep is not assurance of test quality**. When either the finder or
+      the reviewer pass ran in this session, add `self-read (not independent)` here.
 
     Then name the next step for the confirmed work. Read the rows in order; the first match wins.
 

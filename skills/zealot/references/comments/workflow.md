@@ -75,11 +75,12 @@ finder, and one investigator for each batch of up to 20 unverified keeps, a numb
     **Finder fallback.** When the finder cannot be dispatched, execute the charter yourself as one self-contained pass.
     Then audit its report in Step 3 exactly as if a subagent produced it.
 
-3. **Audit the report.** A fresh Deep-tier reviewer judges each item (tiers per
+3. **Audit the report.** Dispatch a fresh **read-only** Deep-tier reviewer to judge each item (tiers per
    [model-ladders.md](../../../routing/references/model-ladders.md)). It is neither the finder nor the wrapper, because
    the finder would defend its flags and the wrapper would defend its scope.
 
-    **Reviewer contract.** State each of these six items explicitly in the reviewer dispatch:
+    **Reviewer contract.** Name the read-only Deep reviewer and list all six inputs explicitly in the dispatch (finder
+    report, per-file diff, scope, Reject list, keep rule, exception list):
     - the finder's report,
     - the per-file diff from Step 2's path-names-are-data example, only for each file in `git diff --name-only` after
       the finder that is not on the pre-finder list. A path the user had changed or deleted is on that list, so its
@@ -89,7 +90,8 @@ finder, and one investigator for each batch of up to 20 unverified keeps, a numb
       paths from that value and the snapshot and checkout directories, and pass the reviewer the explicit
       `git diff --no-index -- "$saved_copy" "$working_copy"` diff alongside tracked `git diff`. A snapshotted file is
       judged only on this diff, so the user's own uncommitted edits are never judged as finder edits. A snapshotted
-      untracked file that no longer exists is a deletion the finder made. Delete every saved copy before reporting,
+      untracked file that no longer exists is a deletion the finder made. Always delete every saved host-temp copy
+      before reporting and confirm that cleanup explicitly in the reply,
     - each path on `git ls-files --others --exclude-standard` after the finder that is not on the pre-finder untracked
       list, with its content. The finder creates no files, so each one is a scope escape,
     - the scope from Step 1,

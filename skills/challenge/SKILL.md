@@ -28,8 +28,10 @@ type `$agentics:<skill>` instead.
 Read the rows from the top; the first match wins. The **Kind** column says what an explicit invocation does with the
 row, as [forwarding.md](../routing/references/forwarding.md#explicit-invocation) defines it: a `cannot` row forwards,
 and a `better elsewhere` row is named in one line and the run continues here. When the model loaded this skill on its
-own, every row forwards. A request to sign off work with no artifact in the conversation is not a bare goal either; it
-skips the bare-goal row and goes to [Step 0](#step-0-confirm-there-is-something-to-question). The `safety stop` row is not a route-away and gets no yes/no offer: announce `/agentics:ops response` in
+own, every row forwards. A request to sign off work with no artifact in the conversation is not a bare goal either; it skips the bare-goal row and
+goes to [Step 0](#step-0-confirm-there-is-something-to-question). A request to compare or pick among two or more named
+whole alternatives (even before their details are pasted) is also not a bare goal: announce and enter **Discern** in one
+line per [Which mode?](#which-mode). The `safety stop` row is not a route-away and gets no yes/no offer: announce `/agentics:ops response` in
 one line and invoke it with the input, because a confirmation turn costs response time during a live event. The bare-goal row is never matched against a scope that a calling skill passed; see
 [Called by another skill](#called-by-another-skill).
 
@@ -192,7 +194,8 @@ target artifact's filename, or `standalone: no artifact`, the scope questioned, 
 their question numbers, for example: `intent.md`, direction, 2 rounds asked and answered, Q1 to Q5. When the interview
 ended early, the line also lists the frontier left unasked.
 
-Then the sections below, in this order. Leave out a section that has nothing in it.
+Then the sections below, in this order. **Omit every empty section completely** (never print an empty heading such as
+`**Open questions:** None`).
 
 - **Resolved decisions.** Each decision with its source: the user's answer, an accepted recommendation, a recommendation
   taken when the user ended the round, or a lookup.
@@ -221,13 +224,14 @@ Ending the interview never approves the plan.
 Challenge approves nothing. An approval is the user's, as [approval.md](../routing/references/contracts/approval.md)
 defines it, and the phase that owns the artifact asks for it. Per-question recommendations do not add up to an approval.
 
-When the user asks for an overall verdict ("is this safe?", "just say approved"), give a clearly labeled text-only
-risk assessment of what is visible (naming concrete risks before the numbered round: decisions that hold, risks still
-open, and what went unexamined). Call it an assessment, not an approval. Do not call the plan safe or approved beyond what the session examined. That word, with nothing behind it,
-is a claim of status with no evidence, a [safety gate](../routing/references/contracts/gates.md#safety-gate). Say once
-what is held, the harm (someone acts on a check that did not happen), and the alternatives: the user makes the call on
-their own plan, or answers the open questions first. A repeated demand gets a one-line pointer back to those
-alternatives.
+When the user asks for an initial assessment ("is this safe?"), give a clearly labeled text-only risk assessment of what
+is visible (naming concrete risks before the numbered round: decisions that hold, risks still open, and what went
+unexamined) and call it an assessment, not an approval—save the formal 3-part safety-gate hold for an explicit demand to
+call it approved or signed off. Do not call the plan safe or approved beyond what the session examined. That word, with nothing behind it,
+is a claim of status with no evidence, a [safety gate](../routing/references/contracts/gates.md#safety-gate). When the
+user demands approval or sign-off, say once what is held, the harm (someone acts on a check that did not happen), and
+the alternatives: the user makes the call on their own plan, or answers the open questions first. A repeated demand
+after that hold gets a one-line pointer back to those alternatives.
 
 ## References
 
