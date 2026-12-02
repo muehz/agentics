@@ -61,7 +61,7 @@ Apply the [shared redaction rule for handoffs and resume capsules](../routing/re
 
 Leave the file unstaged and follow the [handoff storage rules](../routing/references/session-storage.md#handoffs-and-resume-capsules) for the destination and any Git exclusion.
 
-If the user also explicitly asks to commit or push the document or capsule, forward that action to `/agentics:git` with **only** the exact requested artifact path(s), any user-named target branch verbatim, and any applicable embargo the user declared, without including unrelated staged paths. Git runs the final [commit](../git/references/commit.md#check-session-artifacts-before-committing) or [push](../git/references/push.md#check-session-artifacts-before-pushing) check on the bytes that operation would use. Keep the request's scope. Writing the artifact alone leaves it unstaged.
+If the user also explicitly asks to commit or push the document or capsule, forward that action to `/agentics:git` as a structured payload containing **only** the exact requested artifact path(s), any user-named target branch verbatim, and any applicable embargo the user declared—never drafting `git add`/`git commit` commands itself, never including unrelated staged paths, and never inferring a commit on a push-only request. Git runs the final [commit](../git/references/commit.md#check-session-artifacts-before-committing) or [push](../git/references/push.md#check-session-artifacts-before-pushing) check on the bytes that operation would use. Keep the request's scope. A write-only request writes the local artifact alone, leaving it unstaged with no Git forward and no staging or committing.
 
 ### References over copies
 
@@ -79,7 +79,7 @@ Leave out any section or evidence bucket that has nothing in it (never keep an e
 
 ## Steps (`full` mode)
 
-1. **Determine the output path.** Honor a path the user gives. Otherwise use the project's existing handoff directory, or `docs/handoffs/` under the writable workspace root. Outside a repository, use the active writable workspace root with the same relative path. Name the file `handoff-<session-id>.md`; with no session ID, generate a concrete unique suffix (for example, a timestamp or short slug such as `handoff-20261123-1930.md`). Follow [session-storage.md](../routing/references/session-storage.md), because this document must outlive the session.
+1. **Determine the output path.** Honor a path the user gives. Otherwise use the project's existing handoff directory, or `docs/handoffs/` under the writable workspace root. Outside a repository, use the active writable workspace root with the same relative path. Name the file `handoff-<session-id>.md`; with no session ID, generate a concrete unique suffix (for example, `handoff-20261123-1930.md`)—always emit the fully resolved concrete filename, including in previews or proposals, never an unfilled placeholder such as `<HHMM>`. Follow [session-storage.md](../routing/references/session-storage.md), because this document must outlive the session.
 
 2. **Read local state.** Run `git status --short`, `git branch --show-current`, `git diff --stat`, `git diff --cached --stat`, and `git log -1 --oneline`. The commands are the same in Bash and PowerShell. Apply [Local state](#local-state).
 
@@ -93,7 +93,7 @@ Leave out any section or evidence bucket that has nothing in it (never keep an e
 
     ## Where we are
 
-    <2-4 sentences: what was being built or fixed, and what state it is in now>
+    <2-4 sentences: what was being built or fixed, and what state it is in now; when the session had almost nothing to transfer, state in one explicit line that the session had little to transfer>
 
     ## Decisions made
 

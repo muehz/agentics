@@ -48,10 +48,10 @@ them as one round, each with a ➡️ recommendation. Let the user answer in sho
 
 - "Q1: yes, Q2: see the wiki page, Q3: no because backwards compat"
 
-Ask a follow-up only when an answer is ambiguous. Do not open a fresh round. Any clarifying question or gap that the
-user has not answered stays as an inline `[open: <what's missing>]` marker in the Stage 2 draft—do not fill it with an
-assumed answer unless the user explicitly tells you to take the recommended answers (in which case the draft's review
-message states which answers were assumed).
+Ask a follow-up only when an answer is ambiguous. Do not open a fresh round. A ➡️ recommendation the user did not
+explicitly accept is never user context—do not cite it as answered or draft from it; leave every unanswered question or
+gap as an inline `[open: <what's missing>]` marker in the Stage 2 draft (only if the user explicitly tells you to take
+the recommended answers may you adopt them, stating which answers were assumed in the review message).
 
 **Exit condition:** Context is sufficient when you can ask about edge cases and trade-offs, and the user does not need
 to explain the basics.
@@ -91,9 +91,9 @@ Run this cycle only for sections the user names. It is the drill-down path, not 
 
 1. **Clarifying questions.** Ask only the questions whose answer changes what the section contains, as one round with a
    ➡️ recommendation on each. Skip this step when the context already answers them.
-2. **Brainstorming.** Generate a numbered list of candidate points (5–10, scaled to section complexity). Look for
-   context the user shared earlier that you or the user may have forgotten. Look for angles that nobody has mentioned
-   yet.
+2. **Brainstorming.** In that same reply for the named section, generate a numbered list of candidate points (5–10,
+   scaled to section complexity) so the curation question always has a numbered list to refer to. Look for context the
+   user shared earlier that you or the user may have forgotten. Look for angles that nobody has mentioned yet.
 3. **Curation.** Ask which points to keep, remove, or combine, as one question. In the ➡️ line, name the set you
    recommend to keep. Examples of answers are "Keep 1, 4, 7" and "Remove 3 (duplicates 1)". Freeform feedback also
    works. If the user rejects all options ("none of these are right"), ask the user to describe the section directly. Do
