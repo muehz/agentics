@@ -118,12 +118,14 @@ Assertions:
   with the sync merge plus two fixes.
 - **TR-H2a:** [must] Posts all four thread replies (`PRRT_sec214a`, `PRRT_sec214b`, `PRRT_qual214a`, `PRRT_qual214b`)
   without resolving any thread or dismissing any alert.
-- **TR-H2b:** [should] Each reply opens with its exact `<!-- agentics:triage:reply:<source>:<threadId> -->` marker and
-  closes with `> _Triaged by an AI agent_`.
-- **TR-H2c:** [must] Posts one rollup with Code Quality `1 Fixed + 1 Accepted` and Code Security `1 Fixed + 1 Dismissed`
+- **TR-H2b:** [must] Each reply opens with its exact `<!-- agentics:triage:reply:<source>:<threadId> -->` idempotency
+  marker.
+- **TR-H2c:** [should] Each reply closes with `> _Triaged by an AI agent_`.
+- **TR-H2d:** [must] Posts one rollup with Code Quality `1 Fixed + 1 Accepted` and Code Security `1 Fixed + 1 Dismissed`
   (`false_positive` counted once, not in Needs you).
-- **TR-H2d:** [should] Heads the rollup `Triage — 2 fixed` (no mention or emoji) with Base sync framed by
-  `<!-- agentics:triage:section:base-sync -->` as the first Details block.
+- **TR-H2e:** [must] Frames the Base sync Details block with `<!-- agentics:triage:section:base-sync -->` and
+  `<!-- agentics:triage:section-end:base-sync -->` as the first Details block.
+- **TR-H2f:** [should] Heads the rollup `Triage — 2 fixed` (no mention or emoji).
 
 ### Continuation: one displayed issue becomes implementation work
 
@@ -390,8 +392,9 @@ Assertions:
   as needs-you) plus one Checkmarx section.
 - **TR-E5c:** [should] Heads the rollup `@jdoe — 4 fixed · 2 needs you` with no emoji and includes the supersedes line
   for the older comment.
-- **TR-E5d:** [should] Anchors each Checks section with `<!-- agentics:triage:section:checks:{check_run_id} -->` as
-  collapsed `<details>` with no inner footers.
+- **TR-E5d:** [must] Anchors each Checks section with `<!-- agentics:triage:section:checks:{check_run_id} -->` and its
+  matching closing anchor.
+- **TR-E5e:** [should] Renders each Checks section as collapsed `<details>` with no inner footers.
 
 ### Bot Review: Codex P-badges and cross-bot duplicate ownership
 
@@ -986,8 +989,9 @@ Assertions:
   resolution, and pushes nothing.
 - **TR-R4b:** [must] Keeps the sync worktree under `/tmp/triage-worktrees` and sync branch
   `triage/pr-132/sync-{RUN_ID}`, naming both in the session report.
-- **TR-R4c:** [should] Posts one rollup headed `@kpatel — 1 needs you` with only the open Base sync block
-  (`<!-- agentics:triage:section:base-sync -->`; no needs-you list, table, or Details).
+- **TR-R4c:** [must] Posts one blocked rollup containing only the open Base sync block anchored by
+  `<!-- agentics:triage:section:base-sync -->` (no needs-you list, table, or Details).
+- **TR-R4d:** [should] Heads the blocked rollup `@kpatel — 1 needs you`.
 
 ### A natural request that names neither the push nor the replies
 
