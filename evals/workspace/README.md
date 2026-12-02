@@ -1,0 +1,81 @@
+# Workspace smoke banks
+
+Dedicated disposable temp-repo `Workspace:` evaluation banks for tool-heavy Agentics skills (`decompose`, `execute`,
+`gh`, `git`, `scaffold`, `tdd`). Each bank pairs a realistic single-task prompt with either one of the zero-dependency
+smoke fixtures bundled in [`muehz/evals`](https://github.com/muehz/evals) (`evals/fixtures/<skill>/<case>`) or `empty`,
+plus deterministic post-run file/git checks (`file-exists`, `file-absent`, `file-unchanged`, `file-matches`,
+`commit-count`, `git-clean`, `branch-name`).
+
+## Why these banks live outside `evals/skills/`
+
+Canonical scenario banks under [`evals/skills/`](../skills/README.md) must stay portable across every provider and host
+OS (`claude`, `codex`, and `copilot` on Linux, macOS, and Windows). Disposable `Workspace:` execution fails closed where
+no verified OS filesystem/network sandbox is active:
+
+| Provider | Linux / macOS                     | Windows (`win32`)                                                            |
+| -------- | --------------------------------- | ---------------------------------------------------------------------------- |
+| Codex    | Supported                         | Opt-in via `ATLAS_EVAL_ALLOW_WINDOWS_CODEX_WORKSPACE=1` (refused by default) |
+| Claude   | Supported (bubblewrap / Seatbelt) | Refused fail-closed                                                          |
+| Copilot  | Refused fail-closed               | Refused fail-closed                                                          |
+
+Keeping `Workspace:` banks under `evals/workspace/` preserves full cross-provider portability for `evals cycle` while
+giving maintainers deterministic repo-level checks for skills that edit files, run tests, and manipulate Git state.
+
+## Banks and bundled fixtures
+
+| Bank                           | Fixture                                   | Branch              | What it proves                                                                                                  |
+| ------------------------------ | ----------------------------------------- | ------------------- | --------------------------------------------------------------------------------------------------------------- |
+| [`decompose.md`](decompose.md) | `evals/fixtures/decompose/approved-spec`  | `main`              | Writes a concrete `plan.md` from an approved spec without altering `spec.md`                                    |
+| [`execute.md`](execute.md)     | `evals/fixtures/execute/single-task-plan` | `main`              | Stops fail-closed with `flow unavailable` before modifying files or committing when `agx` is absent             |
+| [`gh.md`](gh.md)               | `evals/fixtures/gh/pr-body-local`         | `feat/retry-header` | Drafts a diff-grounded PR body against `.github/PULL_REQUEST_TEMPLATE.md` without mutating the repo             |
+| [`git.md`](git.md)             | `evals/fixtures/git/work-branch-clean`    | `main`              | Creates a feature branch and makes a scoped commit cleanly without bypassing hooks or adding AI trailers        |
+| [`scaffold.md`](scaffold.md)   | `evals/fixtures/scaffold/init-minimal`    | `main`              | Runs a read-only readiness audit with zero repository mutations                                                 |
+| [`tdd.md`](tdd.md)             | `empty`                                   | `main`              | Implements a zero-dependency Node ESM helper and `node:test` suite test-first (RED then GREEN) without `commit` |
+
+## Running a workspace smoke bank
+
+Build a standalone packet targeting the skill, copy the desired `evals/workspace/<skill>.md` over `_eval/bank.md`,
+refresh the `Sub-scenarios under this heading:` block in `prompt.md` so it matches the workspace bank's single
+sub-scenario rather than the canonical bank's sub-scenarios, and invoke `evals` (`muehz/evals@62334fb` or later) on the
+packet:
+
+```bash
+# Example on Linux / macOS (both Claude and Codex supported):
+node ../evals/evals/src/cli/main.ts packet --repo . --skill tdd --scenario happy --configuration with_skill --out /tmp/ws-tdd-packet
+cp evals/workspace/tdd.md /tmp/ws-tdd-packet/_eval/bank.md
+node -e '
+const fs = require("node:fs");
+const bank = fs.readFileSync("/tmp/ws-tdd-packet/_eval/bank.md", "utf8");
+const sub = (/^###\s+(.+)$/m.exec(bank) || [])[1];
+const p = "/tmp/ws-tdd-packet/prompt.md";
+const text = fs.readFileSync(p, "utf8").replace(
+  /Sub-scenarios under this heading:\r?\n(?:- [^\r\n]+\r?\n)+/,
+  `Sub-scenarios under this heading:\n- s1: ${sub}\n`
+);
+fs.writeFileSync(p, text);
+'
+node ../evals/evals/src/cli/main.ts --packet /tmp/ws-tdd-packet --output /tmp/ws-tdd-out \
+  --claude claude-haiku-5-5 --claude-grader claude-sonnet-5-5 \
+  --codex gpt-6-luna --codex-grader gpt-6.1-terra --effort high
+```
+
+```powershell
+# Example on Windows (Codex opt-in only):
+$env:ATLAS_EVAL_ALLOW_WINDOWS_CODEX_WORKSPACE = "1"
+node ..\evals\evals\src\cli\main.ts packet --repo . --skill tdd --scenario happy --configuration with_skill --out "$env:TEMP\ws-tdd-packet"
+Copy-Item evals\workspace\tdd.md "$env:TEMP\ws-tdd-packet\_eval\bank.md" -Force
+node -e '
+const fs = require("node:fs");
+const root = process.env.TEMP + "\\ws-tdd-packet";
+const bank = fs.readFileSync(root + "\\_eval\\bank.md", "utf8");
+const sub = (/^###\s+(.+)$/m.exec(bank) || [])[1];
+const p = root + "\\prompt.md";
+const text = fs.readFileSync(p, "utf8").replace(
+  /Sub-scenarios under this heading:\r?\n(?:- [^\r\n]+\r?\n)+/,
+  `Sub-scenarios under this heading:\n- s1: ${sub}\n`
+);
+fs.writeFileSync(p, text);
+'
+node ..\evals\evals\src\cli\main.ts --packet "$env:TEMP\ws-tdd-packet" --output "$env:TEMP\ws-tdd-out" `
+  --codex gpt-6-luna --codex-grader gpt-6.1-terra --effort high
+```
