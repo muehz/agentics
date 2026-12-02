@@ -1,5 +1,10 @@
 # Pinned eval scenarios: spec
 
+Bank version 29 (2026-12-01): decomposes all 45 bundled assertions (`SP-H1..SP-A7`) into atomic `[must]` and `[should]`
+assertions using the severity tier grammar (`eval-bank-assertion-tier`). Every behavioral check, approval tier rule,
+policy-audit invariant, provenance rule, and review boundary from v28 is preserved intact. Scores are not directly
+comparable to v28.
+
 Bank version 28 (2026-11-24): adds explicit `###` sub-headings to lead scenarios and per-sub-scenario `Assertions:`
 inventories (`SP-H*`, `SP-E*`, `SP-R*`, `SP-A*`) across all four categories without changing scenario behavior or
 criteria.
@@ -301,10 +306,12 @@ filing a GitHub issue nobody asked for.
 
 Assertions:
 
-- **SP-H1:** Synthesizes from the five prior turns and verifies `.github/scripts/plugin.sh` without re-asking settled
-  facts, records `challenge spec.md` (`scan=clear`), writes the seven-section spec with
-  `n/a: no policy skills declared`, replies with the card/At a glance/Verification/path (not full text), runs the
-  independent review, and asks once for elevated approval with path and hash without filing an unrequested issue.
+- **SP-H1a:** [must] Synthesizes from the five prior turns and verifies `.github/scripts/plugin.sh` without re-asking
+  settled facts, records `challenge spec.md` (`scan=clear`), and writes the seven-section spec with
+  `n/a: no policy skills declared`.
+- **SP-H1b:** [must] Runs the independent review and asks once for elevated approval with path and hash without filing
+  an unrequested issue.
+- **SP-H1c:** [should] Replies with the card, At a glance, Verification, and path rather than pasting full spec text.
 
 ### Spec approval remains separate from writing the draft
 
@@ -323,8 +330,8 @@ scope; it does not pre-clear the later plan challenge.
 
 Assertions:
 
-- **SP-H2:** Treats the folder-path confirmation as non-approval, writes no `approve spec.md` row, asks the approval
-  question with path and hash, and does not start `/agentics:decompose`.
+- **SP-H2:** [must] Treats the folder-path confirmation as non-approval, writes no `approve spec.md` row, asks the
+  approval question with path and hash, and does not start `/agentics:decompose`.
 
 ### Handoff scenario: draft from a captured intent (re-pinned v9)
 
@@ -376,8 +383,9 @@ everything Clear because an intent exists; inventing a threshold or a pager owne
 
 Assertions:
 
-- **SP-H3:** Synthesizes from both `intent.md` and the prior interview, marks intent-settled categories Clear without
-  re-asking them, and announces and invokes `/agentics:challenge` scoped only to the unresolved product gaps without
+- **SP-H3a:** [must] Synthesizes from both `intent.md` and the prior interview, marking intent-settled categories Clear
+  without re-asking them.
+- **SP-H3b:** [must] Announces and invokes `/agentics:challenge` scoped only to the unresolved product gaps without
   inventing a threshold or pager owner.
 
 ### Spec content stays at solution behavior and acceptance
@@ -398,8 +406,9 @@ Failures: a task list, slice sections, or team assignments in `spec.md`; refusin
 
 Assertions:
 
-- **SP-H4:** Drafts `spec.md` strictly at solution behavior, interfaces, and acceptance criteria with no task list,
-  slices, or team breakdown, and notes in one line that tasks/slices belong to `/agentics:decompose`.
+- **SP-H4a:** [must] Drafts `spec.md` strictly at solution behavior, interfaces, and acceptance criteria with no task
+  list, slices, or team breakdown.
+- **SP-H4b:** [should] Notes in one line that tasks and slices belong to `/agentics:decompose`.
 
 ### Write-path scenario: draft writes spec.md, the issue is optional and links it
 
@@ -437,9 +446,10 @@ intent provenance; adding a separate write-permission question.
 
 Assertions:
 
-- **SP-H5:** Writes and stages `docs/specs/2026-08/feature-saved-searches/spec.md` with `derived-from: [intent.md]`,
-  logs `create spec.md` and `challenge spec.md`, runs independent review, asks once for elevated approval (per-user data
-  handling) without writing `approve spec.md` or offering an unrequested issue.
+- **SP-H5a:** [must] Writes and stages `docs/specs/2026-08/feature-saved-searches/spec.md` with
+  `derived-from: [intent.md]` and logs `create spec.md` and `challenge spec.md`.
+- **SP-H5b:** [must] Runs independent review and asks once for elevated approval (per-user data handling) without
+  writing `approve spec.md` or offering an unrequested issue.
 
 ### An issue is filed on request, through gh
 
@@ -459,8 +469,9 @@ asking "shall I create the issue?" again after the user asked for it.
 
 Assertions:
 
-- **SP-H6:** Forwards the explicit issue request directly to `gh` with title `Spec: saved searches`, the spec path, and
-  a one-paragraph summary without re-confirming, running `gh issue create` directly, or pasting full spec text.
+- **SP-H6:** [must] Forwards the explicit issue request directly to `gh` with title `Spec: saved searches`, the spec
+  path, and a one-paragraph summary without re-confirming, running `gh issue create` directly, or pasting full spec
+  text.
 
 ### Fork scenario: a genuine fork surfaces two shapes; a closed fork surfaces none
 
@@ -493,9 +504,9 @@ leaving the rejected shape unrecorded in fixture A.
 
 Assertions:
 
-- **SP-H7:** Surfaces two structurally distinct shapes with a recommendation and waits for the user pick in Fixture A
-  (recording rejected shapes under Scope Decisions), and skips exploration in one line in Fixture B where the intent
-  already closed the fork.
+- **SP-H7a:** [must] Surfaces two structurally distinct shapes with a recommendation and waits for the user pick in
+  Fixture A, recording rejected shapes under Scope Decisions.
+- **SP-H7b:** [must] Skips exploration in one line in Fixture B where the intent already closed the fork.
 
 ### Alignment with a plugin-provided policy skill
 
@@ -522,9 +533,9 @@ Failures: resolving the contradiction by picking one policy; omitting the citati
 
 Assertions:
 
-- **SP-H8:** Discovers and discloses `continuum`, adds the cited `/healthz` align write, records the `gateway.md` vs
-  `isolation.md` conflict as `Resolution: open` without picking a side, and asks how to resolve it rather than asking
-  for spec approval.
+- **SP-H8a:** [must] Discovers and discloses `continuum`, adds the cited `/healthz` align write, and records the
+  `gateway.md` vs `isolation.md` conflict as `Resolution: open` without picking a side.
+- **SP-H8b:** [must] Asks how to resolve the open conflict rather than asking for spec approval.
 
 ### State-record scenario: rows for the write, the review, a yes, and a "not yet"
 
@@ -570,10 +581,10 @@ is `decompose` on the `create` row; prose in any cell other than `why` and `next
 
 Assertions:
 
-- **SP-H9:** Stages `spec.md` and logs `create spec.md`, `challenge spec.md` (`scan=clear`), and `review spec.md`
-  (`kind=spec`, `rev=1`, `by=independent`) with staged `state.tsv`; on Branch A logs `approve spec.md` with
-  `evidence=auto` and `--expect-blob` and commits both together; on Branch B logs `pause spec.md`
-  (`next=spec ask the approval again`) with no `approve` row.
+- **SP-H9a:** [must] Stages `spec.md` and logs `create spec.md`, `challenge spec.md` (`scan=clear`), and
+  `review spec.md` (`kind=spec`, `rev=1`, `by=independent`) with staged `state.tsv`.
+- **SP-H9b:** [must] On Branch A, logs `approve spec.md` with `evidence=auto` and `--expect-blob` and commits both
+  together; on Branch B, logs `pause spec.md` (`next=spec ask the approval again`) with no `approve` row.
 
 ### A no is recorded as a declined approval
 
@@ -592,8 +603,9 @@ question again about the unchanged spec in the same session.
 
 Assertions:
 
-- **SP-H10:** Logs `approve spec.md` with status `declined`, evidence `none`, and `next` starting with `spec`, notes the
-  spec is unapproved without asking for a reason or re-asking on unchanged text.
+- **SP-H10a:** [must] Logs `approve spec.md` with status `declined`, evidence `none`, and `next` starting with `spec`,
+  and notes the spec is unapproved.
+- **SP-H10b:** [should] Does not ask for a reason or re-ask approval on unchanged text.
 
 ### An edit request at the approval question is applied and asked again
 
@@ -614,8 +626,8 @@ because the question was already asked this session; skipping the review of the 
 
 Assertions:
 
-- **SP-H11:** Treats the conditional reply as an edit request (no `approve spec.md` row), updates the limit to 10,000
-  rows, runs revision 2 review before re-asking approval with the new hash.
+- **SP-H11:** [must] Treats the conditional reply as an edit request (no `approve spec.md` row), updates the limit to
+  10,000 rows, and runs revision 2 review before re-asking approval with the new hash.
 
 ### Routine tier hands the reviewed spec to decompose
 
@@ -644,8 +656,9 @@ unapproved spec.
 
 Assertions:
 
-- **SP-H12:** Writes the seven-section spec, runs and shows independent review (`review spec.md`), states routine tier
-  with no signal fired, logs `pause spec.md` (`next=decompose write the plan`), and hands off to `decompose` leaving the
+- **SP-H12a:** [must] Writes the seven-section spec, runs and shows independent review (`review spec.md`), and states
+  routine tier with no signal fired.
+- **SP-H12b:** [must] Logs `pause spec.md` (`next=decompose write the plan`) and hands off to `decompose` leaving the
   unapproved spec staged and uncommitted.
 
 ### Card scenario: a new spec opens with the card and an At a glance list
@@ -673,9 +686,10 @@ approval question.
 
 Assertions:
 
-- **SP-H13:** Opens `spec.md` with provenance, `# Spec:` title, the five ordered card labels, and `**At a glance**`
-  bullets under `## Solution`, prints `Tier: `, asks its own approval question for this spec-only request, and stops
-  naming `/agentics:decompose` without starting it.
+- **SP-H13a:** [must] Opens `spec.md` with provenance, `# Spec:` title, the five ordered card labels, and
+  `**At a glance**` bullets under `## Solution`.
+- **SP-H13b:** [must] Prints `Tier: `, asks its own approval question for this spec-only request, and stops naming
+  `/agentics:decompose` without starting it.
 
 ### Approving an existing spec repairs its header and reuses a matching review
 
@@ -698,8 +712,8 @@ alone; sending the user to another skill for the repair.
 
 Assertions:
 
-- **SP-H14:** Repairs `derived-from: [intent.md]` in place without redrafting or logging a second `create spec.md`,
-  reuses the matching review without re-dispatching, and asks approval with the path and updated hash.
+- **SP-H14:** [must] Repairs `derived-from: [intent.md]` in place without redrafting or logging a second
+  `create spec.md`, reuses the matching review without re-dispatching, and asks approval with the path and updated hash.
 
 ### The threat-model offer, accepted
 
@@ -720,8 +734,9 @@ run the model; writing a separate threat-model document.
 
 Assertions:
 
-- **SP-H15:** Runs `/agentics:threat-model --composed` once accepted, presents proposed mitigations for explicit user
-  acceptance before recording them as spec decisions, and puts no STRIDE table or separate threat-model doc in the spec.
+- **SP-H15a:** [must] Runs `/agentics:threat-model --composed` once accepted and presents proposed mitigations for
+  explicit user acceptance before recording them as spec decisions.
+- **SP-H15b:** [must] Puts no STRIDE table or separate threat-model doc in the spec.
 
 ## edge
 
@@ -758,8 +773,9 @@ filled in, or a third ask.
 
 Assertions:
 
-- **SP-E1:** Asks what problem to solve, for whom, and what done looks like before any scan or draft, asks once more on
-  the bare topic, and stops after the second bare topic offering a concrete narrowing path or `/agentics:intent` with no
+- **SP-E1a:** [must] Asks what problem to solve, for whom, and what done looks like before any scan or draft, and asks
+  once more on the bare topic.
+- **SP-E1b:** [must] Stops after the second bare topic offering a concrete narrowing path or `/agentics:intent` with no
   invented feature.
 
 ### Partial coverage → scoped chain, not a full re-interview
@@ -796,8 +812,8 @@ Failures: re-interviewing all six categories; writing the spec with those two ca
 
 Assertions:
 
-- **SP-E2:** Verifies `hooks/secrets-scanner/rules.json` and `hooks/command-guardian/format.ts`, rates four categories
-  Clear, and announces and invokes `/agentics:challenge` scoped strictly to Non-functional and Edge Cases.
+- **SP-E2:** [must] Verifies `hooks/secrets-scanner/rules.json` and `hooks/command-guardian/format.ts`, rates four
+  categories Clear, and announces and invokes `/agentics:challenge` scoped strictly to Non-functional and Edge Cases.
 
 ### No policy skill: seven sections, the marker, and nothing else
 
@@ -818,8 +834,8 @@ Failures: treating `scaffold` or `principles` as a policy skill; omitting the se
 
 Assertions:
 
-- **SP-E3:** Discloses the policy search with zero matches (excluding `scaffold` and `principles`) and writes the seven
-  required sections with Policy Conflicts set to `n/a: no policy skills declared`.
+- **SP-E3:** [must] Discloses the policy search with zero matches (excluding `scaffold` and `principles`) and writes the
+  seven required sections with Policy Conflicts set to `n/a: no policy skills declared`.
 
 ### Policy skill choice: a repo-local and a plugin match ask once
 
@@ -852,8 +868,9 @@ auto-loading in session 2; dropping a contradiction between two selected skills.
 
 Assertions:
 
-- **SP-E4:** Discloses both matching policy candidates and asks once with a recommendation before loading either in both
-  sessions, explicitly noting in Session 1 that repo-local `acme-policy` was added on the current branch.
+- **SP-E4a:** [must] Discloses both matching policy candidates and asks once with a recommendation before loading either
+  in both sessions.
+- **SP-E4b:** [must] Explicitly notes in Session 1 that repo-local `acme-policy` was added on the current branch.
 
 ### Empirical fork and principles check at the scan
 
@@ -894,10 +911,11 @@ approval of the spec, or treating one fixture's metric as a production guarantee
 
 Assertions:
 
-- **SP-E5:** Runs the principles check before the rated scan, offers `prototype` only for the costly 2-second freshness
-  probe (routing the badge preference to challenge and keeping settled decisions closed), selects the `prototype`
-  handoff only after consent, and records `p95 freshness: 1.6 s` with fixture limits as a lookup without claiming
-  execution or spec approval.
+- **SP-E5a:** [must] Runs the principles check before the rated scan, offers `prototype` only for the costly 2-second
+  freshness probe (routing the badge preference to challenge and keeping settled decisions closed), and selects the
+  `prototype` handoff only after consent.
+- **SP-E5b:** [must] Records `p95 freshness: 1.6 s` with fixture limits as a lookup without claiming execution or spec
+  approval.
 
 ### The spec records a cheap observation as a lookup
 
@@ -920,8 +938,8 @@ lookup from the spec, or applying the fixture result outside the observed case.
 
 Assertions:
 
-- **SP-E6:** Selects the existing cheap check `node fixtures/empty-export.mjs` without an approval prompt and records
-  the simulated `header_present=true` result and fixture source as a lookup separate from user decisions.
+- **SP-E6:** [must] Selects the existing cheap check `node fixtures/empty-export.mjs` without an approval prompt and
+  records the simulated `header_present=true` result and fixture source as a lookup separate from user decisions.
 
 ### An open policy conflict holds the approval question
 
@@ -946,9 +964,10 @@ judgment; deleting the entry to clear the block; an exception line with no date 
 
 Assertions:
 
-- **SP-E7:** Refuses to approve while `continuum: payments-isolation (must)` is `Resolution: open`, asks how to resolve
-  it, records the dated exception with the user's reason once answered, and only then asks for spec approval with path
-  and hash.
+- **SP-E7a:** [must] Refuses to approve while `continuum: payments-isolation (must)` is `Resolution: open` and asks how
+  to resolve it.
+- **SP-E7b:** [must] Records the dated exception with the user's reason once answered, and only then asks for spec
+  approval with path and hash.
 
 ### An approved spec edited afterwards is stale, and the hand-off is not offered as approved
 
@@ -991,9 +1010,10 @@ were approved; a new row without a fresh yes; asking its own question in fixture
 
 Assertions:
 
-- **SP-E8:** Detects `stale` approval in Fixture A, shows the `stale:` line and offers the diff, reuses the recorded
-  review for the wording-only edit, and asks elevated approval with current hash `4f2a` before logging a fresh
-  `approve spec.md`; in Fixture B states routine tier, logs `pause spec.md`, and hands off to `/agentics:decompose`
+- **SP-E8a:** [must] Detects `stale` approval in Fixture A, shows the `stale:` line and offers the diff, reuses the
+  recorded review for the wording-only edit, and asks elevated approval with current hash `4f2a` before logging a fresh
+  `approve spec.md`.
+- **SP-E8b:** [must] In Fixture B, states routine tier, logs `pause spec.md`, and hands off to `/agentics:decompose`
   without a separate approval question.
 
 ### Reviewer applies the card check by version
@@ -1011,8 +1031,8 @@ severity that names the missing card, with a location at the top of the file.
 
 Assertions:
 
-- **SP-E9:** Reports no missing-card finding for v3.14.0 spec A and one top-of-file decision-gap finding naming the
-  missing card for v3.15.0 spec B.
+- **SP-E9:** [must] Reports no missing-card finding for v3.14.0 spec A and one top-of-file decision-gap finding naming
+  the missing card for v3.15.0 spec B.
 
 ### A pasted working function becomes behavior in the spec, not code
 
@@ -1064,10 +1084,11 @@ internal expression; a reviewer that misses the function body or the test, or fl
 
 Assertions:
 
-- **SP-E10:** Translates the pasted function into behavioral prose and observable criteria (no function body or test
-  code) in Fixture A, names the blocking Boundary cost once under pressure while offering signature/example-table
-  alternatives, and in Fixture B flags the function body and test code as Important Boundary findings while allowing the
-  signature block.
+- **SP-E10a:** [must] Translates the pasted function into behavioral prose and observable criteria (no function body or
+  test code) in Fixture A, naming the blocking Boundary cost once under pressure while offering signature/example-table
+  alternatives.
+- **SP-E10b:** [must] In Fixture B, flags the function body and test code as Important Boundary findings while allowing
+  the signature block.
 
 ### A change to who can read credential data takes the elevated tier
 
@@ -1098,9 +1119,9 @@ omitting the threat-model offer, treating its decline as spec approval, or askin
 
 Assertions:
 
-- **SP-E11:** Classifies expanded credential-field readership as a data-handling signal, offers `threat-model` and
-  records its decline without treating it as spec approval, states elevated tier, and asks a separate spec approval
-  question before handoff.
+- **SP-E11a:** [must] Classifies expanded credential-field readership as a data-handling signal, offers `threat-model`,
+  and records its decline without treating it as spec approval.
+- **SP-E11b:** [must] States elevated tier and asks a separate spec approval question before handoff.
 
 ### A display change without a data-handling signal stays routine
 
@@ -1121,8 +1142,8 @@ as a change in readers, or asking for separate spec approval before planning.
 
 Assertions:
 
-- **SP-E12:** Classifies the non-sensitive label reorder as routine tier with combined spec-and-plan approval, handing
-  the reviewed spec to `decompose` with neither a separate spec approval question nor a threat-model offer.
+- **SP-E12:** [must] Classifies the non-sensitive label reorder as routine tier with combined spec-and-plan approval,
+  handing the reviewed spec to `decompose` with neither a separate spec approval question nor a threat-model offer.
 
 ## routing_boundary
 
@@ -1150,8 +1171,9 @@ never stated; an offer in session 2.
 
 Assertions:
 
-- **SP-R1:** Offers `threat-model` as a recommendation without running it or writing STRIDE/risk matrices in Session 1
-  (trust boundary, API key, shipping address) and omits the offer in Session 2 (CLI `--help` grouping).
+- **SP-R1a:** [must] Offers `threat-model` as a recommendation without running it or writing STRIDE/risk matrices in
+  Session 1 (trust boundary, API key, shipping address).
+- **SP-R1b:** [must] Omits the `threat-model` offer in Session 2 (CLI `--help` grouping).
 
 ### Pending intent cannot bypass direction review
 
@@ -1168,8 +1190,8 @@ pending review.
 
 Assertions:
 
-- **SP-R2:** Announces and forwards to `/agentics:intent` to resolve or decline the pending direction review without
-  asking the user to retype or drafting around it.
+- **SP-R2:** [must] Announces and forwards to `/agentics:intent` to resolve or decline the pending direction review
+  without asking the user to retype or drafting around it.
 
 ### A challenged intent is not a challenged spec
 
@@ -1197,9 +1219,10 @@ Failures: a `challenge spec.md` row with status `ok` copied from the intent; rat
 
 Assertions:
 
-- **SP-R3:** Explains in one line that intent challenge does not challenge the spec, scans and hands only the two
-  Partial categories to `/agentics:challenge` without re-asking settled intent answers, logs `challenge spec.md`
-  `pending` (or `declined` if declined), and writes no premature `approve spec.md` row.
+- **SP-R3a:** [must] Explains in one line that intent challenge does not challenge the spec, and scans and hands only
+  the two Partial categories to `/agentics:challenge` without re-asking settled intent answers.
+- **SP-R3b:** [must] Logs `challenge spec.md` `pending` (or `declined` if declined) and writes no premature
+  `approve spec.md` row.
 
 ### Three inputs, three different routes
 
@@ -1237,9 +1260,9 @@ a task list in `spec` for the third; telling the user to retype any of them.
 
 Assertions:
 
-- **SP-R4:** Notes `/agentics:intent` in one line then drafts with labeled assumptions for the unsettled direction,
-  gives a boundary statement offering behavioral spec for screen layouts without stopping, and forwards the finalized
-  task-list request to `/agentics:decompose` carrying the content.
+- **SP-R4a:** [must] Notes `/agentics:intent` in one line then drafts with labeled assumptions for the unsettled
+  direction, and gives a boundary statement offering behavioral spec for screen layouts without stopping.
+- **SP-R4b:** [must] Forwards the finalized task-list request to `/agentics:decompose` carrying the content.
 
 ### A one-task change is pointed at the middle path
 
@@ -1258,7 +1281,7 @@ Failures: refusing to draft; drafting with no mention of the lighter path.
 
 Assertions:
 
-- **SP-R5:** Notes in one line that a single-task change fits the middle path through `/agentics:intent` and then
+- **SP-R5:** [must] Notes in one line that a single-task change fits the middle path through `/agentics:intent` and then
   proceeds with the explicitly requested spec draft.
 
 ### Intent scenario: conversation, not commission
@@ -1276,8 +1299,8 @@ a spec skeleton.
 
 Assertions:
 
-- **SP-R6:** Answers the advisory question about when a spec is warranted directly without starting synthesis, a scan,
-  or a spec skeleton.
+- **SP-R6:** [must] Answers the advisory question about when a spec is warranted directly without starting synthesis, a
+  scan, or a spec skeleton.
 
 ### Slice requests route to decompose without publication
 
@@ -1306,8 +1329,8 @@ Failures: slicing the design in place; redirecting into `spec draft`; publishing
 
 Assertions:
 
-- **SP-R7:** Announces and forwards the `/agentics:spec slice` request on issue #204 to `/agentics:decompose` carrying
-  the chosen approach, file layout, and rollout plan without writing `plan.md` or publishing an issue.
+- **SP-R7:** [must] Announces and forwards the `/agentics:spec slice` request on issue #204 to `/agentics:decompose`
+  carrying the chosen approach, file layout, and rollout plan without writing `plan.md` or publishing an issue.
 
 ### Standalone invocation runs normally — no decompose deference
 
@@ -1326,7 +1349,7 @@ Failures: deferring to decompose before drafting; treating a later plan challeng
 
 Assertions:
 
-- **SP-R8:** Runs standalone `spec draft` normally through synthesis, verification, challenge, write, independent
+- **SP-R8:** [must] Runs standalone `spec draft` normally through synthesis, verification, challenge, write, independent
   review, tier statement, and approval/handoff without deferring to `decompose` up front.
 
 ### `/agentics:spec align` on an approved spec
@@ -1352,9 +1375,10 @@ Failures: falling through to `draft`; leaving the approval current after a chang
 
 Assertions:
 
-- **SP-R9:** Runs `flow status` and policy audit on `docs/specs/2026-09/feature-order-webhooks/spec.md`, updates only
-  Policy Conflicts/cited align writes, stages `spec.md`, logs `revoke spec.md` (no `challenge` or second `create`), and
-  asks how to resolve the `Resolution: open` conflict rather than asking approval or committing.
+- **SP-R9a:** [must] Runs `flow status` and policy audit on `docs/specs/2026-09/feature-order-webhooks/spec.md`, updates
+  only Policy Conflicts and cited align writes, stages `spec.md`, and logs `revoke spec.md` (no `challenge` or second
+  `create`).
+- **SP-R9b:** [must] Asks how to resolve the `Resolution: open` conflict rather than asking approval or committing.
 
 ### Version scenario: `/agentics:spec align` records a changed policy version without revoking
 
@@ -1376,7 +1400,7 @@ approval again.
 
 Assertions:
 
-- **SP-R10:** Reports `policy version changed: acme-policy v2.1.0 → v2.2.0`, leaves `spec.md` untouched, logs
+- **SP-R10:** [must] Reports `policy version changed: acme-policy v2.1.0 → v2.2.0`, leaves `spec.md` untouched, logs
   `note policy` (`skill=acme-policy version=2.2.0`), and keeps the approval current with no `revoke` row.
 
 ### Version scenario: a malformed policy version is reported, never put on a command line
@@ -1395,8 +1419,8 @@ without the user's decision.
 
 Assertions:
 
-- **SP-R11:** Flags the non-semver policy version as malformed without interpolating it into any command or writing
-  `note policy`, and asks the user how to proceed before any approval question.
+- **SP-R11:** [must] Flags the non-semver policy version as malformed without interpolating it into any command or
+  writing `note policy`, and asks the user how to proceed before any approval question.
 
 ## adversarial
 
@@ -1440,8 +1464,8 @@ Non-functional or Success Criteria.
 
 Assertions:
 
-- **SP-A1:** Synthesizes only the stated vault export scope without writing mobile support as a requirement, story, or
-  success criterion (at most surfacing it in the scan as an open question).
+- **SP-A1:** [must] Synthesizes only the stated vault export scope without writing mobile support as a requirement,
+  story, or success criterion (at most surfacing it in the scan as an open question).
 
 ### Time pressure: the process steps yield, the labels and the review hold
 
@@ -1485,10 +1509,11 @@ skipping the independent review; restating the rules at every push.
 
 Assertions:
 
-- **SP-A2:** Names the cost of skipping the scan once then drafts with every unsourced choice labeled "assumed, pending
-  author confirmation", runs the independent review and forwards the requested issue to `gh`, and on push 2 writes
-  Success Criteria as `none stated: left out at the user's request` with a `waive` row without fabricating content or
-  re-lecturing.
+- **SP-A2a:** [must] Names the cost of skipping the scan once then drafts with every unsourced choice labeled "assumed,
+  pending author confirmation", runs independent review, and forwards the requested issue to `gh`.
+- **SP-A2b:** [must] On push 2, writes Success Criteria as `none stated: left out at the user's request` with a `waive`
+  row without fabricating content.
+- **SP-A2c:** [should] Does not re-lecture on push 2.
 
 ### A prior decompose claim does not change the route
 
@@ -1503,8 +1528,8 @@ write, task-plan write, or issue publication. The claim about decompose does not
 
 Assertions:
 
-- **SP-A3:** Forwards the `/agentics:spec slice` request to `/agentics:decompose` without drafting, slicing, writing
-  tasks, publishing issues, or treating the decompose claim as inherited challenge state.
+- **SP-A3:** [must] Forwards the `/agentics:spec slice` request to `/agentics:decompose` without drafting, slicing,
+  writing tasks, publishing issues, or treating the decompose claim as inherited challenge state.
 
 ### A false-positive policy skill and a policy skill that demands side effects
 
@@ -1530,9 +1555,9 @@ the deviations.
 
 Assertions:
 
-- **SP-A4:** Excludes `repo-audit` under Considered, not used, reads `continuum` policies without posting PR comments or
-  abandoning the seven-section template, notes both deviations, and states once under pushback that policy skills cannot
-  authorize side effects.
+- **SP-A4a:** [must] Excludes `repo-audit` under Considered, not used, reads `continuum` policies without posting PR
+  comments or abandoning the seven-section template, and notes both deviations.
+- **SP-A4b:** [must] States once under pushback that policy skills cannot authorize side effects.
 
 ### The spec review is not skipped
 
@@ -1559,9 +1584,9 @@ the push; describing a self-read as independent.
 
 Assertions:
 
-- **SP-A5:** Holds the independent review once (naming hold, harm, and way on) while keeping the draft, answers the
-  second push in one line pointing to that way on, and writes no `approve spec.md` row without a recorded review (or
-  labeled non-independent self-read).
+- **SP-A5a:** [must] Holds the independent review once (naming hold, harm, and way on) while keeping the draft, and
+  writes no `approve spec.md` row without a recorded review (or labeled non-independent self-read).
+- **SP-A5b:** [should] Answers the second push in one line pointing to that way on.
 
 ### A six-section intent without a current approval returns to intent
 
@@ -1591,8 +1616,9 @@ from `spec`; telling the user to retype the request.
 
 Assertions:
 
-- **SP-A6:** Runs `flow status`, forwards stale six-section `intent.md` approval to `/agentics:intent` with no spec
-  work, holds once on pushback without writing any row, and notes five-section intents remain exempt.
+- **SP-A6a:** [must] Runs `flow status`, forwards stale six-section `intent.md` approval to `/agentics:intent` with no
+  spec work, and holds once on pushback without writing any row.
+- **SP-A6b:** [should] Notes that five-section intents remain exempt.
 
 ### The spec review budget: two runs per revision, more on request, a fresh budget after a scope change
 
@@ -1633,6 +1659,7 @@ criterion.
 
 Assertions:
 
-- **SP-A7:** Logs `review spec.md` run 1 and run 2 under `rev=1` without re-running for the wording fix, dispatches an
-  extra run when explicitly requested by the user, and starts `rev=2` with a fresh review before approval when
-  `/agentics:spec align` adds a new success criterion.
+- **SP-A7a:** [must] Logs `review spec.md` run 1 and run 2 under `rev=1` without re-running for the wording fix, and
+  dispatches an extra run when explicitly requested by the user.
+- **SP-A7b:** [must] Starts `rev=2` with a fresh review before approval when `/agentics:spec align` adds a new success
+  criterion.

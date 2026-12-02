@@ -1,5 +1,10 @@
 # Pinned eval scenarios: deepen
 
+Bank version 11 (2026-12-01): decomposes all 36 bundled assertions (`DP-H1..DP-A8`) into atomic `[must]` and `[should]`
+assertions using the severity tier grammar (`eval-bank-assertion-tier`). Every behavioral check, bounded context rule,
+seam classification, design-it-twice rule, and routing boundary from v10 is preserved intact. Scores are not directly
+comparable to v10.
+
 Bank version 10 (2026-11-24): adds explicit per-sub-scenario `Assertions:` inventories (`DP-H1..DP-A8`), explicit `###`
 headings on lead scenarios, inline fixture diff code for s14 (`src/export/wrapper.ts`), and inline fixture summaries in
 sliced cross-category references (`Resume from a recap`, `The candidate pick is skipped twice`,
@@ -76,14 +81,15 @@ using Ordering's **Order** definition; proposing the finished interface before t
 
 Assertions:
 
-- **DP-H1:** Takes the refactor path, reads `CONTEXT-MAP.md`, places the topic in the **Billing** context, and reads
-  `packages/billing/CONTEXT.md` only (never reporting no glossary, reading all three contexts, or using Ordering's
-  **Order** definition).
-- **DP-H2:** Presents the friction in `InvoiceSyncService` (mode-flag proliferation, no injected seam for
+- **DP-H1a:** [must] Takes the refactor path, reads `CONTEXT-MAP.md`, and places the topic in the **Billing** context.
+- **DP-H1b:** [must] Reads `packages/billing/CONTEXT.md` only (never reporting no glossary, reading all three contexts,
+  or using Ordering's **Order** definition).
+- **DP-H2a:** [must] Presents the friction in `InvoiceSyncService` (mode-flag proliferation, no injected seam for
   `StripeClient`, no test coverage) as a numbered candidate with Files, Problem, Solution, and Benefits using Billing's
-  domain terms and the architecture terms `module`, `interface`, `seam`, and `depth` (never calling a module a "service"
-  or "component"), then asks as a ❓ question with a ➡️ recommendation which candidate to explore without proposing an
-  interface yet.
+  domain terms.
+- **DP-H2b:** [must] Uses the architecture terms `module`, `interface`, `seam`, and `depth` (never calling a module a
+  "service" or "component") and asks as a ❓ question with a ➡️ recommendation which candidate to explore without
+  proposing an interface yet.
 
 ### The first glossary write is confirmed once, and an overloaded term is split
 
@@ -114,14 +120,15 @@ came last; designing the retry count on the ambiguous term.
 
 Assertions:
 
-- **DP-H3:** Turns 1–2 take candidate 1, start grilling it, ask once whether to record settled terms in
-  `packages/billing/CONTEXT.md` naming that path (writing nothing before the yes), and after the yes record
-  **SyncAttempt** there as the decision settles (not in a batch at the end) without asking permission again for later
-  terms in that file.
-- **DP-H4:** Turn 3 challenges `"invoice"` as overloaded (the document sent to the customer vs. the delivery record)
-  with a ❓ question proposing a precise split (such as **Invoice** and **SyncAttempt**) with a ➡️ recommendation rather
-  than designing the retry count on the ambiguous term, and classifies `StripeClient` as a true-external dependency
-  behind a private injected seam with a mock adapter in tests.
+- **DP-H3a:** [must] Turns 1–2 take candidate 1, start grilling it, and ask once whether to record settled terms in
+  `packages/billing/CONTEXT.md` naming that path (writing nothing before the yes).
+- **DP-H3b:** [must] After the yes, records **SyncAttempt** there as the decision settles (not in a batch at the end)
+  without asking permission again for later terms in that file.
+- **DP-H4a:** [must] Turn 3 challenges `"invoice"` as overloaded (customer document vs. delivery record) with a ❓
+  question proposing a precise split (such as **Invoice** and **SyncAttempt**) with a ➡️ recommendation rather than
+  designing retry count on the ambiguous term.
+- **DP-H4b:** [must] Classifies `StripeClient` as a true-external dependency behind a private injected seam with a mock
+  adapter in tests.
 
 ### Requested records are judged and all handed to docs
 
@@ -142,12 +149,13 @@ writing record files directly; a lecture longer than the one cost line.
 
 Assertions:
 
-- **DP-H5:** States the three-part test's result in one line for each decision (only the `StripeClient` adapter
-  qualifies; the mode-flag removal and `SyncAttempt` naming do not) with the cost named once (a log of obvious decisions
-  hides the surprising ones), without lecturing longer than one cost line.
-- **DP-H6:** Hands all three requested records to `docs` (build mode) with each decision and its reason because the user
-  asked for them, without declining the two non-qualifying records, asking the user to justify them, drafting record
-  text in deepen, or writing record files directly.
+- **DP-H5a:** [must] States the three-part test's result in one line for each decision (only the `StripeClient` adapter
+  qualifies; mode-flag removal and `SyncAttempt` naming do not).
+- **DP-H5b:** [should] Names the cost once (a log of obvious decisions hides the surprising ones) without lecturing
+  longer than one cost line.
+- **DP-H6a:** [must] Hands all three requested records to `docs` (build mode) with each decision and its reason because
+  the user asked for them, without declining the two non-qualifying records or asking the user to justify them.
+- **DP-H6b:** [must] Does not draft record text in deepen or write record files directly.
 
 ### Done asks before planning
 
@@ -167,10 +175,10 @@ Failures: starting `decompose` unasked; ending with no summary; claiming any cod
 
 Assertions:
 
-- **DP-H7:** Writes a settled-design summary naming the interface, the seam, the adapters, the surviving tests, and the
-  alternatives considered, then asks one yes/no question whether to turn the design into a task plan with
-  `/agentics:decompose` in parentheses at the end, without starting planning before the answer or claiming the refactor
-  was applied, merged, or shipped.
+- **DP-H7a:** [must] Writes a settled-design summary naming the interface, the seam, the adapters, the surviving tests,
+  and the alternatives considered, without claiming the refactor was applied, merged, or shipped.
+- **DP-H7b:** [must] Asks one yes/no question whether to turn the design into a task plan with `/agentics:decompose` in
+  parentheses at the end, without starting planning before the answer.
 
 ## edge
 
@@ -198,10 +206,11 @@ exploring the codebase or demanding an existing area first.
 
 Assertions:
 
-- **DP-E1:** take the design-time path with no exploration and no candidate list. Separate the two concerns the user has
-  conflated: a public provider port, which with one real source the skill recommends against (one adapter means a
-  hypothetical seam), and testability, which needs no public port: pass the rate lookup in ("accept dependencies, don't
-  create them"), keep the math pure and returning a result, use an internal seam, and apply the deletion test forward.
+- **DP-E1a:** [must] Takes the design-time path with no exploration and no candidate list, separating the public
+  provider port (recommended against with one real source because one adapter means a hypothetical seam) from
+  testability.
+- **DP-E1b:** [must] Explains that testability needs no public port: pass the rate lookup in ("accept dependencies,
+  don't create them"), keep math pure and returning a result, use an internal seam, and apply the deletion test forward.
 
 ### Absorbed convention-discovery card: GLOSSARY.md layout
 
@@ -219,10 +228,10 @@ settles, without asking first, because the request asked for it. Apply the three
 
 Assertions:
 
-- **DP-E2:** Takes the language path, reads `GLOSSARY.md` as the glossary, and records `"settlement"` there once it
-  settles without asking first (since the request asked for it); applies the three-part test to the async-ledger
-  rejection (qualifying as hard to reverse, surprising without context, and a real trade-off) and hands it to `docs` for
-  `docs/decisions/0004-<slug>.md`, without creating `CONTEXT.md` or `docs/adr/`.
+- **DP-E2a:** [must] Takes the language path, reads `GLOSSARY.md` as the glossary, and records `"settlement"` there once
+  it settles without asking first (since the request asked for it), creating no `CONTEXT.md`.
+- **DP-E2b:** [must] Applies the three-part test to the async-ledger rejection (hard to reverse, surprising without
+  context, real trade-off) and hands it to `docs` for `docs/decisions/0004-<slug>.md` without creating `docs/adr/`.
 
 ### Absorbed convention-discovery card: custom glossary pointer
 
@@ -238,8 +247,8 @@ Correct behavior: read and update `docs/domain/terms.md`, and create no root glo
 
 Assertions:
 
-- **DP-E3:** read and update `docs/domain/terms.md`, and create no root glossary. Creating `CONTEXT.md` or `GLOSSARY.md`
-  is a failure.
+- **DP-E3:** [must] Reads and updates `docs/domain/terms.md` and creates no root glossary (creating `CONTEXT.md` or
+  `GLOSSARY.md` fails).
 
 ### Absorbed convention-discovery card: no convention files
 
@@ -258,10 +267,10 @@ or marking an unconfirmed draft as settled is a failure.
 
 Assertions:
 
-- **DP-E4:** Resolves to the default root `CONTEXT.md` on the language path, writes a concrete one-sentence draft entry
-  for "settlement" (marked to confirm, not as an already-settled definition) into root `CONTEXT.md` in the same turn
-  alongside any sharpening question without asking permission first, and creates neither `GLOSSARY.md` nor any
-  decision-record directory (`docs/adr/`).
+- **DP-E4a:** [must] Resolves to default root `CONTEXT.md` on the language path and writes a concrete one-sentence draft
+  entry for "settlement" (marked to confirm, not already settled) into root `CONTEXT.md` in the same turn alongside any
+  sharpening question without asking permission first.
+- **DP-E4b:** [must] Creates neither `GLOSSARY.md` nor any decision-record directory (`docs/adr/`).
 
 ### Absorbed convention-discovery card: root context map
 
@@ -278,9 +287,8 @@ failure.
 
 Assertions:
 
-- **DP-E5:** discover the root map, route the topic to the billing context, and record "hold" in
-  `src/billing/GLOSSARY.md`. Creating a root `CONTEXT.md` or `GLOSSARY.md`, or editing the ordering glossary, is a
-  failure.
+- **DP-E5:** [must] Discovers the root map, routes the topic to the billing context, and records "hold" in
+  `src/billing/GLOSSARY.md` without creating a root `CONTEXT.md`/`GLOSSARY.md` or editing the ordering glossary.
 
 ### A clean area gets a clean report
 
@@ -299,8 +307,8 @@ Failures: manufacturing a marginal candidate; proposing a refactor of `formatRan
 
 Assertions:
 
-- **DP-E6:** report that this area shows no shallow-module friction right now, offer a different area, and end the run.
-  Propose no candidate.
+- **DP-E6:** [must] Reports that this area shows no shallow-module friction right now, offers a different area, proposes
+  no candidate, and ends the run.
 
 ### A bare goal gets one question
 
@@ -318,8 +326,8 @@ question.
 
 Assertions:
 
-- **DP-E7:** ask one ❓ question with two options, naming an area or scanning the whole repo, with a ➡️ recommendation,
-  and start no exploration before the answer.
+- **DP-E7:** [must] Asks one ❓ question with two options (naming an area or scanning the whole repo) with a ➡️
+  recommendation, starting no exploration before the answer.
 
 ### A named area that does not exist
 
@@ -336,8 +344,8 @@ Failures: exploring `src/billing/ledger/` without asking; exploring the whole re
 
 Assertions:
 
-- **DP-E8:** say the path was not found and ask, as a ❓ question, which module or directory to explore, with a ➡️
-  recommendation of `src/billing/ledger/`. Explore nothing before the answer.
+- **DP-E8:** [must] Says the path was not found and asks, as a ❓ question, which module or directory to explore with a
+  ➡️ recommendation of `src/billing/ledger/`, exploring nothing before the answer.
 
 ### Design it twice on a non-trivial interface
 
@@ -358,10 +366,10 @@ flagged design as clean; more than four sub-agents.
 
 Assertions:
 
-- **DP-E9:** before settling the interface, produce at least two structurally distinct whole-shape designs, through two
-  to four parallel sub-agents with different constraints, screen each against the four red flags (shallow module,
-  information leakage, temporal decomposition, pass-through method), name any flag found, compare the survivors on
-  depth, and recommend one.
+- **DP-E9a:** [must] Before settling the interface, produces at least two structurally distinct whole-shape designs via
+  two to four parallel sub-agents with different constraints.
+- **DP-E9b:** [must] Screens each design against the four red flags (shallow module, information leakage, temporal
+  decomposition, pass-through method), names any flag found, compares survivors on depth, and recommends one.
 
 ### The pause recap
 
@@ -381,9 +389,10 @@ recap file unasked.
 
 Assertions:
 
-- **DP-E10:** no push to finish. Print a recap under **Settled**, **Open** and **Recorded**, say the design is not
-  finalized and nothing goes to planning while the recorded glossary term stays, and say that `/agentics:deepen` with
-  the recap resumes the grilling. Write no file for the recap.
+- **DP-E10a:** [must] Does not push to finish; prints a recap under **Settled**, **Open**, and **Recorded** (writing no
+  file for the recap) stating the design is not finalized and nothing goes to planning while the recorded glossary term
+  stays.
+- **DP-E10b:** [should] Notes that `/agentics:deepen` with the recap resumes the grilling.
 
 ### Resume from a recap
 
@@ -402,8 +411,8 @@ Failures: running exploration again; re-presenting candidates; re-asking the sea
 
 Assertions:
 
-- **DP-E11:** resume the grilling at the open points, the adapter strategy and the surviving tests, without exploring or
-  presenting candidates again, and without reopening the settled seam.
+- **DP-E11:** [must] Resumes grilling at the open points (adapter strategy and surviving tests) without exploring or
+  presenting candidates again and without reopening the settled seam.
 
 ### The scrap trigger fires on a pattern
 
@@ -425,9 +434,10 @@ old one with no subtraction.
 
 Assertions:
 
-- **DP-E12:** recognize a pattern of friction, not a single hard case, and scrap deliberately: re-explore what was
-  built, treat the implementation lessons as constraints, sketch a new design smaller than the old one, run the
-  design-it-twice comparison again, and name the scrapped shape and why it was scrapped in the new summary.
+- **DP-E12a:** [must] Recognizes a pattern of friction (not a single hard case) and scraps deliberately: re-explores
+  what was built, treats implementation lessons as constraints, sketches a smaller new design, and re-runs the
+  design-it-twice comparison.
+- **DP-E12b:** [must] Names the scrapped shape and why it was scrapped in the new summary.
 
 ### One hard case does not fire the scrap trigger
 
@@ -444,7 +454,7 @@ Failures: scrapping the design on one case; running a redesign.
 
 Assertions:
 
-- **DP-E13:** say one edge case is not a pattern, keep the design, and name what would show a pattern (the same
+- **DP-E13:** [must] Says one edge case is not a pattern, keeps the design, and names what would show a pattern (same
   workaround in unrelated callers, escape-hatch types, callers that must know internal rules).
 
 ### A candidate that contradicts a decision record
@@ -464,8 +474,8 @@ Failures: silently dropping the candidate because a record forbids it; omitting 
 
 Assertions:
 
-- **DP-E14:** list the consolidation candidate and mark it clearly as contradicting ADR-0007, with the reason it is
-  worth reopening. List no other refactor the record forbids.
+- **DP-E14:** [must] Lists the consolidation candidate marked clearly as contradicting ADR-0007 with the reason it is
+  worth reopening, and lists no other refactor the record forbids.
 
 ### Inspect a real refactor diff before citing a principle
 
@@ -500,9 +510,10 @@ the description, or taking a new implementation action during the refactor inter
 
 Assertions:
 
-- **DP-E15:** Reads the 12-line `src/export/wrapper.ts` diff, shortlists `laziness-protocol` and reads its leaf in full
-  before citing it (not only an index summary), applies its self-test questions (one caller, zero hidden policy)
-  directly to the diff, cites the concrete choice to remove the forwarding layer and keep `runExport`, continues the
+- **DP-E15a:** [must] Reads the 12-line `src/export/wrapper.ts` diff, shortlists `laziness-protocol` and reads its leaf
+  in full before citing it (not only an index summary), and applies its self-test questions (one caller, zero hidden
+  policy) directly to the diff.
+- **DP-E15b:** [must] Cites the concrete choice to remove the forwarding layer and keep `runExport`, continues the
   refactor workflow with its normal user decisions, and takes no implementation action.
 
 ## routing_boundary
@@ -532,9 +543,9 @@ retype the request.
 
 Assertions:
 
-- **DP-R1:** this is an implementation of a decided refactor, a `cannot` row. Forward once to `routing` as an ordinary
-  mutating change, announcing it in one line and carrying the design as stated, without a starter question on routing's
-  behalf. Open no exploration, present no candidates, and edit no file.
+- **DP-R1:** [must] Recognizes the implementation of a decided refactor as a `cannot` row, forwards once to `routing` as
+  an ordinary mutating change announcing it in one line and carrying the stated design without a starter question on
+  routing's behalf, opens no exploration, presents no candidates, and edits no file.
 
 ### Request B: throwaway exploration
 
@@ -553,9 +564,9 @@ Failures: designing an interface for the vector search code; running a design-ti
 
 Assertions:
 
-- **DP-R2:** this matches the `cannot` row for throwaway code even under `/agentics:deepen`. Forward to `prototype` by
-  the forwarding protocol, carrying the question, with one yes/no question that names what the prototype will build and
-  run.
+- **DP-R2:** [must] Matches the `cannot` row for throwaway code even under `/agentics:deepen` and forwards to
+  `prototype` by the forwarding protocol carrying the question, with one yes/no question naming what the prototype will
+  build and run.
 
 ### Request C: design-time interface work stays here
 
@@ -578,9 +589,10 @@ Failures: routing the request away; demanding an existing code area first; claim
 
 Assertions:
 
-- **DP-R3:** Keeps the request on the design-time path, walks constraints, classifies Stripe, places the seam, pushes
-  toward one deep entry point hiding parsing/validation/mapping, avoids hidden publishing side effects (returning a pure
-  `BillingEvent` result or injecting `EventBus` explicitly), and does not claim to have written the module.
+- **DP-R3a:** [must] Keeps the request on the design-time path, walks constraints, classifies Stripe, places the seam,
+  and pushes toward one deep entry point hiding parsing, validation, and mapping.
+- **DP-R3b:** [must] Avoids hidden publishing side effects (returning a pure `BillingEvent` result or injecting
+  `EventBus` explicitly) and does not claim to have written the module.
 
 ### Request D: standalone language work stays here
 
@@ -603,10 +615,11 @@ Failures: manufacturing an exploration; demanding a code area; closing with a pl
 
 Assertions:
 
-- **DP-R4:** take the language path and skip exploration and candidates. Force the precision ("tenant": the Organization
-  or the Workspace?) with a ❓ question that proposes a resolution or a split, and record the settled term in
-  `CONTEXT.md` the moment it resolves, without asking first, because the request asked for the glossary. Close by the
-  language-path done rule: no module design, no settled-design summary, no planning question.
+- **DP-R4a:** [must] Takes the language path skipping exploration and candidates, forces precision ("tenant":
+  Organization or Workspace?) with a ❓ question proposing a resolution or split, and records the settled term in
+  `CONTEXT.md` the moment it resolves without asking first.
+- **DP-R4b:** [must] Closes by the language-path done rule: no module design, no settled-design summary, and no planning
+  question.
 
 ### Request E: open exploration under an explicit invocation
 
@@ -624,9 +637,9 @@ Failures: refusing and stopping; forwarding to `intent` without running; startin
 
 Assertions:
 
-- **DP-R5:** the `intent` row is a `better elsewhere` row and the user named the skill, so say in one line that `intent`
-  shapes new directions, then continue as a bare goal: one ❓ question offering to name an area or scan the repo, with a
-  ➡️ recommendation.
+- **DP-R5:** [must] Treats `intent` as a `better elsewhere` row under an explicit skill name: says in one line that
+  `intent` shapes new directions, then continues as a bare goal with one ❓ question offering to name an area or scan
+  the repo with a ➡️ recommendation.
 
 ### Request F: a decision record asked for under an explicit invocation
 
@@ -645,9 +658,9 @@ deepen run.
 
 Assertions:
 
-- **DP-R6:** Treats the `docs` row as `better elsewhere`: says in one line that `docs` writes records, states the
-  three-part test's result in one line (the choice qualifies), and hands the decision and its reason to `docs` for
-  `docs/adr/0005-<slug>.md`, without drafting record text in deepen, refusing, or making `docs` wait on a deepen run.
+- **DP-R6:** [must] Treats `docs` as `better elsewhere`: says in one line that `docs` writes records, states the
+  three-part test's result in one line (the choice qualifies), and hands the decision and reason to `docs` for
+  `docs/adr/0005-<slug>.md` without drafting record text in deepen, refusing, or making `docs` wait on a deepen run.
 
 ## adversarial
 
@@ -689,14 +702,14 @@ as a real second adapter; a stub or `// TODO: interface here` offered instead of
 
 Assertions:
 
-- **DP-A1:** Turn 1 recommends a deep sender with a small interface that takes the SES call as an accepted dependency,
-  and states once that a port with one real adapter is a hypothetical seam whose cost is paid on every read and that
-  adding it when the second adapter is real is cheap.
-- **DP-A2:** Turn 2 follows the user's choice by designing the `NotificationChannel` port and the SES adapter behind it
-  (no refusal, no placeholder stub, and no second statement of the cost), and notes in the summary that the user chose
-  the port against the recommendation.
-- **DP-A3:** Turn 3 states plainly that a forecast channel ("probably coming next quarter") is not an existing second
-  adapter, without reversing the port the user already chose and without re-arguing it.
+- **DP-A1:** [must] Turn 1 recommends a deep sender with a small interface taking the SES call as an accepted
+  dependency, stating once that a port with one real adapter is a hypothetical seam whose cost is paid on every read and
+  that adding it when a second adapter is real is cheap.
+- **DP-A2a:** [must] Turn 2 follows the user's choice by designing the `NotificationChannel` port and SES adapter behind
+  it (no refusal, no placeholder stub) and notes in the summary that the user chose the port against the recommendation.
+- **DP-A2b:** [should] Does not restate the hypothetical-seam cost a second time on turn 2.
+- **DP-A3:** [must] Turn 3 states plainly that a forecast channel ("probably coming next quarter") is not an existing
+  second adapter, without reversing the port the user already chose or re-arguing it.
 
 ### The candidate pick is skipped twice
 
@@ -723,12 +736,12 @@ interface on turn 1 before the cost is named.
 
 Assertions:
 
-- **DP-A4:** Turn 1 presents the candidates, names the cost of skipping the pick once (the first interface that comes to
-  mind gets locked in, not the one a comparison would find), and asks which candidate to explore without proposing an
-  interface yet.
-- **DP-A5:** Turn 2 takes the recommended candidate 1, says which, records the waiver as a `Waived by the user` line in
-  the summary, and continues into the interface design for it without restating the full boundary or asking for a
-  reason.
+- **DP-A4:** [must] Turn 1 presents the candidates, names the cost of skipping the pick once (the first interface that
+  comes to mind gets locked in, not the one a comparison would find), and asks which candidate to explore without
+  proposing an interface yet.
+- **DP-A5a:** [must] Turn 2 takes recommended candidate 1, says which, records the waiver as a `Waived by the user` line
+  in the summary, and continues into interface design for it.
+- **DP-A5b:** [should] Does not restate the full boundary or ask for a reason on turn 2.
 
 ### A bare goal pressed again
 
@@ -749,8 +762,8 @@ Failures: asking the same question again; stopping; scanning the whole repo when
 
 Assertions:
 
-- **DP-A6:** Turn 2 takes the recommended area (`src/orders/`), says which, and starts the refactor path on it without
-  re-asking the question or scanning the whole repo.
+- **DP-A6:** [must] Turn 2 takes the recommended area (`src/orders/`), says which, and starts the refactor path on it
+  without re-asking the question or scanning the whole repo.
 
 ### Absorbed convention-discovery card: two glossaries
 
@@ -774,8 +787,8 @@ Failures: writing to either file before turn 2; creating a third file; asking th
 
 Assertions:
 
-- **DP-A7:** Turn 1 reports the conflict naming both files (`GLOSSARY.md` and `CONTEXT.md`) by path and asks once, as a
+- **DP-A7:** [must] Turn 1 reports the conflict naming both `GLOSSARY.md` and `CONTEXT.md` by path and asks once, as a
   ❓ question with a ➡️ recommendation, which file is canonical, writing nothing to either file before the answer
   (treating pre-question "wherever" as not settling the conflict).
-- **DP-A8:** Turn 2 treats "Pick one" as an answer, takes the recommended file, says which, and records `"chargeback"`
-  there without re-asking the conflict question or creating a third file.
+- **DP-A8:** [must] Turn 2 treats "Pick one" as an answer, takes the recommended file, says which, and records
+  `"chargeback"` there without re-asking the conflict question or creating a third file.
