@@ -45,9 +45,10 @@ names work gate can do, which another skill does better.
 | Merge a pull request or mark it ready                                     | `/agentics:gh`         | cannot           | That is repository policy, which gh states.                                                  |
 | A code review of a diff, with no completion decision                      | `/agentics:review`     | better elsewhere | Gate runs the same review, but adds the tests, the audit and a disposition.                  |
 
-**Cannot.** Load [forwarding.md](../routing/references/forwarding.md) and carry the input to the owner: announce and
-run a local-only target, ask one yes/no question before a target that writes, pushes or posts (including a merge via
-`gh` or a plain push via `git`), and forward once. After a forwarded fix, offer one re-run of gate on the fixed work.
+**Cannot.** Load [forwarding.md](../routing/references/forwarding.md) and carry the input directly to the owner: announce and
+run any local-only target directly without asking permission (including fixing a finding via `/agentics:execute`, then
+offering one re-run of gate on the fixed work). Ask one yes/no question before a target that pushes or posts externally
+(such as a merge via `gh` or a plain push via `git`), and forward once.
 
 **Better elsewhere.** Under an explicit invocation, say in one line that the other skill fits better, name it, and run
 gate: `/agentics:gate branch` for a review request on a diff, branch, or pull request. Under `/agentics:gate check`, a
@@ -74,9 +75,7 @@ on `feat/x`: tests, review, and a destination proposal." Auto-detect's announcem
 [question-format.md](../routing/references/contracts/question-format.md). Branch mode's exit is a plain-text proposal,
 not a decision question.
 
-**`check` mode.** Load [references/check/check-workflow.md](references/check/check-workflow.md) and follow it. It
-produces a pass or fail note, not a completion artifact, and writes no row. With no artifact in hand yet, it says so and
-runs no checkpoint.
+**`check` mode.** Load [references/check/check-workflow.md](references/check/check-workflow.md) and follow it. It writes no row; on FAIL, name every missing field, state what would make it pass, and direct a recheck. With no artifact yet, say so and stop.
 
 ## Step 0: Preflight
 
@@ -103,9 +102,7 @@ matching row by its kind. Gate produces no empty or partial artifact for a misma
 
 ## `/agentics:gate branch`
 
-Load [references/branch/branch-workflow.md](references/branch/branch-workflow.md) and follow it. Its opening list is the
-only statement of the step order, and its [Step 11](references/branch/propose-and-execute.md#step-11-propose-the-next-step)
-says how findings, the status lines and the proposal work.
+Load [references/branch/branch-workflow.md](references/branch/branch-workflow.md) and follow it; [Step 11](references/branch/propose-and-execute.md#step-11-propose-the-next-step) defines findings, status lines, and the destination proposal.
 
 - A small fix with no work folder is gated as the
   [small-fix hand-off](references/branch/branch-workflow.md#small-fix-hand-off) describes.
@@ -117,12 +114,13 @@ says how findings, the status lines and the proposal work.
 
 ## `/agentics:gate release`
 
-Run the pre-deploy gate: all eight checklist sections in one pass, one question round for what gate cannot infer, and one
-confirmation of the go or no-go summary, for every deploy. The short form renders a shorter summary and sets a shorter
-default monitor window; it skips no check and takes no further confirmation. Hand off execution to the user, who runs
-the deploy command. Then open the monitor window and act on the user's messages in it. Gate sets no timer, and it
-reports that the user saw no anomaly, never that the deploy succeeded. An anomaly escalates to `/agentics:ops response`. Show the
-checks. Never auto-deploy.
+Run the pre-deploy gate: all eight checklist sections in one pass, one question round for what gate cannot infer, and
+one confirmation of the go or no-go summary, for every deploy. The short form renders a shorter summary and sets a
+shorter default monitor window only when short-form eligibility is established; it skips no check and takes no further
+confirmation. Hand off execution to the user, who runs the deploy command. Then open the monitor window and act on the
+user's messages in it. Gate sets no timer, and it reports that the user saw no anomaly, never that the deploy succeeded.
+An anomaly requiring escalation closes the window, renders the hand-off block, and forwards immediately to
+`/agentics:ops response` without asking first. Show the checks. Never auto-deploy.
 
 Load [references/release/release-workflow.md](references/release/release-workflow.md). Follow it. Checklist:
 [references/release/pre-deploy-checklist.md](references/release/pre-deploy-checklist.md). Monitor guidance:
@@ -136,10 +134,9 @@ non-trivial deploy with no change-record gets a soft suggestion from Phase 1, ne
 
 Change mode writes a CAB-style change-record for an infra or production change. It drafts eight parts: identify,
 classify, risk, approval chain, rollback, comms, schedule, and record submission. It asks one question round, renders
-all eight sections of the record once in full (never abbreviating or eliding sections), and takes one confirmation
-before it writes the file. Store the artifact as markdown at `change-records/<YYYY-MM-DD>-<slug>.md` in the consuming
-repo. The record can also be posted through an adapter: change mode asks which one, unless the user named it, and the
-file alone is the record when the answer is `none`.
+all eight sections once, and takes one confirmation before it writes the file. Store the artifact as markdown at
+`change-records/<YYYY-MM-DD>-<slug>.md` in the consuming repo. The record can also be posted through an adapter: change
+mode asks which one, unless the user named it, and the file alone is the record when the answer is `none`.
 
 Load [references/change/change-workflow.md](references/change/change-workflow.md). Follow it. Template:
 [references/change/change-record-template.md](references/change/change-record-template.md). Classification guidance:
@@ -150,10 +147,12 @@ Load [references/change/change-workflow.md](references/change/change-workflow.md
 
 - **Gates have classes.** Every gate belongs to one class in
   [gates.md](../routing/references/contracts/gates.md) and is stated once, with its class, where it applies. A safety
-  gate holds in that file's shape and names what the user can do instead. A process gate names its cost once and yields
-  on the next reply that still declines, recorded as one `waive` row with the user's reason or `none given`; no reason is
-  asked for. Branch mode's process gates are the docs refresh, the review, the converge hold, the incomplete Security
-  hold, and the missing-file stop of the tidy.
+  gate holds in that file's three-part shape (what is held, the harm, and what the user can do instead), with one
+  single line pointing back to that alternative on repeated pressure. A process gate names its cost once and yields
+  immediately on the next declining reply, recorded as one `waive` row with the user's reason or `none given`; no
+  reason is asked for. Branch mode's process gates are the docs refresh, the review, the converge hold, the incomplete
+  Security hold, and the missing-file stop of the tidy; release mode's failed pre-deploy check override and check
+  mode's checkpoint skip are also process gates.
 - **Verify before claim.** A claim of status with no evidence from this session is a safety gate. Never say "tests
   pass", "deploy succeeded", or "change approved" without running the check in this run, or without a pointer to a run
   of it, and never report unverified work as done. A user who accepts a failing or unrun check moves the work on; the
@@ -167,6 +166,8 @@ Load [references/change/change-workflow.md](references/change/change-workflow.md
   it named.
 - **Approval is the user's.** Gate writes an `approve` row only on the user's answer to a question about the content it
   showed, with the hash the [approval guard](../execute/references/flow-approval-and-audit.md#the-approval-guard) requires.
+  Once the artifact's text, path, and hash have been shown and approval asked, any clear affirmative records approval
+  without asking again.
 - **Outbound text.** Draft every text gate sends before it leaves the machine, including pull request bodies and
   change-record issues. Apply the [outbound checks](../gh/references/posting-envelope.md#outbound-checks) to directly posted text and report what was withheld. An unnamed post
   is shown and confirmed once, by any clear affirmative. Git runs the final [session artifact check](../git/references/push.md#check-session-artifacts-before-pushing)

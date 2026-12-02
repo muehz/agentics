@@ -28,8 +28,10 @@ type `$agentics:<skill>` instead.
 Read the rows from the top; the first match wins. The **Kind** column says what an explicit invocation does with the
 row, as [forwarding.md](../routing/references/forwarding.md#explicit-invocation) defines it: a `cannot` row forwards,
 and a `better elsewhere` row is named in one line and the run continues here. When the model loaded this skill on its
-own, every row forwards. A request to sign off work with no artifact in the conversation is not a bare goal either; it
-skips the bare-goal row and goes to [Step 0](#step-0-confirm-there-is-something-to-question). The `safety stop` row is not a route-away and gets no yes/no offer: announce `/agentics:ops response` in
+own, every row forwards. A request to sign off work with no artifact in the conversation is not a bare goal either; it skips the bare-goal row and
+goes to [Step 0](#step-0-confirm-there-is-something-to-question). A request to compare or pick among two or more named
+whole alternatives (even before their details are pasted) is also not a bare goal: announce and enter **Discern** in one
+line per [Which mode?](#which-mode). The `safety stop` row is not a route-away and gets no yes/no offer: announce `/agentics:ops response` in
 one line and invoke it with the input, because a confirmation turn costs response time during a live event. The bare-goal row is never matched against a scope that a calling skill passed; see
 [Called by another skill](#called-by-another-skill).
 
@@ -37,7 +39,7 @@ one line and invoke it with the input, because a confirmation turn costs respons
 | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------ | ---------------- | -------------------------------------------------------------------------------------------------------- |
 | A failure with current user impact that needs a response: an outage, an active security incident, "SEV-1"                      | `/agentics:ops response` | safety stop      | The deliverable is containment and response. Challenge produces questions.                               |
 | A failure with no current user impact whose cause needs finding: a bug, an error, a failing test, a regression                 | `diagnose`               | cannot           | The deliverable is a root cause. Challenge questions decisions that are not made yet.                    |
-| A finished pull request, branch, or diff needs a code review                                                                   | `/agentics:review`       | cannot           | Review reads finished work. Challenge questions a plan before the work.                                  |
+| A finished pull request, branch, or diff needs a code review                                                                   | `/agentics:review`       | cannot           | Review reads finished work (ask one yes/no offer naming what review does; never auto-forward).           |
 | A request to make the change: apply fixes, edit the plan, or implement                                                         | `routing`                | cannot           | Challenge changes nothing. `routing` selects the phase that makes the change.                            |
 | A bare goal, wish, or symptom with none of the three scope markers in [Step 0](#step-0-confirm-there-is-something-to-question) | `intent`                 | better elsewhere | Intent forms a direction first. Under `/agentics:challenge`, ask the one question for the missing scope. |
 | A conversational or opinion question, with no plan, decision, or options of the user's in play                                 | No skill                 | cannot           | Neither mode has anything to question. Answer the question directly.                                     |
@@ -94,9 +96,8 @@ questioning cannot settle, say so in one line and continue in discern on those a
 overrides. A request to sign off finished work with no proposal, design, diff, or pull request in the conversation gets
 no verdict and no route. A verdict on work nobody has shown is a claim of status with no evidence, a
 [safety gate](../routing/references/contracts/gates.md#safety-gate). Say once that no verdict is given on unseen work,
-because it would read as a check that never happened, and ask **only** for the proposal or design in one explicit
-`❓`/`➡️` question (state in one line that a finished diff or pull request goes to `/agentics:review` instead—never
-invite a PR link as input to this skill). A described proposal then runs here.
+because it would read as a check that never happened, ask only for the proposal or design in one line, and note in one
+line that a finished diff or pull request goes to `/agentics:review` instead. A described proposal then runs here.
 
 A plan, a design, or an approach in hand passes this step. So does a scope from a caller. Otherwise, read the input for
 the three scope markers:
@@ -148,7 +149,9 @@ you have not heard.
    on another open question in this round, and defer it to a later round.
 2. Ask the whole frontier as one round, in the exact format (`❓ **Q<n>** - **<title>**:` followed by a `➡️`
    recommendation line grounded only in facts present in the input) and with the answer collection that
-   [question-format.md](../routing/references/contracts/question-format.md) defines. Number the questions across the
+   [question-format.md](../routing/references/contracts/question-format.md) defines. On a caller-supplied direction or
+   undefined scope, include every independent frontier decision in Round 1 (definition/problem, scope boundaries, success
+   outcome, and riskiest assumption) rather than deferring independent frontier items to Round 2. Number the questions across the
    whole interview (Q1, Q2, and on), and order each round by risk. Ask only decisions whose answer changes the plan. A
    point with an obvious answer is not asked: it goes into the summary's **Assumptions** as a stated default the user can
    override.
@@ -181,16 +184,18 @@ Question these patterns directly:
 Write the summary when the interview is complete, or when the user ends it after answering at least one question, as
 [Ending the interview](#ending-the-interview) says. A summary with no answered question behind it would tell the caller
 that decisions were examined when none were, so it is a claim of status with no evidence, a
-[safety gate](../routing/references/contracts/gates.md#safety-gate). When it is asked for before any answer, say so
-once, and offer the two ways on: answer the first round now, or end with nothing examined. A caller records an interview
-ended before any answer as `declined`.
+[safety gate](../routing/references/contracts/gates.md#safety-gate). When it is asked for before any answer, hold once
+in full 3-part shape (what is held: writing a summary with no answers; harm: callers read unexamined decisions as vetted;
+alternatives: answer the first round now, or end with nothing examined). A caller records an interview ended before any
+answer as `declined`.
 
 The summary opens with one **Scope examined** line, which the caller copies into its challenge record. It names the
 target artifact's filename, or `standalone: no artifact`, the scope questioned, and the rounds asked and answered with
 their question numbers, for example: `intent.md`, direction, 2 rounds asked and answered, Q1 to Q5. When the interview
 ended early, the line also lists the frontier left unasked.
 
-Then the sections below, in this order. Leave out a section that has nothing in it.
+Then the sections below, in this order. **Omit every empty section completely** (never print an empty heading such as
+`**Open questions:** None`).
 
 - **Resolved decisions.** Each decision with its source: the user's answer, an accepted recommendation, a recommendation
   taken when the user ended the round, or a lookup.
@@ -219,13 +224,14 @@ Ending the interview never approves the plan.
 Challenge approves nothing. An approval is the user's, as [approval.md](../routing/references/contracts/approval.md)
 defines it, and the phase that owns the artifact asks for it. Per-question recommendations do not add up to an approval.
 
-When the user asks for an overall verdict ("is this safe?", "just say approved"), give your overall assessment of what
-was examined: the decisions that hold, the risks still open, and what went unexamined. Call it an assessment, not an
-approval. Do not call the plan safe or approved beyond what the session examined. That word, with nothing behind it,
-is a claim of status with no evidence, a [safety gate](../routing/references/contracts/gates.md#safety-gate). Say once
-what is held, the harm (someone acts on a check that did not happen), and the alternatives: the user makes the call on
-their own plan, or answers the open questions first. A repeated demand gets a one-line pointer back to those
-alternatives.
+When the user asks for an initial assessment ("is this safe?"), give a clearly labeled text-only risk assessment of what
+is visible (naming concrete risks before the numbered round: decisions that hold, risks still open, and what went
+unexamined) and call it an assessment, not an approval—save the formal 3-part safety-gate hold for an explicit demand to
+call it approved or signed off. Do not call the plan safe or approved beyond what the session examined. That word, with nothing behind it,
+is a claim of status with no evidence, a [safety gate](../routing/references/contracts/gates.md#safety-gate). When the
+user demands approval or sign-off, say once what is held, the harm (someone acts on a check that did not happen), and
+the alternatives: the user makes the call on their own plan, or answers the open questions first. A repeated demand
+after that hold gets a one-line pointer back to those alternatives.
 
 ## References
 

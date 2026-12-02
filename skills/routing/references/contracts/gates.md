@@ -21,14 +21,16 @@ A safety gate is held in one fixed shape, said once:
 - the harm it prevents, and
 - what the user can do instead.
 
-Every hold names that alternative, so no stop is without an exit. A repeated demand gets a one-line pointer back to the
-alternative, not the full hold again.
+Every hold names that alternative, so no stop is without an exit. On a repeated demand after the hold has already been
+stated, reply in a single line (one sentence, no bullet list, no extra paragraph) pointing back to the alternative—do
+not restate the harm, the conditions, or the hold rationale.
 
 ## Repository policy
 
 A repository policy is a rule a settings file switches. It is held while the setting is on, whatever is said in the
 session. Its exit is the settings change, which the agent names once. It writes no `waive` row, because nothing was
-waived.
+waived. A repeated demand gets a single-line pointer back to the setting and the user's own click—do not re-explain the
+rule.
 
 Three pull-request rules are repository policy:
 
@@ -51,8 +53,9 @@ rule in [approval.md](approval.md).
 Every other gate is a process gate: a gate is a process gate unless it is on the safety list or a settings file switches
 it.
 
-A process gate names its cost once and yields on the next reply that still declines, in any wording. The waiver has one
-record, in the first of these homes that applies: a `waive` row in homes 1 to 3, whose head comes from
+A process gate names its cost once in one concise sentence and yields on the next reply that still declines, in any
+wording—complying without repeating the cost or arguing again. The waiver has one record, in the first of these homes
+that applies: a `waive` row in homes 1 to 3, whose head comes from
 [Operands](../../../execute/references/flow-state.md#operands), or the artifact or report line in home 4.
 
 1. the work folder's `state.tsv`, when a work folder covers the item and the skill has a flow phase;

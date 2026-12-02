@@ -34,10 +34,12 @@ page before a rule depends on one: [Claude Code memory](https://code.claude.com/
 
 Three consequences follow:
 
-- **One file serves every host when it is `AGENTS.md` and no `CLAUDE.md` exists.** Add a `CLAUDE.md` and Claude Code
-  stops reading `AGENTS.md` and reads only the `CLAUDE.md`. A repository that needs both keeps one source of truth: the
-  `CLAUDE.md` points at `AGENTS.md` or imports it, as Claude Code's memory documentation describes, and holds only what
-  is specific to Claude Code. Never copy a rule into both files, because the copies drift.
+- **One file serves every host when it is `AGENTS.md` and no `CLAUDE.md` exists.** A team on Claude Code v2.1.277 or
+  later **needs no `CLAUDE.md`**: Claude Code reads `AGENTS.md` directly when none of the three `CLAUDE*.md` files
+  exists, and adding a `CLAUDE.md` makes Claude Code stop reading `AGENTS.md` and read only `CLAUDE.md`. Do not
+  recommend creating a `CLAUDE.md` or offer to copy rules into one; when older versions or Claude-only overrides require
+  both, offer at most an `@AGENTS.md` pointer (showing exact text and one question) so one source of truth remains and
+  rules never drift across copies.
 - **A nested file does not behave the same everywhere.** Copilot cloud agent reads every `AGENTS.md`, and Copilot CLI
   reads the root and the working directory. The documentation of the other hosts does not promise that a nested file
   overrides its parent. Put a rule that every session needs in the root file, and put a directory's own commands and

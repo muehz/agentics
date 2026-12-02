@@ -187,8 +187,8 @@ Load [references/shared-principles.md](references/shared-principles.md) in every
 
 Each gate has one class from [gates.md](../routing/references/contracts/gates.md).
 
-**Safety gates** hold in that file's shape (what is held, harm, alternative), stated once; a repeated demand gets a
-one-line pointer to the alternative:
+**Safety gates** hold in that file's three-part shape (what is held, harm, alternative), stated once; a repeated demand
+gets one line pointing back to that alternative without restating the harm:
 
 - **Status claims.** Say "posted", "reviewed", "passing", or "merged" only after this run performed and observed it. A
   security result never says "no security issues found", `Pass`, `Clean`, or `Secure`, and never answers "is this
@@ -240,8 +240,10 @@ the buckets). Load [references/interactive/interactive-review.md](references/int
 ## feedback
 
 Drafts replies to reviewer comments and guides requesting/receiving reviews. An invocation naming one thread, or carrying
-a `triage` draft, scopes to that thread (the `/agentics:triage pr` row does not apply). Replies post only under
-[Posting](#posting). Load [references/feedback/requesting-review.md](references/feedback/requesting-review.md),
+a `triage` draft, scopes to that thread (the `/agentics:triage pr` row does not apply). Every drafted GitHub reply ends
+with `> _Written by an AI agent_` per [posting-envelope.md](../gh/references/posting-envelope.md) and asks one
+confirmation question before posting unless named up front ([Posting](#posting)). Load
+[references/feedback/requesting-review.md](references/feedback/requesting-review.md),
 [references/feedback/receiving-feedback.md](references/feedback/receiving-feedback.md), and
 [references/feedback/receiving-code-review.md](references/feedback/receiving-code-review.md).
 
@@ -252,7 +254,9 @@ exists, and Security on `--security`, a security ask, or a diff touching auth, c
 manifest. Form: `/agentics:review axes <fixed-point> [--security [--fast]] [--composed] [--spec-only] [<spec path>...]`.
 `--spec-only` runs Spec alone; `--composed` returns the JSON envelope in
 [security-principles.md](references/security/security-principles.md) for callers like `ops` without posting. Security
-also accepts a path or whole repo from a caller. Load [references/axes/axes-mode.md](references/axes/axes-mode.md).
+also accepts a path or whole repo from a caller. Load [references/axes/axes-mode.md](references/axes/axes-mode.md) (and
+[security-axis.md](references/security/security-axis.md) or
+[security-fast-scan.md](references/security/security-fast-scan.md) when Security runs).
 
 ## impact
 

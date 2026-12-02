@@ -75,20 +75,23 @@ finder, and one investigator for each batch of up to 20 unverified keeps, a numb
     **Finder fallback.** When the finder cannot be dispatched, execute the charter yourself as one self-contained pass.
     Then audit its report in Step 3 exactly as if a subagent produced it.
 
-3. **Audit the report.** A fresh Deep-tier reviewer judges each item (tiers per
+3. **Audit the report.** Dispatch a fresh **read-only** Deep-tier reviewer to judge each item (tiers per
    [model-ladders.md](../../../routing/references/model-ladders.md)). It is neither the finder nor the wrapper, because
    the finder would defend its flags and the wrapper would defend its scope.
 
-    **Reviewer contract.** State each of these six items explicitly in the reviewer dispatch:
+    **Reviewer contract.** Name the read-only Deep reviewer and list all six inputs explicitly in the dispatch (finder
+    report, per-file diff, scope, Reject list, keep rule, exception list):
     - the finder's report,
     - the per-file diff from Step 2's path-names-are-data example, only for each file in `git diff --name-only` after
       the finder that is not on the pre-finder list. A path the user had changed or deleted is on that list, so its
       state is never judged as a finder edit,
-    - for each snapshotted file, read its relative path from the saved list in the same call. Derive the absolute
-      `$saved_copy` and `$working_copy` paths from that value and the snapshot and checkout directories. Run
-      `git diff --no-index -- "$saved_copy" "$working_copy"`. A snapshotted file is judged only on this diff, so the
-      user's own uncommitted edits are never judged as finder edits. A snapshotted untracked file that no longer exists
-      is a deletion the finder made,
+    - for each snapshotted file (including every snapshotted untracked file saved in host temp outside the repository),
+      read its relative path from the saved list in the same call, derive the absolute `$saved_copy` and `$working_copy`
+      paths from that value and the snapshot and checkout directories, and pass the reviewer the explicit
+      `git diff --no-index -- "$saved_copy" "$working_copy"` diff alongside tracked `git diff`. A snapshotted file is
+      judged only on this diff, so the user's own uncommitted edits are never judged as finder edits. A snapshotted
+      untracked file that no longer exists is a deletion the finder made. Always delete every saved host-temp copy
+      before reporting and confirm that cleanup explicitly in the reply,
     - each path on `git ls-files --others --exclude-standard` after the finder that is not on the pre-finder untracked
       list, with its content. The finder creates no files, so each one is a scope escape,
     - the scope from Step 1,
@@ -153,10 +156,10 @@ finder, and one investigator for each batch of up to 20 unverified keeps, a numb
       whole set.
     - for each accepted constraint comment ("do not remove", "do not change wording", "talk to X before changing"), the
       cheapest in-scope encoding: a type, a runtime assertion, a test, or a CI lint.
-    - the exact command Step 5 will run: the
+    - the exact runnable command Step 5 will run: the
       [verification command](../../../routing/references/repo-conventions.md#verification-command), or the project's
-      build and the tests of the touched files when none is set. It runs code the repository controls, such as a package
-      `test` script, so it is shown before it runs.
+      concrete build and touched-file test command from its toolchain/scripts when none is configured. It runs code the
+      repository controls, such as a package `test` script, so it is shown before it runs.
 
     Then ask one question: apply all and run the command, apply all but the ones the user names, or apply none. When the
     user's request already named fixing what the sweep flags, the fixes are authorized
@@ -169,14 +172,14 @@ finder, and one investigator for each batch of up to 20 unverified keeps, a numb
     authorizes a wider scope or a fix to instances outside it.
 
 5. **Apply what was confirmed, then build.** When the command is authorized, run it once before any fix is applied and
-   record what fails; that is the baseline. Apply only the confirmed items. A constraint comment is deleted only when
-   its encoding exists and runs. When the user declines an encoding or it cannot be built, restore the comment as it was
-   and report the constraint unenforced. When the user declines or a later revert removes the fix of a `MUST KILL` flag
-   on a suppression the finder deleted, restore the suppression as it was and report the flag open. Then run the command
-   again. A failure the baseline did not have is a regression: revert the batch's fixes one at a time, rerunning after
-   each, until the regression is gone, and report the fix whose revert cleared it open with the failure. A failure
-   already in the baseline is reported, not blamed on a fix. When the command is not authorized, run nothing and report
-   the fixes unverified.
+   record the baseline command and what fails; that is the baseline. Apply only the confirmed items. A constraint
+   comment is deleted only when its encoding exists and runs. When the user declines an encoding or it cannot be built,
+   restore the comment as it was and report the constraint unenforced. When the user declines or a later revert removes
+   the fix of a `MUST KILL` flag on a suppression the finder deleted, restore the suppression as it was and report the
+   flag open. Then rerun the exact verification command and report the completed post-fix result. A failure the baseline
+   did not have is a regression: revert the batch's fixes one at a time, rerunning after each, until the regression is
+   gone, and report the fix whose revert cleared it open with the failure. A failure already in the baseline is
+   reported, not blamed on a fix. When the command is not authorized, run nothing and report the fixes unverified.
 
 6. **Report.** Delete every saved copy first, of tracked and untracked files alike, and state that deletion explicitly
    before emitting the rest of the report. Then report what this run has:

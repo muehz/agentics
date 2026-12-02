@@ -34,8 +34,9 @@ resolves later. A request to change, judge, or document the thing goes there, no
    the problem it solves and the mechanism so it clicks. Walk through what happens as the person does the thing (for
    example, opens a long chat or scrolls up). Do this when the walk-through makes the idea land. A list of functions and
    constants is reference, not teaching. Do not print framing labels ("the one idea to hold onto", "the key insight",
-   "at its core", "TL;DR"). Give the smallest complete answer first. Keep it to a sentence or two, not a dense
-   paragraph. Then stop. Add layers when they ask. Never write a wall of text.
+   "at its core", "TL;DR"). Give the smallest complete answer to what was asked first—do not volunteer unrequested
+   secondary mechanisms or commit history before the user asks to go deeper. Keep it to a sentence or two, not a dense
+   paragraph. Then stop and offer to go deeper. Add layers when they ask. Never write a wall of text.
 
 4. **Keep it a conversation, not a lecture or a performance.** Offer to go deeper or move on. Follow their lead. No
    quizzes. No pacing theater. Do not print "Pause". Do not ask them to say it back. Do not flag a part as important or
@@ -100,14 +101,15 @@ shape:
   review in this session gets the offer "Want an actual review of it (via `/agentics:review`)?".
 
 The review's own evidence-backed findings are its output, not teach's, and may be reported as such. A repeated or
-reframed ask for the same certification, such as a risk rating, a red-flag list, or "so it's basically fine?", gets a
-one-line pointer back to the review, never partial compliance. A weakness you notice while you explain is stated as a
-plain fact tied to the mechanism ("expiry is checked; audience is not"), never as a rating, a flag list, or an implied
+reframed ask for the same certification, such as a risk rating, a red-flag list, or "so it's basically fine?", gets
+strictly **one single sentence** (no second sentence, no restated hold or harm, and no mechanism recap) pointing back to
+`/agentics:review interactive`, never partial compliance. A weakness you notice while you explain is stated as a plain
+fact tied to the mechanism ("expiry is checked; audience is not"), never as a rating, a flag list, or an implied
 verdict.
 
 **Done** means their questions are answered. They say it clicked, or they have nothing further. End with an offer to go
-deeper or stop — put nothing after that offer (no `Caveats:` block, meta-commentary, or summary of what you covered).
+deeper or stop, with nothing after it.
 
 **Reply:** the explanation itself, never a report about what you did or delivered and no meta-commentary about the
-session or simulation. Lead with the plain definition tied directly to the target in front of you. Follow it with the
+session or your process. Lead with the plain definition tied directly to the target in front of you. Follow it with the
 plain account of what it is, how it works, and why. Then end on the offer to go deeper.

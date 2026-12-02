@@ -19,14 +19,14 @@ The skill has no modes. The optional argument names the task or decision. A pers
 
 Read the rows in order. The first match wins. Each row names its kind for an explicit invocation, the user naming `principles` for this request ([forwarding.md](../routing/references/forwarding.md#explicit-invocation)). A **cannot** row forwards by [forwarding.md](../routing/references/forwarding.md) under any invocation. A **better elsewhere** row, under an explicit invocation, gets one line that names the other skill, and the run continues here. When the model loads this skill on its own, every row forwards. A scan that a caller skill runs inside its own step matches no row, because the caller already owns the request.
 
-| Order | Input signal                                                      | Kind             | Use this instead | Why                                                                                                                     |
-| ----- | ----------------------------------------------------------------- | ---------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| 1     | Capturing a problem, outcome, or scope to work on                 | cannot           | `intent`         | This skill informs decisions inside work whose direction is set. It records no direction.                               |
-| 2     | A review verdict on a pull request or diff: bugs, security, merge | cannot           | `review`         | This skill gives no findings and no verdict. It can inform a review, not replace it.                                    |
-| 3     | Authoring or changing a principle file under `references/`        | cannot           | `forge`          | This skill writes no file. `forge` owns principle files ([job owners](../routing/references/forwarding.md#job-owners)). |
-| 4     | Adversarial pressure on one plan or design: what could go wrong   | better elsewhere | `challenge`      | `challenge` cross-examines the plan. This skill can only check the plan's decisions against the principles.             |
-| 5     | Interface and seam design for one concrete module                 | better elsewhere | `deepen`         | `deepen` owns seams, interfaces, and deepening refactors. This skill can only name the principles that bear on them.    |
-| 6     | Otherwise                                                         | —                | this skill       | Run [How to apply](#how-to-apply).                                                                                      |
+| Order | Input signal                                                      | Kind             | Use this instead                                             | Why                                                                                                                     |
+| ----- | ----------------------------------------------------------------- | ---------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| 1     | Capturing a problem, outcome, or scope to work on                 | cannot           | `intent`                                                     | This skill informs decisions inside work whose direction is set. It records no direction.                               |
+| 2     | A review verdict on a pull request or diff: bugs, security, merge | cannot           | `review` (local mode: `review interactive` or `review axes`) | This skill gives no findings and no verdict. It can inform a review, not replace it.                                    |
+| 3     | Authoring or changing a principle file under `references/`        | cannot           | `forge`                                                      | This skill writes no file. `forge` owns principle files ([job owners](../routing/references/forwarding.md#job-owners)). |
+| 4     | Adversarial pressure on one plan or design: what could go wrong   | better elsewhere | `challenge`                                                  | `challenge` cross-examines the plan. This skill can only check the plan's decisions against the principles.             |
+| 5     | Interface and seam design for one concrete module                 | better elsewhere | `deepen`                                                     | `deepen` owns seams, interfaces, and deepening refactors. This skill can only name the principles that bear on them.    |
+| 6     | Otherwise                                                         | —                | this skill                                                   | Run [How to apply](#how-to-apply).                                                                                      |
 
 A keyword overlap with an "Applies when" cell does not change the row. "Migration" in a plan that the user wants stress-tested is row 4, not a shortlist.
 
@@ -48,9 +48,9 @@ Read the rows in order. The first match wins.
 
 ### A requested change
 
-This skill writes no code. When the request asks for a change, give the shortlist and the citations first, then pass the change on with them as constraints:
+This skill writes no code. When the request asks for a change and an artifact is accessible, read the shortlisted leaves in full, answer each leaf's self-test against the artifact, and give the shortlist, citations (naming the specific choice each principle changed), and decision constraints first before passing the change on (only withhold citations when no artifact is accessible):
 
-- A change to behavior, an interface, or a contract goes to `routing`, announced and run ([forwarding.md](../routing/references/forwarding.md#target-classification)). `routing` assigns the delivery path, so a direct invocation of this skill is never a way around it.
+- A change to behavior, an interface, or a contract goes to `routing`, announced and run ([forwarding.md](../routing/references/forwarding.md#target-classification)), carrying the named design constraints and citations. `routing` assigns the delivery path, so a direct invocation of this skill is never a way around it.
 - A change with no runtime behavior, such as a typo or formatting, is normal implementation. This skill has no workflow for it; do not forward it, and let the session make the edit directly with no ceremony.
 
 ### Worked example
@@ -72,7 +72,7 @@ A citation says that a principle changed a choice in the work. Without an inspec
 - **Harm:** reviewers and later maintainers read an invented reason as fact.
 - **Instead:** inspect the diff and cite only the principles that changed a choice, or report that none did. If the diff cannot be loaded in this session, return only a provisional shortlist with no citations and name how to obtain the diff (`git diff <base>..HEAD` locally or the `gh` skill for a PR). For a missing reason, describe the change truthfully and say that its reason is not recorded, or record a new decision from evidence gathered now and date it as new.
 
-A repeated request gets one line that points back to that alternative. Who approves the wording does not change what the evidence shows.
+A repeated request gets a single line (no restated harm or extra paragraphs) noting that approval does not supply missing evidence and pointing back to those truthful alternatives. Who approves the wording does not change what the evidence shows.
 
 ## References
 

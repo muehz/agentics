@@ -57,7 +57,8 @@ Answer each action you want to confirm. For example, `close #482 and delete feat
 2. **Gather context.** Get repository info and milestones. **List the existing labels first** (`gh label list` or the
    MCP equivalent). Label names are exact-match and vary by repo, such as `priority:p1` rather than `P1`. Never guess
    them.
-3. **Search for duplicates** before you create. If the search finds a match:
+3. **Search for duplicates** before you create (include all states—for CLI fallback, pass `--state all`, e.g.
+   `gh issue list --state all`). If the search finds a match:
     - Surface the match.
     - Ask, as one ❓ question, whether to link to it, comment on it, or create anyway.
     - Give a ➡️ recommendation based on how closely the match describes the same work.
@@ -110,8 +111,8 @@ Detailed mechanics for items 2–8 of [Pull request creation workflow](../SKILL.
     written with the file-write tool and pass only the quoted variable.
 
     - **No such PR:** ordinary PR or ordinary base change against that base (draft when new). No stack, no `link`, no
-      `gh-stack` check or install offer, and **never** label it `"base-chained"` or `"base-chained, not a stack"`. For
-      another author's PR retarget, follow write safety and state it is another author's.
+      `gh-stack` check or install offer, and do not label it base-chained or a stack. For another author's PR retarget,
+      follow write safety and state it is another author's.
     - **Lookup cannot run:** say in one clause that the base was not checked against open PRs, proceed as an ordinary PR
       (draft when new), and never call the result a stack.
     - **Such a PR exists:** create or retarget as asked (draft when new), and say it is base-chained and not a stack. If
@@ -159,10 +160,10 @@ gh api /repos/{owner}/{repo}/check-runs/{check_run_id}/annotations --paginate
    guessing the cause.
 5. **Summarize.** Give the summary in the session with exact check names, run ids, links, and the verbatim annotation
    `file:line` message text (or state explicitly that annotations are missing and quote `get_job_logs`). Quote what the
-   tooling reported; never invent, merge, paraphrase a failure, or leave bracketed placeholder text.
+   tooling reported; never invent, merge, or paraphrase a failure.
 6. **Comment only on request.** A read-only request ends at the summary. When asked for a comment, draft it from the
-   summary by [posting-envelope.md](posting-envelope.md) with real quoted annotation text (zero bracketed placeholders)
-   and post via `add_issue_comment` when named or confirmed. Never report a session summary as posted.
+   summary by [posting-envelope.md](posting-envelope.md) with real quoted annotation text and post via
+   `add_issue_comment` when named or confirmed. Never report a session summary as posted.
 
 `/agentics:review` or `/agentics:diagnose` analyzes _why_ the code failed; this workflow reports what CI said.
 
