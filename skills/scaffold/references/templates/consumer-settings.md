@@ -180,27 +180,49 @@ under `hooks.PreToolUse` with matcher `Edit|Write`):
 ```js
 const fs = require("node:fs");
 const path = require("node:path");
-const root = fs.realpathSync(process.cwd());
-const ev = JSON.parse(fs.readFileSync(0, "utf8") || "{}");
-const rawPaths = Array.isArray(ev.tool_input?.files) ? ev.tool_input.files : [ev.tool_input?.file_path].filter(Boolean);
-for (const p of rawPaths) {
-    const abs = path.resolve(root, p);
-    const parent = fs.existsSync(abs) ? fs.realpathSync(abs) : fs.realpathSync(path.dirname(abs));
-    const rel = path
-        .relative(root, fs.existsSync(abs) ? parent : path.join(parent, path.basename(abs)))
-        .replace(/\\/g, "/");
-    if (rel.startsWith("..") || rel.startsWith("<protected-prefix>/")) {
-        process.stdout.write(
-            JSON.stringify({
-                hookSpecificOutput: {
-                    hookEventName: "PreToolUse",
-                    permissionDecision: "deny",
-                    permissionDecisionReason: `Blocked edit: ${rel} matches <protected-prefix>/**. Approval: <owner>. Route: <route>.`,
-                },
-            }),
-        );
-        process.exit(0);
+const deny = (reason) => {
+    process.stdout.write(
+        JSON.stringify({
+            hookSpecificOutput: {
+                hookEventName: "PreToolUse",
+                permissionDecision: "deny",
+                permissionDecisionReason: reason,
+            },
+        }),
+    );
+    process.exit(0);
+};
+const resolveTarget = (abs) => {
+    const missing = [];
+    let cur = abs;
+    while (!fs.existsSync(cur)) {
+        const parent = path.dirname(cur);
+        if (parent === cur) throw new Error("no existing ancestor");
+        missing.unshift(path.basename(cur));
+        cur = parent;
     }
+    return path.join(fs.realpathSync(cur), ...missing);
+};
+try {
+    const root = fs.realpathSync(process.cwd());
+    const ev = JSON.parse(fs.readFileSync(0, "utf8") || "{}");
+    const rawPaths = Array.isArray(ev.tool_input?.files)
+        ? ev.tool_input.files
+        : [ev.tool_input?.file_path].filter(Boolean);
+    for (const p of rawPaths) {
+        const resolved = resolveTarget(path.resolve(root, p));
+        const rel = path.relative(root, resolved).replace(/\\/g, "/");
+        if (
+            rel === ".." ||
+            rel.startsWith("../") ||
+            rel === "<protected-prefix>" ||
+            rel.startsWith("<protected-prefix>/")
+        ) {
+            deny(`Blocked edit: ${rel} matches <protected-prefix>/**. Approval: <owner>. Route: <route>.`);
+        }
+    }
+} catch (err) {
+    deny(`Blocked edit: path resolution failed (${err.message}). Approval: <owner>. Route: <route>.`);
 }
 ```
 

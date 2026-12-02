@@ -288,7 +288,7 @@ jobs:
               run: npm ci --ignore-scripts
             - name: Mint the release App token
               id: app-token
-              uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+              uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
               with:
                   client-id: ${{ secrets.AGX_RELEASE_CLIENT_ID }}
                   private-key: ${{ secrets.AGX_RELEASE_PRIVATE_KEY }}
@@ -527,7 +527,7 @@ jobs:
             # The runner resolves composite dependencies before evaluating their step conditions.
             # Declare the rebuild's Go setup directly so the release workflow locks the exact SHA.
             - name: Set up Go for the independent rebuild
-              uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+              uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
               with:
                   go-version-file: ${{ github.workspace }}/hooks/go/go.mod
                   cache: false
