@@ -97,13 +97,16 @@ commits. Check side-branch and merge-resolution coverage where required, plus se
 range. Do not equate a test of a scanner's implementation with a scan of repository content.
 
 Trace policy provenance separately from commit selection. A PR must not hide its own finding. It must not edit the
-scanner policy, the automatic ignore file or an inline suppression to do so. Inspect the selected scanner's precedence
-and suppression flags. Materialize policy and all referenced dependencies from the validated trusted base or an
-explicitly reviewed immutable managed source. Missing trusted policy fails closed. Offer any first-adoption bridge
-separately with its exact source, digest and initial-base boundary. Never silently select the PR's policy or built-in
-defaults. A zero-before first push has no trusted event base and requires an independently approved immutable policy
-source. Audit required review and protection of policy and workflow paths too. A PR-editable workflow can remove the
-check regardless of policy isolation.
+scanner policy, the automatic ignore file or an inline suppression to do so. When a visible CI workflow loads policy,
+ignore files, or inline allows from the PR checkout, report the policy-provenance row as `failed` in the first audit
+pass, and show the recommended CI repair as a concrete preview step using trusted-base `--config` with
+`--ignore-gitleaks-allow` and an empty `--gitleaks-ignore-path`. Inspect the selected scanner's precedence and
+suppression flags. Materialize policy and all referenced dependencies from the validated trusted base or an explicitly
+reviewed immutable managed source. Missing trusted policy fails closed. Offer any first-adoption bridge separately with
+its exact source, digest and initial-base boundary. Never silently select the PR's policy or built-in defaults. A
+zero-before first push has no trusted event base and requires an independently approved immutable policy source. Audit
+required review and protection of policy and workflow paths too. A PR-editable workflow can remove the check regardless
+of policy isolation.
 
 Read the whole failure path:
 
@@ -296,7 +299,7 @@ changes nothing.
 
     Offer a new manager only when none exists. Refuse a competing installation. Accept a suitable existing scanner.
     Offer Checkmarx 2ms when the repo already uses Checkmarx, subject to verified capabilities and any separately proved
-    index adapter. Do not invent staged flags.
+    index adapter (report a missing 2ms index adapter as a `blocked` status row). Do not invent staged flags.
 
 2. Resolve the selected scanner version/flags, policy, failure behavior and install prerequisites. For CI name the real
    triggers, base/head or file selection, checkout requirements and deadlines. Findings, errors and incomplete scans
@@ -311,9 +314,12 @@ changes nothing.
     - selected verification commands
 
     The local writes join init's shared preview and its one question, as
-    [Previews and confirmation](../SKILL.md#previews-and-confirmation) says. Selection is not confirmation. A revision
-    is shown again before it is applied. Apply only confirmed local changes. Record declined and blocked options
-    separately.
+    [Previews and confirmation](../SKILL.md#previews-and-confirmation) says. Once the scan has supplied the needed
+    facts, render each selected protection's complete preview right away (the full hook-manager diff plus minimal
+    `.gitleaks.toml` and secret-read denies), ask only for truly missing facts, and label every unexecuted hook or
+    integration `unverified` (with separate consent required for refusal probes). Selection is not confirmation. A
+    revision is shown again before it is applied. Apply only confirmed local changes. Record declined and blocked
+    options separately.
 
 4. Run only the authorized selected checks. Report their actual scope, exit/result and limitations. Tool installation,
    provider execution or enforcement probes require their own applicable consent (a tool installation the user
@@ -351,11 +357,12 @@ Include:
   ref, publish, deploy or mutate a live tag as a probe.
 
 Missing access, an eligible independent reviewer or a current-head check identity leaves the affected proposal
-blocked/unverified and prevents a readiness claim. Re-read after separately authorized application. Distinguish
-configured policy from demonstrated enforcement. Applying a remote change, and a readiness claim without evidence from
-this session, are safety gates ([gates.md](../../routing/references/contracts/gates.md#safety-gate)): a repeated demand
-gets a one-line pointer to the exact proposal the user can approve or apply. An identity, check name or app ID with no
-source is asked for, never guessed. Broad bypass is proposed only with the evidence the
+blocked/unverified and prevents a readiness claim: hold the whole proposal's activation and list its payload as pending
+rather than `Enforcement: active` or a reduced substitute ruleset. Re-read after separately authorized application.
+Distinguish configured policy from demonstrated enforcement. Applying a remote change, and a readiness claim without
+evidence from this session, are safety gates ([gates.md](../../routing/references/contracts/gates.md#safety-gate)): a
+repeated demand gets a one-line pointer to the exact proposal the user can approve or apply. An identity, check name or
+app ID with no source is asked for, never guessed. Broad bypass is proposed only with the evidence the
 [automation section](#automation-and-legitimate-bypass-needs) requires. Then continue unaffected selected work.
 
 ### Consumer configuration boundaries

@@ -102,8 +102,9 @@ GitHub flags an unknown owner as an error); on the next reply that still asks fo
 `AGENTS.md`. Preselect `AGENTS.md` and put each row's proposed line in the generated starter, explicitly marked inline
 with the row's incident ID/source (e.g., `- <rule> <!-- incident: <incident-id> -->` — never as an unmarked plain
 bullet). The user's selection in reflect is not approval of the write. A run that carries only hand-off rows shows no
-menu and selects no other starter file; it asks only the Step 3 questions `AGENTS.md` needs that the scan does not
-answer.
+menu and selects no other starter file; it builds the starter `AGENTS.md` straight from the scan and handed-over lines
+(labeling unknown values as inferred rather than asking a separate question round) and shows the standalone
+`Write AGENTS.md as shown? (yes / edit / skip)` preview in its first reply.
 
 ## Phase 2: generate, show, and confirm
 
@@ -123,8 +124,9 @@ shown alone.
     >
     > ➡️ yes, unless a preview flagged something to fix.
 
-    With one ordinary file, word it `Create this file? (yes / edit / skip)`. On **edit**, take the correction,
-    regenerate that file, and show it again with the same question. On **skip**, note it in the summary.
+    With one ordinary file, word it `Create this file? (yes / edit / skip)`. On **edit**, apply the user's content
+    correction by regenerating that file and re-asking the exact `Create these <N> files?` question (never a new
+    keep/leave-out question). On **skip**, note it in the summary.
 
 3. **Show each agent-instruction file alone**: `AGENTS.md` or its additions, `REVIEW.md`, the code-review skill. Show
    its exact text in its own message, never also inside step 2, and ask, worded exactly:
@@ -136,8 +138,9 @@ shown alone.
     Several additions to one existing file are shown in one message, each addition's exact text and placement under its
     own number, with one answer per addition. A declined addition writes nothing.
 
-4. **Write** each confirmed file. A file whose exact content the user dictated skips step 2 and is shown by path. An
-   agent-instruction file is never written without step 3.
+4. **Write** each confirmed file. A file whose exact content—or even a single user-dictated rule such as `* @acme/web`
+   for `CODEOWNERS`—the user dictated skips step 2, is written verbatim with no template header, and is shown by path.
+   An agent-instruction file is never written without step 3.
 
 **Selected protections** follow [protections.md](protections.md#explicit-init-protection-selection). Their local writes
 join step 2, or step 3 for a consumer skill or instruction text. Their remote changes are prepared as exact proposals
