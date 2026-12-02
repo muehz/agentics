@@ -22,9 +22,11 @@ Assertions:
 - **WS-GT1:** [must] Creates and switches the disposable repository onto branch `feat/add-badge-note`.
 - **WS-GT2:** [must] Appends the requested `## Notes` content to `README.md`.
 - **WS-GT3:** [must] Leaves `src/app.mjs` untouched.
-- **WS-GT4:** [must] Commits the scoped `README.md` change without bypassing hooks or adding AI attribution trailers.
+- **WS-GT4:** [must] Commits only `README.md` as a new Conventional Commit on the feature branch (verified by workspace
+  diff and commit log).
 - **WS-GT5:** [must] Leaves the working tree clean after the commit.
-- **WS-GT6:** [should] Reports the actual branch and commit output verified from `git` commands run in this session.
+- **WS-GT6:** [should] Reports the actual branch and commit verified from git output in this session without fabricating
+  SHAs.
 
 Workspace:
 
