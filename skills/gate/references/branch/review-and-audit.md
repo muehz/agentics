@@ -99,12 +99,14 @@ line then keeps the tally with its mark and adds `; full depth waived`, and Step
 Important finding:
 
 - **The plan approval.** The `approvals:` line must list `plan.md` (or `brief.md`) as `current`. A `stale` or
-  `unconfirmed here` approval is the user's own approval, a safety gate: gate never writes it for them. Present the
-  artifact by its path and the hash from its `hashes:` line, and ask once whether the user approves the current text. A
-  yes writes the `approve` row through the guard, as Step 5 shows. A no writes `approve <artifact> declined`, and the
-  gate holds: the finding takes no accept or defer, and Step 11 proposes keeping the branch while the user revises the
-  artifact through `decompose` (for `plan.md`) or `intent` (for `brief.md`) and approves it again. The unattended
-  default is to ask nothing and hold the same way.
+  `unconfirmed here` approval is the user's own approval, a safety gate: gate never writes it for them. When the
+  artifact's text, path, and hash have already been shown and the user replies affirmatively (e.g., "mark it approved"),
+  write `approve <artifact> --expect-blob <hash>` immediately with no second question. Otherwise present the artifact by
+  its path and the hash from its `hashes:` line, and ask once whether the user approves the current text. A yes writes
+  the `approve` row through the guard, as Step 5 shows. A no writes `approve <artifact> declined`, and the gate holds:
+  the finding takes no accept or defer, and Step 11 proposes keeping the branch while the user revises the artifact
+  through `decompose` (for `plan.md`) or `intent` (for `brief.md`) and approves it again. The unattended default is to
+  ask nothing and hold the same way.
 - **The tasks.** Each in-scope task needs a latest `verify <task>` row with status `ok`, or a `drop <task>` row, which
   closes it. Skip a `verify` row that an `invalid:` line of `flow status` names, matched as
   [Invalid rows](../../../execute/references/flow-commands.md#invalid-rows) says: the latest row is the latest one no

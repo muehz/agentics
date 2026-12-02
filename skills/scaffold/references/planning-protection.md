@@ -2,10 +2,13 @@
 
 Planning protection is init's fourth menu section ([init.md](init.md#phase-1-scan-and-select)); the readiness audit only
 reports existing configuration and its limits. It has three parts the user selects independently: recording the parent
-in `AGENTS.md`, the root ignore block, and native validation. Each selected part is shown before it is written, and the
-selected parts share init's previews: the `AGENTS.md` record is an agent-instruction write and is shown alone, while the
-ignore block and the validator files join the shared preview. An absent block or validator is not a compliance failure,
-and a declined part leaves its files unchanged.
+in `AGENTS.md`, the root ignore block, and native validation ("protect the plans" selects only the ignore block unless
+the user asks to record the parent). Each selected part is shown before it is written, and the selected parts share
+init's previews: the `AGENTS.md` record is an agent-instruction write and is shown alone, while the ignore block and the
+validator files join the shared preview. When the user selects the ignore block, inspect the parent and show the
+helper's full preview in that same turn alongside any validator questions, so a later "yes to the rest" applies the
+previewed block instead of starting another inspection-and-preview round. An absent block or validator is not a
+compliance failure, and a declined part leaves its files unchanged.
 
 ## Resolve the parent
 
@@ -62,9 +65,11 @@ Read the exit code right after each run: `$?` in Bash, `$LASTEXITCODE` in PowerS
 The first form previews a merge into an existing root `.gitignore`; the second, with no root ignore file, previews a new
 one. Neither writes.
 
-One clearly marked block is added or replaced. A rerun must not duplicate it. Malformed or duplicate marker blocks,
-unreadable input, and rejected parent values stop generation rather than authorize a hand merge that guesses intent. On
-a parent change, do these steps:
+One clearly marked block is added or replaced. On a rerun where one marked block already exists, still run the helper
+and show its whole-file preview with that single marked block (preserving line endings) rather than skipping the
+preview. Malformed or duplicate marker blocks, unreadable input, and rejected parent values stop only the ignore-block
+option (never blocking other selected files or options) rather than authorize a hand merge that guesses intent. On a
+parent change, do these steps:
 
 1. Preview the full replacement.
 2. Explain both parents' resulting discovery behavior.

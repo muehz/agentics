@@ -10,7 +10,8 @@ requires.
 
 ## Window length
 
-State the length when the window opens; ask no question. The user changes it by saying so.
+Render the window-open statement (length, end time, and no timer promise) in the same reply that opens the window; ask
+no question. The user changes it by saying so.
 
 | Risk profile (the first row that matches wins)                      | Default |
 | ------------------------------------------------------------------- | ------- |
@@ -58,7 +59,8 @@ The severity guess is a starting point for `/agentics:ops response`, which owns 
 ## Escalation
 
 1. **Close the window.** Gate stops saying "monitoring" while the user works the incident.
-2. **Render the hand-off context** in one block:
+2. **Render the hand-off context** in one block, with every field filled from the checklist (never leave `Rollback:` as
+   an unfilled placeholder):
 
     ```text
     Anomaly during the monitor window. Closing the window; /agentics:ops response takes it from here.

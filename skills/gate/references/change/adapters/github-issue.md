@@ -130,9 +130,9 @@ When a result matches, ask one question:
 ➡️ <`update` when the existing issue is open and describes the same change; otherwise `supersede`>
 ```
 
-On `update`, post the new content as a comment headed `## Update: <YYYY-MM-DD>`, so the audit history is kept. A comment
-follows the [posting envelope](../../../../gh/references/posting-envelope.md) in full, footer included. On `supersede`,
-the link comment on the old issue follows it too.
+On `update`, render and post the new content in that same reply as a comment headed `## Update: <YYYY-MM-DD>`, so the
+audit history is kept. A comment follows the [posting envelope](../../../../gh/references/posting-envelope.md) in full,
+footer included. On `supersede`, the link comment on the old issue follows it too.
 
 ## 6. Confirmation gate
 

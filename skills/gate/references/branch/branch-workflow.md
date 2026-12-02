@@ -130,8 +130,8 @@ need the name use the `target` `name:lost` that [../emission.md](../emission.md#
 
 **A discard named in advance.** When the request names a discard ("gate it and throw it away", `/agentics:gate branch`
 then "discard"), run Step 2 and go straight to [Option 4](propose-and-execute.md#option-4-discard). Steps 3 to 11 do not
-run: a check, a tidy or a commit on work about to be deleted keeps nothing, and a failing suite is often why the work is
-being discarded.
+run—print no `Controller audit:` line and no unaccounted-commit details: a check, a tidy or a commit on work about to be
+deleted keeps nothing, and a failing suite is often why the work is being discarded.
 
 ## Step 2: Determine the base branch
 
@@ -187,8 +187,9 @@ sections and the line reads `all` or `not bound`, ask which slice the branch car
 
 Show `git status --porcelain`, `git diff --stat` and `git diff --cached --stat`. Sort every changed path:
 
-- **In scope:** a path in the `**Files:**` list of an in-scope plan task, a path under the work folder, or, with no
-  plan, a path the branch's commits already changed.
+- **In scope:** a path in the `**Files:**` list of an in-scope plan task, a canonical artifact under the work folder
+  (leave untracked extras in the session folder root for Step 4 to move into `temp/`—never commit them in Step 3), or,
+  with no plan, a path the branch's commits already changed.
 - **Out of scope:** every other path.
 
 Commit the in-scope paths with no question: completing the gated work authorizes a scoped local commit. Write the
@@ -233,9 +234,9 @@ reports the entries as open, because an edit no one can approve would leave the 
 later phase.
 
 **3. Ask once.** The edits are changes to approved text, and only the user approves text. After the diffs, read
-`flow status --folder <folder>` and note each edited artifact's hash from its `hashes: <artifact> text=<hash>` line.
-Then ask one question that offers an answer for each edited artifact: approve the reconciled text, or keep the approved
-text.
+`flow status --folder <folder>` and include each edited artifact's post-edit `text=<hash>` line in that single question
+offering per-artifact answers (approve the reconciled text, or keep the approved text), so a clear affirmative ("approve
+both") writes each `approve` row with `--expect-blob <hash>` immediately without a second confirmation.
 
 - **Approve.** Write the row with that hash, which
   [the approval guard](../../../execute/references/flow-approval-and-audit.md#the-approval-guard) requires:

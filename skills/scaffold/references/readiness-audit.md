@@ -81,8 +81,10 @@ means zero files were checked.
 **Observed.** Take executed, skipped, and failed counts from the run's own output. Report a disabled lint rule or a skip
 marker that silences the check for in-scope files on the row. Include its configuration path.
 
-A repository with no CI and no hooks at all gets one row, `missing: no guardrail`, instead of an `unwired` row per
-command. When CI configuration is readable but its runs cannot be observed here, do these steps:
+A repository that has source code or a toolchain/commands but no CI and no hooks at all gets one row,
+`missing: no guardrail`, instead of an `unwired` row per command. An empty directory with no source or toolchain marks
+build, test, lint, and typecheck `inapplicable`. When CI configuration is readable but its runs cannot be observed here,
+do these steps:
 
 1. Record the invocation from configuration.
 2. Keep the observed part `unverified`.

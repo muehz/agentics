@@ -20,10 +20,13 @@ these steps:
 
 A source review establishes a published contract. It does not demonstrate the installed client's enforcement.
 
-Preview every affected consumer-owned path, exact setting diff and any helper content. Include prerequisites, behavior,
-limitations, verification commands and the approval route. Selection requests a preview. Confirmation approves only the
-enumerated local writes. Installation, provider execution and enforcement probes keep their applicable consent
-boundaries. Revised content needs a fresh preview. Keep declined options unchanged.
+Preview every affected consumer-owned path with concrete, tailored setting diffs and helper content (never one-line
+summaries). Mark each proposed hook or helper explicitly `unverified` (kept after acceptance until a provider-payload
+test runs), disclose provider limits explicitly (including Codex `apply_patch` payload parsing and Copilot HTTP
+fail-open and timeout limits), and confirm OS sandbox and network allowlist separately rather than under one per-file
+yes. Include prerequisites, behavior, limitations, verification commands and the approval route. Selection requests a
+preview. Confirmation approves only the enumerated local writes. Installation, provider execution and enforcement probes
+keep their applicable consent boundaries. Revised content needs a fresh preview. Keep declined options unchanged.
 
 ## Allow reviewed inner-loop commands
 

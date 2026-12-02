@@ -88,8 +88,9 @@ departing step. Its target names the rule, and its `why` holds the reason or `no
 A reason is never required, and the record reads `none given` when the user gives none.
 
 Derive one `Divergence:` line from the row for each rule departed from. The row supplies the rule and the reason, and
-the session supplies the document and the `User:` field. The line is never the only record. It goes in the final report
-and in the commit body or pull request body that carries the departing change.
+the session supplies the document and the `User:` field. The line is never the only record. Include it directly in any
+routing phase handoff that carries the departure, as well as in the final report and in the commit body or pull request
+body that carries the departing change.
 
 In the final report:
 

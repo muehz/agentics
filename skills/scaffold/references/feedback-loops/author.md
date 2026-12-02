@@ -18,8 +18,11 @@ surface. A skill that covers only the primary surface leaves the others undrivea
 later tries to verify a feature there. At the end of the interview, before you generate, name the surfaces back to the
 user.
 
-Answer the topics below from the codebase. For anything you cannot observe, ask it as one ❓ round. Give each question a
-➡️ recommendation inferred from the repo. Skip any topic the codebase already settles.
+Answer the topics below from the codebase. Resolve facts you cannot read before writing from a live launch or page
+snapshot during generation, or ship them as clearly marked observe-at-drive-time steps—never stall on a separate
+question round when the codebase already gives enough to generate the skill and ask the single Q1 write question. Only
+for truly blocking facts that cannot be observed from code or deferred to drive time, ask one ❓ round with ➡️
+recommendations inferred from the repo. Skip any topic the codebase already settles.
 
 - **Surface:** what a user actually touches: a web UI, a CLI/TUI, a desktop app, an API, a mobile app, a library. A repo
   can have several. Pick the primary one. Note the rest.

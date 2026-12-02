@@ -88,8 +88,10 @@ work, finish the audit, and then forward the regression to `diagnose` by
 
 5. **Triage.** Handle each finding by its class:
     - Wrong or missing user-POV description: it is **doc drift**. Draft the map fix.
-    - Working behavior the harness can't drive: it is a **harness gap**. Draft the harness fix. A harness fix follows
-      the same helpers rule as generation: scripts are executable, and the skill body documents their invocation.
+    - Working behavior the harness can't drive (including a stale selector or drive step in `Driving it` that cannot run
+      against working app behavior): it is a **harness gap**. Draft the harness fix and re-drive it live before
+      proposing it. A harness fix follows the same helpers rule as generation: scripts are executable, and the skill
+      body documents their invocation.
     - App behavior that's actually broken: it is a **product regression**. Record it for the user.
 
     The map describes what the app should do from the user's point of view. When the user says a changed behavior is
@@ -106,9 +108,9 @@ work, finish the audit, and then forward the regression to `diagnose` by
 
     The skill tells later agents what to run, so its changes need this yes after the exact text is shown
     ([approval.md](../../../routing/references/contracts/approval.md#the-two-exceptions)), whatever was said earlier. On
-    yes, write them, re-read every changed file, and the outcome is `changed`. A declined change makes the outcome
-    `blocked` and is listed. A commit, push or draft pull request goes through `git` and `gh`, when the user named it or
-    says yes to one offer after the write.
+    yes, write them, re-read every changed file, make one explicit commit/push/PR offer after the write, and the outcome
+    is `changed`. A declined change makes the outcome `blocked` and is listed. A commit, push or draft pull request goes
+    through `git` and `gh`, when the user named it or says yes to that offer.
 
 Report every run in this shape, omitting a line with nothing in it:
 

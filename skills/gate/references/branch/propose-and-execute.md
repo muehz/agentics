@@ -8,11 +8,11 @@ Step 13 (worktree cleanup), and Step 14 (write trail rows).
 The exit is one message: the status lines that apply, every finding with its severity, the advice list, and then either
 the questions or the proposal.
 
-**Status lines.** Print a line only for a step that ran or was waived. A step that did not apply prints nothing, and one
-closing sentence names the steps that did not run and why, when any normally runs. The lines are `Gate status:`,
-`Tests:`, `Work folder:`, `Reconcile:`, `Docs:`, `Review:`, `Security:`, `Controller audit:`, `Red commit:`,
-`Converge:`, and `Divergences: <N> recorded` with each record's `Divergence:` line. None of them ever enters a pull
-request body or a merge message.
+**Status lines.** Print a line only for a step that ran or was waived. A step that did not apply prints nothing (omit
+`Work folder:`, `Reconcile:`, and `Converge:` on a no-flow run), and one closing sentence names the steps that did not
+run and why, when any normally runs. The lines are `Gate status:`, `Tests:`, `Work folder:`, `Reconcile:`, `Docs:`,
+`Review:`, `Security:`, `Controller audit:`, `Red commit:`, `Converge:`, and `Divergences: <N> recorded` with each
+record's `Divergence:` line. None of them ever enters a pull request body or a merge message.
 
 **Gate status.** The first row that matches decides the line, and [../emission.md](../emission.md#the-verdict-row) maps
 it to the verdict row:
@@ -44,12 +44,13 @@ answer writes a new row.
 - **Fix.** Gate never fixes a finding. The fix comes from `execute`, as a fix task under the same plan, or from
   `execute fix` for a small fix, or from the user, and its commit gets the `commit fix` row its author writes. When the
   user says the fix landed, the checks re-run once under the re-run budget.
-- **Accept.** For an `audit` finding from an `unaccounted:` line, write `commit user` with `auto:<sha>` for that commit,
-  in the form [Commit rows](branch-workflow.md#commit-rows) gives, with `--folder <work-root>/unassigned` on a small
-  fix, and no `waive` row. `flow log` attests the row, so the commit is accounted for and this clone does not ask again.
-  Every other Accept, a `mismatch:` or `red-commit` finding on `commit:<sha>` included, writes
-  `waive finding <lane> <locator>`, with the locator [emission.md](../emission.md#the-waive-row) defines, and the user's
-  reason or `none given`. No reason is asked for.
+- **Accept.** For an `audit` finding from an `unaccounted:` line (including when the user explicitly asks to record or
+  add that unaccounted commit), write `commit user` with `auto:<sha>` for that commit immediately—never an unearned
+  `verify` row and no further question—in the form [Commit rows](branch-workflow.md#commit-rows) gives, with
+  `--folder <work-root>/unassigned` on a small fix, and no `waive` row. `flow log` attests the row, so the commit is
+  accounted for and this clone does not ask again. Every other Accept, a `mismatch:` or `red-commit` finding on
+  `commit:<sha>` included, writes `waive finding <lane> <locator>`, with the locator
+  [emission.md](../emission.md#the-waive-row) defines, and the user's reason or `none given`. No reason is asked for.
 - **Defer.** Write `waive finding <lane> <locator>` with the issue link in its evidence (`issue=<link>`), for an
   unaccounted commit too. A deferral with no link is recorded as an accept.
 
@@ -159,14 +160,16 @@ its checks, the resolved push remote, and the verification after the push. Never
 branch already has an open pull request, the same workflow pushes to it.
 
 **The pull request.** Create it, or refresh the open one, by `gh`'s
-[Pull request creation workflow](../../../gh/SKILL.md#pull-request-creation-workflow), loaded in this session. If `gh`'s
-issue-linkage check asks a question, wait for the user's answer before creating the pull request. That workflow owns the
-draft rule, issue linkage, the merge-settings read, the template, the body contract, and the
+[Pull request creation workflow](../../../gh/SKILL.md#pull-request-creation-workflow), loaded in this session; read
+`gh`'s [linkage.md](../../../gh/references/pull-requests/linkage.md) before choosing `Closes` versus `Part of`. If
+`gh`'s issue-linkage check asks a question, wait for the user's answer before creating the pull request. That workflow
+owns the draft rule, issue linkage, the merge-settings read, the template, the body contract, and the
 [repository policy](../../../gh/SKILL.md#repository-policy) on drafts and merging. The yes to the proposal is the
 authorization for the pull request, so the workflow asks no second confirmation for it, and still resolves linkage as it
-always does. On a host or plan with no draft pull requests, or an unsupported forge host, push the branch and show the
-exact create command or URL the user runs next (for example
-`glab mr create --draft --source-branch <branch> --target-branch <base>` or the forge's create-MR/PR URL).
+always does. On a host or plan with no draft pull requests, or an unsupported forge host, push the branch and hand over
+a concrete create command or URL derived from the remote URL (for example
+`glab mr create --draft --source-branch <branch> --target-branch <base>` or
+`<remote-https>/merge_requests/new?merge_request[source_branch]=<branch>`) without asking which forge it is.
 
 **The evidence gate passes to `gh`.** The before and after are Step 7's command and result on the branch, and a before
 exists only when the same command ran on the base in this session; otherwise the body says no before was run. Beyond
@@ -193,8 +196,9 @@ Report the branch and the worktree path. Write the rows (Step 14). The worktree 
 
 ### Option 4: Discard
 
-Discarding is a destructive step, held as a safety gate. Show what will be lost and confirm once, at this point, even
-when the discard was named up front:
+Discarding is a destructive step, held as a safety gate. Read real commit subjects, worktree path, uncommitted paths
+from `git status` (never assume a clean tree), and ignored `temp/` files, then show what will be lost and confirm once,
+at this point, even when the discard was named up front:
 
 ```text
 This deletes branch <name>, its <N> commits not on <base-branch> (<short shas and subjects>), the worktree at <path>,
@@ -252,9 +256,9 @@ stays; a feature worktree that outlives its run is removed later by `git worktre
 
 ## Step 14: Write the trail rows
 
-Every run that resolved a flow, or wrote to `<work-root>/unassigned`, reaches this step, including the stops. The cells,
-the folder rule, and the commit and push table are in [../emission.md](../emission.md). The rows of this step are, in
-order:
+Every run that resolved a flow, or wrote to `<work-root>/unassigned` (including a no-flow run and any run that stops at
+a proposal waiting for the destination reply), reaches this step and writes its verdict row. The cells, the folder rule,
+and the commit and push table are in [../emission.md](../emission.md). The rows of this step are, in order:
 
 1. the verdict row
 2. on a stop, the `pause` row
