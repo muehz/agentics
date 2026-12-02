@@ -43,7 +43,7 @@ or with a coding tool's own eval tooling, then reports the results in the pull r
 - [Holdout banks](holdout/README.md) hold unseen post-freeze generalization scenarios that optimization and fix agents
   must never read.
 - [Workspace smoke banks](workspace/README.md) hold real disposable temp-repo `Workspace:` scenarios with deterministic
-  file and git checks for tool-heavy skills (`decompose`, `execute`, `gh`, `git`, `scaffold`).
+  file and git checks for tool-heavy skills (`decompose`, `execute`, `gh`, `git`, `scaffold`, `tdd`).
 - `runs/` is ignored local output.
 
 `evals stamps --base <ref> --head <ref>` reports stamp and digest changes for skills. `evals/fixtures/<skill>/` holds
