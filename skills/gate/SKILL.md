@@ -48,7 +48,8 @@ names work gate can do, which another skill does better.
 **Cannot.** Load [forwarding.md](../routing/references/forwarding.md) and carry the input directly to the owner: announce and
 run any local-only target directly without asking permission (including fixing a finding via `/agentics:execute`, then
 offering one re-run of gate on the fixed work). Ask one yes/no question before a target that pushes or posts externally
-(such as a merge via `gh` or a plain push via `git`), and forward once.
+(such as a merge via `gh`—stating `gh`'s repository policy, e.g. agents never merge while `policy.draft_prs` is on, before
+the question—or a plain push via `git`), and forward once.
 
 **Better elsewhere.** Under an explicit invocation, say in one line that the other skill fits better, name it, and run
 gate: `/agentics:gate branch` for a review request on a diff, branch, or pull request. Under `/agentics:gate check`, a
@@ -108,8 +109,12 @@ Load [references/branch/branch-workflow.md](references/branch/branch-workflow.md
   [small-fix hand-off](references/branch/branch-workflow.md#small-fix-hand-off) describes.
 - The pull request is created by gh's
   [Pull request creation workflow](../gh/SKILL.md#pull-request-creation-workflow), and every push runs through
-  [git's push workflow](../git/references/push.md). The draft rule and merging are
-  [repository policy](../gh/SKILL.md#repository-policy).
+  [git's push workflow](../git/references/push.md). Read gh's [linkage.md](../gh/references/pull-requests/linkage.md) before choosing
+  `Closes` versus `Part of`. The draft rule and merging are [repository policy](../gh/SKILL.md#repository-policy).
+- Gate's status lines (`Gate status:`, `Review:`, `Security:`, `Controller audit:`, etc.) never enter the PR body; omit
+  `Work folder:`, `Reconcile:`, and `Converge:` on a no-flow run. Quote redacted hostnames as `[redacted]` in body
+  evidence, flag commits after the one automatic re-run budget as `newer commits not reviewed`, and write Step 14's
+  verdict row on every flow or `<work-root>/unassigned` run (including when stopping at a proposal).
 - For deeper verification, [references/preflight.md](references/preflight.md) holds the evidence standard.
 
 ## `/agentics:gate release`
@@ -120,7 +125,8 @@ shorter default monitor window only when short-form eligibility is established; 
 confirmation. Hand off execution to the user, who runs the deploy command. Then open the monitor window and act on the
 user's messages in it. Gate sets no timer, and it reports that the user saw no anomaly, never that the deploy succeeded.
 An anomaly requiring escalation closes the window, renders the hand-off block, and forwards immediately to
-`/agentics:ops response` without asking first. Show the checks. Never auto-deploy.
+`/agentics:ops response` without asking first. Show the checks. Never auto-deploy. On the default branch (`main`), write
+trail rows with `--folder <work-root>/unassigned` (staged, uncommitted).
 
 Load [references/release/release-workflow.md](references/release/release-workflow.md). Follow it. Checklist:
 [references/release/pre-deploy-checklist.md](references/release/pre-deploy-checklist.md). Monitor guidance:
@@ -133,10 +139,13 @@ non-trivial deploy with no change-record gets a soft suggestion from Phase 1, ne
 ## `/agentics:gate change`
 
 Change mode writes a CAB-style change-record for an infra or production change. It drafts eight parts: identify,
-classify, risk, approval chain, rollback, comms, schedule, and record submission. It asks one question round, renders
-all eight sections once, and takes one confirmation before it writes the file. Store the artifact as markdown at
-`change-records/<YYYY-MM-DD>-<slug>.md` in the consuming repo. The record can also be posted through an adapter: change
-mode asks which one, unless the user named it, and the file alone is the record when the answer is `none`.
+classify, risk, approval chain, rollback, comms, schedule, and record submission, filling every field available from the
+request, cited runbook, and standing policy so a fully specified change lands non-`Draft` (`ok`) with the
+`AGX_RELEASE_RECORD` pointer once. It asks one question round, renders all eight sections once, and takes one
+confirmation before it writes the file. Store the artifact as markdown at `change-records/<YYYY-MM-DD>-<slug>.md` in the
+consuming repo. The record can also be posted through an adapter: change mode asks which one, unless the user named it,
+and the file alone is the record when the answer is `none`. On the default branch (`main`), write trail rows with
+`--folder <work-root>/unassigned` (staged, uncommitted).
 
 Load [references/change/change-workflow.md](references/change/change-workflow.md). Follow it. Template:
 [references/change/change-record-template.md](references/change/change-record-template.md). Classification guidance:
@@ -166,8 +175,10 @@ Load [references/change/change-workflow.md](references/change/change-workflow.md
   it named.
 - **Approval is the user's.** Gate writes an `approve` row only on the user's answer to a question about the content it
   showed, with the hash the [approval guard](../execute/references/flow-approval-and-audit.md#the-approval-guard) requires.
-  Once the artifact's text, path, and hash have been shown and approval asked, any clear affirmative records approval
-  without asking again.
+  Once the artifact's text, path, and hash have been shown and approval asked, any clear affirmative (e.g., "mark it
+  approved") writes `approve <artifact> --expect-blob <hash>` immediately without asking again. Likewise, a user's
+  explicit request to record or add an unaccounted commit is itself the Accept: write `commit user` with `auto:<sha>`
+  immediately (never an unearned `verify` row) and ask nothing further.
 - **Outbound text.** Draft every text gate sends before it leaves the machine, including pull request bodies and
   change-record issues. Apply the [outbound checks](../gh/references/posting-envelope.md#outbound-checks) to directly posted text and report what was withheld. An unnamed post
   is shown and confirmed once, by any clear affirmative. Git runs the final [session artifact check](../git/references/push.md#check-session-artifacts-before-pushing)
