@@ -15,12 +15,12 @@ Decision questions in this workflow (a solution fork, a policy-skill choice, a c
 Before drafting, read the input against the skill's `## Don't use when` table, as its lead paragraph says. Then check
 the source intent, when there is one. Read the rows in order; the first match wins.
 
-| Source                                                                                                            | What happens                                                                                                                                                       |
-| ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| An intent with a `## Affected users and systems` section, and `flow status` lists no current `intent.md` approval | Forward to `/agentics:intent`, which shows the intent and asks its approval question. Start no spec work. A `stale` or `unconfirmed here` approval counts as none. |
-| An intent whose challenge is pending or interrupted                                                               | Forward to `/agentics:intent` to finish its pending direction questions or record a decline. It resumes the actual questions and keeps the settled answers.        |
-| No intent and no written problem statement, and the direction is still being decided                              | The `/agentics:intent` row of the `## Don't use when` table applies.                                                                                               |
-| Otherwise                                                                                                         | Draft.                                                                                                                                                             |
+| Source                                                                                                            | What happens                                                                                                                                                 |
+| ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| An intent with a `## Affected users and systems` section, and `flow status` lists no current `intent.md` approval | Forward to `/agentics:intent` (shows intent, asks approval). Start no spec work, write no flow row (`stale`/`unconfirmed here` = none; five-section exempt). |
+| An intent whose challenge is pending or interrupted                                                               | Forward to `/agentics:intent` to finish its pending direction questions or record a decline. It resumes the actual questions and keeps the settled answers.  |
+| No intent and no written problem statement, and the direction is still being decided                              | The `/agentics:intent` row of the `## Don't use when` table applies.                                                                                         |
+| Otherwise                                                                                                         | Draft.                                                                                                                                                       |
 
 A pending challenge is read from the file: the latest `challenge intent.md` row in `state.tsv` reads `pending`, because
 `flow status` shows only the current row, or the intent's `**Challenge record:**` lists remaining questions. A
@@ -347,7 +347,7 @@ from the session or the `**Spec review:**` line.
 The tier is evaluated here, once, from the spec and the intent's `## Affected users and systems` section. `decompose`
 takes it as given and adds only plan-level signals. The tier is elevated when any of these holds, and routine otherwise:
 
-- the spec names a change to a public interface or contract;
+- the spec names a change to a public interface, CLI flag/command-line option, or contract;
 - it touches auth, a trust boundary, or [data handling](../../routing/references/contracts/vocabulary.md#data-handling);
 - it involves a migration or a change to a persisted format.
 
