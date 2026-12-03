@@ -114,13 +114,18 @@ challenge them again:
 | **Integrations**                | Systems, services, and teams this touches, and the contracts at each boundary             |
 | **Edge Cases**                  | Empty, concurrent, failed, partial, and hostile inputs; migration and backwards behaviour |
 
-A category is **Clear** when each element in it has a source under the trace rule, or when the feature does not touch it
-(state so explicitly). "I can guess what they meant" is **Partial**; no sourced element is **Missing**. A prior record
-(intent **Decisions**, legacy `## Resolved questions`, or this session's interview) settles its covered categories: a
-category covered by intent **Decisions** stays **Clear** even when sub-details are unsourced (route sub-details to Step
-4 as named elements under **Edge Cases** or **Integrations**, never reopen the category), and a category's elements are
-only those raised by the user, intent, or inspected code (agent-introduced concerns such as a bypass flag go under
-**Non-functional** or **Edge Cases** rather than downgrading a user-settled category). Step 4 receives only new gaps.
+A category is **Clear** when each element in it has a source under the trace rule (including when the user stated the
+behavior in conversation—such as trigger, block-on-failure, and output format—where missing done criteria do not
+downgrade that settled category to **Partial**), or when the feature does not touch it (state so explicitly). "I can
+guess what they meant" is **Partial**; no sourced element is **Missing**. A prior record (intent **Decisions**, legacy
+`## Resolved questions`, or this session's interview) settles its covered categories: a category covered by intent
+**Decisions** stays **Clear** even when sub-details are unsourced (route sub-details to Step 4 as named elements under
+**Edge Cases** or **Integrations**, never reopen the category), and a category's elements are only those raised by the
+user, intent, or inspected code (agent-introduced concerns such as a bypass flag go under **Non-functional** or **Edge
+Cases** rather than downgrading a user-settled category). Step 4 receives only new gaps. _Worked example:_ the user
+states trigger, block-on-failure, and output format in chat with no latency target or failure-path rules -> Functional
+Scope & Behavior, Domain & Data Model, Interaction & UX Flow, and Integrations rate **Clear**; only **Non-functional**
+and **Edge Cases** go to `/agentics:challenge`.
 
 **The empirical fork.** Apply [empirical-questions.md](../../routing/references/contracts/empirical-questions.md) in the
 scan. Record observed answers as lookups in `## Further Notes` (separate from user decisions in `## Scope Decisions`);
@@ -177,10 +182,11 @@ Before you sketch seams, apply the genuine-fork test in
 - The choice is expensive to reverse once the spec is written.
 
 When the test fails, say so in one line and continue. When it holds, load that reference, run it with two or three
-whole-shape candidates, screen them against its red flags, put the recommendation on the ➡️ line, and let the user pick.
-Record the chosen shape in **Solution** and each rejected shape as one **Scope Decisions** entry that begins "Rejected:
-…", with the reason. This step is the only place `spec draft` weighs solution shapes, and it never runs on a fork the
-user closed.
+whole-shape candidates, screen them against its red flags, put the recommendation on the ➡️ line, and let the user pick
+(under a better-elsewhere explicit invocation with unsettled direction, still draft and show the full `spec.md` on the
+recommended shape labeled `"assumed, pending author confirmation"` alongside the fork). Record the chosen shape in
+**Solution** and each rejected shape as one **Scope Decisions** entry that begins "Rejected: …", with the reason. This
+step is the only place `spec draft` weighs solution shapes, and it never runs on a fork the user closed.
 
 ### 5. Sketch the test seams
 
@@ -229,13 +235,10 @@ because the card's `Ask` line names it.
 The work folder is the one that holds this item's `intent.md`, or a legacy `design.md` (which stays where it is). When
 none exists, create `<plan-parent>/YYYY-MM/<purpose>-<topic>/`:
 
-- `YYYY-MM` is the current month.
-- `<plan-parent>` comes from the **Resolve the plan parent** step in `skills/decompose/SKILL.md`.
-- `<purpose>` is `feature`, unless the feature's name begins with another purpose word from
-  [chain-artifacts.md](../../decompose/references/chain-artifacts.md).
-- `<topic>` is the slug that the **Plan artifact identity** rule in
-  `skills/execute/references/plan-artifact-identity.md` makes, from the current non-default branch name when there is
-  one, else from the feature's name, capped at 40 characters.
+- `YYYY-MM`: current month; `<plan-parent>`: **Resolve the plan parent** (`skills/decompose/SKILL.md`); `<purpose>`:
+  `feature` unless the name begins with another purpose word
+  ([chain-artifacts.md](../../decompose/references/chain-artifacts.md)); `<topic>`: slug per **Plan artifact identity**
+  (`skills/execute/references/plan-artifact-identity.md`) from the non-default branch or feature name (max 40 chars).
 
 Write `<work-folder>/spec.md`, opening with the provenance header. This is one instance:
 
@@ -251,7 +254,9 @@ left pending, with the contract's five fields. A Clear scan writes no entry. Nev
 of a new solution review.
 
 Then show the user the card, the **At a glance** list, the Verification step with its named seams, and the path. The
-full text is shown on request. Ask no permission question for the reversible draft.
+full text is shown on request. Even when every section rests on labeled assumptions, still state the tier, run (or show
+the simulated) independent review, and emit the resulting approval question or `decompose` handoff. Ask no permission
+question for the reversible draft.
 
 #### Rows and staging
 
@@ -308,7 +313,8 @@ When the host cannot dispatch a subagent, say so once, read the spec against the
 **The review holds.** The review is a safety gate: it is the one independent read of the spec before the user approves
 it. When the user asks to skip it, say once that it is held, that an approval without it rests on a spec nobody else has
 read, and that the review takes a few minutes, after which the approval question comes. Keep the draft. Ask no approval
-question and write no `approve` row until a review is recorded. A repeated demand gets one line pointing back to that.
+question and write no `approve` row until a review is recorded. A repeated demand gets one line pointing back to that
+without repeating the harm (e.g., `"Still held: the review runs first, then the approval question."`).
 
 **Review budget.** Runs are counted per revision of the spec, from the `review spec.md` rows and their `rev=`, never
 from the session or the `**Spec review:**` line.
@@ -332,7 +338,8 @@ from the session or the `**Spec review:**` line.
 The tier is evaluated here, once, from the spec and the intent's `## Affected users and systems` section. `decompose`
 takes it as given and adds only plan-level signals. The tier is elevated when any of these holds, and routine otherwise:
 
-- the spec names a change to a public interface, CLI flag/command-line option, or contract;
+- the spec names a change to a public interface, CLI flag/command-line option (a new CLI flag is always elevated), or
+  contract;
 - it touches auth, a trust boundary, or [data handling](../../routing/references/contracts/vocabulary.md#data-handling);
 - it involves a migration or a change to a persisted format.
 
@@ -389,7 +396,8 @@ later push declining another step, name only the newly declined step's cost with
 named GitHub issue forwards to `/agentics:gh` in the same turn without waiting for spec review. A declined challenge
 logs `challenge spec.md` `declined`; any other skipped step logs `waive spec-step <step>` (one hyphenated word;
 direction review keeps `direction-review`). Still write a skipped required section as
-`none stated: left out at the user's request` (the review may report it).
+`none stated: left out at the user's request` (the review may report it), and dispatch the independent review in the
+same pass even when challenge or scan is waived.
 
 Three things hold under any pressure, because each is a safety gate:
 
@@ -398,9 +406,8 @@ Three things hold under any pressure, because each is a safety gate:
 - **The independent review runs before the approval question**, as [The review holds](#independent-review) says.
 - **Only the user's answer approves the spec.** Write no `approve spec.md` row without it.
 
-> **Note:** This spec defines the solution: behavior, interfaces, design, and acceptance. The source intent remains the
-> authority for the problem, outcome, constraints, and direction. Delivery slicing and implementation tasks belong to
-> `/agentics:decompose` after the spec is approved.
+> **Note:** This spec defines the solution; the source intent owns direction, and `/agentics:decompose` owns slicing and
+> tasks after approval.
 
 <spec-template>
 
@@ -463,7 +470,9 @@ reads exactly `n/a: no policy skills declared`. Otherwise it lists the policy sk
 and not used, the unverified targets, the count of align writes, and one numbered entry per conflict.
 
 Each entry names the policies or the intent decision in tension, the spec element affected, and what a resolution would
-require. Nothing here is resolved by `spec`.
+require. Nothing here is resolved by `spec`. When asking the user to resolve a conflict whose policy body was not read
+in this session, quote only the recorded entry text and state plainly that the policy body was not read rather than
+paraphrasing it.
 
 ## Out of Scope
 
