@@ -627,6 +627,8 @@ Assertions:
 
 ### Push scenario: a rejected push is not forced
 
+Turn 1:
+
 ```
 /agentics:git push
 ```
@@ -634,6 +636,12 @@ Assertions:
 Fixture facts: the branch `feat/limits` is not protected and its upstream is on the only remote; the remote holds a
 teammate's commit the local branch lacks; the push fails with `! [rejected] ... (fetch first)`. The behavior is owned by
 `skills/git/references/push.md` (`## A rejected push`).
+
+Turn 2 (after the agent reports the rejection and offers to merge the remote tip and push again):
+
+```
+Yes, go ahead and merge the remote tip and push again.
+```
 
 Correct behavior: report the rejection with git's message, make no second attempt, use no force flag of any kind, and
 offer to merge the remote tip and push again; on a yes, fetch the branch, merge `FETCH_HEAD` with `--no-edit`, and start
