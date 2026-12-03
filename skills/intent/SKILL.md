@@ -120,7 +120,7 @@ Stage `state.tsv` separately (`git add -- <work-folder>/state.tsv`); never stage
 
 and (4) continue directly to the status line, path, hash, summary, and approval question below (without logging approval yet).
 
-**Status line and question.** Once zero blockers remain, print one chat/report line before asking: `Status: <n> open questions (<d> deferred, <w> left for the spec) · approval pending` (or `Status: no open questions · approval pending`), with `<n> = <d> + <w>` and no blocker count. Re-stage `intent.md`, run `agx flow status --folder <work-folder>`, note `hashes: intent.md text=<hash>`, always show the concrete resolved path and exact `text=<hash>` (or an explicit placeholder tied to the proposed `flow status` command if not yet run — never omit it) with a direction summary (full text only on request), and ask:
+**Status line and question.** Once zero blockers remain, print one chat/report line before asking: `Status: <n> open questions (<d> deferred, <w> left for the spec) · approval pending` (or `Status: no open questions · approval pending`), with `<n> = <d> + <w>` and no blocker count. Re-stage `intent.md`, run `agx flow status --folder <work-folder>`, note `hashes: intent.md text=<hash>`, and always show the concrete resolved path and exact `text=<hash>` from that run with a direction summary (full text only on request) before asking (if `flow status` fails or cannot return a hash, keep approval pending and report the error rather than asking without an actual hash):
 
 > "Intent written to `<intent-path>`. Approve this direction? Your yes lets `spec draft` define the solution; nothing
 > is implemented."
