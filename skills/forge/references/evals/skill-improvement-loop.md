@@ -49,17 +49,13 @@ revision ([Eval mode](../../SKILL.md#eval-mode) step 7).
    paired assertion improvement either. A positive cost delta means more time or tokens. Report criterion before/after
    deltas and assertion evidence separately before you recommend `passing`.
 9. **Stop after at most two focused revisions** against one frozen bank, whatever the scores, as
-   [Eval mode](../../SKILL.md#eval-mode) step 7 sets. Revert any revision that does not beat the baseline rather than
-   keeping noisy or regressed prose. Then report: recommend release when every criterion meets the bar, and otherwise
-   name the remaining gaps and recommend a re-scope, a new bank version, or a backlog item. Stop sooner when a focused
-   revision produces no meaningful gain. See
+   [Eval mode](../../SKILL.md#eval-mode) step 7 sets. Then report: recommend release when every criterion meets the bar,
+   and otherwise name the remaining gaps and recommend a re-scope, a new bank version, or a backlog item. Stop sooner
+   when a focused revision produces no meaningful gain. See
    [eval-benchmarking-workflow.md](eval-benchmarking-workflow.md#when-to-stop).
 
 ## Practical guidance
 
 - Fix routing and workflow-completeness gaps before you polish tone or structure
-- Prefer small, testable revisions over wholesale rewrites, and revert edits that fail to improve on the baseline
-- Distinguish skill defects from bank fixture bugs (such as cross-scenario references across chunks or missing
-  confirmation turns): never warp skill prose around a broken fixture; track bank fixes separately for the next bank
-  version, and never edit a frozen bank mid-loop or read holdout scenarios
+- Prefer small, testable revisions over wholesale rewrites
 - When the cap is reached below the bar, reconsider the skill's scope, structure, or reference layout before a new loop

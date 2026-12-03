@@ -68,12 +68,6 @@ The 2026-07 campaigns swept the already-shipped assets once. This gate stops the
       invite a rushed operator to bypass verification. State the criteria and who decides.
 - [ ] **No dangling references.** Every `/skill`, reference-file, and cross-link pointer must resolve to something that
       exists. A pointer to a skill that was never built breaks the moment a real task reaches it.
-- [ ] **Keep `SKILL.md` and owned `references/` aligned.** Internal contradictions between `SKILL.md` and its owned
-      references disproportionately hurt smaller models (such as Haiku), which follow whichever copy they read last or
-      stall trying to reconcile both. Verify that step and flow-row order, gate classes, and skip or fallback rules
-      agree across `SKILL.md` and every owned reference (for example, keeping `decompose` Step 6 row order aligned with
-      `save-and-stage.md`, `gate` check-mode skips aligned with `check-workflow.md` and `emission.md`, and `spec`
-      unanswered-challenge write rules aligned with `draft.md`).
 - [ ] **Current-state-only body.** Put no history narration ("formerly," "renamed from," "used to be," retirement
       asides) in skill or agent bodies. That content moves to the repo's change record. A short, time-boxed alias clause
       in the _description_ is the only permitted old-name mention.
@@ -135,11 +129,6 @@ A rule in a repository instruction document that the user explicitly departs fro
       title changes nothing: a safety gate holds for everyone and a process gate yields to everyone. A cheap check the
       agent can run itself needs no permission and no proof from the user. The rule against unverified claims covers
       what the agent asserts, not what the user tells it.
-- [ ] **Accept fixture-supplied facts and partial context.** Never add anti-simulation phrasing that rejects
-      user-supplied or fixture-supplied facts (for example, claiming a supplied code summary does not count as reading
-      code, or refusing to draft a scoped diff or snippet when target file text or a database schema is absent). In
-      offline evaluations and partial-context sessions, that causes models to hold unnecessarily and fail normal or edge
-      workflows. Hold only when asked to judge or claim status without _any_ code or facts supplied.
 - [ ] **Named steps.** A skill with numbered steps or a checklist names the entries to track and links to
       [workflow steps](../../../routing/references/contracts/workflow-steps.md).
 - [ ] **Shared text lives in one file.** Text that several skills share lives in one shared file, and a skill links that

@@ -330,7 +330,8 @@ scoping change by counting how many frontmatter files prettier rewrites rather t
 
 ### Skill conformance traps
 
-`npm run plugin:validate:fast` checks two skill constraints that frequently trip up edits:
+`npm run plugin:validate:fast` checks two skill constraints that frequently trip up edits, and two authoring traps recur
+in smaller-model evaluations:
 
 - **Hard byte ceilings and the shrink-only allowlist (`skill-file-size`):** `SKILL.md` is capped at **24,000** decimal
   bytes (not 24 KiB / 24,576 B) and every other tracked file under `skills/` is capped at **30,000** bytes
@@ -344,6 +345,14 @@ scoping change by counting how many frontmatter files prettier rewrites rather t
   repositories. Never reference Agentics-specific hook names (`command-guardian`, `release-guardian`,
   `secrets-guardian`, `run-hook`, etc.) or repository paths outside `skills/` (`evals/`, `hooks/`, `docs/CHARTER`,
   `docs/surfaces/`, plugin manifests, etc.) inside `skills/**`.
+- **Keep `SKILL.md` and owned `references/` aligned:** Internal contradictions between `SKILL.md` and its owned
+  references disproportionately hurt smaller models, which follow whichever copy they read last or stall reconciling
+  both. Verify that step order, flow-row order, gate classes, and skip/fallback rules agree across `SKILL.md` and every
+  owned reference.
+- **Accept fixture-supplied facts and partial context:** Avoid anti-simulation phrasing that rejects user-supplied or
+  fixture-supplied facts (such as claiming a supplied code summary does not count as reading code, or refusing to draft
+  a scoped diff when target file text or a schema is absent). Hold only when asked to judge or claim status with no code
+  or facts supplied.
 
 ### Negative tests must fail when the check is removed
 
