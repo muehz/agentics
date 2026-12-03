@@ -110,7 +110,7 @@ Load [references/branch/branch-workflow.md](references/branch/branch-workflow.md
 - The pull request is created by gh's
   [Pull request creation workflow](../gh/SKILL.md#pull-request-creation-workflow), and every push runs through
   [git's push workflow](../git/references/push.md). Read gh's [linkage.md](../gh/references/pull-requests/linkage.md) before choosing
-  `Closes` vs `Part of` (a plan's `Fixes #N` or branch-named issue maps to `Closes #N`). Draft/merge rules: [repository policy](../gh/SKILL.md#repository-policy).
+  `Closes` vs `Part of` (a plan's `Fixes #N` or branch-named issue is a candidate: use `Closes #N` only once `linkage.md` Step 4 confirms full resolution and no open sub-issues; else `Part of #N`). Draft/merge rules: [repository policy](../gh/SKILL.md#repository-policy).
 - Gate's status lines (`Gate status:`, `Review:`, `Security:`, `Controller audit:`, etc.) never enter the PR body; omit
   `Work folder:`, `Reconcile:`, and `Converge:` on a no-flow run. Quote redacted hostnames as `[redacted]` in body
   evidence, flag commits after the one automatic re-run budget as `newer commits not reviewed`, and write Step 14's

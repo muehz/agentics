@@ -167,11 +167,12 @@ branch already has an open pull request, the same workflow pushes to it.
 **The pull request.** Create it, or refresh the open one, by `gh`'s
 [Pull request creation workflow](../../../gh/SKILL.md#pull-request-creation-workflow), loaded in this session; read
 `gh`'s [linkage.md](../../../gh/references/pull-requests/linkage.md) before choosing `Closes` versus `Part of` (a plan's
-`Fixes #N` reference or an issue number named by the branch maps to `Closes #N`). If `gh`'s issue-linkage check asks a
-question, wait for the user's answer before creating the pull request. That workflow owns the draft rule, issue linkage,
-the merge-settings read, the template, the body contract, and the
-[repository policy](../../../gh/SKILL.md#repository-policy) on drafts and merging. While `policy.draft_prs` is on and
-the user asks for a pull request (even a "regular" or ready PR), still push and create the **draft** PR now (never
+`Fixes #N` reference or an issue number named by the branch is a candidate that maps to `Closes #N` only once
+`linkage.md` Step 4 confirms the PR fully resolves every acceptance item and the issue has no open sub-issues; otherwise
+use `Part of #N`). If `gh`'s issue-linkage check asks a question, wait for the user's answer before creating the pull
+request. That workflow owns the draft rule, issue linkage, the merge-settings read, the template, the body contract, and
+the [repository policy](../../../gh/SKILL.md#repository-policy) on drafts and merging. While `policy.draft_prs` is on
+and the user asks for a pull request (even a "regular" or ready PR), still push and create the **draft** PR now (never
 withhold PR creation or write a `waive` row), name `policy.draft_prs` once, and state that the user can mark it ready
 directly with their own click in the GitHub UI (without needing to edit the setting first); when
 `policy.draft_prs: false`, open the PR ready on the user's request with no hold. The yes to the proposal is the
