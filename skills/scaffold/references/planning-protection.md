@@ -7,8 +7,10 @@ the user asks to record the parent). Each selected part is shown before it is wr
 init's previews: the `AGENTS.md` record is an agent-instruction write and is shown alone, while the ignore block and the
 validator files join the shared preview. When the user selects the ignore block, inspect the parent and show the
 helper's full preview in that same turn alongside any validator questions, so a later "yes to the rest" applies the
-previewed block instead of starting another inspection-and-preview round. An absent block or validator is not a
-compliance failure, and a declined part leaves its files unchanged.
+previewed block instead of starting another inspection-and-preview round; if parent inspection cannot finish in that
+turn, hold the ignore-block preview (not the later write) and report inspection as pending so a later "yes to the rest"
+always applies already-inspected bytes. An absent block or validator is not a compliance failure, and a declined part
+leaves its files unchanged.
 
 ## Resolve the parent
 

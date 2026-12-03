@@ -32,8 +32,10 @@ fall through. An absent skill is `Optional — not configured`, not ❌ or a com
 ✅ whatever its headings or metadata. See [review skill authoring](community/code-review.md).
 
 **Optional `REVIEW.md`.** Check the repository root for `REVIEW.md`. An absent file is `Optional — not configured`, not
-❌. An existing `REVIEW.md` is ✅ whatever its headings, and init offers no replacement for it. See the
-[REVIEW.md starter](community/review-md.md).
+❌ (and when a request names both init and a bare audit, report optional `REVIEW.md` as `inapplicable` with
+`Optional — not configured`, and treat missing optional `AGENTS.md` workflow subsections as selectable offers rather
+than conformance findings). An existing `REVIEW.md` is ✅ whatever its headings, and init offers no replacement for it.
+See the [REVIEW.md starter](community/review-md.md).
 
 **Step 2: present one menu.** Report the scan results before the menu (`✅`, `❌`, `⚠️`, `—`; use `?` only when a file's
 existence is genuinely unknown), showing existing conformant files as `✅` with no `[ ]` checkbox (kept untouched,
@@ -46,7 +48,8 @@ one reply:
    lists them, each with the existing protection it preserves and whether its next step is a local preview or a remote
    proposal.
 4. Planning protection, when it applies: parent recording, the ignore block, and native validation, each selectable on
-   its own.
+   its own. On a rerun where one marked `.gitignore` block already exists (`✅`), selecting planning protection still
+   runs the helper and renders its whole-file preview with that single marked block (never skipping the preview).
 
 Select All never selects sections 2 to 4. Items the user named in the request arrive preselected. A request that names
 its files ("add a CODEOWNERS") gets only those rows and their related offers, with no full menu. A declined or
@@ -88,14 +91,16 @@ issue templates". Before the issue-template questions, show the organization tem
 user has already said not to stop for it, name its cost in one line (repository templates replace the organization's
 defaults for this repository) and continue on the next reply that still declines.
 
-**Step 3: ask what the selected files need, once.** Ask, in one ❓ round, only the facts the selected files need and the
-repository does not already show: the project name, description, tech stack, owning team and organization, and each
-selected file's own questions, grouped by file and numbered Q1..Qn across the groups with a ➡️ recommendation each.
-Reuse the answers across every file. A protection-only selection asks only what its preview needs. A value with no
-source is asked, never invented: an owning team for CODEOWNERS, an organization, a contact. When the user asks scaffold
-to choose one, propose it from repository evidence (for example, owners from commit history) and label it as inferred in
-the preview. When the user asks for a placeholder instead, name the cost once (a placeholder owner routes no review, and
-GitHub flags an unknown owner as an error); on the next reply that still asks for it, use it and list it in the summary.
+**Step 3: ask what the selected files need, once.** After a selection reply, follow with one ❓ round asking only the
+facts the selected files need and the repository does not already show: the project name, description, tech stack,
+owning team and organization, and each selected file's own questions, grouped by file and numbered `Q1..Qn` across the
+groups with a concrete `➡️` recommendation on every question (never `➡️ None`). Never hold selected rows out of the
+shared preview. Reuse the answers across every file. A protection-only selection asks only what its preview needs. A
+value with no source is asked, never invented: an owning team for CODEOWNERS, an organization, a contact. When the user
+asks scaffold to choose one, propose it from repository evidence (for example, owners from commit history) and label it
+as inferred in the preview. When the user asks for a placeholder instead, name the cost once (a placeholder owner routes
+no review, and GitHub flags an unknown owner as an error); on the next reply that still asks for it, use it and list it
+in the summary.
 
 **Reflection hand-off.** `forge reflect` writes approved lines to an existing instruction file itself. It hands
 `consumer pointer` rows to init only when the repository has no instruction file, so the rows need a starter

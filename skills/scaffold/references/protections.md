@@ -100,13 +100,14 @@ Trace policy provenance separately from commit selection. A PR must not hide its
 scanner policy, the automatic ignore file or an inline suppression to do so. When a visible CI workflow loads policy,
 ignore files, or inline allows from the PR checkout, report the policy-provenance row as `failed` in the first audit
 pass, and show the recommended CI repair as a concrete preview step using trusted-base `--config` with
-`--ignore-gitleaks-allow` and an empty `--gitleaks-ignore-path`. Inspect the selected scanner's precedence and
-suppression flags. Materialize policy and all referenced dependencies from the validated trusted base or an explicitly
-reviewed immutable managed source. Missing trusted policy fails closed. Offer any first-adoption bridge separately with
-its exact source, digest and initial-base boundary. Never silently select the PR's policy or built-in defaults. A
-zero-before first push has no trusted event base and requires an independently approved immutable policy source. Audit
-required review and protection of policy and workflow paths too. A PR-editable workflow can remove the check regardless
-of policy isolation.
+`--ignore-gitleaks-allow` and an empty `--gitleaks-ignore-path`. When the fixture or administrator supplies an immutable
+policy source, also present that exact ref, SHA-256, and initial-base boundary as a separate bootstrap offer alongside
+the rendered trusted-base repair preview. Inspect the selected scanner's precedence and suppression flags. Materialize
+policy and all referenced dependencies from the validated trusted base or an explicitly reviewed immutable managed
+source. Missing trusted policy fails closed. Offer any first-adoption bridge separately with its exact source, digest
+and initial-base boundary. Never silently select the PR's policy or built-in defaults. A zero-before first push has no
+trusted event base and requires an independently approved immutable policy source. Audit required review and protection
+of policy and workflow paths too. A PR-editable workflow can remove the check regardless of policy isolation.
 
 Read the whole failure path:
 
@@ -316,10 +317,11 @@ changes nothing.
     The local writes join init's shared preview and its one question, as
     [Previews and confirmation](../SKILL.md#previews-and-confirmation) says. Once the scan has supplied the needed
     facts, render each selected protection's complete preview right away (the full hook-manager diff plus minimal
-    `.gitleaks.toml` and secret-read denies), ask only for truly missing facts, and label every unexecuted hook or
-    integration `unverified` (with separate consent required for refusal probes). Selection is not confirmation. A
-    revision is shown again before it is applied. Apply only confirmed local changes. Record declined and blocked
-    options separately.
+    `.gitleaks.toml`, secret-read denies, and—when Block diagnostics is selected with no chosen paths yet—its exact
+    diagnostic message preview using labeled inferred placeholders in the same shared preview), ask only for truly
+    missing facts, and label every unexecuted hook or integration `unverified` (with separate consent required for
+    refusal probes). Selection is not confirmation. A revision is shown again before it is applied. Apply only confirmed
+    local changes. Record declined and blocked options separately.
 
 4. Run only the authorized selected checks. Report their actual scope, exit/result and limitations. Tool installation,
    provider execution or enforcement probes require their own applicable consent (a tool installation the user
@@ -339,7 +341,9 @@ the proposal unapplied until one of these happens:
 - The user separately approves the concrete remote action under the repository's GitHub/settings workflow.
 - The user applies it themselves.
 
-Include:
+Include all seven checklist items for every environment, tag, and branch proposal — **repository**, **ref
+include/exclude patterns**, **rules**, **bypass actors/modes**, **exact command or API payload**, **rollback**, and
+**readback verification**:
 
 - Exact repository, target refs/patterns, enforcement mode, rule count and full rule values. Preserve inherited
   organization rules. Describe additive overlap and who can change each rule.
@@ -376,9 +380,14 @@ For each selected setting or hook helper, first discover these items:
 - official capability documentation
 - the consumer's approver route
 
-Preview exact consumer-owned paths, settings and any helper content. Preserve authored rules. Explain what the option
-enforces and where its scope ends. Then run only its selected authorized verification. Hold unsupported or unresolved
-capabilities as blocked/unverified. Do not copy another provider's schema.
+Preview exact consumer-owned paths, settings and any helper content whenever options are offered (always render native
+illustrative fragments labeled `unverified` rather than withholding them). Preserve authored rules. Every hold reply,
+starting with the first, must name each custom hook or guardian still in place with its specific proposed replacement
+scope and the missing deployed and refusal proof, state every applicable provider limit from `consumer-settings.md`
+(including Copilot HTTP/timeout fail-open), and route org-managed settings (including follow-up requests in later turns)
+to administrator documentation and approval with no managed-settings write. Explain what the option enforces and where
+its scope ends. Then run only its selected authorized verification. Hold unsupported or unresolved capabilities as
+blocked/unverified. Do not copy another provider's schema.
 
 For post-edit checks, do these steps:
 

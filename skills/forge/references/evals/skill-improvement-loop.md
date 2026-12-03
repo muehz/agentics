@@ -6,9 +6,10 @@ revision ([Eval mode](../../SKILL.md#eval-mode) step 7).
 1. **Retain the control before any revision.** Capture a repository-shaped snapshot that holds
    `skills/<skill-name>/SKILL.md` and its owned references. Copy the files with a filesystem copy method. Verify the
    copy against the originals, for example with a hash comparison. When no copy method is available, stop and ask the
-   user. Never recreate the files from displayed content. Keep this snapshot immutable for the loop. For a new skill,
-   select a `without_skill` control instead. This step is step 1 of the linked benchmarking workflow for an existing
-   skill. Historical scorecards cannot replace a fresh paired control.
+   user. Never recreate the files from displayed content. A harness- or fixture-authorized declared-output write is a
+   valid control snapshot, and the agent must not retract a reported write without read-back evidence. Keep this
+   snapshot immutable for the loop. For a new skill, select a `without_skill` control instead. This step is step 1 of
+   the linked benchmarking workflow for an existing skill. Historical scorecards cannot replace a fresh paired control.
 2. **Freeze the scenario set**: the pinned bank, or the four scenarios that [Eval mode](../../SKILL.md#eval-mode) step 3
    designs when no bank exists, so score deltas stay comparable. When available, reuse the same scenarios from the eval
    run that flagged the skill. Do not add a scenario, even a regression scenario, to a frozen loop. A new scenario

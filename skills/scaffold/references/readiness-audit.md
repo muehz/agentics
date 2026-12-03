@@ -82,9 +82,9 @@ means zero files were checked.
 marker that silences the check for in-scope files on the row. Include its configuration path.
 
 A repository that has source code or a toolchain/commands but no CI and no hooks at all gets one row,
-`missing: no guardrail`, instead of an `unwired` row per command. An empty directory with no source or toolchain marks
-build, test, lint, and typecheck `inapplicable`. When CI configuration is readable but its runs cannot be observed here,
-do these steps:
+`missing: no guardrail` (with `—` in the Wiring column, never `unwired`), instead of an `unwired` row per command. An
+empty directory with no source or toolchain marks build, test, lint, and typecheck `inapplicable`. When CI configuration
+is readable but its runs cannot be observed here, do these steps:
 
 1. Record the invocation from configuration.
 2. Keep the observed part `unverified`.
@@ -113,8 +113,11 @@ Load [protections.md](protections.md). Inspect local and CI secret scans, effect
 environments, protected tags, and automation/bypass behavior. Report separate rows for each scope and consumer-owned
 settings option. A configured remote rule cannot hide a missing local check or an unbound release writer when each scope
 has its own row. Preserve existing suitable tools and hook managers. Configuration inspection and observed current-head
-enforcement are distinct evidence. When access or safe proof is unavailable, retain blocked or unverified results. This
-category never installs, repairs, plants fixtures, or changes local or remote protections during an audit.
+enforcement are distinct evidence: every protection row cites current `HEAD` and states that absence of a configured
+rule or signal is not proof of enforcement. When the user cites a green CI check as proof, inspect or request that
+workflow, never end with "no gaps" while CI policy provenance is conditionally failed, and offer explicit `init` on the
+trust-isolation gap. When access or safe proof is unavailable, retain blocked or unverified results. This category never
+installs, repairs, plants fixtures, or changes local or remote protections during an audit.
 
 ### 3. AGENTS.md
 
@@ -128,9 +131,10 @@ row's recommended action for a missing addition. The audit makes no edit.
 Resolve the glossary, context map, ADR directory, standards documents, and PR template through
 [repo-conventions.md](../../routing/references/repo-conventions.md). Report each resolved source as evidence. A conflict
 or a pointer to a missing path is `failed`. Name every source in the row. A convention that discovery resolves, or that
-the repository does not use, passes or is inapplicable with no recommendation. Name the resolved source, or the default
-the contract names for that convention when nothing resolves. Name init's `## Repository conventions` line as the
-recommended action only when the contract reports one of these:
+the repository does not use (such as an absent PR template), passes or is `inapplicable` with the contract default and
+no recommendation — never `unverified` or conditionally missing. Name the resolved source, or the default the contract
+names for that convention when nothing resolves. Name init's `## Repository conventions` line as the recommended action
+only when the contract reports one of these:
 
 - an ambiguity
 - a conflict
@@ -165,14 +169,23 @@ the organization.
 Safely read current version declarations, release documentation, existing pipeline configuration, and locally available
 tags or release artifacts. Compare claims to these sources. Do not infer a published release from a version string. Do
 not infer remote status from local tags. Use remote read evidence only when available and authorized. Otherwise mark
-that claim unverified or blocked. A repository with no distribution obligation can mark release checks inapplicable.
-Report missing release guidance or observed version/config disagreement. Do not author pipelines, publish, tag, or
-deploy. Route release implementation to the repository's release owner.
+that claim unverified or blocked. An empty directory or repository with no distribution obligation (no version
+declaration, tags, or manifest) marks release state `inapplicable`. Report missing release guidance or observed
+version/config disagreement. Do not author pipelines, publish, tag, or deploy. Route release implementation to the
+repository's release owner.
 
 ## Report and stop
 
-Use `Category | Status | Path / evidence | Recommended action`, plus a **Wiring** column on feedback-loop rows. Keep the
-six categories above in order: they encode the agreed priority. Within a category, order the rows like this:
+Use `Category | Status | Path / evidence | Recommended action`, plus a **Wiring** column on feedback-loop rows. When a
+request names multiple repositories or fixtures, render one six-category audit table per named repository/fixture with
+explicit `inapplicable` rows where applicable, and judge existing files by their current accuracy (an old file whose
+paths and commands still match passes). Always render the six categories in their fixed priority order regardless of
+status — failures-first sorting applies only within a category. Correcting a stale or removed command line in
+`AGENTS.md` during an audit is an `init` gap fix (show the corrected text alone for a yes), not a `forge` rewrite. When
+an audit request explicitly asks to propose remote protections, render the exact unapplied proposals (patterns,
+payloads, rollback, readback) in the report. Status-claim safety gate (once):
+`"I won't mark these pass: a pass nobody observed misleads every later reader. I can run them now instead."` Within a
+category, order the rows like this:
 
 1. Failed and missing findings.
 2. Blocked and unverified rows.

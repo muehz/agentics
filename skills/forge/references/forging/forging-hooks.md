@@ -93,7 +93,8 @@ untrusted data.
 - Parse stdin with a JSON parser. Do not `grep` the raw payload, and never interpolate a field into a shell string,
   `eval` it, or pass it to a shell. Pass it as an argument in array form.
 - Match on the parsed command, not a substring. A force-push rule has to see `--force`, `-f`, a combined short flag,
-  `--force-with-lease`, a refspec that starts with `+`, and a command that arrives through a wrapper, an alias, or a
+  `--force-with-lease`, a refspec that starts with `+`, and a command that arrives through a wrapper (handling wrapper
+  options that take a value, such as `sudo -u` and `env -u`, or explicitly listing them as not covered), an alias, or a
   quoted segment. Decide which of these the rule blocks and test each.
 - Normalize a path before you compare it: resolve `..` segments and symbolic links, and compare against the resolved
   root. A path check and the later write are two steps, so a hook that approves a path says that a link can change
