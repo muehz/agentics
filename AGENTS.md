@@ -50,6 +50,10 @@ Evaluate new skills and behavior changes with the [eval engine](https://github.c
 runner, or both. Report the results in the pull request's `## Verification`.
 [Evaluate a proposed skill change](CONTRIBUTING.md#evaluate-a-proposed-skill-change) defines what counts.
 
+- Respect `skill-file-size` (`24,000` B `SKILL.md`, `30,000` B references, shrink-only allowlist; re-check after
+  Prettier) and `skill-repo-independence` ([Skill conformance traps](CONTRIBUTING.md#skill-conformance-traps)).
+- Keep `evals/skills/*.md` frozen during skill revisions and never read or modify `evals/holdout/*.md`.
+
 ## Code comments
 
 Document modules and public APIs according to the language's conventions. Use other comments to explain constraints,

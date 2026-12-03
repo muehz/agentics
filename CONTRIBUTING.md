@@ -328,6 +328,32 @@ One glob trap, because it bites twice: a pattern with no `/` matches the **basen
 matches every markdown file in the repo, and `skills/*.md` matches nothing useful. Write `**/SKILL.md`, and verify a
 scoping change by counting how many frontmatter files prettier rewrites rather than by reading the glob.
 
+### Skill conformance traps
+
+`npm run plugin:validate:fast` checks two skill constraints that frequently trip up edits, and two authoring traps recur
+in smaller-model evaluations:
+
+- **Hard byte ceilings and the shrink-only allowlist (`skill-file-size`):** `SKILL.md` is capped at **24,000** decimal
+  bytes (not 24 KiB / 24,576 B) and every other tracked file under `skills/` is capped at **30,000** bytes
+  ([ADR 0025](docs/adr/0025-skill-files-are-capped-in-bytes.md)). Legacy files over 30,000 bytes listed in
+  `.github/tools/src/conformance/skill-size-allowlist.json` (for example, `skills/spec/references/draft.md`) may shrink
+  or stay equal, but may **never grow by even 1 byte**; once a listed file shrinks to `<= 30,000` bytes, remove its
+  allowlist entry or `skill-file-size-stale` fails. Always re-check byte sizes _after_ Prettier runs, because Markdown
+  table padding can push a file over its ceiling. Move detailed worked cases into `references/` rather than compressing
+  already-dense `SKILL.md` prose near 24,000 bytes (over-compression regressed `scaffold`).
+- **Repository independence (`skill-repo-independence`):** Files under `skills/**` must stay portable across consumer
+  repositories. Never reference Agentics-specific hook names (`command-guardian`, `release-guardian`,
+  `secrets-guardian`, `run-hook`, etc.) or repository paths outside `skills/` (`evals/`, `hooks/`, `docs/CHARTER`,
+  `docs/surfaces/`, plugin manifests, etc.) inside `skills/**`.
+- **Keep `SKILL.md` and owned `references/` aligned:** Internal contradictions between `SKILL.md` and its owned
+  references disproportionately hurt smaller models, which follow whichever copy they read last or stall reconciling
+  both. Verify that step order, flow-row order, gate classes, and skip/fallback rules agree across `SKILL.md` and every
+  owned reference.
+- **Accept fixture-supplied facts and partial context:** Avoid anti-simulation phrasing that rejects user-supplied or
+  fixture-supplied facts (such as claiming a supplied code summary does not count as reading code, or refusing to draft
+  a scoped diff when target file text or a schema is absent). Hold only when asked to judge or claim status with no code
+  or facts supplied.
+
 ### Negative tests must fail when the check is removed
 
 A test asserting that something is rejected proves nothing until you delete the check it guards and watch the test fail.
@@ -381,10 +407,12 @@ Know these limits when you read a report:
 A whole-repo command can fail here for a reason unrelated to the change. Scope it rather than treating the check as
 unreachable:
 
-| Command                   | What can go wrong here                                     | Scope it to                                                                                                                                                                         |
-| ------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run plugin:validate` | Requires the hook toolchain and installed npm dependencies | Run one domain with `node .github/tools/src/conformance/cli.ts <domain> --repo .`; `hooks` requires a trusted verifier. Fast mode skips tests and does not replace full validation. |
-| `npm run format:check`    | Nothing known; an offender is a real finding               | `npx prettier --check <paths>` for the paths the change touched                                                                                                                     |
+| Command                               | What can go wrong here                                                                                                                                                                      | Scope it to                                                                                                                                                                         |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run plugin:validate`             | Requires the hook toolchain and installed npm dependencies; on native Windows, `hooks/go/internal/flow` `TestStalePointerQuotedSafeCharactersStayBareCommand` can fail and `cmd/hook` skips | Run one domain with `node .github/tools/src/conformance/cli.ts <domain> --repo .`; `hooks` requires a trusted verifier. Fast mode skips tests and does not replace full validation. |
+| `npm run test:tools` (native Windows) | `setup-worktree.test.ts` fails when local `npm` is below `12.2.2`, and the symlink test in `.github/tools/src/release/tar.test.ts` (`extractTar`) can fail on native Windows hosts          | Upgrade global `npm` to `>= 12.2.2` ([Prerequisites](#prerequisites)), run targeted tests with `node --test <file>`, and let Linux CI validate the full suite                       |
+| `npx prettier --write <paths>`        | Passing unsupported extensions such as `.txt` (for example, `evals/engine-commit.txt`) errors with `No parser could be inferred`                                                            | Pass only Prettier-supported files (for example, `.md`, `.ts`, `.json`, `.yaml`), then confirm with `npm run format:check`                                                          |
+| `npm run format:check`                | Nothing known; an offender is a real finding                                                                                                                                                | `npx prettier --check <paths>` for the paths the change touched                                                                                                                     |
 
 The hooks module tests run on Linux for selected pull requests, pushes and weekly runs, and on all supported operating
 systems on manual dispatch. A failure there is a real finding. `rg` skips dot-directories without `--hidden`, so a bare
@@ -706,6 +734,11 @@ vary. A single passing scenario is not enough. A change to the bank goes in the 
 revision you ran, give the results for the candidate and the base, and explain any criterion that fell below the bar. A
 drop below the bar does not block the merge by itself. The reviewer reads the evidence and decides, and a maintainer
 stamps `evals/skills.yaml` only after reading it.
+
+Keep `evals/skills/<name>.md` frozen during skill-improvement iterations and never read or modify `evals/holdout/*.md`
+([Holdout blinding rule](evals/holdout/README.md#blinding-rule)). Cap focused revisions at two per frozen bank, revert
+edits that do not beat the baseline, and track bank fixture bugs separately from skill defects
+([Skill improvement loop](skills/forge/references/evals/skill-improvement-loop.md)).
 
 No workflow in this repository runs evals or writes eval-status stamps. A maintainer reviews the evidence before
 stamping. There is no schedule, automatic PR evaluation, or required eval gate. This is deliberate: provider runs cost
