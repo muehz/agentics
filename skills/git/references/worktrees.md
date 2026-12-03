@@ -54,18 +54,18 @@ git rev-parse --show-superproject-working-tree 2>/dev/null
 **If `$WT_DIR != $WT_COMMON` (and not a submodule):** You are already in a linked worktree. Compare the branch the
 request names with `$BRANCH`:
 
-- **The branch already checked out, or no branch:** Reuse this worktree. Do NOT create another one. When the request
-  carries a start point, decide [Fork code](#fork-code) first, from this worktree; for fork code, run no setup and no
-  baseline, and say so in the report. Otherwise skip to project setup.
-- **A different branch:** Create a sibling worktree beside this one. Proceed to Step 1. Never run setup or tests for
-  that request in the current worktree. A caller such as execute gets a sibling this way for an isolated packet.
+- **Requested branch already equals `$BRANCH`, or no branch requested:** Reuse this linked worktree — report its current
+  path and branch (`Already in isolated workspace at <path> on branch <name>.`) and **stop** (never create a sibling or
+  relocate). If a start point is given, decide [Fork code](#fork-code) first (for fork code, skip setup/baseline and say
+  so); otherwise run project setup only if needed, never `git worktree add`.
+- **A different branch:** Create a sibling beside this one (Step 1). Never run setup or tests in the current worktree.
 
-When you reuse the worktree, report the branch state:
+When reusing, report:
 
 - On a branch: "Already in isolated workspace at `<path>` on branch `<name>`."
 - Detached HEAD: "Already in isolated workspace at `<path>` (detached HEAD, externally managed)."
 
-**If `$WT_DIR == $WT_COMMON` (or in a submodule):** You are in a normal repo checkout. Proceed to Step 1.
+**If `$WT_DIR == $WT_COMMON` (or in a submodule):** Normal checkout; proceed to Step 1.
 
 ## Step 1: Prefer Native Worktree Tools
 

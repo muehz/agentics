@@ -4,12 +4,15 @@ Run this loop to improve a skill after initial authoring or a `needs-revision` e
 revision ([Eval mode](../../SKILL.md#eval-mode) step 7).
 
 1. **Retain the control before any revision.** Capture a repository-shaped snapshot that holds
-   `skills/<skill-name>/SKILL.md` and its owned references. Copy the files with a filesystem copy method. Verify the
-   copy against the originals, for example with a hash comparison. When no copy method is available, stop and ask the
-   user. Never recreate the files from displayed content. A harness- or fixture-authorized declared-output write is a
-   valid control snapshot, and the agent must not retract a reported write without read-back evidence. Keep this
-   snapshot immutable for the loop. For a new skill, select a `without_skill` control instead. This step is step 1 of
-   the linked benchmarking workflow for an existing skill. Historical scorecards cannot replace a fresh paired control.
+   `skills/<skill-name>/SKILL.md` and its owned references. Copy the files with a filesystem copy method. Always run a
+   **read-back byte-length and hash comparison** against the source before reporting any control snapshot (including a
+   declared-output snapshot) as written, and **preserve the original's exact bytes including its trailing newline** when
+   writing from supplied packet text (if byte count or hash differs by even 1 byte, fix and re-verify before reporting).
+   When no copy method is available, stop and ask the user. Never recreate the files from displayed content. A harness-
+   or fixture-authorized declared-output write is a valid control snapshot, and the agent must not retract a reported
+   write without read-back evidence. Keep this snapshot immutable for the loop. For a new skill, select a
+   `without_skill` control instead. This step is step 1 of the linked benchmarking workflow for an existing skill.
+   Historical scorecards cannot replace a fresh paired control.
 2. **Freeze the scenario set**: the pinned bank, or the four scenarios that [Eval mode](../../SKILL.md#eval-mode) step 3
    designs when no bank exists, so score deltas stay comparable. When available, reuse the same scenarios from the eval
    run that flagged the skill. Do not add a scenario, even a regression scenario, to a frozen loop. A new scenario
@@ -24,8 +27,10 @@ revision ([Eval mode](../../SKILL.md#eval-mode) step 7).
    findings. A human or evaluator reads full runner evidence, including transcripts, for repeated improvisation and
    wasted steps. Keep full scenario-rich reports on the human or evaluator side. Connect the observations to the
    criteria with the lowest scores. Prefer to delete a misleading instruction rather than add another one. When two or
-   more runners independently wrote the same helper, consolidate it under the skill's `scripts/` directory. Later runs
-   can reuse it from there. For workflow-completeness or pressure-resilience gaps, work through
+   more runners independently wrote the same helper and the user authorized consolidating it, deliver the concrete
+   consolidated helper implementation (with its shared input/output and error contract, citing every runner occurrence
+   as reuse evidence) under the skill's `scripts/` directory — never stop at a proposed contract with no helper code.
+   Later runs can reuse it from there. For workflow-completeness or pressure-resilience gaps, work through
    [../quality/skill-hardening-checklist.md](../quality/skill-hardening-checklist.md).
 5. **Revise the skill to target the weak areas**, with no bloat in unrelated sections. A fresh subagent makes the
    revision from the extracted behavioral gaps and relevant feedback, never from the frozen bank, trigger queries, or

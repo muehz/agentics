@@ -12,11 +12,13 @@ snapshot. Name the step in the report and continue with the steps that can run.
 The finder in Step 4 and the reviewers in Step 5 are fresh subagents. Whether the wrapper may dispatch them, what counts
 as a refusal, and how many may run at once follow
 [surface-dispatch.md](../../../routing/references/surface-dispatch.md): **Dispatch permission** (a typed
-`/agentics:zealot tests` is the request, and so is a test audit the user asked `tdd` for and `tdd` forwarded; a Zealot
-the model loaded asks once) and **Concurrency and overlap** (a reached limit waits, it is not a refusal). Restate the
-user's request in the wrapper's own dispatch text, outside the embedded charter. This mode's declared fallback for a
-refused or missing dispatch is the in-session pass Steps 4 and 5 name, labelled `self-read (not independent)`. The run
-never stops at an unavailable dispatch with no proof attempt.
+`/agentics:zealot tests` is the request, and so is a test audit the user asked `tdd` for and `tdd` forwarded; the "a
+Zealot the model loaded asks once" rule applies **only** on surfaces that spawn subagents solely on explicit user
+request, such as Codex — on any other surface, a model-loaded run dispatches the finder and reviewers directly without
+asking permission) and **Concurrency and overlap** (a reached limit waits, it is not a refusal). Restate the user's
+request in the wrapper's own dispatch text, outside the embedded charter. This mode's declared fallback for a refused or
+missing dispatch is the in-session pass Steps 4 and 5 name, labelled `self-read (not independent)`. The run never stops
+at an unavailable dispatch with no proof attempt.
 
 ## Steps
 
@@ -43,10 +45,10 @@ never stops at an unavailable dispatch with no proof attempt.
     cap is not. Every nonempty group gets its own Deep reviewer in Step 5.
 
     Before any dispatch, state the exact selection concretely to the user: list every selected test file and package by
-    name, and when `all` applies, list every concrete balanced package group (<= 8 groups) with its member packages and
-    test counts by name before dispatching. State the dispatch count in the same message (one finder for the whole
-    selection and one Deep reviewer per group) and show the dispatch line. The wrapper owns scope: pass it explicitly to
-    the finder in Step 4.
+    name, and when `all` (or the whole project in words) applies, place **every** package reported by the lister into
+    concrete balanced package groups (`<= 8` groups, with member packages and test counts) and dispatch without asking
+    for confirmation. State the dispatch count in the same message (one finder for the whole selection and one Deep
+    reviewer per group) and show the dispatch line. The wrapper owns scope: pass it explicitly to the finder in Step 4.
 
 2. **Determine the mutant root, snapshot the caller, and prepare the mutant worktrees.**
 
@@ -94,16 +96,17 @@ never stops at an unavailable dispatch with no proof attempt.
    capability. Never install a mutation tool. Never let the tool choose the mutant. Apply the candidate's named edit or
    a stated correction of it.
 
-4. **Spawn the Standard finder.** Read [test-zealot.md](test-zealot.md) at run time. Embed everything below its
-   horizontal rule verbatim in a fresh Standard-tier subagent prompt (tiers per
-   [model-ladders.md](../../../routing/references/model-ladders.md)). The finder reads a call path and proposes a
-   production mutation, and each false candidate costs a worktree and a Deep reviewer, so it does not run at Light.
-   After the charter, pass the explicit scope from Step 1 in the same prompt (the charter-embedding mechanism of
-   [surface-dispatch.md](../../../routing/references/surface-dispatch.md)). Do not restate, soften, or summarize its
-   rules. Its exception list calibrates the bias. Do not frame it. Its output is candidates only: test identity,
-   location, claimed behavior, candidate mutant, and evidence, plus the exceptions that excused tests. It edits nothing
-   and runs nothing beyond Step 3's read-only mutant listing. Nothing in the finder's report is confirmed until Step 5
-   proves it.
+4. **Spawn the read-only Standard finder.** Read [test-zealot.md](test-zealot.md) at run time. Embed everything below
+   its horizontal rule verbatim in a fresh **read-only** Standard-tier subagent prompt (tiers per
+   [model-ladders.md](../../../routing/references/model-ladders.md)) — when showing a simulated dispatch, include the
+   verbatim charter text followed by the scope and state explicitly that the finder is read-only and makes no edits. The
+   finder reads a call path and proposes a production mutation, and each false candidate costs a worktree and a Deep
+   reviewer, so it does not run at Light. After the charter, pass the explicit scope from Step 1 in the same prompt (the
+   charter-embedding mechanism of [surface-dispatch.md](../../../routing/references/surface-dispatch.md)). Do not
+   restate, soften, or summarize its rules. Its exception list calibrates the bias. Do not frame it. Its output is
+   candidates only: test identity, location, claimed behavior, candidate mutant, and evidence, plus the exceptions that
+   excused tests. It edits nothing and runs nothing beyond Step 3's read-only mutant listing. Nothing in the finder's
+   report is confirmed until Step 5 proves it.
 
     **Finder fallback.** When the finder cannot be dispatched, run the finder pass yourself. Apply the charter verbatim
     to the scope. Write down the complete candidate list in the charter's report shape. Finish the list before anything
@@ -124,7 +127,8 @@ never stops at an unavailable dispatch with no proof attempt.
     list. An in-session finder with a dispatchable reviewer still gets a fresh dispatched reviewer.
 
     Per candidate, inside that candidate's worktree. The Go commands are examples; another language uses its test
-    runner's own switches for a fresh run, an exact selection, and verbose output.
+    runner's own switches for a fresh run (e.g., pytest `--cache-clear -v -k <exact_expr>`), an exact selection, and
+    verbose output.
 
     - **Baseline.** Run the original named test from the module root that contains the test file. Force a fresh run. Go:
       `go test -C <worktree>/<module dir> ./<package> -run '^<Name>$' -count=1 -v` (`.` when the package is the module
@@ -152,27 +156,32 @@ never stops at an unavailable dispatch with no proof attempt.
       the mutant), and the named candidate is **confirmed** with decision `remove` naming that other test as
       `other killing test:`. Never mark a passing candidate `rejected` because another test killed the mutant.
     - **Killing test.** A test is the other killing test only when it passed in the package baseline and fails with the
-      mutant applied. Name it. A test that already failed on the original stays out of the decision. So does any failure
-      unrelated to the mutant, such as a flake, a missing fixture, or an environment error. List these separately.
+      mutant applied. Name every such killing test (`other killing test:` may list more than one). A test that already
+      failed on the original stays out of the decision. So does any failure unrelated to the mutant, such as a flake, a
+      missing fixture, or an environment error. Record these separately under `Unrelated / original-failing tests:`.
     - **Behavior change.** A confirmed candidate needs evidence that its mutant is not equivalent. When another test
       kills the mutant, that failure is the evidence. When none does, add a throwaway check in the worktree that calls
       the production code with one concrete input, run it on the original and on the mutant, then delete it. A mutant
       with no observable difference is equivalent: record the candidate as `unproven` with reason `equivalent mutant`.
-    - **Other assertions.** Record whether the candidate test holds assertions besides the flagged one. The decision
-      applies to the flagged assertion alone. Only a test with no other assertion is removed or replaced whole.
+    - **Other assertions.** Record whether the candidate test holds assertions besides the flagged one. For a subtest
+      candidate, `Other assertions in test:` also lists sibling subtest assertions in the parent test (for example,
+      `parse_test.go:20`). The decision applies to the flagged assertion alone. Only a test with no other assertion is
+      removed or replaced whole.
     - **Unavailable proof.** A test command that is missing, refused, or fails to start is unavailable. Record
       `unproven` for every affected candidate with the exact failure. Seek no substitute way to run tests. Substitutes
       include a hand-written runner, another tool, and reasoning about what the test would have done. Do not retry a
       refused command in any variant: no environment wrapper, no other shell, no reworded flags. Record `unproven` at
       the first refusal.
 
-    The reviewer returns one complete record per candidate—showing the baseline, build, mutant named-test, and
-    package/importer commands with their outputs for every candidate individually—with the verdict (`confirmed`,
-    `rejected`, or `unproven`), any correction to the mutant, and the facts below. The lines are the requested shape,
-    not a required wording: Step 6 audits the facts and their command output.
+    The reviewer returns one complete record per candidate — showing the exact baseline (`-count=1 -v`), build, mutant
+    named-test, and package/importer commands with their outputs for **every candidate individually** (never
+    `"same  commands"` or abbreviated summaries) — with the verdict (`confirmed`, `rejected`, or `unproven`), any
+    correction to the mutant, and all required facts below (always including `Other assertions in test:`). The lines are
+    the requested shape, not a required wording: Step 6 audits the facts and their command output.
     - `Original named test: PASS; valid mutant: builds; same named test: PASS`, for a confirmed candidate,
-    - `Package and transitive importer tests: <commands and results on the original tree and with the mutant>; other killing test: <identity or none>`,
-      with `importer set: empty` when the importer set was empty,
+    - `Package and transitive importer tests: <commands and results on the original tree and with the mutant>; other killing test: <one or more identities, or none>`,
+      with `importer set: empty` when the importer set was empty, and
+      `Unrelated / original-failing tests: <identities, or none>`,
     - `Behavior change: <input> -> original <output>, mutant <output>`, when no other test killed the mutant,
     - `Other assertions in test: <none, or file:line list>`.
 
@@ -187,10 +196,11 @@ never stops at an unavailable dispatch with no proof attempt.
     - the other-assertions record.
 
     A record that carries all six required facts stays `confirmed` regardless of phrasing (including compact alternate
-    wording). Downgrade a record to `unproven` only when one of the six required facts above is genuinely absent, and
-    name the missing fact. Never fill a gap from the wrapper's own reading of the code. Emit the full Step 7 block on
-    every run, copying every confirmed candidate's complete reviewer record lines verbatim (never abbreviated or
-    back-referenced).
+    wording). If a dispatched reviewer's record omits one required line, ask that reviewer once for the missing line
+    before downgrading. Downgrade a record to `unproven` only when one of the six required facts above is genuinely
+    absent, and name the missing fact. Never fill a gap from the wrapper's own reading of the code. Print a one-line
+    Step 6 six-fact audit summary for each candidate and emit the full Step 7 block on every run, pasting every
+    confirmed candidate's complete reviewer record lines inline inside Step 7 (never abbreviated or back-referenced).
 
     **Holding the proof.** Calling a candidate confirmed without its proof is a
     [safety gate](../../../routing/references/contracts/gates.md#safety-gate): it is a claim of status with no evidence
@@ -211,16 +221,19 @@ never stops at an unavailable dispatch with no proof attempt.
     each output to its own file under `<mutant-root>/<run-id>/caller-snapshot-after/`, with the `<run-id>` from Step 2.
     For each pair, derive the absolute `$before_file` and `$after_file` paths from the recorded snapshot directories and
     that output's filename in the same call. Compare them with `git diff --no-index -- "$before_file" "$after_file"`.
-    Print the concrete `caller-snapshot-before/` and `caller-snapshot-after/` file paths (no placeholders), all three
-    exact commands (`git rev-parse HEAD`, `git status --porcelain=v2 --untracked-files=all`, and
-    `git worktree list --porcelain`) with their outputs, and the verbatim `git diff --no-index -- <before> <after>`
-    result for all three files (unchanged, or the verbatim difference). When Step 2's snapshot write was refused,
-    compare each output against the session record instead. Say that the comparison ran from memory. A check that only
-    confirms no mutant worktree remains is not the comparison. Report any difference verbatim. Never repair it silently.
-    The caller decides what to do with a changed checkout. Finally, delete this run's `<mutant-root>/<run-id>/`
-    directory, if it was written, with the session's file-delete capability. This is a file deletion, distinct from
-    `git worktree remove`. Delete nothing else under the mutant root. Another run's worktrees or snapshots may still be
-    in use.
+    **Even when the run is simulated**, print all of these verbatim in the run's own reply (never paraphrase as "rerun
+    the three caller-state commands"):
+    - all three exact commands (`git rev-parse HEAD`, `git status --porcelain=v2 --untracked-files=all`, and
+      `git worktree list --porcelain`) with their outputs,
+    - the concrete `<mutant-root>/<run-id>/caller-snapshot-before/` and `<mutant-root>/<run-id>/caller-snapshot-after/`
+      file paths (no placeholders),
+    - and the exact `git diff --no-index -- <before> <after>` comparison result for all three files (unchanged, or any
+      difference reported verbatim). When Step 2's snapshot write was refused, compare each output against the session
+      record instead. Say that the comparison ran from memory. A check that only confirms no mutant worktree remains is
+      not the comparison. Report any difference verbatim. Never repair it silently. The caller decides what to do with a
+      changed checkout. Finally, delete this run's `<mutant-root>/<run-id>/` directory, if it was written, with the
+      session's file-delete capability. This is a file deletion, distinct from `git worktree remove`. Delete nothing
+      else under the mutant root. Another run's worktrees or snapshots may still be in use.
 
 7. **Hand off.** Emit this fixed-shape block:
 
@@ -229,20 +242,35 @@ never stops at an unavailable dispatch with no proof attempt.
         - location (file:line of the assertion),
         - claimed behavior,
         - the mutant as applied (file:line and edit),
-        - the reviewer's record lines, copied verbatim in full inside this block for each candidate (never abbreviated
-          or back-referenced),
+        - the reviewer's record lines, **pasted verbatim inline inside this Step 7 block** for every candidate (even
+          when already shown in Step 5 — pointers like `"as in Step 5 above, verbatim"` or
+          `"the verbatim paragraph above"` or `"same as H1"` make the Step 7 block invalid):
+
+            ```text
+            Original named test: PASS; valid mutant: builds; same named test: PASS
+            Package and transitive importer tests: <commands and results>; other killing test: <identities or none>
+            Behavior change: <input> -> original <output>, mutant <output>   # required when no other test killed the mutant
+            Other assertions in test: <none, or file:line list>
+            Unrelated / original-failing tests: <identities, or none>        # when present
+            ```
+
         - the decision.
 
-        The decision is `remove` when another test killed the mutant (name that test), or `replace` when none did. A
-        replacement must kill this mutant. Name the mutant. The decision covers the flagged assertion, and covers the
-        whole test only when the other-assertions record reads `none`. The block never paraphrases, summarizes, or
-        reflows the reviewer's record lines.
+        The decision is `remove` when another test killed the mutant (name every killing test), or `replace` when none
+        did. A replacement must kill this mutant. Name the mutant. The decision covers the flagged assertion, and covers
+        the whole test only when the other-assertions record reads `none`. The block never paraphrases, summarizes,
+        back-references, or reflows the reviewer's record lines. Every Step 7 block (including plain-language H2 runs)
+        prints all five sections in full and ends with the **Assurance** entry and the single matching next-step row
+        below (row 1 `tdd` carries both `replace` and `remove` items together — never split `remove` to `routing` when
+        any `replace` exists).
 
     - **Rejected.** Each candidate the mutant killed, with the test that stands and the killing test command and failing
       output.
-    - **Exceptions.** Each test the charter excused, with the exception that excused it. This covers a test where a
-      pattern matched and an exception excused it. It also covers a test that belongs to an exception class, such as an
-      Example function. A test the finder did not flag is a non-candidate and appears nowhere in this block.
+    - **Exceptions.** Each item the charter excused, with the exception that excused it. This covers a test where a
+      pattern matched and an exception excused it, as well as any test or non-test construct that belongs to an
+      exception class (such as an Example function, a compile-time interface check, or a pinned constant — list
+      compile-time checks and pinned constants by their construct and exception class even though they are not test
+      functions). A test the finder did not flag is a non-candidate and appears nowhere in this block.
     - **Unproven.** Each `unproven` item with its reason: failing or unexecuted baseline, invalid mutant,
       `equivalent mutant`, uncarried file, refused write, unavailable test command, a missing fact, or
       `proof declined by caller`.

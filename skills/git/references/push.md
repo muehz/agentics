@@ -158,14 +158,22 @@ the actual destination repository and the user's applicable embargo. Unknown vis
 checks.
 
 If the scope or any relevant bytes are indeterminate, or a content check fails, hold the entire push. Report the reason
-and what was withheld without including prohibited content. Keep the index and local history as they are. Offer the
-existing private-channel alternative for an unfixed public security finding. Only the user lifts an embargo. A
-previously approved commit or push does not approve different content or lift a hold.
+and what was withheld without including prohibited content (never quoting staged/historical prohibited values in prose
+or tables). Keep the index and local history as they are. Offer the existing private-channel alternative for an unfixed
+public security finding. Only the user lifts an embargo. A previously approved commit or push does not approve different
+content or lift a hold.
+
+Every first-push or tag-set artifact check ends with an explicit **`eligible`** or **`held`** verdict for **every**
+supplied run/case (including an independent safe run). A **passed** artifact check records **eligibility only** under
+the existing authorization (for a safe first push, state `eligible`, note that it keeps `--set-upstream`, and report
+`push: not run`); when the push itself has not run, label the push **`not run`** and emit **no simulated push output**
+(no fabricated `* [new tag]` / `* [new branch]` lines and no post-push verification claiming refs were published).
 
 Before sending, confirm that the selected refs still name the checked source objects and that your evidence still covers
 the actual destination and scope. Recheck any changed inputs before proceeding, or hold if they cannot be rechecked.
-Preserve the force-push lease pinned at confirmation. If the confirmed force-push scope changes, stop rather than
-refreshing the lease or reusing the confirmation for different content.
+Preserve the force-push lease pinned at confirmation (reusing the exact remote SHA shown in confirmation without
+re-running `ls-remote` or `fetch` to refresh it). If the confirmed force-push scope changes, stop rather than refreshing
+the lease or reusing the confirmation for different content.
 
 ## Push
 
@@ -220,9 +228,11 @@ The remote rejects a plain push when it holds commits the local branch does not.
    directly in the response to the user.
 2. Make no second attempt.
 3. Use no force flag. A rejected push is never forced.
-4. Offer to merge the remote tip and push again. When the rejected branch is not the current branch, offer to switch to
-   it first as in [branch.md](branch.md#create-and-switch), which also covers a switch that uncommitted changes block,
-   then merge and push again; git never merges into a branch other than the one being pushed.
+4. Offer to fetch the remote tip, merge `FETCH_HEAD` with `--no-commit --no-edit`, resolve/commit, and **re-run Before
+   the push and the session artifact check** before retrying the push. When the rejected branch is not the current
+   branch, offer to switch to it first as in [branch.md](branch.md#create-and-switch), which also covers a switch that
+   uncommitted changes block, then merge, re-check, and push again; git never merges into a branch other than the one
+   being pushed.
 
 When the user accepts the offer, fetch and merge as below. The no-commit option stops a divergent merge before it
 creates its commit and preserves normal fast-forward behavior.

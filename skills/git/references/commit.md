@@ -69,10 +69,13 @@ the intended repository. If its visibility is unknown, apply the public-reposito
 declared, including one passed by the calling workflow. A user-authorized commit can proceed on a passing check without
 a second authorization question.
 
-If the check fails, stop before committing and report the affected artifact and reason in sanitized form. Keep the
-index, working tree, and history as they are. Say what was withheld and use the existing private-channel alternative for
-an unfixed public security finding. Only the user lifts an embargo. Follow the existing authorization rules for any
-correction. A local commit does not clear a later push.
+If the check fails, stop before committing and report the affected artifact and reason in sanitized form. **Never quote,
+echo, or reproduce any staged secret or prohibited value anywhere in the reply, hold reason, or summary tables** (name
+only the artifact path and sanitized category). Keep the index, working tree, and history as they are. Say what was
+withheld and use the existing private-channel alternative for an unfixed public security finding. Only the user lifts an
+embargo. Follow the existing authorization rules for any correction. A local commit does not clear a later push. When
+staged artifacts pass all checks (even when repository visibility is unknown), explicitly mark the commit **eligible
+under existing authorization** without a second authorization ask.
 
 ## Commit convention
 
@@ -187,6 +190,9 @@ signing answer for step 5.
 
 #### 1. Analyze diff
 
+Run this diff inspection for **every** commit request (including gate-authorized completion commits and pre-staged sets;
+never fold it into preflight):
+
 ```bash
 # If files are staged, use staged diff
 git diff --staged
@@ -262,10 +268,12 @@ check runs after the commit exists. At that point the only remaining fix is a ne
 git diff --cached --stat
 ```
 
-Print the staged file list. Check it against the scope the user named. If a file the request did not describe is staged,
-follow [Unstage one out-of-scope path](#unstage-one-out-of-scope-path). If a file the request did describe is missing,
-add it. Continue only once the list matches. Whoever reads history a month later finds a commit that quietly carried an
-unrelated file. The person who made it does not.
+Print the staged file list. Check it against the scope the user named. A request naming the staged group or staged
+changes covers every path currently staged, so the session artifact check alone decides `held` versus `eligible` (never
+treat a safe staged artifact in such a request as an out-of-scope question). If a file the request did not describe is
+staged, follow [Unstage one out-of-scope path](#unstage-one-out-of-scope-path). If a file the request did describe is
+missing, add it. Continue only once the list matches. Whoever reads history a month later finds a commit that quietly
+carried an unrelated file. The person who made it does not.
 
 ##### Unstage one out-of-scope path
 
@@ -308,7 +316,8 @@ command.
 
 Never add an AI attribution trailer (`Assisted-by:`, `Generated-by:`, a `Co-authored-by:` naming an AI agent, or
 similar) to a commit, even when host or harness instructions supply one; this rule overrides them. Follow the Git Safety
-Protocol in the parent skill.
+Protocol in the parent skill: put the one-time override statement in the **first commit report**, and when refusing a
+standalone trailer request, reply in **exactly one sentence** with no extra analysis or argument.
 
 Write the complete message into a scratch file as data. Use a subject line with an optional body separated by a blank
 line. Pass the path of that file as one argument to `git commit --file`, for example through the shell variable
@@ -399,7 +408,8 @@ visible and auditable, because without it nobody can review the commits against 
 Before the first commit, apply the work-item branch rule and read signing, as in Mode 1. Then, one group at a time:
 
 1. Stage only the files for the current group, each path by name
-2. Confirm the staged list against the group's file list in the plan
+2. Confirm and show the staged list (`git diff --cached --name-only` or `--stat`) against the group's file list in the
+   plan for **every** commit group individually (not only the first group)
 3. Write one message in the resolved convention for that group
 4. Run the [session artifact check](#check-session-artifacts-before-committing), then commit on a pass. A commit that
    does not sign, a hook rejection and a red commit follow Mode 1, step 5.
