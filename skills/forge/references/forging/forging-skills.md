@@ -140,12 +140,16 @@ rule that checks it.
 | Reference index      | Exactly one `## References`, and it is the last level-two heading.                                             | `skill-references-index`                                                                                         |
 | Restating block      | No `Capability summary` heading.                                                                               | `skill-summary-block`                                                                                            |
 | Duplicate block      | No paragraph or list item that repeats body text verbatim.                                                     | `skill-duplicate-block`                                                                                          |
+| Repo independence    | No host-repository paths outside `skills/` or repository-specific hook names.                                  | `skill-repo-independence`                                                                                        |
 
-Every `SKILL.md` is capped at 24,000 bytes (Antigravity's `SKILL.md` body load cap), and every other file under
-`skills/` (references, scripts, and any other tracked file) is capped at 30,000 bytes (`skill-file-size`), leaving
-headroom for line-number/tool framing under Codex's 40,000-byte single-read cutoff, as the
-[size limit](../quality/cso-guide.md) explains. When a step's body moves to a reference file to fit the limit, the step
-keeps its heading and a one-line pointer to where the text went.
+Every `SKILL.md` is capped at 24,000 decimal bytes (not 24 KiB / 24,576 bytes; matching Antigravity's `SKILL.md` body
+load cap), and every other file under `skills/` (references, scripts, and any other tracked file) is capped at 30,000
+bytes (`skill-file-size`), leaving headroom for line-number/tool framing under Codex's 40,000-byte single-read cutoff,
+as the [size limit](../quality/cso-guide.md) explains. Always re-check byte sizes after running the formatter, because
+Markdown table padding and prose rewrapping can push a file over its limit. Move detailed worked cases into
+`references/` rather than over-compressing already-dense `SKILL.md` prose near 24,000 bytes, which degrades adherence on
+smaller models. When a step's body moves to a reference file to fit the limit, the step keeps its heading and a one-line
+pointer to where the text went.
 
 These are targets, which no script checks:
 

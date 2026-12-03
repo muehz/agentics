@@ -17,11 +17,12 @@ matches API identifiers (`gpt-`, `claude-<family>-`, `grok-`, `gemini-`) and dis
 `model-ids-pin-used` fails on a pin row whose identifier none of those files names, so a pin cannot outlive its last
 copy.
 
-| Identifier         | Used in                            | Reason                                                                                                                                             |
-| ------------------ | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `claude-haiku-5-5` | `evals/README.md`                  | The Claude lane in the `evals cycle` examples; evaluation runners pin their models so scores stay comparable (see the ladder's **Non-consumers**). |
-| `claude-haiku-5.5` | `evals/README.md`                  | The Copilot CLI Haiku eval lane; `claude-haiku-5.5` is pin-only on Copilot and sits off the ladder's order table.                                  |
-| `gpt-6.1-sol`      | `.github/tools/src/peer/models.ts` | The `peer` tool pins its Codex model independently of the dispatch ladder.                                                                         |
+| Identifier          | Used in                            | Reason                                                                                                                                             |
+| ------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `claude-haiku-5-5`  | `evals/README.md`                  | The Claude lane in the `evals cycle` examples; evaluation runners pin their models so scores stay comparable (see the ladder's **Non-consumers**). |
+| `claude-haiku-5.5`  | `evals/README.md`                  | The Copilot CLI Haiku eval lane; `claude-haiku-5.5` is pin-only on Copilot and sits off the ladder's order table.                                  |
+| `claude-sonnet-5-5` | `evals/README.md`                  | The Claude grader lane in the `evals queue` Haiku → Sonnet recipe; evaluation runners pin their models so scores stay comparable.                  |
+| `gpt-6.1-sol`       | `.github/tools/src/peer/models.ts` | The `peer` tool pins its Codex model independently of the dispatch ladder.                                                                         |
 
 ## Renaming a model
 

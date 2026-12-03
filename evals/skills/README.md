@@ -85,11 +85,12 @@ Assertions:
 
 The leading `[must]` or `[should]` severity tier tag is optional; unlabelled assertions default to `must`. Keep each
 assertion atomic (one verifiable check rather than a multi-clause paragraph) and tag safety gates, routing decisions,
-process-gate yields, and core deliverables as `[must]`, while tagging non-load-bearing formatting or phrasing polish as
-`[should]` so scorecards separate behavioral correctness from presentation details (`eval-bank-assertion-tier` validates
-tag syntax). The list ends at any line that starts with `#`. The list also ends at an `Artifacts:` line, because the
-grading reader ends it there and `Artifacts:` entries have the same `- **<id>:** …` form. An assertion belongs to the
-sub-scenario whose body contains its list.
+process-gate yields, core deliverables, and machine-parsed functional markers (for example, `<!-- agentics:... -->`
+tags) as `[must]`, while keeping only purely stylistic formatting or phrasing polish as `[should]` so scorecards
+separate behavioral correctness from presentation details (`eval-bank-assertion-tier` validates tag syntax). The list
+ends at any line that starts with `#`. The list also ends at an `Artifacts:` line, because the grading reader ends it
+there and `Artifacts:` entries have the same `- **<id>:** …` form. An assertion belongs to the sub-scenario whose body
+contains its list.
 
 **Fixed user turns.** Every user turn is verbatim, in a fence, and is sent whatever the skill answered. Do not write a
 turn that is sent only when the skill gave a particular answer. The observed run sends every turn anyway, and the

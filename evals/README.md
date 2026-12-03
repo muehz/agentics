@@ -20,10 +20,35 @@ npm ci --ignore-scripts --prefix ../evals
 ```
 
 [`engine-commit.txt`](engine-commit.txt) records the `muehz/evals` commit Agentics was last validated against: one line,
-the full commit id. It currently names `62334fbf2468e33df3f3cd8e9f404cd8b12613b1` (including explicit reasoning effort
-configuration, effort-parity comparability checks, optional `[must]`/`[should]` assertion severity tiers, and
-cross-provider disposable temp-repo `Workspace:` execution). Check out that commit to reproduce a recorded result, and
-update the file in the pull request that moves Agentics to a newer engine revision.
+the full commit id. It currently names `a5f8f90893e43512df6e71f57f10140635620aeb` (including the per-chunk timeout fix,
+explicit reasoning effort configuration, effort-parity comparability checks, optional `[must]`/`[should]` assertion
+severity tiers, and cross-provider disposable temp-repo `Workspace:` execution). Check out that commit to reproduce a
+recorded result, and update the file in the pull request that moves Agentics to a newer engine revision.
+
+### Isolated runner worktree for long or parallel runs
+
+Do not run `evals` directly from a shared mutable `../evals` checkout that may rebase, switch branches, or lose a
+worktree mid-run. The engine loads verb modules and Windows launcher helpers lazily from disk during a run, so mutating
+the checkout underneath an active queue corrupts or aborts in-flight cycles. Create a detached runner worktree pinned to
+`evals/engine-commit.txt` at a unique path per parallel session, install its dependencies, and remove the worktree when
+finished:
+
+```bash
+runner="/tmp/evals-runner-$$"
+git -C ../evals worktree add --detach "$runner" "$(cat evals/engine-commit.txt)"
+npm ci --ignore-scripts --prefix "$runner"
+# Run evals via: node "$runner/evals/src/cli/main.ts" <verb> ...
+git -C ../evals worktree remove "$runner"
+```
+
+```powershell
+$runner = Join-Path ([IO.Path]::GetTempPath()) ("evals-runner-" + [guid]::NewGuid().ToString("N").Substring(0, 8))
+$pin = (Get-Content evals/engine-commit.txt -Raw).Trim()
+git -C ..\evals worktree add --detach $runner $pin
+npm ci --ignore-scripts --prefix $runner
+# Run evals via: node "$runner\evals\src\cli\main.ts" <verb> ...
+git -C ..\evals worktree remove $runner
+```
 
 Run the CLI from the Agentics root. Without `--repo`, a verb reads the nearest Agentics checkout at or above the working
 directory; `settings` and `dispatch` require `--repo`. In this README, `evals <verb>` means
@@ -385,7 +410,8 @@ starts, and several verbs (`report`, `view`, `aggregate`, `decide`, `stamp`) loa
 provider launch uses `evals/src/process/windows-launcher.ps1` and its pre-adoption recovery helper `windows-cleanup.ps1`
 from the checkout. Windows managed completion waits for every owned Job member or reports incomplete cleanup. The first
 managed launch on Linux reads `evals/src/process/vectors/linux-glibc-x64.json`. An edit to `evals/src` in the same
-engine clone can therefore reach a queued run, so start a long queue from a separate clone.
+engine clone can therefore reach a queued run, so start a long or parallel queue from an
+[isolated runner worktree](#isolated-runner-worktree-for-long-or-parallel-runs).
 
 Every cycle writes `cycle.json` beside its results before the first provider starts: `version`, `kind` (`skill`),
 `name`, `asset`, `digest` (the `evals digest` of the evaluated content), `source` (`kind: ref` with `ref` and `commit`,
@@ -663,11 +689,15 @@ retain `configurations.json` with selected providers, requested models, scenario
 cycle's `cards:` count is current-only (4 × N), even when the run contains 8 × N cards.
 
 The cycle's current classification is `passing`, `needs-revision`, `provider-divergent`, or `incomplete`. It aggregates
-each provider lane independently. It never averages lanes into one score. `provider-divergent` is possible only when two
-or more complete lanes disagree. `cycle` never retries a failed or incomplete attempt and has no resume, stamping,
-commit, or gratuitous-rerun behavior; [`evals queue`](#queue-cycles) retries provider failures and resumes. For an
-incomplete lane, the report prints each failed attempt below the lane as `  <scenario>: failed: <kind>: <reason>`. The
-two-space indent keeps failure details outside the `provider/model: verdict` lane contract. The kinds are:
+each provider lane independently. It never averages lanes into one score. A lane classifies `passing` when all six
+rubric criterion means across the four categories are `>= 4.00` (with overall `>= 4` and every scenario overall `>= 3`).
+`provider-divergent` is possible only when two or more complete lanes disagree. In multi-provider runs, the top-level
+`classification:` line can therefore read `provider-divergent` or `incomplete` even when one lane passed (for example,
+`claude/claude-haiku-5-5: passing`); check the per-provider verdict line when tracking single-provider readiness.
+`cycle` never retries a failed or incomplete attempt and has no resume, stamping, commit, or gratuitous-rerun behavior;
+[`evals queue`](#queue-cycles) retries provider failures and resumes. For an incomplete lane, the report prints each
+failed attempt below the lane as `  <scenario>: failed: <kind>: <reason>`. The two-space indent keeps failure details
+outside the `provider/model: verdict` lane contract. The kinds are:
 
 | Kind        | The attempt failed because                                                                                                                         |
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -802,10 +832,11 @@ node ../evals/evals/src/cli/main.ts queue --file /abs/path/sweep.queue --jobs 2 
 `--file` or `--out` resolves against the repository root, not the working directory.
 
 **Queue file.** Each line holds one cycle as whitespace-separated `cycle` flags: `--skill`, `--baseline`, `--ref`,
-`--claude`, `--codex`, `--copilot`, and `--timeout`. Words are not quoted or expanded, so a path must not contain
-spaces. Blank lines and lines whose first non-blank character is `#` are skipped; a later word starting with `#` is
-refused, so a comment cannot trail a cycle. A UTF-8 byte order mark at the start of the file is ignored. Every line is
-parsed with `cycle`'s flag parser before the first cycle starts. Any error exits 2 with
+`--claude`, `--claude-grader`, `--codex`, `--codex-grader`, `--copilot`, `--effort`, `--scenario-concurrency`,
+`--sub-scenario-chunk-size`, `--skip-controls`, and `--timeout`. Words are not quoted or expanded, so a path must not
+contain spaces. Blank lines and lines whose first non-blank character is `#` are skipped; a later word starting with `#`
+is refused, so a comment cannot trail a cycle. A UTF-8 byte order mark at the start of the file is ignored. Every line
+is parsed with `cycle`'s flag parser before the first cycle starts. Any error exits 2 with
 `evals queue: line <N>: <message>`, and no cycle runs:
 
 - A `"` or `'` anywhere: `quotes are not supported; write cycle flags as plain words`.
@@ -825,6 +856,24 @@ starts when this preflight fails.
 --skill forge --baseline /abs/path/snapshot --ref 0123abcd --claude claude-haiku-5-5 --codex gpt-6-luna
 --skill forge --baseline /abs/path/snapshot --ref 0123abcd --claude claude-haiku-5-5 --codex gpt-6-luna
 ```
+
+**Recommended Haiku → Sonnet queue recipe.** For repeatable floor-model grading on Claude (Haiku subject graded by
+Sonnet at `high` effort), use chunked sub-scenarios, bounded concurrency, and preflight probing:
+
+```text
+# queue file entries (single-dash `-flag` form is equivalent)
+--skill <name> --claude claude-haiku-5-5 --claude-grader claude-sonnet-5-5 --effort high --scenario-concurrency 6 --sub-scenario-chunk-size 4 --timeout 15m
+```
+
+```bash
+node "$runner/evals/src/cli/main.ts" queue \
+  --file /abs/path/sweep.queue \
+  --out /abs/path/queue-root \
+  --jobs 3 --retries 1 --probe --repo .
+```
+
+Adding `--skip-controls` is for fast development iteration only; stamping runs must omit `--skip-controls` (see
+[Stamp from a cycle run](#stamp-from-a-cycle-run)).
 
 **Entries.** Each line is an entry with the ID `<kind>-<name>-<hash>`, where `<kind>` is `skill` and `<hash>` is the
 first 8 hex digits of the SHA-256 of the line's flags rendered as sorted `--flag=value` lines. The hash reads the words
@@ -1193,6 +1242,9 @@ classifies the lanes with the same rule `cycle` uses. It then refuses (exit 1) i
 | The content changed since the run | `content changed after the run: results evaluated <recorded>, current <current>; rerun the cycle` |
 | The record is missing             | `no evals/skills.yaml in <root>`                                                                  |
 | The record does not parse         | `evals/skills.yaml: <error>`                                                                      |
+
+`evals stamp` also strictly refuses any run recorded with `controlsSkipped === true` (produced by `--skip-controls`).
+Use `--skip-controls` only during fast development iteration, and omit it for any run you intend to stamp.
 
 It then sets the skill's entry in `evals/skills.yaml`: `last-evaluated` (the UTC date of the run's `started_at`),
 `eval-status` (`passing` for a passing classification, `needs-revision` for `needs-revision` and `provider-divergent`),
