@@ -726,19 +726,10 @@ revision you ran, give the results for the candidate and the base, and explain a
 drop below the bar does not block the merge by itself. The reviewer reads the evidence and decides, and a maintainer
 stamps `evals/skills.yaml` only after reading it.
 
-Operational rules for evaluation loops:
-
-- Run long or parallel eval campaigns from an
-  [isolated runner worktree](evals/README.md#isolated-runner-worktree-for-long-or-parallel-runs) pinned to
-  `evals/engine-commit.txt` rather than a shared mutable `../evals` checkout.
-- Keep `evals/skills/<name>.md` frozen during skill-improvement iterations and never read or modify `evals/holdout/*.md`
-  ([Holdout blinding rule](evals/holdout/README.md#blinding-rule)). Cap focused revisions at two per frozen bank, revert
-  edits that do not beat the baseline, and track bank fixture bugs separately from skill defects
-  ([Skill improvement loop](skills/forge/references/evals/skill-improvement-loop.md)).
-- Use `--skip-controls` for fast development iteration only; stamping runs must omit it because `evals stamp` refuses
-  runs with `controlsSkipped === true` ([Stamp from a cycle run](evals/README.md#stamp-from-a-cycle-run)). In
-  multi-provider runs, read each per-provider verdict line alongside top-level `classification:` when tracking
-  single-provider readiness ([Run a full cycle](evals/README.md#run-a-full-cycle)).
+Keep `evals/skills/<name>.md` frozen during skill-improvement iterations and never read or modify `evals/holdout/*.md`
+([Holdout blinding rule](evals/holdout/README.md#blinding-rule)). Cap focused revisions at two per frozen bank, revert
+edits that do not beat the baseline, and track bank fixture bugs separately from skill defects
+([Skill improvement loop](skills/forge/references/evals/skill-improvement-loop.md)).
 
 No workflow in this repository runs evals or writes eval-status stamps. A maintainer reviews the evidence before
 stamping. There is no schedule, automatic PR evaluation, or required eval gate. This is deliberate: provider runs cost

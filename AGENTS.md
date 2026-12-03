@@ -52,10 +52,7 @@ runner, or both. Report the results in the pull request's `## Verification`.
 
 - Respect `skill-file-size` (`24,000` B `SKILL.md`, `30,000` B references, shrink-only allowlist; re-check after
   Prettier) and `skill-repo-independence` ([Skill conformance traps](CONTRIBUTING.md#skill-conformance-traps)).
-- Run long or parallel evals from an
-  [isolated runner worktree](evals/README.md#isolated-runner-worktree-for-long-or-parallel-runs) pinned to
-  `evals/engine-commit.txt`; keep `evals/skills/*.md` frozen during skill revisions and never read or modify
-  `evals/holdout/*.md`.
+- Keep `evals/skills/*.md` frozen during skill revisions and never read or modify `evals/holdout/*.md`.
 
 ## Code comments
 
