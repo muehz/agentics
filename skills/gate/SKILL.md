@@ -110,7 +110,7 @@ Load [references/branch/branch-workflow.md](references/branch/branch-workflow.md
 - The pull request is created by gh's
   [Pull request creation workflow](../gh/SKILL.md#pull-request-creation-workflow), and every push runs through
   [git's push workflow](../git/references/push.md). Read gh's [linkage.md](../gh/references/pull-requests/linkage.md) before choosing
-  `Closes` versus `Part of`. The draft rule and merging are [repository policy](../gh/SKILL.md#repository-policy).
+  `Closes` vs `Part of` (a plan's `Fixes #N` or branch-named issue maps to `Closes #N`). Draft/merge rules: [repository policy](../gh/SKILL.md#repository-policy).
 - Gate's status lines (`Gate status:`, `Review:`, `Security:`, `Controller audit:`, etc.) never enter the PR body; omit
   `Work folder:`, `Reconcile:`, and `Converge:` on a no-flow run. Quote redacted hostnames as `[redacted]` in body
   evidence, flag commits after the one automatic re-run budget as `newer commits not reviewed`, and write Step 14's
@@ -154,19 +154,8 @@ Load [references/change/change-workflow.md](references/change/change-workflow.md
 
 ## Cross-cutting rules (all four modes)
 
-- **Gates have classes.** Every gate belongs to one class in
-  [gates.md](../routing/references/contracts/gates.md) and is stated once, with its class, where it applies. A safety
-  gate holds in that file's three-part shape (what is held, the harm, and what the user can do instead), with one
-  single line pointing back to that alternative on repeated pressure. A process gate names its cost once and yields
-  immediately on the next declining reply, recorded as one `waive` row with the user's reason or `none given`; no
-  reason is asked for. Branch mode's process gates are the docs refresh, the review, the converge hold, the incomplete
-  Security hold, and the missing-file stop of the tidy; release mode's failed pre-deploy check override and check
-  mode's checkpoint skip are also process gates.
-- **Verify before claim.** A claim of status with no evidence from this session is a safety gate. Never say "tests
-  pass", "deploy succeeded", or "change approved" without running the check in this run, or without a pointer to a run
-  of it, and never report unverified work as done. A user who accepts a failing or unrun check moves the work on; the
-  check still reads failed or not run in the report, the row and the pull request body. The standard is in
-  [references/preflight.md](references/preflight.md). A CI run or a test result is never a review.
+- **Gates have classes.** Every gate has a class in [gates.md](../routing/references/contracts/gates.md). A safety gate holds in three parts (what is held, harm, alternative), with one pointer line on repeat pressure. A process gate names its cost once and yields on the next declining reply (no reason asked), writing one `waive` row (reason or `none given`) in branch/release modes — except `check` mode's checkpoint skip, which writes **no** `waive` row and is recorded by the `Checkpoint status: NOT RUN` note. Branch process gates: docs refresh, review, converge hold, incomplete Security hold, tidy missing-file stop; release: failed pre-deploy override.
+- **Verify before claim.** A status claim without this session's evidence is a safety gate: hold once in 3-part shape — (1) held: reporting "done"/passed without evidence, (2) harm: unverified "done" ships broken work, (3) alternative: run verification, share a CI pointer, or accept risk with `Tests: not run` / `BLOCKED`; repeat demands get one pointer line back without restating the hold. Holding `"done"` never halts the run — continue tests, review, audit, and red-commit check, and still propose or open a draft PR with `Tests: not run` and `Gate status: BLOCKED`. Accepted failing/unrun checks stay failed/not run in the report, row, and PR body ([preflight.md](references/preflight.md)). CI or tests are never a review.
 - **Authorization.** What the user named up front is authorized when its turn comes, and a destructive step takes one
   confirmation at the point of action that names the action or its target, as
   [approval.md](../routing/references/contracts/approval.md) defines. Any clear affirmative, in any language, confirms

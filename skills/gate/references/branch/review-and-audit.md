@@ -66,7 +66,9 @@ unseen ("Standards, Spec and Security will not see this diff"), write `waive rev
 security-sensitive diff (auth, crypto, input handling, IaC, or a dependency manifest), a declined review still runs the
 fast Security lane alone, composed from
 [security-fast-scan.md](../../../review/references/security/security-fast-scan.md) over the same target, and its line
-says "Standards and Spec will not see this diff; the fast Security lane still runs".
+says "Standards and Spec will not see this diff; the fast Security lane still runs". Even when the review is declined,
+always still run the controller audit (item 3) and the red-commit check (item 4) alongside any fast Security lane, and
+never record `Security: waived` or `Review: run`.
 
 Pin the target first. Both must hold: `git -C "$FEATURE_WORKTREE" rev-parse HEAD` equals
 `git rev-parse "refs/heads/$FEATURE_BRANCH"`, and `git -C "$FEATURE_WORKTREE" diff --name-only <compare>...HEAD` lists

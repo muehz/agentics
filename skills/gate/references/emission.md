@@ -163,4 +163,5 @@ artifact-only, so it needs no row. A run with no push authorization commits and 
 
 **Why the rest stay staged.** A discarded branch is gone, and a commit in the base checkout would change a branch the
 user never asked to change. `release` and `change` usually run on the default branch and make no commit of their own.
-For these, report the rows as staged and uncommitted, for the user's next commit to carry.
+For these — including every `release` and `change` report — name the resolved `state.tsv` path explicitly and report its
+rows as staged and uncommitted, for the user's next commit to carry.

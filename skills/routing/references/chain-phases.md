@@ -208,7 +208,9 @@ takes the last row. A small fix and a `brief` outcome are announced as [The anno
    check, and that check is seen to fail before the change and pass after it. When the user declines `tdd`'s test and no
    existing test covers the touched code, the signal holds only when the fix names the closest executable check and that
    check is seen to fail before the change and pass after it; otherwise the signal fails.
-5. **Size.** From `git diff --numstat` against the branch's base, counted as the rules below say:
+5. **Size.** Before any code changes, state signal 5's counts as a forecast from the files and lines the change will
+   touch (`git diff --numstat` runs only on an existing diff). On an existing diff, count from `git diff --numstat`
+   against the branch's base as the rules below say:
     - at most 3 non-test files changed;
     - at most 50 changed lines across non-test files;
     - no non-test file with more than 10 lines at the base has more than half of those lines changed.
@@ -270,8 +272,9 @@ at the base, then its path. For a path the base lacks, `git cat-file` prints a `
 existing line count is 0. [Worked small-fix test](routing-reference.md#worked-small-fix-test) applies these rules to
 example changes.
 
-Before any code changes, signals 3 to 5 are a forecast from the files and symbols the change will touch. `execute fix`
-checks every signal again on the real diff and stops when one fails.
+Before any code changes, signals 3 to 5 are a forecast from the files, lines, and symbols the change will touch — run
+`git diff --numstat` only once a diff exists. `execute fix` checks every signal again on the real diff and stops when
+one fails.
 
 ### Middle path
 

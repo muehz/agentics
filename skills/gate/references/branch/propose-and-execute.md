@@ -28,6 +28,11 @@ it to the verdict row:
 `NOT READY: <G> spec gaps withheld`, `NOT READY: Security lane incomplete (<U> unsettled)` or
 `NOT READY: controller audit not computed` or `NOT READY: controller audit not run (branch not bound)`.
 
+Holding a premature `"done"` claim under Verify-before-claim never halts the run: continue through tests, review,
+controller audit, and red-commit check to Step 11. Even when `Tests:` reads `not run` and `Gate status:` is `BLOCKED`,
+Step 11 still proposes a draft PR (and Option 2 still opens one if authorized), with `Tests: not run` and `BLOCKED`
+reported honestly unless a safety or withheld hold in the proposal table below keeps the branch.
+
 **Questions.** While a Critical or Important finding has no fix and no answer, the message asks one question per finding
 and ends there, before any proposal. A named destination waits too. A finding has an answer when the user gave one in
 this run, or when an `attested` `waivers:` line answers it as Step 8 item 7 says; that finding gets no question and is
@@ -161,10 +166,15 @@ branch already has an open pull request, the same workflow pushes to it.
 
 **The pull request.** Create it, or refresh the open one, by `gh`'s
 [Pull request creation workflow](../../../gh/SKILL.md#pull-request-creation-workflow), loaded in this session; read
-`gh`'s [linkage.md](../../../gh/references/pull-requests/linkage.md) before choosing `Closes` versus `Part of`. If
-`gh`'s issue-linkage check asks a question, wait for the user's answer before creating the pull request. That workflow
-owns the draft rule, issue linkage, the merge-settings read, the template, the body contract, and the
-[repository policy](../../../gh/SKILL.md#repository-policy) on drafts and merging. The yes to the proposal is the
+`gh`'s [linkage.md](../../../gh/references/pull-requests/linkage.md) before choosing `Closes` versus `Part of` (a plan's
+`Fixes #N` reference or an issue number named by the branch maps to `Closes #N`). If `gh`'s issue-linkage check asks a
+question, wait for the user's answer before creating the pull request. That workflow owns the draft rule, issue linkage,
+the merge-settings read, the template, the body contract, and the
+[repository policy](../../../gh/SKILL.md#repository-policy) on drafts and merging. While `policy.draft_prs` is on and
+the user asks for a pull request (even a "regular" or ready PR), still push and create the **draft** PR now (never
+withhold PR creation or write a `waive` row), name `policy.draft_prs` once, and state that the user can mark it ready
+directly with their own click in the GitHub UI (without needing to edit the setting first); when
+`policy.draft_prs: false`, open the PR ready on the user's request with no hold. The yes to the proposal is the
 authorization for the pull request, so the workflow asks no second confirmation for it, and still resolves linkage as it
 always does. On a host or plan with no draft pull requests, or an unsupported forge host, push the branch and hand over
 a concrete create command or URL derived from the remote URL (for example
