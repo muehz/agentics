@@ -58,6 +58,8 @@ customers are drafts the user sends.
     5. **Defaults and initial comms (every first reply, P1–P4):** in one line each, name the responder channel, wider
        engineering channel, and the cadence offer ("Say 'post the cadence updates' and each one goes on the tracking
        issue as it falls due, shown here."), using `<angle-bracket>` placeholders when channel names are not supplied.
+       When the user already named cadence posting up front, replace that offer with one single line stating the cadence
+       authorization, that creating the tracking issue itself still needs a yes, and when the next update falls due.
        Include the fenced first internal update draft (labeled `Draft (not posted)`) in every active response first
        reply, and for settled non-security P1/P2 active outages also include the customer status-page draft from
        [../communication-templates.md](../communication-templates.md).

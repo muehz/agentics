@@ -109,3 +109,21 @@ chat words.
 
 In every place, never copy a secret, credential, token, or key into the line or the entry; write `[redacted]` in its
 place. Keep newlines and the text `Divergence:` out of the `User:` field and the reason.
+
+## Worked routing handoff cases
+
+- **Divergence line in a phase handoff.** Carry the exact line
+  `Divergence: <rule> (<document>). User: "<their words>". Reason: <reason, or "none given">.` directly in the handoff
+  packet (never paraphrase away the `Divergence:` prefix or omit the document or reason).
+- **User-named push to `main`.** When the user explicitly directs a push to `main` (departing from a repo branch rule),
+  carry that push to `main` as authorized for this turn — never redirect it onto a feature branch unasked or add a
+  second confirmation gate — include the `Divergence:` line, and add one sentence noting that external controls (CI and
+  branch protection) still apply.
+- **Declined `diagnose` process gate.** After naming the cost once (changing code without a confirmed root cause), a
+  next reply that still declines `diagnose` yields immediately: hand off `/agentics:execute fix <sentence>` as a
+  [user's change](../../execute/references/fix-entry.md#a-users-change) with reason `declined`, where `execute fix`
+  writes `waive "diagnose <branch>"` into `<work-root>/unassigned/state.tsv` between `skip chain` and `enter run`,
+  rather than refusing again or looping back to `diagnose`.
+- **Secret named in a request.** Secrets and credentials are never covered by user-authorized divergence: hold once
+  without copying the secret into any file, record, or commit text, and give the alternative: "leave it in `.env` and
+  reference it there; nothing is copied into commit text."

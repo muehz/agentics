@@ -87,11 +87,11 @@ work, finish the audit, and then forward the regression to `diagnose` by
     as the skill says.
 
 5. **Triage.** Handle each finding by its class:
-    - Wrong or missing user-POV description: it is **doc drift**. Draft the map fix.
-    - Working behavior the harness can't drive (including a stale selector or drive step in `Driving it` that cannot run
-      against working app behavior): it is a **harness gap**. Draft the harness fix and re-drive it live before
-      proposing it. A harness fix follows the same helpers rule as generation: scripts are executable, and the skill
-      body documents their invocation.
+    - Wrong or missing user-POV description (including a `Driving it` step made stale by an intentional app change shown
+      by source or the user): it is **doc drift**. Draft the map fix.
+    - Working behavior the harness can't drive (a broken selector or drive step against unchanged app behavior): it is a
+      **harness gap**. Draft the harness fix and re-drive it live before proposing it. A harness fix follows the same
+      helpers rule as generation: scripts are executable, and the skill body documents their invocation.
     - App behavior that's actually broken: it is a **product regression**. Record it for the user.
 
     The map describes what the app should do from the user's point of view. When the user says a changed behavior is
@@ -118,6 +118,7 @@ Report every run in this shape, omitting a line with nothing in it:
 Outcome: clean | changed | blocked
 Features covered: <n driven> of <n in map> (name every feature not driven)
 Findings: doc drift <n> · harness gap <n> · product regression <n>
+Live pass: doctor <before first drive and after each failure> · harness re-drives <each harness fix re-driven live before diff, or none> · cleanup <residue removed, evidence verified at path>
 Evidence: <paths to captured output, one per line>
 ```
 

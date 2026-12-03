@@ -101,10 +101,12 @@ Use this contract for a run with a `## Documentation impact` work list and for a
 two files does not use it: report the changed files and the unresolved items in a few lines, with no empty sections.
 That rule, in `SKILL.md` under **Refresh against code**, takes precedence over this contract.
 
-Return a plain-English markdown report, not JSON. Print a numbered section **only** when it has concrete items to
-report. Leave any empty or inapplicable section out completely—never print an empty heading, a `None` / `not applicable`
-placeholder, or a closing "Omitted because empty/not applicable" note listing skipped sections. Keep the original
-numbers of the sections you print, so a reader can refer to a section by number. The sections are:
+Return a plain-English markdown report, not JSON. Once the repository scan has run (or repo facts are supplied), report
+concrete fixes rather than placeholder diffs. Print a numbered section **only** when it has concrete items to report.
+Leave any empty or inapplicable section out completely—even in a plan or status preview, never print an empty heading, a
+`None` / `not applicable` placeholder, or a closing "Omitted because empty/not applicable" note listing skipped
+sections. Keep the original numbers of the sections you print, so a reader can refer to a section by number. The
+sections are:
 
 ### 1. Status
 

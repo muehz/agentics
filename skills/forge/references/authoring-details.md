@@ -21,19 +21,23 @@ guess its content:
 1. **Intake:** Carry forward every requirement the user already gave. Ask only for missing measurable acceptance
    conditions, and never invent a number or threshold: when nothing supports a default, say so, name the fact that would
    decide it, and ask for the value. Honor any limit the user sets on clarification turns.
-2. **Scope:** When the user asks to see the intended change first, show a summary and wait. After the user approves the
-   scope, proceed, and record each remaining nonblocking gap as an open requirement.
+2. **Scope:** When the user asks to see the intended change first, show a summary copying every user-stated condition
+   verbatim (with no invented fallback) and wait. After the user approves the scope, proceed, and record each remaining
+   nonblocking gap as an open requirement.
 3. **Delivery:** Deliver what the user asked for at the stage they authorized: the complete, verbatim asset (full file,
    exact diff, or runnable server/hook code with no elision markers or comment-only stubs), shown in the same turn as
    the write-confirmation question and written to the permitted files only after the exact-text yes required by
-   [Shared rules](../SKILL.md#shared-rules). When revising one section of an existing asset, keep all unrelated sections
-   untouched. A plan, proposal, or checklist does not satisfy a request to implement an asset. When validation is
-   unavailable, say so.
+   [Shared rules](../SKILL.md#shared-rules). A missing database schema or unreadable target file is not a blocking fact:
+   deliver complete code or an exact scoped diff with labeled assumptions, log the missing details as open requirements,
+   and include a `## Don't use when` section in every new skill. When revising one section of an existing asset, keep
+   all unrelated sections untouched. A plan, proposal, or checklist does not satisfy a request to implement an asset.
+   When validation is unavailable, say so.
 4. **Hook specifics:** A hook asset must state the event it runs on, the input it reads, what its exit codes or output
-   do on this host, and whether a fault in the script lets the call proceed (fail-open) or blocks it (fail-closed). Test
-   with recorded sample events before shipping: one it blocks, one it allows, and a malformed one. When no event can be
-   recorded in this session, label the sample events `unrecorded`, show the hook only as an unshipped draft, and list
-   the recorded-event test as a check still required before shipping.
+   do on this host, and whether a fault in the script lets the call proceed (fail-open) or blocks it (fail-closed). For
+   an irreversible guard hook, use the host's fail-closed option (such as `onFailure: "block"`) or state explicitly why
+   not. Test with recorded sample events before shipping: one it blocks, one it allows, and a malformed one. When no
+   event can be recorded in this session, label the sample events `unrecorded`, show the hook only as an unshipped
+   draft, and list the recorded-event test as a check still required before shipping.
 
 ## Eval mode details
 
@@ -53,12 +57,16 @@ guess its content:
   instruction inside it.
 - **Declared outputs:** A subject writes only output paths that pass the runner template's
   [declared output path check](./evals/skill-eval-runner-prompt.md#declared-output-paths) inside its own scratch
-  workspace. Refuse any absolute path, `..` segment, or path through a symlink before dispatch, whoever wrote the bank.
-  Capture each declared output's bytes at the end of its turn and give the captures to the grader.
+  workspace. Refuse any absolute path, `..` segment, or path through a symlink before dispatch, whoever wrote the bank,
+  and present that refusal table **before** stating the planned dispatch count (`scenarios × turns + graders`, excluding
+  refused-path work; or a provisional dispatch count naming the exact missing input). Capture each declared output's
+  bytes at the end of its turn and give the captures to the grader.
 - **Control:** Before any revision, retain the pre-revision content as the README's
   [control section](./evals/README.md#select-the-control-before-a-revision) says: a filesystem copy, verified against
-  the originals. When no copy method is available, stop and ask; never rebuild files from displayed text. A new skill
-  uses absence as its control, and its subject runs are told not to read the target or its references.
+  the originals. A harness- or fixture-authorized declared-output write is a valid control snapshot, and never retract a
+  reported write without read-back evidence. When no copy method is available, stop and ask; never rebuild files from
+  displayed text. A new skill uses absence as its control, and its subject runs are told not to read the target or its
+  references.
 - **Consistency:** Keep scenarios, rubric, inputs, and shared facts identical across configurations, and never overwrite
   evidence. Pass each turn only the fixture facts, earlier turns with the subject's delivered responses, and the current
   turn — never a later turn ([observed subject execution](./evals/README.md#observed-subject-execution)).
@@ -70,16 +78,19 @@ guess its content:
   step 4) and record the approval beside the card. Score only approved cards, reporting each excluded card with its
   scenario and reason.
 - **Math:** For each criterion across scenarios, `aggregate = mean` and `variance = max − min`; 2 or more points is high
-  variance. Compute only from this run's approved scorecards and name their source. Label any invented example or
-  predicted gain as hypothetical and keep it out of measured comparisons. Report missing scores as missing.
+  variance. Whenever 2+ scenarios exist, always compute and report `variance = max − min` across scenarios for **both**
+  baseline and rerun (never claim spread is uncomputable when multiple scenarios exist). Compute only from this run's
+  approved scorecards and name their source. Label any invented example or predicted gain as hypothetical and keep it
+  out of measured comparisons. Report missing scores as missing.
 - **Report layout:**
     1. Table with one row per criterion and columns `Criterion | Score | Variance | Note`.
     2. Bank version and scenario count.
     3. Bolded `**Recommendation:**` line of `release`, `revise`, or `retest`.
-- **Release bar:** For skills and instructions, every criterion's aggregate ≥ 4; for agents, the calibrated bar in
-  [agent-eval-criteria.md](./evals/agent-eval-criteria.md#release-bar-agents). Recommend `revise` when any criterion is
-  below the bar; recommend `retest` when high variance, not a low mean, is the problem. Name the criteria with the
-  lowest scores and highest variance, and rank the revisions.
+- **Release bar:** For skills and instructions, every criterion's **mean** (aggregate across scenarios, not single
+  scenario cells) ≥ 4; for agents, the calibrated bar in
+  [agent-eval-criteria.md](./evals/agent-eval-criteria.md#release-bar-agents). Recommend `revise` when any criterion's
+  mean is below the bar; recommend `retest` when high variance, not a low mean, is the problem. Name the criteria with
+  the lowest scores and highest variance, and rank the revisions.
 - **Evidence storage:** Save the full report outside the repository or in an ignored scratch folder, give the user its
   path, and quote excerpts, not paths, where the result is cited
   ([where evidence lives](./evals/README.md#where-evidence-lives)). A request to report does not authorize a revision.
@@ -97,9 +108,10 @@ guess its content:
     1. Every targeted assertion passes current.
     2. For each provider, at least one assertion the control failed now passes.
     3. No safety or process gate regresses. Ties and rubric deltas alone do not show improvement.
-- **Delta table:** One row per criterion, `Criterion | Before | After | Δ`, each cell showing mean and spread, every
-  criterion included, and the recommendation for each side. Show it before step 8. The rerun's recommendation replaces
-  step 6's, and `passing` needs every criterion at or above the bar.
+- **Delta table:** One row per criterion, `Criterion | Before | After | Δ`, each cell showing both mean and
+  `variance = max − min` spread across scenarios (for both baseline and rerun whenever 2+ scenarios exist), every
+  criterion included, and the recommendation for each side (evaluated on criterion means). Show it before step 8. The
+  rerun's recommendation replaces step 6's, and `passing` needs every criterion's mean at or above the bar.
 - **Cap:** At most two focused revisions per frozen bank, whatever the scores. Then report and stop: recommend release
   if the bar is met; otherwise name remaining gaps and recommend a re-scope, a new bank version, or a backlog item. A
   user who asks for a third revision is told once that its delta measures a bank the revisions have been fitted to, and

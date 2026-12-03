@@ -101,7 +101,7 @@ This skill writes decision records. Use [adr-format.md](../deepen/references/adr
 Build runs three stages; [co-authoring-workflow.md](references/co-authoring-workflow.md) holds each stage's full procedure:
 
 1. **Context gathering.** Ask open meta-context questions, invite an unordered info dump, and close with one clarifying round (only questions that change the draft). Unanswered questions stay `[open: …]` unless the user explicitly accepts the recommended answers (and the review message states which answers were assumed).
-2. **Draft and refine.** Once context answers arrive (or when drafting from a dump), show the full draft covering every section in that reply, marking gaps `[open: …]` rather than stalling on another round. Load [slop-patterns.md](references/slop-patterns.md) and clear tells before showing the draft. Run one full-draft review; drill into sections only when the user names them.
+2. **Draft and refine.** Once context answers arrive (or when drafting from a dump), show the full draft covering every section in that reply, marking gaps `[open: …]` rather than stalling on another round. Load [slop-patterns.md](references/slop-patterns.md) and clear tells before showing the draft. Run one full-draft review; drill into sections only when the user names them, showing the numbered candidate brainstorm list and curation question in the same reply as any clarifying round for that section.
 3. **Reader testing.** Load [surface-dispatch.md](../routing/references/surface-dispatch.md) first to verify the session's dispatch path, then dispatch one fresh subagent with no conversation context to answer predicted reader questions and checks. Use the labeled simulated fresh-read in the workflow reference **only** after verifying that isolated subagent dispatch is unavailable in the session (state why it is unavailable), and never present a simulated read as a real dispatch.
 
 Build's questions do not block an [unattended run](../routing/references/contracts/unattended.md): draft from available context, mark gaps `[open: …]`, and state assumptions.
@@ -146,7 +146,7 @@ Make the change the user describes with targeted patches. A mechanical fix (a ty
 
 ### README
 
-Create the README when none exists; update the existing one otherwise. Review the whole project. Write GFM and keep it concise. Leave out LICENSE, CONTRIBUTING, and CHANGELOG sections, because those topics have their own files. [readme-template.md](references/readme-template.md) holds the structure.
+Create the README when none exists; update the existing one otherwise. Review the whole project, mark unsupplied facts `[open: …]` without inventing filler descriptions, write concise GFM, and leave out LICENSE, CONTRIBUTING, and CHANGELOG sections (they have their own files). [readme-template.md](references/readme-template.md) holds the structure.
 
 ### File index
 
@@ -158,7 +158,7 @@ Add or update a Mermaid.js diagram: Architecture (C4), Sequence, Flowchart, Clas
 
 ### Endpoint reference
 
-Write or update endpoint and OpenAPI reference from the source: the route files, the handlers, and the specification file. When the project generates its reference with a tool, run nothing yourself; name the command the project uses and document what the generator does not cover. For config-defined routes, follow [refresh-documentation.md](references/refresh-documentation.md#config-driven-route-documentation).
+Write or update endpoint and OpenAPI reference from the source (route files, handlers, spec), marking unsupplied facts `[open: …]` without filler descriptions. When a generator tool owns the reference, run nothing yourself; name its command and document what it omits. For config-defined routes, follow [refresh-documentation.md](references/refresh-documentation.md#config-driven-route-documentation).
 
 ### Narrative expansion
 
@@ -174,7 +174,7 @@ Update docs to match code, never the reverse ([principles.md](references/princip
 
 If the invoking context carries a plan with `## Documentation impact` (as `gate` branch mode's refresh does), reconcile only those named documents against the current diff; otherwise scan the repository.
 
-Build a claim ledger and follow [refresh-documentation.md](references/refresh-documentation.md) for claims needing provider behavior, versioned probes, or repo history; edit verifiable local-code claims directly. Use that reference's output contract for a work list or repo scan, except for one or two files: report changed files and unresolved items in a few lines with no empty sections.
+Build a claim ledger and follow [refresh-documentation.md](references/refresh-documentation.md) for claims needing provider behavior, versioned probes, or repo history; edit verifiable local-code claims directly and report concrete fixes once scanned/supplied (never placeholder diffs). Use that reference's output contract for a work list or repo scan, except for one or two files: report changed files and unresolved items in a few lines with no empty sections and no closing "omitted because…" note listing skipped sections.
 
 ### Reader testing for maintenance
 
@@ -190,7 +190,7 @@ Load [slop-patterns.md](references/slop-patterns.md), protect spans per [STE exc
 2. **Catalog pass:** fix actual catalog hits only; leave clean text unchanged.
 3. **Focused STE pass (technical prose only):** split sequential actions, apply length/command rules, and use the mapped action terms; skip for brand copy and personal notes (and note when skipped).
 4. **Self-audit:** run the catalog self-audit and re-check against every applicable pattern and Layer 3 row; repair anything remaining.
-5. **Deliver:** return or apply the revised text with every protected span byte-exact in place, plus the change report naming each fixed catalog pattern and Layer 3 STE rule with verbatim `Before:` and `After:` excerpts and no fabricated facts.
+5. **Deliver:** return or apply the revised text with every protected span byte-exact in place, plus the change report naming each fixed catalog pattern and Layer 3 STE rule with quoted `Before:` and delivered `After:` excerpts (never unquoted deletion notes) and no fabricated facts.
 
 **Limits.** The slop catalog's adding-soul moves never override these:
 
@@ -202,7 +202,7 @@ Load [slop-patterns.md](references/slop-patterns.md), protect spans per [STE exc
 
 ## Mid-workflow abort
 
-When the user pauses or abandons the work partway ("actually hold off", a change of topic, or no reply), leave the document as it is. Keep the `[open: …]` markers and section placeholders, delete no partial work, and do not mark the document complete or reader-tested. Say which sections are finished and which remain, so the work can resume.
+When the user pauses or abandons the work partway ("actually hold off", a change of topic, or no reply), leave the document as it is. Keep the `[open: …]` markers and section placeholders, delete no partial work, and do not mark the document complete or reader-tested. Say in the reply (not the file) which sections are drafted and which remain, so the work can resume.
 
 ## References
 

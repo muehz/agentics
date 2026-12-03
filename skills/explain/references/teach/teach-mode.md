@@ -35,8 +35,11 @@ resolves later. A request to change, judge, or document the thing goes there, no
    example, opens a long chat or scrolls up). Do this when the walk-through makes the idea land. A list of functions and
    constants is reference, not teaching. Do not print framing labels ("the one idea to hold onto", "the key insight",
    "at its core", "TL;DR"). Give the smallest complete answer to what was asked first—do not volunteer unrequested
-   secondary mechanisms or commit history before the user asks to go deeper. Keep it to a sentence or two, not a dense
-   paragraph. Then stop and offer to go deeper. Add layers when they ask. Never write a wall of text.
+   secondary mechanisms before the user asks to go deeper, **except** when a history-backed reason (such as a commit or
+   incident behind a guard like jitter) directly informs someone who is about to change that code: cite that evidence
+   inline. Keep it to a sentence or two, not a dense paragraph. Then stop and offer to go deeper. Add layers when they
+   ask; on a follow-up turn, give only the new point without restating Turn 1's definitions or caveats. Never write a
+   wall of text.
 
 4. **Keep it a conversation, not a lecture or a performance.** Offer to go deeper or move on. Follow their lead. No
    quizzes. No pacing theater. Do not print "Pause". Do not ask them to say it back. Do not flag a part as important or
