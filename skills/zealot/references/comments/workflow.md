@@ -6,10 +6,12 @@ The session running this workflow is the **wrapper**. It needs file read, file w
 project's build and test commands for Step 5. The finder in Step 2 and the reviewer in Step 3 are fresh subagents.
 Whether the wrapper may dispatch them, what counts as a refusal, and how many may run at once follow
 [surface-dispatch.md](../../../routing/references/surface-dispatch.md): **Dispatch permission** (a typed
-`/agentics:zealot comments` is the request; a Zealot the model loaded asks once) and **Concurrency and overlap** (a
-reached limit waits, it is not a refusal). Restate the user's request in the wrapper's own dispatch text, outside the
-embedded charter. This mode's declared fallback for a refused or missing dispatch is the in-session pass each step
-names, labelled `self-read (not independent)`.
+`/agentics:zealot comments` is the request; the "a Zealot the model loaded asks once" rule applies **only** on surfaces
+that spawn subagents solely on explicit user request, such as Codex — on any other surface, a model-loaded run
+dispatches the finder and reviewer directly without asking permission) and **Concurrency and overlap** (a reached limit
+waits, it is not a refusal). Restate the user's request in the wrapper's own dispatch text, outside the embedded
+charter. This mode's declared fallback for a refused or missing dispatch is the in-session pass each step names,
+labelled `self-read (not independent)`.
 
 Before Step 2, state the dispatch count in one line: one finder and one reviewer, one more of each if Step 3 reruns the
 finder, and one investigator for each batch of up to 20 unverified keeps, a number Step 3 states once it is known.
@@ -69,8 +71,9 @@ finder, and one investigator for each batch of up to 20 unverified keeps, a numb
 
     Read [comment-zealot.md](comment-zealot.md). Embed the charter verbatim in a general-purpose subagent prompt,
     followed by the scope (the charter-embedding mechanism of
-    [surface-dispatch.md](../../../routing/references/surface-dispatch.md)). Do not restate, soften, or summarize its
-    rules. Its exception list calibrates the bias. Do not frame it.
+    [surface-dispatch.md](../../../routing/references/surface-dispatch.md)) — when showing a simulated dispatch, include
+    the verbatim charter text followed by the scope rather than saying "not retyped here". Do not restate, soften, or
+    summarize its rules. Its exception list calibrates the bias. Do not frame it.
 
     **Finder fallback.** When the finder cannot be dispatched, execute the charter yourself as one self-contained pass.
     Then audit its report in Step 3 exactly as if a subagent produced it.
@@ -98,9 +101,12 @@ finder, and one investigator for each batch of up to 20 unverified keeps, a numb
     - the Reject list and the keep rule below, verbatim,
     - the charter's exception list, read from [comment-zealot.md](comment-zealot.md).
 
-    The report is the index, and the diff is the evidence. The reviewer edits nothing. It returns one verdict per item:
-    `accept`, `reject: <reason>`, `keep verified: <evidence>`, `keep unverified: <what is missing>`, or `keep refuted`.
-    It also returns the suppressions the finder missed. Reject:
+    The report is the index, and the diff is the evidence. The reviewer edits nothing. It returns one verdict per item —
+    including every **finder skip** — from the five-verdict vocabulary: `accept`, `reject: <reason>`,
+    `keep verified: <evidence>`, `keep unverified: <what is missing>`, or `keep refuted`. Every exception-protected
+    finder skip (such as a license header or issue link) gets `keep verified: <evidence>` citing the concrete license or
+    issue-link evidence, never an outside-vocabulary "skip" label. It also returns the suppressions the finder missed.
+    Reject:
     - any edit beyond comment removal. The finder writes no application code.
     - scope escapes,
     - deletions of exception-protected comments,
@@ -118,11 +124,12 @@ finder, and one investigator for each batch of up to 20 unverified keeps, a numb
 
     **Applying the verdicts.** The wrapper applies the verdicts and never overrides a reviewer rejection. It never fills
     an evidence gap from its own reading of the code. Treat a `keep verified` with empty evidence as `keep unverified`.
-    Send every `keep unverified` whose claim hinges on history or a non-obvious mechanism to one fresh read-only
-    Standard-tier investigator per batch of up to 20 keeps. Give it each keep's file:line, the comment, and the missing
-    evidence, and ask for a verdict per keep (`verified: <evidence>` or `unverified`) from the code, its history, and
-    the dependency's documentation. Delete a refuted keep and one still unverified after that answer. Each missed
-    suppression becomes an accepted `MUST KILL` flag for Step 4.
+    Send every `keep unverified` whose claim hinges on history or a non-obvious mechanism to one fresh **read-only
+    Standard-tier** investigator per batch of up to 20 keeps (never running `explain`), and name that read-only
+    Standard-tier investigator dispatch explicitly in the run report. Give it each keep's file:line, the comment, and
+    the missing evidence, and ask for a verdict per keep (`verified: <evidence>` or `unverified`) from the code, its
+    history, and the dependency's documentation. Delete a refuted keep and one still unverified after that answer. Each
+    missed suppression becomes an accepted `MUST KILL` flag for Step 4.
 
     **A rejected item.** Restore each file that holds a rejected edit, inside or outside the scope. A snapshotted file
     is restored from its saved copy. A file the finder created is deleted. A path on the pre-finder list that the user
@@ -181,8 +188,10 @@ finder, and one investigator for each batch of up to 20 unverified keeps, a numb
    gone, and report the fix whose revert cleared it open with the failure. A failure already in the baseline is
    reported, not blamed on a fix. When the command is not authorized, run nothing and report the fixes unverified.
 
-6. **Report.** Delete every saved copy first, of tracked and untracked files alike, and state that deletion explicitly
-   before emitting the rest of the report. Then report what this run has:
+6. **Report.** Delete every saved host-temp copy first — of tracked and untracked files alike — and state that deletion
+   line explicitly in the run's own final report (and ensure Step 3's reviewer dispatch explicitly named
+   `git diff --no-index -- "$saved_copy" "$working_copy"` alongside tracked `git diff` for every snapshotted untracked
+   file). Then report what this run has:
     - the deletion count,
     - the comments kept, each with its verdict,
     - restored comments and the files restored after a rejection,

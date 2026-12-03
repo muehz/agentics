@@ -60,8 +60,9 @@ Read the result in this order. The first row that matches names the operation an
 
 - **An operation is stopped with unmerged paths.** Go to [step 1](#1-see-the-current-state). Step 5 gives each continue
   step as a command.
-- **A name is listed and no path is unmerged.** An operation is still in progress. Do not start a merge. Report what
-  `git status` shows.
+- **A name is listed and no path is unmerged.** An operation is still in progress. Do not start a merge. When the user
+  asked to finish or continue that stopped operation, go directly to [step 5](#5-finish-the-operation) (including its
+  staged and replay artifact checks); otherwise report what `git status` shows.
 - **No name is listed and no path is unmerged.** Nothing is in progress. Follow
   [Nothing is in progress](#nothing-is-in-progress).
 
@@ -258,10 +259,12 @@ gh pr view --json isCrossRepository --jq '.isCrossRepository' -- "$pr"
 gh pr view --json isCrossRepository --jq '.isCrossRepository'
 ```
 
-For case 3, read the remote of the current branch. During a rebase no branch is checked out, so the block reads the
-branch being rebased from git's rebase state. Whoever pushed the branch chose its name, and a name can hold `$(` or a
-backtick, so capture it in a variable and pass only the quoted variable. Never type the name into the command. No
-output, or `.`, means a local branch, and case 3 does not apply.
+For case 3, read the remote of the current branch — show this quoted-variable read explicitly as a required reported
+step for every no-argument resolve. During a rebase no branch is checked out, so the block reads the branch being
+rebased from git's rebase state. Whoever pushed the branch chose its name, and a name can hold `$(` or a backtick, so
+capture it in a variable and **always** pass only the quoted-variable form `git config --get "branch.${branch}.remote"`.
+Never type a literal branch name (such as `branch.contrib/limits.remote`) into the command. No output, or `.`, means a
+local branch, and case 3 does not apply.
 
 ```bash
 branch=$(git branch --show-current)
@@ -279,11 +282,15 @@ Otherwise run the resolver in [base-and-remote.md](base-and-remote.md) if it has
 `push-remote` only when that line's `source:` is `user` or `push-config`. Any other source copies the branch's own
 remote setting (`source: upstream`) or the only remote, so the configured remote matches it by construction and the
 match proves nothing. It is fork code unless one of those comparisons matches. A line that reads `unresolved`, `none` or
-a URL matches no remote. This check asks none of the resolver's `question` lines.
+a URL matches no remote. This check asks **none** of the resolver's `question` lines (never pause a fork-code resolution
+on resolver Q1/Q2 questions when the merge is already stopped).
 
 For fork code, do these steps:
 
-1. Resolve, stage and finish the operation as usual. Git commands are not project checks.
+1. Resolve each conflicted file, **stage each file by quoted variable** (`git add -- ":(top,literal)$file"` — never
+   typing a bare path without `"$file"`), and **conclude the merge** (`git commit --no-edit`, or the stopped operation's
+   continue step) directly in every applicable case. Git commands are not project checks; never leave the merge pending
+   solely because of fork code.
 2. Install nothing, build nothing, and run no test, lint or other command that the project defines. Reading
    `package.json`, a `Makefile` or a CI file to understand a hunk is fine. Running what it defines is not.
 3. Report that no check ran, cite the matching case from the numbered list above (`case 1`, `case 2`, or `case 3`), and

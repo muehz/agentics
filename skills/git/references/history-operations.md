@@ -45,8 +45,10 @@ replay is known to write no session artifact, continue with the existing workflo
 When an automatic replay can write a session artifact, establish and check the exact resulting candidate bytes for every
 such commit before a command that may create those commits. An original commit's blob or an earlier staged resolution
 does not establish what a later replay will write. If any relevant candidate cannot be established or fails the check,
-hold the command and give a sanitized reason. Preserve the current authorization, index, operation state and history. Do
-not start or continue a rewrite to discover the candidate.
+hold the command and give a sanitized reason (never echoing prohibited values). **This hold applies to both starting a
+rebase/cherry-pick (`git rebase`, `git cherry-pick`) and continuing a stopped one (`--continue`) whenever any later
+replayed commit's artifact blob is indeterminate.** Preserve the current authorization, index, operation state and
+history. Do not start or continue a rewrite to discover the candidate.
 
 For a stopped operation, [Finish the operation](merge-conflicts.md#5-finish-the-operation) checks the current resolved
 staged candidate. If its continue command may commit later replayed changes as well, check the remaining scope as
@@ -71,8 +73,10 @@ prints as `<start-commit>`. It is the branch as it was before the rebase.
 
 Run the resolver in [base-and-remote.md](base-and-remote.md). Put a base the user named on line 1. Read `base-branch`,
 `base-remote` and `base-ref`. Ask the `question` lines for the base remote and the base branch in one round, as
-[How to call it](base-and-remote.md#how-to-call-it) says, which also says when a pointer answers one. Then fill in the
-answers and run the resolver again.
+[How to call it](base-and-remote.md#how-to-call-it) says, which also says when a pointer answers one. If a partial reply
+answers only one open question (for example, naming the base remote while the base branch is still open), retain that
+answer, ask only the remaining open question, and **do not** rerun the resolver or fetch until every open question is
+answered; once answered, fill in both answers, rerun the resolver, and identify the resolved `base-ref`.
 
 Take the first word of the `base-ref` line as data. In the same command that consumes it, pass it as one argument to
 `git rev-parse --verify --end-of-options` with `^{commit}` appended. Keep the full hexadecimal commit ID as `base_oid`
@@ -147,14 +151,16 @@ if ($LASTEXITCODE -eq 0) { 'base is an ancestor' }
 git log --oneline "$base_oid..HEAD"
 ```
 
-Report, from this output (report completion only after the proving commands have run; if they did not run, say so and
-give the commands instead of claiming completion or inventing a SHA):
+Report, from this output using this shape (report completion only after the proving commands have run; if they did not
+run, say so and give the commands instead of claiming completion or inventing a SHA):
 
-- the branch, the base it now sits on, and both the `source` and `fetched` fields the resolver printed for that base
-- the commits now on the branch above the base
-- `<start-commit>`, with the note that a new branch at that commit recovers the branch as it was
-- when step 4 ran: that the remote branch still holds the old commits, and that updating it needs `push force` under its
-  own request, described in [push.md](push.md#force-push)
+```text
+Branch:       <branch>
+Base:         <base-ref> (source: <source>; fetched: <fetched>)
+Commits:      <list every commit on the branch above the base from git log --oneline>
+Start commit: <start-commit> (a new branch here recovers the branch as it was)
+Remote:       not pushed (when step 4 ran: remote still holds the old commits; updating requires push force)
+```
 
 When the status still shows a rebase in progress, report that instead and say which commit it stopped on.
 
@@ -407,11 +413,15 @@ git log --reverse --format="%h %s%n%b" "<start-commit>..HEAD"
 ```
 
 The `-x` flag in step 3 adds a `(cherry picked from commit <sha>)` line to each new commit's message, so the log shows
-each new commit with its source. Report, from this output:
+each new commit with its source. Report, from this output using this shape:
 
-- the branch and the new commits on it, each beside the commit it was copied from
-- whether the number of new commits equals the number of commits named
-- `<start-commit>`, the branch as it was before
+```text
+Branch:       <branch>
+Applied:      <new-count> of <named-count> named commits (match: yes/no)
+Mapping:      <new-sha> <- <source-sha> (<subject>)   # one line per commit
+Start commit: <start-commit> (the branch as it was before)
+Remote:       not pushed
+```
 
 When the status still shows a cherry-pick in progress, report that instead and say which commit it stopped on.
 
@@ -426,7 +436,8 @@ The search needs three things:
 - **A known good commit.** The user names it. When none is named, ask for it. Do not guess one.
 - **A bad commit.** It is the current commit unless the user named another.
 - **A test.** It is a command that exits `0` on a good commit and with `1` to `127` on a bad one. Exit `125` marks a
-  commit that cannot be tested, and git skips it. The test must leave tracked files unchanged.
+  commit that cannot be tested, and git skips it (when the test can fail for reasons other than the bug, such as a build
+  or compile error, wrap it so those cases exit `125`). The test must leave tracked files unchanged.
 
 Ask for everything that is missing in one round.
 

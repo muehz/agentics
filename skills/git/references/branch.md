@@ -87,7 +87,10 @@ start point, say that the start point was not used.
 
 ## Rename
 
-`branch rename <new>` renames the current branch. The rename is local.
+`branch rename <new>` renames the current branch. The rename is local. A rename right after the work-item branch rule
+acts on the work-item branch the run just created: run `git branch -m -- "$new"` directly (never `-M`, no confirmation
+question), and report the old name, new name, and upstream (`none` when unset). Only if the current branch is literally
+on the `protected` line, stop and name the work-item branch.
 
 ### 1. Read the current branch
 

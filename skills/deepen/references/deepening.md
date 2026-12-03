@@ -100,9 +100,11 @@ not single hard cases. Tells:
 
 When the trigger fires:
 
-1. Scrap deliberately; add no more point fixes.
-2. Re-explore what was built (Step 1).
-3. Redesign with the implementation lessons as day-one constraints, not vibes.
-4. Subtract before you add: make the new sketch smaller than the old one before it grows.
-5. Re-run the design-it-twice comparison in Step 3 and name the scrapped shape and reason in the new settled-design
+1. If code is available, spot-check the callers and types before declaring "no pattern".
+2. Scrap deliberately; add no more point fixes.
+3. Re-explore what was built (Step 1).
+4. Redesign with the implementation lessons as day-one constraints, not vibes.
+5. Subtract before you add: make the new sketch smaller than the old one before it grows, and show the subtraction
+   explicitly (for example, counting entry points and fields against the scrapped design).
+6. Re-run the design-it-twice comparison in Step 3 and name the scrapped shape and reason in the new settled-design
    summary.

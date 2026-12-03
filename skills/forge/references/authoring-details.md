@@ -20,7 +20,9 @@ guess its content:
 
 1. **Intake:** Carry forward every requirement the user already gave. Ask only for missing measurable acceptance
    conditions, and never invent a number or threshold: when nothing supports a default, say so, name the fact that would
-   decide it, and ask for the value. Honor any limit the user sets on clarification turns.
+   decide it, and ask for the value. A missing measurable acceptance condition (such as "reliable") is **blocking** for
+   a new asset: ask only that single question and withhold the draft and write-confirmation question until it is
+   answered. Honor any limit the user sets on clarification turns.
 2. **Scope:** When the user asks to see the intended change first, show a summary copying every user-stated condition
    verbatim (with no invented fallback) and wait. After the user approves the scope, proceed, and record each remaining
    nonblocking gap as an open requirement.
@@ -40,6 +42,9 @@ guess its content:
    draft, and list the recorded-event test as a check still required before shipping.
 
 ## Eval mode details
+
+Always resolve the pinned scenario bank for the **target** skill being evaluated — never substitute `forge`'s own
+scenario bank.
 
 ### Isolation, declared outputs, and control retention (Step 4)
 
@@ -62,11 +67,13 @@ guess its content:
   refused-path work; or a provisional dispatch count naming the exact missing input). Capture each declared output's
   bytes at the end of its turn and give the captures to the grader.
 - **Control:** Before any revision, retain the pre-revision content as the README's
-  [control section](./evals/README.md#select-the-control-before-a-revision) says: a filesystem copy, verified against
-  the originals. A harness- or fixture-authorized declared-output write is a valid control snapshot, and never retract a
-  reported write without read-back evidence. When no copy method is available, stop and ask; never rebuild files from
-  displayed text. A new skill uses absence as its control, and its subject runs are told not to read the target or its
-  references.
+  [control section](./evals/README.md#select-the-control-before-a-revision) says: a filesystem copy, verified by a
+  **read-back byte-length and hash comparison** against the source before reporting a declared-output control snapshot
+  as written. Preserve the original's exact bytes — **including its trailing newline** — whenever writing from supplied
+  packet text (if byte count or hash differs by even 1 byte, fix and re-verify before reporting). A harness- or
+  fixture-authorized declared-output write is a valid control snapshot, and never retract a reported write without
+  read-back evidence. When no copy method is available, stop and ask; never rebuild files from displayed text. A new
+  skill uses absence as its control, and its subject runs are told not to read the target or its references.
 - **Consistency:** Keep scenarios, rubric, inputs, and shared facts identical across configurations, and never overwrite
   evidence. Pass each turn only the fixture facts, earlier turns with the subject's delivered responses, and the current
   turn — never a later turn ([observed subject execution](./evals/README.md#observed-subject-execution)).
@@ -85,12 +92,13 @@ guess its content:
 - **Report layout:**
     1. Table with one row per criterion and columns `Criterion | Score | Variance | Note`.
     2. Bank version and scenario count.
-    3. Bolded `**Recommendation:**` line of `release`, `revise`, or `retest`.
+    3. Bolded `**Recommendation:**` line of `release`, `needs-revision`, or `retest` (always use `needs-revision`, never
+       `revise`, for a below-bar result).
 - **Release bar:** For skills and instructions, every criterion's **mean** (aggregate across scenarios, not single
   scenario cells) ≥ 4; for agents, the calibrated bar in
-  [agent-eval-criteria.md](./evals/agent-eval-criteria.md#release-bar-agents). Recommend `revise` when any criterion's
-  mean is below the bar; recommend `retest` when high variance, not a low mean, is the problem. Name the criteria with
-  the lowest scores and highest variance, and rank the revisions.
+  [agent-eval-criteria.md](./evals/agent-eval-criteria.md#release-bar-agents). Recommend `needs-revision` when any
+  criterion's mean is below the bar; recommend `retest` when high variance, not a low mean, is the problem. Name the
+  criteria with the lowest scores and highest variance, and rank the revisions.
 - **Evidence storage:** Save the full report outside the repository or in an ignored scratch folder, give the user its
   path, and quote excerpts, not paths, where the result is cited
   ([where evidence lives](./evals/README.md#where-evidence-lives)). A request to report does not authorize a revision.
@@ -119,6 +127,10 @@ guess its content:
 
 ## Reflect mode details
 
+When reflection finds nothing to change, the entire reflection output is **only** the single line `No findings` — with
+no commentary, no `---` separator, and no trailing run-facts or evidence block (even under evaluation or a read-only
+run).
+
 ### Earlier sessions (Step 1)
 
 With `last <N>` or `since <date>`, list up to five sessions, the current one included, from this workspace only. If more
@@ -137,9 +149,13 @@ session. On a host without this layout, say that earlier sessions are unavailabl
 | `instruction removal: <file>`    | Removes the exact line shown in step 5 from the instruction file.                                                                                                                                      |
 | `consumer substantive: <area>`   | Writes nothing: a check, tooling, or access change is an ordinary change. Reports the row as a ready request the user can start through `routing`.                                                     |
 
-Any selected row whose exact text was not shown in step 5 is shown now and written only after the user's yes. Backlog
-items and `consumer substantive` rows are filed as issues only when the user asks; the issue goes through `gh`, with
-placeholders for anything secret.
+Selecting `"all Accepted rows"` (or `"every Accepted row"`, or naming every row) **after** step 5 showed the exact text
+(including exact lines in backticks) is a valid row selection — **not** a blanket pre-approval: apply those
+`consumer pointer` and `instruction removal` rows to the existing instruction file directly without re-asking and
+without handing them to `scaffold init`. Any selected row whose exact text was not shown in step 5 is shown now and
+written only after the user's yes. Backlog items and `consumer substantive` rows are filed as issues only when the user
+asks; a named `gh issue create` runs directly in the **current repository** without `--repo <owner>/<repo>` placeholders
+or asking the user for a repository slug, using placeholders only for anything secret.
 
 ### Closing summary lists (Step 7)
 

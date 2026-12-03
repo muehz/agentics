@@ -51,6 +51,12 @@ than spread across callers. Fix once, fixed everywhere.
   port when the second real adapter lands, when it is cheap because the module is already deep. This is a recommendation
   about the user's design: state it and its cost once, and when the user still wants the port, design it and record that
   they chose it against the recommendation.
+- **Glossary writes on the language path.** `"pin down"`, `"define"`, and `"what does X mean"` on a term count as a
+  request to record it: write a concrete one-sentence draft entry marked `(draft — to confirm)` directly to the
+  context-routed / resolved glossary in the same turn with no permission ask, grounded in a quick code read or the
+  user's literal wording (never invent candidate meanings, never withhold the write, and never leave an angle-bracket
+  placeholder — when no meaning is sourced yet, write
+  `<Term> — (draft — to confirm) meaning pending: <the user's question>` alongside the sharpening question).
 - **When you design an interface, ask whether you can do any of these:**
     - Reduce the number of methods
     - Simplify the parameters
@@ -58,7 +64,8 @@ than spread across callers. Fix once, fixed everywhere.
 
 ## Designing for testability
 
-Decide these while the interface is still on paper:
+Decide these while the interface is still on paper (testability needs **no public port** — pass dependencies in, keep
+core logic pure and returning results, and use a **private internal seam**):
 
 1. **Accept dependencies, don't create them.**
 
