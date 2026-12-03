@@ -167,7 +167,12 @@ Every first-push or tag-set artifact check ends with an explicit **`eligible`** 
 supplied run/case (including an independent safe run). A **passed** artifact check records **eligibility only** under
 the existing authorization (for a safe first push, state `eligible`, note that it keeps `--set-upstream`, and report
 `push: not run`); when the push itself has not run, label the push **`not run`** and emit **no simulated push output**
-(no fabricated `* [new tag]` / `* [new branch]` lines and no post-push verification claiming refs were published).
+(no fabricated `* [new tag]` / `* [new branch]` lines and no post-push verification claiming refs were published). Use
+this output template covering **every** supplied run (including any independent safe run):
+
+```text
+- Run <id/branch/tag>: <eligible | held> — <sanitized hold reason, or "passed; keeps --set-upstream on first push"> | push: not run
+```
 
 Before sending, confirm that the selected refs still name the checked source objects and that your evidence still covers
 the actual destination and scope. Recheck any changed inputs before proceeding, or hold if they cannot be rechecked.

@@ -43,17 +43,15 @@ itself reads no pointer. The caller reads them, as [How to call it](#how-to-call
    from the pointer. The pointer stands in only for the remote's default branch, as
    [repo-conventions.md](../../routing/references/repo-conventions.md#base-branch) says, so a base the user named, a
    recorded base or a pull-request base is never replaced.
-9. After the user answers, fill in the matching input line and run the block again. A base branch answer goes on line 1,
-   a base remote answer on line 3, and a push remote answer on line 4. The answered line then reads `source: user`.
+9. When every open question is answered, fill in the matching input lines (base branch line 1, base remote line 3, push
+   remote line 4) and rerun the block; each answered line reads `source: user`. On a partial reply (e.g. base remote
+   answered, base branch still open), retain the answer, ask only the remaining open question, and do not rerun or fetch
+   until all open questions are answered.
 
-An answer the user gives holds for the session. Keep the answers, fill them in on every later run, and do not ask the
-same question again.
-
-A base branch question the user has not answered stays open even when the base remote is answered. Do not take the
-`remote-default` branch the next run fills in as the answer: ask only the open base branch question and hold the
-operation until the user answers it. Recommend, for the base remote, the remote the current pull request targets or else
-the remote that holds the default branch; for the base branch, the pull request's base from
-`gh pr view --json baseRefName` or else the remote default.
+User answers hold for the session: keep them on later runs and never re-ask. Never treat `remote-default` as an answer
+to an open base-branch question. Recommend, for the base remote, the pull request's target remote or else the remote
+holding the default branch; for the base branch, the pull request's base (`gh pr view --json baseRefName`) or else the
+remote default.
 
 Every line is resolved for the current branch, so run the block again after any switch to another branch.
 

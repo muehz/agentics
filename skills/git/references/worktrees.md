@@ -51,18 +51,18 @@ worktree," verify that you are not in a submodule:
 git rev-parse --show-superproject-working-tree 2>/dev/null
 ```
 
-**If `$WT_DIR != $WT_COMMON` (and not a submodule):** You are already in a linked worktree. Compare the branch the
-request names with `$BRANCH`:
+**If `$WT_DIR != $WT_COMMON` (and not a submodule):** You are already in a linked worktree. Compare the requested branch
+with `$BRANCH`:
 
-- **Requested branch already equals `$BRANCH`, or no branch requested:** Reuse this linked worktree — report its current
-  path and branch (`Already in isolated workspace at <path> on branch <name>.`) and **stop** (never create a sibling or
-  relocate). If a start point is given, decide [Fork code](#fork-code) first (for fork code, skip setup/baseline and say
-  so); otherwise run project setup only if needed, never `git worktree add`.
-- **A different branch:** Create a sibling beside this one (Step 1). Never run setup or tests in the current worktree.
+- **Requested branch equals `$BRANCH`, or none requested:** Report and reuse this linked worktree — never create a new
+  worktree, sibling, or relocate (`git worktree add` must not run). If a start point is given, decide
+  [Fork code](#fork-code) first (skip setup/baseline for fork code and say so); else run setup only if needed, then
+  stop.
+- **Different branch:** Create a sibling beside this one (Step 1); never run setup/tests here.
 
-When reusing, report:
+Reuse report:
 
-- On a branch: "Already in isolated workspace at `<path>` on branch `<name>`."
+- Branch: "Already in isolated workspace at `<path>` on branch `<name>`."
 - Detached HEAD: "Already in isolated workspace at `<path>` (detached HEAD, externally managed)."
 
 **If `$WT_DIR == $WT_COMMON` (or in a submodule):** Normal checkout; proceed to Step 1.

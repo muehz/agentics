@@ -108,3 +108,12 @@ When the trigger fires:
    explicitly (for example, counting entry points and fields against the scrapped design).
 6. Re-run the design-it-twice comparison in Step 3 and name the scrapped shape and reason in the new settled-design
    summary.
+
+## Settled-design summary
+
+Build the settled-design summary directly from every decision already settled in the session: chosen candidate
+interface, private seam, production and mock/in-memory adapters, surviving interface tests, **every alternative weighed
+during grilling** (such as injected seam vs direct construction, identity choices, or stored vs derived fields — never
+"none recorded" when options were weighed), every decision record handed to `docs` in this session, and any
+user-supplied direction or waiver. Mark only genuinely remaining unknowns as open—never omit the interface, seam,
+adapters, or surviving tests from the summary, even when the user ends grilling early.
