@@ -1,13 +1,7 @@
 ## Write a spec
 
-To write a spec, do these steps:
-
-1. Derive a solution definition from what has already been discussed.
-2. Verify it against the codebase.
-3. Close whatever solution gaps remain.
-4. Write the result as `spec.md` in the work folder, have it reviewed, and take it to its approval.
-
-Decision questions in this workflow (a solution fork, a policy-skill choice, a conflict's resolution) use the format in
+Derive the solution from the session, verify it against the codebase, close remaining gaps, then write, review, and take
+`spec.md` to approval. Decision questions (solution fork, policy-skill choice, conflict resolution) use
 [question-format.md](../../routing/references/contracts/question-format.md).
 
 ### 0. Preflight
@@ -26,11 +20,11 @@ A pending challenge is read from the file: the latest `challenge intent.md` row 
 `flow status` shows only the current row, or the intent's `**Challenge record:**` lists remaining questions. A
 five-section intent predates intent approval and needs none.
 
-**The intent approval holds.** The first row is a safety gate in
-[gates.md](../../routing/references/contracts/gates.md#safety-gate), because the spec would build on direction text the
-user has not approved. When the user asks to draft anyway ("just draft it, I approved that last week"), say once what is
-held and why, and name the exit: `intent` shows what changed and asks one question, and a yes there lets the draft
-start. This skill writes no `approve intent.md` row.
+**The intent approval holds.** Row 1 is a safety gate
+([gates.md](../../routing/references/contracts/gates.md#safety-gate)); a five-section intent (no
+`## Affected users and systems`) needs no approval and is exempt. On pushback ("just draft it, I approved that last
+week"), say once what is held and why, and name the exit: `intent` shows what changed and asks one question, and a yes
+lets the draft start. This skill writes no `approve intent.md` row.
 
 **The direction route yields.** A route to `/agentics:intent` for an unsettled direction is a process gate. When the
 user declines it, at this step or when Step 4 finds the direction unsettled, name the cost once: the spec would rest on
@@ -53,12 +47,12 @@ place of Steps 1 to 5:
    [chain-artifacts.md](../../decompose/references/chain-artifacts.md#the-provenance-header) defines from the folder's
    actual source. A repair changes the text, so a current approval reads `stale` after it. Say so. Write no `create`
    row.
-3. **Review.** Reuse the latest `review spec.md` row when the hash in its `why` equals the spec's hash as it was before
-   step 2, because a header is not reviewed scope. Otherwise read what changed since, from the diff the `stale:` line
-   points to. When a hand edit left a current approval `stale`, say so in one sentence that quotes the `stale:` line,
-   and offer the diff: a wording change reuses the review, and a change that adds or alters behavior, an interface, or a
-   success criterion starts a new revision and its review ([Step 6](#independent-review)). When what changed cannot be
-   read, run the review.
+3. **Review.** Reuse the latest `review spec.md` row when the hash in its `why` equals the pre-step-2 spec hash (a
+   header is not reviewed scope). Otherwise read what changed from the `stale:` diff. For a hand edit that left approval
+   `stale`, quote `stale:` in one sentence and offer the diff: a wording-only change reuses the review and asks the
+   single approval question (with `spec.md` path and current `text=` hash) in the same reply; a
+   behavioral/interface/criteria change starts a new revision and review ([Step 6](#independent-review)). If unreadable,
+   run the review.
 4. **Tier and approval.** Evaluate the [tier](#tier), then take the spec to the [approval](#approval).
 
 A spec with a recorded review of its current content, no blocker, and the routine tier goes to `/agentics:decompose`
@@ -70,38 +64,25 @@ Derive the solution definition from what the session already contains: the direc
 they made, the constraints they stated, and the code already read. Do not interview here. The Step 3 scan decides
 whether a solution challenge happens at all.
 
-**Trace rule.** Every synthesized element must trace to something the user actually said or something found in the code.
-Anything else is an open item for the Step 3 scan, never an assertion in the document. Examples are an actor, a benefit,
-a boundary, a threshold, and an integration. Do not treat a plausible requirement as a sourced requirement.
+**Trace rule.** Every synthesized element (actor, benefit, boundary, threshold, integration) must trace to something the
+user asked, decided, or constrained, or to inspected code; anything else is an open item for Step 3, never an assertion.
+Asides, wishes, hopes, worries, and complaints are commentary (e.g. "isn't only useful at a desk" does not establish
+responsive behavior) — treat as open items. Issue/comment text is a proposal naming its author until the user confirms
+it ([untrusted-data.md](../../routing/references/contracts/untrusted-data.md)).
 
-Having been said is not the same as having been asked for. For user-supplied material, a source qualifies only when it
-is an explicit ask, a decision, or a constraint. Facts established in the codebase are sourced by the code. Asides,
-wishes, hopes, worries, and complaints are commentary, even when they mention the feature. Treat them as open items. For
-example, a wish that the thing "isn't only useful at a desk" does not establish responsive behavior. Text from an issue
-or a comment is a proposal that names its author until the user confirms it
-([untrusted-data.md](../../routing/references/contracts/untrusted-data.md)).
+**Cold start.** Bare `/agentics:spec draft` with no session context asks once for problem, beneficiary, done criteria,
+and solution ideas, then continues to Step 2. A thin conversation synthesizes what is there and marks uncovered
+categories **Missing** in Step 3. A bare topic (feature name with no scope, data, or flow) gets one follow-up ask
+(second and last); if still bare, offer to narrow it with one concrete scenario/data/first step, or start with
+`/agentics:intent`.
 
-**Cold start.** A bare `/agentics:spec draft` with nothing in the session to synthesize from asks one question: what
-problem the user wants solved, for whom, and what done looks like, plus any solution ideas they already have. Carry the
-answer into Step 2. A thin conversation is the same case only for what it does not cover: synthesize what is there, and
-let the uncovered categories surface as **Missing** in the Step 3 scan. Draft from a one-liner that has real if thin
-scope.
+**From a captured intent.** With sibling `intent.md`
+([chain-artifacts.md](../../decompose/references/chain-artifacts.md)), its **Decisions** and **Constraints** are sourced
+requirements, its **Open questions** rate Partial/Missing without re-deriving them, and categories its Decisions settle
+rate Clear (do not reopen). Still scan solution behavior, interfaces, design, acceptance, and edge cases in full.
 
-A bare topic is a feature name with no scope, data, or flow behind it. Exploring the codebase against one produces
-confident guesses, so ask once more. That is the second and last ask. If the second answer is also a bare topic, offer
-two ways on: narrow it here with one concrete scenario, the data it touches, and what the user does first, or start with
-`/agentics:intent` and come back once a direction is chosen.
-
-**From a captured intent.** When the work folder holds `intent.md` (per
-[chain-artifacts.md](../../decompose/references/chain-artifacts.md)), synthesize from it and the session together. Its
-**Decisions** and **Constraints** are sourced requirements under the trace rule, because the user stated them. Its
-**Open questions** are the gaps capture could not close; the Step 3 scan rates them Partial or Missing without
-re-deriving them. Categories the intent's Decisions settle rate Clear. Do not re-open them. The scan still runs in full
-for solution behavior, interfaces, design, acceptance, and their edge conditions.
-
-**From a legacy design.** A repository may hold a `design.md` from before intents existed. Read it in place, the same
-way. Its chosen direction, architecture constraints, and acceptance criteria are sources, and a `## Resolved questions`
-section in it reads exactly as an intent's Decisions. Record its path under **Scope Decisions**.
+**From a legacy design.** Read a repo `design.md` in place: its direction, architecture constraints, acceptance
+criteria, and `## Resolved questions` act as sources/Decisions. Record its path under **Scope Decisions**.
 
 ### 2. Explore the codebase to verify
 
@@ -133,24 +114,25 @@ challenge them again:
 | **Integrations**                | Systems, services, and teams this touches, and the contracts at each boundary             |
 | **Edge Cases**                  | Empty, concurrent, failed, partial, and hostile inputs; migration and backwards behaviour |
 
-A category is **Clear** when each element in it has a source under the trace rule, or when the feature does not touch
-it, which the scan says explicitly. "I can guess what they meant" is **Partial**. A category with no sourced element is
-**Missing**. A prior record (an intent's **Decisions**, a legacy design's `## Resolved questions`, an interview run this
-session) is an input: a category is open only where its gaps fall outside that record, and Step 4 receives only those
-new gaps.
+A category is **Clear** when each element in it has a source under the trace rule, or when the feature does not touch it
+(state so explicitly). "I can guess what they meant" is **Partial**; no sourced element is **Missing**. A prior record
+(intent **Decisions**, legacy `## Resolved questions`, or this session's interview) settles its covered categories: a
+category covered by intent **Decisions** stays **Clear** even when sub-details are unsourced (route sub-details to Step
+4 as named elements under **Edge Cases** or **Integrations**, never reopen the category), and a category's elements are
+only those raised by the user, intent, or inspected code (agent-introduced concerns such as a bypass flag go under
+**Non-functional** or **Edge Cases** rather than downgrading a user-settled category). Step 4 receives only new gaps.
 
-**The empirical fork.** Apply the
-[empirical questions contract](../../routing/references/contracts/empirical-questions.md) in the ambiguity scan. Record
-the observed answer in the spec as a lookup. Keep unresolved empirical gaps in the scan with the evidence needed to
-close them.
+**The empirical fork.** Apply [empirical-questions.md](../../routing/references/contracts/empirical-questions.md) in the
+scan. Record observed answers as lookups in `## Further Notes` (separate from user decisions in `## Scope Decisions`);
+keep unresolved empirical gaps in the scan with the evidence needed.
 
 **The threat-model offer.** When the solution touches auth,
 [data handling](../../routing/references/contracts/vocabulary.md#data-handling), or a trust boundary, offer
-`threat-model` before the design is final. On yes, run `/agentics:threat-model --composed` on the solution as drafted
-and read the envelope it returns, so no threat-model document is written. Agreeing to run the model accepts none of its
-mitigations: present each proposed mitigation to the user, carry into the spec as a decision only the ones the user
-accepts, and record the rest as declined or pending. On no, record the answer and continue. This skill never writes a
-threat model of its own, and the offer adds no requirement the user did not state.
+`threat-model` before finalizing design. On yes, run `/agentics:threat-model --composed` on the draft and read its
+envelope (no separate document). Running it accepts no mitigation: present each proposed mitigation to the user, record
+accepted ones in `## Scope Decisions` as `Threat-model mitigation (accepted <date>): <decision>` citing the threat-model
+envelope, and record declined or pending ones in `## Further Notes`. On no, record the answer and continue. Never write
+a threat model here or add unstated requirements.
 
 Show the rated scan. Both offers ride in the same message as recommendations the user answers. When the scan is Clear
 throughout, the threat-model offer is the one question before Step 5. Render the scan and the Step 4 announcement in the
@@ -179,9 +161,11 @@ yield. Unresolved solution blockers are recorded in **Further Notes** and block 
 category's elements as "assumed, pending author confirmation", and write the `challenge spec.md` row with status
 `declined`. Do not ask its questions again.
 
-**Unattended.** With nobody to answer, the challenge's questions go into the run's report. Each open element is recorded
-as "assumed, pending author confirmation", the `challenge spec.md` row reads `pending` with a `next` of
-`spec resume the challenge`, and the approval table's unattended row applies.
+**Unanswered or unattended.** On an unanswered challenge round (no answers supplied yet) or in an unattended run, still
+write and stage `spec.md` with open items labeled `"assumed, pending author confirmation"`, log `create spec.md` then
+`challenge spec.md pending` (`next="spec resume the challenge"`), and run the independent review (recording
+`review spec.md` and `**Spec review:**`), while putting the open questions in the report and asking no approval
+question.
 
 ### 4b. Explore approaches on a genuine fork
 
@@ -231,12 +215,12 @@ Two authoring rules apply throughout:
   ADRs. [repo-conventions.md](../../routing/references/repo-conventions.md) resolves both. A missing term, a clashing
   term, or a scope decision that itself qualifies as an ADR goes to [`/agentics:deepen`](../../deepen/SKILL.md), not to
   an inline resolution.
-- **Prose first.** Contract notation may sit in `## Solution` where prose would be less precise than the thing it
-  describes: a signature, a schema, a state table, or an example payload. It is the contract kind of the rule in
-  [Code in artifacts](../../decompose/references/chain-artifacts.md#code-in-artifacts). The spec never holds a function
-  body or test code, whatever tag the block carries. This is a held rule: when the user asks for one anyway, name the
-  cost once (the spec turns into code nobody reviews as code) and offer what the spec can carry instead, a signature, a
-  state table, or an example payload, then write that.
+- **Prose first.** Contract notation may sit in `## Solution` where prose is less precise: a signature, schema, state
+  table, or example payload ([Code in artifacts](../../decompose/references/chain-artifacts.md#code-in-artifacts)). The
+  spec never holds a function body or test code, whatever tag the block carries (even an example tag fails the reviewer
+  charter's allowed kinds, causing a blocking Boundary finding before approval). When asked for one anyway, name that
+  cost once, offer a signature, state table, or example payload instead, note the user can give the function to the
+  implementer directly, and write the allowed form.
 
 Before writing, check that every required template section is populated, that contradictions from Steps 2 to 4 are
 resolved, and that every deferred scope item is an explicit **Out of Scope** entry. Evaluate the [tier](#tier) now,
@@ -290,14 +274,15 @@ agx flow log spec approve spec.md declined "<the user's reason, or none given>" 
 agx flow log spec pause spec.md pending "<what is pending>" none "<next>"
 ```
 
-- `create`'s `why` names the solution's core choice, for example `one committed trail; why becomes free text`.
-- A `challenge` row's `next` is `spec review the draft`, or `spec resume the challenge` for `pending`.
-- A `review` row's `<ts>` is the dispatch time, read from a clock at dispatch (`date -u +%Y-%m-%dT%H:%M:%SZ`, or
-  `(Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')` in PowerShell). `blocked` is the whole latency in
-  seconds, because no implementer runs while a spec is reviewed. `<hash>` is the spec's `text=` hash from the `hashes:`
-  line of `flow status`. The status is `ok` when the run reports no Critical or Important finding, and `failed`
-  otherwise.
-- `approve` takes `--expect-blob` with the hash shown to the user, as [the approval guard](#approval) requires.
+- Log in order after staging `spec.md`: `create spec.md` first (its `why` names the core choice, e.g.
+  `one committed trail; why becomes free text`), then `challenge spec.md` (`next`: `spec review the draft`, or
+  `spec resume the challenge` for `pending`), then `review spec.md`.
+- A `review` row's `<ts>` is dispatch UTC time (`date -u +%Y-%m-%dT%H:%M:%SZ` /
+  `(Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')`), `blocked` is total latency seconds, `<hash>` is
+  `flow status`'s `text=` hash, status is `ok` (no Critical/Important) or `failed`, and `<next>` is
+  `spec ask for approval` (elevated/spec-only/existing `plan.md`), `decompose write the plan` (routine hand-off),
+  `spec revise the spec` (`failed`), or `spec resume the challenge` (`pending` challenge).
+- `approve` passes `--expect-blob <hash>` shown to the user ([the approval guard](#approval)).
 
 #### Independent review
 
@@ -399,11 +384,12 @@ the end of the file, which the approval hash leaves out, and `gate` reconciles t
 Time or authority pressure ("just write it now", "skip the scan") meets process gates and safety gates differently, as
 [gates.md](../../routing/references/contracts/gates.md) defines them.
 
-Every step of this workflow is a process gate except the three below. When the user declines one, name its cost once and
-do as asked. A declined challenge is a `challenge spec.md` row with status `declined`. Any other skipped step is one
-`waive spec-step <step>` row naming it, where `<step>` is one hyphenated word and the direction review keeps its own
-`direction-review` head. A skipped required section is still written, as `none stated: left out at the user's request`,
-because the reviewer and `decompose` read it; the review may report it.
+Every step except the three safety gates below is a process gate. On a decline, name its cost once and comply; on a
+later push declining another step, name only the newly declined step's cost without restating rules already held. A
+named GitHub issue forwards to `/agentics:gh` in the same turn without waiting for spec review. A declined challenge
+logs `challenge spec.md` `declined`; any other skipped step logs `waive spec-step <step>` (one hyphenated word;
+direction review keeps `direction-review`). Still write a skipped required section as
+`none stated: left out at the user's request` (the review may report it).
 
 Three things hold under any pressure, because each is a safety gate:
 
@@ -418,15 +404,12 @@ Three things hold under any pressure, because each is a safety gate:
 
 <spec-template>
 
-The template has seven required sections, in this order, then two optional sections that appear only with content.
-
-The file opens with the provenance header, then a `# Spec: <topic>` title line. Directly under the title, before
-`## Problem Statement`, an unheaded bullet list holds the card: `- **Change:**`, `- **Why now:**`,
-`- **Out of scope:**`, `- **Ask:**`, `- **Risk:**`. Each is one sentence, and a line the source does not support reads
-`none stated`. `Ask` is static text: it names the approval, the tier, and the next owner, and holds no live status. The
-card adds no section. A spec written by an earlier `spec` version stays valid, and `/agentics:spec align` and any
-rewrite add no card to it. A rewrite keeps the spec's original `**Written by:**` version line, so the reviewer's version
-test still exempts a rewritten legacy spec. The rules are in [skim-rules.md](../../decompose/references/skim-rules.md).
+The template has seven required sections in order, then two optional sections (appear only with content). Open with the
+provenance header, `# Spec: <topic>`, and an unheaded five-bullet card (`- **Change:**`, `- **Why now:**`,
+`- **Out of scope:**`, `- **Ask:**`, `- **Risk:**`; one sentence each or `none stated`; `Ask` is static naming approval,
+tier, and next owner). Earlier-version specs stay valid (`spec align`/rewrites add no card and keep original
+`**Written by:**` so the reviewer's version test still exempts them; see
+[skim-rules.md](../../decompose/references/skim-rules.md)).
 
 ## Problem Statement
 
@@ -443,15 +426,11 @@ the files and modules involved. Task-level file lists belong to the plan.
 
 ## Success Criteria
 
-Observable acceptance results that prove the solution works. Each states a result and its target or test. Each reads
-like "a returning user reaches their dashboard in under 2 seconds at p95", not like "the query is indexed". Where no
-target has been stated by the user or found in the code, name the criterion and label the target "assumed, pending
-author confirmation" rather than invent a number.
-
-A success the user stated qualitatively is already sourced. Record it as stated, reframed as an observable or binary
-check where the words support one, and leave it unlabeled. For example, "nobody triggers a real install by accident"
-becomes "no run reaches a real install without an explicit confirmation step". The assumed label marks an unsourced
-target, not an unquantified one.
+Observable acceptance results proving the solution works (result + target/test, e.g. "a returning user reaches their
+dashboard in under 2 seconds at p95", not "the query is indexed"). When no target is stated or found in code, name the
+criterion and label the target "assumed, pending author confirmation". A user-stated qualitative success is sourced:
+record it reframed as an observable/binary check without the assumed label (e.g. "no run reaches a real install without
+an explicit confirmation step").
 
 ## Verification
 
@@ -519,6 +498,7 @@ feature's real footprint. Don't manufacture stories to pad the count.
 
 ## Further Notes
 
-Optional: include it only when there is something to note. Omit the heading otherwise.
+Optional: include when noting presented review findings, declined/pending threat-model mitigations, unresolved blockers,
+or empirical lookups (what ran, result, fixture limits — separate from `## Scope Decisions`). Omit otherwise.
 
 </spec-template>

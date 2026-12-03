@@ -218,9 +218,10 @@ The summary never says the deploy succeeded. What gate can report is that the us
 
 ## Write the rows
 
-Write the rows through `agx flow log`, as [emission.md](../emission.md) says, and leave them staged. The rows are the
-`na`, `skip` and `waive` rows written as the items resolved, and one verdict row when the release ends. The verdict
-row's `target` is the artifact and its `status` is the first match:
+Write the rows through `agx flow log`, as [emission.md](../emission.md) says, leave them staged, and name the resolved
+`state.tsv` path and its staged, uncommitted status in the release report. The rows are the `na`, `skip` and `waive`
+rows written as the items resolved, and one verdict row when the release ends. The verdict row's `target` is the
+artifact and its `status` is the first match:
 
 | Situation                                                                                                       | `status`    |
 | --------------------------------------------------------------------------------------------------------------- | ----------- |

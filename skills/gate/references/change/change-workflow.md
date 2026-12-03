@@ -106,8 +106,10 @@ trail, so gate never sets an approver's status itself.
 ## Phase 5: Rollback plan
 
 Apply [../release/rollback-readiness.md](../release/rollback-readiness.md): the target state, whether it is still
-reachable, the staged command, the time to recover, and irreversibility. Its questions join the round. The plan goes in
-the record, so an incident or audit reader can see exactly what was planned.
+reachable, the staged command, the time to recover, and irreversibility. Its questions join the round. When a cited
+runbook's rollback command cannot be read in this session, mark the rollback command as an open gap (or ask for it in
+the question round) rather than drafting or guessing one. The plan goes in the record, so an incident or audit reader
+can see exactly what was planned.
 
 **Irreversibility acknowledgment.** When any part of the change is irreversible, the record needs the user's
 acknowledgment, and the run stops for it:
@@ -223,10 +225,10 @@ Every posted text first passes the outbound rule in [SKILL.md](../../SKILL.md#cr
 
 ## Write the rows
 
-Write the rows through `agx flow log`, as [emission.md](../emission.md) says, and leave them staged. A field that does
-not apply is `na <field>`, and a field that applies but could not be filled from evidence or the user's answer is
-`skip <field>`, where `<field>` is the record section: `scope`, `risk`, `security-scan`, `compliance`, `approvals`,
-`rollback`, `comms`, or `schedule`.
+Write the rows through `agx flow log`, as [emission.md](../emission.md) says, leave them staged, and name the resolved
+`state.tsv` path and its staged, uncommitted status in the change report. A field that does not apply is `na <field>`,
+and a field that applies but could not be filled from evidence or the user's answer is `skip <field>`, where `<field>`
+is the record section: `scope`, `risk`, `security-scan`, `compliance`, `approvals`, `rollback`, `comms`, or `schedule`.
 
 The verdict row's `target` is the record ID, its `evidence` the file path or the issue URL, and its `status` the first
 match:

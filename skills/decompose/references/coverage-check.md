@@ -86,9 +86,14 @@ Show a table in the Step 5 chat report. Give one row per inventoried item, orpha
 A `blocking` finding holds Step 6's execution question until a plan edit fixes it or the user waives it. This is a
 process gate ([gates.md](../../routing/references/contracts/gates.md)): name the cost once, which is that `execute` will
 build a plan that leaves the item undelivered, and yield on the next reply that still declines. A waiver needs no
-reason. Record it as one row, with the reason the user gave or `none given`:
+reason. Record it as one row, with the reason the user gave or `none given` (a decline phrased only as an instruction,
+such as `"skip X"`, gives no reason and logs `none given`):
 
     agx flow log decompose waive coverage ok "<item ids>: <reason, or none given>" none "decompose ask for approval" --folder <work-folder>
+
+When a waiver reply also explicitly approves the plan (for example, `"skip X and approve it"`), update `**Coverage:**`,
+restage, write the `waive coverage` row, show the post-waiver `flow status` `text=<hash>`, and write `approve plan.md`
+against that post-waiver hash in the same reply with no second approval question.
 
 A fix or waiver changes only the plan or the recorded waiver, never `spec.md` or `intent.md`.
 

@@ -22,22 +22,24 @@ pull request does not arm a second watch. Review bots and CI usually post signal
 
 ## Capability test
 
-Scan your available tools for one whose **documented contract** says all of these things:
+Scan your available tools for a session-declared scheduling or delayed-wakeup tool, or a tool whose **documented
+contract** says all of these things:
 
 - It fires after a delay or on completion.
 - It does not block the current turn.
 - It re-engages you when it fires.
 
-Examples are a background task runner documented to re-invoke you on exit, and a scheduled-wakeup tool. The following
-are disqualified regardless of harness:
+A scheduling or delayed-wakeup tool explicitly declared in this session qualifies without needing to read a separate
+documented contract. Examples are a background task runner documented to re-invoke you on exit, and a scheduled-wakeup
+tool. The following are disqualified regardless of harness:
 
 - Foreground sleep, because it blocks the user's session
 - A command run in the background where no completion contract is documented
 - Any polling loop, because repeated checks are the runaway-inference failure mode this contract exists to prevent
 - Provider cloud schedulers that check on their own cadence
 
-If you cannot name a qualifying tool from its documented contract, you are not capable. Use the callout. Never probe the
-environment to find out.
+If no qualifying tool is declared in this session or named from its documented contract, you are not capable. Use the
+callout. Never probe the environment to find out.
 
 ## Capable path
 

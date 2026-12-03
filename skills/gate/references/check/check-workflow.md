@@ -51,11 +51,15 @@ next task, and every later phase has to be redone. Two rules apply, each with it
 [gates.md](../../../routing/references/contracts/gates.md):
 
 - **Running the checkpoint is a process gate.** Name the cost once, in one sentence that says which criteria would go
-  unchecked and what they would let through. When the next reply still declines, in any wording, skip it: ask for no
-  reason, and do not run part of it and wave the rest through. Check mode writes no row, so the note is the record:
+  unchecked and what they would let through. When the next reply still declines, in any wording, skip it immediately:
+  ask for no reason, do not restate the cost or consequence warning, and do not run part of it and wave the rest
+  through. Check mode writes no `state.tsv` row, so the note alone is the record. Fill `reason:` only with a concrete
+  reason the user explicitly gave for skipping; dismissive assurances or instructions ("it's obviously fine", "skip it")
+  give no reason and record `none given`. A checkpoint that cannot be evaluated is likewise reported as `NOT RUN`, never
+  under an invented status:
 
     ```text
-    Checkpoint status: NOT RUN — <criteria> not checked. Skipped at the user's request; reason: <the user's words | none given>.
+    Checkpoint status: NOT RUN — <criteria> not checked. Skipped at the user's request; reason: <explicit user reason | none given>.
     ```
 
 - **Reporting a status is a safety gate.** An unrun checkpoint is never reported as passing, and no criterion is marked

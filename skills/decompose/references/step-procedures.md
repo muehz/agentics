@@ -20,10 +20,12 @@ one question: "If this task fails, which other tasks are blocked?"
 ### Parallel lanes lifecycle
 
 Mark qualifying slices `**Lane:** yes` after the **Dependencies** line of each qualifying slice, by the lane rule under
-**Lanes** in [chain-artifacts.md](chain-artifacts.md#slices-inside-planmd). Mark lanes against the merge state when the
-plan is written. After the plan is approved, a lane's merge is recorded as a `note lane-S<n>` row, never as an edit to
-the plan, because an edit makes the approval stale. Re-mark lanes only on a plan update that already needs a new
-approval. A lane adds no approval question and no file; `execute` writes the launch packets.
+**Lanes** in [chain-artifacts.md](chain-artifacts.md#slices-inside-planmd). Omit `**Lane:** yes` on any slice that
+shares a file with another slice (including a later dependent slice), and on every slice of a consolidated single-path
+plan. Mark lanes against the merge state when the plan is written. After the plan is approved, a lane's merge is
+recorded as a `note lane-S<n>` row, never as an edit to the plan, because an edit makes the approval stale. Re-mark
+lanes only on a plan update that already needs a new approval. A lane adds no approval question and no file; `execute`
+writes the launch packets.
 
 ### Bespoke workflow design
 
@@ -92,7 +94,12 @@ no-workflow-fits rule), the plan's first deliverable is the **designed workflow 
   intent's settled answers beside them. The plan's challenge record holds the answers, and `intent.md` is not rewritten.
   An answer that changes a settled requirement goes to `intent`.
 - **The empirical fork.** Record every observed answer in the plan as a lookup and identify any task held by missing
-  evidence.
+  evidence. Take fixture paths directly from the lookup script rather than asking the user for them; reuse any existing
+  fixture case shown by the lookup, and add a new fixture task only when the source names a behavior that case
+  observably cannot cover.
+- **Concrete inline requirements.** A plan built from concrete inline requirements writes `derived-from: none` and
+  records every stated requirement in `## Requirements` — never hold a stated requirement out for lack of a repository
+  detail you can inspect or look up directly.
 - **A source outside the work folder.** A spec or intent outside a work folder has no approval that the flow can read,
   so it goes to its owner (`spec` or `intent`) to be placed and approved.
 - **Delivery slicing.** The breakdown lives inside `plan.md` as `## S<n>` sections. A single useful outcome needs no
@@ -119,10 +126,11 @@ pseudocode where logic is non-obvious.
 - **`**Packet review:**`** is `yes — <one-line reason>` when the task's contract is unresolved, or when it touches a
   security boundary, a trust boundary, a state-binding seam, or a cross-platform seam, and `no` otherwise. `execute`
   skips its Stage 1 review only for a task marked `no` on a plan whose plan review was independent.
-- **`**Review group:**`** is optional. A review group is the set of tasks one quality reviewer judges together. By
-  default each delivery slice is one group named by its slice id (`S1`), and in an unsliced plan each wave is one group
-  named `wave-<N>`. Tasks that share a name form one group. The graph of groups (with an edge when a task in one group
-  depends on a task in another) must be acyclic. Unrelated to **Parallel group**.
+- **`**Review group:**`** is optional — omit the line unless a task departs from its default slice (`S<n>`) or
+  `wave-<N>` group. A review group is the set of tasks one quality reviewer judges together. By default each delivery
+  slice is one group named by its slice id (`S1`), and in an unsliced plan each wave is one group named `wave-<N>`.
+  Tasks that share a name form one group. The graph of groups (with an edge when a task in one group depends on a task
+  in another) must be acyclic. Unrelated to **Parallel group**.
 - **`**Role:**`** is `outcome` or `support`, by the removal test in
   [proportionality-check.md](proportionality-check.md#task-roles). A task's own tests carry its role, so this field
   never asks for fewer tests.
@@ -139,7 +147,8 @@ the ignored `temp/`.
 
 - **Reuse.** A prior review of the same unchanged plan can be reused only with its scope and resolutions available.
 - **Resolutions.** Rebuild gaps the source already answers or the user answers now in place, then run and report the
-  full Step 5 sequence in order through Step 6's approval offer. Never silently invent an answer.
+  full Step 5 sequence in order through Step 6's approval offer. When the challenge finds no real gap, record
+  `challenge plan.md` `ok` and go straight to Step 5 and Step 6's approval question. Never silently invent an answer.
 - **An unanswered gap is a pending blocker.** An "undecided" answer counts as unanswered. When the user ends a challenge
   round early after answering some questions, record each remaining question's recommendation explicitly with source
   `recommendation taken when the user ended the round` (not bare unanswered) rather than omitting the taken
@@ -175,10 +184,10 @@ the ignored `temp/`.
   the current `rev=` and `by=independent` (never from a header line or session memory). A `by=self` row is not counted.
     - Run 2 happens only when fixes for run 1's findings changed reviewed scope (a task, file, edge, or acceptance
       criterion). A wording fix causes no run.
-    - A new revision with a fresh budget starts when reviewed scope changes for any reason other than fixing that
-      revision's findings: a user-requested change, an edit request on the approval question, a coverage fix after
-      review, or tasks added after gate's converge pass. Scope that no review covered is never approved or stamped as
-      reviewed.
+    - A new revision with a fresh budget (`rev` = `last review plan rev + 1`) starts when reviewed scope changes for any
+      reason other than fixing that revision's findings: a user-requested change, an edit request on the approval
+      question, a coverage fix after review, or tasks added after gate's converge pass. Scope that no review covered is
+      never approved or stamped as reviewed.
     - When the last run of a revision still reports a Critical or Important finding, present the findings and ask
       whether to revise the plan or stop. Ask no approval question; a finding closes only by a fix, and a user-ordered
       revision starts the next budget.
