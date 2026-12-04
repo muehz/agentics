@@ -20,10 +20,10 @@ npm ci --ignore-scripts --prefix ../evals
 ```
 
 [`engine-commit.txt`](engine-commit.txt) records the `muehz/evals` commit Agentics was last validated against: one line,
-the full commit id. It currently names `62334fbf2468e33df3f3cd8e9f404cd8b12613b1` (including explicit reasoning effort
-configuration, effort-parity comparability checks, optional `[must]`/`[should]` assertion severity tiers, and
-cross-provider disposable temp-repo `Workspace:` execution). Check out that commit to reproduce a recorded result, and
-update the file in the pull request that moves Agentics to a newer engine revision.
+the full commit id. It currently names `a90c14563cfb7dfadb2c4b24da128d4dfab5e3b6` (including the split per-criterion
+passing floor, per-chunk timeout fix, reasoning effort configuration, `[must]`/`[should]` tiers, and disposable
+`Workspace:` execution). Check out that commit to reproduce a recorded result, and update the file in the pull request
+that moves Agentics to a newer engine revision.
 
 Run the CLI from the Agentics root. Without `--repo`, a verb reads the nearest Agentics checkout at or above the working
 directory; `settings` and `dispatch` require `--repo`. In this README, `evals <verb>` means
