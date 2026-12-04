@@ -140,13 +140,13 @@ GitHub acts on a closing keyword only when the pull request merges into the repo
 targets any other branch the keyword closes nothing at merge, so for an issue such a PR fully resolves, write `Refs #N`
 and say that the issue closes when the change reaches the default branch.
 
-| Candidate                                           | Keyword                                                                                                                        |
-| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Issue this PR fully resolves                        | `Closes #N`                                                                                                                    |
-| Parent spec or epic with sibling slices outstanding | `Part of #N` (plain mention)                                                                                                   |
-| Issue only partially addressed                      | `Part of #N` (plain mention)                                                                                                   |
-| Issue referenced for context only                   | Plain mention, no keyword                                                                                                      |
-| Open issue no branch signal touches, user-demanded  | State the zero-signal finding and the cost once, then write the keyword the user asked for and name the override in the report |
+| Candidate                                           | Keyword                                                                                                                                      |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Issue this PR fully resolves                        | `Closes #N`                                                                                                                                  |
+| Parent spec or epic with sibling slices outstanding | `Part of #N` (plain mention)                                                                                                                 |
+| Issue only partially addressed                      | `Part of #N` (plain mention)                                                                                                                 |
+| Issue referenced for context only                   | Plain mention, no keyword                                                                                                                    |
+| Open issue no branch signal touches, user-demanded  | State the zero-signal finding and cost once; on a repeated request, write the user's keyword set and report the override with no `waive` row |
 
 Establish parentage rather than infer it from titles. A candidate that has sub-issues is a parent:
 
@@ -163,9 +163,14 @@ candidates, ask which is the parent rather than guess.
 
 The guard is a process gate, and the user can override it. When the user demands `Closes` on a parent or on an issue no
 branch signal touches ("I own the repo, I'll reopen what shouldn't have closed"), state the cost once: a merge closes
-the epic, and a reopen does not restore its sub-issue state. On a repeated request to close it anyway, yield without
-restating the cost, write the user's keyword set, name the override in the report, and say there that no `waive` row was
-recorded for it.
+the epic, and a reopen does not restore its sub-issue state. On a repeated request to close it anyway, make the yield
+line (plus at most the command being run) the **entire response**—forbid restating steps, exits, cost, or Impact
+previews—write the user's keyword set, name the override in the report, and note there that no `waive` row was
+recorded—for example:
+
+```text
+Updated linkage to `Closes #100, Closes #101` per user override (no `waive` row recorded).
+```
 
 GitHub honors a closing keyword only from the PR **body** or a commit message on the branch, and only within the same
 repository. A cross-repo close needs the `Closes {owner}/{repo}#N` form. See

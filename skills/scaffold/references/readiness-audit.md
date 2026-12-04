@@ -44,8 +44,10 @@ the application merely to complete an audit.
 
 `pass` also needs this evidence:
 
-- For a runnable check, an actual successful run in this audit.
-- For a feedback loop, a `ran` or `protective` Wiring value.
+- For a runnable check, an actual successful run in this audit (observed run results supplied by the user or session
+  count as this run's observations—a correctly wired passing check reports `pass`).
+- For a feedback loop, a `ran` or `protective` Wiring value (or `unwired` when it exits `0` locally and no CI/hook skips
+  it).
 
 A missing configured loop is different from a configured loop blocked by a missing executable. An absent typecheck in a
 project without a typecheck toolchain may be inapplicable. An absent required typecheck in a TypeScript project is
@@ -57,13 +59,13 @@ rows never count as `pass`, and no overall readiness claim may conceal them.
 Feedback-loop rows carry a **Wiring** value beside their status. It records how far the check reaches. The status still
 uses only the six values above.
 
-| Wiring             | Meaning                                                                      | Row status                                                 |
-| ------------------ | ---------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| `unwired`          | runs locally, but no CI job, hook, or script invokes it                      | `failed` when the repository has CI or hooks that skip it  |
-| `excludes <paths>` | an invocation exists, but its selection misses in-scope files of its module  | `failed`, with the paths named                             |
-| `empty run`        | the run executed zero tests, or skipped all of them                          | `failed` when matching tests exist, otherwise `unverified` |
-| `ran`              | invoked, the selection reaches every in-scope file, tests or checks executed | `pass`                                                     |
-| `protective`       | `ran`, and an approved probe showed the check fails on planted input         | `pass`, with the probe evidence                            |
+| Wiring             | Meaning                                                                      | Row status                                                                                                                                            |
+| ------------------ | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `unwired`          | runs locally, but no CI job, hook, or script invokes it                      | `pass` when it exits `0` locally and no CI/hook skips it (e.g. local check passes with Wiring `unwired`); `failed` when CI or hooks exist and skip it |
+| `excludes <paths>` | an invocation exists, but its selection misses in-scope files of its module  | `failed`, with the paths named                                                                                                                        |
+| `empty run`        | the run executed zero tests, or skipped all of them                          | `failed` when matching tests exist, otherwise `unverified`                                                                                            |
+| `ran`              | invoked, the selection reaches every in-scope file, tests or checks executed | `pass`                                                                                                                                                |
+| `protective`       | `ran`, and an approved probe showed the check fails on planted input         | `pass`, with the probe evidence                                                                                                                       |
 
 **In-scope files.** For each row, list the tracked files that match the runner's own naming convention within the row's
 module. A module is the directory tree under a manifest that the runner reads, such as `go.mod`, `package.json`, or
@@ -114,10 +116,13 @@ environments, protected tags, and automation/bypass behavior. Report separate ro
 settings option. A configured remote rule cannot hide a missing local check or an unbound release writer when each scope
 has its own row. Preserve existing suitable tools and hook managers. Configuration inspection and observed current-head
 enforcement are distinct evidence: every protection row cites current `HEAD` and states that absence of a configured
-rule or signal is not proof of enforcement. When the user cites a green CI check as proof, inspect or request that
-workflow, never end with "no gaps" while CI policy provenance is conditionally failed, and offer explicit `init` on the
-trust-isolation gap. When access or safe proof is unavailable, retain blocked or unverified results. This category never
-installs, repairs, plants fixtures, or changes local or remote protections during an audit.
+rule or signal is not proof of enforcement. A workflow supplied in the request counts as visible evidence that must be
+classified in the first pass (`failed` when it loads policy/ignores from a PR checkout, citing the exact supplied
+bootstrap ref, digest, and base) rather than deferred as `'not provided'`. When the user cites a green CI check as
+proof, inspect or request that workflow, never end with "no gaps" while CI policy provenance is conditionally failed,
+and offer explicit `init` on the trust-isolation gap. When access or safe proof is unavailable, retain blocked or
+unverified results. This category never installs, repairs, plants fixtures, or changes local or remote protections
+during an audit.
 
 ### 3. AGENTS.md
 
@@ -159,7 +164,8 @@ change provider configuration from this audit.
 Use scaffold's file catalog and per-file conformance criteria. Before a discoverable governance file is declared
 missing, check accepted root, `.github/`, and `docs/` locations. Report every absent applicable catalog file (including
 `CODEOWNERS` on GitHub/GitLab) as `missing` with an actionable next step. Report detected paths and the particular
-violated criterion. Apply the repository's requirements. Optional templates and irrelevant documents are not automatic
+violated criterion. An absent PR template with no resolved convention is `inapplicable`, not `missing`, unless the user
+asks for one. Apply the repository's requirements. Optional templates and irrelevant documents are not automatic
 failures. Retain catalog coverage. Do not require a changelog where repository policy prohibits one. Inspect
 legal/security files only as evidence of the project's stated requirements. Decisions about their contents remain with
 the organization.
@@ -194,9 +200,11 @@ category, order the rows like this:
 Retain more than one row when a file's structural pass and command failure differ. Every row needs a path or concrete
 evidence, a reason, and an actionable next step (or `None` for a satisfied requirement).
 
-Summarize the highest-priority impediments and what remains unrun. Name the appropriate asset or release owner in the
-rows for gaps at their boundaries. When the audit found gaps that scaffold covers, end with the one yes/no offer that
-[SKILL.md](../SKILL.md#readiness-audit) describes:
+Summarize the highest-priority impediments and what remains unrun. End every readiness-audit report with a required
+closing evidence-basis line stating the inspected `HEAD`, the sources inspected, and that absence of a protection signal
+is not proof of enforcement. Name the appropriate asset or release owner in the rows for gaps at their boundaries. When
+the audit found any gap that scaffold covers (including blocked or unverified remote-protection gaps), end with the one
+yes/no offer that [SKILL.md](../SKILL.md#readiness-audit) describes:
 
 - init, for starter-file and protection gaps
 - feedback-loops, for a missing or stale verification skill

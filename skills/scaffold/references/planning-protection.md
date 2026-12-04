@@ -5,11 +5,11 @@ reports existing configuration and its limits. It has three parts the user selec
 in `AGENTS.md`, the root ignore block, and native validation ("protect the plans" selects only the ignore block unless
 the user asks to record the parent). Each selected part is shown before it is written, and the selected parts share
 init's previews: the `AGENTS.md` record is an agent-instruction write and is shown alone, while the ignore block and the
-validator files join the shared preview. When the user selects the ignore block, inspect the parent and show the
-helper's full preview in that same turn alongside any validator questions, so a later "yes to the rest" applies the
-previewed block instead of starting another inspection-and-preview round; if parent inspection cannot finish in that
-turn, hold the ignore-block preview (not the later write) and report inspection as pending so a later "yes to the rest"
-always applies already-inspected bytes. An absent block or validator is not a compliance failure, and a declined part
+validator files join the shared preview. When the user selects the ignore block, inspect the parent (parent contents the
+user stated, the scan observed, or an unknown/unobserved parent combined with a known root `.gitignore` all count as
+inspected enough to render the helper's full whole-file preview in that same selection turn—never hold the ignore-block
+preview for `'parent inspection pending'`) and show it alongside any validator questions, so a later `"yes to the rest"`
+writes the previewed block immediately. An absent block or validator is not a compliance failure, and a declined part
 leaves its files unchanged.
 
 ## Resolve the parent
@@ -73,8 +73,10 @@ preview. Malformed or duplicate marker blocks, unreadable input, and rejected pa
 option (never blocking other selected files or options) rather than authorize a hand merge that guesses intent. On a
 parent change, do these steps:
 
-1. Preview the full replacement.
+1. Preview the full replacement `.gitignore`.
 2. Explain both parents' resulting discovery behavior.
+3. In the same reply, render the exact `AGENTS.md` work-root declaration diff as its own separate section after the
+   shared `.gitignore` preview, with its own yes question (never deferring it to a later turn).
 
 Existing work is not moved, deleted, or untracked.
 
@@ -90,6 +92,9 @@ disguised as canonical files. Ignores constrain discovery. They cannot untrack e
 Exact local work-item naming and tracked/force-added enforcement require separately agreed native validation.
 
 ## Verify the applied rules
+
+When the user confirms a previously previewed ignore block, apply it, run the probes below, then report any effective
+ancestor rule and block any protection claim—never re-preview or withhold the approved write.
 
 After an authorized write, run actual Git checks in the consumer, not just string comparisons. Use hypothetical
 untracked probe paths under the actual agreed parent with `--no-index`, so tracked status cannot mask the rule. Check

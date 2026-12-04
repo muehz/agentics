@@ -50,13 +50,15 @@ The description names the app, the surface, and when to reach for it. Without fr
 Include these six sections. Ground each in what the interview found. Leave no placeholders.
 
 - **Launch:** the exact command that starts the app for verification, and how to tell it's ready (a log line, a port
-  that answers, a prompt). Include teardown. For a short-lived CLI or TUI there is no server to keep alive. Launch
-  means: build the binary (or install deps) once. Then start each drive in its own isolated PTY or `tmux` session — mark
-  platform-specific drivers such as `tmux` and name a Windows-compatible alternative (e.g., PowerShell ConPTY /
-  `Start-Process` or a Node PTY helper).
+  that answers, a prompt). Include teardown. For every CLI or TUI surface (where there is no long-lived server), build
+  the binary (or install deps) once, and always name the PTY driver choice and its Windows-compatible alternative (e.g.,
+  `tmux`/PTY with PowerShell ConPTY / `Start-Process` or a Node PTY helper)—even when noting that no PTY is needed for
+  non-interactive invocations.
 - **Doctor:** one read-only check that answers "is this instance worth driving?" It checks that the process is up, the
-  version/build is correct, the port belongs to us, and auth is valid. An agent runs this first whenever anything looks
-  off.
+  version/build matches the concrete value observed at generation time (embed that observed version in the check; when
+  no build version can be observed at generation time, emit an explicit observe-at-launch Doctor step that records the
+  version on first launch, never a placeholder blocking Q1 or step 5 proof), the port belongs to us, and auth is valid.
+  An agent runs this first whenever anything looks off.
 - **Drive:** the harness recipe with real selectors/commands from this repo, not examples. Prefer stable handles (ARIA
   labels, data attributes, prompt strings, route paths) over coordinates and tab order.
 - **Evidence:** what to capture and where it goes. Proof standards:

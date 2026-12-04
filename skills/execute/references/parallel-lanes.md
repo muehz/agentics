@@ -24,6 +24,14 @@ Neither commit holds code, and each holds one kind of artifact, so gate's contro
 commits. Each lane branch starts at the plan commit, so the branch has the approved plan and the merge rule in its
 history.
 
+**Worked start-point sequence:** (1) commit `.gitattributes` alone (`git add -- .gitattributes && git commit`), (2)
+artifact-only plan commit (`git add -- "$plan_file" "$state_file" && git commit` → `$plan_oid`), (3) write
+`temp/lanes/S<n>.md` packets, (4) print (never execute) single-quoted worktree + launch commands (passing the resolved
+branch, sibling directory, and plan SHA via `git worktree add -b "$lane_branch" -- "$lane_dir" "$plan_oid"` with
+single-quoted literal arguments in the printed output). Inside that worktree, an `S<n>` lane session runs
+`agx flow bind` with `--slice S<n>`, `enter run`, and `/agentics:execute auto` on that slice (only `S<n>` tasks, closing
+via `gate`).
+
 **Merged lanes.** A lane merges into the pull request base, the branch the plan targets, not into this session's branch.
 Resolve the base branch and its remote with the [resolver](../../git/references/base-and-remote.md) and use its
 `base-ref` line; never assume `origin`. Before you write packets, skip every lane that has already merged. Read the

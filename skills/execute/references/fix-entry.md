@@ -176,6 +176,8 @@ forward carries the reason, the report, and the yes, and the flow's phase record
        unstaged and uncommitted. A change that failed only the size signal and fits one task can take the middle path
        there. For a [user's change](#a-users-change), the forward also carries the reason, the report, and whether the
        runtime-change yes and the waiver row are already recorded.
+    4. In the `committed` setting, stage only `<work-root>/unassigned/state.tsv` with its own `git add` and commit it as
+       the artifact-only trail commit (step 7), so a pivot never leaves the trail unstaged or mixed with change paths.
 
     A user request for the chain, at any point, ends the fix the same way.
 

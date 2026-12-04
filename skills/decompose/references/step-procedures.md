@@ -20,12 +20,12 @@ one question: "If this task fails, which other tasks are blocked?"
 ### Parallel lanes lifecycle
 
 Mark qualifying slices `**Lane:** yes` after the **Dependencies** line of each qualifying slice, by the lane rule under
-**Lanes** in [chain-artifacts.md](chain-artifacts.md#slices-inside-planmd). Omit `**Lane:** yes` on any slice that
-shares a file with another slice (including a later dependent slice), and on every slice of a consolidated single-path
-plan. Mark lanes against the merge state when the plan is written. After the plan is approved, a lane's merge is
-recorded as a `note lane-S<n>` row, never as an edit to the plan, because an edit makes the approval stale. Re-mark
-lanes only on a plan update that already needs a new approval. A lane adds no approval question and no file; `execute`
-writes the launch packets.
+**Lanes** in [chain-artifacts.md](chain-artifacts.md#slices-inside-planmd). Omit `**Lane:** yes` only on a slice that
+shares a file with another open lane (never disqualify on a later dependent slice), or on every slice of a consolidated
+single-path plan. Mark lanes against the merge state when the plan is written. After the plan is approved, a lane's
+merge is recorded as a `note lane-S<n>` row, never as an edit to the plan, because an edit makes the approval stale.
+Re-mark lanes only on a plan update that already needs a new approval. A lane adds no approval question and no file;
+`execute` writes the launch packets.
 
 ### Bespoke workflow design
 
@@ -57,9 +57,11 @@ no-workflow-fits rule), the plan's first deliverable is the **designed workflow 
 
 ## Step 0: Preflight edge cases
 
-- **Forwarding and insistence.** Forward once by [forwarding.md](../../routing/references/forwarding.md) and name the
-  open question the target needs, for example: "This is still an idea with no stated requirements, so I'm handing it to
-  `intent` to shape the problem." When the user insists on a plan anyway (even asking you to make reasonable
+- **Forwarding and insistence.** Forward once by [forwarding.md](../../routing/references/forwarding.md) in **exactly
+  one line** naming what is missing and the target (for example:
+  `"This is still an idea with no stated requirements, so I'm handing it to intent to shape the problem."`). When
+  drafting a spec inline under row 11, fill the spec card's `Out of scope` and `Risk` lines from the body sections
+  rather than writing `'none stated'`. When the user insists on a plan anyway (even asking you to make reasonable
   assumptions), ask once for the requirements the plan would rest on—listing the open decisions—without making
   assumptions on the user's behalf and without forwarding again. Requirements the user states in reply are concrete
   inline requirements, and row 12 accepts them. Only if the user answers that requirements ask with explicit assumptions
@@ -68,9 +70,10 @@ no-workflow-fits rule), the plan's first deliverable is the **designed workflow 
 - **Input readiness.** A source artifact is an intent, spec, or design in the repository. An approved spec carries real
   solution behavior, acceptance criteria, and scope; approval does not fill placeholders. Inline requirements and a
   legacy design need enough definition to write testable tasks. When a source leaves solution behavior, an interface, or
-  a meaningful design choice undefined, run `spec draft` with the existing decisions and the precise gap, as row 11
-  does. Do not infer missing requirements. Do not count explicitly deferred follow-ups as requested increments. No
-  internal handoff authorizes implementation or external publication.
+  a meaningful design choice undefined, run `spec draft` inline in this reply with no forward line (for example, under
+  row 11: draft the spec inline, then continue writing the plan in the same turn), passing the existing decisions and
+  the precise gap. Do not infer missing requirements. Do not count explicitly deferred follow-ups as requested
+  increments. No internal handoff authorizes implementation or external publication.
 - **The routine hand-off.** `spec` hands over a reviewed spec without asking its approval when its tier is routine.
   Decompose accepts it when its `**Spec review:**` line is recorded under **Scope Decisions**, its Policy Conflicts has
   no `Resolution: open` entry, its **Further Notes** record no unresolved solution blocker, and its `challenge spec.md`
@@ -94,9 +97,10 @@ no-workflow-fits rule), the plan's first deliverable is the **designed workflow 
   intent's settled answers beside them. The plan's challenge record holds the answers, and `intent.md` is not rewritten.
   An answer that changes a settled requirement goes to `intent`.
 - **The empirical fork.** Record every observed answer in the plan as a lookup and identify any task held by missing
-  evidence. Take fixture paths directly from the lookup script rather than asking the user for them; reuse any existing
-  fixture case shown by the lookup, and add a new fixture task only when the source names a behavior that case
-  observably cannot cover.
+  evidence. Take existing fixture paths from the lookup script rather than asking the user for them; a new-file fixture
+  task names its own path under **Files to create** (Step 2) and is never held because lookup output lacks it. Reuse any
+  existing fixture case shown by the lookup, and add a new fixture task only when the source names a behavior that case
+  is **observably** shown unable to cover (never assumed).
 - **Concrete inline requirements.** A plan built from concrete inline requirements writes `derived-from: none` and
   records every stated requirement in `## Requirements` — never hold a stated requirement out for lack of a repository
   detail you can inspect or look up directly.
@@ -147,8 +151,10 @@ the ignored `temp/`.
 
 - **Reuse.** A prior review of the same unchanged plan can be reused only with its scope and resolutions available.
 - **Resolutions.** Rebuild gaps the source already answers or the user answers now in place, then run and report the
-  full Step 5 sequence in order through Step 6's approval offer. When the challenge finds no real gap, record
-  `challenge plan.md` `ok` and go straight to Step 5 and Step 6's approval question. Never silently invent an answer.
+  full Step 5 sequence in order through Step 6's approval offer. Any scope assumption inferred from challenge answers is
+  an open challenge question that must be asked and resolved before Step 5—never bundled into the approval question.
+  When the challenge finds no real gap, record `challenge plan.md` `ok` and go straight to Step 5 and Step 6's approval
+  question. Never silently invent an answer.
 - **An unanswered gap is a pending blocker.** An "undecided" answer counts as unanswered. When the user ends a challenge
   round early after answering some questions, record each remaining question's recommendation explicitly with source
   `recommendation taken when the user ended the round` (not bare unanswered) rather than omitting the taken
@@ -178,8 +184,9 @@ the ignored `temp/`.
   row per return from these values.
 - **Self-read fallback.** When the host cannot dispatch a subagent, read the finished plan against the reviewer prompt's
   criteria yourself in one pass, label the result `self-read (not independent)` in `**Plan review:**` and in the
-  approval question, and set every task's `**Packet review:**` to `yes — plan review was a self-read`, so `execute`
-  reviews every task at Stage 1. A self-read spends no independent run.
+  approval question, state in so many words in the approval question that `execute` will review every task at Stage 1,
+  and set every task's `**Packet review:**` to `yes — plan review was a self-read`. A self-read spends no independent
+  run.
 - **Review budget.** Each revision allows two independent runs. Count them from `review plan` rows whose evidence names
   the current `rev=` and `by=independent` (never from a header line or session memory). A `by=self` row is not counted.
     - Run 2 happens only when fixes for run 1's findings changed reviewed scope (a task, file, edge, or acceptance

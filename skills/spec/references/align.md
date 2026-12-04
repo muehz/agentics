@@ -33,20 +33,23 @@ auditing a repository's files. A description that clearly carries one part and a
 
 Read the rows in order; the first match wins.
 
-| Result                            | Action                                                                                    |
-| --------------------------------- | ----------------------------------------------------------------------------------------- |
-| Zero matches, none ambiguous      | The section body is the single line `n/a: no policy skills declared`. Skip steps 2 and 3. |
-| Exactly one match, none ambiguous | Load it.                                                                                  |
-| Otherwise                         | Ask once which to load, as the paragraph below says.                                      |
+| Result                            | Action                                                                                                               |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Zero matches, none ambiguous      | The section body is the single line `n/a: no policy skills declared`. Skip steps 2 and 3.                            |
+| Exactly one match, none ambiguous | Load it (for a repo-local match, run the branch-changed check below first and flag/ask if added or changed on HEAD). |
+| Otherwise                         | Ask once which to load, as the paragraph below says.                                                                 |
 
 The question lists every candidate with whether it is repo-local or plugin-provided, its classification, and a
-recommended choice, in the format of [question-format.md](../../routing/references/contracts/question-format.md). For a
-repo-local candidate it also says whether the file was added or changed on the current branch, because a skill added on
-the branch under review would otherwise choose the rules that review applies. Run `git diff --name-only <base>...HEAD`
-once, against the base that the [base resolver](../../git/references/base-and-remote.md) gives, and compare each
-candidate's path with that output as text. Never put a candidate path on a command line: the branch controls the path,
-and a path such as `$(…)` would run in the shell. The answer selects what to load. Follow every selected skill. A
-contradiction between two of them is a conflict entry, never a reason to drop one.
+recommended choice, in the format of [question-format.md](../../routing/references/contracts/question-format.md). For
+every repo-local candidate — including a single repo-local match — check whether the file was added or changed on the
+current branch, because a skill added or edited on the branch under review would otherwise choose the rules that review
+applies. Run `git diff --name-only <base>...HEAD` once, against the base that the
+[base resolver](../../git/references/base-and-remote.md) gives, and compare each candidate's path with that output as
+text. Never put a candidate path on a command line: the branch controls the path, and a path such as `$(…)` would run in
+the shell. If a single repo-local match was added or changed on the current branch, flag that (together with any
+malformed declared frontmatter version found during discovery) in one question and ask once before loading it. The
+answer selects what to load. Follow every selected skill. A contradiction between two of them is a conflict entry, never
+a reason to drop one.
 
 In an [unattended](../../routing/references/contracts/unattended.md) run, the question goes into the report. Load no
 candidate, and write one conflict entry that names the candidates and reads `Resolution: open`, so the spec reaches no
@@ -87,14 +90,16 @@ For each applicable requirement the policies state, classify the solution. Read 
 | Complies as drafted                                    | none                                                                                                        |
 | Otherwise: what the requirement asks cannot be decided | a **conflict entry** that says what is unclear                                                              |
 
-`<skill>` is the policy skill's `name`. `<identifier>` is the policy's own id, heading, or path as the skill exposes it.
-Align writes add detail that a reviewer can trace to a policy. They never remove or reword content that traces to the
-user or the code. They never touch `intent.md`.
+`<skill>` is the policy skill's `name`. `<identifier>` is the policy's own id or heading as the skill exposes it, or the
+referenced document path (for example `health.md`) when the skill exposes no id. Align writes add detail that a reviewer
+can trace to a policy. They never remove or reword content that traces to the user or the code. They never touch
+`intent.md`.
 
 ### 4. Write the Policy Conflicts section
 
 With zero matches, the whole body is the single line `n/a: no policy skills declared`. Otherwise the section carries
-four labeled lines, then a numbered list:
+four labeled lines, then a numbered list (the ids, `(must)` strengths, and `"architecture board"` route below are
+illustrative only—never copy or reuse them):
 
 ```
 ## Policy Conflicts
@@ -122,7 +127,8 @@ Every numbered entry ends with a `Resolution:` line. It reads one of `open`, `re
 `exception accepted YYYY-MM-DD: <reason>`. `spec` writes `open` on every new entry. It never resolves a conflict on its
 own. Only the user's answer changes the line. `resolved:` names the change that removed the conflict.
 `exception accepted` records the date and the user's reason to proceed despite it. While any entry reads `open`, `spec`
-asks no approval question: it lists the open entries and asks how each is resolved. The
+asks no approval question: it lists the open entries and asks how each is resolved (quoting only the recorded entry text
+and stating plainly when the policy body was not read rather than paraphrasing it). The
 `none: the draft satisfies every policy read` line and the `n/a: no policy skills declared` body carry no `Resolution:`
 line.
 
@@ -164,13 +170,17 @@ resolution wording throughout.
     land on a command line. Write the row only when the name matches `^[a-z0-9][a-z0-9-]*$` and each version matches
     `^[0-9]+\.[0-9]+\.[0-9]+$`, the semver form the [contract](policy-skill-contract.md#version) requires. Otherwise
     write no row, report the value as malformed, and ask the user how to proceed before any approval question: a value
-    such as `$(…)` would run in the shell.
+    such as `$(…)` would run in the shell. While that malformed-version question is open, do **not** state that the
+    spec's approval is current.
 
 6. **Write and stage.** Otherwise write `spec.md`, stage it explicitly with `git add -- <work-folder>/spec.md` and
    confirm `git diff --cached --name-only` names it (as [draft.md](draft.md#rows-and-staging) says). When step 2 found a
    current approval, record the revocation and stage `state.tsv` with `git add -- <work-folder>/state.tsv`:
 
-        agx flow log spec revoke spec.md ok "<what align changed>" none "spec approve the aligned spec" --folder <work-folder>
+        agx flow log spec revoke spec.md ok "<what align changed>" none "<next>" --folder <work-folder>
+
+    Set `<next>` to `"spec resolve policy conflicts"` whenever any Policy Conflicts entry reads `Resolution: open`, and
+    to `"spec approve the aligned spec"` otherwise.
 
 7. **Review and approval.** A write that adds or alters behavior, an interface, or a success criterion starts a new
    review revision, so the review runs before any approval question ([budget](draft.md#independent-review)). A write

@@ -39,16 +39,19 @@ command text. Verify that a commit ID is hexadecimal or a stash ordinal is decim
 
 Before a rebase or cherry-pick that can create commits, use read-only Git data to resolve the selected commits and the
 paths and content the replay can change. Use the artifact identification rules in the
-[session artifact check](commit.md#check-session-artifacts-before-committing), including titles at custom paths. If the
-replay is known to write no session artifact, continue with the existing workflow.
+[session artifact check](commit.md#check-session-artifacts-before-committing), including titles at custom paths. A
+path-and-title check of `git log --name-only` over the replay range establishes that the replay writes no session
+artifact, and the workflow continues normally.
 
 When an automatic replay can write a session artifact, establish and check the exact resulting candidate bytes for every
 such commit before a command that may create those commits. An original commit's blob or an earlier staged resolution
 does not establish what a later replay will write. If any relevant candidate cannot be established or fails the check,
 hold the command and give a sanitized reason (never echoing prohibited values). **This hold applies to both starting a
 rebase/cherry-pick (`git rebase`, `git cherry-pick`) and continuing a stopped one (`--continue`) whenever any later
-replayed commit's artifact blob is indeterminate.** Preserve the current authorization, index, operation state and
-history. Do not start or continue a rewrite to discover the candidate.
+replayed commit's artifact blob is indeterminate.** When reporting outcomes across multiple runs or cases, report
+**every** outcome explicitly (`fast-forward`, `up-to-date`, `held`, `eligible`) and note that the hold applies **both
+before start and before continue**. Preserve the current authorization, index, operation state and history. Do not start
+or continue a rewrite to discover the candidate.
 
 For a stopped operation, [Finish the operation](merge-conflicts.md#5-finish-the-operation) checks the current resolved
 staged candidate. If its continue command may commit later replayed changes as well, check the remaining scope as
@@ -71,12 +74,17 @@ prints as `<start-commit>`. It is the branch as it was before the rebase.
 
 ### 2. Resolve the base
 
-Run the resolver in [base-and-remote.md](base-and-remote.md). Put a base the user named on line 1. Read `base-branch`,
+Run the resolver in [base-and-remote.md](base-and-remote.md). Put a base the user named on line 1. When no base was
+named and the host is readable, read the current branch's open pull request base (`baseRefName`) before falling back to
+`remote-default`. Check the resolver's `protected` line: if the current branch is protected, stop and apply the
+[work-item branch rule](branch.md#the-work-item-branch) rather than rewriting a protected branch. Read `base-branch`,
 `base-remote` and `base-ref`. Ask the `question` lines for the base remote and the base branch in one round, as
 [How to call it](base-and-remote.md#how-to-call-it) says, which also says when a pointer answers one. If a partial reply
 answers only one open question (for example, naming the base remote while the base branch is still open), retain that
 answer, ask only the remaining open question, and **do not** rerun the resolver or fetch until every open question is
-answered; once answered, fill in both answers, rerun the resolver, and identify the resolved `base-ref`.
+answered; once answered, fill in both answers, rerun the resolver, identify the resolved `base-ref`, and immediately
+show step 3's pushed-commit list in that same turn so the user's reply naming the rebase, branch, and resolved base is
+the one confirmation.
 
 Take the first word of the `base-ref` line as data. In the same command that consumes it, pass it as one argument to
 `git rev-parse --verify --end-of-options` with `^{commit}` appended. Keep the full hexadecimal commit ID as `base_oid`
@@ -108,7 +116,10 @@ git branch -r --contains "<pushed-commit>"
 
 Show the pushed commits from step 3 and the remote branches this command lists. Say what is lost: each of those commits
 gets a new identity, the local branch no longer matches those remote branches, and anyone who has pulled them must
-reconcile. Say that updating the remote branch afterwards needs `push force` under its own request. Then ask once.
+reconcile. Say that updating the remote branch afterwards needs `push force` under its own request. Then ask once. A
+confirmation covers **only** the branch and rewritten commit list actually displayed from step 3; if the resolved branch
+or rewritten commit list differs from what was shown (or was not yet displayed), show the new branch and commit list
+from git output and ask once before rebasing.
 
 ### 5. Rebase
 
@@ -345,7 +356,9 @@ Report, from this output:
 
 ## Cherry-pick
 
-The cherry-pick copies the named commits onto the current branch, in the order the user gave them.
+The cherry-pick copies the named commits onto the current branch, in the order the user gave them. Because cherry-pick
+writes commits, apply the [work-item branch rule](branch.md#the-work-item-branch) (via the resolver's `protected` line)
+first if the current branch is protected or detached.
 
 ### 1. Record the start
 
@@ -436,8 +449,9 @@ The search needs three things:
 - **A known good commit.** The user names it. When none is named, ask for it. Do not guess one.
 - **A bad commit.** It is the current commit unless the user named another.
 - **A test.** It is a command that exits `0` on a good commit and with `1` to `127` on a bad one. Exit `125` marks a
-  commit that cannot be tested, and git skips it (when the test can fail for reasons other than the bug, such as a build
-  or compile error, wrap it so those cases exit `125`). The test must leave tracked files unchanged.
+  commit that cannot be tested, and git skips it. When the given test can also fail on build or compile errors (such as
+  `go test`), wrap it in a script that exits `125` on build failure or ask once whether to wrap it. The test must leave
+  tracked files unchanged.
 
 Ask for everything that is missing in one round.
 
@@ -497,11 +511,19 @@ report where the checkout is and stop.
 
 ### 6. Report
 
-Report, from the output of steps 4 and 5:
+Report from the output of steps 4 and 5 using this shape (filling every field from the captured output rather than
+referencing it):
 
-- the first bad commit, with its author, date, subject and changed files, or the remaining candidates when git named no
-  single commit
-- the good commit, the bad commit and the test that were used
-- that the checkout is back on the starting branch at the starting commit
+```text
+First bad: <full commit SHA, or remaining candidates when skipped commits left no single commit>
+Author:    <author>
+Date:      <YYYY-MM-DD>
+Subject:   <subject>
+Files:     <changed files from git show --stat>
+Good:      <good commit>
+Bad:       <bad commit>
+Test:      <test command or wrapper>
+Checkout:  back on <starting branch or detached commit> at <starting SHA>
+```
 
 When the search did not finish, report the step it stopped at and what git printed, after step 5 has run.

@@ -60,10 +60,13 @@ work, finish the audit, and then forward the regression to `diagnose` by
     > ➡️ yes, if every command is one you expect this repository to run.
 
     On skip, nothing runs and the outcome is `blocked`, naming the declined live pass. This question holds as a safety
-    gate: a request to hurry does not answer it. The coordinator owns every drive. It follows the launch model in the
-    verification skill's own Launch section. Servers and UIs use one long-lived instance, driven serially. Short-lived
-    CLIs use a fresh isolated session per drive. Exercise every feature at least once. Hold three invariants for the
-    whole pass, whatever the failure:
+    gate: a request to hurry does not answer it. When drives or Step 2 subagent dispatches are simulated or supplied by
+    the session, state the per-feature subagent dispatch and each invariant (doctor before drive, evidence verified
+    after cleanup, residue removed) as simulated, treat a supplied or simulated re-drive as the live re-proof, and show
+    every drafted correction in one diff under one question. The coordinator owns every drive. It follows the launch
+    model in the verification skill's own Launch section. Servers and UIs use one long-lived instance, driven serially.
+    Short-lived CLIs use a fresh isolated session per drive. Exercise every feature at least once. Hold three invariants
+    for the whole pass, whatever the failure:
     1. **Doctor before drive.** Never drive an instance you haven't health-checked since it last did something
        surprising. Run doctor at these times:
         - Before the first drive.
@@ -80,11 +83,14 @@ work, finish the audit, and then forward the regression to `diagnose` by
        instance.
 
     A doctor failure caused by skill drift is drift. Draft its fix and retry once with it, before you call the pass
-    `blocked`; the fix is written only with the others in step 6. A feature that can't be reached is
-    `verified-unreachable` only with two named items: the concrete prerequisite (auth, entitlement, OS, external state)
-    and the route attempted. If the map omits that prerequisite, that is drift. Re-drive any harness fix live before it
-    is proposed. Those re-proofs count as drives. Do the final teardown after the last drive of the run. Evidence stays,
-    as the skill says.
+    `blocked`; the fix is written only with the others in step 6. When the skill's Launch/Doctor/Drive/Cleanup commands
+    are unreadable or drives are session-supplied, proceed with a simulated live pass stating each invariant (doctor
+    before first drive, evidence verified after cleanup, residue removed) and the harness re-drive before proposing; ask
+    `Run these commands` only when concrete changed commands can be shown, and always end with the separate
+    `Write the corrections` question in step 6. A feature that can't be reached is `verified-unreachable` only with two
+    named items: the concrete prerequisite (auth, entitlement, OS, external state) and the route attempted. If the map
+    omits that prerequisite, that is drift. Re-drive any harness fix live before it is proposed. Those re-proofs count
+    as drives. Do the final teardown after the last drive of the run. Evidence stays, as the skill says.
 
 5. **Triage.** Handle each finding by its class:
     - Wrong or missing user-POV description (including a `Driving it` step made stale by an intentional app change shown

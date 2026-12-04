@@ -41,7 +41,7 @@ Report only three kinds of finding:
       lacks the **At a glance** opener in `## Solution`. This applies when the spec's `**Written by:**` line names
       `spec` v3.15.0 or a later version. A spec written by an earlier version is exempt. A finding for a missing card
       element names the missing label and its location: the top of the file, between the title line and the first
-      heading.
+      heading. A missing card or missing card line is **Important**, not Minor.
 3. **Boundary.** A code block in the spec that is not an allowed kind. A code block is allowed only if it is one of
    these four:
     1. A fenced block tagged `pseudocode` that holds no function definition, function body, or test code. The tag does
@@ -79,7 +79,8 @@ by its consequence:
 
 - **Critical:** what ships would lose data, compromise security, or break the changed behavior for everyone.
 - **Important:** the plan would have to guess required behavior, or what ships would break a stated contract or a
-  success criterion. Most correctness and decision-gap findings, and every Boundary finding, are Important.
+  success criterion. Most correctness and decision-gap findings (including any missing card or card line), and every
+  Boundary finding, are Important.
 - **Minor:** a real defect that the plan can work around without guessing.
 
 Return a numbered list. Each finding has six lines:

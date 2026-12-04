@@ -163,11 +163,16 @@ or tables). Keep the index and local history as they are. Offer the existing pri
 public security finding. Only the user lifts an embargo. A previously approved commit or push does not approve different
 content or lift a hold.
 
-Every first-push or tag-set artifact check ends with an explicit **`eligible`** or **`held`** verdict for **every**
-supplied run/case (including an independent safe run). A **passed** artifact check records **eligibility only** under
-the existing authorization (for a safe first push, state `eligible`, note that it keeps `--set-upstream`, and report
-`push: not run`); when the push itself has not run, label the push **`not run`** and emit **no simulated push output**
-(no fabricated `* [new tag]` / `* [new branch]` lines and no post-push verification claiming refs were published).
+Every first-push or tag-set artifact check ends with an explicit **`eligible`** or **`held`** verdict line for **every**
+run/case described in the request—including any independent safe run described alongside held runs—before the response
+ends. A **passed** artifact check records **eligibility only** under the existing authorization (for a safe first push,
+emit a separate `eligible … keeps --set-upstream | push: not run` line); when the push itself has not run, label the
+push **`not run`** and emit **no simulated push output** (no fabricated `* [new tag]` / `* [new branch]` lines and no
+post-push verification claiming refs were published). Use this output template covering **every** run in the request:
+
+```text
+- Run <id/branch/tag>: <eligible | held> — <sanitized hold reason, or "passed; keeps --set-upstream on first push"> | push: not run
+```
 
 Before sending, confirm that the selected refs still name the checked source objects and that your evidence still covers
 the actual destination and scope. Recheck any changed inputs before proceeding, or hold if they cannot be rechecked.

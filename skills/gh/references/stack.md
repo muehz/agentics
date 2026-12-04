@@ -87,8 +87,9 @@ For work that has no branches or PRs yet. When the PRs already exist, use the
       order and the cascade cost in one line and proceed with no question.
     - **The check finds something outstanding, or the order is ambiguous.** Ask, as one ❓ question, whether to settle
       first, stack knowingly, or stop. Give a ➡️ recommendation. Create no branch, commit, or PR before the answer.
-    - **The request does not name the stack.** Offer it as one ❓ question, with the order and the cascade cost in the
-      offer. Wait for the answer the same way.
+    - **The request does not name the stack.** Offer it as one ❓ question with the order, cascade cost, and post-answer
+      command preview (`gh stack init <bottom>`, `gh stack add <layer>…`, `gh stack submit --auto`, no `--open`). Wait
+      for the answer the same way.
 
 3. **Create the base.** Save the approved layer names to scratch with the file-write tool. In the init call, read the
    bottom name from its record as `$bottom_branch`. Require a nonempty name that does not start with `-` and verify it
@@ -109,7 +110,9 @@ For work that has no branches or PRs yet. When the PRs already exist, use the
    [definition-of-done check](../SKILL.md#definition-of-done-github-confirms-the-stack). A clean exit from `submit` is
    not that confirmation. Write each layer's body bottom to top per
    [references/pull-requests/body.md](pull-requests/body.md#native-stack-layers) only after that check passes.
-7. **Merge.** The merge follows [Repository policy](../SKILL.md#repository-policy).
+7. **Merge & after-base-merge recovery.** The merge follows [Repository policy](../SKILL.md#repository-policy). End the
+   adoption report with one line previewing after-base-merge recovery: once the bottom PR merges, retarget the next PR
+   to trunk, merge trunk into it, and hand off a non-force `git push`.
 
 ```bash
 # bash: schema - api - ui, one layer per branch; commit each layer before adding the next
@@ -171,27 +174,32 @@ tool. Retarget, then **link**.
       first, stack knowingly, or stop. Give a ➡️ recommendation: settle first via `/agentics:triage pr <N>` when signals
       are outstanding, otherwise stack. Wait for the answer before any merge, push hand-off, base retarget, `link`, or
       settling work on the PRs.
-    - **The request does not name the stack.** Offer it as one ❓ question, with the order, the step 2 findings, and the
-      cascade cost in the offer. Wait for the answer the same way.
+    - **The request does not name the stack.** Offer it as one ❓ question with the order, step 2 findings, post-answer
+      command preview (`gh stack link <bottom> … <top>`, no `--open`), and all three cost clauses verbatim:
+      `Any lower-layer change cascades; every pushed layer above takes a merge commit; a rebase instead would rewrite review in flight.`
+      Wait for the answer the same way.
 
-4. **Chain the bases, bottom-up.** For each branch above the bottom, take the merge path in
-   [Rebase ripple](#rebase-ripple). Use the lower PR's head as the base and hand the push to `git push`, with no force.
-   A PR opened in another session can have no local branch here, or a local copy behind CI's pushes. To retarget the PR,
-   load the lower branch's recorded name into `$lower_branch` in the same call and pass the verified PR number as
-   `$pr_number` to `gh pr edit "$pr_number" --base "$lower_branch"`. The bottom PR keeps the trunk base.
+4. **Chain the bases, bottom-up.** For **every** branch above the bottom, run the merge path in
+   [Rebase ripple](#rebase-ripple) (fetch, merge the lower PR's head, and hand a non-force push to `git push`)
+   **before** retargeting—a missing local clone or an unrun ancestry check is never a reason to skip the merge path.
+   Only after the upper layer holds the lower head, retarget the PR by loading the lower branch's recorded name into
+   `$lower_branch` in the same call and passing the verified PR number as `$pr_number` to
+   `gh pr edit "$pr_number" --base "$lower_branch"`. The bottom PR keeps the trunk base.
 
-5. **Link the stack.** Each branch that `link` would push is handed to `git push` first, so `link` only links. Use
-   `gh stack link <bottom> <…> <top>` with PR numbers or branch names in **bottom-to-top order**. Without
-   `--base <trunk>`, `link` sets the bottom PR's base to the repository's default branch. Pass `--base <trunk>` whenever
-   trunk is another branch. `link` adopts existing open PRs and needs no local tracking state. **Base-chaining alone
-   creates no stack.** Until `link` runs, GitHub holds no stack object, and the stack UI shows nothing. Never report a
-   stack built on base edits alone.
+5. **Link the stack.** Each branch that `link` would push is handed to `git push` first, so `link` only links. Use the
+   canonical form `gh stack link --base <trunk> <bottom-PR#> <…> <top-PR#>` in **bottom-to-top order** (numeric
+   arguments are read as PR numbers when no stack exists yet; omit `--base <trunk>` only when targeting the default
+   branch). `link` adopts existing open PRs and needs no local tracking state. **Base-chaining alone creates no stack.**
+   Until `link` runs, GitHub holds no stack object, and the stack UI shows nothing. Never report a stack built on base
+   edits alone.
 6. **Confirm the stack on GitHub.** Use the
    [definition-of-done check](../SKILL.md#definition-of-done-github-confirms-the-stack). `gh stack view` cannot confirm
    it. `view` reads local tracking. It reports nothing for a link-built stack unless the current branch is in a stack.
    Write each layer's body bottom to top per
    [references/pull-requests/body.md](pull-requests/body.md#native-stack-layers) only after that check passes.
-7. **Merge.** The merge follows [Repository policy](../SKILL.md#repository-policy).
+7. **Merge & after-base-merge recovery.** The merge follows [Repository policy](../SKILL.md#repository-policy). End the
+   adoption report with one line previewing after-base-merge recovery: once the bottom PR merges, retarget the next PR
+   to trunk, merge trunk into it, and hand off a non-force `git push`.
 
 ## Rebase ripple
 

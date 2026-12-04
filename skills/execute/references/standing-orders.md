@@ -84,6 +84,11 @@ steps:
    `agx flow log execute approve plan.md ok "<why>" auto "execute run the plan" --folder <plan folder> --expect-blob <hash>`,
    as [flow-state.md](flow-commands.md#commands) shows.
 4. In a committed work folder, stage `state.tsv` with its own `git add`.
+5. Then finish Step 1 sub-step 6 in the same turn—with `$branch` and `$plan_folder` captured from git/flow:
+    - `agx flow log execute enter run ok "start auto run" "mode=auto branch=$branch" "execute run wave 1" --folder "$plan_folder"`
+    - `agx flow bind --folder "$plan_folder"`
+    - `git add -- "$plan_folder/plan.md" "$plan_folder/state.tsv" && git commit -m "chore(flow): record approved plan and enter run"`
+      (artifact-only commit, explicit pathspecs).
 
 The `why` names the tier and the signals that fired, as `<tier>: <signals>; <basis>`. For example,
 `n/a: no spec; user invoked /agentics:execute on the plan`. Another example: a plan that derives from a spec carries its
