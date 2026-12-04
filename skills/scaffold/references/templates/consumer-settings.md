@@ -257,14 +257,19 @@ These source checks were made on 2026-10-14. Recheck capabilities for the instal
 | Copilot hooks | Command pre-tool errors deny, but timeouts and HTTP failures can fail open.                                                    |
 | Copilot hooks | CLI and cloud-agent coverage differ.                                                                                           |
 
-Illustrative native Codex (`~/.codex/config.toml` + `.codex/hooks.json`) and Copilot CLI (`.github/hooks/hooks.json` +
-`--allow-tool`) fragments (never copy Claude JSON):
+Illustrative native Codex (`~/.codex/config.toml` + `.codex/hooks.json`, verify via `codex --version`) and Copilot CLI
+(`.github/hooks/hooks.json` + `--allow-tool`, verify via `copilot --version`) fragments (never copy Claude JSON):
 
 ```toml
 # ~/.codex/config.toml (beta permission profile; does not compose with legacy sandbox settings)
 [profiles.inner_loop]
 approval_policy = "on-request"
 # Restrict allowed commands to reviewed scripts only (e.g., npm run build, npm test, npm run lint).
+```
+
+```text
+# Copilot CLI native tool allow rules (command-line flags; do not invent permissions.allow/deny JSON)
+copilot --allow-tool 'shell(git status)' --allow-tool 'shell(npm run build)' --allow-tool 'shell(npm test)'
 ```
 
 ```json

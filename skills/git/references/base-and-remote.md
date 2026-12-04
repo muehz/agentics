@@ -35,23 +35,21 @@ itself reads no pointer. The caller reads them, as [How to call it](#how-to-call
    the canonical one, naming the pointer's URL.
 6. Run the block inline in your shell tool, as written, from inside the repository. Do not save it to a script file
    first. It prints the result lines on standard output and nothing else.
-7. Read the lines by name. Ask only the `question` lines for the names you use, in one round, and leave the others
-   unasked, except as step 8 says.
-8. When the instruction files at the step 5 revision hold a `Base branch:` pointer and the output reads
-   `base-branch: … source: remote-default` or `base-branch: unresolved`, run the block again with the pointer on line 1
-   and `recorded` on line 2, and do not ask the base branch question. Report the rerun's `source: recorded` as coming
-   from the pointer. The pointer stands in only for the remote's default branch, as
-   [repo-conventions.md](../../routing/references/repo-conventions.md#base-branch) says, so a base the user named, a
-   recorded base or a pull-request base is never replaced.
-9. When every open question is answered, fill in the matching input lines (base branch line 1, base remote line 3, push
-   remote line 4) and rerun the block; each answered line reads `source: user`. On a partial reply (e.g. base remote
-   answered, base branch still open), retain the answer, ask only the remaining open question, and do not rerun or fetch
-   until all open questions are answered.
+7. Read the lines by name. Ask only the `question` lines for the names you use in one round, leaving others unasked
+   (except step 8). When `base-remote` is unresolved, `base-branch` is also open—ask both in that round; a signed-in
+   host's fork parent resolves `base-remote` without a question.
+8. When step 5's instruction files hold a `Base branch:` pointer and the output reads
+   `base-branch: … source: remote-default` or `unresolved`, rerun with the pointer on line 1 and `recorded` on line 2,
+   skip the base-branch question, and report `source: recorded` as coming from the pointer (never replacing a user,
+   recorded, or pull-request base).
+9. Once every open question is answered, fill in the matching input lines (base branch line 1, base remote line 3, push
+   remote line 4) and rerun; each answered line reads `source: user`. On a partial reply, retain the answer, ask only
+   the remaining open question, and do not rerun or fetch until all are answered.
 
-User answers hold for the session: keep them on later runs and never re-ask. Never treat `remote-default` as an answer
-to an open base-branch question. Recommend, for the base remote, the pull request's target remote or else the remote
-holding the default branch; for the base branch, the pull request's base (`gh pr view --json baseRefName`) or else the
-remote default.
+Keep user answers for the session without re-asking. Never treat `remote-default` as answering an open base-branch
+question. Recommend for base remote the PR's target remote or default-branch remote; for base branch, the PR base
+(`gh pr view --json baseRefName`) or the recommended remote's default (`git ls-remote --symref -- "$remote" HEAD`),
+omitting a recommendation if unreadable.
 
 Every line is resolved for the current branch, so run the block again after any switch to another branch.
 

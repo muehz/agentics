@@ -590,9 +590,9 @@ destroys user state with no code review to catch a slip. The confirmation steps 
 
 ### 1. Snapshot and audit
 
-Record free space first (`df -h .` / `Get-PSDrive -Name (Get-Location).Drive.Name`). Then enumerate **from
-`git worktree list --porcelain`, never from hand-typed or remembered paths**. A hand-typed parent directory misses
-worktrees created elsewhere. Skip the main checkout.
+Record free space (`df -h .` / `Get-PSDrive -Name (Get-Location).Drive.Name`). Build the audit **only from live
+`git worktree list --porcelain` output**—never from hand-typed paths or assumed state, stopping if unavailable. Skip the
+main checkout.
 
 The integration branch comes from the resolver that [Fork code](#fork-code) links, never from an assumed name. Run it
 once, from the directory where prune was invoked, and read its `base-branch` and `base-ref` lines. Resolve the selected

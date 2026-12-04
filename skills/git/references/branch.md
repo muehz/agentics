@@ -87,10 +87,11 @@ start point, say that the start point was not used.
 
 ## Rename
 
-`branch rename <new>` renames the current branch. The rename is local. A rename right after the work-item branch rule
-acts on the work-item branch the run just created: run `git branch -m -- "$new"` directly (never `-M`, no confirmation
-question), and report the old name, new name, and upstream (`none` when unset). Only if the current branch is literally
-on the `protected` line, stop and name the work-item branch.
+`branch rename <new>` renames the current branch. The rename is local. When this run or the previous turn already
+created a work-item branch off a protected branch, the rename acts on that work-item branch: re-read
+`git branch --show-current` first and stop only if that read prints a name on the `protected` line; otherwise run
+`git branch -m -- "$new"` directly (never `-M`, no confirmation question) and report the old name, new name, and
+upstream (`none` when unset).
 
 ### 1. Read the current branch
 
@@ -240,7 +241,8 @@ the branch again at that commit.
 
 This is the rule a skill follows before the first commit of a work item. It is step 2 of
 [the commit contract](commit.md#the-commit-contract). It keeps work-item commits off a detached HEAD and off the
-protected branches.
+protected branches. Build the work-item branch name only from live command output and repository branch-naming rules
+read in this session, never from assumed state; stop if that output is unavailable.
 
 ### 1. Read the current branch
 

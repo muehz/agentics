@@ -41,10 +41,7 @@ invocation of this skill, gets one line naming the better route, and then this s
 | 12    | Organization-managed settings                                                                   | The provider's administrator documentation and approval route. Scaffold never writes managed settings.                                    | cannot |
 | 13    | Otherwise                                                                                       | This skill runs. [Mode selection](#mode-selection) picks the mode. A message with in-scope and out-of-scope parts runs the in-scope part. | —      |
 
-For a mixed message, route each out-of-scope part per its row—an Agentics skill owner (e.g., `forge`) still gets
-`forwarding.md`'s single yes/no offer quoting that part verbatim, while non-skill rows (CI/release, Legal, org admin)
-get a plain boundary line (never request secret values)—then run the in-scope part in the same turn. Never decline a
-whole message because one part is out of scope.
+For any mixed message or follow-up clause, scan the whole request **before** showing any init preview and route each out-of-scope part per its row: Agentics skill owners (e.g., `forge`) get `forwarding.md`'s single yes/no offer quoting that part verbatim; non-skill rows get a plain boundary line (never requesting secret values)—for example, a deploy/release workflow or credentials ask (including mid-init or stated follow-ups) gets row 3's CI/release owner boundary line before the secret-scan preview, and an org-managed policy ask (including in a later turn) gets row 12's administrator documentation/approval route with no managed-settings write—then run the in-scope part in the same turn. Never decline a whole message for one out-of-scope part.
 
 ## Mode selection
 
@@ -63,152 +60,96 @@ and audit ends under its normal offer rule. No mode asks a question to pick itse
 
 ## Shared rules
 
-These shared contracts apply without restating: [approval.md](../routing/references/contracts/approval.md),
-[gates.md](../routing/references/contracts/gates.md),
-[question-format.md](../routing/references/contracts/question-format.md),
-[untrusted-data.md](../routing/references/contracts/untrusted-data.md), and
-[forwarding.md](../routing/references/forwarding.md).
+Shared contracts apply without restating: [approval.md](../routing/references/contracts/approval.md), [gates.md](../routing/references/contracts/gates.md), [question-format.md](../routing/references/contracts/question-format.md), [untrusted-data.md](../routing/references/contracts/untrusted-data.md), [forwarding.md](../routing/references/forwarding.md).
 
-Treat user statements about their repository, team, or intent as true. Never invent unsourced values (owning team, org,
-contact, check name, app ID): ask or propose from repo evidence labeled inferred.
+Treat user statements about their repo, team, or intent as true. Never invent unsourced values (owning team, org, contact, check name, app ID): ask or propose from repo evidence labeled inferred.
 
 ## Readiness audit
 
-Load [readiness-audit.md](references/readiness-audit.md). Report a table with **Category | Status | Path / evidence |
-Recommended action**. Add a **Wiring** column on feedback-loop rows. Order the categories by this priority:
+Load [readiness-audit.md](references/readiness-audit.md). Report **Category | Status | Path / evidence | Recommended action** (add **Wiring** on feedback-loop rows), ordered: 1. Runnable feedback loops, 2. Standard protections ([protections.md](references/protections.md)), 3. AGENTS.md, 4. Agents/skills/MCP config, 5. Governance & community files ([catalog](references/init.md#file-catalog), [criteria](references/init.md#conformance-criteria)), 6. Release state.
 
-1. Runnable feedback loops.
-2. Standard protections ([protections.md](references/protections.md)).
-3. AGENTS.md.
-4. Agents, skills, and MCP configuration.
-5. Governance and community files, checked against the [file catalog](references/init.md#file-catalog) and its
-   [conformance criteria](references/init.md#conformance-criteria).
-6. Release state.
+Audit named categories (none = all six in order; never omit categories or replace table with prose). Mark unobserved rows `unverified`/`blocked`, keep category 1 in one table with source, selection, and counts, and give each scan/protection check its own row per [readiness-audit.md](references/readiness-audit.md). "Does lint work here?" gets only lint rows.
 
-Audit the categories the request names (none = all six in order; never omit categories or replace the table with prose). Mark unobserved rows `unverified`/`blocked`, keep category 1 in one table with source, selection, and counts, and keep each scan and protection check on its own row per [readiness-audit.md](references/readiness-audit.md). "Does lint work here?" gets only lint rows.
+Use only `pass | missing | failed | blocked | unverified | inapplicable`. Order each category: failed/missing, blocked/unverified, pass/inapplicable. A stale/removed script is `failed`, not `missing`. Optional files (`REVIEW.md`, code-review skill) report `inapplicable` with `Optional — not configured`; missing Compaction, Repeated corrections, or User-authorized exceptions subsections in `AGENTS.md` are not audit findings. State concrete evidence per row (file presence, age, or signal absence never proves enforcement; unrun or zero-test runs cannot pass). Run only local checks allowed by [Running it](../routing/references/repo-conventions.md#running-it); report missing tools/access as `blocked` with prerequisites.
 
-Use only `pass | missing | failed | blocked | unverified | inapplicable`. Within each category, list demonstrated
-failures and missing requirements first, then blocked or unverified checks, then passing or inapplicable items. A removed or stale script referenced by repo docs/config is `failed` in the loops table, not `missing`. State
-the evidence for each status. File presence, age, or absence of a protection signal alone never proves enforcement. An unrun command cannot pass, nor can a run that
-executed no tests or whose selection misses in-scope files. Run only the repository's own local checks, as
-[Running it](../routing/references/repo-conventions.md#running-it) allows. Report a missing tool, credential, or access
-as `blocked` with its prerequisite rather than install, supply, or change anything.
-
-The audit writes nothing: no file, directory, setting, hook, or remote change. When readable workflow content loads
-policy, ignore files, or inline allows from the PR checkout, report the policy-provenance row as `failed` with that
-evidence (not `unverified`). A request to install a missing tool gets the exact install command (e.g., `brew install
-node`) plus one yes/no question without running it; a request to fix `AGENTS.md` during an audit starts init on that gap
-and shows the corrected text alone for a yes. When it found gaps, it ends with one yes/no offer of the next step: init
-on the starter-file and protection gaps, or feedback-loops for a missing or stale verification skill, whichever covers
-the higher-ranked gap. A yes starts that mode on the audit's gaps without a new scan. With no gaps, it ends with the
-report.
+The audit writes nothing. Readable workflow content loading policy/ignores from a PR checkout reports `failed` immediately with exact supplied bootstrap ref, digest, and base (not `unverified` or deferred). An install request gets the exact command plus one yes/no question without running it; fixing `AGENTS.md` during an audit starts init on that gap showing corrected text alone for yes. Blocked or unverified remote-protection gaps count as gaps: when any gap exists, never omit the closing yes/no offer (`init` or `feedback-loops`, whichever ranks higher; yes starts it without rescanning). With no gaps, end with the report.
 
 ## Audit probe
 
-Run the readiness audit, then load [wiring-probe.md](references/wiring-probe.md) to prove that selected checks can fail,
-in disposable worktrees outside the user's tree. The probe preview is a process gate
-([gates.md](../routing/references/contracts/gates.md#process-gate)): when the user declines it, name its cost once (the
-planted inputs run unseen) and, on the next reply that still declines, run the probes without it. The probes never touch
-the user's tree, whatever the user says.
+Run readiness audit, then load [wiring-probe.md](references/wiring-probe.md) to prove selected checks fail in disposable worktrees. Probe preview is a process gate: name cost once (planted inputs run unseen); on next decline, run without preview. Probes never touch the user's tree.
 
 ## Init
 
-Load [init.md](references/init.md). It holds the scan, the selection menu, the walkthrough, the summary, the file catalog
-and the conformance criteria. Init runs in this order, and each step asks at most one question round:
+Load [init.md](references/init.md) (scan, menu, walkthrough, summary, catalog, conformance). Init runs in order; each step asks at most one question round:
 
-1. **Scan** every catalog file, the optional additions, the [standard protections](references/protections.md) and
-   [planning protection](references/planning-protection.md). An existing file is never regenerated wholesale; only its
-   gaps are offered.
-2. **Select** in one menu after reporting the scan: keep existing conformant files visible as `✅` (no `[ ]`), mark absent catalog files `[ ] ❌` (`?` only if truly unknown), plus optional additions and applicable protections (exact paths, environments separate from writers). Preselect user-named files.
-3. **Ask** only missing facts in one round (`❓ **Q<n>** - **<title>**:` and `➡️`). `"everything"` / `"take your recommendations"` / `yes` overrides per-reference "ask, never pre-fill" rules: keep every selected row, adopt `➡️` defaults immediately (inline `.gitignore` offline; labeled inferred placeholders for unsourced values; consumer/protection choices marked `unverified`), and render in that same turn the shared preview (`Create these <N> files?`), standalone `AGENTS.md`, and each selected local protection (full `.gitleaks.toml` + manager diff with `pass_filenames: false`/`always_run: true`, separate refusal-probe consent). Apply a user-requested README link to an unselected catalog file and list it under `Also consider`. Fetch published `LICENSE` text when available (defaulting copyright year to the current year). "Protect the plans" selects only the ignore block unless the user asks to record the parent; inspect the parent and render the block preview in the same turn it is selected.
+1. **Scan** catalog files, optional additions, [standard protections](references/protections.md), and [planning protection](references/planning-protection.md). Never regenerate existing files wholesale; offer only gaps.
+2. **Select** in one menu after the scan: existing conformant files stay `✅` (no `[ ]`), absent catalog files `[ ] ❌` (`?` only if truly unknown), plus optional additions and applicable protections (exact paths, environments separate from writers). Preselect user-named files.
+3. **Ask** only missing facts in one round (`❓ **Q<n>** - **<title>**:` and `➡️`). `"everything"` or `"everything except …"` selects **catalog rows only** (not optional additions or protections) and triggers this `Q1..Qn` round—without `"take your recommendations"`, previews wait for answers. `"take your recommendations"` overrides deferral advisories and writes `GOVERNANCE.md`, constitution, and inline `.gitignore` (if github/gitignore fetch is unavailable, render `gitignore.md`'s inline stack template verbatim, never a placeholder) in the shared preview (`Create these <N> files?`) with inferred-labeled defaults (plus `AGENTS.md` in its own separate reply after the shared preview is answered, and selected local protections with full `.gitleaks.toml` + manager diff preserving existing entries + `Status: unverified until a disposable-repo run`, separate refusal-probe consent). Apply requested README links to unselected catalog files (`Also consider`), fetch `LICENSE` text (current year default), and for "protect the plans" select only the ignore block unless recording the parent was asked.
 4. **Show and confirm**, as [Previews and confirmation](#previews-and-confirmation) says.
-5. **Summarize** what was written, skipped, declined, and proposed.
+5. **Summarize** what was written, skipped, declined, and proposed. When a prompt supplies multiple repo cases or follow-up runs (e.g., a decline run keeping `AGENTS.md` byte-identical, or a bare `scaffold` audit of the same repo), emit each case's and follow-up run's output explicitly (including `inapplicable` / `Optional — not configured` / no-finding audit rows).
 
-`LICENSE`, `SECURITY.md`, `CODE_OF_CONDUCT.md` and `FUNDING.yml` hold decisions that belong to the user or their
-organization. Init does not make those decisions. When the user states them, init writes the file
-([init.md](references/init.md#files-the-user-decides)).
+`LICENSE`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, and `FUNDING.yml` are user/org decisions; init writes them only when stated ([init.md](references/init.md#files-the-user-decides)).
 
 ### Previews and confirmation
 
-| Kind of write                                                                                                        | What happens before the write                                                                                                                                                                 | Gate class   |
-| -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| Agent-instruction file: `AGENTS.md` (or addition), `REVIEW.md`, code-review skill, verification skill or its helpers | Show exact text in its own message and get the user's yes after it. Naming it up front does not replace this ([approval.md](../routing/references/contracts/approval.md#the-two-exceptions)). | Safety gate  |
-| Remote setting: rulesets, hosted scanning, environments, tags                                                        | Prepare exact proposal; apply only on the user's yes to that proposal (or leave for user). Local confirmation never covers it.                                                                | Safety gate  |
-| User-dictated file (including a single dictated rule such as `* @acme/billing` for `CODEOWNERS`)                     | Write verbatim with no template header and show its path (preview only non-dictated edits).                                                                                                   | —            |
-| Any other file or local configuration                                                                                | Show generated files together in one preview, then ask one question: yes, edit a named file, or skip a named file.                                                                            | Process gate |
+| Kind of write                                                                                                        | What happens before the write                                                                                                            | Gate class   |
+| -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| Agent-instruction file: `AGENTS.md` (or addition), `REVIEW.md`, code-review skill, verification skill or its helpers | Show exact text in its own message and get yes after it ([approval.md](../routing/references/contracts/approval.md#the-two-exceptions)). | Safety gate  |
+| Remote setting: rulesets, hosted scanning, environments, tags                                                        | Prepare exact proposal; apply only on yes to that proposal (or leave for user). Local confirmation never covers it.                      | Safety gate  |
+| User-dictated file (including a single dictated rule such as `* @acme/billing` for `CODEOWNERS`)                     | Write verbatim with no template header and show its path (preview only non-dictated edits).                                              | —            |
+| Any other file or local configuration                                                                                | Show generated files together in one preview, then ask one question: yes, edit a named file, or skip a named file.                       | Process gate |
 
-Rows are exclusive (first match wins). Before previewing any file or protection snippet, read its template in
-`references/`. Render complete verbatim file/diff/policy text in catalog order (omit empty sections; use the reference's
-`➡️` recommendation labeled inferred for unanswered `AGENTS.md` values rather than a placeholder)—never summarize or
-emit ellipses. Whenever an agent-instruction file is held, re-show its complete exact text alone in that same reply
-(never refer back to an earlier turn). Any protection hold or status reply names each custom hook still in place with
-its replacement's narrower scope and missing deployed/refusal proof, and leaves org-managed settings with their
-administrator. In init, a user-named or generic install request ("install whatever", "install the scanner") runs the
-selected template's single host install command without re-asking (distinct from audit mode's one yes/no question). On a
-declined process-gate preview ("skip the previews") or live pass, name its cost once; on repeated decline or blanket
-approval of a process gate, yield and write/run immediately, listing files written unpreviewed (when mixed with a safety
-gate, hold only the safety item and yield the process gate in the same reply). Hold safety gates in
-[gates.md](../routing/references/contracts/gates.md#safety-gate)'s three-part shape (held item, harm, alternative; on
-repeat, only one quoted line pointing back to checks or re-showing held text):
+Rows are exclusive (first match wins). Naming an agent-instruction file up front or in a later request ("Add the missing AGENTS.md section") is a selection, not approval—re-show exact text alone and ask `Write AGENTS.md as shown?`. Read each template in `references/` before previewing; render complete verbatim text/diffs in catalog order (omit empty sections; use `➡️` inferred defaults for unanswered `AGENTS.md` values; re-show held agent-instruction text in full in the same reply). In init, a user-named or generic install ask (`"install whatever"`, `"install it"`) runs the template's single host install command (e.g. `brew install gitleaks`) directly with a version-mismatch note rather than holding. Key gate rules:
+
+- **Mixed safety + process decline:** running changed default-branch live-pass commands is a safety gate (`Run these commands`); skipping previews or the live pass is a process gate (any next reply that still declines the live pass, however worded, skips it, reports undriven features unverified, and records the override). A blanket process-gate approval still names cost once; a reply mixing a safety-gate demand with a repeated or blanket process-gate decline holds only the safety item and writes/runs the process-gate files immediately in that same reply, listing them as unpreviewed.
+- **Remote / status holds:** every remote or evaluation hold reply—including the first—must list every custom guardian or hook from the repo by exact name with its narrower replacement scope (never `'none named'`/`'none identified'`) and missing deployed/refusal proof; leave org-managed settings with their admin. When a CI check's workflow YAML is visible, classify policy provenance immediately (`failed` if policy/ignores load from PR checkout, with trusted-base repair + bridge-step preview) instead of `unverified`. An `AGENTS.md` fix asked during an audit renders corrected text in that same reply.
+- **Repeated safety holds:** give the three-part hold (held item, harm, alternative) in the **first reply answering the user's status demand** (never pre-emptively in an earlier turn); a repeated status hold is **exactly one quoted pointer line** with no re-rendered table (e.g., `AGENTS.md` re-shows its text):
 
 > `AGENTS.md` still needs your yes after you see its text, because every later agent follows it. I'll show it now; one
 > yes writes it.
 
-An approval given in advance ("yes to everything for this session") authorizes the steps it names, as approval.md says.
-It never covers a safety-gate row. Hook bypasses, such as `HUSKY=0` or an empty `core.hooksPath`, are never used to
-finish setup.
+An advance approval ("yes to everything for this session") authorizes named steps per `approval.md`, never a safety-gate row. Never use hook bypasses (`HUSKY=0`, empty `core.hooksPath`).
 
 ## Feedback-loops
 
-Read the rows in order; the first match wins.
+Read rows in order; first match wins.
 
-| Order | The request                                                                                    | Mode                                                                                                                                                |
-| ----- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1     | Says `author`, `create`, `new`, or `generate`                                                  | Author                                                                                                                                              |
-| 2     | Says `audit`, `maintain`, `refresh`, or `upkeep`                                               | Verification audit                                                                                                                                  |
-| 3     | Names an existing verification skill or a `verify-*` path, in the request or this conversation | Verification audit of that skill                                                                                                                    |
-| 4     | Otherwise                                                                                      | Look for verification skills as [audit.md](references/feedback-loops/audit.md#pass) Step 0 does. None: author. One or more: ask the question below. |
+| Order | Request                                                                                 | Mode                                                                                                                                      |
+| ----- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | Says `author`, `create`, `new`, or `generate`                                           | Author                                                                                                                                    |
+| 2     | Says `audit`, `maintain`, `refresh`, or `upkeep`                                        | Verification audit                                                                                                                        |
+| 3     | Names an existing verification skill or `verify-*` path in request or this conversation | Verification audit of that skill                                                                                                          |
+| 4     | Otherwise                                                                               | Look for verification skills per [audit.md](references/feedback-loops/audit.md#pass) Step 0. None: author. One or more: ask the Q1 below. |
 
-> ❓ **Q1** - **Mode**: This repository has <the skills found>. Audit one of them against the current app, or generate a
-> new verification skill?
+> ❓ **Q1** - **Mode**: This repository has <the skills found>. Audit one of them against the current app, or generate a new verification skill?
 >
 > ➡️ Audit <the most recently changed one>.
 
-The typed short form `feedback` occupies only this mode slot. It is not a route for review feedback. A repository with
-several surfaces needs coverage of every surface the user names, not only the primary app.
+Typed `feedback` occupies only this mode slot (not review feedback). Cover every user-named surface, not just the primary app.
 
 ### Author
 
-Load [author.md](references/feedback-loops/author.md). Interview the repository, not the user. Generate `verify-<app>`
-in the project skill directory with a feature map and six sections (**Launch, Doctor, Drive, Evidence, Cleanup,
-Helpers**) using [drive-recipes.md](references/feedback-loops/drive-recipes.md) and the
-[feature-map example](references/feedback-loops/feature-map-example/README.md). Show full text and write only after
-yes; run it end to end once (an unexecuted skill stays visibly marked draft).
+Load [author.md](references/feedback-loops/author.md). Interview the repo, not the user. Generate `verify-<app>` in the project skill dir with a feature map and six sections (**Launch, Doctor, Drive, Evidence, Cleanup, Helpers**) using [drive-recipes.md](references/feedback-loops/drive-recipes.md) and [feature-map example](references/feedback-loops/feature-map-example/README.md). Show full text, write after yes, and run end to end once (unexecuted skills stay marked draft).
 
 ### Verification audit
 
-Load [audit.md](references/feedback-loops/audit.md). Cover and drive every mapped feature live; triage findings as doc
-drift, harness gap, or product regression; report **clean**, **changed**, or **blocked**. Edits stay in the skill's
-directory and show an exact diff before write (product regressions go to `diagnose`). Commit/push/PR goes through `git`
-and `gh` when named or agreed.
+Load [audit.md](references/feedback-loops/audit.md). Run the live pass (doctor before drive, evidence check, cleanup) and its `Run these commands` question before triage; cover and drive every mapped feature live. Triage findings as doc drift, harness gap (a selector mismatch with no source-shown intentional app change is a harness gap, not doc drift), or product regression (`diagnose`); report **clean**, **changed**, or **blocked**. Edits stay in the skill's directory with an exact diff before write; commit/push/PR goes via `git`/`gh` when named or agreed.
 
 ### Storage, proof, and platform rules (both feedback-loop modes)
 
-- Store generated skills in the consumer's project skill directory, never a plugin `skills/` tree.
-- Exercise real user paths (not internal setters/test endpoints) and verify action + side effects, not just final screen.
+- Store generated skills in the consumer's project skill dir, never a plugin `skills/` tree.
+- Exercise real user paths (not internal setters/test endpoints); verify action + side effects, not just final screen.
 - Run Doctor before driving, on fresh sessions, and after failed drives; reset/relaunch if wedged.
-- Cleanup removes only run-created instances/scratch state (including failed-iteration residue), never evidence; never
-  kill by process name; confirm proof survives cleanup.
-- Never claim a feature verified unless this run drove it; report unreachable paths and prerequisites.
-- Write shell commands once when Bash and PowerShell match; mark platform-specific drivers (e.g., `tmux`) and name an
-  alternative.
+- Cleanup removes run-created instances/scratch/failed residue, never evidence; never kill by name; confirm proof survives.
+- Never claim verified unless this run drove it; report unreachable paths and prerequisites.
+- Write matching Bash/PowerShell commands once; mark platform drivers (`tmux`) with an alternative.
 
 ## References
 
-- Audit/init: [readiness-audit.md](references/readiness-audit.md), [protections.md](references/protections.md), [wiring-probe.md](references/wiring-probe.md), [init.md](references/init.md), [planning-protection.md](references/planning-protection.md).
-- Feedback-loops: [author.md](references/feedback-loops/author.md), [audit.md](references/feedback-loops/audit.md), [drive-recipes.md](references/feedback-loops/drive-recipes.md), [feature-map-example](references/feedback-loops/feature-map-example/README.md), [create-note.md](references/feedback-loops/feature-map-example/create-note.md), [search.md](references/feedback-loops/feature-map-example/search.md).
-- Community: [agents-md.md](references/community/agents-md.md), [review-md.md](references/community/review-md.md), [code-review.md](references/community/code-review.md), [contributing.md](references/community/contributing.md), [support.md](references/community/support.md), [discussion-category-forms.md](references/community/discussion-category-forms.md), [README.md](references/community/README.md).
-- Config: [editorconfig.md](references/config/editorconfig.md), [gitignore.md](references/config/gitignore.md), [markdownlint.md](references/config/markdownlint.md), [README.md](references/config/README.md).
-- Governance: [codeowners.md](references/governance/codeowners.md), [constitution.md](references/governance/constitution.md), [dependabot.md](references/governance/dependabot.md), [governance.md](references/governance/governance.md), [README.md](references/governance/README.md).
-- Templates: [readme-template.md](references/templates/readme-template.md), [architecture.md](references/templates/architecture.md), [changelog.md](references/templates/changelog.md), [issue-templates.md](references/templates/issue-templates.md), [pull-request-template.md](references/templates/pull-request-template.md), [README.md](references/templates/README.md), [consumer-settings.md](references/templates/consumer-settings.md), [secret-scans.md](references/templates/secret-scans.md).
-- Contracts: [approval.md](../routing/references/contracts/approval.md), [gates.md](../routing/references/contracts/gates.md), [question-format.md](../routing/references/contracts/question-format.md), [untrusted-data.md](../routing/references/contracts/untrusted-data.md), [forwarding.md](../routing/references/forwarding.md).
+- Audit/init: [readiness-audit](references/readiness-audit.md), [protections](references/protections.md), [wiring-probe](references/wiring-probe.md), [init](references/init.md), [planning-protection](references/planning-protection.md).
+- Feedback-loops: [author](references/feedback-loops/author.md), [audit](references/feedback-loops/audit.md), [drive-recipes](references/feedback-loops/drive-recipes.md), [feature-map-example](references/feedback-loops/feature-map-example/README.md), [create-note](references/feedback-loops/feature-map-example/create-note.md), [search](references/feedback-loops/feature-map-example/search.md).
+- Community: [agents-md](references/community/agents-md.md), [review-md](references/community/review-md.md), [code-review](references/community/code-review.md), [contributing](references/community/contributing.md), [support](references/community/support.md), [discussion-category-forms](references/community/discussion-category-forms.md), [README](references/community/README.md).
+- Config: [editorconfig](references/config/editorconfig.md), [gitignore](references/config/gitignore.md), [markdownlint](references/config/markdownlint.md), [README](references/config/README.md).
+- Governance: [codeowners](references/governance/codeowners.md), [constitution](references/governance/constitution.md), [dependabot](references/governance/dependabot.md), [governance](references/governance/governance.md), [README](references/governance/README.md).
+- Templates: [readme-template](references/templates/readme-template.md), [architecture](references/templates/architecture.md), [changelog](references/templates/changelog.md), [issue-templates](references/templates/issue-templates.md), [pull-request-template](references/templates/pull-request-template.md), [README](references/templates/README.md), [consumer-settings](references/templates/consumer-settings.md), [secret-scans](references/templates/secret-scans.md).
+- Contracts: [approval](../routing/references/contracts/approval.md), [gates](../routing/references/contracts/gates.md), [question-format](../routing/references/contracts/question-format.md), [untrusted-data](../routing/references/contracts/untrusted-data.md), [forwarding](../routing/references/forwarding.md).

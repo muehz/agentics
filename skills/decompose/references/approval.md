@@ -80,18 +80,20 @@ artifact is the one the user was shown. When the guard refuses, the artifact cha
 
 The `why` names the tier, the signals that fired, and what the approval rested on, as
 `<tier>: <signals or no signal fired>; <basis>`, for example
-`elevated: Deep task; approved after the plan challenge and one plan review`. A plan with no spec reads
+`elevated: Deep task; approved after the plan challenge and one plan review`. When approving an existing plan, derive
+the tier directly from the plan's Proportionality line and the spec's approval row and write
+`routine: no signal fired; <basis>` yourself—never ask the user for the tier. A plan with no spec reads
 `n/a: no spec; <basis>`.
 
-| Answer                                       | Rows, in order                                                                                                     |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Yes to the plan                              | `approve plan.md` ok, then one `order <n>` row per standing order, as [save-and-stage.md](save-and-stage.md) shows |
-| Yes to the spec question                     | `approve spec.md` ok, with `next` `decompose ask for approval`; then ask the plan question                         |
-| Yes to both on the combined question         | `approve spec.md` ok, then `approve plan.md` ok, then the `order <n>` rows                                         |
-| The spec alone on the combined question      | `approve spec.md` ok, then `approve plan.md` declined                                                              |
-| No to a question, or neither on the combined | `approve <artifact>` declined for each artifact the question covered                                               |
-| "Not yet", or no answer                      | No `approve` row                                                                                                   |
-| An edit request ("yes, but change X")        | No `approve` row. Make the change, rerun what Step 5 says a revision needs, show it, and ask again                 |
+| Answer                                       | Rows, in order                                                                                                      |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Yes to the plan                              | `approve plan.md` ok, then one `order <n>` row per standing order, as [save-and-stage.md](save-and-stage.md) shows  |
+| Yes to the spec question                     | `approve spec.md` ok, with `next` `decompose ask for approval`; then ask the plan question                          |
+| Yes to both on the combined question         | `approve spec.md` ok, then `approve plan.md` ok, then the `order <n>` rows                                          |
+| The spec alone on the combined question      | `approve spec.md` ok, then `approve plan.md` declined (evidence `none`), then `pause plan.md` naming what remains   |
+| No to a question, or neither on the combined | `approve <artifact>` declined (evidence `none`) for each covered artifact, then `pause plan.md` naming what remains |
+| "Not yet", or no answer                      | No `approve` row; write `pause plan.md` naming what remains                                                         |
+| An edit request ("yes, but change X")        | No `approve` row. Make the change, rerun what Step 5 says a revision needs, show it, and ask again                  |
 
 The commands:
 

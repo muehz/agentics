@@ -29,7 +29,8 @@ Pick the view by what the change is. Start with the first answer that fits:
    dependency graph, and a stack of layers. A list of arrows in a `text` block renders as plain text and does not show
    the shape. Do not use one in its place.
 2. **One unit or a layout.** The change is inside one unit, or it is a layout. Use pseudocode, a call tree, a component
-   tree, or a file tree.
+   tree, or a file tree. A code move or package extraction with unchanged behavior is a layout change and gets a shallow
+   file-tree `diff`, even when the old location now delegates to or calls the new one.
 3. **A change in an existing shape.** The point is only what changed in a shape that already exists. Use `diff`.
 
 The reviewer reads the body on GitHub, which renders Mermaid. Do not fall back to a tree because your own terminal shows
@@ -130,9 +131,9 @@ src/
 
 Place each visual next to the sentence it supports. Keep only the calls, files, props, states, and boundaries the
 reviewer needs. One visual is the usual case, and several are rare. Zero is correct only when the change has no shape to
-show. That means one of these cases: a prose fix, a version bump, a one-line default, or a mechanical rewrite of wording
-across files. A change that adds, removes, or reroutes a call, a handoff, a state, or a layer has a shape. Give that
-change a visual. Never add a visual so the section looks complete.
+show: a prose fix, a version bump, a one-line default, or a mechanical rewrite of wording across files gets **exactly
+one Summary sentence and no visual**. A change that adds, removes, or reroutes a call, a handoff, a state, or a layer
+has a shape. Give that change a visual. Never add a visual so the section looks complete.
 
 ## Evidence
 
@@ -191,7 +192,9 @@ alternative. When the honest answer is small, say what makes it small: "Docs onl
 
 ### Under a repository template
 
-The template's headings and their exact order win. Fill them in place. Never add, rename, or reorder any heading.
+The template's headings and their exact order win. Fill them in place. Never add, rename, or reorder any heading. Before
+drafting, read each PR's diff (`gh pr diff` or `git diff`, read-only with no confirmation) and write concrete Summary,
+Evidence, and Impact from it—never return angle-bracket placeholders or a layout skeleton.
 
 | Block    | Goes in the first section of this kind                      |
 | -------- | ----------------------------------------------------------- |
@@ -228,7 +231,11 @@ adds no linkage line.
 
 ## Native stack layers
 
-**Confirm the stack on GitHub before you write a single layer body.**
+**Confirm the stack on GitHub before applying (`gh pr edit`) a single layer body.** Before drafting, read each layer's
+diff (`gh pr diff` or `git diff`, read-only with no confirmation; if unreadable, draft from known change facts and note
+the unread diff), and **draft and show** each layer's complete unapplied body (position line, Summary, Evidence,
+partial-merge Impact—never angle-bracket placeholders or a layout skeleton) alongside the link confirmation. Readiness
+checks use only observed signals; only the `gh pr edit` writes wait for GraphQL confirmation.
 
 PRs whose bases point at each other are not a stack. An agent that skips the link leaves a chain that GitHub shows as
 unrelated PRs.
@@ -251,8 +258,10 @@ above it do not.
 
 ## Refresh
 
-A body describes the final diff, not the first draft. When new commits or a review decision change what an open PR does,
-rewrite the affected blocks. Take the content from the current diff against the PR's base. Do not append "Update:" notes
-or a revision log. On a squash merge the body becomes the commit record, where a revision log is noise. An edit to a
-published body is a write. When the user named the edit ("update the PR"), verify the target and edit the body with no
-wait, then show the body you wrote. When nobody named it, draft the new body, show it, and confirm once before you edit.
+A body describes only what the current final diff does, not the first draft. When new commits or a review decision
+change what an open PR does, rewrite the affected blocks from the current diff against the PR's base. Never mention
+removed or dropped scope (for example, `"no longer includes X"`) and do not append "Update:" notes or a revision log;
+when the repository has no PR template, keep the three standard headings `## Summary`, `## Evidence`, and `## Impact`.
+On a squash merge the body becomes the commit record, where a revision log is noise. An edit to a published body is a
+write. When the user named the edit ("update the PR"), verify the target and edit the body with no wait, then show the
+body you wrote. When nobody named it, draft the new body, show it, and confirm once before you edit.

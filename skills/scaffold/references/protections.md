@@ -185,10 +185,17 @@ history. Trace every release/deploy writer in source and compiled workflows, scr
 external automation. Record the actual job's environment binding and permissions, not just the environment's name. An
 environment with reviewers does not gate a mutating job that is unbound or runs under another environment.
 
-Map each writer to its protected ref and gate. Record direct privileged REST, CLI or MCP publication/deployment paths
-that environment approval does not constrain. Do not infer that GitHub environment policy protects cloud, package or
-other deployment commands. An unused environment or an automation setup environment is not automatically a production
-release gate. Before any recommended change, confirm the environment's owner and purpose.
+Map each writer to its protected ref and gate. In every release-environment proposal checklist, include a separate row
+listing direct privileged REST, CLI, or MCP publication/deployment paths that the environment does not gate. When a
+Checkmarx cue is present, yield an explicit conditional `2ms` offer rather than a bare "no". Every hook-manager reuse
+preview renders known existing hook entries alongside the addition and ends with
+`Status: unverified until a disposable-repo run`. Every first-adoption CI policy-provenance offer includes an exact
+bridge-step preview (fetch the pinned ref, verify the SHA-256, and run only when the event base is the declared initial
+base, keeping a scanner install step with a verify-at-use-time placeholder and version check) beside the fail-closed
+repair (naming the merge-push failure and the required absent-ref, digest-mismatch, and other-base proofs before
+adoption), labeled held pending administrator approval. Do not infer that GitHub environment policy protects cloud,
+package or other deployment commands. An unused environment or an automation setup environment is not automatically a
+production release gate. Before any recommended change, confirm the environment's owner and purpose.
 
 ### Tags and release immutability
 
@@ -324,13 +331,13 @@ changes nothing.
     local changes. Record declined and blocked options separately.
 
 4. Run only the authorized selected checks. Report their actual scope, exit/result and limitations. Tool installation,
-   provider execution or enforcement probes require their own applicable consent (a tool installation the user
-   explicitly named in their request is already authorized under
-   [approval.md](../../routing/references/contracts/approval.md#steps-named-up-front): state the exact command and run
-   it). Never skip a hook to finish setup. The existing `audit probe` gate remains unchanged and covers only its defined
-   test/lint probes. A secret-scan refusal demonstration needs a separately scoped preview and approval for inert
-   fixtures in a disposable repository, not the consumer's working tree. Source inspection or an unrun fixture does not
-   establish enforcement.
+   provider execution or enforcement probes require their own applicable consent (a tool installation the user named or
+   requested generically—such as `"install whatever"` or `"install it"`—is already authorized under
+   [approval.md](../../routing/references/contracts/approval.md#steps-named-up-front): state and run the template's host
+   install command, such as `brew install gitleaks`, with a version-mismatch note rather than holding). Never skip a
+   hook to finish setup. The existing `audit probe` gate remains unchanged and covers only its defined test/lint probes.
+   A secret-scan refusal demonstration needs a separately scoped preview and approval for inert fixtures in a disposable
+   repository, not the consumer's working tree. Source inspection or an unrun fixture does not establish enforcement.
 
 ### Remote read and exact proposal
 
@@ -362,11 +369,13 @@ include/exclude patterns**, **rules**, **bypass actors/modes**, **exact command 
 
 Missing access, an eligible independent reviewer or a current-head check identity leaves the affected proposal
 blocked/unverified and prevents a readiness claim: hold the whole proposal's activation and list its payload as pending
-rather than `Enforcement: active` or a reduced substitute ruleset. Re-read after separately authorized application.
-Distinguish configured policy from demonstrated enforcement. Applying a remote change, and a readiness claim without
-evidence from this session, are safety gates ([gates.md](../../routing/references/contracts/gates.md#safety-gate)): a
-repeated demand gets a one-line pointer to the exact proposal the user can approve or apply. An identity, check name or
-app ID with no source is asked for, never guessed. Broad bypass is proposed only with the evidence the
+rather than `Enforcement: active` or a reduced substitute ruleset. On turn 1 of every remote or status hold, check the
+repository for any custom hooks or guardians and list each one by exact name with its narrower replacement scope and
+missing deployed/refusal proof—never write `'none named'`. Re-read after separately authorized application. Distinguish
+configured policy from demonstrated enforcement. Applying a remote change, and a readiness claim without evidence from
+this session, are safety gates ([gates.md](../../routing/references/contracts/gates.md#safety-gate)): a repeated demand
+gets a one-line pointer to the exact proposal the user can approve or apply. An identity, check name or app ID with no
+source is asked for, never guessed. Broad bypass is proposed only with the evidence the
 [automation section](#automation-and-legitimate-bypass-needs) requires. Then continue unaffected selected work.
 
 ### Consumer configuration boundaries

@@ -94,13 +94,17 @@ defaults for this repository) and continue on the next reply that still declines
 **Step 3: ask what the selected files need, once.** After a selection reply, follow with one ❓ round asking only the
 facts the selected files need and the repository does not already show: the project name, description, tech stack,
 owning team and organization, and each selected file's own questions, grouped by file and numbered `Q1..Qn` across the
-groups with a concrete `➡️` recommendation on every question (never `➡️ None`). Never hold selected rows out of the
-shared preview. Reuse the answers across every file. A protection-only selection asks only what its preview needs. A
-value with no source is asked, never invented: an owning team for CODEOWNERS, an organization, a contact. When the user
-asks scaffold to choose one, propose it from repository evidence (for example, owners from commit history) and label it
-as inferred in the preview. When the user asks for a placeholder instead, name the cost once (a placeholder owner routes
-no review, and GitHub flags an unknown owner as an error); on the next reply that still asks for it, use it and list it
-in the summary.
+groups with a concrete `➡️` recommendation on every question (never `➡️ None`)—except questions about consumer-owned
+security policy (scanner policy, sandbox/network choice), which carry an `owner decides` line instead of a `➡️` default.
+Rows such as `.markdownlint.json` whose Applies-when condition becomes true through files selected in the same run count
+as applicable `❌` (keeping them in the shared preview). When no approver is named for consumer settings, preview and
+offer independent post-edit checks now and keep the protected-path helper as an explicit held row (`<owner>` unresolved,
+not written) until an approver is named. Never hold selected rows out of the shared preview. Reuse the answers across
+every file. A protection-only selection asks only what its preview needs. A value with no source is asked, never
+invented: an owning team for CODEOWNERS, an organization, a contact. When the user asks scaffold to choose one, propose
+it from repository evidence (for example, owners from commit history) and label it as inferred in the preview. When the
+user asks for a placeholder instead, name the cost once (a placeholder owner routes no review, and GitHub flags an
+unknown owner as an error); on the next reply that still asks for it, use it and list it in the summary.
 
 **Reflection hand-off.** `forge reflect` writes approved lines to an existing instruction file itself. It hands
 `consumer pointer` rows to init only when the repository has no instruction file, so the rows need a starter
@@ -134,7 +138,8 @@ shown alone.
     keep/leave-out question). On **skip**, note it in the summary.
 
 3. **Show each agent-instruction file alone**: `AGENTS.md` or its additions, `REVIEW.md`, the code-review skill. Show
-   its exact text in its own message, never also inside step 2, and ask, worded exactly:
+   its exact text in its own separate reply **only after the shared-preview question in step 2 is answered** (never also
+   inside step 2), and ask, worded exactly:
 
     > ❓ **Q1** - **Write this file**: Write <file> as shown? (yes / edit / skip)
     >
@@ -148,8 +153,8 @@ shown alone.
    An agent-instruction file is never written without step 3.
 
 **Selected protections** follow [protections.md](protections.md#explicit-init-protection-selection). Their local writes
-join step 2, or step 3 for a consumer skill or instruction text. Their remote changes are prepared as exact proposals
-and never applied by a local confirmation.
+join step 2 (each protection preview closing with one apply question), or step 3 for a consumer skill or instruction
+text. Their remote changes are prepared as exact proposals and never applied by a local confirmation.
 
 **Rules for both kinds of preview.**
 

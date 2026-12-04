@@ -100,13 +100,13 @@ outcome work.
 Count every signal on every plan. Report all five results, fired or not, so the numbers are visible even on a plan that
 passes.
 
-| #   | Signal                   | Fires when                                                                                    |
-| --- | ------------------------ | --------------------------------------------------------------------------------------------- |
-| 1   | Skeleton position        | Any `support` task runs before the skeleton path completes, or no skeleton path is named.     |
-| 2   | Support share            | Support tasks equal or outnumber outcome tasks.                                               |
-| 3   | Unexamined bespoke build | Any component has no named alternative, or the reason is "we need more control".              |
-| 4   | Environment fit          | Any defence has no matching actor, or any user-environment effect is not written in the plan. |
-| 5   | Verification stop        | No stop condition, or the plan does not separate the two kinds of evidence.                   |
+| #   | Signal                   | Fires when                                                                                                                                                                                                           |
+| --- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Skeleton position        | Any `support` task runs before the skeleton path completes, or no skeleton path is named.                                                                                                                            |
+| 2   | Support share            | Support tasks equal or outnumber outcome tasks.                                                                                                                                                                      |
+| 3   | Unexamined bespoke build | Any component has no named alternative, or the reason is "we need more control".                                                                                                                                     |
+| 4   | Environment fit          | Any defence has no matching actor (e.g., staging-store hardening or interrupted-run recovery against a same-user/local attacker on a single-user runner), or any user-environment effect is not written in the plan. |
+| 5   | Verification stop        | No stop condition, or the plan does not separate the two kinds of evidence.                                                                                                                                          |
 
 Count each signal as follows:
 

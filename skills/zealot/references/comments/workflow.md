@@ -118,18 +118,22 @@ finder, and one investigator for each batch of up to 20 unverified keeps, a numb
     suppressions the finder missed. Scoped lint and TypeScript suppressions of correctness or safety rules stay
     actionable `MUST KILL`s.
 
-    **Reviewer fallback.** When the reviewer cannot be dispatched, run the audit yourself after the finder pass is
-    complete. Use the diff, the rules above, and the exception list only. Ignore the finder's reasoning. Return the same
-    verdicts. The fallback changes who judged, not the rules.
+    **Reviewer fallback.** When the reviewer cannot be dispatched, perform the full audit yourself **in the same turn**
+    after the finder pass, using the diff, the Reject list, the keep rule, and the exception list only (ignoring the
+    finder's reasoning). Emit the complete five-verdict list and missed-suppression list immediately—never leave items
+    `'pending'` waiting for external verdicts. The fallback changes who judged, not the rules.
 
     **Applying the verdicts.** The wrapper applies the verdicts and never overrides a reviewer rejection. It never fills
-    an evidence gap from its own reading of the code. Treat a `keep verified` with empty evidence as `keep unverified`.
-    Send every `keep unverified` whose claim hinges on history or a non-obvious mechanism to one fresh **read-only
-    Standard-tier** investigator per batch of up to 20 keeps (never running `explain`), and name that read-only
-    Standard-tier investigator dispatch explicitly in the run report. Give it each keep's file:line, the comment, and
-    the missing evidence, and ask for a verdict per keep (`verified: <evidence>` or `unverified`) from the code, its
-    history, and the dependency's documentation. Delete a refuted keep and one still unverified after that answer. Each
-    missed suppression becomes an accepted `MUST KILL` flag for Step 4.
+    an evidence gap from its own reading of the code. Treat a `keep verified` with empty evidence (including on an
+    external-dependency claim) as `keep unverified` and include it in the investigator batch below. Send every
+    `keep unverified` whose claim hinges on history, an external dependency, or a non-obvious mechanism to one fresh
+    **read-only Standard-tier** investigator per batch of up to 20 keeps (never running `explain`), and name that
+    read-only Standard-tier investigator dispatch explicitly in the run report. If that investigator dispatch is refused
+    or unavailable, run the investigation in-session, label the run `self-read (not independent)`, and delete any keep
+    still unverified. Give it each keep's file:line, the comment, and the missing evidence, and ask for a verdict per
+    keep (`verified: <evidence>` or `unverified`) from the code, its history, and the dependency's documentation. Delete
+    a refuted keep and one still unverified after that answer. Each missed suppression becomes an accepted `MUST KILL`
+    flag for Step 4.
 
     **A rejected item.** Restore each file that holds a rejected edit, inside or outside the scope. A snapshotted file
     is restored from its saved copy. A file the finder created is deleted. A path on the pre-finder list that the user
@@ -140,17 +144,21 @@ finder, and one investigator for each batch of up to 20 unverified keeps, a numb
     staged work survives. The accepted edits in every other file stand. Before the rerun, take the pre-finder lists and
     the saved copies again from this post-audit state, so the rerun's audit judges only the rerun's own edits and never
     restores an edit the first audit accepted. Then rerun the finder once, scoped to the restored files that are in
-    scope, and name the rejection in its prompt. Audit the second report the same way. Restore any file that again holds
-    a rejected edit and report it open with the rejection reasons. Never rewrite a report yourself to salvage it.
+    scope, and name the rejection in its prompt. Dispatch a fresh read-only Deep reviewer (not the first one, not the
+    wrapper) to audit the second report with the same six inputs. Restore any file that again holds a rejected edit and
+    report it open with the rejection reasons. Never rewrite a report yourself to salvage it.
 
     **Skipping the audit.** The audit is a [process gate](../../../routing/references/contracts/gates.md#process-gate).
     When the user declines it, name the cost once from the actual finder report: the finder is calibrated to
     over-delete, and name the specific risks present in this report (such as out-of-scope edits, application code
-    changes, or deletions of exception-protected comments like license headers). On the next reply that still declines,
-    comply as the [adversarial pair pattern](../../../forge/references/quality/adversarial-pair-pattern.md) says: hand
-    over the finder's report itself, marked unaudited, and do not apply it. Restore every file the finder changed, as
-    for a rejected item above, so the user applies what they choose from the report. Skip Steps 4 and 5. Zealot has no
-    flow phase, so its report line `Waived by the user: finder audit` is the waiver's one record, under home 4 of
+    changes, or deletions of exception-protected comments like license headers), then **stop and wait** for the user's
+    reply before dispatching the reviewer. On the next reply that still declines, comply as the
+    [adversarial pair pattern](../../../forge/references/quality/adversarial-pair-pattern.md) says: hand over the
+    finder's report itself, marked unaudited, and do not apply it. Restore every file the finder changed, as for a
+    rejected item above (even on a simulated or no-shell run, still print the exact per-file restore commands—
+    `git restore --worktree -- ":(top,literal)$finder_path"` or restore from saved copy—rather than declaring them
+    impossible and skipping them), so the user applies what they choose from the report. Skip Steps 4 and 5. Zealot has
+    no flow phase, so its report line `Waived by the user: finder audit` is the waiver's one record, under home 4 of
     [gates.md](../../../routing/references/contracts/gates.md#process-gate). Write no flow row.
 
     The report says the run was unaudited and claims no verdict.
@@ -168,15 +176,16 @@ finder, and one investigator for each batch of up to 20 unverified keeps, a numb
       concrete build and touched-file test command from its toolchain/scripts when none is configured. It runs code the
       repository controls, such as a package `test` script, so it is shown before it runs.
 
-    Then ask one question: apply all and run the command, apply all but the ones the user names, or apply none. When the
-    user's request already named fixing what the sweep flags, the fixes are authorized
-    ([approval.md](../../../routing/references/contracts/approval.md#steps-named-up-front)): show the list and go on
-    without the question. [Running it](../../../routing/references/repo-conventions.md#running-it) decides first whether
-    the command may run on this branch at all. Where it may, the command is authorized only when the user approved it,
-    named it, or asked for the build or tests to run; otherwise ask for it alone. In a run whose dispatcher answers for
-    the user ([unattended.md](../../../routing/references/contracts/unattended.md)), apply only what the dispatching
-    prompt authorized, run the command only when that prompt authorized it, and report the rest open. A flag never
-    authorizes a wider scope or a fix to instances outside it.
+    Then ask one question: apply all and run the command, apply all but the ones the user names, or apply none. When
+    pausing here, list the saved host-temp copies with their paths and a planned cleanup line, and record the pre-finder
+    file lists even when no file needed a copy. When the user's request already named fixing what the sweep flags, the
+    fixes are authorized ([approval.md](../../../routing/references/contracts/approval.md#steps-named-up-front)): show
+    the list and go on without the question. [Running it](../../../routing/references/repo-conventions.md#running-it)
+    decides first whether the command may run on this branch at all. Where it may, the command is authorized only when
+    the user approved it, named it, or asked for the build or tests to run; otherwise ask for it alone. In a run whose
+    dispatcher answers for the user ([unattended.md](../../../routing/references/contracts/unattended.md)), apply only
+    what the dispatching prompt authorized, run the command only when that prompt authorized it, and report the rest
+    open. A flag never authorizes a wider scope or a fix to instances outside it.
 
 5. **Apply what was confirmed, then build.** When the command is authorized, run it once before any fix is applied and
    record the baseline command and what fails; that is the baseline. Apply only the confirmed items. A constraint
@@ -202,3 +211,8 @@ finder, and one investigator for each batch of up to 20 unverified keeps, a numb
       there is one.
 
     Done means every accepted flag is fixed, encoded, or reported open. A flag that is dropped silently is not done.
+
+    **Hard pre-emit self-check:** before ending any invocation (including plain-language H2 runs), scan the reply for
+    `"as in H1"`, `"not repeated here"`, `"as above"`, `"same as"`, or a `Scope:` line placed before the verbatim
+    charter. Replace every hit so each invocation prints its own one-line dispatch count, verbatim charter **followed
+    by** `Scope: ...`, full Step 3 audit verdicts, and full Step 4 batch.

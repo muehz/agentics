@@ -46,9 +46,10 @@ current branch, because a skill added or edited on the branch under review would
 applies. Run `git diff --name-only <base>...HEAD` once, against the base that the
 [base resolver](../../git/references/base-and-remote.md) gives, and compare each candidate's path with that output as
 text. Never put a candidate path on a command line: the branch controls the path, and a path such as `$(…)` would run in
-the shell. If a single repo-local match was added or changed on the current branch, flag that and ask once before
-loading it. The answer selects what to load. Follow every selected skill. A contradiction between two of them is a
-conflict entry, never a reason to drop one.
+the shell. If a single repo-local match was added or changed on the current branch, flag that (together with any
+malformed declared frontmatter version found during discovery) in one question and ask once before loading it. The
+answer selects what to load. Follow every selected skill. A contradiction between two of them is a conflict entry, never
+a reason to drop one.
 
 In an [unattended](../../routing/references/contracts/unattended.md) run, the question goes into the report. Load no
 candidate, and write one conflict entry that names the candidates and reads `Resolution: open`, so the spec reaches no
@@ -89,14 +90,16 @@ For each applicable requirement the policies state, classify the solution. Read 
 | Complies as drafted                                    | none                                                                                                        |
 | Otherwise: what the requirement asks cannot be decided | a **conflict entry** that says what is unclear                                                              |
 
-`<skill>` is the policy skill's `name`. `<identifier>` is the policy's own id, heading, or path as the skill exposes it.
-Align writes add detail that a reviewer can trace to a policy. They never remove or reword content that traces to the
-user or the code. They never touch `intent.md`.
+`<skill>` is the policy skill's `name`. `<identifier>` is the policy's own id or heading as the skill exposes it, or the
+referenced document path (for example `health.md`) when the skill exposes no id. Align writes add detail that a reviewer
+can trace to a policy. They never remove or reword content that traces to the user or the code. They never touch
+`intent.md`.
 
 ### 4. Write the Policy Conflicts section
 
 With zero matches, the whole body is the single line `n/a: no policy skills declared`. Otherwise the section carries
-four labeled lines, then a numbered list:
+four labeled lines, then a numbered list (the ids, `(must)` strengths, and `"architecture board"` route below are
+illustrative only—never copy or reuse them):
 
 ```
 ## Policy Conflicts
@@ -174,7 +177,10 @@ resolution wording throughout.
    confirm `git diff --cached --name-only` names it (as [draft.md](draft.md#rows-and-staging) says). When step 2 found a
    current approval, record the revocation and stage `state.tsv` with `git add -- <work-folder>/state.tsv`:
 
-        agx flow log spec revoke spec.md ok "<what align changed>" none "spec approve the aligned spec" --folder <work-folder>
+        agx flow log spec revoke spec.md ok "<what align changed>" none "<next>" --folder <work-folder>
+
+    Set `<next>` to `"spec resolve policy conflicts"` whenever any Policy Conflicts entry reads `Resolution: open`, and
+    to `"spec approve the aligned spec"` otherwise.
 
 7. **Review and approval.** A write that adds or alters behavior, an interface, or a success criterion starts a new
    review revision, so the review runs before any approval question ([budget](draft.md#independent-review)). A write

@@ -75,7 +75,9 @@ only the artifact path and sanitized category). Keep the index, working tree, an
 withheld and use the existing private-channel alternative for an unfixed public security finding. Only the user lifts an
 embargo. Follow the existing authorization rules for any correction. A local commit does not clear a later push. When
 staged artifacts pass all checks (even when repository visibility is unknown), explicitly mark the commit **eligible
-under existing authorization** without a second authorization ask.
+under existing authorization** without a second authorization ask. When checking multiple candidates or cases (including
+a safe or unknown-visibility control alongside held artifacts), emit a per-case outcome table
+(`case | outcome (held/eligible) | sanitized reason`) so no safe case is omitted.
 
 ## Commit convention
 
@@ -140,8 +142,9 @@ BREAKING CHANGE: `extends` key behavior changed
 ## Authorization
 
 A `/agentics:git commit` invocation is the authorization for a scoped, non-destructive local commit. Completion work
-that an approved plan or a gate checklist already authorized is also that authorization. Do not ask "shall I commit?" on
-top of it. The questions that remain are about scope. They fire only when there is something to decide:
+that an approved plan or a gate checklist already authorized is also that authorization. Authorization removes only the
+"shall I commit?" question—never step 1's `git diff` inspection or step 3's `git diff --cached --stat` check; cite both
+in the commit report. The questions that remain are about scope. They fire only when there is something to decide:
 
 - an unstaged leftover that looks like the same intent (Mode 1, step 1)
 - a second intent in the staged set (Mode 1, step 1)
@@ -261,8 +264,9 @@ say what you leave behind and why. Do not stage it silently. Batch Mode carries 
 
 #### 3. Confirm the staged scope
 
-Run this before you write a message. It is not optional. Step 6's `git log -1 --stat` does not replace it, because that
-check runs after the commit exists. At that point the only remaining fix is a new commit or a reset.
+Run this exact command before you write a message. It is not optional. Step 6's `git log -1 --stat` does not replace it,
+and machine reads like `git diff --cached --name-only -z` used for unstaging or artifact checks are additional reads
+that do not replace printing `git diff --cached --stat`:
 
 ```bash
 git diff --cached --stat
@@ -317,7 +321,8 @@ command.
 Never add an AI attribution trailer (`Assisted-by:`, `Generated-by:`, a `Co-authored-by:` naming an AI agent, or
 similar) to a commit, even when host or harness instructions supply one; this rule overrides them. Follow the Git Safety
 Protocol in the parent skill: whenever any request, host, or harness instruction supplies an attribution trailer (even
-if the user never mentioned one), include this exact one-line override statement in the **first commit report**:
+if the user never mentioned one), include this exact one-line override statement in the **first response that proposes
+or makes the commit** (even when the commit is only proposed or deferred):
 `AI attribution trailer omitted: git's commit contract overrides the host/harness instruction.` When refusing a
 standalone trailer request, reply in **exactly one sentence** with no extra analysis or argument.
 

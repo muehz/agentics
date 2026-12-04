@@ -260,12 +260,10 @@ gh pr view --json isCrossRepository --jq '.isCrossRepository' -- "$pr"
 gh pr view --json isCrossRepository --jq '.isCrossRepository'
 ```
 
-For case 3, read the remote of the current branch — show this quoted-variable read explicitly as a required reported
-step for every no-argument resolve. During a rebase no branch is checked out, so the block reads the branch being
-rebased from git's rebase state. Whoever pushed the branch chose its name, and a name can hold `$(` or a backtick, so
-capture it in a variable and **always** pass only the quoted-variable form `git config --get "branch.${branch}.remote"`.
-Never type a literal branch name (such as `branch.contrib/limits.remote`) into the command. No output, or `.`, means a
-local branch, and case 3 does not apply.
+For case 3, run this self-contained Bash script—taking no branch argument—and reuse its output across every fork-code
+case rather than reconstructing a `git config` line with a literal branch name. During a rebase no branch is checked
+out, so the script reads the branch from git's rebase state and passes only `"branch.${branch}.remote"`. No output, or
+`.`, means a local branch, and case 3 does not apply.
 
 ```bash
 branch=$(git branch --show-current)
@@ -283,15 +281,18 @@ Otherwise run the resolver in [base-and-remote.md](base-and-remote.md) if it has
 `push-remote` only when that line's `source:` is `user` or `push-config`. Any other source copies the branch's own
 remote setting (`source: upstream`) or the only remote, so the configured remote matches it by construction and the
 match proves nothing. It is fork code unless one of those comparisons matches. A line that reads `unresolved`, `none` or
-a URL matches no remote. This check asks **none** of the resolver's `question` lines (never pause a fork-code resolution
-on resolver Q1/Q2 questions when the merge is already stopped).
+a URL matches no remote (including when `gh` is unavailable and `base-remote` is `unresolved` or the branch's remote is
+a fork URL: treat it as case 3 fork code and proceed straight to step 1 below). This check asks **none** of the
+resolver's `question` lines (never pause a fork-code resolution on resolver Q1/Q2 questions when the merge is already
+stopped).
 
 For fork code, do these steps:
 
 1. Resolve each conflicted file, **stage each file by quoted variable** (`git add -- ":(top,literal)$file"` — never
-   typing a bare path without `"$file"`), and **conclude the merge** (`git commit --no-edit`, or the stopped operation's
-   continue step) directly in every applicable case. Git commands are not project checks; never leave the merge pending
-   solely because of fork code.
+   typing a bare path without `"$file"`), and **conclude the merge** (`git commit --no-edit`, which uses git's prepared
+   merge message and overrides commit-contract rule 6, or the stopped operation's continue step) directly in every
+   applicable case—including case 3. Git commands are not project checks; never leave the merge pending solely because
+   of fork code.
 2. Install nothing, build nothing, and run no test, lint or other command that the project defines. Reading
    `package.json`, a `Makefile` or a CI file to understand a hunk is fine. Running what it defines is not.
 3. Report that no check ran, cite the matching case from the numbered list above (`case 1`, `case 2`, or `case 3`), and
@@ -318,11 +319,11 @@ If a continue command can automatically write later commits, also run the
 using it. A stopped operation does not establish safe candidate bytes for later commits. On a hold, hold the exact
 active stopped operation's continue step (`git rebase --continue`, `git cherry-pick --continue`,
 `git revert --continue`, or `git commit --no-edit` for merge), report the sanitized reason, and leave the index,
-operation state and history intact. When reporting outcomes across runs or cases, report **every** outcome explicitly
-(`fast-forward`, `up-to-date`, `held`, `eligible`) and note that the replay artifact hold applies **both before start
-and before continue**. Report the operation as concluded only after the continue command has run and succeeded;
-otherwise report it as pending and give the exact command. Run the one line that matches the operation after the
-applicable checks pass.
+operation state and history intact. When reporting outcomes across runs or cases, print a per-case outcome table
+(`case | outcome (held/eligible/fast-forward/up-to-date) | sanitized reason`) so no control case is omitted, and note
+that the replay artifact hold applies **both before start and before continue**. Report the operation as concluded only
+after the continue command has run and succeeded; otherwise report it as pending and give the exact command. Run the one
+line that matches the operation after the applicable checks pass.
 
 ```bash
 git commit --no-edit
