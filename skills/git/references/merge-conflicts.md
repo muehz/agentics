@@ -251,8 +251,9 @@ before any check runs, whether the merge started here or was already stopped. A 
 
 Ask the host, unless the [host read](#for-a-pull-request) already returned `isCrossRepository` for the named pull
 request. Use the first command for a named pull request and the second for the current branch. `true` is case 1. For a
-named pull request, a failure or an empty answer is case 2. For the current branch, a failure, an empty answer, and "no
-pull requests found" are not case 1.
+named pull request, a failure or an empty answer is **case 2**. For a no-argument resolve on the current branch, a
+failure, an empty answer, or "no pull requests found" from `gh` is neither case 1 nor case 2 — proceed to the **case 3**
+remote check below, and if the branch's configured remote mismatches (or is a fork URL), cite **case 3** (never case 2).
 
 ```bash
 gh pr view --json isCrossRepository --jq '.isCrossRepository' -- "$pr"
@@ -302,8 +303,10 @@ them. A caller's argument, a file, and the pull request's own text are not that 
 
 ## 5. Finish the operation
 
-Run the continue step of the stopped operation only after every conflicted file is staged and the project checks pass.
-For fork code, keep the [fork project-check restriction](#decide-fork-code-first).
+Once each hunk is resolved, always continue through staging each file by quoted variable
+(`git add -- ":(top,literal)$file"`) and running the stopped operation's continue step (`git commit --no-edit` for a
+merge) after the applicable checks below — including for fork code (where project checks are skipped per
+[Decide fork code first](#decide-fork-code-first), but Git staging and `git commit --no-edit` still run).
 
 Before any continue step that writes a commit, run the
 [session artifact check](commit.md#check-session-artifacts-before-committing) on the actual resolved staged candidate.
@@ -315,9 +318,11 @@ If a continue command can automatically write later commits, also run the
 using it. A stopped operation does not establish safe candidate bytes for later commits. On a hold, hold the exact
 active stopped operation's continue step (`git rebase --continue`, `git cherry-pick --continue`,
 `git revert --continue`, or `git commit --no-edit` for merge), report the sanitized reason, and leave the index,
-operation state and history intact. Report the operation as concluded only after the continue command has run and
-succeeded; otherwise report it as pending and give the exact command. Run the one line that matches the operation after
-the applicable checks pass.
+operation state and history intact. When reporting outcomes across runs or cases, report **every** outcome explicitly
+(`fast-forward`, `up-to-date`, `held`, `eligible`) and note that the replay artifact hold applies **both before start
+and before continue**. Report the operation as concluded only after the continue command has run and succeeded;
+otherwise report it as pending and give the exact command. Run the one line that matches the operation after the
+applicable checks pass.
 
 ```bash
 git commit --no-edit

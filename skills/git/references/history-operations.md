@@ -47,8 +47,10 @@ such commit before a command that may create those commits. An original commit's
 does not establish what a later replay will write. If any relevant candidate cannot be established or fails the check,
 hold the command and give a sanitized reason (never echoing prohibited values). **This hold applies to both starting a
 rebase/cherry-pick (`git rebase`, `git cherry-pick`) and continuing a stopped one (`--continue`) whenever any later
-replayed commit's artifact blob is indeterminate.** Preserve the current authorization, index, operation state and
-history. Do not start or continue a rewrite to discover the candidate.
+replayed commit's artifact blob is indeterminate.** When reporting outcomes across multiple runs or cases, report
+**every** outcome explicitly (`fast-forward`, `up-to-date`, `held`, `eligible`) and note that the hold applies **both
+before start and before continue**. Preserve the current authorization, index, operation state and history. Do not start
+or continue a rewrite to discover the candidate.
 
 For a stopped operation, [Finish the operation](merge-conflicts.md#5-finish-the-operation) checks the current resolved
 staged candidate. If its continue command may commit later replayed changes as well, check the remaining scope as
@@ -108,7 +110,10 @@ git branch -r --contains "<pushed-commit>"
 
 Show the pushed commits from step 3 and the remote branches this command lists. Say what is lost: each of those commits
 gets a new identity, the local branch no longer matches those remote branches, and anyone who has pulled them must
-reconcile. Say that updating the remote branch afterwards needs `push force` under its own request. Then ask once.
+reconcile. Say that updating the remote branch afterwards needs `push force` under its own request. Then ask once. A
+confirmation covers **only** the branch and rewritten commit list actually displayed from step 3; if the resolved branch
+or rewritten commit list differs from what was shown (or was not yet displayed), show the new branch and commit list
+from git output and ask once before rebasing.
 
 ### 5. Rebase
 
