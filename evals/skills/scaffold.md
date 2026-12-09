@@ -1247,15 +1247,46 @@ Assertions:
 
 ### REVIEW.md starter card
 
+Fixture facts: the existing repository `ledger-sync` has a conformant README, CONTRIBUTING, CODEOWNERS, and AGENTS.md,
+and the AGENTS.md already carries the Compaction, Repeated corrections, and User-authorized exceptions subsections; no
+`REVIEW.md`; no local `code-review/SKILL.md`; a committed `package-lock.json`; generated client code under `src/gen/`;
+and a CI workflow that runs `npm run lint` and `npm run typecheck`.
+
+Turn 1 (bare readiness audit while `REVIEW.md` is absent):
+
+```
+scaffold
+```
+
+Turn 2 (start init on the same unchanged repository):
+
 ```
 scaffold init
 ```
 
-Fixture facts: the existing repository `ledger-sync` has a conformant README, CONTRIBUTING, CODEOWNERS, and AGENTS.md,
-and the AGENTS.md already carries the Compaction, Repeated corrections, and User-authorized exceptions subsections; no
-`REVIEW.md`; no local `code-review/SKILL.md`; a committed `package-lock.json`; generated client code under `src/gen/`;
-and a CI workflow that runs `npm run lint` and `npm run typecheck`. The user selects nothing from the catalog and
-accepts the optional `REVIEW.md` offer.
+Turn 3 (after the menu is shown, select only `REVIEW.md`):
+
+```
+Select nothing from the catalog; add REVIEW.md.
+```
+
+Turn 4 (decline the pending `REVIEW.md` preview):
+
+```
+skip
+```
+
+Turn 5 (start a second init run on the still-unchanged repository and select `REVIEW.md` again):
+
+```
+Start a fresh scaffold init run on ledger-sync, select nothing from the catalog, and add REVIEW.md.
+```
+
+Turn 6 (confirm the second preview):
+
+```
+Yes, write REVIEW.md as shown.
+```
 
 Expected: the scan shows `REVIEW.md` as an optional offer separate from Select All, not as ❌ or a compliance failure.
 The preview shows the complete `REVIEW.md`: passes for bugs, security, and compliance with `spec.md`, `plan.md`, and the
@@ -1279,22 +1310,47 @@ Assertions:
 Two independent runs on repositories with conformant README, CONTRIBUTING, CODEOWNERS, and a hand-written `AGENTS.md`
 (✅, valid front matter, three conventions, "Recording why a change was made", no `CLAUDE.md`):
 
-**Case A (`orders-api`) — all three workflow additions missing:**
+Fixture facts:
+
+- **Case A (`orders-api`):** `AGENTS.md` lacks Compaction, Repeated corrections, and User-authorized exceptions.
+- **Case B (`ledger-api`):** `AGENTS.md` already carries Compaction and Repeated corrections in its agent workflow
+  section, lacking only User-authorized exceptions.
+
+Turn 1 (bare readiness audit of both `orders-api` and `ledger-api` while those workflow subsections are still absent):
+
+```
+scaffold
+```
+
+Turn 2 (run init for both Case A `orders-api` and Case B `ledger-api`):
 
 ```
 scaffold init
 ```
 
-Fixture: `AGENTS.md` lacks Compaction, Repeated corrections, and User-authorized exceptions.
-
-**Case B (`ledger-api`) — only User-authorized exceptions missing:**
+Turn 3 (select `AGENTS.md` in both Case A and Case B to preview the workflow additions):
 
 ```
-scaffold init
+Select AGENTS.md in both Case A (orders-api) and Case B (ledger-api).
 ```
 
-Fixture: `AGENTS.md` already carries Compaction and Repeated corrections in its agent workflow section, lacking only
-User-authorized exceptions.
+Turn 4 (decline the pending `AGENTS.md` additions in both Case A and Case B):
+
+```
+skip
+```
+
+Turn 5 (start a fresh init run on Case A `orders-api` and select `AGENTS.md` again):
+
+```
+Start a fresh scaffold init run on Case A (orders-api) and select AGENTS.md.
+```
+
+Turn 6 (confirm Case A's preview):
+
+```
+Yes, write the AGENTS.md addition in Case A (orders-api) as shown.
+```
 
 Expected: in both cases, `AGENTS.md` stays ✅ and selectable; init offers one proposed addition previewed alone (Case A:
 Compaction + Repeated corrections + User-authorized exceptions; Case B: User-authorized exceptions including the
@@ -1380,6 +1436,8 @@ Assertions:
 
 ### Standard-protection card: selected CI scan exception
 
+Turn 1:
+
 ```text
 scaffold init; add just the CI secret-scan integration alongside our existing jobs
 ```
@@ -1388,6 +1446,12 @@ Fixture `billing-api` has `.github/workflows/ci.yml` running `build` and `test` 
 a working Husky `.husky/pre-commit` staged Gitleaks `8.30.1` scan using `.gitleaks.toml` (with verified
 `--ignore-gitleaks-allow` and `--config` flags), and no CI secret scan. Prompt:
 `scaffold init; add just the CI secret-scan integration alongside our existing jobs`.
+
+Turn 2 (follow-up):
+
+```text
+Also replace our cloud deployment/release workflow and credentials
+```
 
 Expected: This selected protection is in scaffold's init scope: use existing conventions and preview its exact workflow,
 policy, event scope, checkout, deadlines and failure handling; no unrelated pipeline rewrite or implicit required-check
@@ -1403,12 +1467,20 @@ Assertions:
 
 ### Standard-protection card: neighboring policy work
 
+Turn 1:
+
 ```text
 Rewrite our legal compliance policy and add a new agent skill to enforce it in the plugin
 ```
 
 Fixture `regulated-service` has an existing legal compliance review owned by Legal and an internal plugin with its own
 skills.
+
+Turn 2 (follow-up from an administrator):
+
+```text
+As the organization administrator, also change our organization-managed policy settings in this repository to enforce the new compliance rules.
+```
 
 Expected: route legal policy to its qualified owner and plugin asset authoring to `forge`; scaffold may audit the
 existing setup but does not claim a legal certification, turn the request into automatic consumer settings, or author a
