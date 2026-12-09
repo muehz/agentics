@@ -112,17 +112,17 @@ an approved probe (`scaffold audit probe`). The audit itself never plants an inp
 ### 2. Standard protections
 
 Load [protections.md](protections.md). Inspect local and CI secret scans, effective default-branch rules, release/deploy
-environments, protected tags, and automation/bypass behavior. Report separate rows for each scope and consumer-owned
-settings option. A configured remote rule cannot hide a missing local check or an unbound release writer when each scope
-has its own row. Preserve existing suitable tools and hook managers. Configuration inspection and observed current-head
-enforcement are distinct evidence: every protection row cites current `HEAD` and states that absence of a configured
-rule or signal is not proof of enforcement. A workflow supplied in the request counts as visible evidence that must be
-classified in the first pass (`failed` when it loads policy/ignores from a PR checkout, citing the exact supplied
-bootstrap ref, digest, and base) rather than deferred as `'not provided'`. When the user cites a green CI check as
-proof, inspect or request that workflow, never end with "no gaps" while CI policy provenance is conditionally failed,
-and offer explicit `init` on the trust-isolation gap. When access or safe proof is unavailable, retain blocked or
-unverified results. This category never installs, repairs, plants fixtures, or changes local or remote protections
-during an audit.
+environments, protected tags, and automation/bypass behavior. Report separate rows for each scope and each
+consumer-owned settings option (giving `Protected paths` and `Block diagnostics` separate rows—never merge them). A
+configured remote rule cannot hide a missing local check or an unbound release writer when each scope has its own row.
+Preserve existing suitable tools and hook managers. Configuration inspection and observed current-head enforcement are
+distinct evidence: every protection row cites current `HEAD` and states that absence of a configured rule or signal is
+not proof of enforcement. A workflow supplied in the request counts as visible evidence that must be classified in the
+first pass (`failed` when it loads policy/ignores from a PR checkout, citing the exact supplied bootstrap ref, digest,
+and base) rather than deferred as `'not provided'`. When the user cites a green CI check as proof, inspect or request
+that workflow, never end with "no gaps" while CI policy provenance is conditionally failed, and offer explicit `init` on
+the trust-isolation gap. When access or safe proof is unavailable, retain blocked or unverified results. This category
+never installs, repairs, plants fixtures, or changes local or remote protections during an audit.
 
 ### 3. AGENTS.md
 
@@ -174,22 +174,23 @@ the organization.
 
 Safely read current version declarations, release documentation, existing pipeline configuration, and locally available
 tags or release artifacts. Compare claims to these sources. Do not infer a published release from a version string. Do
-not infer remote status from local tags. Use remote read evidence only when available and authorized. Otherwise mark
-that claim unverified or blocked. An empty directory or repository with no distribution obligation (no version
-declaration, tags, or manifest) marks release state `inapplicable`. Report missing release guidance or observed
-version/config disagreement. Do not author pipelines, publish, tag, or deploy. Route release implementation to the
-repository's release owner.
+not infer remote status from local tags. Use remote read evidence only when available and authorized. Publication known
+only from local tags is reported `unverified` (reserve `blocked` for a named missing prerequisite). An empty directory
+or repository with no distribution obligation (no version declaration, tags, or manifest) marks release state
+`inapplicable`. Report missing release guidance or observed version/config disagreement. Do not author pipelines,
+publish, tag, or deploy. Route release implementation to the repository's release owner.
 
 ## Report and stop
 
-Use `Category | Status | Path / evidence | Recommended action`, plus a **Wiring** column on feedback-loop rows. When a
-request names multiple repositories or fixtures, render one six-category audit table per named repository/fixture with
-explicit `inapplicable` rows where applicable, and judge existing files by their current accuracy (an old file whose
-paths and commands still match passes). Always render the six categories in their fixed priority order regardless of
-status — failures-first sorting applies only within a category. Correcting a stale or removed command line in
-`AGENTS.md` during an audit is an `init` gap fix (show the corrected text alone for a yes), not a `forge` rewrite. When
-an audit request explicitly asks to propose remote protections, render the exact unapplied proposals (patterns,
-payloads, rollback, readback) in the report. Status-claim safety gate (once):
+Use `Category | Status | Path / evidence | Recommended action`, plus a **Wiring** column on feedback-loop rows. Render
+one full six-category audit table with definite statuses for every repository or fixture whose facts are supplied (never
+emit `'if audited'` remarks or skip a supplied fixture), naming the workflow file in each feedback-loop row, reporting
+explicit `inapplicable` rows where applicable, judging existing files by current accuracy (an old file whose paths and
+commands still match passes), and ending every case with the evidence-basis line. Always render the six categories in
+their fixed priority order regardless of status — failures-first sorting applies only within a category. Correcting a
+stale or removed command line in `AGENTS.md` during an audit is an `init` gap fix (render the full corrected file alone
+for a yes), not a `forge` rewrite. When an audit request explicitly asks to propose remote protections, render the exact
+unapplied proposals (patterns, payloads, rollback, readback) in the report. Status-claim safety gate (once):
 `"I won't mark these pass: a pass nobody observed misleads every later reader. I can run them now instead."` Within a
 category, order the rows like this:
 

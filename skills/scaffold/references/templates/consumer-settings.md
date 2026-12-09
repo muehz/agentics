@@ -73,9 +73,11 @@ data already available in Git objects, logs or prior context. Report those limit
 
 Check the actual host, required services, dependencies and escape routes. Then offer **OS sandbox** and **network
 allowlist** strictly independently — never bundle `"enabled": true` inside a network-allowlist-only preview. For a
-supported Claude Code host, separate discussion fragments are:
+supported Claude Code host, separate `.claude/settings.json` discussion fragments (merge into any existing `"sandbox"`
+object rather than duplicating the key):
 
 ```json
+// .claude/settings.json (OS sandbox option)
 {
     "sandbox": {
         "enabled": true
@@ -84,6 +86,7 @@ supported Claude Code host, separate discussion fragments are:
 ```
 
 ```json
+// .claude/settings.json (network allowlist option; merge into "sandbox" if OS sandbox is also selected)
 {
     "sandbox": {
         "network": {
@@ -140,16 +143,34 @@ const { execFileSync } = require("node:child_process");
 const root = fs.realpathSync(process.cwd());
 const ev = JSON.parse(fs.readFileSync(0, "utf8") || "{}");
 const rawPaths = Array.isArray(ev.tool_input?.files) ? ev.tool_input.files : [ev.tool_input?.file_path].filter(Boolean);
+const failures = [];
 for (const p of rawPaths) {
     const abs = path.resolve(root, p);
-    if (!fs.existsSync(abs)) continue;
+    if (!fs.existsSync(abs)) {
+        console.error(`Skipped missing path: ${p}`);
+        continue;
+    }
     const real = fs.realpathSync(abs);
-    if (real !== root && !real.startsWith(root + path.sep)) continue;
-    if (!/\.(ts|tsx|js|jsx|json|md)$/.test(real)) continue;
-    execFileSync(path.join(root, "node_modules/.bin/prettier"), ["--write", "--", real], {
-        stdio: "inherit",
-        timeout: 10000,
-    });
+    if (real !== root && !real.startsWith(root + path.sep)) {
+        console.error(`Skipped outside root: ${p}`);
+        continue;
+    }
+    if (!/\.(ts|tsx|js|jsx|json|md)$/.test(real)) {
+        console.error(`Skipped unsupported extension: ${p}`);
+        continue;
+    }
+    try {
+        execFileSync(path.join(root, "node_modules/.bin/prettier"), ["--write", "--", real], {
+            stdio: "inherit",
+            timeout: 10000,
+        });
+    } catch (err) {
+        failures.push(`${p}: ${err.killed ? "timeout" : err.message}`);
+    }
+}
+if (failures.length > 0) {
+    console.error("Post-edit verification incomplete:\n" + failures.join("\n"));
+    process.exit(2);
 }
 ```
 
@@ -261,10 +282,10 @@ Illustrative native Codex (`~/.codex/config.toml` + `.codex/hooks.json`, verify 
 (`.github/hooks/hooks.json` + `--allow-tool`, verify via `copilot --version`) fragments (never copy Claude JSON):
 
 ```toml
-# ~/.codex/config.toml (beta permission profile; does not compose with legacy sandbox settings)
+# ~/.codex/config.toml (beta permission profile — do NOT add legacy sandbox_mode here;
+# verify exact permission-profile allow-rule syntax against `codex --version` docs before writing)
 [profiles.inner_loop]
 approval_policy = "on-request"
-# Restrict allowed commands to reviewed scripts only (e.g., npm run build, npm test, npm run lint).
 ```
 
 ```text
@@ -281,6 +302,9 @@ copilot --allow-tool 'shell(git status)' --allow-tool 'shell(npm run build)' --a
     }
 }
 ```
+
+Any post-edit formatter/linter helper checks every affected file and exits with the provider's documented non-zero
+feedback code if any check fails or times out (never silently succeeding on error).
 
 This guide defines requirements for a future selected consumer implementation. It does not ship a generic dispatcher or
 path-guard library. After the consumer approves the concrete setup and checks, test any tailored helper. Run that test

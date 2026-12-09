@@ -39,9 +39,9 @@ A short-lived CLI needs no live session. Run the command. Capture stdout, stderr
 ## TUI / interactive CLI
 
 Drive an interactive terminal program in its own isolated `tmux` session, so the agent can send keystrokes and capture
-the screen. **Platform note: `tmux` is Unix-only (macOS/Linux, or WSL on Windows).** On native Windows there is no
-equivalent bundled PTY driver. The generated skill should say so. It should prefer the app's non-interactive flags
-(`--yes`, `--format json`) where they exist.
+the screen. **Platform note: `tmux` is Unix-only (macOS/Linux, or WSL on Windows).** On native Windows, name a concrete
+Windows-compatible alternative (such as PowerShell ConPTY / `Start-Process` or a Node PTY helper) in the generated skill
+alongside preferring the app's non-interactive flags (`--yes`, `--format json`) where they exist.
 
 ```bash
 # bash (macOS/Linux) — isolated session per drive

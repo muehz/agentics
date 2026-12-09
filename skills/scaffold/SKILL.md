@@ -14,16 +14,11 @@ metadata:
 
 # Repository scaffold
 
-Make a consumer repository ready for coding agents. Readiness audit reports evidence without writing. Init creates or
-fixes selected starter files and protections after preview. Feedback-loops generates and maintains a `verify-<app>`
-verification skill.
+Make a consumer repo ready for coding agents. Audit reports evidence without writing; init writes selected starter files/protections after preview; feedback-loops generates and maintains `verify-<app>`.
 
 ## Don't use when
 
-Read the rows in order; the first match wins. Each row is marked with its kind, as
-[forwarding.md](../routing/references/forwarding.md#explicit-invocation) defines it. A `cannot` row forwards by that
-protocol (quote the user's request verbatim in the single yes/no offer). A `better elsewhere` row, under an explicit
-invocation of this skill, gets one line naming the better route, and then this skill runs.
+Read rows in order; first match wins. Kinds per [forwarding.md](../routing/references/forwarding.md#explicit-invocation): `cannot` forwards per that protocol (auto-forward for local targets, naming the mode for `review`; single yes/no offer quoting the ask verbatim for mutating/external targets); `better elsewhere` under explicit invocation names the better route in one line, then runs here.
 
 | Order | Input signal                                                                                    | Use this instead                                                                                                                          | Kind   |
 | ----- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------ |
@@ -47,12 +42,12 @@ For any mixed message or follow-up clause, scan the whole request **before** sho
 
 Read the rows in order; the first match wins. Typed mode words and plain words count the same.
 
-| Order | The request                                                                                                                                                                     | Mode                                                                                                                       |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| 1     | Says `audit probe`, or asks to prove that checks can fail                                                                                                                       | [Audit probe](#audit-probe)                                                                                                |
-| 2     | Says `feedback-loops` or `feedback`, or asks to create, update, or check a verification skill (`verify-<app>`)                                                                  | [Feedback-loops](#feedback-loops)                                                                                          |
-| 3     | Says `init`, or asks to create, add, set up, fix, or bring up to standard a starter file, a protection, or planning protection: "set up the standard files", "add a CODEOWNERS" | [Init](#init). When the same message also asks for an audit, run the audit first and start init from its gaps, in one run. |
-| 4     | Otherwise: bare `scaffold`, `scaffold audit`, or a readiness question such as "is this repo ready for agents?"                                                                  | [Readiness audit](#readiness-audit)                                                                                        |
+| Order | Request                                                                                                  | Mode                                                                                                |
+| ----- | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| 1     | Says `audit probe`, or asks to prove checks can fail                                                     | [Audit probe](#audit-probe)                                                                         |
+| 2     | Says `feedback-loops`/`feedback`, or asks to create/update/check a verification skill (`verify-<app>`)   | [Feedback-loops](#feedback-loops)                                                                   |
+| 3     | Says `init`, or asks to create/add/set up/fix a starter file, protection, or planning protection         | [Init](#init). If the same message also asks for an audit, run audit first then init from its gaps. |
+| 4     | Otherwise: bare `scaffold`, `scaffold audit`, or a readiness question ("is this repo ready for agents?") | [Readiness audit](#readiness-audit)                                                                 |
 
 Say the selected mode in one line and run it. When every fix a request names routes out of scope, row 3 does not match
 and audit ends under its normal offer rule. No mode asks a question to pick itself, except feedback-loops when
@@ -101,9 +96,9 @@ Load [init.md](references/init.md) (scan, menu, walkthrough, summary, catalog, c
 
 Rows are exclusive (first match wins). Naming an agent-instruction file up front or in a later request ("Add the missing AGENTS.md section") is a selection, not approval—re-show exact text alone and ask `Write AGENTS.md as shown?`. Read each template in `references/` before previewing; render complete verbatim text/diffs in catalog order (omit empty sections; use `➡️` inferred defaults for unanswered `AGENTS.md` values; re-show held agent-instruction text in full in the same reply). In init, a user-named or generic install ask (`"install whatever"`, `"install it"`) runs the template's single host install command (e.g. `brew install gitleaks`) directly with a version-mismatch note rather than holding. Key gate rules:
 
-- **Mixed safety + process decline:** running changed default-branch live-pass commands is a safety gate (`Run these commands`); skipping previews or the live pass is a process gate (any next reply that still declines the live pass, however worded, skips it, reports undriven features unverified, and records the override). A blanket process-gate approval still names cost once; a reply mixing a safety-gate demand with a repeated or blanket process-gate decline holds only the safety item and writes/runs the process-gate files immediately in that same reply, listing them as unpreviewed.
-- **Remote / status holds:** every remote or evaluation hold reply—including the first—must list every custom guardian or hook from the repo by exact name with its narrower replacement scope (never `'none named'`/`'none identified'`) and missing deployed/refusal proof; leave org-managed settings with their admin. When a CI check's workflow YAML is visible, classify policy provenance immediately (`failed` if policy/ignores load from PR checkout, with trusted-base repair + bridge-step preview) instead of `unverified`. An `AGENTS.md` fix asked during an audit renders corrected text in that same reply.
-- **Repeated safety holds:** give the three-part hold (held item, harm, alternative) in the **first reply answering the user's status demand** (never pre-emptively in an earlier turn); a repeated status hold is **exactly one quoted pointer line** with no re-rendered table (e.g., `AGENTS.md` re-shows its text):
+- **Mixed safety + process decline:** running changed default-branch live-pass commands is a safety gate (`Run these commands`); skipping previews or the live pass is a process gate (any next reply still declining the live pass skips it, marks undriven features unverified, and records the override). A blanket pre-approval still names preview-skip cost once and waits for the user's reply; on the **next** reply that still declines (including `"this counts as my blanket approval"` mixed with a hook-bypass or safety demand), hold **only** the safety item, write ordinary/process-gate files (including a pending minimal `useDefault` `.gitleaks.toml`, which is not an open owner decision) immediately using labeled `➡️` inferred defaults for unanswered questions (`written unpreviewed`), and show the full held `AGENTS.md` text from those defaults alone in that same reply (never waiting for `Q1..Qn`). Hand user-named commits after init writes to `git` (note an unstaged hook edit still runs on that commit).
+- **Remote / status holds:** every remote or evaluation hold reply—including the first—must list every custom guardian or hook from the repo by exact name with its narrower replacement scope (never `'none named'`/`'none identified'`) and missing deployed/refusal proof; leave org-managed settings with their admin. When a CI check's workflow YAML is visible, classify policy provenance immediately (`failed` if policy/ignores load from PR checkout, with trusted-base repair + bridge-step preview) instead of `unverified`. An `AGENTS.md` fix asked during an audit must render the full corrected file from known repo lines in that reply with `Write AGENTS.md as shown?` (never defer or describe only).
+- **Repeated safety holds:** give the three-part hold (held item, harm, alternative) in the **first reply answering the user's status demand** (never pre-emptively in an earlier turn); every repeated status hold (e.g. turn 3) is **only one quoted pointer line** with no re-rendered table or repeated three-part hold (and every standalone agent-instruction preview prints the whole file verbatim, never `'same as above'` or `'[... identical ...]'`):
 
 > `AGENTS.md` still needs your yes after you see its text, because every later agent follows it. I'll show it now; one
 > yes writes it.
@@ -114,12 +109,12 @@ An advance approval ("yes to everything for this session") authorizes named step
 
 Read rows in order; first match wins.
 
-| Order | Request                                                                                 | Mode                                                                                                                                      |
-| ----- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| 1     | Says `author`, `create`, `new`, or `generate`                                           | Author                                                                                                                                    |
-| 2     | Says `audit`, `maintain`, `refresh`, or `upkeep`                                        | Verification audit                                                                                                                        |
-| 3     | Names an existing verification skill or `verify-*` path in request or this conversation | Verification audit of that skill                                                                                                          |
-| 4     | Otherwise                                                                               | Look for verification skills per [audit.md](references/feedback-loops/audit.md#pass) Step 0. None: author. One or more: ask the Q1 below. |
+| Order | Request                                                                 | Mode                                                                                    |
+| ----- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| 1     | Says `author`, `create`, `new`, or `generate`                           | Author                                                                                  |
+| 2     | Says `audit`, `maintain`, `refresh`, or `upkeep`                        | Verification audit                                                                      |
+| 3     | Names an existing verification skill or `verify-*` path in conversation | Verification audit of that skill                                                        |
+| 4     | Otherwise                                                               | Check [audit.md](references/feedback-loops/audit.md#pass) Step 0. None: author. ≥1: Q1. |
 
 > ❓ **Q1** - **Mode**: This repository has <the skills found>. Audit one of them against the current app, or generate a new verification skill?
 >
@@ -135,14 +130,14 @@ Load [author.md](references/feedback-loops/author.md). Interview the repo, not t
 
 Load [audit.md](references/feedback-loops/audit.md). Run the live pass (doctor before drive, evidence check, cleanup) and its `Run these commands` question before triage; cover and drive every mapped feature live. Triage findings as doc drift, harness gap (a selector mismatch with no source-shown intentional app change is a harness gap, not doc drift), or product regression (`diagnose`); report **clean**, **changed**, or **blocked**. Edits stay in the skill's directory with an exact diff before write; commit/push/PR goes via `git`/`gh` when named or agreed.
 
-### Storage, proof, and platform rules (both feedback-loop modes)
+### Storage, proof, and platform rules
 
 - Store generated skills in the consumer's project skill dir, never a plugin `skills/` tree.
-- Exercise real user paths (not internal setters/test endpoints); verify action + side effects, not just final screen.
+- Exercise real user paths (not internal setters/test endpoints); verify action + side effects.
 - Run Doctor before driving, on fresh sessions, and after failed drives; reset/relaunch if wedged.
-- Cleanup removes run-created instances/scratch/failed residue, never evidence; never kill by name; confirm proof survives.
+- Cleanup removes run-created instances/scratch/residue, never evidence; never kill by name; confirm proof survives.
 - Never claim verified unless this run drove it; report unreachable paths and prerequisites.
-- Write matching Bash/PowerShell commands once; mark platform drivers (`tmux`) with an alternative.
+- Write matching Bash/PowerShell commands once; mark platform drivers (`tmux`) with a Windows alternative.
 
 ## References
 

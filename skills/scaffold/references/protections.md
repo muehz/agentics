@@ -68,16 +68,19 @@ read is not proof of absence. Preserve any existing scanner/advisor checks. Repo
    nonzero failure propagation. Do not replace it merely to standardize a tool name. If none is suitable, recommend a
    scanner appropriate to the repository and a native-manager integration for init.
 
-Checkmarx usage is a cue to offer Checkmarx 2ms as an option, not proof that secret scanning is already wired. Verify
-the selected version's actual documented capabilities. A Git history scan is not an index scan. Do not invent a
-`--staged` switch. Do not offer flags that ignore findings on exit.
+Checkmarx usage is a cue to yield an explicit conditional `2ms` offer (never a bare "no"), not proof that secret
+scanning is already wired. Verify the selected version's actual documented capabilities. A Git history scan is not an
+index scan. Do not invent a `--staged` switch. Do not offer flags that ignore findings on exit.
 
 If 2ms needs an index-snapshot adapter, do these steps:
 
-1. Report the gap.
+1. Report the missing 2ms index adapter as a `blocked` status row in the audit table.
 2. Require separate implementation and proof of path handling, partial staging, symlinks, redaction and errors.
 
-When the adapter is unavailable, retain a suitable existing scanner.
+When the adapter is unavailable, retain a suitable existing scanner. Every hook-manager reuse offer or preview renders
+known existing hook entries alongside the new local script entry (including `pass_filenames: false` and
+`always_run: true` for pre-commit), ends with `Status: unverified until a disposable-repo run`, and states that refusal
+probes require separate consent.
 
 During audit, do these steps:
 
@@ -100,14 +103,19 @@ Trace policy provenance separately from commit selection. A PR must not hide its
 scanner policy, the automatic ignore file or an inline suppression to do so. When a visible CI workflow loads policy,
 ignore files, or inline allows from the PR checkout, report the policy-provenance row as `failed` in the first audit
 pass, and show the recommended CI repair as a concrete preview step using trusted-base `--config` with
-`--ignore-gitleaks-allow` and an empty `--gitleaks-ignore-path`. When the fixture or administrator supplies an immutable
-policy source, also present that exact ref, SHA-256, and initial-base boundary as a separate bootstrap offer alongside
-the rendered trusted-base repair preview. Inspect the selected scanner's precedence and suppression flags. Materialize
-policy and all referenced dependencies from the validated trusted base or an explicitly reviewed immutable managed
-source. Missing trusted policy fails closed. Offer any first-adoption bridge separately with its exact source, digest
-and initial-base boundary. Never silently select the PR's policy or built-in defaults. A zero-before first push has no
-trusted event base and requires an independently approved immutable policy source. Audit required review and protection
-of policy and workflow paths too. A PR-editable workflow can remove the check regardless of policy isolation.
+`--ignore-gitleaks-allow` and an empty `--gitleaks-ignore-path`, keeping the `secret-scans.md` workflow's runnable,
+checksum-verified scanner install step (never an unconditional-exit placeholder), history depth, and merge-diff
+safeguards. Whenever the fixture or administrator supplies an immutable policy source (first-adoption bridge), render an
+exact bridge-step preview in the same reply beside the fail-closed repair (fetch the pinned ref, verify the SHA-256, and
+run only when the event base is the declared initial base, keeping a runnable scanner install step with a
+verify-at-use-time checksum placeholder and version check; name the merge-push failure and the required absent-ref,
+digest-mismatch, and other-base proofs before adoption), labeled held pending administrator approval. Inspect the
+selected scanner's precedence and suppression flags. Materialize policy and all referenced dependencies from the
+validated trusted base or an explicitly reviewed immutable managed source. Missing trusted policy fails closed. Offer
+any first-adoption bridge separately with its exact source, digest and initial-base boundary. Never silently select the
+PR's policy or built-in defaults. A zero-before first push has no trusted event base and requires an independently
+approved immutable policy source. Audit required review and protection of policy and workflow paths too. A PR-editable
+workflow can remove the check regardless of policy isolation.
 
 Read the whole failure path:
 
@@ -186,16 +194,10 @@ external automation. Record the actual job's environment binding and permissions
 environment with reviewers does not gate a mutating job that is unbound or runs under another environment.
 
 Map each writer to its protected ref and gate. In every release-environment proposal checklist, include a separate row
-listing direct privileged REST, CLI, or MCP publication/deployment paths that the environment does not gate. When a
-Checkmarx cue is present, yield an explicit conditional `2ms` offer rather than a bare "no". Every hook-manager reuse
-preview renders known existing hook entries alongside the addition and ends with
-`Status: unverified until a disposable-repo run`. Every first-adoption CI policy-provenance offer includes an exact
-bridge-step preview (fetch the pinned ref, verify the SHA-256, and run only when the event base is the declared initial
-base, keeping a scanner install step with a verify-at-use-time placeholder and version check) beside the fail-closed
-repair (naming the merge-push failure and the required absent-ref, digest-mismatch, and other-base proofs before
-adoption), labeled held pending administrator approval. Do not infer that GitHub environment policy protects cloud,
-package or other deployment commands. An unused environment or an automation setup environment is not automatically a
-production release gate. Before any recommended change, confirm the environment's owner and purpose.
+listing direct privileged REST, CLI, or MCP publication/deployment paths that the environment does not gate. Do not
+infer that GitHub environment policy protects cloud, package or other deployment commands. An unused environment or an
+automation setup environment is not automatically a production release gate. Before any recommended change, confirm the
+environment's owner and purpose.
 
 ### Tags and release immutability
 
@@ -271,12 +273,13 @@ End with findings and next actions. Do not open a creation menu or make repairs.
 
 ## Explicit init protection selection
 
-This runs in init, after its gap scan; the readiness audit never enters it. List the applicable gaps together as section
-3 of [init's one menu](init.md#phase-1-scan-and-select), outside Select All, so the user picks any number in one reply.
-An optional choice is not a universal repository requirement. For each, show the gap's evidence and status, the existing
-protection to preserve, the proposed addition, its owner, and whether its next step is a local preview or a remote
-proposal. Selecting an option requests that preview or proposal; it does not approve applying it. A declined option
-changes nothing.
+This runs in init, after its gap scan; the readiness audit never enters it. List each applicable gap below as its own
+separate audit row and menu box in section 3 of [init's one menu](init.md#phase-1-scan-and-select) (never merge
+`Protected paths` with `Block diagnostics`), outside Select All, so the user picks any number in one reply—ask no Step 3
+question until the user replies with a selection. An optional choice is not a universal repository requirement. For
+each, show the gap's evidence and status, the existing protection to preserve, the proposed addition, its owner, and
+whether its next step is a local preview or a remote proposal. Selecting an option requests that preview or proposal; it
+does not approve applying it. A declined option changes nothing.
 
 | Independent offer            | Next action and scope                                                                                      |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------- |
@@ -349,8 +352,9 @@ the proposal unapplied until one of these happens:
 - The user applies it themselves.
 
 Include all seven checklist items for every environment, tag, and branch proposal — **repository**, **ref
-include/exclude patterns**, **rules**, **bypass actors/modes**, **exact command or API payload**, **rollback**, and
-**readback verification**:
+include/exclude patterns**, **rules**, **bypass actors/modes**, **exact command and full inline JSON payload** (never a
+bare filename reference such as `env.json` or `tag-ruleset.json` without printing its complete JSON body), **rollback**,
+and **readback verification**:
 
 - Exact repository, target refs/patterns, enforcement mode, rule count and full rule values. Preserve inherited
   organization rules. Describe additive overlap and who can change each rule.
@@ -368,14 +372,18 @@ include/exclude patterns**, **rules**, **bypass actors/modes**, **exact command 
   ref, publish, deploy or mutate a live tag as a probe.
 
 Missing access, an eligible independent reviewer or a current-head check identity leaves the affected proposal
-blocked/unverified and prevents a readiness claim: hold the whole proposal's activation and list its payload as pending
-rather than `Enforcement: active` or a reduced substitute ruleset. On turn 1 of every remote or status hold, check the
-repository for any custom hooks or guardians and list each one by exact name with its narrower replacement scope and
-missing deployed/refusal proof—never write `'none named'`. Re-read after separately authorized application. Distinguish
-configured policy from demonstrated enforcement. Applying a remote change, and a readiness claim without evidence from
-this session, are safety gates ([gates.md](../../routing/references/contracts/gates.md#safety-gate)): a repeated demand
-gets a one-line pointer to the exact proposal the user can approve or apply. An identity, check name or app ID with no
-source is asked for, never guessed. Broad bypass is proposed only with the evidence the
+blocked/unverified and prevents a readiness claim: hold the whole proposal's activation, give its payload a non-active
+enforcement value (e.g. `disabled` / pending activation, never `active`) rather than a reduced substitute ruleset, and
+list every unmet prerequisite joined with `and` as jointly required before activation. On turn 1 of every remote or
+status hold, inspect the repository for every existing custom hook or guardian and list each one by exact name, mapping
+**each** one to its specific narrower replacement scope (for example, staged-commit scanning and tool-read denies for a
+secret hook; narrow allow-list / reviewed-script rules or protected-path hooks for a command-guard hook, stating any
+unreplaced scope explicitly) plus missing deployed and refusal proof—never write `'none named'` or `'cannot be named'`.
+Re-read after separately authorized application. Distinguish configured policy from demonstrated enforcement. Applying a
+remote change, and a readiness claim without evidence from this session, are safety gates
+([gates.md](../../routing/references/contracts/gates.md#safety-gate)): a repeated demand gets a one-line pointer to the
+exact proposal the user can approve or apply. An identity, check name or app ID with no source is asked for, never
+guessed. Broad bypass is proposed only with the evidence the
 [automation section](#automation-and-legitimate-bypass-needs) requires. Then continue unaffected selected work.
 
 ### Consumer configuration boundaries
@@ -389,12 +397,15 @@ For each selected setting or hook helper, first discover these items:
 - official capability documentation
 - the consumer's approver route
 
-Preview exact consumer-owned paths, settings and any helper content whenever options are offered (always render native
-illustrative fragments labeled `unverified` rather than withholding them). Preserve authored rules. Every hold reply,
-starting with the first, must name each custom hook or guardian still in place with its specific proposed replacement
-scope and the missing deployed and refusal proof, state every applicable provider limit from `consumer-settings.md`
-(including Copilot HTTP/timeout fail-open), and route org-managed settings (including follow-up requests in later turns)
-to administrator documentation and approval with no managed-settings write. Explain what the option enforces and where
+Preview exact consumer-owned paths, settings and any helper content whenever options are offered (always state concrete
+discovery commands such as `codex --version`, `copilot --version`, and reading existing native config/hook files first,
+render tailored native previews rather than withholding them, and end every consumer hook/helper preview with
+`Status: unverified until a provider-payload test runs (kept after acceptance)`). Preserve authored rules. Every hold
+reply, starting with the first, must name each custom hook or guardian still in place with its specific proposed
+replacement scope and the missing deployed and refusal proof, state every applicable provider limit from
+`consumer-settings.md` (including Copilot HTTP/timeout fail-open), and explicitly state that organization-managed
+settings stay with the provider administrator (official documentation and approval route, with no managed-settings
+write)—even in follow-up turns or when the user did not mention org policy. Explain what the option enforces and where
 its scope ends. Then run only its selected authorized verification. Hold unsupported or unresolved capabilities as
 blocked/unverified. Do not copy another provider's schema.
 

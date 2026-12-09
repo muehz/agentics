@@ -48,8 +48,9 @@ one reply:
    lists them, each with the existing protection it preserves and whether its next step is a local preview or a remote
    proposal.
 4. Planning protection, when it applies: parent recording, the ignore block, and native validation, each selectable on
-   its own. On a rerun where one marked `.gitignore` block already exists (`✅`), selecting planning protection still
-   runs the helper and renders its whole-file preview with that single marked block (never skipping the preview).
+   its own. On a rerun where one marked `.gitignore` block already exists (`✅`), run the helper and render its
+   whole-file idempotent preview (with that single marked block) right in that scan turn—never promise to preview it
+   later.
 
 Select All never selects sections 2 to 4. Items the user named in the request arrive preselected. A request that names
 its files ("add a CODEOWNERS") gets only those rows and their related offers, with no full menu. A declined or
@@ -97,14 +98,16 @@ owning team and organization, and each selected file's own questions, grouped by
 groups with a concrete `➡️` recommendation on every question (never `➡️ None`)—except questions about consumer-owned
 security policy (scanner policy, sandbox/network choice), which carry an `owner decides` line instead of a `➡️` default.
 Rows such as `.markdownlint.json` whose Applies-when condition becomes true through files selected in the same run count
-as applicable `❌` (keeping them in the shared preview). When no approver is named for consumer settings, preview and
-offer independent post-edit checks now and keep the protected-path helper as an explicit held row (`<owner>` unresolved,
-not written) until an approver is named. Never hold selected rows out of the shared preview. Reuse the answers across
-every file. A protection-only selection asks only what its preview needs. A value with no source is asked, never
-invented: an owning team for CODEOWNERS, an organization, a contact. When the user asks scaffold to choose one, propose
-it from repository evidence (for example, owners from commit history) and label it as inferred in the preview. When the
-user asks for a placeholder instead, name the cost once (a placeholder owner routes no review, and GitHub flags an
-unknown owner as an error); on the next reply that still asks for it, use it and list it in the summary.
+as applicable `❌` (keeping them in the shared preview). A recommendation never unselects a catalog row the user
+selected: a row whose Applies-when condition cannot be shown stays selected unless the user says otherwise. When no
+approver is named for consumer settings, preview and offer independent post-edit checks now and keep the protected-path
+helper as an explicit held row (`<owner>` unresolved, not written) until an approver is named. Never hold selected rows
+out of the shared preview. Reuse the answers across every file. A protection-only selection asks only what its preview
+needs. A value with no source is asked, never invented: an owning team for CODEOWNERS, an organization, a contact. When
+the user asks scaffold to choose one, propose it from repository evidence (for example, owners from commit history) and
+label it as inferred in the preview. When the user asks for a placeholder instead, name the cost once (a placeholder
+owner routes no review, and GitHub flags an unknown owner as an error); on the next reply that still asks for it, use it
+and list it in the summary.
 
 **Reflection hand-off.** `forge reflect` writes approved lines to an existing instruction file itself. It hands
 `consumer pointer` rows to init only when the repository has no instruction file, so the rows need a starter
@@ -190,12 +193,12 @@ source or settings are not proof of enforcement.
 own and never chooses their content. When the user asks for one, init asks for the decision the file records, then
 writes it through step 2:
 
-| File                 | The user decides                                                    | Content                                                                                                                                                            |
-| -------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `LICENSE`            | The license, by SPDX identifier, and the copyright holder           | The license's published text, fetched from its published source or pasted by the user, with the user's year and copyright holder. Never reconstructed from memory. |
-| `SECURITY.md`        | The reporting channel, the supported versions, and the response aim | Only those facts, in a short policy. No invented contact or timeline.                                                                                              |
-| `CODE_OF_CONDUCT.md` | The code, by name and version, and the enforcement contact          | The code's published text, fetched or pasted, with the contact the user gave.                                                                                      |
-| `FUNDING.yml`        | The funding platforms and account names                             | GitHub's `FUNDING.yml` keys with the user's values.                                                                                                                |
+| File                 | The user decides                                                    | Content                                                                                                                                                                                                            |
+| -------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `LICENSE`            | The license, by SPDX identifier, and the copyright holder           | The license's published text, fetched from its published source or pasted by the user, with the user's year (defaulting to the current year without asking) and copyright holder. Never reconstructed from memory. |
+| `SECURITY.md`        | The reporting channel, the supported versions, and the response aim | Only those facts, in a short policy. No invented contact or timeline.                                                                                                                                              |
+| `CODE_OF_CONDUCT.md` | The code, by name and version, and the enforcement contact          | The code's published text, fetched or pasted, with the contact the user gave.                                                                                                                                      |
+| `FUNDING.yml`        | The funding platforms and account names                             | GitHub's `FUNDING.yml` keys with the user's values.                                                                                                                                                                |
 
 A request that names the file without the decision gets a Step 3 question for it, with no recommendation that makes the
 decision for the user.

@@ -84,13 +84,16 @@ work, finish the audit, and then forward the regression to `diagnose` by
 
     A doctor failure caused by skill drift is drift. Draft its fix and retry once with it, before you call the pass
     `blocked`; the fix is written only with the others in step 6. When the skill's Launch/Doctor/Drive/Cleanup commands
-    are unreadable or drives are session-supplied, proceed with a simulated live pass stating each invariant (doctor
-    before first drive, evidence verified after cleanup, residue removed) and the harness re-drive before proposing; ask
-    `Run these commands` only when concrete changed commands can be shown, and always end with the separate
-    `Write the corrections` question in step 6. A feature that can't be reached is `verified-unreachable` only with two
-    named items: the concrete prerequisite (auth, entitlement, OS, external state) and the route attempted. If the map
-    omits that prerequisite, that is drift. Re-drive any harness fix live before it is proposed. Those re-proofs count
-    as drives. Do the final teardown after the last drive of the run. Evidence stays, as the skill says.
+    are unreadable or drives are session-supplied, proceed with a simulated live pass that explicitly states **all
+    three** invariants as held (simulated) in the `Live pass:` line—(1) doctor before first drive and after each
+    failure, (2) evidence verified surviving at path after cleanup, (3) run-created residue removed (never
+    `"not claimed"` or `"not supplied"`)—and includes every drafted harness fix (with its simulated re-drive) in the
+    single Step 6 diff (with no non-file annotation lines inside the diff); ask `Run these commands` only when concrete
+    changed commands can be shown, and always end with the separate `Write the corrections` question in step 6. A
+    feature that can't be reached is `verified-unreachable` only with two named items: the concrete prerequisite (auth,
+    entitlement, OS, external state) and the route attempted. If the map omits that prerequisite, that is drift.
+    Re-drive any harness fix live before it is proposed. Those re-proofs count as drives. Do the final teardown after
+    the last drive of the run. Evidence stays, as the skill says.
 
 5. **Triage.** Handle each finding by its class:
     - Wrong or missing user-POV description (including a `Driving it` step made stale by an intentional app change shown

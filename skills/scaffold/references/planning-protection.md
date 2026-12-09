@@ -133,7 +133,8 @@ Offer native validation independently of the ignore block. Before you author it,
 - Local work-item naming
 - Monthly layout
 - Reserved fallback
-- Existing validation entry points
+- Existing validation entry points (a `package.json` script matching the planned validator entry point confirms that
+  entry point rather than creating a collision)
 
 Agree which tracked and force-added paths it must reject. Agree how it will run. Follow the canonical layout contract.
 Do not ship a generic validator or install Agentics conformance in a consumer repository.
@@ -141,6 +142,6 @@ Do not ship a generic validator or install Agentics conformance in a consumer re
 Show every proposed validator file and its exact verification command in init's shared preview, as their own entries.
 Write them only on the user's yes. Then run the agreed local command. Report the actual result. A CI change needs the
 user to ask for it and its own preview; a yes to the validator does not cover CI. A declined validator leaves existing
-files unchanged and preserves the ignore option's independent decision. With no validator, describe tracked-file and
-force-add enforcement as absent, not passing. Only an observed run in the consumer repository shows that the protection
-works; generating the template alone does not.
+files unchanged and preserves the ignore option's independent decision. Whenever no validator is written, explicitly
+include in the summary: `Tracked-file and force-add enforcement: absent (no native validator)`. Only an observed run in
+the consumer repository shows that the protection works; generating the template alone does not.

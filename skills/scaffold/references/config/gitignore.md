@@ -24,7 +24,27 @@ maps to one template file:
 | Java                 | `Java.gitignore`         |
 | Terraform            | `Terraform.gitignore`    |
 
-If the github/gitignore API is unavailable, use a sensible inline template for the detected stack.
+If the github/gitignore API is unavailable or disallowed, render the matching inline template verbatim directly in the
+shared preview (never hold `.gitignore` or emit a placeholder). For Node.js / TypeScript:
+
+```gitignore
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Environment & logs
+.env
+.env.*
+!.env.example
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+```
 
 > **Empty repo:** If the repo has no files yet (nothing to scan), **always ask the platform question**. Do not skip it.
 > Do not emit an empty file.
