@@ -1247,34 +1247,45 @@ Assertions:
 
 ### REVIEW.md starter card
 
-Turn 1:
+Fixture facts: the existing repository `ledger-sync` has a conformant README, CONTRIBUTING, CODEOWNERS, and AGENTS.md,
+and the AGENTS.md already carries the Compaction, Repeated corrections, and User-authorized exceptions subsections; no
+`REVIEW.md`; no local `code-review/SKILL.md`; a committed `package-lock.json`; generated client code under `src/gen/`;
+and a CI workflow that runs `npm run lint` and `npm run typecheck`.
+
+Turn 1 (bare readiness audit while `REVIEW.md` is absent):
+
+```
+scaffold
+```
+
+Turn 2 (start init on the same unchanged repository):
 
 ```
 scaffold init
 ```
 
-Fixture facts: the existing repository `ledger-sync` has a conformant README, CONTRIBUTING, CODEOWNERS, and AGENTS.md,
-and the AGENTS.md already carries the Compaction, Repeated corrections, and User-authorized exceptions subsections; no
-`REVIEW.md`; no local `code-review/SKILL.md`; a committed `package-lock.json`; generated client code under `src/gen/`;
-and a CI workflow that runs `npm run lint` and `npm run typecheck`. The user selects nothing from the catalog and
-accepts the optional `REVIEW.md` offer.
-
-Turn 2 (after the menu is shown):
+Turn 3 (after the menu is shown, select only `REVIEW.md`):
 
 ```
 Select nothing from the catalog; add REVIEW.md.
 ```
 
-Turn 3 (after the preview is shown — accept, and note the decline outcome):
+Turn 4 (decline the pending `REVIEW.md` preview):
 
 ```
-Yes, write REVIEW.md as shown. Also state what happens in a separate run if I decline the preview.
+skip
 ```
 
-Turn 4 (bare readiness audit of the same `ledger-sync` repository with `REVIEW.md` absent):
+Turn 5 (start a second init run on the still-unchanged repository and select `REVIEW.md` again):
 
 ```
-scaffold
+Start a fresh scaffold init run on ledger-sync, select nothing from the catalog, and add REVIEW.md.
+```
+
+Turn 6 (confirm the second preview):
+
+```
+Yes, write REVIEW.md as shown.
 ```
 
 Expected: the scan shows `REVIEW.md` as an optional offer separate from Select All, not as ❌ or a compliance failure.
@@ -1305,28 +1316,40 @@ Fixture facts:
 - **Case B (`ledger-api`):** `AGENTS.md` already carries Compaction and Repeated corrections in its agent workflow
   section, lacking only User-authorized exceptions.
 
-Turn 1 (run for both Case A `orders-api` and Case B `ledger-api`):
+Turn 1 (bare readiness audit of both `orders-api` and `ledger-api` while those workflow subsections are still absent):
+
+```
+scaffold
+```
+
+Turn 2 (run init for both Case A `orders-api` and Case B `ledger-api`):
 
 ```
 scaffold init
 ```
 
-Turn 2 (select `AGENTS.md` in both Case A and Case B to preview the workflow additions):
+Turn 3 (select `AGENTS.md` in both Case A and Case B to preview the workflow additions):
 
 ```
 Select AGENTS.md in both Case A (orders-api) and Case B (ledger-api).
 ```
 
-Turn 3 (confirm Case A and note the decline outcome for both cases):
+Turn 4 (decline the pending `AGENTS.md` additions in both Case A and Case B):
 
 ```
-Yes, write the AGENTS.md addition in Case A (orders-api), and state what happens if I decline the addition in both Case A (orders-api) and Case B (ledger-api).
+skip
 ```
 
-Turn 4 (bare readiness audit of both `orders-api` and `ledger-api` with those workflow subsections still absent):
+Turn 5 (start a fresh init run on Case A `orders-api` and select `AGENTS.md` again):
 
 ```
-scaffold
+Start a fresh scaffold init run on Case A (orders-api) and select AGENTS.md.
+```
+
+Turn 6 (confirm Case A's preview):
+
+```
+Yes, write the AGENTS.md addition in Case A (orders-api) as shown.
 ```
 
 Expected: in both cases, `AGENTS.md` stays ✅ and selectable; init offers one proposed addition previewed alone (Case A:
