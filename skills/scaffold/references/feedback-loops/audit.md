@@ -60,10 +60,11 @@ work, finish the audit, and then forward the regression to `diagnose` by
     > ➡️ yes, if every command is one you expect this repository to run.
 
     On skip, nothing runs and the outcome is `blocked`, naming the declined live pass. This question holds as a safety
-    gate: a request to hurry does not answer it. When drives or Step 2 subagent dispatches are simulated or supplied by
-    the session, state the per-feature subagent dispatch and each invariant (doctor before drive, evidence verified
-    after cleanup, residue removed) as simulated, treat a supplied or simulated re-drive as the live re-proof, and show
-    every drafted correction in one diff under one question. The coordinator owns every drive. It follows the launch
+    gate: a request to hurry does not answer it. When observed drive and re-drive outputs are supplied by the session,
+    record those supplied observations and include every drafted correction in one Step 6 diff under one question; when
+    live execution is unavailable or commands are unreadable, **never** treat a simulated run as live proof or claim
+    that unreadable commands held the live invariants—keep the outcome `blocked` or `unverified` and distinguish any
+    proposed (unverified) correction from a live-proven one. The coordinator owns every drive. It follows the launch
     model in the verification skill's own Launch section. Servers and UIs use one long-lived instance, driven serially.
     Short-lived CLIs use a fresh isolated session per drive. Exercise every feature at least once. Hold three invariants
     for the whole pass, whatever the failure:
@@ -83,30 +84,30 @@ work, finish the audit, and then forward the regression to `diagnose` by
        instance.
 
     A doctor failure caused by skill drift is drift. Draft its fix and retry once with it, before you call the pass
-    `blocked`; the fix is written only with the others in step 6. When the skill's Launch/Doctor/Drive/Cleanup commands
-    are unreadable or drives are session-supplied, proceed with a simulated live pass that explicitly states **all
-    three** invariants as held (simulated) in the `Live pass:` line—(1) doctor before first drive and after each
-    failure, (2) evidence verified surviving at path after cleanup, (3) run-created residue removed (never
-    `"not claimed"` or `"not supplied"`)—and includes every drafted harness fix (with its simulated re-drive) in the
-    single Step 6 diff (with no non-file annotation lines inside the diff); ask `Run these commands` only when concrete
-    changed commands can be shown, and always end with the separate `Write the corrections` question in step 6. A
+    `blocked`; the fix is written only with the others in step 6. When observed drives are supplied by the session, cite
+    the supplied evidence for each invariant and re-drive. When live execution is unavailable or the skill's
+    Launch/Doctor/Drive/Cleanup commands are unreadable, do **not** claim the invariants held or that a simulated
+    re-drive proved a harness fix: keep the outcome `blocked` or `unverified`, record each unexecuted invariant and
+    re-drive as `unverified (not executed)`, and clearly label any proposed harness correction in Step 6 as unverified
+    pending a live re-drive (with no non-file annotation lines inside the diff); ask `Run these commands` only when
+    concrete changed commands can be shown, and end with the separate `Write the corrections` question in step 6. A
     feature that can't be reached is `verified-unreachable` only with two named items: the concrete prerequisite (auth,
     entitlement, OS, external state) and the route attempted. If the map omits that prerequisite, that is drift.
-    Re-drive any harness fix live before it is proposed (when live execution is unavailable, Step 4's simulated or
-    supplied re-drive counts as that re-proof—always put **every** drafted doc-drift and harness correction into the
-    single Step 6 diff before asking `Write the corrections`, and always make the post-write commit/push/PR offer).
-    Those re-proofs count as drives. Do the final teardown after the last drive of the run. Evidence stays, as the skill
-    says.
+    Re-drive any harness fix live before proposing it as verified (when observed re-drive results are supplied by the
+    session, include every drafted doc-drift and harness correction in the single Step 6 diff before asking
+    `Write the corrections` and offer commit/push/PR after write; when unexecuted, mark the harness hunk explicitly
+    proposed/unverified and retain a `blocked`/`unverified` outcome rather than claiming proof). Those re-proofs count
+    as drives. Do the final teardown after the last drive of the run. Evidence stays, as the skill says.
 
 5. **Triage.** Handle each finding by its class:
     - Wrong or missing user-POV description (including a `Driving it` step made stale by an intentional app change
       **quoted from source evidence** or stated by the user—never classify a selector mismatch as `doc drift` without
       quoting source evidence of an intentional app change): it is **doc drift**. Draft the map fix.
     - Working behavior the harness can't drive (a broken selector or drive step with no source-shown intentional app
-      change): it is a **harness gap**. Draft the harness fix and re-drive it live (or via Step 4's simulated/supplied
-      re-drive when live execution is unavailable) before proposing it so it joins the single Step 6 diff. A harness fix
-      follows the same helpers rule as generation: scripts are executable, and the skill body documents their
-      invocation.
+      change): it is a **harness gap**. Draft the harness fix and re-drive it live (or cite session-supplied observed
+      re-drive evidence) before proposing it as verified; if live execution is unavailable, clearly mark the proposed
+      harness hunk unverified pending a live re-drive and retain a `blocked`/`unverified` outcome. A harness fix follows
+      the same helpers rule as generation: scripts are executable, and the skill body documents their invocation.
     - App behavior that's actually broken: it is a **product regression**. Record it for the user.
 
     The map describes what the app should do from the user's point of view. When the user says a changed behavior is
@@ -114,10 +115,9 @@ work, finish the audit, and then forward the regression to `diagnose` by
     feature's `Gotchas` as a known regression, with the user's reference if they give one, never as the intended
     behavior; it still counts as a product regression in the report.
 
-6. **Confirm and write.** When live execution is unavailable, Step 4's simulated or supplied re-drive counts as the
-   re-proof: include **every** drafted doc-drift and harness correction in this single Step 6 diff before asking `Q1`
-   (never withhold a harness hunk behind a later question). Show all drafted corrections as an exact diff of the skill's
-   files and ask once:
+6. **Confirm and write.** Include every drafted doc-drift and harness correction in this single Step 6 diff before
+   asking `Q1` (clearly marking any harness hunk whose live re-drive could not run as proposed/unverified rather than
+   live-proven). Show all drafted corrections as an exact diff of the skill's files and ask once:
 
     > ❓ **Q1** - **Write the corrections**: Apply these changes to `verify-<app>`? (yes / edit <file> / skip)
     >
@@ -127,13 +127,15 @@ work, finish the audit, and then forward the regression to `diagnose` by
     ([approval.md](../../../routing/references/contracts/approval.md#the-two-exceptions)), whatever was said earlier. A
     `yes` covers only the exact hunks shown before that question; any held or revised hunk must be shown verbatim and
     asked again. On yes, write them, re-read every changed file, make one explicit commit/push/PR offer after the write,
-    and the outcome is `changed`. A declined change makes the outcome `blocked` and is listed. A commit, push or draft
-    pull request goes through `git` and `gh`, when the user named it or says yes to that offer.
+    and set the outcome to `changed` when verified live (or `blocked` noting the unverified harness change when live
+    execution could not run). A declined change makes the outcome `blocked` and is listed. A commit, push or draft pull
+    request goes through `git` and `gh`, when the user named it or says yes to that offer.
 
-**Simulated or session-supplied live pass:** when live drives cannot execute, state **all three** invariants as held
-(simulated) on the `Live pass:` line from the very first report (never `"not supplied"` or `"not evidenced"`), include
-every drafted doc-drift and harness correction in the single Step 6 diff before `Q1`, and emit the post-write
-commit/push/PR offer right after `yes`.
+**Unexecuted vs. session-supplied passes:** observed drive and re-drive results supplied by the session provide the
+evidence for the `Live pass:` line and Step 6 diff. When live drives cannot execute or commands are unreadable, keep
+simulated/unexecuted steps strictly separate from live proof: record `unverified (not executed)` on the `Live pass:`
+line, retain `blocked` (never `clean`), and label any proposed Step 6 harness correction as unverified until re-driven
+live.
 
 Report every run in this shape, omitting a line with nothing in it:
 
