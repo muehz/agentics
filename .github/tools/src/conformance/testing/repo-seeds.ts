@@ -55,7 +55,6 @@ export const PATH_SKIPPED = [
   "evals/runs",
   "docs/handoffs",
   "docs/probes",
-  "docs/reviews/peer",
   ".agentics",
   ".audit",
 ];

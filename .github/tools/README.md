@@ -12,8 +12,14 @@ workspace tests with at least four test files at once.
 Run `npm run test:tools` and `npm run test:typecheck` for changes. The tools suite needs the Go version pinned in
 `hooks/go/go.mod` for script test fixtures. Go mutation baselines set `GOTOOLCHAIN=local`, so put the pinned Go
 executable first on `PATH`. CI also runs `node --test ".github/tools/src/scripts/*.test.ts"` in a separate job on every
-event. `setup-worktree.ts` prepares a new worktree; cloud setup provisions a suitable Node runtime before running its
-typed version check and worktree setup.
+event. `setup-worktree.ts` prepares a new worktree.
+
+`.github/scripts/cloud-setup.sh` is the sole remaining maintainer shell entry point. It stays in Bash because it runs on
+a fresh Linux or macOS cloud environment before Node exists: it checks base tools, installs and checksum-verifies Go and
+Node when missing or older, and hands off every remaining step to `.github/tools/src/scripts/cloud-setup.ts`. The other
+shell and PowerShell files allowed by `src/conformance/shell-allowlist.json` are shipped launchers
+(`hooks/run-hook.cmd`, `hooks/fetch-hook.ps1`, `bin/agx`), portable consumer skill helpers
+(`skills/*/references/*.{sh,ps1}` and `skills/*/scripts/*.{sh,ps1}`), and frozen Go test fixtures.
 
 Scripts under `skills/*/scripts/` run on consumers' machines and must not depend on repository tooling. The root
 `stryker.config.mjs` remains Stryker's external entrypoint and delegates to the typed configuration.
@@ -135,96 +141,6 @@ remove it when its file is deleted or moved. A missing allowlist reads as empty,
 and a malformed one is an audit error.
 
 When you add a shell or PowerShell file, port it to TypeScript, or add an entry with the reason it must stay.
-
-## peer
-
-`peer` asks a model from another family to review a committed git range. It is a TypeScript tool that Node runs directly
-(Node in the `engines.node` range of `package.json`, no build step). It runs on Linux and macOS only. On Windows it
-exits 1 with a message, because it needs POSIX process groups and `ps`.
-
-    node .github/tools/src/peer/cli.ts --target codex --dry-run --summary "smoke test"
-    node .github/tools/src/peer/cli.ts --target codex --base "$(git merge-base main HEAD)" --head HEAD --summary "review this branch"
-
-| Flag                  | Meaning                                                                                        |
-| --------------------- | ---------------------------------------------------------------------------------------------- |
-| `--target <t>`        | `auto` (default), `all`, `claude`, or `codex`. `all` is Claude and Codex.                      |
-| `--base`, `--head`    | The range. Defaults `HEAD~1` and `HEAD`. There is no three-dot mode: pass a merge base.        |
-| `--plan`, `--summary` | A plan file (its first 240 lines travel in the prompt) or a one-line intent.                   |
-| `--timeout <s>`       | Seconds per review. Default 300. A positive integer.                                           |
-| `--output <path>`     | A findings file (one target) or a directory (several). Default is under `docs/reviews/peer/`.  |
-| `--exclude <glob>`    | Add a diff exclusion. Repeatable. Lockfiles and generated directories are excluded by default. |
-| `--force`             | Dispatch even when the post-exclusion diff is over `PEER_MAX_DIFF_BYTES` (256000).             |
-| `--dry-run`           | Print what would be dispatched and the prompt, and run nothing.                                |
-
-`auto` picks the other family from the host's marker variable: Claude Code (`CLAUDECODE=1`) dispatches to Codex, Codex
-(`CODEX_CI=1`) to Claude, and Antigravity (`ANTIGRAVITY_AGENT=1`) to both. With none of these set, `auto` exits 1 and
-asks for an explicit `--target`. The review ends with exactly one `REVIEW-COMPLETE:` line, and the tool rejects output
-without it.
-
-Environment: `PEER_MAX_DIFF_BYTES`, `PEER_PREFLIGHT_TIMEOUT` (15), `PEER_HEARTBEAT_INTERVAL` (30, `0` turns the ticker
-off), `PEER_CLAUDE_MODEL`, `PEER_CLAUDE_FALLBACK_MODEL`, `PEER_CODEX_MODEL`, and the launcher overrides
-`PEER_REVIEW_LAUNCHER` (Claude) and `PEER_REVIEW_CODEX_LAUNCHER` (Codex). An empty override disables that target.
-
-Exit codes: `0` success, `1` any other failure (a reviewer that failed or cannot start, a missing platform, a git
-preflight refusal such as not a repository, a bad revision, or a diff over the size limit, an output path or manifest
-that cannot be written, and the Windows refusal), `2` usage error, `3` nothing to review, `4` output validation failed,
-`124` timed out. A run of one target exits with that target's code. A run of several targets exits `1` when any target
-failed, and `manifest.json` records each target's code. When the launcher itself receives `SIGINT`, `SIGTERM`, or
-`SIGHUP`, it stops every reviewer process group it still owns (TERM, then KILL after five seconds) and exits `128` plus
-the signal number (`130`, `143`, `129`); it starts no further reviewer. A `SIGKILL` cannot be caught, so it still leaves
-the reviewers running.
-
-Output goes to `docs/reviews/peer/<utc-timestamp>-<pid>-<range>/<target>.md` with a `manifest.json` beside it, where the
-timestamp is compact UTC such as `20261021T055326Z`. The one exception is a single target with `--output <file>`: that
-writes exactly that file and no manifest. Those reports are unstaged workspace artifacts and are ignored by Git.
-
-Each reviewer runs in its own process group under a scrubbed environment. The tool passes a target only its own vendor's
-credentials, so the host session token never reaches another vendor.
-
-### Edge cases
-
-- `--timeout` takes a positive integer only; `0` is a usage error, not a way to switch the limit off.
-  `PEER_PREFLIGHT_TIMEOUT` follows the same rule: `0` or a non-integer warns and uses 15.
-- A non-integer `PEER_MAX_DIFF_BYTES` or `PEER_HEARTBEAT_INTERVAL` warns and uses the default.
-- A single `--output <file>` in a directory that does not exist creates the directory.
-- A relative `--output` is made absolute everywhere it appears: the manifest, the summary, the path handed to Codex's
-  `--output-last-message`, and the validation messages.
-- A launcher that cannot start prints `ERROR: cannot run <path>`. The version probe's other diagnostics are not shown.
-- If the Claude review file cannot be written, the run exits 1 before validation (also after a timeout).
-- An `--output` path that is not a regular file (a directory, for one) for a single target fails validation (exit 4 for
-  Codex, exit 1 for Claude) without a stack trace.
-- A manifest that cannot be written is one `ERROR: cannot write` line and exit 1, and no reviewer starts when the first
-  write fails.
-
-### Why there is no hook-trust bypass
-
-Codex has a flag, `--dangerously-bypass-hook-trust`, that runs hooks without the persisted-trust check. A headless run
-needs no trust prompt answered, so this tool leaves the trust check enabled. On 2026-10-20, with Codex 0.163.0 on
-Windows, a throwaway `CODEX_HOME` held one untrusted user-level `PreToolUse` hook that appends to a file outside the
-workspace. Three runs of `codex exec -m gpt-6.1-sol --sandbox read-only` each finished in 7 to 8 seconds with exit 0.
-One run had no hook installed and was the control:
-
-- without the flag, the untrusted hook did not run, and Codex neither prompted nor hung;
-- with the flag, the hook ran and wrote its file outside the workspace, so the read-only sandbox does not contain hook
-  commands.
-
-So the flag was never needed to avoid a prompt, and it only widens what a "read-only" review can run. The probe covered
-one operating system, one Codex version, and a user-level hook; it did not cover a macOS keychain, a persisted-trust
-prompt, or a hook installed by a plugin. The tool never passes `--dangerously-bypass-hook-trust`, and `source.test.ts`
-fails if that flag or `--dangerously-skip-permissions` appears in a tool source.
-
-### Tests
-
-    npm run test:tools
-    npm run test:typecheck
-
-The suite runs the real CLI against fake `claude` and `codex` launchers, so it spends no model tokens. The tests that
-start the CLI or a process group need Linux or macOS and skip on Windows. The unit tests of the configuration, the
-environment allowlist, the review check, the manifest text, and the source scan, and the Windows refusal test, run
-everywhere. `npm run plugin:validate` runs `npm run test:tools` and `npm run test:typecheck`, and ends with a timing
-summary of each stage. `npm run plugin:validate:fast` skips `npm run test:tools` but still runs the typecheck, which
-covers the one npm workspace (`.github/tools`). The typecheck runs only when TypeScript is installed, so run
-`npm ci --ignore-scripts` once at the repository root to enable it.
 
 ## release
 

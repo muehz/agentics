@@ -195,10 +195,6 @@ extensions/
 /hooks/bin/
 /bin/agx.exe
 
-
-# peer review reports are unstaged workspace artifacts (.github/tools/README.md)
-/docs/reviews/peer/
-
 # handoff and resume capsules are local session artifacts (skills/handoff/SKILL.md).
 # CI evidence belongs in a workflow artifact, not the tree.
 /docs/handoffs/

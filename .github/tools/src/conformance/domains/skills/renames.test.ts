@@ -82,7 +82,7 @@ const LATER_SKILLS: ReadonlyArray<{ names: string[]; message: string }> = [
   {
     names: ["peer"],
     message:
-      "the maintainer dev tool is .github/tools/src/peer; the retired peer skill remains in an active path or reference",
+      "peer has no replacement; the retired peer skill remains in an active path or reference",
   },
 ];
 const HOOK_MESSAGE =
@@ -548,7 +548,7 @@ test("current text that shares a later retired name is allowed", async () => {
       [
         "Use the `teach` mode of explain, or type `/agentics:explain teach`.",
         "Apply the `incident` label.",
-        "The dev tool lives in .github/tools/src/peer and runs a peer review.",
+        "A reviewer runs a peer review.",
         "When you run the incident drill, first understand the code.",
         "Read [the guide](../../docs/guide/understand.md).",
         "The test-advisory note is history.",

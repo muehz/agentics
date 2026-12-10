@@ -8,11 +8,10 @@ import { isKnown, type Ladder, loadLadder, PIN_PATH } from "./ladder.ts";
 
 /**
  * The fixed copies the model-ids area reads beside docs/surfaces/*.md and the non-test Go source.
- * .github/tools/src/peer/models.ts is the peer dev tool's model-pin file. The docs/specs history, captured hook payloads, frozen
- * eval banks, and the generated *.lock.yml files stay out on purpose: none of them is a copy a rename should rewrite.
+ * The docs/specs history, captured hook payloads, frozen eval banks, and the generated *.lock.yml files stay out on
+ * purpose: none of them is a copy a rename should rewrite.
  */
 export const MODEL_ID_FILES: readonly string[] = [
-  ".github/tools/src/peer/models.ts",
   "evals/README.md",
   "evals/skills.yaml",
   ".github/workflows/release.md",

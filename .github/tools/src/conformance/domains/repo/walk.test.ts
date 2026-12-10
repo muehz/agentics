@@ -132,7 +132,6 @@ test("hygiene mode skips each skip-list entry and visits the rest in sorted orde
       "evals/runs/x",
       "docs/handoffs/x",
       "docs/probes/x",
-      "docs/reviews/peer/x",
     ])
       writeFile(root, rel, "skipped");
     // Not skipped: the entries with a slash match only at their own path, and no entry matches as a prefix.

@@ -21,14 +21,14 @@ test("the moved configuration stays excluded without broadening an empty scope",
 
 test("TypeScript sources in .github/tools/src go to Stryker, sorted and unique, and nothing outside it does", () => {
   const scope = selectScope([
-    ".github/tools/src/peer/config.ts",
+    ".github/tools/src/plugin/args.ts",
     "lib/src/index.ts",
     ".github/tools/src/a.ts",
-    ".github/tools/src/peer/config.ts",
+    ".github/tools/src/plugin/args.ts",
   ]);
   assert.deepEqual(scope.stryker, [
     ".github/tools/src/a.ts",
-    ".github/tools/src/peer/config.ts",
+    ".github/tools/src/plugin/args.ts",
   ]);
 });
 
@@ -46,7 +46,7 @@ test("Go sources under hooks/go group by package with their changed file names",
 
 test("tests, test helpers, test data, binaries, and docs are out of scope", () => {
   const scope = selectScope([
-    ".github/tools/src/peer/config.test.ts",
+    ".github/tools/src/plugin/args.test.ts",
     ".github/tools/src/release/testing/repo.ts",
     "evals/src/cli/main.ts",
     "hooks/go/internal/toolname/toolname_test.go",

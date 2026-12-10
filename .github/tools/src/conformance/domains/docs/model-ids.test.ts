@@ -677,10 +677,6 @@ async function assertUnknownInFixedFile(rel: string): Promise<void> {
   });
 }
 
-test("an unknown identifier in .github/tools/src/peer/models.ts", async () => {
-  await assertUnknownInFixedFile(".github/tools/src/peer/models.ts");
-});
-
 test("an unknown identifier in evals/README.md", async () => {
   await assertUnknownInFixedFile("evals/README.md");
 });

@@ -148,7 +148,7 @@ export const RETIRED_SKILLS: readonly RetiredSkill[] = [
     paths: skillPaths("peer"),
     references: [skillSyntax("peer")],
     message:
-      "the maintainer dev tool is .github/tools/src/peer; the retired peer skill remains in an active path or reference",
+      "peer has no replacement; the retired peer skill remains in an active path or reference",
   },
   {
     paths: [],

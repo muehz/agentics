@@ -10,18 +10,16 @@ and a skill must not describe the repository it ships from.
 A rung, default or backup-only, lives only in the ladder's order table. An identifier Agentics binds or cites
 deliberately off the ladder gets one row here, saying where it is used and why it differs. Conformance rule
 `model-ids-known` (the `docs` domain) reads both tables. It fails on any model identifier that neither table names in
-`docs/surfaces/*.md`, non-test Go string literals under `hooks/go`, `.github/tools/src/peer/models.ts`,
-`evals/README.md`, `evals/skills.yaml`, `.github/workflows/release.md`, or `.github/workflows/backlog-grooming.md`. It
-matches API identifiers (`gpt-`, `claude-<family>-`, `grok-`, `gemini-`) and display names (`GPT-<n>`, `Composer`,
-`Grok`, `Claude <Family>`). Claude Code's bare aliases are ordinary words in prose and are not matched. Rule
-`model-ids-pin-used` fails on a pin row whose identifier none of those files names, so a pin cannot outlive its last
-copy.
+`docs/surfaces/*.md`, non-test Go string literals under `hooks/go`, `evals/README.md`, `evals/skills.yaml`,
+`.github/workflows/release.md`, or `.github/workflows/backlog-grooming.md`. It matches API identifiers (`gpt-`,
+`claude-<family>-`, `grok-`, `gemini-`) and display names (`GPT-<n>`, `Composer`, `Grok`, `Claude <Family>`). Claude
+Code's bare aliases are ordinary words in prose and are not matched. Rule `model-ids-pin-used` fails on a pin row whose
+identifier none of those files names, so a pin cannot outlive its last copy.
 
-| Identifier         | Used in                            | Reason                                                                                                                                             |
-| ------------------ | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `claude-haiku-5-5` | `evals/README.md`                  | The Claude lane in the `evals cycle` examples; evaluation runners pin their models so scores stay comparable (see the ladder's **Non-consumers**). |
-| `claude-haiku-5.5` | `evals/README.md`                  | The Copilot CLI Haiku eval lane; `claude-haiku-5.5` is pin-only on Copilot and sits off the ladder's order table.                                  |
-| `gpt-6.1-sol`      | `.github/tools/src/peer/models.ts` | The `peer` tool pins its Codex model independently of the dispatch ladder.                                                                         |
+| Identifier         | Used in           | Reason                                                                                                                                             |
+| ------------------ | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `claude-haiku-5-5` | `evals/README.md` | The Claude lane in the `evals cycle` examples; evaluation runners pin their models so scores stay comparable (see the ladder's **Non-consumers**). |
+| `claude-haiku-5.5` | `evals/README.md` | The Copilot CLI Haiku eval lane; `claude-haiku-5.5` is pin-only on Copilot and sits off the ladder's order table.                                  |
 
 ## Renaming a model
 

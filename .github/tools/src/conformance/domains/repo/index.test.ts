@@ -215,7 +215,6 @@ test("every skip-list entry hides a file in a tree that is not a checkout, and a
       "evals/runs",
       "docs/handoffs",
       "docs/probes",
-      "docs/reviews/peer",
       ".agentics",
       ".audit",
     ])
