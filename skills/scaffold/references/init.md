@@ -124,10 +124,11 @@ The [file catalog](#file-catalog) links each file's questions, structure, and ge
 [Previews and confirmation](../SKILL.md#previews-and-confirmation) decides which files share a preview and which are
 shown alone.
 
-1. **Generate** every selected file from the Step 3 answers and repository facts. The no-invention rule applies to
-   ungrounded organizational values (owning team, org, contact, check name, app ID)—it does not prevent generating
-   complete previews of starter files, config updates, standalone `AGENTS.md` additions, or local protection diffs from
-   discovered repository and user facts.
+1. **Generate** every selected file from the Step 3 answers and repository facts. Keep inference labels and confirmation
+   notes in chat—never inside generated file previews or content (list any extra constitution requirement in chat for
+   confirmation). The no-invention rule applies to ungrounded organizational values (owning team, org, contact, check
+   name, app ID)—it does not prevent generating complete previews of starter files, config updates, standalone
+   `AGENTS.md` additions, or local protection diffs from discovered repository and user facts.
 2. **Show the ordinary files together**, in catalog order, in one message. Print the complete verbatim text or exact
    diff of every selected file and local protection config/helper (no outlines, abbreviations, or placeholders). Ask one
    question, worded exactly:
@@ -140,9 +141,12 @@ shown alone.
     correction by regenerating that file and re-asking the exact `Create these <N> files?` question (never a new
     keep/leave-out question). On **skip**, note it in the summary.
 
-3. **Show each agent-instruction file alone**: `AGENTS.md` or its additions, `REVIEW.md`, the code-review skill. Show
-   its exact text in its own separate reply **only after the shared-preview question in step 2 is answered** (never also
-   inside step 2), and ask, worded exactly:
+3. **Show each agent-instruction file alone**: `AGENTS.md` or its additions, `REVIEW.md`, the code-review skill. When a
+   selected agent-instruction file's only open values (such as generated paths or placement) already have a
+   repository-backed answer, render its exact standalone text immediately in the selection reply (with inferred values
+   labeled in chat) and ask `Write <file> as shown?` with no preliminary question. Show its exact text in its own
+   separate reply **only after the shared-preview question in step 2 is answered** when ordinary files are also being
+   previewed, and ask, worded exactly:
 
     > ❓ **Q1** - **Write this file**: Write <file> as shown? (yes / edit / skip)
     >
@@ -151,9 +155,8 @@ shown alone.
     Several additions to one existing file are shown in one message, each addition's exact text and placement under its
     own number, with one answer per addition. A declined addition writes nothing.
 
-4. **Write** each confirmed file. A file whose exact content—or even a single user-dictated rule such as `* @acme/web`
-   for `CODEOWNERS`—the user dictated skips step 2, is written verbatim with no template header, and is shown by path.
-   An agent-instruction file is never written without step 3.
+4. **Write** each confirmed file. User-dictated content (including a single `CODEOWNERS` rule like `* @acme/web`) skips
+   step 2, writes verbatim with no header, and shows its path. Never write an agent-instruction file without step 3.
 
 **Selected protections** follow [protections.md](protections.md#explicit-init-protection-selection). Their local writes
 join step 2 (each protection preview closing with one apply question), or step 3 for a consumer skill or instruction
@@ -161,13 +164,12 @@ text. Their remote changes are prepared as exact proposals and never applied by 
 
 **Rules for both kinds of preview.**
 
-- On a write failure, retry once with a safe write. If it still fails, report the error and continue with the other
-  files. Never roll back files already written.
-- On "stop" or "that's enough", keep the files written so far and print the summary.
-- A request to revise a file already confirmed this run reopens that file: regenerate, show, and ask again. When the
-  user would rather finish first, note it under "Also consider". Never edit a confirmed file without showing the change.
-- After all files, scan the written files for cross-references, such as a README link to `docs/ARCHITECTURE.md`. A
-  referenced file that this run did not write goes under "Also consider" with the reason.
+- Write failure: retry once with a safe write; if still failing, report and continue (never roll back written files).
+- On "stop"/"that's enough": keep written files and print the summary.
+- Revision of a confirmed file: reopen, regenerate, show, and ask again (or note under "Also consider" if finishing
+  first; never edit a confirmed file unseen).
+- Scan written files for cross-references (e.g. README → `docs/ARCHITECTURE.md`) and list unwritten targets under "Also
+  consider".
 
 ## Phase 3: summary
 
@@ -182,10 +184,9 @@ Also consider: docs/ARCHITECTURE.md — README.md links to it, not written this 
 Next: commit the files with `/agentics:git commit`.
 ```
 
-Omit a line that has nothing to list. Add a line for each of these when it has entries: files written unpreviewed at the
-user's request, placeholder or inferred values, local protection additions with their verification results, remote
-proposals awaiting the user's approval, and blocked or unverified prerequisites with who can resolve them. Generated
-source or settings are not proof of enforcement.
+Omit empty lines. Include lines when applicable for: unpreviewed writes, inferred/placeholder values, local protections
+and verification results, pending remote proposals, and blocked/unverified prerequisites with owners. Generated config
+is not proof of enforcement.
 
 ## Files the user decides
 

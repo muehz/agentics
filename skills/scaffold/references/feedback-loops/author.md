@@ -117,16 +117,18 @@ in both Bash and PowerShell):
 2. Run doctor.
 3. Drive ONE mapped feature. One is enough, because the map exists so later runs can cover the rest.
 4. Capture evidence.
-5. Clean up.
+5. Clean up (terminating the recorded PID's whole descendant process tree—e.g. `taskkill /PID <pid> /T /F` on Windows or
+   a process-group kill on POSIX—and confirming the port is free).
 
 After cleanup, confirm the evidence still exists at the named location. A cleanup that eats the proof fails this step.
 Run the generated cleanup after every failed iteration too, so broken attempts don't strand processes and ports. When
-live execution cannot run (such as a read-only or simulated turn), still lay out all five proof steps (Launch, Doctor,
-Drive, Evidence capture, Cleanup, and the post-cleanup evidence-survival check) with exact commands and expected
-observations while keeping the skill visibly marked `> Draft — generated, never executed`. When the proof passes, remove
-the draft line and nothing else. A fix that the proof needs changes the skill's text, so show the changed lines and ask
-once more before you hand it over; a declined fix leaves the draft line in place. **A generated skill that was never
-executed is a draft, not a deliverable.**
+live execution cannot run (such as a read-only or simulated turn), **always** lay out all five proof steps (Launch,
+Doctor, Drive, Evidence capture, Cleanup, and the post-cleanup evidence-survival check) with exact Bash and PowerShell
+commands, expected observations, and the Windows PTY alternative in that same reply—even if a draft fix is also awaiting
+approval—while keeping the skill visibly marked `> Draft — generated, never executed`. When the proof passes, remove the
+draft line and nothing else. A fix that the proof needs changes the skill's text, so show the changed lines and ask once
+more before you hand it over; a declined fix leaves the draft line in place. **A generated skill that was never executed
+is a draft, not a deliverable.**
 
 Skipping the proof is a process gate ([gates.md](../../../routing/references/contracts/gates.md#process-gate)). When the
 user declines it, name the cost once: an unproven skill teaches the next agent unverified steps. On the next reply that

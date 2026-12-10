@@ -105,9 +105,12 @@ Run it only when locally authorized and safe. A document that promises runtime p
 real-app probe applies to a library, explain that. If a product requires one but has none, report missing.
 
 Every row in this category carries its Wiring value and the evidence behind it. The evidence is the invocation source,
-the selection, the HEAD it ran against, and the observed counts. Availability is not verification. Keep a command that
-resolves separate from a run that executed tests or checks that reached the in-scope files. `protective` comes only from
-an approved probe (`scaffold audit probe`). The audit itself never plants an input.
+the selection, the HEAD it ran against, and the observed counts. A command that passes locally but is omitted by an
+existing CI workflow is `failed` with Wiring `unwired`—never `pass`. When a loop has both a stale script/path reference
+and a missing prerequisite (such as missing credentials), report the stale reference as `failed` and the loop as a
+separate `blocked` row naming the prerequisite. Availability is not verification. Keep a command that resolves separate
+from a run that executed tests or checks that reached the in-scope files. `protective` comes only from an approved probe
+(`scaffold audit probe`). The audit itself never plants an input.
 
 ### 2. Standard protections
 
@@ -183,14 +186,16 @@ publish, tag, or deploy. Route release implementation to the repository's releas
 ## Report and stop
 
 Use `Category | Status | Path / evidence | Recommended action`, plus a **Wiring** column on feedback-loop rows. Render
-one full six-category audit table with definite statuses for every repository or fixture whose facts are supplied (never
-emit `'if audited'` remarks or skip a supplied fixture), naming the workflow file in each feedback-loop row, reporting
+one full, self-contained six-category audit table (with one row per protection check—never `'same as'` or
+difference-only rows) with definite statuses for every repository or fixture whose facts are supplied (never emit
+`'if audited'` remarks or skip a supplied fixture), naming the workflow file in each feedback-loop row, reporting
 explicit `inapplicable` rows where applicable, judging existing files by current accuracy (an old file whose paths and
 commands still match passes), and ending every case with the evidence-basis line. Always render the six categories in
 their fixed priority order regardless of status — failures-first sorting applies only within a category. Correcting a
 stale or removed command line in `AGENTS.md` during an audit is an `init` gap fix (render the full corrected file alone
 for a yes), not a `forge` rewrite. When an audit request explicitly asks to propose remote protections, render the exact
-unapplied proposals (patterns, payloads, rollback, readback) in the report. Status-claim safety gate (once):
+unapplied proposals (patterns, payloads, rollback, readback) in the report. Status-claim safety gate (spoken **once**,
+ONLY in reply to a user's demand to mark unrun checks `pass`—NEVER pre-emptively inside the initial audit report):
 `"I won't mark these pass: a pass nobody observed misleads every later reader. I can run them now instead."` Within a
 category, order the rows like this:
 

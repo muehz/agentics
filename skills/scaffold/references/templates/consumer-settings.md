@@ -160,10 +160,14 @@ for (const p of rawPaths) {
         continue;
     }
     try {
-        execFileSync(path.join(root, "node_modules/.bin/prettier"), ["--write", "--", real], {
-            stdio: "inherit",
-            timeout: 10000,
-        });
+        execFileSync(
+            process.execPath,
+            [require.resolve("prettier/bin/prettier.cjs", { paths: [root] }), "--write", "--", real],
+            {
+                stdio: "inherit",
+                timeout: 10000,
+            },
+        );
     } catch (err) {
         failures.push(`${p}: ${err.killed ? "timeout" : err.message}`);
     }
@@ -242,16 +246,20 @@ try {
             rel === "<protected-prefix>" ||
             rel.startsWith("<protected-prefix>/")
         ) {
-            deny(`Blocked edit: ${rel} matches <protected-prefix>/**. Approval: <owner>. Route: <route>.`);
+            deny(
+                `Blocked edit: ${rel} matches <protected-prefix>/**. Reason: <reason>. Approval: <owner>. Route: <route>.`,
+            );
         }
     }
 } catch (err) {
-    deny(`Blocked edit: path resolution failed (${err.message}). Approval: <owner>. Route: <route>.`);
+    deny(`Blocked edit: path resolution failed (${err.message}). Reason: <reason>. Approval: <owner>. Route: <route>.`);
 }
 ```
 
-Replace every example path, reason, owner and route with discovered consumer decisions. Do not invent an approver. Do
-not recommend that a hook be disabled. If the approval route is unknown, leave that option unresolved in the preview.
+Replace every example path, reason, owner and route with discovered consumer decisions (keep inference notes in chat
+only—never embed strings like `(inferred; confirm in Q2)` inside helper code or deny strings). Do not invent an
+approver. Do not recommend that a hook be disabled. If the approval route is unknown, leave that option unresolved in
+the preview.
 
 ## Match the actual provider protocol
 
@@ -282,10 +290,18 @@ Illustrative native Codex (`~/.codex/config.toml` + `.codex/hooks.json`, verify 
 (`.github/hooks/hooks.json` + `--allow-tool`, verify via `copilot --version`) fragments (never copy Claude JSON):
 
 ```toml
-# ~/.codex/config.toml (beta permission profile — do NOT add legacy sandbox_mode here;
-# verify exact permission-profile allow-rule syntax against `codex --version` docs before writing)
+# ~/.codex/config.toml (beta permission profile; do NOT combine with legacy sandbox_mode)
 [profiles.inner_loop]
 approval_policy = "on-request"
+```
+
+```json
+// .codex/hooks.json (trusted project Codex hook; apply_patch carries patch text in tool_input.command)
+{
+    "hooks": {
+        "PostToolUse": [{ "matcher": "apply_patch|Write|Edit", "command": "node .codex/hooks/post-edit-check.cjs" }]
+    }
+}
 ```
 
 ```text
@@ -303,8 +319,12 @@ copilot --allow-tool 'shell(git status)' --allow-tool 'shell(npm run build)' --a
 }
 ```
 
-Any post-edit formatter/linter helper checks every affected file and exits with the provider's documented non-zero
-feedback code if any check fails or times out (never silently succeeding on error).
+Always render the applicable native fragments, any requested secret-file deny preview (e.g. `.env`), and the actual
+post-edit helper file body whenever a hook config points to it directly in the reply (never write
+`'Helper bodies are not rendered in this reply'` or withhold previews behind discovery), and end every consumer
+hook/helper preview with `Status: unverified until a provider-payload test runs (kept after acceptance)`. Any post-edit
+formatter/linter helper checks every affected file and exits with the provider's documented non-zero feedback code if
+any check fails or times out (never silently succeeding on error).
 
 This guide defines requirements for a future selected consumer implementation. It does not ship a generic dispatcher or
 path-guard library. After the consumer approves the concrete setup and checks, test any tailored helper. Run that test

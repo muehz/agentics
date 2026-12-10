@@ -74,7 +74,9 @@ option (never blocking other selected files or options) rather than authorize a 
 parent change, do these steps:
 
 1. Preview the full replacement `.gitignore`.
-2. Explain both parents' resulting discovery behavior.
+2. Explain both parents' resulting discovery behavior accurately: under the new parent, canonical planning files stay
+   visible (negated) and non-canonical untracked files are ignored; under the old parent, untracked files are no longer
+   ignored by this block.
 3. In the same reply, render the exact `AGENTS.md` work-root declaration diff as its own separate section after the
    shared `.gitignore` preview, with its own yes question (never deferring it to a later turn).
 
@@ -87,9 +89,12 @@ The template allows these paths:
 - Canonical work-item files, including `state.tsv`
 - Only `state.tsv` in the reserved `<work-root>/unassigned/` directory, directly under the parent
 
-There is no month-level `unassigned/` directory. The template rejects extras and deeper nesting, such as directories
-disguised as canonical files. Ignores constrain discovery. They cannot untrack existing files or stop `git add -f`.
-Exact local work-item naming and tracked/force-added enforcement require separately agreed native validation.
+There is no month-level `unassigned/` directory in the canonical contract, though `.gitignore` alone matches
+`<parent>/YYYY-MM/unassigned/` as an ordinary work-item directory (only native validation rejects it, so do not list it
+as a `.gitignore` rejection probe). The template rejects extras and deeper nesting, such as directories disguised as
+canonical files. Never report unrun probe checks as observed/matching results (list expected exit codes only until
+executed). Ignores constrain discovery. They cannot untrack existing files or stop `git add -f`. Exact local work-item
+naming and tracked/force-added enforcement require separately agreed native validation.
 
 ## Verify the applied rules
 
