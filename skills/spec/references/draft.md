@@ -210,9 +210,12 @@ Add one end-to-end verification step (command/action + observable result) for th
 
 Run steps 2 to 4 of [align.md](align.md) against the synthesized solution: follow the policy skill that Step 2 found,
 classify each applicable requirement, prepare the align writes with their citations, and compose the **Policy
-Conflicts** section. With no policy skill found—or when the policy search cannot complete in-session—write
-`n/a: no policy skills declared` (and note any unsearched locations in `## Further Notes`). Nothing here resolves a
-conflict or reopens an intent decision.
+Conflicts** section. With a completed search that finds zero policy skills, write `n/a: no policy skills declared`. When
+policy discovery cannot complete (for example, an unreadable repository-local skill directory), do **not** write
+`n/a: no policy skills declared`: record the incomplete search explicitly in **Policy Conflicts** as an unresolved
+`Resolution: open` entry naming the unsearched locations (and note them in `## Further Notes`), keeping policy selection
+unresolved until discovery completes or the user resolves the gap. Nothing here resolves a conflict or reopens an intent
+decision.
 
 ### 6. Write the spec
 
