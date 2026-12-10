@@ -15,10 +15,11 @@ Generate `code-review/SKILL.md` in the repository's project skill directory, cho
 [author.md](../feedback-loops/author.md) chooses it for a verification skill: the one of `.claude/skills/`,
 `.github/skills/` and `.agents/skills/` that already holds the repository's project skills, or `.claude/skills/` when
 none does, and one question when more than one does. Review discovers the skill in all three directories, so the choice
-does not hide it. Give it ordinary skill frontmatter (`name: code-review` and a description that explains when to use
-it). Put the owner's instructions in whatever structure fits. Reference existing repository instructions and relevant
-resources rather than duplicate them. Optional supporting files are part of the same preview. If the owner wants review
-passes, severity categories, a nit cap, or exclusions, do one of these:
+does not hide it. Give it ordinary skill frontmatter (`name: code-review` and a **quoted** or block-scalar `description`
+explaining when to use it; verify the frontmatter is valid parseable YAML before previewing). Put the owner's
+instructions in whatever structure fits. Reference existing repository instructions and relevant resources rather than
+duplicate them. Optional supporting files are part of the same preview. If the owner wants review passes, severity
+categories, a nit cap, or exclusions, do one of these:
 
 - Write them as the owner states them.
 - Offer the [`REVIEW.md` starter](review-md.md).

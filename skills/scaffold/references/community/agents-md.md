@@ -134,12 +134,16 @@ names no recurring mistakes, write `None recorded yet.` under that heading. The 
 Init does not shorten an existing file.
 
 In init, offer the "Recording why a change was made" section to an existing `AGENTS.md` that lacks it. Offer it as a
-proposed addition.
+proposed addition. When the existing file has no `## Agent workflow` section, append it at end of file **together with
+its `## Agent workflow` heading** (shown in the exact preview so a bare `###` subsection never nests under an unrelated
+preceding `##` heading such as `## Testing`).
 
 Offer the Compaction, Repeated corrections, and User-authorized exceptions subsections the same way. Offer a subsection
 when the file has no instruction that says the same thing. Group whichever of those three subsections are missing into
 **one combined proposed addition** (never split them into separate numbered additions). Place it in the file's agent
-workflow section, or at the end of the file when it has none.
+workflow section, or at the end of the file when it has none—and when the existing file has no `## Agent workflow`
+section, include the `## Agent workflow` heading **inside the exact preview text block** (just as required for the
+Recording section) so the written bytes match the approved preview verbatim.
 
 Show additions as [init.md](../init.md#phase-2-generate-show-and-confirm) step 3 says: each distinct addition (for
 example, Recording why a change was made, the one combined workflow-subsections addition, or

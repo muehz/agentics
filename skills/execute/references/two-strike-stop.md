@@ -44,7 +44,9 @@ again from zero.
 
 ## The stop
 
-Report in this shape, then wait for the answer:
+Report in this shape, then wait for the answer. An instruction such as `"keep going"` that arrives **before** the
+`**Two strikes:**` report has been shown is not an answer: the controller must still write `block <task-id>`, show the
+report below, and ask continue/drop/replace before writing any `unblock` row.
 
 > **Two strikes:** `<task-id>` failed twice, then twice more after a fresh implementer. **Findings so far:** \<one line
 > each\>. **What it delivers:** \<the outcome, or for a support task the outcome task or proof it exists for\>.

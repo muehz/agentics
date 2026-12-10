@@ -8,9 +8,22 @@ formatter uses npm. Verify those prerequisites on the consumer's supported hosts
 
 The selected starter uses gitleaks 8.30.1 and scans added lines in the staged Git diff. That includes an unborn commit.
 It does not scan every indexed file body or unstaged or untracked content. Install the verified platform binary on PATH
-from the [official release](https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1). Document the checksum and the
-installation command chosen for that host. Retain an existing suitable policy. If the consumer selects a new policy,
-this complete `.gitleaks.toml` extends the built-in rules:
+from the [official release](https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1). Every local secret-scan preview
+must include the concrete host install guidance **and** preview/write this matching `CONTRIBUTING.md` `Secret scanning`
+section (which the hook diagnostic cites)—and in multi-case previews, print the complete `.gitleaks.toml`, scanner
+script, hook-manager diff, and `CONTRIBUTING.md` section verbatim inside **each** case rather than pointing back to an
+earlier case:
+
+```markdown
+## Secret scanning
+
+Install verified Gitleaks `v8.30.1` from <https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1>, verify the release
+archive SHA-256 checksum against the release checksums file, place `gitleaks` on `PATH`, and verify with
+`gitleaks version` (`8.30.1`).
+```
+
+Retain an existing suitable policy. If the consumer selects a new policy, this complete `.gitleaks.toml` extends the
+built-in rules:
 
 ```toml
 [extend]
@@ -104,7 +117,9 @@ A parsed example alone is not enforcement evidence.
 
 ## pre-commit (local)
 
-For a consumer that already uses pre-commit, append the local hook after its existing formatters and checks. This
+For a consumer that already uses pre-commit, append the local hook **after** its existing formatters and checks. Always
+render every known existing hook (such as `- id: schema-check`) as a real entry **above** the new `secret-scan` entry
+inside the single existing `repo: local` block (never omit existing hooks or place `secret-scan` ahead of them). This
 complete configuration uses the scan-only script and a system gitleaks 8.30.1 binary on PATH. Only add global
 `fail_fast: true` when an existing formatter must stop subsequent hooks (and preview its effect); do **not** add global
 `fail_fast: true` when preserving existing non-formatter checks so global hook behavior stays unchanged. Preserve
@@ -199,7 +214,17 @@ scans into the existing workflow, merge the scan into it. During preview, do the
 - Cover every selected event.
 
 Confirm the consumer's policy path, verified scanner release and archive hash, and job budget before you emit the
-preview.
+preview. Questions about uninspected repository facts (such as whether the repository uses a merge queue, scanner
+exceptions, or `.gitleaksignore`) carry a check command or `owner decides`—never a guessed `➡️ No`. In every CI
+secret-scan preview, explicitly state: (1) whether the `actions/checkout` SHA and Gitleaks checksum were verified this
+run, and (2) one line disclosing that a PR can still edit or remove the workflow job itself. When repairing an existing
+workflow already on the default branch, render **both** complete steps verbatim (`Install verified gitleaks` and
+`Scan introduced commits` with `gitleaks git ... --config ... --ignore-gitleaks-allow` and the `.gitleaksignore`
+presence check)—never summarize a step as `'copied unchanged from the template'`—and note explicitly that: (a) the two
+steps replace the current scan step, (b) the existing PR-trusting job will still run on any policy-only PR until the
+repair merges, and (c) unrestricted `push` triggers fail closed on any branch lacking `.gitleaks.toml`. Before reporting
+what an existing CI workflow scans per trigger, resolve each trigger's actual commit-range expressions from the visible
+command (a workflow passing only pull-request SHAs does not scan `push` `before..after`).
 
 This complete GitHub Actions example uses the same verified Gitleaks release and policy as the local examples. Its
 five-minute job budget includes checkout and installation. The scan itself has a 240-second timeout. At use time, do
@@ -237,7 +262,33 @@ adds this workflow and `.gitleaks.toml` has no policy at its base, so this job f
 again on the push that merges it, because that push's before SHA is a commit that also lacks the policy. Name both
 failures in the init preview. Offer policy adoption separately. Do these steps in order:
 
-1. Preview an administrator-selected immutable policy commit and exact SHA256, gated to an explicit initial base.
+1. Preview an administrator-selected immutable policy commit and exact SHA256, gated to an explicit pinned initial-base
+   commit SHA (never a moving branch ref such as `refs/remotes/origin/main`, because `origin/main` advances to the
+   post-merge commit on the adoption push while `$before` still names the pre-merge commit without `.gitleaks.toml`),
+   rendering the complete `if/elif/else` policy-materialization block below (replacing **both** the fail-closed check
+   **and** the trailing `git show "$before:.gitleaks.toml"` line, and declaring `INITIAL_BASE_SHA`,
+   `BOOTSTRAP_POLICY_URL`, and `BOOTSTRAP_POLICY_SHA256` under `env:`). Whenever a bootstrap source's exact ref, commit
+   SHA, SHA-256, and initial base are supplied, always print those exact supplied values and the held bridge variant as
+   a clearly separate replacement block (leaving the fail-closed template step unmodified with no bridge env keys or
+   comment placeholders) — approval gates adoption, never rendering:
+
+```bash
+# Step env: INITIAL_BASE_SHA (pinned 40-char pre-adoption base commit SHA, never a moving branch ref), BOOTSTRAP_POLICY_URL, BOOTSTRAP_POLICY_SHA256
+if [[ ! "$INITIAL_BASE_SHA" =~ ^[0-9a-f]{40}$ ]] || ! git cat-file -e "${INITIAL_BASE_SHA}^{commit}" 2>/dev/null; then
+  echo 'Secret scan incomplete: INITIAL_BASE_SHA must be a pinned 40-character commit SHA present in history.' >&2
+  exit 1
+fi
+if [[ "$before" != "$zero" ]] && git cat-file -e "$before:.gitleaks.toml" 2>/dev/null; then
+  git show "$before:.gitleaks.toml" > "$policy"
+elif [[ "$before" == "$INITIAL_BASE_SHA" ]]; then
+  curl --fail --silent --show-error --location "$BOOTSTRAP_POLICY_URL" --output "$policy"
+  printf '%s  %s\n' "$BOOTSTRAP_POLICY_SHA256" "$policy" | sha256sum --check --strict
+else
+  echo 'Secret scan incomplete: trusted policy unavailable at event base and base does not match pinned INITIAL_BASE_SHA.' >&2
+  exit 1
+fi
+```
+
 2. Prove absent-ref, digest-mismatch, and other-base failures.
 
 Never do any of these:

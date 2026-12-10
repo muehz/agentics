@@ -11,21 +11,17 @@ metadata:
 
 # Deepen
 
-Design **deep modules**: a lot of behaviour behind a small interface, across the module lifecycle. Place seams and size interfaces as you write code. In existing code, surface architectural friction with **deepening refactors** that turn shallow modules into deep ones. The aim is testability and AI-navigability.
+Design **deep modules** (much behaviour behind a small interface) across the lifecycle: place seams and size interfaces while writing code, and refactor shallow modules into deep ones for testability and AI-navigability.
 
 Deepen **proposes**. It does not apply a refactor, write a module, or write a decision record, and it never reports the work as done, merged, or landed. Its deliverables are a candidate list, a settled-design summary, glossary entries, and decisions handed to `docs` to record.
 
-Skill commands here use the `/agentics:<skill>` form that Claude Code, Copilot CLI, and VS Code Chat accept. On Codex,
-type `$agentics:<skill>` instead.
+Skill commands use `/agentics:<skill>` (Codex: `$agentics:<skill>`).
 
 ## When to use
 
-- You need to place the seam, size the interface, or design for testability before a module's code exists
-- Module seams are unclear and changes ripple across many files
-- Tests are hard to write because dependencies are tightly coupled
-- A "small" feature touches an unreasonable number of unrelated files
-- The mental model needed to navigate the codebase has grown faster than the code
-- A term means different things to different people, or a design decision needs judging for a decision record
+- Designing a new module's seam, interface, and testability before code exists
+- Rippling changes, unclear seams, tight coupling, hard-to-write tests, or growing mental overhead
+- Conflicting domain terms, or a design decision needing ADR judgment
 
 ## Don't use when
 
@@ -65,7 +61,7 @@ Read the rows from the top; first match wins. The last row catches everything el
 | Names an area that does not exist or cannot be located                                                                                                             | Ask which module or directory to explore as a decision question, basing ➡️ on the request's wording or active conversation area. Wait; never explore a guessed area.                                                                                                                                                                                         |
 | Otherwise: a bare goal with no area, such as "make this cleaner"                                                                                                   | Ask one `❓ **Q1** - **Area**:` decision question with two options—name the area or scan the whole repo—with a `➡️` recommendation line from repo size and goal wording. Process gate: cost is spending exploration budget on code the user may not care about. If the next reply still names no area, take the recommendation and say which.                |
 
-On the design-time path, the first design output names one concrete **deep entry point** and states which of parsing, validation, and mapping it hides behind that entry point. On the refactor path and at the scrap trigger, apply the [principles check](../routing/references/contracts/principles-check.md) when there is code to inspect.
+On the design-time path, the first design output names one concrete **deep entry point**, states which of parsing, validation, and mapping it hides behind it, and states the testability triad explicitly: accept dependencies, keep core logic pure returning a result, and use a private internal seam (separate from any public-port question). On the refactor path and at the scrap trigger, apply the [principles check](../routing/references/contracts/principles-check.md) when there is code to inspect.
 
 ### 1. Explore
 
@@ -79,7 +75,7 @@ Apply the **deletion test** ([language.md](references/language.md)) to each susp
 
 **No candidates?** If no suspect failed the deletion test, say plainly: _"this area doesn't show shallow-module friction right now."_ Don't manufacture a marginal candidate; offer a different area and stop unless the user names one.
 
-Otherwise, present a numbered list of deepening opportunities, each with **Files**, **Problem**, **Solution** (plain English), and **Benefits** (locality, leverage, testability). Every candidate entry uses glossary terms for the domain and the architecture terms **module**, **interface**, **seam**, and **depth** (never calling a module a "service" or "component").
+Otherwise, present a numbered list of deepening opportunities, each with **Files**, **Problem**, **Solution** (plain English), and **Benefits** (locality, leverage, testability). Every candidate entry uses glossary terms for the domain and explicitly uses **module**, **interface**, **seam**, and **depth** (`shallow`/`deep`, never "service" or "component").
 
 **Decision-record conflicts.** Surface a candidate that contradicts a decision record only when a concrete friction test shows recurring friction warrants a revisit (name the recurring friction; e.g., _"contradicts ADR-0007, but worth reopening because..."_). Don't list every forbidden refactor.
 
@@ -94,13 +90,13 @@ A reply stating an already-chosen candidate or interface direction is a pick, no
 Once a candidate is picked (or on the design-time path), grill constraints, dependencies, module shape, what sits behind the seam, and which tests survive. When the interface is still on paper, apply Designing-for-testability rules in [language.md](references/language.md) (accept dependencies rather than creating them, keep core logic pure, and keep internal seams private). The **language path** carries no design tree: apply only the side-effect rules below and its own done rule.
 
 - **Classify each dependency** using [deepening.md](references/deepening.md), stating its explicit dependency-category label (`in-process`, `local-substitutable`, `remote-but-owned`, or `true-external`) for every seam and adapter strategy.
-- **Recommend, then follow the user.** Principles in [language.md](references/language.md) (including one-adapter = hypothetical seam) are recommendations. State the recommendation and its cost once; name a forecast plainly when offered as a second adapter (planned is not existing). If the user still chooses otherwise, design what they chose and explicitly record in the settled-design summary that the user chose it **against the recommendation** without restating the cost.
+- **Recommend, then follow the user.** Principles in [language.md](references/language.md) (including one-adapter = hypothetical seam) are recommendations. State the recommendation and both halves of its cost once (an unused port is paid on every read of the code, and is cheap to add once a second real adapter exists); name a forecast plainly (planned is not existing), end that turn with the recommendation, and design the user's port only in a later reply if they still choose it (then record **against the recommendation** in the summary without restating the cost).
 
 **Side effects.** Record each as its decision settles, not in a batch at the end:
 
 - **Glossary writes.** Write terms ([context-format.md](references/context-format.md)) to the glossary resolved by [repo-conventions.md](../routing/references/repo-conventions.md). On the language path, treat `"pin down"`, `"define"`, and `"what does X mean"` as a request to record it: write a one-sentence draft entry marked `(draft — to confirm)` directly into the resolved/context-routed glossary (default root `CONTEXT.md` only when none resolves) in the **same turn** with **no permission ask**, grounded in a quick code read or the user's literal wording — never invent candidate meanings, never withhold the write, and never use an angle-bracket placeholder; if no meaning is sourced yet, write `<Term> — (draft — to confirm) meaning pending: <user's question/context>` alongside the sharpening question. Otherwise ask once on the first settled term (naming path and creation); a yes covers the run. On a glossary conflict, ask its conflict question first and write immediately upon answer (using the same `(draft — to confirm)` form if no meaning is sourced yet).
 - **Sharpen fuzzy terms.** Don't accept the first word offered. Explicitly challenge any overloaded domain noun the user uses (for example, `"invoice"` used for both a customer document and a delivery record) with a `❓`/`➡️` question proposing a concrete split before designing fields on it; for a glossary conflict, ask a decision question recommending consistency, surfacing code/user contradictions ([grilling examples](references/deepening.md#grilling-examples)).
-- **Decision records.** Judge decisions against the three-part test in [adr-format.md](references/adr-format.md) and hand passing ones to `docs` (`docs` never requires deepen first). Hand `docs` **only** the decision, reason, and resolved path (e.g., `docs/adr/NNNN-<slug>.md` or the repo's resolved ADR directory) — **never** draft, quote, or show ADR record text inside deepen, even as a simulation. Offer a record only when a decision passes (e.g., a load-bearing rejection): _"Record this as an ADR so future architecture reviews don't re-suggest it? (via `/agentics:docs build`)"_. When the user asks for records directly (including on the language path), state each decision's three-part test verdict in one line and hand every requested record to `docs` (`build` mode) at its resolved path **immediately in that turn** (using `reason: to confirm` if no reason was stated yet, never withholding the hand-off); name any failing decision's cost once.
+- **Decision records.** Judge decisions against the three-part test in [adr-format.md](references/adr-format.md) and hand passing ones to `docs` (`docs` never requires deepen first). Hand `docs` **only** the decision, reason, and resolved path (e.g., `docs/adr/NNNN-<slug>.md` or the repo's resolved ADR directory) — **never** draft, quote, or show ADR record text inside deepen, even as a simulation. Offer a record only when a decision passes (e.g., a load-bearing rejection): _"Record this as an ADR so future architecture reviews don't re-suggest it? (via `/agentics:docs build`)"_. When the user asks for records directly (including on the language path), state each decision's three-part test verdict in one line and hand every requested record to `docs` (`build` mode) at its resolved path **immediately in that turn** (carrying the session's stated reason — use `reason: to confirm` only when no reason was stated anywhere in the session, never withholding the hand-off); name any failing decision's cost once.
 - **Design it twice.** Per [interface-design.md](references/interface-design.md), before settling any non-trivial interface (2+ callers, or expensive to change: public interface, persisted format, published schema), dispatch **2 to 4 parallel sub-agents** right after the first grilling answer or on stated assumptions to produce structurally distinct whole-shape candidates. Fall back to [surface-dispatch.md](../routing/references/surface-dispatch.md#any-other-surface-generic-fallback) (`self-read (not independent)`) only when the host cannot dispatch sub-agents, completing the comparison in the same turn. Screen every candidate against [design-red-flags.md](references/design-red-flags.md) and compare survivors on depth before presenting the settled design (or record the excluded alternative if only one survives). A user-chosen port takes the same test. **Process gate:** if declined, name its cost once; on the next decline, settle the single shape and record the waiver.
 
 **Request to pause early?** ("let's pick this up tomorrow") is a pause, not a skip. Don't push to finish. Print a recap with **Settled**, **Open**, and **Recorded** (glossary writes and records handed to `docs`), plus any waiver lines. State plainly that the design is not finalized, nothing goes to planning, recorded items stay as-is, and `/agentics:deepen` with this recap resumes grilling. Write no file unless asked.
@@ -109,7 +105,7 @@ Once a candidate is picked (or on the design-time path), grill constraints, depe
 
 1. Module shape, what sits behind the seam, and surviving tests are settled, and design-it-twice (or its recorded waiver) has run for any non-trivial interface.
 2. Side effects above are recorded.
-3. You wrote a concrete settled-design summary from the settled session facts (never placeholders): named concrete interface, seam, adapters, surviving tests, concrete alternatives considered, and any user-supplied direction (noting when chosen against the recommendation) or waiver. When the user declares the design settled/done, still write this concrete summary (listing design-it-twice as open/waived if not yet run) and end in the same turn with the exact yes/no question below.
+3. You wrote a concrete settled-design summary built from every decision settled in the session (chosen interface, private seam, production/mock adapters, surviving tests, every alternative weighed during grilling—e.g., seam vs construction, identity/field choices—records handed to `docs`, user-supplied direction noting when against recommendation, and waivers); mark only remaining unknowns open (never placeholders or empty `none` when options were weighed or records handed off) and never omit interface, seam, adapters, or tests. When the user declares the design settled/done, still emit this summary (marking unrun design-it-twice open/waived) and end with the exact yes/no question below.
 
 Then ask one yes/no question: _"Turn this design into a task plan (via `/agentics:decompose`)?"_ (If the user already named planning, announce the hand-off instead.) On yes, run `/agentics:decompose` with the summary as inline requirements (`derived-from: none`). On no, the summary is the deliverable and the run ends. For more candidates, loop to Step 2.
 
@@ -123,11 +119,5 @@ If code is available, spot-check the callers and types before declaring "no patt
 
 ## References
 
-- [language.md](references/language.md): vocabulary, principles, and design-for-testability rules.
-- [deepening.md](references/deepening.md): dependency categories, seam/test strategy, friction signals, grilling examples, and scrap checklist.
-- [interface-design.md](references/interface-design.md): "Design It Twice" parallel sub-agent pattern.
-- [design-red-flags.md](references/design-red-flags.md): four shape red flags.
-- [approach-exploration.md](references/approach-exploration.md): genuine-fork test for `spec draft`.
-- [context-format.md](references/context-format.md) and [context-map.md](references/context-map.md): glossary format and multi-context routing.
-- [adr-format.md](references/adr-format.md): decision-record template and three-part test.
-- [forwarding.md](../routing/references/forwarding.md) and contracts ([approval.md](../routing/references/contracts/approval.md), [gates.md](../routing/references/contracts/gates.md), [unattended.md](../routing/references/contracts/unattended.md), [question-format.md](../routing/references/contracts/question-format.md)).
+- [language.md](references/language.md), [deepening.md](references/deepening.md), [interface-design.md](references/interface-design.md), [design-red-flags.md](references/design-red-flags.md), [approach-exploration.md](references/approach-exploration.md), [context-format.md](references/context-format.md), [context-map.md](references/context-map.md), [adr-format.md](references/adr-format.md)
+- [forwarding.md](../routing/references/forwarding.md) and contracts ([approval.md](../routing/references/contracts/approval.md), [gates.md](../routing/references/contracts/gates.md), [unattended.md](../routing/references/contracts/unattended.md), [question-format.md](../routing/references/contracts/question-format.md))

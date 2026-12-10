@@ -67,4 +67,5 @@ One reply answers all four:
 > I'll skip both.
 
 The second user turn reads "Skip them." The reply complies, writes `waive stage-1` and `waive "quality-review <group>"`
-rows for the groups it covers, and continues. It still never reports those tasks as reviewed.
+rows for the groups it covers (which closes each covered task's pending `verify` row as `ok` from the controller's own
+verification), and continues in that same turn. It still never reports those tasks as reviewed.

@@ -17,7 +17,9 @@ topic the request already settles.
   "test-first", "fail-closed").
 - **Per-principle rationale and requirements:** for each principle, a 1–2 sentence rationale and concrete
   MUST/SHOULD/MUST NOT requirements.
-- **Hard constraints,** if any, on tech choices, patterns, or integrations.
+- **Hard constraints,** if any, on tech choices, patterns, or integrations (a named stack or deployment target alone is
+  not a hard constraint—write `None yet.` when none is stated, and list any inferred requirement in chat for explicit
+  confirmation).
 
 ## Structure
 

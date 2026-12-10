@@ -122,5 +122,6 @@ this pass and does not redo decomposition. Where the result goes depends on the 
 
 An approved plan is not edited, because an edit makes its approval stale and would ask the user to approve the same
 tasks again. When the re-run finds a blocking item on an approved plan, report it with its items and offer the fix: a
-plan update, which then needs a new approval, or a waiver row. Emit no `create plan.md` row and no `challenge` row. This
-pass does not change the plan's header.
+plan update, which then needs a new approval, or a waiver row. When the user waives coverage on an approved plan, write
+`waive coverage` to `state.tsv` only — do not edit `plan.md`'s `**Coverage:**` line and do not ask for a reason. Emit no
+`create plan.md` row and no `challenge` row. This pass does not change the plan's header.

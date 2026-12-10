@@ -46,7 +46,9 @@ implementer into that path.
 A native `isolation: "worktree"` dispatch does not choose its base from the controller. Every isolated packet, however
 its worktree was made, compares `git rev-parse HEAD` with its base before any work. On a mismatch it returns
 `BLOCKED: wrong base — expected <base>, found <sha>`. It changes nothing. It never resets, checks out another commit, or
-rebases.
+rebases. When rebuilding a wrong-base worktree whose task branch already exists, create a fresh suffixed branch name
+(for example `${task_branch}-r2`) at `$base_oid` instead of deleting the existing branch, so the controller can
+re-dispatch immediately without an extra destructive-step confirmation.
 
 ## Release
 

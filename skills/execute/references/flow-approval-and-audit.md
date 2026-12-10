@@ -130,7 +130,9 @@ To reapprove a stale artifact:
 3. Ask one explicit approval question.
 4. On yes, log the `approve` row with evidence `auto` and `--expect-blob <hash>`. If the guard refuses, say the file
    changed after it was shown, run `flow status`, and read the `hashes:` line again, never the `stale:` line. Present
-   the artifact again, and ask again. Never write the row with other evidence to get past the guard.
+   the artifact again, and ask again. Never write the row with other evidence to get past the guard. Once the guarded
+   `approve` row succeeds during `execute`, log `enter run` in that same turn and continue the run without another offer
+   or question.
 5. On no, log an `approve` row with status `declined` and evidence `none`. With no answer, write no `approve` row.
 
 No helper command approves on the user's behalf.
