@@ -8,9 +8,10 @@ init's previews: the `AGENTS.md` record is an agent-instruction write and is sho
 validator files join the shared preview. When the user selects the ignore block, inspect the parent (parent contents the
 user stated, the scan observed, or an unknown/unobserved parent combined with a known root `.gitignore` all count as
 inspected enough to render the helper's full whole-file preview in that same selection turn—never hold the ignore-block
-preview for `'parent inspection pending'`) and show it alongside any validator questions, so a later `"yes to the rest"`
-writes the previewed block immediately. An absent block or validator is not a compliance failure, and a declined part
-leaves its files unchanged.
+preview for `'parent inspection pending'`, and **never** gate the apply question on a separate parent check) and show it
+alongside any validator questions, so a later `"yes"` or `"yes to the rest"` writes the previewed block immediately
+without re-asking. An absent block or validator is not a compliance failure, and a declined part leaves its files
+unchanged.
 
 ## Resolve the parent
 
@@ -28,38 +29,53 @@ Existing work stays in its established work folder. A changed parent selects the
 not individual artifact paths.
 
 Inspect the parent, with hidden content and tracked files, before you offer the ignore block. If it holds unrelated
-documents, offer a dedicated subtree as the parent instead, or leave the block out. Do not impose the block on a shared
-directory unasked. When the user asks for it there, name the cost once (unrelated documents become ignored); on a
-repeated request, write it. Never move the directory's content. Report tracked extras by path and leave them tracked:
-untracking a file is the user's decision. Recording the parent in `AGENTS.md`, when selected, preserves the file's
-structure and content, updates an existing declaration rather than add a duplicate, and writes only the agreed line. A
-declined record leaves `AGENTS.md` byte-identical.
+documents, list any tracked extras by path (or print `git ls-files -- "<parent>"` when paths are unknown) and offer
+**both** a dedicated subtree as the parent **and** leaving the ignore block out (never merge them into a choice that
+ignores the shared directory). Do not impose the block on a shared directory unasked. When the user asks for it there,
+name the cost once (unrelated documents become ignored); on a repeated request, write it. Never move the directory's
+content. Report tracked extras by path and leave them tracked: untracking a file is the user's decision. Recording the
+parent in `AGENTS.md`, when selected, preserves the file's structure and content, updates an existing declaration rather
+than add a duplicate, and writes only the agreed line. A declined record leaves `AGENTS.md` byte-identical.
 
 ## Preview the root ignore merge
 
 The [canonical hierarchy template](planning-protection.gitignore) owns all ignore patterns. The preview helper, in two
 forms ([planning-protection.sh](../scripts/planning-protection.sh) and
 [planning-protection.ps1](../scripts/planning-protection.ps1)), takes the resolved parent and never resolves one itself.
-It prints the full proposed root `.gitignore` to stdout and writes nothing. Show that complete preview before the user's
-yes. Preserve unrelated rules, comments, encoding, and line endings, including CRLF. Apply the approved bytes with a
-file-writing mechanism that preserves them. Never redirect stdout into the input file: the shell can truncate it before
-the helper reads it.
+It prints the full proposed root `.gitignore` to stdout and writes nothing. Always render the **complete merged
+`.gitignore`** (including every existing unrelated rule—hand-composed and labeled as such when the helper cannot run in
+a read-only/simulated turn, or with an explicit `# (existing root .gitignore rules preserved verbatim on merge)` line
+when the root `.gitignore` contents were unobserved—never a bare block-only snippet) before any apply question. Preserve
+unrelated rules, comments, encoding, and line endings, including CRLF. Apply the approved bytes with a file-writing
+mechanism that preserves them. Never redirect stdout into the input file: the shell can truncate it before the helper
+reads it.
 
-Find the installed Agentics root from the active surface's plugin location or install inventory, and verify that the
-helper and template exist there. Do not assume a Claude cache root on Codex, Copilot, or another surface. Run from the
-consumer repository root. Replace the two placeholders with the verified install root and the resolved parent, keeping
-the double quotes so a path with spaces stays one argument. On macOS and Linux, run the `sh` helper:
+Find the installed Agentics root from the active surface's plugin location or install inventory, verify that the helper
+and template exist there, and pick `sh` vs. PowerShell strictly from the consumer's stated host or paths—never the agent
+session's OS (e.g., POSIX paths like `/opt/agentics` use `sh` — always substitute any supplied install root verbatim
+rather than leaving `<agentics-root>`). Run from the consumer repository root, keeping double quotes around paths. End
+the ignore-block preview reply with its apply question; a `yes` to a previewed ignore block adds no new preconditions.
+On macOS and Linux, preview and apply byte-preservingly via `sh`:
 
 ```text
+# Preview (writes nothing)
 sh "<agentics-root>/skills/scaffold/scripts/planning-protection.sh" --parent "<parent>" --gitignore .gitignore
 sh "<agentics-root>/skills/scaffold/scripts/planning-protection.sh" --parent "<parent>"
+# Approved byte-preserving apply (never redirect straight into .gitignore)
+sh "<agentics-root>/skills/scaffold/scripts/planning-protection.sh" --parent "<parent>" --gitignore .gitignore > .gitignore.tmp && mv .gitignore.tmp .gitignore
 ```
 
-On Windows, run the PowerShell helper:
+On Windows, preview via PowerShell and apply byte-preservingly (never use PowerShell `>` redirection onto `.gitignore`,
+which writes UTF-16 in Windows PowerShell 5.1):
 
 ```text
+# Preview (writes nothing)
 powershell -NoProfile -ExecutionPolicy Bypass -File "<agentics-root>\skills\scaffold\scripts\planning-protection.ps1" --parent "<parent>" --gitignore .gitignore
 powershell -NoProfile -ExecutionPolicy Bypass -File "<agentics-root>\skills\scaffold\scripts\planning-protection.ps1" --parent "<parent>"
+# Approved byte-preserving apply (UTF-8 without BOM; check $LASTEXITCODE before writing so a helper error never overwrites .gitignore)
+$out = powershell -NoProfile -ExecutionPolicy Bypass -File "<agentics-root>\skills\scaffold\scripts\planning-protection.ps1" --parent "<parent>" --gitignore .gitignore | Out-String
+if ($LASTEXITCODE -ne 0) { throw "planning-protection helper failed ($LASTEXITCODE)" }
+[System.IO.File]::WriteAllText((Join-Path (Get-Location) '.gitignore'), $out, (New-Object System.Text.UTF8Encoding($false)))
 ```
 
 Read the exit code right after each run: `$?` in Bash, `$LASTEXITCODE` in PowerShell.
@@ -99,22 +115,34 @@ naming and tracked/force-added enforcement require separately agreed native vali
 ## Verify the applied rules
 
 When the user confirms a previously previewed ignore block, apply it, run the probes below, then report any effective
-ancestor rule and block any protection claim—never re-preview or withhold the approved write.
+ancestor rule and block any protection claim—never re-preview or withhold the approved write. When the write or probes
+cannot run (such as a read-only or simulated turn), state `"not written"` and `"not run"` and list expected exit codes
+only—never tabulate simulated probe exit codes or report the block as written.
 
 After an authorized write, run actual Git checks in the consumer, not just string comparisons. Use hypothetical
-untracked probe paths under the actual agreed parent with `--no-index`, so tracked status cannot mask the rule. Check
-every allowed canonical file, parent history, and the reserved unassigned log. Also check rejected extras at each depth,
-invalid months, and directory paths disguised as files. No probe file creation is necessary. For example:
+untracked probe paths under the actual agreed parent with `--no-index`, so tracked status cannot mask the rule. Always
+cover **every** allowed canonical path and **every** rejected class below (substituting the agreed parent and local
+work-item name; no probe file creation is necessary):
 
 ```text
+# Allowed paths — must exit 1 (not ignored)
+git check-ignore --no-index -q -- "<parent>/history.md"
+git check-ignore --no-index -q -- "<parent>/2026-10/feature-example/intent.md"
+git check-ignore --no-index -q -- "<parent>/2026-10/feature-example/spec.md"
 git check-ignore --no-index -q -- "<parent>/2026-10/feature-example/plan.md"
+git check-ignore --no-index -q -- "<parent>/2026-10/feature-example/state.tsv"
 git check-ignore --no-index -q -- "<parent>/unassigned/state.tsv"
+
+# Rejected classes — must exit 0 (ignored): extras at each depth, invalid month, disguised directory
+git check-ignore --no-index -q -- "<parent>/extra.md"
+git check-ignore --no-index -q -- "<parent>/2026-10/extra.md"
 git check-ignore --no-index -q -- "<parent>/2026-10/feature-example/extra.md"
 git check-ignore --no-index -q -- "<parent>/2026-13/feature-example/plan.md"
+git check-ignore --no-index -q -- "<parent>/2026-10/feature-example/plan.md/nested.md"
+git check-ignore --no-index -q -- "<parent>/unassigned/extra.md"
 ```
 
-The first two are allowed paths and must exit 1; the last two are rejected paths and must exit 0. Substitute the agreed
-local work-item name. Read the exit code right after each command: `$?` in Bash, `$LASTEXITCODE` in PowerShell.
+Read the exit code right after each command: `$?` in Bash, `$LASTEXITCODE` in PowerShell.
 
 Inspect exit status and errors. An error is not a passing rejection check. When you diagnose a failure, use a separate
 `git check-ignore --no-index -v -- "$probe_path"` invocation with the same probe path passed as one argument to identify
@@ -141,8 +169,11 @@ Offer native validation independently of the ignore block. Before you author it,
 - Existing validation entry points (a `package.json` script matching the planned validator entry point confirms that
   entry point rather than creating a collision)
 
-Agree which tracked and force-added paths it must reject. Agree how it will run. Follow the canonical layout contract.
-Do not ship a generic validator or install Agentics conformance in a consumer repository.
+Agree which tracked and force-added paths it must reject. Agree how it will run. Follow the canonical layout contract
+(rejecting month-level `<parent>/YYYY-MM/unassigned/` directories as well as extras and deeper nesting). While any
+listed detail above is unconfirmed, ask for it and **hold the validator script and `package.json` previews** (other
+selected files still preview normally). Do not ship a generic validator or install Agentics conformance in a consumer
+repository.
 
 Show every proposed validator file and its exact verification command in init's shared preview, as their own entries.
 Write them only on the user's yes. Then run the agreed local command. Report the actual result. A CI change needs the

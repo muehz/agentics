@@ -85,14 +85,19 @@ probe.
 
 ## Report
 
-Grade a probe by comparing the control run with the planted run:
+The post-approval probe report prints **only the probe results table and updated Category 1 feedback-loop rows** (it is
+explicitly exempt from reprinting unchanged Categories 2–6 from the Turn 1 audit report, so never collapse Categories
+2–6 into an "Unchanged" placeholder row), followed by the audit's single closing offer if gaps remain. Grade a probe by
+comparing the control run with the planted run (keep the readiness audit's six-status contract: `Status` uses only
+`pass | missing | failed | blocked | unverified | inapplicable`, while `protective` and `ran` go in the **Wiring**
+column):
 
-| Control run | Planted run                                            | Row                                                                             |
-| ----------- | ------------------------------------------------------ | ------------------------------------------------------------------------------- |
-| passed      | failed, and the output names the planted input         | `protective`, with the control and planted evidence                             |
-| passed      | passed                                                 | `failed` with the defect "check cannot fail on <input>"                         |
-| passed      | failed, and the output does not name the planted input | stays `ran`, with the reason "failed for a reason other than the planted input" |
-| failed      | not run                                                | stays `ran`, with the control failure as the reason                             |
+| Control run | Planted run                                            | Status   | Wiring                                                                          |
+| ----------- | ------------------------------------------------------ | -------- | ------------------------------------------------------------------------------- |
+| passed      | failed, and the output names the planted input         | `pass`   | `protective`, with the control and planted evidence                             |
+| passed      | passed                                                 | `failed` | `ran`, with the defect "check cannot fail on <input>"                           |
+| passed      | failed, and the output does not name the planted input | `pass`   | stays `ran`, with the reason "failed for a reason other than the planted input" |
+| failed      | not run                                                | `pass`   | stays `ran`, with the control failure as the reason                             |
 
 A check that fails on the planted input is not `protective` unless the control passed in the same worktree. Without the
 control, a missing dependency or an unrelated failure looks the same as a check that works.

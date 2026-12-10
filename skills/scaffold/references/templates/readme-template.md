@@ -25,7 +25,9 @@ Follow this order:
 7. Getting started (setup commands)
 8. Usage examples
 9. Configuration
-10. Architecture overview (link to `docs/ARCHITECTURE.md` if present)
+10. Architecture overview (link to `docs/ARCHITECTURE.md` if present or requested by the user; if the user requests a
+    link to an unselected file during preview, add the link, regenerate `README.md`, re-ask the same preview question,
+    keep the target unselected unless asked, and list it under `Also consider` in the summary)
 11. Links to further documentation
 
 ## Rules

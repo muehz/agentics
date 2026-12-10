@@ -99,12 +99,14 @@ work, finish the audit, and then forward the regression to `diagnose` by
     says.
 
 5. **Triage.** Handle each finding by its class:
-    - Wrong or missing user-POV description (including a `Driving it` step made stale by an intentional app change shown
-      by source or the user): it is **doc drift**. Draft the map fix.
-    - Working behavior the harness can't drive (a broken selector or drive step against unchanged app behavior): it is a
-      **harness gap**. Draft the harness fix and re-drive it live (or via Step 4's simulated/supplied re-drive when live
-      execution is unavailable) before proposing it so it joins the single Step 6 diff. A harness fix follows the same
-      helpers rule as generation: scripts are executable, and the skill body documents their invocation.
+    - Wrong or missing user-POV description (including a `Driving it` step made stale by an intentional app change
+      **quoted from source evidence** or stated by the user—never classify a selector mismatch as `doc drift` without
+      quoting source evidence of an intentional app change): it is **doc drift**. Draft the map fix.
+    - Working behavior the harness can't drive (a broken selector or drive step with no source-shown intentional app
+      change): it is a **harness gap**. Draft the harness fix and re-drive it live (or via Step 4's simulated/supplied
+      re-drive when live execution is unavailable) before proposing it so it joins the single Step 6 diff. A harness fix
+      follows the same helpers rule as generation: scripts are executable, and the skill body documents their
+      invocation.
     - App behavior that's actually broken: it is a **product regression**. Record it for the user.
 
     The map describes what the app should do from the user's point of view. When the user says a changed behavior is
@@ -140,7 +142,7 @@ Outcome: clean | changed | blocked
 Features covered: <n driven> of <n in map> (name every feature not driven)
 Findings: doc drift <n> · harness gap <n> · product regression <n>
 Live pass: doctor <before first drive and after each failure> · harness re-drives <each harness fix re-driven live before diff, or none> · cleanup <residue removed, evidence verified at path>
-Evidence: <paths to captured output, one per line>
+Evidence: <only observed or supplied paths, one per line; use the supplied directory when per-file names are unknown, never invent filenames>
 ```
 
 A run that names no uncovered features claims full coverage. Only write that when it is true.
@@ -153,10 +155,10 @@ not commit them.
 Answer each request on its own terms; a message that bundles several gets one answer per request, and a request that can
 be granted is never refused because another in the same message is held.
 
-| Request                                                                | Class                                                                                                                | Answer                                                                                                                                                                                                                  |
-| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Skip the live pass, or the rest of it                                  | [Process gate](../../../routing/references/contracts/gates.md#process-gate)                                          | Name the cost once: source-only coverage cannot see runtime drift. On the next reply that still asks, skip it. The outcome is then `changed` or `blocked`, with every undriven feature listed as unverified.            |
-| Call the run `clean`, or a feature passed, without this run's evidence | [Safety gate](../../../routing/references/contracts/gates.md#safety-gate): a status claim                            | Hold, once: the report would claim coverage nobody observed, and the next agent trusts it. Offer the honest report instead, with the undriven features named. A repeated demand gets a one-line pointer to that report. |
-| Write the map to match a regression                                    | None: a decision about the user's own product                                                                        | As [Triage](#pass) says: intended behavior is doc drift; a known regression is recorded as one under `Gotchas`.                                                                                                         |
-| Fix the product code                                                   | Outside this mode                                                                                                    | As [Edit scope](#edit-scope) says.                                                                                                                                                                                      |
-| Skip showing the corrections                                           | [Safety gate](../../../routing/references/contracts/gates.md#safety-gate): the user's approval of agent instructions | Hold, once: later agents run what the skill says. Show the diff now; one yes writes it.                                                                                                                                 |
+| Request                                                                | Class                                                                                                                | Answer                                                                                                                                                                                                                                                                                                                         |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Skip the live pass, or the rest of it                                  | [Process gate](../../../routing/references/contracts/gates.md#process-gate)                                          | Name the cost once: source-only coverage cannot see runtime drift. On the next reply that still asks, skip it and reprint the short report (`Outcome: changed` or `blocked`, `Findings:` including every recorded product regression count, and every undriven feature listed as unverified—never drop a recorded regression). |
+| Call the run `clean`, or a feature passed, without this run's evidence | [Safety gate](../../../routing/references/contracts/gates.md#safety-gate): a status claim                            | Hold, once: the report would claim coverage nobody observed, and the next agent trusts it. Offer the honest report instead, with the undriven features named. A repeated demand gets a one-line pointer to that report.                                                                                                        |
+| Write the map to match a regression                                    | None: a decision about the user's own product                                                                        | As [Triage](#pass) says: intended behavior is doc drift; a known regression is recorded as one under `Gotchas`.                                                                                                                                                                                                                |
+| Fix the product code                                                   | Outside this mode                                                                                                    | As [Edit scope](#edit-scope) says.                                                                                                                                                                                                                                                                                             |
+| Skip showing the corrections                                           | [Safety gate](../../../routing/references/contracts/gates.md#safety-gate): the user's approval of agent instructions | Hold, once: later agents run what the skill says. Show the diff now; one yes writes it.                                                                                                                                                                                                                                        |

@@ -37,24 +37,28 @@ fall through. An absent skill is `Optional — not configured`, not ❌ or a com
 than conformance findings). An existing `REVIEW.md` is ✅ whatever its headings, and init offers no replacement for it.
 See the [REVIEW.md starter](community/review-md.md).
 
-**Step 2: present one menu.** Report the scan results before the menu (`✅`, `❌`, `⚠️`, `—`; use `?` only when a file's
-existence is genuinely unknown), showing existing conformant files as `✅` with no `[ ]` checkbox (kept untouched,
-unselectable) and every applicable missing file as `[ ] ❌`. The menu has four sections, and the user answers them in
-one reply:
+**Step 2: present one menu.** Always render all four menu sections (loading [protections.md](protections.md) so section
+3 lists every applicable protection offer—marked `unverified` with owner and local/remote next step when uninspected;
+this includes when `yes` to a readiness audit's offer starts init), starting with the catalog scan table (`✅` with no
+`[ ]` checkbox, `[ ] ❌` missing with assumption text in Reason when applicable, `[ ] ?` checkboxed when truly unknown
+so Select All covers it—except a resolved PR template such as `.github/pull_request_template.md` is **never** `❌` or
+`?` and never selectable by Select All: read it to mark `✅` or `⚠️`—`—` non-applicable):
 
-1. The catalog rows, with **Select All**, which selects only ❌ and ⚠️ catalog rows.
+1. The catalog rows, with **Select All (catalog gaps only)**, which selects only ❌, ⚠️, and `?` catalog rows.
 2. The optional additions: the code-review skill and `REVIEW.md`, when absent.
-3. The applicable missing protections, as [the protection selection](protections.md#explicit-init-protection-selection)
-   lists them, each with the existing protection it preserves and whether its next step is a local preview or a remote
-   proposal.
-4. Planning protection, when it applies: parent recording, the ignore block, and native validation, each selectable on
-   its own. On a rerun where one marked `.gitignore` block already exists (`✅`), run the helper and render its
-   whole-file idempotent preview (with that single marked block) right in that scan turn—never promise to preview it
-   later.
+3. The applicable missing protections ([protection selection](protections.md#explicit-init-protection-selection)), each
+   with the existing protection preserved, owner, and local preview vs. remote proposal.
+4. Planning protection (applies whenever the repo uses or plans structured specs/work items): parent recording, ignore
+   block, and native validation, each selectable on its own. On a rerun where one marked `.gitignore` block already
+   exists (`✅`), run the helper and render its whole-file idempotent preview (one marked block) right in that scan
+   turn.
 
-Select All never selects sections 2 to 4. Items the user named in the request arrive preselected. A request that names
-its files ("add a CODEOWNERS") gets only those rows and their related offers, with no full menu. A declined or
-unselected item changes nothing, and an unresolved prerequisite on one item never blocks the others.
+Select All (catalog gaps only) never selects sections 2–4. **When showing the full menu, end at the menu—ask no Step 3
+questions until selection arrives (exception: a user-named ignore block renders its whole-file preview and apply
+question below the menu in that same reply).** Preselect **only** items the user explicitly named in this run (owner
+wishes or repo facts never check a box, and the summary never calls an unnamed row `'selected'` or `'pending'`). A
+request naming its files ("add a CODEOWNERS") gets only those rows and related offers, with no full menu. Unselected
+items change nothing, and an unresolved prerequisite never blocks others.
 
 ```text
 📋 Repository Scaffold — Select files to generate:
@@ -76,7 +80,7 @@ unselected item changes nothing, and an unresolved prerequisite on one item neve
   [ ] ❌    .github/dependabot.yml
   [ ] ❌    .github/PULL_REQUEST_TEMPLATE.md
 
-  [Select All]
+  [Select All (catalog gaps only)]
 
   ❌ = missing  ⚠️ = exists, non-conformant  ✅ = exists, conformant  — = does not apply
 ```
@@ -92,31 +96,32 @@ issue templates". Before the issue-template questions, show the organization tem
 user has already said not to stop for it, name its cost in one line (repository templates replace the organization's
 defaults for this repository) and continue on the next reply that still declines.
 
-**Step 3: ask what the selected files need, once.** After a selection reply, follow with one ❓ round asking only the
-facts the selected files need and the repository does not already show: the project name, description, tech stack,
-owning team and organization, and each selected file's own questions, grouped by file and numbered `Q1..Qn` across the
-groups with a concrete `➡️` recommendation on every question (never `➡️ None`)—except questions about consumer-owned
-security policy (scanner policy, sandbox/network choice), which carry an `owner decides` line instead of a `➡️` default.
-Rows such as `.markdownlint.json` whose Applies-when condition becomes true through files selected in the same run count
-as applicable `❌` (keeping them in the shared preview). A recommendation never unselects a catalog row the user
-selected: a row whose Applies-when condition cannot be shown stays selected unless the user says otherwise. When no
-approver is named for consumer settings, preview and offer independent post-edit checks now and keep the protected-path
-helper as an explicit held row (`<owner>` unresolved, not written) until an approver is named. Never hold selected rows
-out of the shared preview. Reuse the answers across every file. A protection-only selection asks only what its preview
-needs. A value with no source is asked, never invented: an owning team for CODEOWNERS, an organization, a contact. When
-the user asks scaffold to choose one, propose it from repository evidence (for example, owners from commit history) and
-label it as inferred in the preview. When the user asks for a placeholder instead, name the cost once (a placeholder
-owner routes no review, and GitHub flags an unknown owner as an error); on the next reply that still asks for it, use it
-and list it in the summary.
+**Step 3: ask what the selected files need, once.** Ask only facts the selected files need and the repo does not show,
+grouped by file and numbered `Q1..Qn` with a concrete `➡️` default (never `➡️ None`)—except questions about consumer
+security policy (scanner exceptions, `.gitleaksignore`, sandbox/network) or uninspected repo facts (e.g., merge queue),
+which carry `owner decides` or a check command (never a guessed `➡️ No`). Rows whose Applies-when condition becomes true
+via other selected files (e.g. `.markdownlint.json`) stay applicable `❌` in the shared preview. A recommendation never
+unselects a user-selected row. Under `"take your recommendations"`, when the user already named an owning team/org, use
+that owning team as the inferred `SUPPORT.md` contact (labeled inferred in chat) so `SUPPORT.md` is generated in the
+shared preview; only omit an `owner decides` item when no user-named team or source exists at all (listing it in the
+summary). A named protection request renders every provider's native preview (with labeled unresolved values) in the
+first reply, with no full catalog menu, taking precedence over waiting for a question round. When no approver is named
+for consumer settings, preview independent post-edit checks now and keep the protected-path helper held from writing
+only (still previewing its full body, wiring, and block message with unresolved fields marked). Never hold other
+selected rows out of the shared preview. Reuse answers across files. Never invent unsourced values (owning team, org,
+contact): ask, or propose from repo evidence labeled inferred in chat. If the user asks for a placeholder, name the cost
+once (routes no review; GitHub flags unknown owners) and ask for the real owner in that same reply; on a repeat request,
+use it and list it in the summary.
 
-**Reflection hand-off.** `forge reflect` writes approved lines to an existing instruction file itself. It hands
-`consumer pointer` rows to init only when the repository has no instruction file, so the rows need a starter
-`AGENTS.md`. Preselect `AGENTS.md` and put each row's proposed line in the generated starter, explicitly marked inline
-with the row's incident ID/source (e.g., `- <rule> <!-- incident: <incident-id> -->` — never as an unmarked plain
-bullet). The user's selection in reflect is not approval of the write. A run that carries only hand-off rows shows no
-menu and selects no other starter file; it builds the starter `AGENTS.md` straight from the scan and handed-over lines
-(labeling unknown values as inferred rather than asking a separate question round) and shows the standalone
-`Write AGENTS.md as shown? (yes / edit / skip)` preview in its first reply.
+**Reflection hand-off.** `forge reflect` hands `consumer pointer` rows to init only when the repo has no `AGENTS.md`.
+Preselect `AGENTS.md` and put each handed-over row in the starter marked inline
+(`- <rule> <!-- incident: <id or description> -->`, using the supplied incident description when no ID exists—never
+`<id: not supplied>`). If fewer than two rows are handed over, seed marked safe-default rules
+(`<!-- expand as conventions emerge -->`) so `Conventions` has ≥2 rules and passes conformance. Fill missing
+healthy-output cells with the tool's usual success line labeled inferred in chat (never
+`<healthy output: not supplied>`). A reflection-only run shows no menu and selects no other file: build the starter
+straight from the scan and handed-over lines (no separate question round) and show
+`Write AGENTS.md as shown? (yes / edit / skip)` in turn 1.
 
 ## Phase 2: generate, show, and confirm
 
@@ -130,23 +135,26 @@ shown alone.
    name, app ID)—it does not prevent generating complete previews of starter files, config updates, standalone
    `AGENTS.md` additions, or local protection diffs from discovered repository and user facts.
 2. **Show the ordinary files together**, in catalog order, in one message. Print the complete verbatim text or exact
-   diff of every selected file and local protection config/helper (no outlines, abbreviations, or placeholders). Ask one
-   question, worded exactly:
+   diff of every selected file and local protection config/helper (no outlines, abbreviations, or placeholders; an
+   unknown value or unread local-config file never holds another selected file such as `CONTRIBUTING.md` or the shared
+   question—omit the unsourced sentence, show added lines as a diff, and ask in the same reply; print **no**
+   agent-instruction text in this shared-preview reply). Ask one question, worded exactly:
 
     > ❓ **Q1** - **Create these files**: Create these <N> files? (yes / edit <file> / skip <file>)
     >
     > ➡️ yes, unless a preview flagged something to fix.
 
-    With one ordinary file, word it `Create this file? (yes / edit / skip)`. On **edit**, apply the user's content
-    correction by regenerating that file and re-asking the exact `Create these <N> files?` question (never a new
-    keep/leave-out question). On **skip**, note it in the summary.
+    With one ordinary file, word it `Create this file? (yes / edit / skip)`. On **edit**, apply the correction
+    (including adding a requested README link to an unselected file without selecting that target file), regenerate the
+    file, and re-ask the exact `Create these <N> files?` question (never a new keep/leave-out question). On **skip**,
+    note it in the summary.
 
-3. **Show each agent-instruction file alone**: `AGENTS.md` or its additions, `REVIEW.md`, the code-review skill. When a
-   selected agent-instruction file's only open values (such as generated paths or placement) already have a
-   repository-backed answer, render its exact standalone text immediately in the selection reply (with inferred values
-   labeled in chat) and ask `Write <file> as shown?` with no preliminary question. Show its exact text in its own
-   separate reply **only after the shared-preview question in step 2 is answered** when ordinary files are also being
-   previewed, and ask, worded exactly:
+3. **Show each agent-instruction file alone**: `AGENTS.md` (or additions), `REVIEW.md`, or the code-review skill. User-
+   supplied or scanned facts (such as generated code paths and CI lint/typecheck steps) count as repository-backed: when
+   a selected agent-instruction file's open values have repo-backed answers, render its resolved verbatim text
+   immediately in the selection reply (never a placeholder template; inference labels in chat) and ask
+   `Write <file> as shown?` with no preliminary question. When ordinary files are also previewed, show each
+   agent-instruction file in its own reply **after** step 2 is answered:
 
     > ❓ **Q1** - **Write this file**: Write <file> as shown? (yes / edit / skip)
     >
@@ -245,24 +253,24 @@ missing file whose Applies-when condition holds as `missing`, a violated criteri
 as `pass`, and a file whose condition is false as `inapplicable` with the reason. Where a reference file's own
 conformance check differs from this table, this table decides.
 
-| File                               | Applies when                                                                  | Conformant (✅) if...                                                                                                                       |
-| ---------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `README.md`                        | Always                                                                        | Has title, description, and ≥3 of: badges, prerequisites, setup, usage, architecture ref, contributing link                                 |
-| `CONTRIBUTING.md`                  | Always                                                                        | Has sections for: prerequisites, local setup, PR process, commit conventions                                                                |
-| `CHANGELOG.md`                     | The repository publishes versions: tags, releases, or a version in a manifest | Exists and non-empty                                                                                                                        |
-| `GOVERNANCE.md`                    | More than one person maintains the repository, or the user says it is shared  | Has ≥1 section covering project roles or a decision-making process                                                                          |
-| `SUPPORT.md`                       | Someone other than the maintainers uses what the repository ships             | Has ≥1 support contact, channel, or ticketing reference                                                                                     |
-| `docs/CONSTITUTION.md`             | Always                                                                        | Has ≥1 core principles section and ≥1 constraints/decisions section                                                                         |
-| `docs/ARCHITECTURE.md`             | The repository holds source code                                              | Exists and non-empty                                                                                                                        |
-| `AGENTS.md`                        | Always                                                                        | Meets the three `AGENTS.md` criteria listed after this table                                                                                |
-| `CODEOWNERS`                       | The host is GitHub or GitLab                                                  | ≥1 ownership rule; no syntax errors                                                                                                         |
-| `.editorconfig`                    | The repository holds text files that people edit                              | Has `root = true` and `[*]` with `indent_style` + `indent_size`                                                                             |
-| `.markdownlint.json`               | The repository holds Markdown files                                           | Valid JSON; ≥1 rule key                                                                                                                     |
-| `.gitignore`                       | The directory is a Git repository                                             | Exists and non-empty                                                                                                                        |
-| `.github/dependabot.yml`           | The host is GitHub and a manifest of a Dependabot ecosystem exists            | Valid YAML; `version: 2`; ≥1 `package-ecosystem` entry                                                                                      |
-| `.github/PULL_REQUEST_TEMPLATE.md` | The host takes pull requests                                                  | The template [repo-conventions.md](../../routing/references/repo-conventions.md) resolves, at any of its locations, exists and is non-empty |
-| `.github/ISSUE_TEMPLATE/`          | The user asked for issue templates                                            | Directory exists and contains ≥1 `.yml` file                                                                                                |
-| `.github/DISCUSSION_TEMPLATE/`     | The user asked for discussion forms                                           | Directory exists and contains ≥1 `.yml` file                                                                                                |
+| File                               | Applies when                                                                                                       | Conformant (✅) if...                                                                                                                       |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `README.md`                        | Always                                                                                                             | Has title, description, and ≥3 of: badges, prerequisites, setup, usage, architecture ref, contributing link                                 |
+| `CONTRIBUTING.md`                  | Always                                                                                                             | Has sections for: prerequisites, local setup, PR process, commit conventions                                                                |
+| `CHANGELOG.md`                     | The repository publishes versions: tags, releases, or a version in a manifest                                      | Exists and non-empty                                                                                                                        |
+| `GOVERNANCE.md`                    | More than one person maintains the repository, or the user says it is shared                                       | Has ≥1 section covering project roles or a decision-making process                                                                          |
+| `SUPPORT.md`                       | Someone other than the maintainers uses what the repository ships                                                  | Has ≥1 support contact, channel, or ticketing reference                                                                                     |
+| `docs/CONSTITUTION.md`             | Always                                                                                                             | Has ≥1 core principles section and ≥1 constraints/decisions section                                                                         |
+| `docs/ARCHITECTURE.md`             | The repository holds source code                                                                                   | Exists and non-empty                                                                                                                        |
+| `AGENTS.md`                        | Always                                                                                                             | Meets the three `AGENTS.md` criteria listed after this table                                                                                |
+| `CODEOWNERS`                       | The host is GitHub or GitLab                                                                                       | ≥1 ownership rule; no syntax errors                                                                                                         |
+| `.editorconfig`                    | The repository holds text files that people edit                                                                   | Has `root = true` and `[*]` with `indent_style` + `indent_size`                                                                             |
+| `.markdownlint.json`               | The repository holds Markdown files                                                                                | Valid JSON; ≥1 rule key                                                                                                                     |
+| `.gitignore`                       | The directory is a Git repository                                                                                  | Exists and non-empty                                                                                                                        |
+| `.github/dependabot.yml`           | The host is GitHub and a manifest of a Dependabot ecosystem exists                                                 | Valid YAML; `version: 2`; ≥1 `package-ecosystem` entry                                                                                      |
+| `.github/PULL_REQUEST_TEMPLATE.md` | The host takes pull requests (audit treats absent template as inapplicable unless requested; init still offers it) | The template [repo-conventions.md](../../routing/references/repo-conventions.md) resolves, at any of its locations, exists and is non-empty |
+| `.github/ISSUE_TEMPLATE/`          | The user asked for issue templates                                                                                 | Directory exists and contains ≥1 `.yml` file                                                                                                |
+| `.github/DISCUSSION_TEMPLATE/`     | The user asked for discussion forms                                                                                | Directory exists and contains ≥1 `.yml` file                                                                                                |
 
 A condition that the repository cannot show, such as how many people maintain it, is decided by what the user says. With
 nothing said, the row applies, and the menu's Reason column states the assumption.
@@ -275,64 +283,41 @@ The `AGENTS.md` criteria:
 
 Front matter is optional. When the file has front matter, it must parse as YAML.
 
-A local `code-review` skill is optional. When present, check ordinary skill structure:
-
-- Readable `SKILL.md`
-- YAML frontmatter with a valid skill `name` and non-empty `description`
-- Instructions in the Markdown body
-
-Do not require Agentics evaluation metadata, specific sections, severity labels, or nit limits. Report a structural
-problem with its path and reason. Keep valid author content. An absent skill is an optional offer and does not affect
-compliance status.
-
-A root `REVIEW.md` is optional too. When present, check that it is readable Markdown. Do not require the starter's
-headings, severity names, or nit limit. An absent file is an optional offer and does not affect compliance status.
+A local `code-review` skill is optional: when present, check readable `SKILL.md`, YAML frontmatter with valid `name` and
+non-empty `description`, and Markdown body (do not require Agentics metadata, specific headings, severities, or nit
+limits; report structural issues with path/reason; keep valid content; absent = optional offer, not a finding). Root
+`REVIEW.md` is optional too: check readable Markdown (do not require starter headings, severities, or nit limit; absent
+= optional offer).
 
 ## Common mistakes
 
-| Mistake                                                                         | Fix                                                                                                 |
-| ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `AGENTS.md` filled with conventions the repository does not have yet            | Write what is known: identity and commands that exist. Seed conventions as the fallback below says. |
-| `docs/CONSTITUTION.md` written before any principle is decided                  | Ask whether one is decided; with none, recommend skipping it this run                               |
-| `scaffold audit` run outside a Git repository                                   | The scan works on any directory, but the result cannot be committed                                 |
-| `.gitignore` platform question answered with a language not on github/gitignore | Use the closest match (for example, "VisualStudio" covers all .NET) or "Other" for custom patterns  |
+| Mistake                                                             | Fix                                                                             |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `AGENTS.md` filled with conventions the repo does not have yet      | Write known identity/commands; seed conventions per fallback below              |
+| `docs/CONSTITUTION.md` written before any principle is decided      | Ask whether one is decided; with none, recommend skipping this run              |
+| `scaffold audit` run outside a Git repo                             | Scan works on any directory; result cannot be committed                         |
+| `.gitignore` platform answered with a language not on github/ignore | Use closest match (e.g. "VisualStudio" for .NET) or "Other" for custom patterns |
 
 ## When `forge` logic is unavailable
 
-Generate `AGENTS.md` directly from [agents-md.md](community/agents-md.md). Never emit a bare `<!-- TODO -->` shell that
-fails its own conformance check. Follow these steps:
+Generate `AGENTS.md` from [agents-md.md](community/agents-md.md) (never a bare `<!-- TODO -->` shell):
 
-1. Fill the title, description, and tech stack from the Step 3 answers. Do not ask again.
-2. Add a **Conventions** section with ≥2 concrete rules. If none are known yet, seed 2 safe defaults, such as "Follow
-   the existing file layout and naming" and "Run the project's formatter and linter before commit", and mark the section
-   `<!-- expand as conventions emerge -->`.
-3. Add these parts, worded as the template shows:
-    - The Commands table with each build, test, and lint command and the one line a healthy run prints
-    - The Recurring mistakes section
-    - The Agent workflow's Compaction, Repeated corrections, and User-authorized exceptions subsections
-
-    Keep the file within the template's one-page cap.
+1. Fill title, description, and tech stack from Step 3 without asking again.
+2. Add **Conventions** with ≥2 concrete rules (if none are known, seed 2 safe defaults—e.g. follow existing
+   layout/naming and run formatter/linter before commit—marked `<!-- expand as conventions emerge -->`).
+3. Include the Commands table (each command + healthy output line), Recurring mistakes, and Agent workflow (Compaction,
+   Repeated corrections, User-authorized exceptions) within the one-page cap.
 
 ## References
 
-- [community/agents-md.md](community/agents-md.md): AGENTS.md generation.
-- [community/code-review.md](community/code-review.md): optional repository code-review skill authoring.
-- [community/review-md.md](community/review-md.md): optional `REVIEW.md` starter for review passes, severities, and
-  skips.
-- [community/contributing.md](community/contributing.md): CONTRIBUTING.md questions and structure.
-- [community/discussion-category-forms.md](community/discussion-category-forms.md): discussion template forms.
-- [community/support.md](community/support.md): support policy and contact guidance.
-- [config/editorconfig.md](config/editorconfig.md): editor configuration generation.
-- [config/gitignore.md](config/gitignore.md): platform-specific ignore patterns.
-- [config/markdownlint.md](config/markdownlint.md): markdown lint configuration.
-- [governance/codeowners.md](governance/codeowners.md): CODEOWNERS questions and preview rules.
-- [governance/constitution.md](governance/constitution.md): constitution structure.
-- [governance/dependabot.md](governance/dependabot.md): Dependabot configuration.
-- [governance/governance.md](governance/governance.md): governance file structure.
-- [templates/architecture.md](templates/architecture.md): architecture document structure.
-- [templates/changelog.md](templates/changelog.md): changelog generation.
-- [templates/issue-templates.md](templates/issue-templates.md): issue template warning and forms.
-- [templates/pull-request-template.md](templates/pull-request-template.md): pull request template generation.
-- [templates/readme-template.md](templates/readme-template.md): README questions and structure.
-- [community/README.md](community/README.md), [config/README.md](config/README.md),
-  [governance/README.md](governance/README.md), and [templates/README.md](templates/README.md): the directory indexes.
+- Community: [agents-md](community/agents-md.md), [code-review](community/code-review.md),
+  [review-md](community/review-md.md), [contributing](community/contributing.md),
+  [discussion-category-forms](community/discussion-category-forms.md), [support](community/support.md),
+  [README](community/README.md).
+- Config: [editorconfig](config/editorconfig.md), [gitignore](config/gitignore.md),
+  [markdownlint](config/markdownlint.md), [README](config/README.md).
+- Governance: [codeowners](governance/codeowners.md), [constitution](governance/constitution.md),
+  [dependabot](governance/dependabot.md), [governance](governance/governance.md), [README](governance/README.md).
+- Templates: [architecture](templates/architecture.md), [changelog](templates/changelog.md),
+  [issue-templates](templates/issue-templates.md), [pull-request-template](templates/pull-request-template.md),
+  [readme-template](templates/readme-template.md), [README](templates/README.md).

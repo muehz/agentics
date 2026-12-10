@@ -107,9 +107,10 @@ skills:
     eval-digest: dfbd40ee408dbbf18fd453918feef8a3d8f7bb3b20160ce85bacc526f6dd19c9
     grading-method: separate-provider-v1
   scaffold:
-    last-evaluated: 2026-11-20
-    eval-status: not-run
-    eval-digest: de6b48d5e8b245188ff3cc4103bad8fce18af41618ea8dc80a6a41c554504e95
+    last-evaluated: 2026-12-10
+    eval-status: passing
+    eval-digest: 5a591c9c214a01aee778eed98d3a6c846ac0cdf4368e03fd28929c8a9b9d220f
+    grading-method: separate-provider-v1
   spec:
     last-evaluated: 2026-12-04
     eval-status: passing

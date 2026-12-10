@@ -12,9 +12,17 @@ Prefer the host's built-in browser tools when the session has them. Claude Code 
 `read_network_requests`. Prefer accessibility handles over pixel coordinates. Accessibility handles include ARIA roles
 and accessible names from `read_page`.
 
-If no browser tools are available, use a scripted Playwright run via the repo's own toolchain.
+If no browser tools are available, use a scripted Playwright run via the repo's own toolchain. A screenshot-only command
+proves page rendering, not interactive flows—for every mapped web action (such as create, edit, or search), ship an
+executable interaction script that fills inputs, clicks controls, asserts the resulting state, captures an ARIA snapshot
+or page text **after** the last action and assertion (optionally also before), and checks console and network errors:
 
-One-shot scripted drive, with no test framework required. The command reads the same in Bash and PowerShell:
+```bash
+# Executable Playwright interaction drive (same command in Bash and PowerShell)
+node -e 'const { chromium } = require("playwright"); (async () => { const b = await chromium.launch(); const p = await b.newPage(); const errs = []; p.on("console", m => { if (m.type() === "error") errs.push(m.text()); }); await p.goto("http://127.0.0.1:<port>/<route>"); await p.getByLabel("<field>").fill("<value>"); await p.getByRole("button", { name: "<action>" }).click(); await p.getByText("<expected>").waitFor(); await p.screenshot({ path: "artifacts/<feature>/state.png" }); if (errs.length) throw new Error(errs.join("\n")); await b.close(); })();'
+```
+
+For static render checks only, a one-shot screenshot works in Bash and PowerShell:
 
 ```text
 npx --yes playwright@latest screenshot --wait-for-timeout 2000 "http://127.0.0.1:<port>/<route>" artifacts/<feature>/state.png

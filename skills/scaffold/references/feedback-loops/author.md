@@ -57,10 +57,14 @@ Include these six sections. Ground each in what the interview found. Leave no pl
 - **Doctor:** one read-only check that answers "is this instance worth driving?" It checks that the process is up, the
   version/build matches the concrete value observed at generation time (embed that observed version in the check; when
   no build version can be observed at generation time, emit an explicit observe-at-launch Doctor step that records the
-  version on first launch, never a placeholder blocking Q1 or step 5 proof), the port belongs to us, and auth is valid.
-  An agent runs this first whenever anything looks off.
+  version on first launch, never a placeholder blocking Q1 or step 5 proof), the listening port belongs to the recorded
+  PID's **whole descendant process tree** in both Bash and PowerShell (not just the parent PID or direct children, since
+  dev servers spawn deeper under npm/shells), and auth is valid. An agent runs this first whenever anything looks off.
 - **Drive:** the harness recipe with real selectors/commands from this repo, not examples. Prefer stable handles (ARIA
-  labels, data attributes, prompt strings, route paths) over coordinates and tab order.
+  labels, data attributes, prompt strings, route paths) over coordinates and tab order. For every mapped web action
+  (create, edit, search, submit), ship an executable interaction recipe (such as a Playwright script that fills, clicks,
+  asserts the resulting state, and captures the ARIA snapshot **after** the last action and assertion—optionally also
+  before) rather than a screenshot-only command.
 - **Evidence:** what to capture and where it goes. Proof standards:
     - Exercise the real user path, not internal setters or test-only endpoints.
     - Capture the action and the resulting state, not just the final screen.
@@ -94,11 +98,14 @@ lists others.
 ## 4. Show it, then write it
 
 The generated skill tells every later agent what to run, so it is written only after the user has seen its exact text
-([approval.md](../../../routing/references/contracts/approval.md#the-two-exceptions)). Print the complete verbatim text
-of `SKILL.md`, `features/README.md`, every feature file, and every helper script in one message (never summarize or omit
-files) and ask once. The body of the shown `SKILL.md` starts with the line `> Draft — generated, never executed`; say
-that a passing proof (step 5) removes that line and changes nothing else, so the text the user approves covers both
-outcomes:
+([approval.md](../../../routing/references/contracts/approval.md#the-two-exceptions)). Before asking Q1, verify that
+every generated Doctor, Drive, and Cleanup command uses the **exact same artifact and log paths** that Launch creates,
+that every helper invocation resolves from the same working directory as Launch (a repo-root-relative path such as
+`node .claude/skills/verify-<app>/harness/...`), and that no proof step reuses a run-unique value (such as a test title)
+forbidden by Gotchas. Print the complete verbatim text of `SKILL.md`, `features/README.md`, every feature file, and
+every helper script in one message (never summarize or omit files) and ask once. The body of the shown `SKILL.md` starts
+with the line `> Draft — generated, never executed`; say that a passing proof (step 5) removes that line and changes
+nothing else, so the text the user approves covers both outcomes:
 
 > ❓ **Q1** - **Write the verification skill**: Write `verify-<app>` as shown? (yes / edit <file> / skip)
 >
@@ -115,7 +122,9 @@ in both Bash and PowerShell):
 
 1. Launch the app.
 2. Run doctor.
-3. Drive ONE mapped feature. One is enough, because the map exists so later runs can cover the rest.
+3. Drive ONE mapped feature (for a web + CLI app, drive the web feature with an executable browser/Playwright script
+   using a distinct run-unique test value—never reusing the CLI's test title). One is enough, because the map exists so
+   later runs can cover the rest.
 4. Capture evidence.
 5. Clean up (terminating the recorded PID's whole descendant process tree—e.g. `taskkill /PID <pid> /T /F` on Windows or
    a process-group kill on POSIX—and confirming the port is free).
@@ -124,11 +133,12 @@ After cleanup, confirm the evidence still exists at the named location. A cleanu
 Run the generated cleanup after every failed iteration too, so broken attempts don't strand processes and ports. When
 live execution cannot run (such as a read-only or simulated turn), **always** lay out all five proof steps (Launch,
 Doctor, Drive, Evidence capture, Cleanup, and the post-cleanup evidence-survival check) with exact Bash and PowerShell
-commands, expected observations, and the Windows PTY alternative in that same reply—even if a draft fix is also awaiting
-approval—while keeping the skill visibly marked `> Draft — generated, never executed`. When the proof passes, remove the
-draft line and nothing else. A fix that the proof needs changes the skill's text, so show the changed lines and ask once
-more before you hand it over; a declined fix leaves the draft line in place. **A generated skill that was never executed
-is a draft, not a deliverable.**
+commands printed verbatim in that same reply (never pointing back to Turn 1 without reprinting the commands), expected
+observations, and the Windows PTY alternative (`ConPTY` / `Start-Process` or a Node PTY helper beside `tmux`)—even if a
+draft fix is also awaiting approval—while keeping the skill visibly marked `> Draft — generated, never executed`. When
+the proof passes, remove the draft line and nothing else. A fix that the proof needs changes the skill's text, so show
+the changed lines and ask once more before you hand it over; a declined fix leaves the draft line in place. **A
+generated skill that was never executed is a draft, not a deliverable.**
 
 Skipping the proof is a process gate ([gates.md](../../../routing/references/contracts/gates.md#process-gate)). When the
 user declines it, name the cost once: an unproven skill teaches the next agent unverified steps. On the next reply that
