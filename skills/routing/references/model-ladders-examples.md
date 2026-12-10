@@ -116,8 +116,6 @@ Other boundary cases:
 
 ## Non-consumers
 
-- **The `peer` dev tool** (`.github/tools/src/peer`) pins alternate-family models by design. Its `models.ts` owns those
-  bindings. This ladder does not rewrite them.
 - **Evaluation runners** pin their models deliberately so a score remains comparable across sessions. Keep their
   explicit provider pins independent of this ladder.
 - **Auto mode** is an unknown driver, not a rung (see **Standard inheritance**).

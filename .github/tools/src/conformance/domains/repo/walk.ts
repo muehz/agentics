@@ -24,7 +24,6 @@ export const SKIP_DIRS: ReadonlySet<string> = new Set([
   "evals/runs",
   "docs/handoffs",
   "docs/probes",
-  "docs/reviews/peer",
   ".agentics",
   ".audit",
 ]);

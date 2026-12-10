@@ -30,21 +30,20 @@ test("named files become one comma-separated --mutate value", () => {
 });
 
 test("an area becomes its source glob minus tests and testing folders", () => {
-  assert.deepEqual(strykerArgs({ area: ".github/tools/src/peer" }), [
+  assert.deepEqual(strykerArgs({ area: ".github/tools/src/plugin" }), [
     "run",
     "--mutate",
-    ".github/tools/src/peer/**/*.ts,!.github/tools/src/peer/**/*.test.ts,!.github/tools/src/peer/**/testing/**",
+    ".github/tools/src/plugin/**/*.ts,!.github/tools/src/plugin/**/*.test.ts,!.github/tools/src/plugin/**/testing/**",
   ]);
 });
 
-test("tools-rest mutates .github/tools/src minus the three areas that run alone", () => {
+test("tools-rest mutates .github/tools/src minus the two areas that run alone", () => {
   assert.deepEqual(strykerArgs({ area: "tools-rest" })[2]!.split(","), [
     ".github/tools/src/**/*.ts",
     "!.github/tools/src/**/*.test.ts",
     "!.github/tools/src/**/testing/**",
     "!.github/tools/src/conformance/**",
     "!.github/tools/src/release/**",
-    "!.github/tools/src/peer/**",
     ...MUTATION_CONFIG_FILES.map((file) => "!" + file),
   ]);
 });
@@ -66,10 +65,10 @@ test("tools-rest looks for test files in all of .github/tools/src, and an area l
   const seen: string[] = [];
   const glob = (pattern: string) => (seen.push(pattern), []);
   areaTestFiles("tools-rest", glob);
-  areaTestFiles(".github/tools/src/peer", glob);
+  areaTestFiles(".github/tools/src/plugin", glob);
   assert.deepEqual(seen, [
     ".github/tools/src/**/*.test.ts",
-    ".github/tools/src/peer/**/*.test.ts",
+    ".github/tools/src/plugin/**/*.test.ts",
   ]);
 });
 
@@ -308,14 +307,14 @@ test("the cost options parse, and a bad value or an unknown option is refused", 
     "--seed",
     "2026-W46",
     "--ignore-static",
-    ".github/tools/src/peer/a.ts",
+    ".github/tools/src/plugin/a.ts",
   ]);
   assert.equal(options.maxMinutes, 20);
   assert.equal(options.maxTestSeconds, 30);
   assert.equal(options.sample, 150);
   assert.equal(options.seed, "2026-W46");
   assert.equal(options.ignoreStatic, true);
-  assert.deepEqual(options.files, [".github/tools/src/peer/a.ts"]);
+  assert.deepEqual(options.files, [".github/tools/src/plugin/a.ts"]);
   assert.throws(
     () => parseArgs(["--max-minutes", "0"]),
     /--max-minutes needs a positive number/,
@@ -337,8 +336,8 @@ test("the cost options parse, and a bad value or an unknown option is refused", 
 
 test("the incremental options and a scope's line ranges parse beside the cost options", () => {
   const scope = JSON.stringify({
-    stryker: [".github/tools/src/peer/a.ts"],
-    strykerLines: { ".github/tools/src/peer/a.ts": [[3, 4]] },
+    stryker: [".github/tools/src/plugin/a.ts"],
+    strykerLines: { ".github/tools/src/plugin/a.ts": [[3, 4]] },
   });
   const options = parseArgs(
     [
@@ -352,15 +351,17 @@ test("the incremental options and a scope's line ranges parse beside the cost op
     ],
     () => scope,
   );
-  assert.deepEqual(options.files, [".github/tools/src/peer/a.ts"]);
-  assert.deepEqual(options.lines, { ".github/tools/src/peer/a.ts": [[3, 4]] });
+  assert.deepEqual(options.files, [".github/tools/src/plugin/a.ts"]);
+  assert.deepEqual(options.lines, {
+    ".github/tools/src/plugin/a.ts": [[3, 4]],
+  });
   assert.equal(options.incremental, "x.json");
   assert.equal(options.force, true);
   assert.equal(options.maxMinutes, 5);
   assert.deepEqual(strykerArgs({ ...options, ignoreStatic: true }), [
     "run",
     "--mutate",
-    ".github/tools/src/peer/a.ts:3-4",
+    ".github/tools/src/plugin/a.ts:3-4",
     "--incremental",
     "--incrementalFile",
     "x.json",
@@ -561,45 +562,45 @@ test("negative: Stryker leaves HTML templates alone when it disables type checks
   const matches = (file: string) =>
     path.posix.matchesGlob(file, DISABLE_TYPE_CHECKS);
   assert.equal(
-    matches("/w/tools/src/peer/report/html/templates/view.html"),
+    matches("/w/tools/src/plugin/report/html/templates/view.html"),
     false,
   );
-  assert.equal(matches("/w/tools/src/peer/cli/verbs/view.ts"), true);
-  assert.equal(matches("/w/tools/src/peer/a/b.ts"), true);
+  assert.equal(matches("/w/tools/src/plugin/cli/verbs/view.ts"), true);
+  assert.equal(matches("/w/tools/src/plugin/a/b.ts"), true);
 });
 
 const GRAPH: Record<string, string> = {
-  ".github/tools/src/peer/a.ts": "",
-  ".github/tools/src/peer/b.ts": 'import { a } from "./a.ts";',
-  ".github/tools/src/peer/b.test.ts": 'import { b } from "./b.ts";',
-  ".github/tools/src/peer/sub/url.test.ts":
+  ".github/tools/src/plugin/a.ts": "",
+  ".github/tools/src/plugin/b.ts": 'import { a } from "./a.ts";',
+  ".github/tools/src/plugin/b.test.ts": 'import { b } from "./b.ts";',
+  ".github/tools/src/plugin/sub/url.test.ts":
     'const mod = new URL("../a.ts", import.meta.url);',
-  ".github/tools/src/peer/other.ts": "",
-  ".github/tools/src/peer/other.test.ts": 'import { o } from "./other.ts";',
+  ".github/tools/src/plugin/other.ts": "",
+  ".github/tools/src/plugin/other.test.ts": 'import { o } from "./other.ts";',
   ".github/tools/src/a.test.ts": 'import { a } from "./a.ts";',
 };
 
 test("a test file is related when it reaches a mutated file directly, through another file, or by a URL", () => {
   assert.deepEqual(
     relatedTestFiles(
-      [".github/tools/src/peer/a.ts"],
+      [".github/tools/src/plugin/a.ts"],
       Object.keys(GRAPH),
       (file) => GRAPH[file]!,
     ),
     [
-      ".github/tools/src/peer/b.test.ts",
-      ".github/tools/src/peer/sub/url.test.ts",
+      ".github/tools/src/plugin/b.test.ts",
+      ".github/tools/src/plugin/sub/url.test.ts",
     ],
   );
 });
 
 test("a test file that reaches no mutated file is left out, and so is a same-named file in another folder", () => {
   const related = relatedTestFiles(
-    [".github/tools/src/peer/b.ts"],
+    [".github/tools/src/plugin/b.ts"],
     Object.keys(GRAPH),
     (file) => GRAPH[file]!,
   );
-  assert.deepEqual(related, [".github/tools/src/peer/b.test.ts"]);
+  assert.deepEqual(related, [".github/tools/src/plugin/b.test.ts"]);
 });
 
 test("the config keeps only the named test files, and all of them when none is named", async () => {
@@ -614,27 +615,28 @@ test("the config keeps only the named test files, and all of them when none is n
 test("with line ranges, each range is one file:first-last target and a file with none is left out", () => {
   assert.deepEqual(
     strykerArgs({
-      files: [".github/tools/src/peer/a.ts", ".github/tools/src/peer/b.ts"],
+      files: [".github/tools/src/plugin/a.ts", ".github/tools/src/plugin/b.ts"],
       lines: {
-        ".github/tools/src/peer/a.ts": [
+        ".github/tools/src/plugin/a.ts": [
           [3, 3],
           [11, 14],
         ],
-        ".github/tools/src/peer/b.ts": [],
+        ".github/tools/src/plugin/b.ts": [],
       },
     }),
     [
       "run",
       "--mutate",
-      ".github/tools/src/peer/a.ts:3-3,.github/tools/src/peer/a.ts:11-14",
+      ".github/tools/src/plugin/a.ts:3-3,.github/tools/src/plugin/a.ts:11-14",
     ],
   );
 });
 
 test("without line ranges, named files are mutated whole", () => {
-  assert.deepEqual(mutateTargets([".github/tools/src/peer/a.ts"], undefined), [
-    ".github/tools/src/peer/a.ts",
-  ]);
+  assert.deepEqual(
+    mutateTargets([".github/tools/src/plugin/a.ts"], undefined),
+    [".github/tools/src/plugin/a.ts"],
+  );
   assert.deepEqual(strykerArgs({ files: ["a.ts"], lines: {} }), [
     "run",
     "--mutate",
@@ -648,11 +650,11 @@ test("an area's sources are its glob minus the files its exclusions name", () =>
       ".github/tools/src/a.ts",
       ".github/tools/src/a.test.ts",
       ".github/tools/src/testing/h.ts",
-      ".github/tools/src/peer/p.ts",
+      ".github/tools/src/release/p.ts",
     ],
     ".github/tools/src/**/*.test.ts": [".github/tools/src/a.test.ts"],
     ".github/tools/src/**/testing/**": [".github/tools/src/testing/h.ts"],
-    ".github/tools/src/peer/**": [".github/tools/src/peer/p.ts"],
+    ".github/tools/src/release/**": [".github/tools/src/release/p.ts"],
   };
   assert.deepEqual(
     areaSources("tools-rest", (pattern) => tree[pattern] ?? []),
@@ -663,50 +665,50 @@ test("an area's sources are its glob minus the files its exclusions name", () =>
 test("an incremental file adds the incremental flags, and --force only with it", () => {
   assert.deepEqual(
     strykerArgs({
-      area: ".github/tools/src/peer",
+      area: ".github/tools/src/plugin",
       incremental: "x.json",
     }).slice(3),
     ["--incremental", "--incrementalFile", "x.json"],
   );
   assert.deepEqual(
     strykerArgs({
-      area: ".github/tools/src/peer",
+      area: ".github/tools/src/plugin",
       incremental: "x.json",
       force: true,
     }).slice(3),
     ["--incremental", "--incrementalFile", "x.json", "--force"],
   );
   assert.deepEqual(
-    strykerArgs({ area: ".github/tools/src/peer", force: true }),
+    strykerArgs({ area: ".github/tools/src/plugin", force: true }),
     [
       "run",
       "--mutate",
-      ".github/tools/src/peer/**/*.ts,!.github/tools/src/peer/**/*.test.ts,!.github/tools/src/peer/**/testing/**",
+      ".github/tools/src/plugin/**/*.ts,!.github/tools/src/plugin/**/*.test.ts,!.github/tools/src/plugin/**/testing/**",
     ],
   );
 });
 
 test("a test file that reaches a mutated file only through a JavaScript runner module is related", () => {
   const graph: Record<string, string> = {
-    ".github/tools/src/peer/process/windows-containment.ts": "",
-    ".github/tools/src/peer/process/testing/worker.mjs":
+    ".github/tools/src/plugin/process/windows-containment.ts": "",
+    ".github/tools/src/plugin/process/testing/worker.mjs":
       'import { run } from "../windows-containment.ts";',
-    ".github/tools/src/peer/process/testing/runner.mjs":
+    ".github/tools/src/plugin/process/testing/runner.mjs":
       'spawn(new URL("./worker.mjs", import.meta.url));',
-    ".github/tools/src/peer/process/testing/windows-containment.test.ts":
+    ".github/tools/src/plugin/process/testing/windows-containment.test.ts":
       'const runner = new URL("./runner.mjs", import.meta.url);',
-    ".github/tools/src/peer/process/testing/helper.cjs":
+    ".github/tools/src/plugin/process/testing/helper.cjs":
       'require("./unrelated.cjs");',
-    ".github/tools/src/peer/process/testing/other.test.ts":
+    ".github/tools/src/plugin/process/testing/other.test.ts":
       'require("./helper.cjs");',
   };
   assert.deepEqual(
     relatedTestFiles(
-      [".github/tools/src/peer/process/windows-containment.ts"],
+      [".github/tools/src/plugin/process/windows-containment.ts"],
       Object.keys(graph),
       (file) => graph[file]!,
     ),
-    [".github/tools/src/peer/process/testing/windows-containment.test.ts"],
+    [".github/tools/src/plugin/process/testing/windows-containment.test.ts"],
   );
 });
 

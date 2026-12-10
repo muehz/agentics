@@ -67,7 +67,7 @@ test("a name that could reach another module or an object member is unknown", as
     "__proto__",
     "toString",
     "hasOwnProperty",
-    "../peer/cli",
+    "../plugin/cli",
     "../../etc/passwd",
     "set-version/../../x",
     "commands/stage",

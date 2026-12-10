@@ -42,7 +42,6 @@ jobs:
           - { tool: stryker, target: .github/tools/src/conformance }
           - { tool: stryker, target: .github/tools/src/release/commands }
           - { tool: stryker, target: release-rest }
-          - { tool: stryker, target: .github/tools/src/peer }
           - { tool: stryker, target: tools-rest }
     steps:
       - uses: actions/checkout@v7.0.1
@@ -131,4 +130,4 @@ jobs:
           path: reports/all
 
       - name: Write the merged survivor report
-        run: node .github/tools/src/scripts/mutation-report.ts --dir reports/all --full --expect 10 >> "$GITHUB_STEP_SUMMARY"
+        run: node .github/tools/src/scripts/mutation-report.ts --dir reports/all --full --expect 9 >> "$GITHUB_STEP_SUMMARY"

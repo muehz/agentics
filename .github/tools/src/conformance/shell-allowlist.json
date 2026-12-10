@@ -46,13 +46,5 @@
     {
         "path": "skills/scaffold/scripts/planning-protection.ps1",
         "reason": "PowerShell twin of the sh helper, kept so the skill runs on Windows without a POSIX shell"
-    },
-    {
-        "path": ".github/tools/src/peer/testing/fake-claude.sh",
-        "reason": "removed with the peer tool, #1638"
-    },
-    {
-        "path": ".github/tools/src/peer/testing/fake-codex.sh",
-        "reason": "removed with the peer tool, #1638"
     }
 ]

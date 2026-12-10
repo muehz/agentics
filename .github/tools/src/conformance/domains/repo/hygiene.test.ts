@@ -385,7 +385,6 @@ test("every skip-list entry hides a marker at its own path, and a nested copy is
         "a/.claude/worktrees/near.md",
         "a/docs/handoffs/near.md",
         "a/docs/probes/near.md",
-        "a/docs/reviews/peer/near.md",
         "a/evals/runs/near.md",
       ].flatMap(blockAt),
     });
@@ -443,7 +442,6 @@ test("a tracked file under every skipped directory is scanned and an untracked o
         ".worktrees/forced.md",
         "docs/handoffs/forced.md",
         "docs/probes/forced.md",
-        "docs/reviews/peer/forced.md",
         "evals/runs/forced.md",
         "node_modules/forced.md",
       ].flatMap(blockAt),

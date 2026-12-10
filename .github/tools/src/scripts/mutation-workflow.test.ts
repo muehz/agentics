@@ -143,7 +143,7 @@ test("gremlins is installed from one pinned version value", () => {
   assert.equal(makefile.match(/^GREMLINS_VERSION \?= (\S+)$/m)?.[1], "v0.6.0");
 });
 
-test("the mutation jobs start only by hand, and the full run has the 10 matrix entries and a 360-minute limit", () => {
+test("the mutation jobs start only by hand, and the full run has the 9 matrix entries and a 360-minute limit", () => {
   const workflow = readWorkflow();
   // A full run costs many runner hours, so no schedule, push, or pull request may start it.
   const caller = YAML.parse(fs.readFileSync(CALLER, "utf8")) as {
@@ -173,7 +173,6 @@ test("the mutation jobs start only by hand, and the full run has the 10 matrix e
     "stryker .github/tools/src/conformance",
     "stryker .github/tools/src/release/commands",
     "stryker release-rest",
-    "stryker .github/tools/src/peer",
     "stryker tools-rest",
   ]);
   const summary = workflow.jobs["mutation-summary"]!;

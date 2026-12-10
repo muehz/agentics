@@ -152,12 +152,5 @@
         "mutator": "ConditionalExpression",
         "source": "staleReviewExit && report.status !== 0 && report.staleReviewOnly",
         "reason": "reportDomain only sets staleReviewOnly on the status-1 path. A status-0 result always carries false."
-    },
-    {
-        "tool": "stryker",
-        "file": ".github/tools/src/peer/env.ts",
-        "mutator": "MethodExpression",
-        "source": "PREFIXES.some((prefix) => name.startsWith(prefix))",
-        "reason": "PREFIXES contains exactly one private prefix, so some and every apply the same predicate to the same entry."
     }
 ]

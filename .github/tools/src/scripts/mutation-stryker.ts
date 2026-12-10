@@ -175,11 +175,7 @@ const STRYKER_BIN = path.join(
 const REST: Record<string, { dir: string; without: string[] }> = {
   "tools-rest": {
     dir: SOURCE_ROOTS[0],
-    without: [
-      ".github/tools/src/conformance",
-      ".github/tools/src/release",
-      ".github/tools/src/peer",
-    ],
+    without: [".github/tools/src/conformance", ".github/tools/src/release"],
   },
   "release-rest": {
     dir: ".github/tools/src/release",

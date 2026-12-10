@@ -34,7 +34,7 @@ host-level or project-level config.
 │   ├── scripts/
 │   │   └── cloud-setup.sh          # Bootstrap: checks Go and Node, then hands off to src/scripts/cloud-setup.ts
 │   ├── tools/                      # Maintainer-only TypeScript dev tools (the tools area), not shipped;
-│   │                               # src/plugin/ is the maintainer CLI (setup, validate, teardown, status); src/scripts/ holds maintainer scripts and tests; src/peer/ is the cross-model review launcher; src/conformance/ is the
+│   │                               # src/plugin/ is the maintainer CLI (setup, validate, teardown, status); src/scripts/ holds maintainer scripts and tests; src/conformance/ is the
 │   │                               # TypeScript conformance suite, five domains plus the opt-in probes; src/release/ is the release
 │   │                               # command (cli.ts, eight subcommands) and the semantic-release plugin (plugin.ts),
 │   │                               # which the release workflow runs on Node 26.12.1; src/coverage/ converts lcov and Go
@@ -403,8 +403,7 @@ groups. The Go coverage report on `main` updates only on a push that runs every 
 - `validate-windows-dispatch`: the real `cmd.exe` hook dispatch path. It rebuilds all six hook binaries and the
   `bin/agx.exe` launcher and fails on `git diff --exit-code -- hooks/ bin/`. It also verifies the Windows host binary's
   recorded checksum, and runs the find-polluter and planning-protection test tables under Windows PowerShell 5.1. The
-  job runs on manual dispatch only. The `peer` dev tool in `.github/tools/src/peer` needs no job of its own: its
-  `node:test` suite runs in the `ts-suite` job's `ts-tools` leg.
+  job runs on manual dispatch only.
 - `native-hook-smoke`: on manual dispatch only, on `macos-15-intel` and `windows-11-arm`, builds and checksum-verifies
   the host binary, confirms the runner's architecture, and smokes the native binary and `run-hook.cmd` dispatch.
 - `pr-metadata` and `pr-version-fields`: pull-request-only checks of the title, the description, and the manifest

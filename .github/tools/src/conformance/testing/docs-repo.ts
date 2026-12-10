@@ -43,7 +43,6 @@ export const PINS = [
 
 /** Fixed model-id sites, independent of the production list. */
 export const FIXED_FILES = [
-  ".github/tools/src/peer/models.ts",
   "evals/README.md",
   "evals/skills.yaml",
   ".github/workflows/release.md",

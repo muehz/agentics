@@ -17,18 +17,6 @@ export const EXCLUDED_TEST_FILES: Readonly<Record<string, string>> = {
     "scans production source imports, which instrumentation rewrites",
   ".github/tools/src/release/plugin.test.ts":
     "failed the Stryker dry run on 2026-11-07; cause not yet diagnosed",
-  ".github/tools/src/peer/git-preflight.test.ts":
-    "failed the Stryker dry run on 2026-11-07; cause not yet diagnosed",
-  ".github/tools/src/peer/dispatch.test.ts":
-    "failed the Stryker dry run on 2026-11-07; cause not yet diagnosed",
-  ".github/tools/src/peer/interrupt.test.ts":
-    "failed the Stryker dry run on 2026-11-07; cause not yet diagnosed",
-  ".github/tools/src/peer/multi-target.test.ts":
-    "failed the Stryker dry run on 2026-11-07; cause not yet diagnosed",
-  ".github/tools/src/peer/process.test.ts":
-    "failed the Stryker dry run on 2026-11-07; cause not yet diagnosed",
-  ".github/tools/src/peer/watchdog.test.ts":
-    "failed the Stryker dry run on 2026-11-07; cause not yet diagnosed",
   ".github/tools/src/conformance/domains/tools/exec.test.ts":
     "failed the Stryker dry run on Linux on 2026-11-08; cause not yet diagnosed",
   ".github/tools/src/release/level-parity.test.ts":

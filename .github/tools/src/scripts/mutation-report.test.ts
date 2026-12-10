@@ -421,8 +421,8 @@ test("--dir collects every result file below the folder", (t) => {
     },
     "mutation-5": { "stryker.json": "{}" },
     "mutation-9": {
-      "stryker-skipped.txt": "no tests in .github/tools/src/peer\n",
-      "entry.txt": "stryker .github/tools/src/peer\n",
+      "stryker-skipped.txt": "no tests in .github/tools/src/plugin\n",
+      "entry.txt": "stryker .github/tools/src/plugin\n",
     },
     "mutation-10": { "entry.txt": "stryker tools-rest\n" },
   });
@@ -433,8 +433,8 @@ test("--dir collects every result file below the folder", (t) => {
       { name: "gremlins ./internal/shellwords", status: "result" },
       { name: "mutation-5", status: "result" },
       {
-        name: "stryker .github/tools/src/peer",
-        status: "no tests in .github/tools/src/peer",
+        name: "stryker .github/tools/src/plugin",
+        status: "no tests in .github/tools/src/plugin",
       },
       { name: "stryker tools-rest", status: "no result" },
     ],
