@@ -42,7 +42,7 @@ const processTracked = (root: string): (() => Tracked) =>
  * `plugin-json-valid`: every non-directory named plugin.json in the walk is listed (sorted), and one that is not valid
  * JSON of any kind fails. A file that cannot be found when read (a dangling link) fails too: the rule asks only
  * whether the file loaded.
- * `tracked` decides which files under a work folder's `temp` directory the walk reaches.
+ * `tracked` decides which files under a work folder's `temp` directory or a `.worktrees` directory the walk reaches.
  */
 export function pluginJsonRules(
   root: string,
@@ -203,7 +203,7 @@ export function claudeProviderRules(root: string): Failure[] {
 
 /**
  * `no-mcp-json` over the walk, and `no-mcp-servers` over the plugin.json files the walk listed. `tracked` decides which
- * files under a work folder's `temp` directory the walk reaches.
+ * files under a work folder's `temp` directory or a `.worktrees` directory the walk reaches.
  */
 export function noMcpRules(
   root: string,

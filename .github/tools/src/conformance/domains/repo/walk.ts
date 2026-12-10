@@ -1,5 +1,6 @@
 import {
   walkCheckout as walk,
+  WORKTREES_DIR,
   type Tracked,
   type WalkedFile,
 } from "../../checkout-walk.ts";
@@ -20,7 +21,7 @@ export const SKIP_DIRS: ReadonlySet<string> = new Set([
   ".git",
   ".claude/worktrees",
   "node_modules",
-  ".worktrees",
+  WORKTREES_DIR,
   "evals/runs",
   "docs/handoffs",
   "docs/probes",

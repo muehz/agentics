@@ -139,10 +139,11 @@ export function skillsTrackedLookup(
  * `RepoFileError` naming it, the root as `.`. A visitor may return `"skip"` for a directory to keep it from being
  * entered.
  *
- * Given `tracked`, a work folder's `temp` directory is scratch: only the files git tracks below it and the directories
- * that hold one are delivered and entered, and one that holds no tracked file is neither delivered nor entered.
- * `tracked` is called only on reaching such a directory, so a tree without one never runs git; its failure propagates.
- * Without `tracked` the walk enters `temp` like any other directory.
+ * Given `tracked`, a work folder's `temp` directory and any `.worktrees` directory are checkout-local tracked-only
+ * boundaries: only the files git tracks below them and the directories that hold one are delivered and entered, and one
+ * that holds no tracked file is neither delivered nor entered. `tracked` is called only on reaching such a directory,
+ * so a tree without one never runs git; its failure propagates. Without `tracked` the walk enters `temp` and
+ * `.worktrees` like any other directory.
  *
  * On Windows a junction is reported as a symlink and so skipped entirely.
  */

@@ -61,8 +61,8 @@ export type SkillsContext = {
   /** Explicit invocation inputs for the default evals runner. Direct callers may use its process defaults. */
   evalsInvocation?: Pick<RunOptions, "env" | "diagnostics">;
   /**
-   * The lazy lookup of the files git tracks, which decides what the walk checks below a work folder's `temp`. Defaults
-   * to one that runs git with the run's environment on first use.
+   * The lazy lookup of the files git tracks, which decides what the walk checks below a work folder's `temp` or a
+   * `.worktrees` directory. Defaults to one that runs git with the run's environment on first use.
    */
   tracked?: () => Tracked;
   /** Parser for common Markdown prose, cached for this invocation only. */
@@ -173,8 +173,8 @@ export const RULE_FAMILY: Readonly<Record<string, string>> =
  * run: the failures of the families before it are returned with `error` set to the thrown message, and the failing
  * family's own failures, even ones attached to the thrown error, are dropped. This differs from `manifests`, where some
  * steps keep their partial failures. Without `context.tracked` the run lists tracked files with `options.env`, and only
- * once a walk reaches a work folder's `temp` directory; the other options are accepted for the domain signature and
- * ignored.
+ * once a walk reaches a work folder's `temp` directory or a `.worktrees` directory; the other options are accepted for
+ * the domain signature and ignored.
  */
 export async function run(
   repoRoot: string,

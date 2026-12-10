@@ -331,8 +331,12 @@ guardian names remain forbidden. The rule skips only the skills index, `skills/R
 this rule.
 
 No conformance rule reads the untracked contents of a work folder's `temp/` directory, which holds scratch with no
-content rules. A file there that Git tracks is still checked, except by `state-tsv-shape`, which skips every `state.tsv`
-under `temp/`, tracked or not.
+content rules, or of a `.worktrees` directory at any depth, which holds independent nested Git worktrees. Every
+checkout-root walk (`repo`, `manifests`, and `skills`) owns only files belonging to the audited checkout: untracked
+entries and nested worktrees under `.worktrees/` are excluded from the outer scan, while passing a nested worktree as
+the explicit scan root audits that worktree on its own. A file under `temp/` or `.worktrees/` that Git tracks in the
+audited checkout is still checked, except by `state-tsv-shape`, which skips every `state.tsv` under `temp/`, tracked or
+not.
 
 `npm run plugin:validate` runs the TypeScript conformance suite in two stages:
 `node .github/tools/src/conformance/cli.ts hooks --repo <root>` and then `all --repo <root> --exclude hooks`, so the

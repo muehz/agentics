@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { realpathSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -74,4 +74,20 @@ export function tempIsInsideRepository(
 export function initCheckout(root: string, tracked: string[] = []): void {
   git(root, "init", "-q");
   if (tracked.length > 0) git(root, "add", "-f", "--", ...tracked);
+}
+
+/**
+ * Turns `root` into a committed git checkout when it is not one yet, then creates an independent nested worktree at
+ * `rel` on `branch`. Returns the absolute path of the nested worktree.
+ */
+export function addWorktree(root: string, rel: string, branch: string): string {
+  if (!existsSync(path.join(root, ".git"))) {
+    git(root, "init", "-q");
+    git(root, "add", "-A");
+    git(root, "commit", "-q", "--allow-empty", "-m", "fixture");
+  }
+  const target = path.join(root, ...rel.split("/"));
+  mkdirSync(path.dirname(target), { recursive: true });
+  git(root, "worktree", "add", "-q", "-b", branch, target);
+  return target;
 }

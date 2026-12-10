@@ -21,6 +21,7 @@ import {
   walkTree,
 } from "./files.ts";
 import type { Family } from "./index.ts";
+import { inWorktreesDir } from "../../checkout-walk.ts";
 import { inWorkFolderTemp } from "../../work-folder-temp.ts";
 import type { Tracked } from "../repo/walk.ts";
 
@@ -96,15 +97,15 @@ function skillMdOnDisk(root: string, rel: string): boolean {
 }
 
 /**
- * `skill-md-present` over every child directory of a delivered `skills` directory. Below a work folder's `temp` only
- * the children that hold a tracked file count, and only a tracked `SKILL.md` makes one present: the disk is not
- * consulted there, so an untracked file or link can neither satisfy the rule nor raise an audit error, matching what
- * the walk delivers and what a checkout of the committed tree would hold.
+ * `skill-md-present` over every child directory of a delivered `skills` directory. Below a work folder's `temp` or a
+ * `.worktrees` directory only the children that hold a tracked file count, and only a tracked `SKILL.md` makes one
+ * present: the disk is not consulted there, so an untracked file or link can neither satisfy the rule nor raise an
+ * audit error, matching what the walk delivers and what a checkout of the committed tree would hold.
  */
 function missingSkillMd(root: string, tracked: () => Tracked): Failure[] {
   const failures: Failure[] = [];
   for (const parent of skillParents(root, tracked)) {
-    const scratch = inWorkFolderTemp(parent);
+    const trackedOnly = inWorkFolderTemp(parent) || inWorktreesDir(parent);
     let dir: string;
     try {
       dir = checkedRepoPath(root, parent);
@@ -120,8 +121,8 @@ function missingSkillMd(root: string, tracked: () => Tracked): Failure[] {
     for (const entry of entries) {
       if (!entry.isDirectory) continue;
       const rel = `${parent}/${entry.name}`;
-      if (scratch && !tracked().dirs.has(rel)) continue;
-      const present = scratch
+      if (trackedOnly && !tracked().dirs.has(rel)) continue;
+      const present = trackedOnly
         ? tracked().files.has(`${rel}/SKILL.md`)
         : skillMdOnDisk(root, rel);
       if (!present)
@@ -176,9 +177,9 @@ function skillFindings(root: string, tracked: () => Tracked): Failure[] {
  * `description:` and `version:` lines inside a closed block in its first 20 lines, and skill names are unique outside
  * `surfaces`. The `skill-md-present` findings come first; then each `SKILL.md` in default sort order reports its
  * `skill-frontmatter` and then its `skill-name-unique` finding. A link at a child's `SKILL.md`, and any directory or
- * file that cannot be read, is an audit error. Below a work folder's `temp` only what git tracks is checked: the
- * context's lookup decides that, or one that runs git with `process.env` when the context carries none, and a git
- * failure is an audit error.
+ * file that cannot be read, is an audit error. Below a work folder's `temp` or a `.worktrees` directory only what git
+ * tracks is checked: the context's lookup decides that, or one that runs git with `process.env` when the context
+ * carries none, and a git failure is an audit error.
  */
 export const INLINE_FAMILY: Family = {
   name: "inline",

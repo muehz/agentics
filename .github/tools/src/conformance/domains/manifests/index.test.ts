@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import { test } from "node:test";
 import type { ValueResult } from "../../../release/version.ts";
@@ -31,6 +33,8 @@ import {
   nest,
 } from "../../testing/manifests-seeds.ts";
 import {
+  addWorktree,
+  git,
   initCheckout,
   tempIsInsideRepository,
 } from "../../testing/git-checkout.ts";
@@ -451,7 +455,8 @@ const JSON_READING: Array<{
 
 /** Directory names `repo` skips and this domain walks, and near misses of the skipped names. */
 const WALKED = [
-  ".worktrees",
+  "worktrees",
+  ".worktrees-old",
   "docs/handoffs",
   "docs/probes",
   "evals/runs",
@@ -865,6 +870,221 @@ test(
       mkdir(root, "docs/specs/2026-11/feature-x/notes");
       assert.deepEqual(await run(root, options), { failures: [] });
       mkdir(root, TEMP);
+      const result = await run(root, options);
+      assert.deepEqual(result.failures, []);
+      assert.match(result.error ?? "", /^listing tracked files: /);
+    });
+  },
+);
+
+test("independent nested worktrees under .worktrees are ignored by the outer manifest scan", async () => {
+  await withCheckout(async (root) => {
+    const wt = addWorktree(root, ".worktrees/wt", "nested-wt");
+    writeFile(wt, "broken/plugin.json", "{");
+    writeFile(wt, "broken/.mcp.json", "{}");
+    writeFile(wt, "mcp/plugin.json", '{"mcpServers":{"s":{}}}');
+    git(
+      wt,
+      "add",
+      "-f",
+      "--",
+      "broken/plugin.json",
+      "broken/.mcp.json",
+      "mcp/plugin.json",
+    );
+
+    const deepWt = addWorktree(root, "sub/.worktrees/deep", "deep-wt");
+    writeFile(deepWt, "broken/plugin.json", "{");
+    writeFile(deepWt, "broken/.mcp.json", "{}");
+
+    assert.deepEqual(await run(root, options), { failures: [] });
+  });
+});
+
+test("tracked manifest files under .worktrees are audited in order alongside an independent nested worktree", async () => {
+  await withCheckout(async (root) => {
+    const wt = addWorktree(root, ".worktrees/wt", "nested-wt");
+    writeFile(wt, "broken/plugin.json", "{");
+    writeFile(wt, "broken/.mcp.json", "{}");
+
+    writeFile(root, ".worktrees/tracked/plugin.json", "{");
+    writeFile(root, ".worktrees/tracked/.mcp.json", "{}");
+    writeFile(
+      root,
+      ".worktrees/tracked/mcp/plugin.json",
+      '{"mcpServers":{"s":{}}}',
+    );
+    writeFile(root, ".worktrees/tracked/loose/plugin.json", "{");
+    writeFile(root, ".worktrees/tracked/loose/.mcp.json", "{}");
+    writeFile(root, "docs/plugin.json", "{");
+    git(
+      root,
+      "add",
+      "-f",
+      "--",
+      ".worktrees/tracked/plugin.json",
+      ".worktrees/tracked/.mcp.json",
+      ".worktrees/tracked/mcp/plugin.json",
+    );
+
+    assert.deepEqual(await run(root, options), {
+      failures: [
+        {
+          rule: "plugin-json-valid",
+          path: ".worktrees/tracked/plugin.json",
+          message: "invalid JSON",
+        },
+        {
+          rule: "plugin-json-valid",
+          path: "docs/plugin.json",
+          message: "invalid JSON",
+        },
+        {
+          rule: "no-mcp-json",
+          path: ".worktrees/tracked/.mcp.json",
+          message: "Agentics ships no MCP configuration — remove it",
+        },
+        {
+          rule: "no-mcp-servers",
+          path: ".worktrees/tracked/mcp/plugin.json",
+          message: "mcpServers must not be registered in plugin.json",
+        },
+      ],
+    });
+  });
+});
+
+test("an independent nested worktree passed as the explicit scan root is audited as its own checkout", async () => {
+  await withCheckout(async (root) => {
+    // Git does not track empty directories, so seed a file under skills/tdd before branching the worktree.
+    writeFile(root, "skills/tdd/SKILL.md", "---\nname: tdd\n---\n");
+    const wt = addWorktree(root, ".worktrees/wt", "explicit-wt");
+    // Break the outer checkout after branching so the explicit nested scan proves isolation from outer.
+    writeFile(root, "outer/plugin.json", "{");
+    writeFile(wt, "bad/plugin.json", "{");
+    writeFile(wt, "bad/.mcp.json", "{}");
+    writeFile(wt, ".worktrees/inner/plugin.json", "{");
+    writeFile(wt, ".worktrees/kept/plugin.json", "{");
+    git(wt, "add", "-f", "--", ".worktrees/kept/plugin.json");
+
+    assert.deepEqual(await run(wt, options), {
+      failures: [
+        {
+          rule: "plugin-json-valid",
+          path: ".worktrees/kept/plugin.json",
+          message: "invalid JSON",
+        },
+        {
+          rule: "plugin-json-valid",
+          path: "bad/plugin.json",
+          message: "invalid JSON",
+        },
+        {
+          rule: "no-mcp-json",
+          path: "bad/.mcp.json",
+          message: "Agentics ships no MCP configuration — remove it",
+        },
+      ],
+    });
+  });
+});
+
+test("manifest read errors under .worktrees are ignored when untracked and reported when tracked or explicit", async (t) => {
+  await withCheckout(async (root) => {
+    const wt = addWorktree(root, ".worktrees/wt", "read-err-wt");
+    writeFile(wt, "unreadable/plugin.json", "{}");
+    writeFile(root, ".worktrees/tracked/bad/plugin.json", "{}");
+    writeFile(root, ".worktrees/tracked/denied/plugin.json", "{}");
+    const fault = Object.assign(new Error("permission denied"), {
+      code: "EACCES",
+    });
+
+    const realReaddir = fs.readdirSync;
+    const deniedWtDir = path.join(wt, "unreadable");
+    const deniedTrackedDir = path.join(root, ".worktrees", "tracked", "bad");
+    const listing = t.mock.method(
+      fs,
+      "readdirSync",
+      (...args: Parameters<typeof fs.readdirSync>) => {
+        if (args[0] === deniedWtDir || args[0] === deniedTrackedDir)
+          throw fault;
+        return realReaddir(...args);
+      },
+    );
+    syncBuiltinESMExports();
+    try {
+      // Untracked nested worktree and untracked .worktrees/tracked/bad are never entered.
+      assert.deepEqual(await run(root, options), { failures: [] });
+
+      // Scanning the nested worktree explicitly reports the unreadable directory relative to it.
+      assert.deepEqual(await run(wt, options), {
+        failures: [],
+        error: "unreadable: EACCES",
+      });
+
+      // Tracking a file under .worktrees/tracked/bad makes the outer scan enter it and report the read error.
+      git(root, "add", "-f", "--", ".worktrees/tracked/bad/plugin.json");
+      assert.deepEqual(await run(root, options), {
+        failures: [],
+        error: ".worktrees/tracked/bad: EACCES",
+      });
+    } finally {
+      listing.mock.restore();
+      syncBuiltinESMExports();
+    }
+
+    // Remove the unreadable-dir tracked entry and test an unreadable tracked file under .worktrees.
+    git(
+      root,
+      "rm",
+      "-q",
+      "--cached",
+      "--",
+      ".worktrees/tracked/bad/plugin.json",
+    );
+    git(root, "add", "-f", "--", ".worktrees/tracked/denied/plugin.json");
+    const realReadFile = fs.readFileSync;
+    const deniedFile = path.join(
+      root,
+      ".worktrees",
+      "tracked",
+      "denied",
+      "plugin.json",
+    );
+    const reading = t.mock.method(
+      fs,
+      "readFileSync",
+      (...args: Parameters<typeof fs.readFileSync>) => {
+        if (args[0] === deniedFile) throw fault;
+        return realReadFile(...args);
+      },
+    );
+    syncBuiltinESMExports();
+    try {
+      assert.deepEqual(await run(root, options), {
+        failures: [],
+        error: ".worktrees/tracked/denied/plugin.json: EACCES",
+      });
+    } finally {
+      reading.mock.restore();
+      syncBuiltinESMExports();
+    }
+  });
+});
+
+test(
+  "a .git that is not a repository passes without .worktrees and is an audit error with one",
+  {
+    skip: tempIsInsideRepository()
+      ? "the temp directory is inside a git repository"
+      : false,
+  },
+  async () => {
+    await withCheckout(async (root) => {
+      mkdir(root, ".git");
+      mkdir(root, "worktrees");
+      assert.deepEqual(await run(root, options), { failures: [] });
+      mkdir(root, ".worktrees");
       const result = await run(root, options);
       assert.deepEqual(result.failures, []);
       assert.match(result.error ?? "", /^listing tracked files: /);

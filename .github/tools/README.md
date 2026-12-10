@@ -56,11 +56,18 @@ trusted checkout supplying the CLI and verifier.
     node .github/tools/src/conformance/cli.ts skills --repo .
     node .github/tools/src/conformance/cli.ts repo --repo . --short
 
-No rule reads the untracked contents of a work folder's `temp/` directory (`<YYYY-MM>/<purpose>-<topic>/temp`).
-`.github/tools/src/conformance/work-folder-temp.ts` is the one definition of that directory, and every walk that starts
-at the repository root uses it. A walk still visits a file there that Git tracks, except that `state-tsv-shape` skips
-every `state.tsv` under `temp/`, tracked or not. The `repo` domain lists tracked files on every run; the `skills` and
-`manifests` walks list them only when they first reach such a directory.
+No rule reads the untracked contents of a work folder's `temp/` directory (`<YYYY-MM>/<purpose>-<topic>/temp`) or a
+`.worktrees` directory (at any depth). `.github/tools/src/conformance/work-folder-temp.ts` defines the `temp/` match and
+`WORKTREES_DIR` in `.github/tools/src/conformance/checkout-walk.ts` defines `.worktrees`; every walk that starts at the
+repository root (`repo`, `manifests`, and `skills`) shares both rules. Independent nested Git worktrees under
+`.worktrees/` belong to their own checkouts, not the outer scan, so an outer scan neither delivers nor enters an
+untracked `.worktrees` directory. Passing a nested worktree (or a `.worktrees` directory itself for `manifests` and
+`skills`) as the explicit `--repo` scan root audits that tree as its own checkout. A file under `temp/` or `.worktrees`
+that Git tracks in the audited checkout still belongs to that checkout and is visited in partial (tracked-only) mode,
+except that `state-tsv-shape` skips every `state.tsv` under `temp/`, tracked or not. In `skills`, `skill-md-present`
+below `.worktrees` and `temp/` checks only tracked child directories and counts only a tracked `SKILL.md`, so untracked
+files or links there neither satisfy the rule nor raise an audit error. The `repo` domain lists tracked files on every
+run; the `skills` and `manifests` walks list them lazily only when they first reach a `temp/` or `.worktrees` directory.
 
 The CLI keeps exit codes 0, 1 and 3. `--short` selects short mode, as does `AGX_CONFORMANCE_SHORT=1`. `--fast` implies
 short mode and skips the hooks module tests. `all` accepts repeatable `--exclude <domain>` flags and otherwise runs all

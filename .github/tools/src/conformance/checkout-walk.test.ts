@@ -4,6 +4,7 @@ import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
+import { inWorktreesDir, WORKTREES_DIR } from "./checkout-walk.ts";
 import * as manifests from "./domains/manifests/files.ts";
 import * as repo from "./domains/repo/walk.ts";
 import * as skills from "./domains/skills/files.ts";
@@ -124,14 +125,18 @@ const orderedNamePaths = orderedNames.map((name) => `names/${name}`);
 function expectedPaths(mode: Mode): string[] {
   if (mode === "repo-area" || mode === "repo-hygiene")
     return [
+      ".worktrees/keep/yes",
+      ".worktrees-old/plain",
       `${scratch}/keep/yes`,
       "evals/top",
       ...orderedNamePaths,
       "nested/evals/local",
       ...(mode === "repo-hygiene" ? ["nested/testdata/yes"] : []),
       "node_modules/pkg/yes",
+      "ordinary/.worktrees",
       "ordinary/node_modules",
       "tests/fixture",
+      "worktrees/plain",
     ];
 
   const unfiltered = mode === "skills-dir";
@@ -139,6 +144,13 @@ function expectedPaths(mode: Mode): string[] {
     ...(unfiltered
       ? [".claude", ".claude/worktrees", ".claude/worktrees/hidden"]
       : []),
+    ".worktrees",
+    ".worktrees/keep",
+    ...(unfiltered ? [".worktrees/keep/no"] : []),
+    ".worktrees/keep/yes",
+    ...(unfiltered ? [".worktrees/other", ".worktrees/other/no"] : []),
+    ".worktrees-old",
+    ".worktrees-old/plain",
     "2026-11",
     "2026-11/fix-empty",
     ...(unfiltered ? [emptyScratch, `${emptyScratch}/no`] : []),
@@ -155,6 +167,13 @@ function expectedPaths(mode: Mode): string[] {
     "names",
     ...orderedNamePaths,
     "nested",
+    ...(unfiltered
+      ? [
+          "nested/.worktrees",
+          "nested/.worktrees/empty",
+          "nested/.worktrees/empty/no",
+        ]
+      : []),
     "nested/evals",
     "nested/evals/local",
     "nested/testdata",
@@ -168,8 +187,11 @@ function expectedPaths(mode: Mode): string[] {
         ]
       : []),
     "ordinary",
+    "ordinary/.worktrees",
     "ordinary/node_modules",
     ...(mode === "skills-tree" ? [] : ["tests", "tests/fixture"]),
+    "worktrees",
+    "worktrees/plain",
   ];
 }
 
@@ -177,6 +199,11 @@ for (const mode of modes) {
   test(`${mode} preserves depth-first order, exclusions and tracked scratch contents`, (t) => {
     const root = fixture(t, [
       ...orderedNames.toReversed().map((name) => `names/${name}`),
+      ".worktrees/keep/yes",
+      ".worktrees/keep/no",
+      ".worktrees/other/no",
+      ".worktrees-old/plain",
+      "nested/.worktrees/empty/no",
       `${scratch}/keep/yes`,
       `${scratch}/keep/no`,
       `${scratch}/other/no`,
@@ -188,15 +215,19 @@ for (const mode of modes) {
       "tests/fixture",
       "evals/top",
       "nested/evals/local",
+      "ordinary/.worktrees",
       "ordinary/node_modules",
+      "worktrees/plain",
     ]);
     initCheckout(root, [
+      ".worktrees/keep/yes",
       `${scratch}/keep/yes`,
       "node_modules/pkg/yes",
       "nested/testdata/yes",
     ]);
     const inventory = repo.trackedPaths(root, process.env);
     assert.deepEqual([...inventory.files].sort(), [
+      ".worktrees/keep/yes",
       `${scratch}/keep/yes`,
       "nested/testdata/yes",
       "node_modules/pkg/yes",
@@ -227,11 +258,12 @@ for (const mode of modes) {
     }
     assert.equal(
       result.lookups,
-      mode === "skills-dir" ? 0 : mode.startsWith("repo-") ? 1 : 2,
+      mode === "skills-dir" ? 0 : mode.startsWith("repo-") ? 1 : 4,
     );
     if (mode === "manifests" || mode === "skills-tree") {
       const unfiltered = observe(mode, root);
       assert.ok(unfiltered.events.some((e) => e.rel === `${scratch}/keep/no`));
+      assert.ok(unfiltered.events.some((e) => e.rel === ".worktrees/keep/no"));
     }
   });
 
@@ -265,6 +297,16 @@ for (const mode of modes) {
     assert.equal(excluded.fault, undefined);
     assert.deepEqual(
       excluded.events.map((e) => e.rel),
+      mode === "repo-hygiene" ? [] : ["child"],
+    );
+    const worktreesParent = fixture(t, [".worktrees/child"]);
+    const worktreesRoot = observe(
+      mode,
+      path.join(worktreesParent, WORKTREES_DIR),
+    );
+    assert.equal(worktreesRoot.fault, undefined);
+    assert.deepEqual(
+      worktreesRoot.events.map((e) => e.rel),
       mode === "repo-hygiene" ? [] : ["child"],
     );
   });
@@ -372,7 +414,84 @@ for (const mode of ["manifests", "skills-tree"] as const) {
     assert.equal(result.lookups, 1);
     assert.ok(!result.events.some((e) => e.rel === scratch));
   });
+
+  test(`${mode} requests tracked paths only on reaching .worktrees and preserves lookup failures`, (t) => {
+    const root = fixture(t, ["worktrees/read", ".worktrees-old/read"]);
+    const fault = new Error("tracked lookup failed");
+    const options = {
+      tracked: () => {
+        throw fault;
+      },
+    };
+    assert.equal(observe(mode, root, options).lookups, 0);
+    writeFile(root, ".worktrees/wt/file", "data");
+    const result = observe(mode, root, options);
+    assert.equal(result.fault, fault);
+    assert.equal(result.lookups, 1);
+    assert.ok(!result.events.some((e) => e.rel === WORKTREES_DIR));
+  });
+
+  test(`${mode} skips unreadable untracked .worktrees and reports read errors on tracked paths there`, (t) => {
+    const root = fixture(t, [
+      ".worktrees/wt/bad",
+      ".worktrees/tracked/bad/file",
+    ]);
+    const read = fs.readdirSync;
+    const fault = Object.assign(new Error("directory read denied"), {
+      code: "EACCES",
+    });
+    const listing = t.mock.method(
+      fs,
+      "readdirSync",
+      (...args: Parameters<typeof fs.readdirSync>) => {
+        if (
+          args[0] === path.join(root, ".worktrees", "wt") ||
+          args[0] === path.join(root, ".worktrees", "tracked", "bad")
+        )
+          throw fault;
+        return read(...args);
+      },
+    );
+    syncBuiltinESMExports();
+    try {
+      const untracked = observe(mode, root, { tracked: () => none });
+      assert.equal(untracked.fault, undefined);
+      assert.deepEqual(untracked.events, []);
+
+      const trackedOnly: repo.Tracked = {
+        files: new Set([".worktrees/tracked/bad/file"]),
+        dirs: new Set([
+          ".worktrees",
+          ".worktrees/tracked",
+          ".worktrees/tracked/bad",
+        ]),
+      };
+      const tracked = observe(mode, root, { tracked: () => trackedOnly });
+      assert.ok(tracked.fault instanceof RepoFileError);
+      assert.equal(tracked.fault.kind, "unreadable");
+      assert.equal(tracked.fault.path, ".worktrees/tracked/bad");
+      assert.equal(tracked.fault.message, ".worktrees/tracked/bad: EACCES");
+      assert.deepEqual(
+        tracked.events.map((e) => e.rel),
+        [".worktrees", ".worktrees/tracked", ".worktrees/tracked/bad"],
+      );
+    } finally {
+      listing.mock.restore();
+      syncBuiltinESMExports();
+    }
+  });
 }
+
+test("inWorktreesDir matches paths strictly below .worktrees at any depth and rejects near misses", () => {
+  assert.equal(inWorktreesDir(".worktrees/skills"), true);
+  assert.equal(inWorktreesDir("a/.worktrees/skills"), true);
+  assert.equal(inWorktreesDir("a/b/.worktrees/c/d"), true);
+  assert.equal(inWorktreesDir(".worktrees"), false);
+  assert.equal(inWorktreesDir("a/.worktrees"), false);
+  assert.equal(inWorktreesDir(".worktrees-old/skills"), false);
+  assert.equal(inWorktreesDir("worktrees/skills"), false);
+  assert.equal(inWorktreesDir("a/worktrees/skills"), false);
+});
 
 for (const mode of ["skills-tree", "skills-dir"] as const) {
   test(`${mode} uses the supplied filesystem's entry order`, (t) => {
