@@ -262,21 +262,26 @@ adds this workflow and `.gitleaks.toml` has no policy at its base, so this job f
 again on the push that merges it, because that push's before SHA is a commit that also lacks the policy. Name both
 failures in the init preview. Offer policy adoption separately. Do these steps in order:
 
-1. Preview an administrator-selected immutable policy commit and exact SHA256, gated to an explicit initial base,
+1. Preview an administrator-selected immutable policy commit and exact SHA256, gated to an explicit pinned initial-base
+   commit SHA (never a moving branch ref such as `refs/remotes/origin/main`, because `origin/main` advances to the
+   post-merge commit on the adoption push while `$before` still names the pre-merge commit without `.gitleaks.toml`),
    rendering the complete `if/elif/else` policy-materialization block below (replacing **both** the fail-closed check
-   **and** the trailing `git show "$before:.gitleaks.toml"` line, declaring `BASE_REF`, `BOOTSTRAP_POLICY_URL`, and
-   `BOOTSTRAP_POLICY_SHA256` under `env:`, and resolving `BASE_REF` to its commit SHA):
+   **and** the trailing `git show "$before:.gitleaks.toml"` line, and declaring `INITIAL_BASE_SHA`,
+   `BOOTSTRAP_POLICY_URL`, and `BOOTSTRAP_POLICY_SHA256` under `env:`):
 
 ```bash
-# Step env: BASE_REF: refs/remotes/origin/main (or pinned initial-base SHA), BOOTSTRAP_POLICY_URL, BOOTSTRAP_POLICY_SHA256
-expected_base=$(git rev-parse --verify "${BASE_REF}^{commit}")
+# Step env: INITIAL_BASE_SHA (pinned 40-char pre-adoption base commit SHA, never a moving branch ref), BOOTSTRAP_POLICY_URL, BOOTSTRAP_POLICY_SHA256
+if [[ ! "$INITIAL_BASE_SHA" =~ ^[0-9a-f]{40}$ ]] || ! git cat-file -e "${INITIAL_BASE_SHA}^{commit}" 2>/dev/null; then
+  echo 'Secret scan incomplete: INITIAL_BASE_SHA must be a pinned 40-character commit SHA present in history.' >&2
+  exit 1
+fi
 if [[ "$before" != "$zero" ]] && git cat-file -e "$before:.gitleaks.toml" 2>/dev/null; then
   git show "$before:.gitleaks.toml" > "$policy"
-elif [[ "$before" == "$expected_base" ]]; then
+elif [[ "$before" == "$INITIAL_BASE_SHA" ]]; then
   curl --fail --silent --show-error --location "$BOOTSTRAP_POLICY_URL" --output "$policy"
   printf '%s  %s\n' "$BOOTSTRAP_POLICY_SHA256" "$policy" | sha256sum --check --strict
 else
-  echo 'Secret scan incomplete: trusted policy unavailable at event base and base does not match initial BASE_REF.' >&2
+  echo 'Secret scan incomplete: trusted policy unavailable at event base and base does not match pinned INITIAL_BASE_SHA.' >&2
   exit 1
 fi
 ```
