@@ -77,17 +77,23 @@ packages. The release tooling in `.github/release/` is a separate pinned package
 `npm ci --ignore-scripts --prefix .github/release` before its tests run (see
 [Validate Before Opening a PR](#validate-before-opening-a-pr)).
 
-Each new `git worktree` needs its own setup. Git shares `core.hooksPath=.github/husky/_` across worktrees, but
-`.github/husky/_/` is generated per checkout and ignored. A new worktree has no hooks, and Git skips them without a
-warning. Run `npm run worktree:setup` from the new worktree. It downloads the Go modules, installs pinned development
-tools, and generates only the `pre-commit` Husky launcher, removing launchers for other hooks. An existing worktree
-drops its old launchers the next time `npm run prepare` runs there. Setup reuses the active hook path without writing
-shared Git configuration, so an initialized repository can prepare new worktrees inside a restricted sandbox.
+Each new `git worktree` needs its own setup. Git shares `core.hooksPath` (pointing into the repository's shared Git
+directory at `<git-common-dir>/hooks/husky/_`) across worktrees, where the trusted bootstrap copies both the active
+Husky shims (`h` and the `pre-commit` launcher) and the reviewed hook script from `.github/husky/pre-commit`. Keeping
+active shims and hook scripts under `<git-common-dir>/hooks/husky/` isolates them from tracked checkout files, so
+checking out an untrusted branch or adding a worktree cannot supply or alter an active Git hook. A new worktree still
+needs its own `node_modules` for `lint-staged` and Prettier, so run `npm run worktree:setup` from the new worktree. It
+downloads the Go modules, installs pinned development tools, verifies or installs only the `pre-commit` Husky launcher
+(removing launchers for other hooks), and safely cleans up any legacy `.github/husky/_/` shims left by earlier installs
+while preserving foreign tools' files. When the shared hook path and installed hook files are already up to date, setup
+reuses them without writing to the shared `.git` directory, so an initialized repository can prepare new worktrees
+inside a restricted sandbox.
 
-If the hook path needs activation and the sandbox blocks the write, run `npm run prepare` in the main checkout from a
-terminal with write access to its `.git` directory. Then retry worktree setup. Setup fails when activation is denied or
-`HUSKY=0` disables hooks, even when old hook files exist. It installs dependencies with `--ignore-scripts` and runs hook
-installation explicitly, so npm's `ignore-scripts` setting cannot silently skip worktree hooks.
+If the hook path or shared hook files need activation or updating and the sandbox blocks the write, run
+`npm run prepare` in the main checkout from a terminal with write access to its `.git` directory. Then retry worktree
+setup. Setup fails when activation is denied or `HUSKY=0` disables hooks, even when old hook files exist. It installs
+dependencies with `--ignore-scripts` and runs hook installation explicitly, so npm's `ignore-scripts` setting cannot
+silently skip worktree hooks.
 
 ## Secret scanning
 

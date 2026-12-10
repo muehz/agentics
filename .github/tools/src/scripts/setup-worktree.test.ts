@@ -136,19 +136,34 @@ test("hook installer handles HUSKY=0 without installed dependencies", (t) => {
   }
 });
 
+function expectedHooksDir(root: string): string {
+  const raw = git(root, "rev-parse", "--git-common-dir").trim();
+  const commonDir = fs.realpathSync(path.resolve(root, raw));
+  return path.join(commonDir, "hooks", "husky", "_");
+}
+
+function expectedHooksPath(root: string): string {
+  return expectedHooksDir(root).replaceAll("\\", "/");
+}
+
 test("installer leaves a foreign pre-commit in place and warns", (t) => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "agentics-hook-foreign-"));
+  const root = fs.mkdtempSync(
+    path.join(fs.realpathSync(os.tmpdir()), "agentics-hook-foreign-"),
+  );
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   for (const name of [
     ".github/tools/package.json",
     ".github/tools/src/scripts/install-hooks.ts",
+    ".github/husky/pre-commit",
   ]) {
     const target = path.join(root, name);
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.copyFileSync(path.join(source, name), target);
   }
   git(root, "init", "--quiet");
-  git(root, "config", "--local", "core.hooksPath", ".github/husky/_");
+  const generated = expectedHooksDir(root);
+  const hooksPath = expectedHooksPath(root);
+  git(root, "config", "--local", "core.hooksPath", hooksPath);
   // The installer copies Husky's runtime from wherever `husky` resolves.
   const husky = path.join(root, "node_modules/husky");
   fs.mkdirSync(husky, { recursive: true });
@@ -158,7 +173,6 @@ test("installer leaves a foreign pre-commit in place and warns", (t) => {
   );
   fs.writeFileSync(path.join(husky, "index.js"), "");
   fs.writeFileSync(path.join(husky, "husky"), "#!/usr/bin/env sh\n");
-  const generated = path.join(root, ".github/husky/_");
   fs.mkdirSync(generated, { recursive: true });
   const foreign = "#!/bin/sh\n# other tool\nexit 0\n";
   const seeded: Record<string, string> = {
@@ -198,7 +212,10 @@ test("installer leaves a foreign pre-commit in place and warns", (t) => {
       .split("\n")
       .filter((line) => line.includes("lint-staged"));
     assert.equal(warnings.length, 1, result.stderr);
-    assert.match(warnings.join("\n"), /\.github\/husky\/_\/pre-commit/);
+    assert.ok(
+      warnings.join("\n").includes(`${hooksPath}/pre-commit`),
+      result.stderr,
+    );
     assert.doesNotMatch(result.stdout, /lint-staged/);
     assert.equal(
       fs.readFileSync(path.join(generated, "pre-commit"), "utf8"),
@@ -223,15 +240,19 @@ test("setup downloads modules from relocated working directories", (t) => {
     "package.json",
     ".github/tools/package.json",
     ".github/tools/src/scripts/setup-worktree.ts",
+    ".github/tools/src/scripts/install-hooks.ts",
     ".github/tools/src/scripts/node-range.ts",
   ]) {
     const dest = path.join(root, name);
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.copyFileSync(path.join(source, name), dest);
   }
-  const hook = path.join(root, ".github/husky/_/pre-commit");
+  const hook = path.join(root, ".git/hooks/husky/_/pre-commit");
   fs.mkdirSync(path.dirname(hook), { recursive: true });
   fs.writeFileSync(hook, "fixture", { mode: 0o755 });
+  const hooksPath = path
+    .join(fs.realpathSync(path.join(root, ".git")), "hooks", "husky", "_")
+    .replaceAll("\\", "/");
   const log = path.join(root, "commands.jsonl");
   const probe = path.join(root, "intercept.cjs");
   fs.writeFileSync(
@@ -242,12 +263,13 @@ require('node:child_process').spawnSync = (command, args, options) => {
   fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ command, args, cwd: options.cwd }) + '\\n');
   const npm = command === 'npm' || (command.toLowerCase() === 'cmd.exe' && args[0] === '/d' && args[1] === '/s' && args[2] === '/c' && /^npm\\.cmd (?:--version|ci --include=dev --ignore-scripts)$/.test(args[3]));
   const gitVersion = command === 'git' && JSON.stringify(args) === JSON.stringify(['--version']);
+  const gitCommonDir = command === 'git' && JSON.stringify(args) === JSON.stringify(['rev-parse', '--git-common-dir']);
   const gitRead = command === 'git' && JSON.stringify(args) === JSON.stringify(['config', '--get', 'core.hooksPath']);
   const go = command === 'go' && JSON.stringify(args) === JSON.stringify(['mod', 'download']);
   const installer = command === process.execPath && JSON.stringify(args) === JSON.stringify(['.github/tools/src/scripts/install-hooks.ts', '--required']);
-  if (!(npm || gitVersion || gitRead || go || installer)) throw new Error('Unexpected child command: ' + command + ' ' + args.join(' '));
+  if (!(npm || gitVersion || gitCommonDir || gitRead || go || installer)) throw new Error('Unexpected child command: ' + command + ' ' + args.join(' '));
   const npmVersion = npm && args[args.length - 1].endsWith('--version');
-  return { status: 0, stderr: '', stdout: gitRead ? '.github/husky/_\\n' : npmVersion ? '12.2.2\\n' : '' };
+  return { status: 0, stderr: '', stdout: gitCommonDir ? '.git\\n' : gitRead ? ${JSON.stringify(`${hooksPath}\n`)} : npmVersion ? '12.2.2\\n' : '' };
 };
 require("node:module").syncBuiltinESMExports();
 `,
@@ -299,16 +321,21 @@ function runWithFakeNpm(t: TestContext, version: string) {
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   for (const name of [
     "package.json",
+    ".github/tools/package.json",
     ".github/tools/src/scripts/setup-worktree.ts",
+    ".github/tools/src/scripts/install-hooks.ts",
     ".github/tools/src/scripts/node-range.ts",
   ]) {
     const dest = path.join(root, name);
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.copyFileSync(path.join(source, name), dest);
   }
-  const hook = path.join(root, ".github/husky/_/pre-commit");
+  const hook = path.join(root, ".git/hooks/husky/_/pre-commit");
   fs.mkdirSync(path.dirname(hook), { recursive: true });
   fs.writeFileSync(hook, "fixture", { mode: 0o755 });
+  const hooksPath = path
+    .join(fs.realpathSync(path.join(root, ".git")), "hooks", "husky", "_")
+    .replaceAll("\\", "/");
   const bin = path.join(root, "fake-bin");
   fs.mkdirSync(bin);
   const log = path.join(root, "npm-calls.log");
@@ -329,8 +356,9 @@ const cp = require('node:child_process');
 const original = cp.spawnSync;
 cp.spawnSync = function(command, args, options) {
   if (command === 'npm' || command.toLowerCase() === 'cmd.exe') return original.call(this, command, args, options);
+  const gitCommonDir = command === 'git' && args[0] === 'rev-parse';
   const gitRead = command === 'git' && args[0] === 'config';
-  return { status: 0, stderr: '', stdout: gitRead ? '.github/husky/_\\n' : '' };
+  return { status: 0, stderr: '', stdout: gitCommonDir ? '.git\\n' : gitRead ? ${JSON.stringify(`${hooksPath}\n`)} : '' };
 };
 require("node:module").syncBuiltinESMExports();
 `,
@@ -376,7 +404,9 @@ for (const version of ["12.2.2", "12.3.0"]) {
 }
 
 function fixture(t: TestContext, denyConfig = true) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "agentics-setup-"));
+  const root = fs.mkdtempSync(
+    path.join(fs.realpathSync(os.tmpdir()), "agentics-setup-"),
+  );
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   for (const name of [
     "package.json",
@@ -395,7 +425,9 @@ function fixture(t: TestContext, denyConfig = true) {
     fs.copyFileSync(path.join(source, installer), path.join(root, installer));
   }
   git(root, "init", "--quiet");
-  git(root, "config", "--local", "core.hooksPath", ".github/husky/_");
+  const hooksDir = expectedHooksDir(root);
+  const hooksPath = expectedHooksPath(root);
+  git(root, "config", "--local", "core.hooksPath", hooksPath);
   const probe = path.join(root, "deny-config.cjs");
   fs.writeFileSync(
     probe,
@@ -413,23 +445,38 @@ cp.spawnSync = function(command, args, options) {
 require("node:module").syncBuiltinESMExports();
 `,
   );
-  return { root, probe };
+  return { root, probe, hooksDir, hooksPath };
 }
 
 test("setup generates fresh worktree hooks without rewriting an active shared hooksPath", (t) => {
-  const { root, probe } = fixture(t);
+  const { root, probe, hooksDir } = fixture(t);
+  fs.writeFileSync(
+    path.join(root, ".github/husky/pre-commit"),
+    'command -v prettier > hook-ran\nprintf "%s\\n" "$@" >> hook-ran\nexit 7\n',
+  );
   const result = runSetup(root, probe);
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.doesNotMatch(result.stdout + result.stderr, /Permission denied/);
   assert.doesNotMatch(result.stdout + result.stderr, /lint-staged/);
   assert.match(result.stdout, /dependencies and Git hooks are ready/);
-  assert.ok(fs.existsSync(path.join(root, ".github/husky/_/pre-commit")));
-  assert.ok(fs.existsSync(path.join(root, ".github/husky/_/h")));
+  assert.ok(fs.existsSync(path.join(hooksDir, "pre-commit")));
+  assert.ok(fs.existsSync(path.join(hooksDir, "h")));
+  assert.ok(fs.existsSync(path.join(path.dirname(hooksDir), "pre-commit")));
+  assert.equal(fs.existsSync(path.join(root, ".github/husky/_")), false);
 
+  // Checkout edits made after trusted setup must not displace the installed hook.
   fs.writeFileSync(
     path.join(root, ".github/husky/pre-commit"),
-    'command -v prettier > hook-ran\nprintf "%s\\n" "$@" >> hook-ran\nexit 7\n',
+    ": > checkout-edit-ran\nexit 9\n",
   );
+  const checkoutShims = path.join(root, ".github/husky/_");
+  fs.mkdirSync(checkoutShims, { recursive: true });
+  fs.writeFileSync(
+    path.join(checkoutShims, "pre-commit"),
+    "#!/usr/bin/env sh\n: > checkout-shim-ran\nexit 10\n",
+    { mode: 0o755 },
+  );
+
   const hook = spawnSync(
     "git",
     ["hook", "run", "pre-commit", "--", "first", "second"],
@@ -444,23 +491,27 @@ test("setup generates fresh worktree hooks without rewriting an active shared ho
     fs.readFileSync(path.join(root, "hook-ran"), "utf8"),
     /prettier[^\n]*\nfirst\nsecond\n/,
   );
+  assert.equal(fs.existsSync(path.join(root, "checkout-edit-ran")), false);
+  assert.equal(fs.existsSync(path.join(root, "checkout-shim-ran")), false);
 });
 
 test("hooks added after setup do not run", (t) => {
-  const { root, probe } = fixture(t);
+  const { root, probe, hooksDir } = fixture(t);
   const result = runSetup(root, probe);
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  const generated = path.join(root, ".github/husky/_");
-  assert.deepEqual(fs.readdirSync(generated).sort(), [
-    ".gitignore",
-    "h",
-    "pre-commit",
-  ]);
+  assert.deepEqual(fs.readdirSync(hooksDir).sort(), ["h", "pre-commit"]);
+  const checkoutShims = path.join(root, ".github/husky/_");
+  fs.mkdirSync(checkoutShims, { recursive: true });
   for (const name of ["commit-msg", "post-checkout"]) {
-    assert.equal(fs.existsSync(path.join(generated, name)), false, name);
+    assert.equal(fs.existsSync(path.join(hooksDir, name)), false, name);
     fs.writeFileSync(
       path.join(root, ".github/husky", name),
       `: > added-${name}-ran\nexit 9\n`,
+    );
+    fs.writeFileSync(
+      path.join(checkoutShims, name),
+      `#!/usr/bin/env sh\n: > added-shim-${name}-ran\nexit 9\n`,
+      { mode: 0o755 },
     );
     const hook = spawnSync("git", ["hook", "run", "--ignore-missing", name], {
       cwd: root,
@@ -469,12 +520,15 @@ test("hooks added after setup do not run", (t) => {
     });
     assert.equal(hook.status, 0, hook.stdout + hook.stderr);
     assert.equal(fs.existsSync(path.join(root, `added-${name}-ran`)), false);
+    assert.equal(
+      fs.existsSync(path.join(root, `added-shim-${name}-ran`)),
+      false,
+    );
   }
 });
 
 test("setup removes stale Husky launchers and keeps other tools' files", (t) => {
-  const { root, probe } = fixture(t);
-  const generated = path.join(root, ".github/husky/_");
+  const { root, probe, hooksDir: generated } = fixture(t);
   fs.mkdirSync(generated, { recursive: true });
   const seed = (name: string, text: string) =>
     fs.writeFileSync(path.join(generated, name), text, { mode: 0o755 });
@@ -565,9 +619,9 @@ test("setup fails actionably when shared hook activation is denied", (t) => {
 });
 
 test("setup rejects HUSKY=0 even when old hook files exist", (t) => {
-  const { root, probe } = fixture(t);
-  fs.mkdirSync(path.join(root, ".github/husky/_"));
-  fs.writeFileSync(path.join(root, ".github/husky/_/pre-commit"), "stale", {
+  const { root, probe, hooksDir } = fixture(t);
+  fs.mkdirSync(hooksDir, { recursive: true });
+  fs.writeFileSync(path.join(hooksDir, "pre-commit"), "stale", {
     mode: 0o755,
   });
   const result = runSetup(root, probe, "0");
@@ -580,13 +634,13 @@ test("setup rejects HUSKY=0 even when old hook files exist", (t) => {
 });
 
 test("setup activates a missing hook path when shared configuration is writable", (t) => {
-  const { root, probe } = fixture(t, false);
+  const { root, probe, hooksDir, hooksPath } = fixture(t, false);
   git(root, "config", "--local", "--unset", "core.hooksPath");
   const result = runSetup(root, probe);
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.equal(
     git(root, "config", "--local", "--get", "core.hooksPath").trim(),
-    ".github/husky/_",
+    hooksPath,
   );
-  assert.ok(fs.existsSync(path.join(root, ".github/husky/_/pre-commit")));
+  assert.ok(fs.existsSync(path.join(hooksDir, "pre-commit")));
 });

@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import { accessSync, constants, readFileSync } from "node:fs";
 import path from "node:path";
 import { parseRange, satisfies } from "./node-range.ts";
+import { resolveHooksLayout } from "./install-hooks.ts";
 
 const root = path.resolve(import.meta.dirname, "../../../..");
 
@@ -87,13 +88,13 @@ try {
     ".github/tools/src/scripts/install-hooks.ts",
     "--required",
   ]);
+  const { hooksDir, hooksPath } = resolveHooksLayout(root);
   accessSync(
-    path.join(root, ".github/husky/_/pre-commit"),
+    path.join(hooksDir, "pre-commit"),
     process.platform === "win32" ? constants.F_OK : constants.X_OK,
   );
   if (
-    run("git", ["config", "--get", "core.hooksPath"], root, true) !==
-    ".github/husky/_"
+    run("git", ["config", "--get", "core.hooksPath"], root, true) !== hooksPath
   )
     throw new Error(
       "Git hooks were not activated. Check HUSKY and npm ignore-scripts settings.",
