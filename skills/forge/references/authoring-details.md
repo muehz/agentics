@@ -149,6 +149,11 @@ session. On a host without this layout, say that earlier sessions are unavailabl
 | `instruction removal: <file>`    | Removes the exact line shown in step 5 from the instruction file.                                                                                                                                      |
 | `consumer substantive: <area>`   | Writes nothing: a check, tooling, or access change is an ordinary change. Reports the row as a ready request the user can start through `routing`.                                                     |
 
+**Never edit an installed plugin cache copy** (for example, under `plugins/cache/`). Before Step 5 approval, show the
+writable destination — the plugin's source checkout when working in it, or a local skill directory such as
+`.claude/skills/<skill>/` or `~/.claude/skills/<skill>/`. After approval, copy the skill folder to that writable
+destination if needed and edit the copy instead of the cache.
+
 Selecting `"all Accepted rows"` (or `"every Accepted row"`, or naming every row) **after** step 5 showed the exact text
 (including exact lines in backticks) is a valid row selection — **not** a blanket pre-approval: apply those
 `consumer pointer` and `instruction removal` rows to the existing instruction file directly without re-asking and

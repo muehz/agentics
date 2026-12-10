@@ -120,8 +120,6 @@ Choose the instruction type that matches your enforcement scope.
 | **Documentation Standards**   | `.github/instructions/{docs}.instructions.md`   | File-type (`applyTo: **/*.md`)          | Heading hierarchy, navigation, formatting rules, writing style      |
 | **Domain-Specific Standards** | `.github/instructions/{domain}.instructions.md` | Directory (`applyTo: infra/**/*.bicep`) | Module structure, naming conventions, security properties           |
 
-> Types adapted from ADR-0085: Agent Instructions Pattern
-
 ## When to use
 
 - To encode ADR decisions as enforceable coding standards
