@@ -3,15 +3,215 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import test, { type TestContext } from "node:test";
+import test, { describe, type TestContext } from "node:test";
 import {
   findInterpreter,
   requireInterpreter,
 } from "../entrypoint/interpreters.ts";
+import { withFixturePath } from "../entrypoint/testing/shell-support.ts";
+import { commandCandidates, spawnPlan, type Env } from "../plugin/common.ts";
 
 const source = path.resolve(import.meta.dirname, "../../../..");
-const skipBash = requireInterpreter("bash");
-const bash = findInterpreter("bash") ?? "bash";
+const PROBE_TIMEOUT_MS = 10_000;
+const PROBE_PATH = "/__agx_cloud_setup_probe_path__";
+const STRIPPED_ENV_KEYS = new Set([
+  "BASH_ENV",
+  "ENV",
+  "MSYS_NO_PATHCONV",
+  "MSYS2_ARG_CONV_EXCL",
+  "MSYS2_PATH_TYPE",
+]);
+
+interface BashProbeResult {
+  status: number | null;
+  stdout: string;
+  stderr?: string;
+  error?: Error;
+}
+
+type BashProbe = (
+  file: string,
+  args: string[],
+  options: {
+    env?: NodeJS.ProcessEnv;
+    timeout: number;
+    windowsVerbatimArguments?: boolean;
+  },
+) => BashProbeResult;
+
+interface BashRuntime {
+  bash: string | undefined;
+  skip: false | string;
+}
+
+interface ResolveBashOptions {
+  env?: Env;
+  platform?: NodeJS.Platform;
+  candidates?: string[];
+  exists?: (file: string) => boolean;
+  run?: BashProbe;
+}
+
+function fixtureBaseEnv(
+  inherited: Env,
+  pathValue: string | undefined,
+): NodeJS.ProcessEnv {
+  const cleaned = Object.fromEntries(
+    Object.entries(inherited).filter(
+      ([key]) => !STRIPPED_ENV_KEYS.has(key.toUpperCase()),
+    ),
+  );
+  return withFixturePath(cleaned, pathValue);
+}
+
+const defaultBashProbe: BashProbe = (file, args, options) => {
+  const result = spawnSync(file, args, {
+    ...options,
+    encoding: "utf8",
+    windowsHide: true,
+  });
+  return {
+    status: result.status,
+    stdout: result.stdout ?? "",
+    stderr: result.stderr ?? "",
+    error: result.error,
+  };
+};
+
+function bashIsRequired(env: Env, platform: NodeJS.Platform): boolean {
+  try {
+    requireInterpreter("bash", {
+      env: withFixturePath(env, ""),
+      platform,
+      run: () => ({ status: 1 }),
+    });
+    return false;
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      error.message.includes('required interpreter "bash"')
+    ) {
+      return true;
+    }
+    throw error;
+  }
+}
+
+/**
+ * Resolves a Bash executable suitable for running the isolated cloud-setup
+ * fixture. On Windows, Git for Windows' `bin/bash.exe` wrapper prepends host
+ * directories (such as `/usr/bin`) to `PATH` before starting the real runtime,
+ * which shadows the fixture's fake `uname` and tools. Resolving `cygpath -w
+ * "$BASH"` unwraps that launcher to `usr/bin/bash.exe` and filters out non-MSYS
+ * shells (such as WSL) that lack `cygpath`; a second probe then confirms that
+ * the resolved runtime preserves a controlled `PATH`.
+ */
+function resolveBashRuntime(options: ResolveBashOptions = {}): BashRuntime {
+  const env = options.env ?? process.env;
+  const platform = options.platform ?? process.platform;
+  if (platform !== "win32") {
+    const interpOptions =
+      options.run === undefined
+        ? { env, platform }
+        : {
+            env,
+            platform,
+            run: (
+              file: string,
+              args: string[],
+              probeOptions: {
+                timeout: number;
+                windowsVerbatimArguments?: boolean;
+              },
+            ) => {
+              const result = options.run!(file, args, probeOptions);
+              return { status: result.status, error: result.error };
+            },
+          };
+    const skip = requireInterpreter("bash", interpOptions);
+    return { bash: findInterpreter("bash", interpOptions), skip };
+  }
+
+  const required = bashIsRequired(env, platform);
+  const candidates =
+    options.candidates ?? commandCandidates("bash", env, platform);
+  const exists = options.exists ?? fs.existsSync;
+  const run = options.run ?? defaultBashProbe;
+  const probeEnv = Object.fromEntries(
+    Object.entries(env).filter(
+      ([key]) => !STRIPPED_ENV_KEYS.has(key.toUpperCase()),
+    ),
+  );
+  const isolatedEnv = fixtureBaseEnv(env, PROBE_PATH);
+
+  for (const candidate of candidates) {
+    let plan;
+    try {
+      plan = spawnPlan(
+        candidate,
+        [
+          "--noprofile",
+          "--norc",
+          "-c",
+          'PATH=/usr/bin:/bin cygpath -w "$BASH"',
+        ],
+        platform,
+        env,
+      );
+    } catch {
+      continue;
+    }
+    const unwrapped = run(plan.file, plan.args, {
+      env: probeEnv,
+      timeout: PROBE_TIMEOUT_MS,
+      windowsVerbatimArguments: plan.windowsVerbatimArguments,
+    });
+    if (unwrapped.error !== undefined || unwrapped.status !== 0) continue;
+    const resolved = unwrapped.stdout.trim();
+    if (resolved === "" || !exists(resolved)) continue;
+
+    let isolatedPlan;
+    try {
+      isolatedPlan = spawnPlan(
+        resolved,
+        ["--noprofile", "--norc", "-c", 'printf "%s" "$PATH"'],
+        platform,
+        isolatedEnv,
+      );
+    } catch {
+      continue;
+    }
+    const isolated = run(isolatedPlan.file, isolatedPlan.args, {
+      env: isolatedEnv,
+      timeout: PROBE_TIMEOUT_MS,
+      windowsVerbatimArguments: isolatedPlan.windowsVerbatimArguments,
+    });
+    if (
+      isolated.error === undefined &&
+      isolated.status === 0 &&
+      isolated.stdout === PROBE_PATH
+    ) {
+      return { bash: resolved, skip: false };
+    }
+  }
+
+  const detail =
+    candidates.length === 0
+      ? "bash is not available on this host"
+      : "no suitable Windows bash with cygpath and isolated PATH is available on this host";
+  if (required) {
+    throw new Error(
+      candidates.length === 0
+        ? 'required interpreter "bash" is missing or fails its probe (listed in AGX_REQUIRED_INTERPRETERS)'
+        : 'required interpreter "bash" has no suitable Windows bash with cygpath and isolated PATH (listed in AGX_REQUIRED_INTERPRETERS)',
+    );
+  }
+  return { bash: undefined, skip: detail };
+}
+
+const runtime = resolveBashRuntime();
+const skipBash = runtime.skip;
+const bash = runtime.bash ?? "bash";
 const posixPaths = new Map<string, string>();
 function posix(value: string): string {
   if (process.platform !== "win32") return value;
@@ -29,7 +229,7 @@ function posix(value: string): string {
       "fixture-path",
       value,
     ],
-    { encoding: "utf8", timeout: 10_000 },
+    { encoding: "utf8", timeout: PROBE_TIMEOUT_MS, windowsHide: true },
   );
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
@@ -64,24 +264,46 @@ function write(root: string, name: string, body: string): void {
 function commands(): Map<string, string> {
   if (corePaths) return corePaths;
   corePaths = new Map();
-  for (const name of coreCommands) {
-    const result = spawnSync(
-      bash,
-      ["--noprofile", "--norc", "-c", `command -v ${name}`],
-      {
-        encoding: "utf8",
-        timeout: 10_000,
-        env: { ...process.env, PATH: "/usr/bin:/bin" },
-      },
-    );
-    assert.ifError(result.error);
-    assert.equal(result.status, 0, `${name}: ${result.stderr}`);
-    corePaths.set(name, result.stdout.trim());
+  const result = spawnSync(
+    bash,
+    [
+      "--noprofile",
+      "--norc",
+      "-c",
+      'for name in "$@"; do p="$(command -v "$name")" || { printf "missing %s\\n" "$name" >&2; exit 1; }; printf "%s=%s\\n" "$name" "$p"; done',
+      "fixture-commands",
+      ...coreCommands,
+    ],
+    {
+      encoding: "utf8",
+      timeout: PROBE_TIMEOUT_MS,
+      env: fixtureBaseEnv(process.env, "/usr/bin:/bin"),
+      windowsHide: true,
+    },
+  );
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  for (const line of result.stdout.split(/\r?\n/)) {
+    if (line === "") continue;
+    const at = line.indexOf("=");
+    assert.ok(at > 0, `unexpected command output: ${line}`);
+    corePaths.set(line.slice(0, at), line.slice(at + 1));
   }
+  assert.equal(corePaths.size, coreCommands.length);
   return corePaths;
 }
 
-function fixture(t: TestContext, version: string | undefined) {
+interface FixtureOptions {
+  unameS?: string;
+  unameM?: string;
+  inheritedEnv?: Env;
+}
+
+function fixture(
+  t: TestContext,
+  version: string | undefined,
+  options: FixtureOptions = {},
+) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "agentics-cloud-node-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   for (const name of [
@@ -147,10 +369,12 @@ esac
     "bin/go",
     "#!/bin/bash\nif [ \"\${1:-}\" = env ]; then printf 'go1.27.4\\n'; else printf 'go version go1.27.4 linux/amd64\\n'; fi\n",
   );
+  const unameS = options.unameS ?? "Linux";
+  const unameM = options.unameM ?? "x86_64";
   write(
     root,
     "bin/uname",
-    '#!/bin/bash\nif [ "$1" = -s ]; then echo Linux; else echo x86_64; fi\n',
+    `#!/bin/bash\nif [ "$1" = -s ]; then printf '%s\\n' ${quote(unameS)}; else printf '%s\\n' ${quote(unameM)}; fi\n`,
   );
   write(
     root,
@@ -191,11 +415,13 @@ printf 'install\\n' >> "$CASE_ROOT/events"
   );
   write(root, "bin/ln", '#!/bin/bash\ncp "$2" "$3"\n');
   const env: NodeJS.ProcessEnv = {
-    ...process.env,
+    ...fixtureBaseEnv(
+      options.inheritedEnv ?? process.env,
+      posix(path.join(root, "bin")),
+    ),
     CASE_ROOT: posix(root),
     AGX_TOOLS_DIR: posix(path.join(root, "tools-installed")),
     AGX_BIN_DIR: posix(path.join(root, "bin")),
-    PATH: posix(path.join(root, "bin")),
     AGX_ORIGINAL_PATH: "sentinel-original-path",
   };
   return { root, env };
@@ -212,7 +438,13 @@ function runBootstrap(f: Fixture, args: string[]) {
       posix(path.join(f.root, ".github/scripts/cloud-setup.sh")),
       ...args,
     ],
-    { cwd: f.root, env: f.env, encoding: "utf8", timeout: 20_000 },
+    {
+      cwd: f.root,
+      env: f.env,
+      encoding: "utf8",
+      timeout: 20_000,
+      windowsHide: true,
+    },
   );
   assert.ifError(result.error);
   return result;
@@ -386,3 +618,186 @@ test(
     );
   },
 );
+
+test(
+  "unsupported operating systems fail with the Linux or macOS diagnostic",
+  { skip: skipBash },
+  (t) => {
+    const f = fixture(t, "26.12.1", { unameS: "MINGW64_NT-10.0-26300" });
+    const result = runBootstrap(f, ["--skip-tests"]);
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.equal(
+      result.stderr,
+      "cloud-setup: ERROR: unsupported operating system MINGW64_NT-10.0-26300. Use Linux or macOS.\n",
+    );
+    assert.deepEqual(readEvents(f), []);
+    assert.equal(fs.existsSync(path.join(f.root, "tools-installed")), false);
+  },
+);
+
+test(
+  "macOS (Darwin) passes platform detection and reaches hand-off",
+  { skip: skipBash },
+  (t) => {
+    const f = fixture(t, "26.12.1", { unameS: "Darwin", unameM: "arm64" });
+    const result = runBootstrap(f, ["--skip-tests"]);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.equal(readEvents(f).at(-1), "handoff");
+  },
+);
+
+test(
+  "fixture environment ignores conflicting PATH aliases and host MSYS/BASH_ENV settings",
+  { skip: skipBash },
+  (t) => {
+    const poison = path.join(os.tmpdir(), "nonexistent-agx-bash-env.sh");
+    const f = fixture(t, "26.12.1", {
+      inheritedEnv: {
+        ...process.env,
+        Path: "C:\\Windows\\System32",
+        pAtH: "/usr/bin:/bin",
+        MSYS_NO_PATHCONV: "1",
+        MSYS2_ARG_CONV_EXCL: "*",
+        BASH_ENV: poison,
+      },
+    });
+    const result = runBootstrap(f, ["--skip-tests"]);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    const recorded = readHandoff(f);
+    assert.equal(recorded.get("ORIGINAL"), f.env.PATH);
+    assert.equal(readEvents(f).at(-1), "handoff");
+  },
+);
+
+describe("resolveBashRuntime (Windows)", () => {
+  const wrapper = "C:\\Program Files\\Git\\bin\\bash.exe";
+  const runtimeExe = "C:\\Program Files\\Git\\usr\\bin\\bash.exe";
+  const wslExe = "C:\\Windows\\System32\\bash.exe";
+
+  test("unwraps Git for Windows bin/bash.exe to usr/bin/bash.exe and verifies isolated PATH", () => {
+    const calls: { file: string; args: string[]; path: string | undefined }[] =
+      [];
+    const result = resolveBashRuntime({
+      platform: "win32",
+      env: { Path: "C:\\Program Files\\Git\\bin", MSYS_NO_PATHCONV: "1" },
+      candidates: [wrapper],
+      exists: (file) => file === runtimeExe,
+      run: (file, args, options) => {
+        calls.push({ file, args, path: options.env?.PATH });
+        if (file === wrapper) return { status: 0, stdout: `${runtimeExe}\n` };
+        if (file === runtimeExe)
+          return { status: 0, stdout: options.env?.PATH ?? "" };
+        return { status: 1, stdout: "" };
+      },
+    });
+    assert.deepEqual(result, { bash: runtimeExe, skip: false });
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0]!.file, wrapper);
+    assert.equal(calls[1]!.file, runtimeExe);
+    assert.equal(calls[1]!.path, PROBE_PATH);
+  });
+
+  test("passes over an earlier non-MSYS bash lacking cygpath to select Git Bash", () => {
+    const result = resolveBashRuntime({
+      platform: "win32",
+      env: {},
+      candidates: [wslExe, wrapper],
+      exists: (file) => file === runtimeExe,
+      run: (file, _args, options) => {
+        if (file === wslExe)
+          return {
+            status: 127,
+            stdout: "",
+            stderr: "bash: cygpath: command not found\n",
+          };
+        if (file === wrapper) return { status: 0, stdout: `${runtimeExe}\n` };
+        if (file === runtimeExe)
+          return { status: 0, stdout: options.env?.PATH ?? "" };
+        return { status: 1, stdout: "" };
+      },
+    });
+    assert.deepEqual(result, { bash: runtimeExe, skip: false });
+  });
+
+  test("rejects a bash whose resolved runtime still prepends host directories to PATH", () => {
+    const opts: ResolveBashOptions = {
+      platform: "win32",
+      env: {},
+      candidates: [wrapper],
+      exists: () => true,
+      run: (file, args, options) => {
+        if (args.some((arg) => arg.includes("cygpath"))) {
+          return { status: 0, stdout: `${file}\n` };
+        }
+        return {
+          status: 0,
+          stdout: `/ucrt64/bin:/usr/bin:${options.env?.PATH ?? ""}`,
+        };
+      },
+    };
+    const skipped = resolveBashRuntime(opts);
+    assert.equal(skipped.bash, undefined);
+    assert.match(String(skipped.skip), /cygpath.*isolated PATH/);
+
+    assert.throws(
+      () =>
+        resolveBashRuntime({
+          ...opts,
+          env: { AGX_REQUIRED_INTERPRETERS: "bash" },
+        }),
+      /required interpreter "bash".*cygpath and isolated PATH.*AGX_REQUIRED_INTERPRETERS/,
+    );
+  });
+
+  test("rejects a candidate whose unwrapped path does not exist on disk", () => {
+    let calls = 0;
+    const result = resolveBashRuntime({
+      platform: "win32",
+      env: {},
+      candidates: [wrapper],
+      exists: () => false,
+      run: (_file, args, options) => {
+        calls++;
+        if (args.some((arg) => arg.includes("cygpath"))) {
+          return { status: 0, stdout: `${runtimeExe}\n` };
+        }
+        return { status: 0, stdout: options.env?.PATH ?? "" };
+      },
+    });
+    assert.equal(calls, 1);
+    assert.equal(result.bash, undefined);
+    assert.match(String(result.skip), /no suitable Windows bash/);
+  });
+
+  test("reports clearly when no bash candidate exists on PATH", () => {
+    const skipped = resolveBashRuntime({
+      platform: "win32",
+      env: {},
+      candidates: [],
+    });
+    assert.equal(skipped.bash, undefined);
+    assert.equal(skipped.skip, "bash is not available on this host");
+
+    assert.throws(
+      () =>
+        resolveBashRuntime({
+          platform: "win32",
+          env: { AGX_REQUIRED_INTERPRETERS: "bash" },
+          candidates: [],
+        }),
+      /required interpreter "bash" is missing or fails its probe \(listed in AGX_REQUIRED_INTERPRETERS\)/,
+    );
+  });
+
+  test("throws on an unknown AGX_REQUIRED_INTERPRETERS entry", () => {
+    assert.throws(
+      () =>
+        resolveBashRuntime({
+          platform: "win32",
+          env: { AGX_REQUIRED_INTERPRETERS: "bsh" },
+          candidates: [],
+        }),
+      /bsh/,
+    );
+  });
+});
