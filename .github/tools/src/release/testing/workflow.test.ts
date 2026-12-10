@@ -5,7 +5,6 @@ import {
   assertEveryActionIsSHAPinnedViolations,
   countOf,
   detectionBootstrapViolations,
-  installerInvocation,
   jobKeySection,
   releaseTriggerViolations,
   releaseWorkflowContractViolations,
@@ -123,13 +122,6 @@ test("splitSteps returns null when no step matches", () => {
     splitSteps("      - name: a\n        run: 1\n      - name: b\n"),
     ["      - name: a\n        run: 1\n", "      - name: b\n"],
   );
-  assert.equal(
-    installerInvocation(
-      '      run: bash "x/install_threat_detect_binary.sh" v1',
-    ),
-    'bash "x/install_threat_detect_binary.sh" v1',
-  );
-  assert.equal(installerInvocation("run: echo"), "");
 });
 
 test("every action in the real workflow is pinned to a commit", () => {
@@ -215,7 +207,7 @@ test("a trigger change that breaks the dispatch contract is reported", () => {
   assert.match(broken[0] ?? "", /^release triggers are not valid YAML: /);
 });
 
-test("the real lock keeps the detector bootstrap", () => {
+test("the real lock keeps the detector conclusion contract", () => {
   assert.deepEqual(detectionBootstrapViolations(lock), []);
 });
 
@@ -231,12 +223,32 @@ test("a detection job without its guarantees is reported", () => {
       replaceEvery(lock, "if: always()", "if: never()"),
     ).includes("detection must keep an unconditional step"),
   );
-  const guard =
-    "!cancelled() && steps.detection_guard.outputs.run_detection != 'true'";
+  const skipCondition =
+    "steps.detection_guard.outputs.run_detection == 'false'";
   assert.ok(
     detectionBootstrapViolations(
-      replaceEvery(lock, guard, "!cancelled()"),
-    ).includes("detector bootstrap must cover the skipped-run path"),
+      replaceEvery(lock, skipCondition, "false"),
+    ).includes("detection conclusion must cover the skipped-run path"),
+  );
+  const conclusionCall =
+    'bash "${RUNNER_TEMP}/gh-aw/actions/conclude_threat_detection.sh"';
+  assert.ok(
+    detectionBootstrapViolations(
+      replaceEvery(lock, conclusionCall, "echo skipped"),
+    ).includes(
+      "the skipped-run conclusion step must itself invoke conclude_threat_detection.sh",
+    ),
+  );
+  assert.ok(
+    detectionBootstrapViolations(
+      replaceFirst(
+        lock,
+        conclusionCall,
+        `${conclusionCall}\n          bash "\${RUNNER_TEMP}/gh-aw/actions/install_threat_detect_binary.sh"`,
+      ),
+    ).includes(
+      "detection must not invoke the retired install_threat_detect_binary.sh script",
+    ),
   );
 });
 

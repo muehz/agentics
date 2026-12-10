@@ -374,13 +374,6 @@ export function splitSteps(section: string): string[] | null {
   );
 }
 
-// The pinned threat-detect installer command on a line, or "".
-export function installerInvocation(line: string): string {
-  const at = line.indexOf('bash "');
-  if (at < 0 || !line.includes("install_threat_detect_binary.sh")) return "";
-  return line.slice(at).trim();
-}
-
 // Each `uses:` must name a 40-hex commit; local actions carry no ref.
 export function assertEveryActionIsSHAPinnedViolations(
   source: string,
@@ -443,52 +436,34 @@ export function releaseTriggerViolations(triggers: string): string[] {
   return [];
 }
 
-// The compiled lock's detection job must install the pinned detector on the skipped-run path and stay strict.
+// The compiled lock's detection job must conclude on skipped runs via gh-aw's bundled conclusion script, never call the
+// retired binary installer, keep an unconditional step, and stay strict.
 export function detectionBootstrapViolations(lockSource: string): string[] {
   const detection = jobKeySection(lockSource, "detection");
   const violations: string[] = [];
 
-  const skipCondition =
-    "!cancelled() && steps.detection_guard.outputs.run_detection != 'true'";
-  const skippedRunStep =
-    (splitSteps(detection) ?? []).find((step) =>
-      step.includes(skipCondition),
-    ) ?? "";
-  if (skippedRunStep === "") {
-    violations.push("detector bootstrap must cover the skipped-run path");
-  }
-
-  const installerLines: string[] = [];
-  for (const line of detection.split("\n")) {
-    const invocation = installerInvocation(line);
-    if (invocation !== "") installerLines.push(invocation);
-  }
-  const [firstInstaller = "", ...otherInstallers] = installerLines;
-  if (installerLines.length < 2) {
+  if (detection.includes("install_threat_detect_binary.sh")) {
     violations.push(
-      `compiled detection installs the threat-detect binary ${installerLines.length} time(s); want at least 2 (bootstrap + main install, so a version bump can't miss one)`,
+      "detection must not invoke the retired install_threat_detect_binary.sh script",
     );
-  } else {
-    for (const line of otherInstallers) {
-      if (line !== firstInstaller) {
-        violations.push(
-          `threat-detect binary installer lines disagree: ${JSON.stringify(firstInstaller)} vs ${JSON.stringify(line)}`,
-        );
-        break;
-      }
-    }
   }
 
-  // "A skip-condition step exists" and "two identical installer calls exist" can both hold while the call sits outside
-  // the skipped-run step, so the step's own body must carry the call.
-  if (skippedRunStep !== "") {
-    if (
-      !installerLines.some((invocation) => skippedRunStep.includes(invocation))
-    ) {
-      violations.push(
-        "the skipped-run step must itself invoke the pinned threat-detect installer, not just exist alongside one elsewhere in the job",
-      );
-    }
+  const skipCondition =
+    "steps.detection_guard.outputs.run_detection == 'false'";
+  const conclusionCall =
+    'bash "${RUNNER_TEMP}/gh-aw/actions/conclude_threat_detection.sh"';
+  const skippedConclusionStep =
+    (splitSteps(detection) ?? []).find(
+      (step) =>
+        step.includes(skipCondition) &&
+        step.includes("Conclude threat detection"),
+    ) ?? "";
+  if (skippedConclusionStep === "") {
+    violations.push("detection conclusion must cover the skipped-run path");
+  } else if (!skippedConclusionStep.includes(conclusionCall)) {
+    violations.push(
+      "the skipped-run conclusion step must itself invoke conclude_threat_detection.sh",
+    );
   }
 
   if (!detection.includes("if: always()")) {
@@ -1074,9 +1049,12 @@ export function releaseWorkflowContractViolations(source: string): string[] {
 
 // Inference is billed to the organization through the Actions token: only agent and detection receive copilot-requests:
 // write, and neither depends on the inference PAT secret.
+const COPILOT_REQUESTS_WRITE = /^ {6}copilot-requests: write(?: #.*)?$/gm;
+const HAS_COPILOT_REQUESTS_WRITE = /^ {6}copilot-requests: write(?: #.*)?$/m;
+
 export function orgBillingViolations(compiled: string): string[] {
   const violations: string[] = [];
-  if (countOf(compiled, "      copilot-requests: write\n") !== 2) {
+  if ((compiled.match(COPILOT_REQUESTS_WRITE)?.length ?? 0) !== 2) {
     violations.push(
       "only agent and detection must receive organization inference permission",
     );
@@ -1086,7 +1064,7 @@ export function orgBillingViolations(compiled: string): string[] {
   }
   for (const job of ["agent", "detection"]) {
     const section = jobKeySection(compiled, job);
-    if (!section.includes("      copilot-requests: write\n")) {
+    if (!HAS_COPILOT_REQUESTS_WRITE.test(section)) {
       violations.push(`${job} lacks organization inference permission`);
     }
     if (

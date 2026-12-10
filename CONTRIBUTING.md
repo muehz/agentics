@@ -692,7 +692,7 @@ already-published matching release, in either state, is verified and left unchan
 `found published pre-release <id>`. [`docs/maintainers/release-runbook.md`](docs/maintainers/release-runbook.md) covers
 key rotation and the manual path.
 
-`release.md` is a [gh-aw](https://github.com/githubnext/gh-aw) source file. GitHub runs the compiled `release.lock.yml`
+`release.md` is a [gh-aw](https://github.com/github/gh-aw) source file. GitHub runs the compiled `release.lock.yml`
 beside it, never the Markdown, so a change to the source takes effect only once the lock file is recompiled and
 committed in the same change.
 
@@ -711,6 +711,64 @@ apply. A manual dispatch defaults to `mode: plan`, which writes only the proposa
 issue. The agent only proposes; `.github/tools/src/scripts/backlog-grooming.ts` applies the plan within per-run caps and
 only edits Feature issues that carry the `agentics: feature` label. Its lock follows the same recompile rule as
 `release.md`: edit the source, recompile, and commit the lock in the same change.
+
+### Recompile gh-aw workflow locks
+
+`Check / gh-aw lock drift` recompiles `release.md` and `backlog-grooming.md` with the exact `gh-aw` release pinned in
+`.github/workflows/validate.yml` (`GH_AW_VERSION` and `GH_AW_SHA256` in the `gh-aw-lock-drift` job). Local recompilation
+must use that same release so the generated locks match CI byte for byte.
+
+To run the pinned compiler standalone without changing your global `gh` extensions, download the matching release asset
+and `checksums.txt` from `github/gh-aw`, verify the SHA-256 checksum, and compile both workflows:
+
+```bash
+# macOS / Linux (substitute linux-amd64, linux-arm64, darwin-arm64, or darwin-amd64)
+VERSION=v1.4.8
+ASSET=linux-amd64
+TMP=$(mktemp -d)
+gh release download "$VERSION" -R github/gh-aw -D "$TMP" -p checksums.txt -p "$ASSET"
+(cd "$TMP" && grep "  $ASSET\$" checksums.txt | sha256sum -c -)   # macOS: shasum -a 256 -c -
+chmod 0755 "$TMP/$ASSET"
+"$TMP/$ASSET" compile release
+"$TMP/$ASSET" compile backlog-grooming
+```
+
+```powershell
+# Windows (substitute windows-amd64.exe or windows-arm64.exe)
+$version = "v1.4.8"
+$asset = "windows-amd64.exe"
+$tmp = Join-Path ([System.IO.Path]::GetTempPath()) "gh-aw-$version"
+New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+gh release download $version -R github/gh-aw -D $tmp --clobber -p checksums.txt -p $asset
+$expected = (Select-String -Path "$tmp\checksums.txt" -Pattern "  $([regex]::Escape($asset))$").Line.Split()[0]
+$actual = (Get-FileHash "$tmp\$asset" -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($actual -ne $expected) { throw "checksum mismatch: expected $expected, got $actual" }
+& "$tmp\$asset" compile release
+& "$tmp\$asset" compile backlog-grooming
+```
+
+Alternatively, install the `gh` extension pinned to the same tag (`gh extension install github/gh-aw --pin v1.4.8`,
+after removing any other pinned version), confirm `gh aw version` matches `GH_AW_VERSION`, and run
+`gh aw compile release` and `gh aw compile backlog-grooming`.
+
+Ordinary edits reuse the action SHAs cached in `.github/aw/actions-lock.json` and need no GitHub token. If a source edit
+or compiler upgrade adds or changes an action reference, compile with GitHub authentication (`gh auth login` or
+`GH_TOKEN`) so `gh-aw` updates `.github/aw/actions-lock.json`, then regenerate and verify
+`.github/workflows/actions.lock` using the `gh-actions-lock` version pinned in `.github/workflows/verify-lockfile.yml`:
+
+```bash
+gh actions-lock --no-narrow --ignore-local-actions
+node .github/tools/src/scripts/ci-actions-lock.ts
+```
+
+Pass `--no-narrow` so `gh actions-lock` keeps the commit SHAs that `gh-aw` emitted in `*.lock.yml`; narrowing them to
+tags would trip `Check / gh-aw lock drift`. To run the same drift check CI runs (with the pinned `gh-aw` binary on
+`PATH`), run `GH_AW_VERSION=v1.4.8 node .github/tools/src/scripts/ci-gh-aw.ts check`.
+
+When upgrading the pinned `gh-aw` release itself, choose a non-prerelease tag on `github/gh-aw`, verify `linux-amd64`
+against the release's `checksums.txt`, update `GH_AW_VERSION` and `GH_AW_SHA256` in `.github/workflows/validate.yml` and
+the pinned version assertions in `.github/tools/src/scripts/ci-workflow.test.ts`, recompile both workflows, update
+`.github/workflows/actions.lock`, review any generated permissions or action changes, and run `npm run plugin:validate`.
 
 ## Evaluate a proposed skill change
 
