@@ -103,20 +103,22 @@ for (const [file, prepare, stage] of [
     assert.deepEqual(stageIdentityViolations(prepare, stage), []);
   });
   test(`${file} rejects substituted identity producers and bytes`, () => {
+    const out = (expr: string): string =>
+      file.endsWith(".lock.yml") ? `"${expr}"` : expr;
     for (const [old, replacement, want] of [
       [
-        "target_sha: ${{ needs.prepare.outputs.target_sha }}",
-        "target_sha: ${{ inputs.target_sha }}",
+        `target_sha: ${out("${{ needs.prepare.outputs.target_sha }}")}`,
+        `target_sha: ${out("${{ inputs.target_sha }}")}`,
         "stage output target_sha must come from needs.prepare.outputs.target_sha",
       ],
       [
-        "state_artifact_id: ${{ steps.upload_state.outputs.artifact-id }}",
-        "state_artifact_id: ${{ needs.agent.outputs.id }}",
+        `state_artifact_id: ${out("${{ steps.upload_state.outputs.artifact-id }}")}`,
+        `state_artifact_id: ${out("${{ needs.agent.outputs.id }}")}`,
         "stage output state_artifact_id must come from steps.upload_state.outputs.artifact-id",
       ],
       [
-        "state_sha256: ${{ steps.record_state.outputs.sha256 }}",
-        "state_sha256: ${{ steps.upload_state.outputs.artifact-digest }}",
+        `state_sha256: ${out("${{ steps.record_state.outputs.sha256 }}")}`,
+        `state_sha256: ${out("${{ steps.upload_state.outputs.artifact-digest }}")}`,
         "stage output state_sha256 must come from steps.record_state.outputs.sha256",
       ],
       [
@@ -154,8 +156,8 @@ for (const [file, prepare, stage] of [
       stageIdentityViolations(
         replaceOnce(
           prepare,
-          "target_sha: ${{ steps.target.outputs.sha }}",
-          "target_sha: ${{ steps.shape.outputs.sha }}",
+          `target_sha: ${out("${{ steps.target.outputs.sha }}")}`,
+          `target_sha: ${out("${{ steps.shape.outputs.sha }}")}`,
         ),
         stage,
       ),
@@ -207,7 +209,10 @@ test("a billing change that breaks the organization rule is reported", () => {
     assert.deepEqual(orgBillingViolations(mutated), want, label);
   }
   const detection = lockSection(compiled, "\n  detection:\n", "\n  level:\n");
-  const withoutPermission = replaceFirst(detection, agentPermission, "");
+  const withoutPermission = detection.replace(
+    /^ {6}copilot-requests: write(?: #.*)?\r?\n/m,
+    "",
+  );
   assert.notEqual(withoutPermission, detection);
   assert.deepEqual(
     orgBillingViolations(replaceFirst(compiled, detection, withoutPermission)),
@@ -348,7 +353,7 @@ test("a compiled trigger change that breaks the dispatch contract is reported", 
   }
 });
 
-test("the compiled detection job installs the detector on every path", () => {
+test("the compiled detection job concludes safely on every path", () => {
   assert.deepEqual(detectionBootstrapViolations(lock), []);
 });
 

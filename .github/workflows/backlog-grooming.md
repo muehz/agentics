@@ -71,15 +71,7 @@ safe-outputs:
             model: gpt-6-luna
         max-ai-credits: 50
         continue-on-error: false
-        steps:
-            # Same installer step as release.md; keep the two identical.
-            - name: Install detector for skipped-run conclusion
-              if: ${{ !cancelled() && steps.detection_guard.outputs.run_detection != 'true' }}
-              run:
-                  bash "${RUNNER_TEMP}/gh-aw/actions/install_threat_detect_binary.sh" v0.5.3 --artifact-base-url
-                  https://github.com/github/gh-aw-threat-detection/releases/download --sha256-amd64
-                  7cfab3bd02717968a0584ddd3790cff22550059e36d6f656c4f35e9d27851009 --sha256-arm64
-                  6f355949af98e7b5527a958ac11431bd7867db45c0191b94c3a205c662181cc6
+        report-as-issue: false
     jobs:
         apply-grooming:
             description:

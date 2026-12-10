@@ -948,7 +948,7 @@ function assertGhAwDrift(
   assert.ok(
     install !== null &&
       install.includes(GH_AW_INSTALL_RUN) &&
-      install.includes("          GH_AW_VERSION: v1.0.1\n") &&
+      install.includes("          GH_AW_VERSION: v1.4.8\n") &&
       /^ {10}GH_AW_SHA256: [0-9a-f]{64}$/m.test(install),
     "gh-aw must be installed from the pinned release and checksum by the module",
   );
@@ -964,7 +964,7 @@ function assertGhAwDrift(
   assert.ok(
     check !== null &&
       check.includes(GH_AW_CHECK_RUN) &&
-      check.includes("          GH_AW_VERSION: v1.0.1\n") &&
+      check.includes("          GH_AW_VERSION: v1.4.8\n") &&
       [".github/workflows", ".github/aw", ".gitattributes"].every((p) =>
         paths.includes(p),
       ),
@@ -2992,7 +2992,7 @@ test("Windows dispatch and release rederivation guards reject drift", () => {
   const unpinned = replaceInJob(
     source,
     "gh-aw-lock-drift",
-    "          GH_AW_VERSION: v1.0.1\n          GH_AW_SHA256:",
+    "          GH_AW_VERSION: v1.4.8\n          GH_AW_SHA256:",
     "          GH_AW_SHA256:",
   );
   assert.throws(

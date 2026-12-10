@@ -18,7 +18,7 @@ const MODULE = path.join(import.meta.dirname, "ci-gh-aw.ts");
 const BINARY = Buffer.from("not really gh-aw");
 const SHA = createHash("sha256").update(BINARY).digest("hex");
 const URL =
-  "https://github.com/github/gh-aw/releases/download/v1.0.1/linux-amd64";
+  "https://github.com/github/gh-aw/releases/download/v1.4.8/linux-amd64";
 
 function tempDir(t: test.TestContext): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "agentics-gh-aw-"));
@@ -48,7 +48,7 @@ function harness(
     temp,
     githubPath,
     env: {
-      GH_AW_VERSION: "v1.0.1",
+      GH_AW_VERSION: "v1.4.8",
       GH_AW_SHA256: sha,
       RUNNER_TEMP: temp,
       GITHUB_PATH: githubPath,
@@ -189,7 +189,7 @@ test("check compiles release then backlog-grooming then looks at the porcelain s
   const f = fakes("");
   const out: string[] = [];
   const status = main(["check"], {
-    env: { GH_AW_VERSION: "v1.0.1" },
+    env: { GH_AW_VERSION: "v1.4.8" },
     run: f.run,
     write: (line) => out.push(line),
   });
@@ -223,7 +223,7 @@ test("check on a dirty tree prints the status, the diff and the exact error and 
   const f = fakes(" M .github/workflows/release.lock.yml\n");
   const out: string[] = [];
   const status = await main(["check"], {
-    env: { GH_AW_VERSION: "v1.0.1" },
+    env: { GH_AW_VERSION: "v1.4.8" },
     run: f.run,
     write: (line) => out.push(line),
   });
@@ -236,7 +236,7 @@ test("check on a dirty tree prints the status, the diff and the exact error and 
     ],
   );
   assert.deepEqual(out, [
-    "::error::A gh-aw lock is stale. Run 'gh aw compile release' and 'gh aw compile backlog-grooming' with gh-aw v1.0.1 and commit the result alongside the source change.",
+    "::error::A gh-aw lock is stale. Run 'gh aw compile release' and 'gh aw compile backlog-grooming' with gh-aw v1.4.8 and commit the result alongside the source change.",
   ]);
 });
 

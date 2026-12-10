@@ -44,18 +44,17 @@ function moveCommandVerifyAfterAttestation(source: string): string {
   return replaceFirst(removed, nextStep, "\n" + verifyStep + nextStep);
 }
 
-// Moves the pinned threat-detect installer call out of the
-// skipped-run step to a new step elsewhere in the detection job. The relocated call is identical, so the "installed at
-// least twice, identically" check still passes and only the "the skipped-run step itself invokes it" check can catch it.
-function moveBootstrapInstallerOutOfSkippedRunStep(source: string): string {
+// Moves the conclude_threat_detection.sh call out of the skipped-run conclusion step to a new step elsewhere in the
+// detection job, so only the "the skipped-run conclusion step itself invokes it" check can catch it.
+function moveConclusionOutOfSkippedRunStep(source: string): string {
   const prefix =
-    'run: bash "${RUNNER_TEMP}/gh-aw/actions/install_threat_detect_binary.sh" ';
+    'bash "${RUNNER_TEMP}/gh-aw/actions/conclude_threat_detection.sh"';
   const start = source.indexOf(prefix);
   if (start < 0) return source;
   const line = source.slice(start).split("\n")[0] ?? "";
   const at = source.indexOf(line);
   if (at < 0) return source;
-  const removed = source.slice(0, at) + source.slice(at + line.length);
+  const removed = source.slice(0, at) + "true" + source.slice(at + line.length);
 
   const detectionMarker = "\n  detection:\n";
   const detectionAt = removed.indexOf(detectionMarker);
@@ -65,7 +64,7 @@ function moveBootstrapInstallerOutOfSkippedRunStep(source: string): string {
   const next = /^ {2}[A-Za-z_]+:\r?\n/m.exec(rest);
   const insertAt = next === null ? rest.length : next.index;
   const relocated =
-    "      - name: Relocated installer for mutation test\n        " +
+    "      - name: Relocated conclusion for mutation test\n        run: " +
     line +
     "\n";
   return (
@@ -247,7 +246,17 @@ export const artifactCases: readonly MutationCase[] = [
     moveCommandVerifyAfterAttestation,
   ),
   detectionCase(
-    "relocating the bootstrap installer out of the skipped-run step leaves that path uninstalled",
-    moveBootstrapInstallerOutOfSkippedRunStep,
+    "relocating the conclusion script out of the skipped-run step leaves that path unconcluded",
+    moveConclusionOutOfSkippedRunStep,
+  ),
+  detectionCase(
+    "reintroducing the retired threat-detect binary installer breaks skipped runs on gh-aw v1.4+",
+    (s) =>
+      replaceFirst(
+        s,
+        'bash "${RUNNER_TEMP}/gh-aw/actions/conclude_threat_detection.sh"',
+        'bash "${RUNNER_TEMP}/gh-aw/actions/install_threat_detect_binary.sh"\n          bash "${RUNNER_TEMP}/gh-aw/actions/conclude_threat_detection.sh"',
+      ),
+    "retired install_threat_detect_binary.sh",
   ),
 ];

@@ -798,14 +798,14 @@ jobs:
 
       - name: Install pinned gh-aw
         env:
-          GH_AW_VERSION: v1.0.1
-          GH_AW_SHA256: 746d0b41d5fb87e2c010b8ac23a464436bb745ff89fbd19a3456431942c37652
+          GH_AW_VERSION: v1.4.8
+          GH_AW_SHA256: 706ecc3eb412d19e0fa4059c87bf8e18c945e61d1e599792697e76886a567826
         run: node .github/tools/src/scripts/ci-gh-aw.ts install
 
       - name: Recompile and diff the locks
         run: node .github/tools/src/scripts/ci-gh-aw.ts check
         env:
-          GH_AW_VERSION: v1.0.1
+          GH_AW_VERSION: v1.4.8
 
   # The macOS and Windows hook checks in validate-manual.yml run only on manual dispatch, never on a pull request, a
   # push to main or the weekly schedule. A dispatch is never scoped, so it runs them in full. validation-summary
