@@ -572,6 +572,7 @@ test("the first family that raises an audit error stops the run: earlier failure
         "orchestration-file-present",
         "orchestration-file-present",
         ...Array<string>(4).fill("reference-link"),
+        "reference-attribution",
       ]);
     },
     { sharedContracts: "absent" },
@@ -2547,6 +2548,7 @@ test("every references directory is removed", async () => {
           "review",
           "execute",
           "decompose",
+          "docs",
           "gh",
           "routing",
         ].map(
@@ -2574,6 +2576,11 @@ test("every references directory is removed", async () => {
         path: `skills/${name}/SKILL.md`,
         message: "dangling link -> ../execute/references/flow-state.md",
       })),
+      {
+        rule: "reference-attribution",
+        path: "skills/docs/references/co-authoring-workflow.md",
+        message: "attributed third-party file missing",
+      },
     ],
   );
 });

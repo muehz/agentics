@@ -64,6 +64,11 @@ const APACHE_ATTRIBUTED_FILES: ReadonlyArray<{ rel: string; notice: string }> =
       notice:
         "<!-- Adapted from anthropics/skills doc-coauthoring (Apache-2.0); modified. -->",
     },
+    {
+      rel: "skills/docs/references/co-authoring-workflow.md",
+      notice:
+        "<!-- Adapted from anthropics/skills doc-coauthoring (Apache-2.0); modified. -->",
+    },
   ];
 
 // The skills that ask decision questions, and the line that opens each pasted copy of the question format.

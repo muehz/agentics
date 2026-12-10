@@ -48,7 +48,7 @@ const PINS: Record<string, readonly Pin[]> = {
     ],
     [
       "THIRD_PARTY_NOTICES.md",
-      "7c37f7b4daf226450b6c9484598e588cbcdebe9b3136df2d3c56dd5c533aa031",
+      "96d36ef5b44860279bae73a6b38917a0c6a05abf6f7bb5d31f0acf906104590c",
     ],
     [
       "docs/ARCHITECTURE.md",
@@ -93,6 +93,10 @@ const PINS: Record<string, readonly Pin[]> = {
     [
       "skills/docs/SKILL.md",
       "aed3f612807264f5d259353aa216eded10730b07b1133efb1873fdd86a2def24",
+    ],
+    [
+      "skills/docs/references/co-authoring-workflow.md",
+      "aa876ee4b9612e3994cd340c1e25ec886b2f2315bfb9058ab0afe38395eab27a",
     ],
     [
       "skills/execute/SKILL.md",
@@ -222,11 +226,15 @@ const PINS: Record<string, readonly Pin[]> = {
   reference: [
     [
       "THIRD_PARTY_NOTICES.md",
-      "7c37f7b4daf226450b6c9484598e588cbcdebe9b3136df2d3c56dd5c533aa031",
+      "96d36ef5b44860279bae73a6b38917a0c6a05abf6f7bb5d31f0acf906104590c",
     ],
     [
       "skills/docs/SKILL.md",
       "aed3f612807264f5d259353aa216eded10730b07b1133efb1873fdd86a2def24",
+    ],
+    [
+      "skills/docs/references/co-authoring-workflow.md",
+      "aa876ee4b9612e3994cd340c1e25ec886b2f2315bfb9058ab0afe38395eab27a",
     ],
     [
       "skills/review/references/axes/axes-mode.md",

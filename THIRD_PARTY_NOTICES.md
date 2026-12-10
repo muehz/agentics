@@ -81,9 +81,9 @@ This project includes limited adaptations and inspirations from the Apache-2.0-l
 - `forge` (`agent` and `instructions` modes; originally `agents-authoring` and `instructions-authoring`) — evaluation
   workflows were inspired by Anthropic skill patterns and rewritten for this repository.
 - `docs` (`build` mode; originally `documentation-authoring` / `doc-coauthoring`) — adapted under Apache-2.0. The
-  workflow was made platform-neutral (Claude-specific references removed) and integrated into `skills/docs/SKILL.md`
-  (carrying the required Apache-2.0 §4(b) modification header) and `skills/docs/references/co-authoring-workflow.md`
-  (retaining the three-stage structure at ~2% 6-gram retention, below the manifest's 20% floor).
+  workflow was made platform-neutral (Claude-specific references removed) and integrated into `skills/docs/SKILL.md` and
+  `skills/docs/references/co-authoring-workflow.md` (~2% 6-gram retention for the three-stage structure); both files
+  carry the pinned Apache-2.0 §4(b) modification header and manifest rows below.
 - `mcp-builder` material was vendored into the `forge` skill's `mcp` mode and removed in November 2026 in favour of the
   upstream skill and the MCP documentation.
 - The `docx`, `xlsx`, `pptx`, and `pdf` skills are **not** adopted here. Upstream moved all four from a source-available
@@ -651,6 +651,7 @@ context-reduction pass.
 | `diagnose/references/feedback-loop-construction.md`                     | mattpocock/skills       | MIT        | `skills/engineering/diagnosing-bugs/SKILL.md`                                           | 53%      |
 | `diagnose/references/root-cause-tracing.md`                             | obra/superpowers        | MIT        | `skills/systematic-debugging/root-cause-tracing.md`                                     | 39%      |
 | `docs/SKILL.md`                                                         | anthropics/skills       | Apache-2.0 | `skills/doc-coauthoring/SKILL.md`                                                       | <20%     |
+| `docs/references/co-authoring-workflow.md`                              | anthropics/skills       | Apache-2.0 | `skills/doc-coauthoring/SKILL.md`                                                       | <20%     |
 | `docs/references/slop-patterns.md`                                      | cursor/plugins (pstack) | MIT        | `pstack/skills/unslop/SKILL.md`                                                         | 71%      |
 | `docs/references/technical-writing.md`                                  | cursor/plugins (pstack) | MIT        | `pstack/skills/technical-writing/SKILL.md`                                              | 57%      |
 | `execute/references/arena-mode.md`                                      | cursor/plugins (pstack) | MIT        | `pstack/skills/arena/SKILL.md`                                                          | 30%      |

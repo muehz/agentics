@@ -114,7 +114,7 @@ test("the template allowlist, the notices file and the Apache files hold their p
   assert.equal(NOTICES_FILE, "THIRD_PARTY_NOTICES.md");
   assert.deepEqual(
     APACHE_ATTRIBUTED_FILES.map((entry) => entry.rel),
-    ["skills/docs/SKILL.md"],
+    ["skills/docs/SKILL.md", "skills/docs/references/co-authoring-workflow.md"],
   );
 });
 
@@ -288,7 +288,7 @@ test("a missing skills directory leaves one missing-Apache failure and still run
     remove(root, NOTICES_FILE);
     assert.deepEqual(
       (await failuresOf(root))
-        .slice(1)
+        .slice(APACHE_ATTRIBUTED_FILES.length)
         .map((one) => [one.rule, one.path, one.message]),
       [["notices-manifest", NOTICES_FILE, "third-party notices file missing"]],
     );
@@ -309,7 +309,7 @@ test("skills as a regular file leaves one missing-Apache failure on Windows and 
       return;
     }
     const failures = await failuresOf(root);
-    assert.equal(failures.length, 1);
+    assert.equal(failures.length, APACHE_ATTRIBUTED_FILES.length);
     for (const one of failures) assert.equal(one.rule, "reference-attribution");
   });
 });
@@ -952,18 +952,16 @@ test("the retired pointer form of the docs notice gives the pointer failure then
   });
 });
 
-test("removing the whole docs skill leaves one missing-file failure", async () => {
+test("removing the whole docs skill leaves one missing-file failure per Apache-attributed docs file", async () => {
   await withSkillsRepo(async (root) => {
     remove(root, "skills/docs");
     assert.deepEqual(
       (await failuresOf(root)).map((one) => [one.rule, one.path, one.message]),
-      [
-        [
-          "reference-attribution",
-          DOCS_SKILL,
-          "attributed third-party file missing",
-        ],
-      ],
+      APACHE_ATTRIBUTED_FILES.map((entry) => [
+        "reference-attribution",
+        entry.rel,
+        "attributed third-party file missing",
+      ]),
     );
   });
 });
@@ -2148,7 +2146,12 @@ test("the notices content replaced", async () => {
     await auditSlice(METADATA_SLICE, (r) =>
       writeFile(r, NOTICES_FILE, "# Nothing\n"),
     ),
-    failing(noticesFailure(MISSING_HEADING), noticesFailure(NO_DOCS_ROW)),
+    failing(
+      noticesFailure(MISSING_HEADING),
+      ...APACHE_ATTRIBUTED_FILES.map((entry) =>
+        noticesFailure(`no manifest row for ${entry.rel}`),
+      ),
+    ),
   );
 });
 
