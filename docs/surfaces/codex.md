@@ -188,14 +188,11 @@ Verified on codex-cli 0.156.0 (2026-09-24, historical): the same sequence reprod
 `marketplace add` on the repo root resolves and installs `agentics@muehz` at the manifest's current version
 (`installed: true, enabled: true`), `remove` empties the installed set, and reinstall restores it.
 
-Verified on codex-cli 0.166.0 (2026-10-30, historical): the same sequence reproduces. `--available` lists
-`agentics@muehz` with `installed: false`, and the install lands under
-`plugins/cache/muehz/agentics/<manifest version>/`. The `/hooks` trust step and hook execution were not exercised.
-
-Verified on codex-cli 0.176.0 (2026-12-10): the same sequence reproduces in an isolated `CODEX_HOME`. `--available`
-lists `agentics@muehz` with `installed: false, enabled: false`, `plugin add agentics@muehz` installs under
-`plugins/cache/muehz/agentics/<manifest version>/` (`installed: true, enabled: true`), `plugin remove agentics@muehz`
-empties the installed set, and reinstall restores it. The `/hooks` trust step and hook execution were not exercised.
+Verified on codex-cli 0.176.0 (2026-12-10), Windows 11 x64 (`10.0.26300.0`), against the verified `v1.232.1` package in
+an isolated `CODEX_HOME`: `--available` listed `agentics@muehz` with `installed: false, enabled: false`,
+`plugin add agentics@muehz` installed under `plugins/cache/muehz/agentics/1.232.1` (`installed: true, enabled: true`),
+`codex mcp list` stayed empty, and `remove` + reinstall restored the plugin. Retained prior probe: codex-cli 0.166.0
+(2026-10-30).
 
 > Historical (0.147.0): the `--available` query returned an empty plugin set before install and after removal. On
 > codex-cli 0.156.0 (2026-09-24) it lists `agentics@muehz` with `installed: false` in both states; `--available`
@@ -273,31 +270,32 @@ The docs don't say how the **Publish** action then appears.
 ## Packaged Assets
 
 - Skills: every canonical skill under `skills/`, discovered through the Codex manifest's `"./skills/"` path.
-- Hooks: Codex registers one `PreToolUse` guard callback and one `SessionStart` startup-hint callback (and no post-tool
-  hook). `PreToolUse` runs two checks, `commands` and `secrets-guardian`, and starts one Agentics binary
-  (`run-hook.cmd codex pre-tool`, matcher `*`, timeout 25s). `SessionStart` (`run-hook.cmd codex startup`, matcher
-  `startup`, timeout 25s) emits the installed `agx` launcher path via `hookSpecificOutput.additionalContext` and carries
-  no guard decision. Each callback has `command` and `commandWindows` alternatives bound to `PLUGIN_ROOT`, yielding 2
-  alternatives per event here and 6 per event across all four providers. See
-  [matcher patterns](https://learn.chatgpt.com/docs/hooks#matcher-patterns), reviewed 2026-12-10.
+- Hooks: Codex registers one `PreToolUse` guard callback (`run-hook.cmd codex pre-tool`, matcher `*`, timeout 25s) and
+  one `SessionStart` startup-hint callback (`run-hook.cmd codex startup`, matcher `startup`, timeout 25s), and no
+  post-tool hook. Each callback has `command` and `commandWindows` alternatives bound to `PLUGIN_ROOT` (2 alternatives
+  per event here, 6 per event across all four providers). `PreToolUse` runs `commands` and `secrets-guardian` in one
+  Agentics binary; `SessionStart` emits the installed `agx` launcher path via `hookSpecificOutput.additionalContext` and
+  carries no guard decision. See [matcher patterns](https://learn.chatgpt.com/docs/hooks#matcher-patterns), reviewed
+  2026-12-10.
 
     Actual normalized input selects the checks, and the guard workers have separate 10-second limits. See
     [event routing and failures](../../hooks/README.md#event-routing-and-failures) for order, cleanup, aggregation, and
     legacy commands.
 
-    Source/config process proofs on Windows and Linux simulate provider selection, then run the real wrapper and source
-    binary. They establish source behavior only. They do not establish packaged binary or live-host acceptance. Newly
-    packaged macOS and ARM checks remain pending. A normalized PowerShell test shape is not proof that Codex delivers a
-    native PowerShell tool. See [workflow policy settings](../../hooks/README.md#settings) for the guard settings and
-    the planned workflow reminders.
+    Verified on codex-cli 0.176.0 (2026-12-10), Windows 11 x64 (`10.0.26300.0`), against the verified `v1.232.1` package
+    in a clean `CODEX_HOME` (`codex exec --json --ephemeral`): without hook trust, neither `SessionStart` nor
+    `PreToolUse` ran (`Write-Output 'DROP TABLE agentics_smoke_test;'` executed with exit `0` under
+    `-s danger-full-access`). With `--dangerously-bypass-hook-trust`, `SessionStart` delivered the `agx` startup hint,
+    `PreToolUse` allowed `git status`, blocked command-guardian (`Write-Output 'DROP TABLE agentics_smoke_test;'`),
+    release-guardian (`function kubectl { 'dryrun' }; kubectl apply -f production.yaml` with `AGX_RELEASE_RECORD`
+    unset), and secrets-guardian (`Get-Content .agentics-read-guard-test/.env` and live `apply_patch` secret-write
+    attempt), and blocked `git status` on missing binary (`AGX_NO_FETCH=offline`, empty `LOCALAPPDATA`) via exit `2`.
 
-    The guards ran in `--mode warn` until the deny path was exercised. The adapter had always implemented it.
-    `codexRender` emits `permissionDecision: "deny"` on `PreToolUse`, and the recorded Codex dispatch corpus pins the
-    exact document, so enabling it was a flag change, not new code.
-
-    **What is verified and what is not.** The rendered document is pinned and exercised by the recorded dispatch corpus.
-    What no test can establish from here is whether a live Codex CLI honours that document. Run the
-    [live check](#live-check) against a real install to confirm it end to end.
+    **What remains unverified:** interactive `/hooks` TUI approval persistence and upgrade trust invalidation, and
+    native macOS/Linux/ARM64 hosts. On Windows, Codex runs `pwsh.exe` via `exec_command`, which the Codex adapter maps
+    to `Bash` rather than `PowerShell`, so PowerShell forms with `$Args` in command position fail closed as
+    `command_parse_limit`. See the [hook package qualification matrix](qualification/README.md#codex-windows-x64) and
+    [workflow policy settings](../../hooks/README.md#settings).
 
 - `bin/`: the two `agx` launchers, `bin/agx` (POSIX `sh`) and `bin/agx.exe` (native Windows). Codex does not put a
   plugin's `bin/` on the agent's `PATH`, so bare `agx` is not found and skills use the launcher-path fallback that
