@@ -359,15 +359,20 @@ require("node:module").syncBuiltinESMExports();
   if (process.platform !== "win32") {
     fs.chmodSync(hooksDir, 0o555);
     fs.chmodSync(huskyDir, 0o555);
-    t.after(() => {
+  }
+  try {
+    const wtInstall = runInstaller(wt, { required: true, probe });
+    assert.equal(wtInstall.status, 0, wtInstall.stdout + wtInstall.stderr);
+    assert.doesNotMatch(
+      wtInstall.stdout + wtInstall.stderr,
+      /Permission denied/,
+    );
+  } finally {
+    if (process.platform !== "win32") {
       fs.chmodSync(huskyDir, 0o755);
       fs.chmodSync(hooksDir, 0o755);
-    });
+    }
   }
-
-  const wtInstall = runInstaller(wt, { required: true, probe });
-  assert.equal(wtInstall.status, 0, wtInstall.stdout + wtInstall.stderr);
-  assert.doesNotMatch(wtInstall.stdout + wtInstall.stderr, /Permission denied/);
 });
 
 test("installer fails actionably when shared Git hooks directory is read-only and hooks are missing", (t) => {
@@ -381,15 +386,17 @@ test("installer fails actionably when shared Git hooks directory is read-only an
   const hooksParent = path.join(root, ".git", "hooks");
   fs.mkdirSync(hooksParent, { recursive: true });
   fs.chmodSync(hooksParent, 0o555);
-  t.after(() => fs.chmodSync(hooksParent, 0o755));
-
-  const result = runInstaller(root, { required: true });
-  assert.equal(result.status, 1, result.stdout + result.stderr);
-  assert.match(result.stderr, /Cannot install Git hooks in /);
-  assert.match(
-    result.stderr,
-    /Run npm run prepare from a terminal with write access to the repository's shared Git directory/,
-  );
+  try {
+    const result = runInstaller(root, { required: true });
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stderr, /Cannot install Git hooks in /);
+    assert.match(
+      result.stderr,
+      /Run npm run prepare from a terminal with write access to the repository's shared Git directory/,
+    );
+  } finally {
+    fs.chmodSync(hooksParent, 0o755);
+  }
 });
 
 test("migrates an existing .github/husky/_ install cleanly and removes legacy generated files", (t) => {
