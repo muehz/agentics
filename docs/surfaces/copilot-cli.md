@@ -69,11 +69,9 @@ Invoke an installed Agentics skill as `/agentics:<skill>`.
 - `bash` and `powershell` command fields
 - `${COPILOT_PLUGIN_ROOT}` / `$env:COPILOT_PLUGIN_ROOT` for plugin-relative hook dispatch
 
-Agentics registers one `preToolUse` callback and none afterward in `hooks/hooks.copilot.json`. The command is
-`run-hook.cmd copilot pre-tool`, with no flags. It has `bash` and `powershell` alternatives, yielding 2 alternatives
-here and 5 across all three providers. The event starts one Agentics binary for its selected logical checks.
-
-Pre uses matcher `.*` with `timeoutSec: 25`. See
+Agentics registers one `preToolUse` callback (`run-hook.cmd copilot pre-tool`, matcher `.*`, `timeoutSec: 25`) and one
+`sessionStart` callback (`run-hook.cmd copilot startup`, `timeoutSec: 25`) in `hooks/hooks.copilot.json`, each with
+`bash` and `powershell` alternatives. `preToolUse` starts one Agentics binary for its selected logical checks. See
 [matcher filtering](https://docs.github.com/en/copilot/reference/hooks-reference#matcher-filtering), reviewed
 2026-10-14.
 
@@ -81,10 +79,18 @@ Actual normalized input selects the checks, and the guards have separate 10-seco
 [event routing and failures](../../hooks/README.md#event-routing-and-failures) for order, cleanup, aggregation, and
 retained single-check commands.
 
-Source/config process proofs on Windows and Linux simulate provider selection, then run the real wrapper and source
-binary. They establish source behavior only. They do not establish packaged binary or live-host acceptance. Newly
-packaged macOS and ARM checks remain pending. See [workflow policy settings](../../hooks/README.md#settings) for the
-guard settings and the planned workflow reminders.
+Verified on Copilot CLI 1.0.114 (2026-12-10), Windows 11 x64 (`10.0.26300.0`), against the verified `v1.232.1` package
+in isolated `COPILOT_HOME`/`COPILOT_CACHE_HOME`: unsandboxed sessions delivered `sessionStart` (`additionalContext` with
+`bin/agx.exe`), allowed `powershell` (`git status`), denied command-guardian
+(`Write-Output 'DROP TABLE agentics_smoke_test;'`), release-guardian (PowerShell `kubectl` shadow function with
+`AGX_RELEASE_RECORD` unset), and secrets-guardian (`view` `.env`) via `permissionDecision: "deny"` on exit `0`,
+auto-fetched `agx-windows-amd64.exe` when unpreseeded, and failed closed on missing binary (`AGX_NO_FETCH=offline`,
+empty `LOCALAPPDATA`) with `Denied by preToolUse hook: hook exited with code 2`. In `--sandbox` mode (Windows MXC
+ProcessContainer, `supported: true`), preseeded packages delivered `sessionStart`, allowed `git status`, and denied
+command-guardian, while unpreseeded packages failed closed at exit `2` because runtime auto-fetch cannot complete inside
+the sandbox — preseed `hooks/bin/<runtime>` before using `--sandbox`. Native macOS, Linux, and ARM64 live sessions
+remain unverified. See the [hook package qualification matrix](qualification/README.md#copilot-cli-windows-x64) and
+[workflow policy settings](../../hooks/README.md#settings).
 
 ### Agent Plugins 1.0
 
@@ -246,10 +252,13 @@ authenticated interactive session.
 Verified on Copilot CLI 1.0.98 (2026-10-24): a local-directory marketplace add of a tree with no
 `.github/plugin/marketplace.json` installed 26 skills.
 
-Verified on Copilot CLI 1.0.98 (2026-10-30): into a fresh isolated `COPILOT_HOME`/`COPILOT_CACHE_HOME`,
-`plugin marketplace list` showed only `awesome-copilot` before the add. `marketplace add` + `marketplace browse muehz`
-listed Agentics, `plugin install agentics@muehz` installed 26 skills live from the checkout, and `skill list --json`
-reported 26 plugin skills. A hosted add of `muehz/agentics` and the `/plugin` dashboard were not exercised.
+Verified on Copilot CLI 1.0.114 (2026-12-10), Windows 11 x64 (`10.0.26300.0`), against the verified `v1.232.1` package:
+into a fresh isolated `COPILOT_HOME`/`COPILOT_CACHE_HOME`, `plugin marketplace list` showed only `awesome-copilot`
+before the add. `marketplace add` + `marketplace browse muehz` listed Agentics, `plugin install agentics@muehz`
+installed 26 skills live (`"source": "live"`, `version: "1.232.1"`), `skill list --json` reported `26` enabled plugin
+skills of `29` total, `disable` → `enable` toggled `enabled`, and `copilot mcp list` remained unchanged (built-ins
+only). Retained prior probe: Copilot CLI 1.0.98 (2026-10-30). A hosted add of `muehz/agentics` and the interactive
+`/plugin` dashboard were not exercised.
 
 ## Enable, disable, and refresh
 
