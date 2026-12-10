@@ -76,16 +76,31 @@ export function initCheckout(root: string, tracked: string[] = []): void {
   if (tracked.length > 0) git(root, "add", "-f", "--", ...tracked);
 }
 
+/** Whether `root` already has a resolvable `HEAD` commit. */
+function hasHead(root: string): boolean {
+  return (
+    spawnSync("git", ["-C", root, "rev-parse", "--verify", "--quiet", "HEAD"], {
+      env: {
+        ...fixtureGitEnv(),
+        GIT_CEILING_DIRECTORIES: path.dirname(realpathSync(root)),
+      },
+      encoding: "utf8",
+    }).status === 0
+  );
+}
+
 /**
- * Turns `root` into a committed git checkout when it is not one yet, then creates an independent nested worktree at
- * `rel` on `branch`. Returns the absolute path of the nested worktree.
+ * Turns `root` into a committed git checkout when it has no `HEAD` commit yet (initializing and staging existing files
+ * when `.git` is absent, or committing the existing index when already initialized), then creates an independent nested
+ * worktree at `rel` on `branch`. Returns the absolute path of the nested worktree.
  */
 export function addWorktree(root: string, rel: string, branch: string): string {
   if (!existsSync(path.join(root, ".git"))) {
     git(root, "init", "-q");
     git(root, "add", "-A");
-    git(root, "commit", "-q", "--allow-empty", "-m", "fixture");
   }
+  if (!hasHead(root))
+    git(root, "commit", "-q", "--allow-empty", "-m", "fixture");
   const target = path.join(root, ...rel.split("/"));
   mkdirSync(path.dirname(target), { recursive: true });
   git(root, "worktree", "add", "-q", "-b", branch, target);
