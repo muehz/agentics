@@ -1,10 +1,16 @@
 # VS Code (Copilot Chat) Surface
 
-Register a verified Agentics package in your VS Code user settings, then check what the active harness loads.
+Install Agentics through [Copilot CLI](copilot-cli.md#install-and-discover) — VS Code inherits Copilot CLI plugins
+automatically without a separate VS Code settings entry.
 
-Verified on VS Code 1.140.0 (2026-11-23) on Windows x64. The CLI accepted isolated `--user-data-dir` and
-`--extensions-dir` arguments and returned an empty extension list with `--list-extensions`. Use the live check below to
-verify Agent Plugins loading and dispatch.
+Verified on VS Code 1.148.0 (2026-12-10) on Windows 11 x64 (`10.0.26300.0`), inheriting `agentics@muehz` `v1.232.1`
+installed via Copilot CLI (no `chat.pluginLocations` entry in VS Code `settings.json`): maintainer-run live Copilot Chat
+UI check confirmed automatic plugin discovery, `/agentics:routing` (`intent` → `execute` / `tdd`), `SessionStart` `agx`
+startup hint delivery, `PreToolUse` allow (`git status`) and deny across command-guardian, release-guardian, and
+secrets-guardian (`.env`), and `0` added MCP servers. A clean CLI profile probe (`--user-data-dir` / `--extensions-dir`,
+`--list-extensions` returning `0`) also passed on `1.148.0`. Missing-binary fault behavior inside VS Code UI and
+non-Windows hosts remain unverified. See the
+[hook package qualification matrix](qualification/README.md#vs-code-windows-x64).
 
 Provider behavior in this document was source-reviewed against the current official documentation and the release notes
 through 1.144 on 2026-10-30. None of it is Agentics-live-confirmed unless stated otherwise. Agentics makes no claim of
@@ -37,28 +43,11 @@ verified release archive or cover the Copilot harness.
 
 ## Configuration
 
-Use the absolute package path printed by the [verified setup guide](../guide/01-setup.md#verify-and-unpack). Open
-**Preferences: Open User Settings (JSON)**, enable Agent Plugins, and add the package path to `chat.pluginLocations`.
-Keep existing entries in that object.
-
-```json
-{
-    "chat.plugins.enabled": true,
-    "chat.pluginLocations": {
-        "/path/to/verified/agentics-plugin-v1.230.0": true
-    }
-}
-```
-
-On Windows, use a JSON path with escaped backslashes, such as `C:\\Agentics\\verified\\agentics-plugin-v1.230.0`. Reload
-VS Code, then follow the live check below. Organization policy can control Agent Plugins and allowed sources.
-
-### Installing through Copilot CLI instead
-
-VS Code documents that it automatically discovers plugins installed with the GitHub Copilot CLI, which keeps them under
-`~/.copilot/installed-plugins/`, and that a Copilot-harness session accepts `/plugin install <source>`. If you install
-Agentics that way (see [copilot-cli.md](copilot-cli.md)), confirm what VS Code actually discovers. Agentics has not
-exercised this route in VS Code.
+Agentics's supported VS Code route is **Copilot CLI inheritance**: install Agentics through
+[Copilot CLI](copilot-cli.md#install-and-discover) (which keeps plugins under `~/.copilot/installed-plugins/`), and VS
+Code discovers it automatically with no separate `chat.pluginLocations` entry in VS Code `settings.json`. Agentics does
+not support a separate `chat.pluginLocations` configuration route. Organization policy can still control Agent Plugins
+and allowed sources.
 
 ## What a settings edit does not establish
 
@@ -72,15 +61,18 @@ activation. Establishing enablement needs the live check below.
 
 ## Live check
 
-Settings alone cannot prove that VS Code loaded Agentics. After changing VS Code packaging:
+Settings or CLI installation alone cannot prove that VS Code loaded Agentics. After changing VS Code or Copilot
+packaging:
 
-1. In a disposable VS Code profile when practical, record the configured MCP servers before installing Agentics.
-2. Verify a release archive and add its unpacked package path to the user settings above.
+1. Record the configured MCP servers in VS Code before installing or updating Agentics.
+2. Install or update `agentics@muehz` through [Copilot CLI](copilot-cli.md#install-and-discover) with no
+   `chat.pluginLocations` override in VS Code `settings.json`.
 3. Reload VS Code.
-4. In Copilot Chat, confirm that Agentics is discoverable and invoke one Agentics skill. Do this once in a Local-harness
-   session and once in a Copilot-harness session, and record which harness each used.
+4. In Copilot Chat, confirm that Agentics is discoverable, invoke `/agentics:routing` (or run the setup verify prompt),
+   and run the allow and deny checks for [command guardian](../../hooks/README.md#command-guardian-live-check),
+   [release guardian](../../hooks/README.md#release-guardian-live-check), and
+   [secrets guardian](../../hooks/README.md#secrets-guardian-live-check). Record the VS Code version and active harness.
 5. Inspect the MCP server list again. Agentics should add none.
-6. Delete the package entry from `chat.pluginLocations` and confirm the local registration is gone.
 
 In Insiders, open that editor's user settings. Record the VS Code version and the invocation result. Remove the local
 registration even if the runtime check fails.
@@ -141,18 +133,14 @@ what happens to that config in a Copilot-harness session is unobserved.
 
 ## Reversibility
 
-Delete the Agentics package entry from `chat.pluginLocations` and reload. Keep other plugin locations and Agent Plugins
-settings that you use for other packages.
+Uninstall or disable `agentics@muehz` in [Copilot CLI](copilot-cli.md#enable-disable-and-refresh) and reload VS Code.
 
 ## Not Established by Retained Evidence
 
-The retained record does not establish skill invocation end-to-end; plugin discovery inside a live Chat session; which
-harness a session used or whether Agentics's skills and hooks load in each; whether organization policy blocked
-enablement on the probed account; `agent/runSubagent` dispatch, nesting, or cost-tier behavior in practice;
-project-scope settings; the Agent Host's behavior; whether a plugin installed through Copilot CLI loads in VS Code;
-whether the `muehz/agentics` marketplace entry resolves now that the repository carries its catalog under
-`.claude-plugin/marketplace.json`; or behavior on other VS Code versions and platforms. Use the live check to establish
-runtime activation.
+The retained record does not establish missing-binary fault handling inside VS Code UI; separate `chat.pluginLocations`
+registration (unsupported); whether organization policy blocks enablement on managed accounts; `agent/runSubagent`
+dispatch, nesting, or cost-tier behavior in practice; project-scope settings; or behavior on macOS and Linux. Use the
+live check to establish runtime activation on other versions and platforms.
 
 ## Packaged Assets
 

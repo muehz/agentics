@@ -63,12 +63,14 @@ instructions file rather than packaging it as a plugin rule.
 
 ## Hook protocol
 
-Repository-root `hooks.json` registers one `PreToolUse` hook under the `"agentics"` namespace with matcher `"*"`,
-command `"./hooks/run-hook.cmd" antigravity pre-tool`, and a 25-second timeout. `hooks/run-hook.cmd` resolves the
-platform binary under `hooks/bin/agx-<os>-<arch>` (fetching from the matching GitHub Release and verifying against
-`hooks/SHA256SUMS` when absent) and runs the grouped `pre-tool` event (`commands` for command-guardian and
-release-guardian, and `secrets-guardian`). See [`hooks/README.md`](../../hooks/README.md) for the full rule bank,
-environment variables, and `.agentics/hooks.json` workflow policy settings.
+Repository-root `hooks.json` registers one `PreToolUse` hook (matcher `"*"`, command
+`"./hooks/run-hook.cmd" antigravity pre-tool`) and one `SessionStart` hook (command
+`"./hooks/run-hook.cmd" antigravity startup`) under the `"agentics"` namespace, each with a 25-second timeout.
+`hooks/run-hook.cmd` resolves the platform binary under `hooks/bin/agx-<os>-<arch>` (fetching from the matching GitHub
+Release and verifying against `hooks/SHA256SUMS` when absent) and runs the grouped `pre-tool` event (`commands` for
+command-guardian and release-guardian, and `secrets-guardian`) or emits the `injectSteps` launcher startup hint. See
+[`hooks/README.md`](../../hooks/README.md) for the full rule bank, environment variables, and `.agentics/hooks.json`
+workflow policy settings.
 
 ### Wire contract
 
@@ -145,13 +147,22 @@ On Windows `cmd.exe`, invoke `"./hooks/run-hook.cmd" antigravity pre-tool` with 
 and send the allow payload: both `cmd.exe` and Bash must exit `0` with `decision: "deny"` on stdout and a diagnostic on
 stderr.
 
-Verified on agy 1.5.13 (2026-11-21): packaged-binary probes against `hooks/run-hook.cmd antigravity pre-tool` on both
-Windows `cmd.exe` and Git Bash returned exit `0` with exact `{"decision":"allow"}` and empty stderr for `run_command`
-(`git status`); exit `0` with `decision: "deny"` and empty stderr for command-guardian (`rm -rf /` and `npm publish`),
-secrets-guardian (`view_file` `.env`), and release-guardian (`kubectl apply -f production.yaml` with
-`AGX_RELEASE_RECORD` unset); and exit `0` with single-line JSON `decision: "deny"` on stdout plus non-empty stderr for
-the missing-binary `AGX_NO_FETCH=1` fail-closed probe (`agx: guard binary missing - failing closed` on `cmd.exe`;
-`agx: guard runtime unavailable - failing closed` on Git Bash).
+Verified on agy 1.5.28 (2026-12-10), Windows 11 x64 (`10.0.26300.0`), against the verified `v1.232.1` package:
+
+- **Live session (`agy -p ... --output-format stream-json --dangerously-skip-permissions`):** `SessionStart` injected
+  the `system_message` startup hint for `bin/agx.exe` (and failed open silently when the runtime was missing);
+  `PreToolUse` allowed `run_command` (`git status`), blocked command-guardian
+  (`Write-Output 'DROP TABLE agentics_smoke_test;'` -> `database_destruction`), secrets-guardian (`read_file` `.env` ->
+  `dotenv, critical`), and a PowerShell `kubectl` shadow function (`command_parse_limit`, because `run_command`
+  normalizes to `Bash`), and enforced missing-binary fail-closed (`AGX_NO_FETCH=offline`, empty `LOCALAPPDATA`) via
+  stdout JSON deny on exit `0` (`tool call denied by pre-tool hook: agx: guard binary missing - failing closed`).
+- **Packaged-binary dispatcher probes (`hooks/run-hook.cmd`):** returned exit `0` with `injectSteps` (`systemMessage`)
+  for `antigravity startup`; exit `0` with `{"decision":"allow"}` and empty stderr for `run_command` (`git status`);
+  exit `0` with `decision: "deny"` and empty stderr for command-guardian (`npm publish` stub), release-guardian
+  (`kubectl apply -f production.yaml` with `AGX_RELEASE_RECORD` unset -> `kubernetes_deploy`), and secrets-guardian
+  (`view_file` `.env`); and exit `0` with single-line JSON `decision: "deny"` plus stderr on missing-binary probes
+  (`cmd.exe` and Git Bash). Retained prior probe: agy 1.5.13 (2026-11-21). See the
+  [hook package qualification matrix](qualification/README.md#antigravity-windows-x64).
 
 ## Packaged `bin/`
 
@@ -174,10 +185,12 @@ agy plugin validate --json .
 The command checks the manifest, discovered components, and loader warnings and exits non-zero on errors. Passing
 `--strict` promotes warnings to errors, which fails on the intentional repository-root `AGENTS.md` warning.
 
-Verified on agy 1.5.13 (2026-11-21): `agy plugin validate --json .` exited 0 against the repository root, resolved
-`.antigravity-plugin/plugin.json` (`name: "agentics"`, `agentPluginsSpec: false`), reported `components.skills: 26` and
-`components.hooks: 1` (`agents: 0`, `mcpServers: 0`, `rules: 0`, `sidecars: 0`), `0` error findings, and `1` warning
-finding (root `AGENTS.md` only; `0` `SKILL.md` warnings).
+Verified on agy 1.5.28 (2026-12-10), Windows 11 x64 (`10.0.26300.0`), against the verified `v1.232.1` release archive
+(which omits `AGENTS.md`): both `agy plugin validate --json <package>` and
+`agy plugin validate --strict --json <package>` exited `0`, resolved `.antigravity-plugin/plugin.json`
+(`name: "agentics"`, `agentPluginsSpec: false`), and reported `components.skills: 26`, `components.hooks: 1`, `0`
+errors, `0` warnings, and `1` `note` (`no logo`). Retained checkout probe: agy 1.5.13 (2026-11-21) exited `0` against
+`.` with `1` warning (`AGENTS.md` only).
 
 ## Install and discover
 
@@ -199,11 +212,13 @@ agy plugin list --json
 `path`, and the registered `skills` array. A native Antigravity install reports `"source": "antigravity"` (distinct from
 imported `"claude-code"` plugins) and installs under `<home>/.gemini/config/plugins/agentics`.
 
-Verified on agy 1.5.13 (2026-11-21): an isolated install from a clean `git archive` tree into a disposable
-`HOME`/`USERPROFILE` via `agy plugin install <stage>` exited 0, installed to `<home>/.gemini/config/plugins/agentics`,
-and `agy plugin list --json` reported `name: "agentics"`, `enabled: true`, `version: "1.228.0"`,
-`source: "antigravity"`, and all 26 skills registered. Live prompt routing and `agy mcp list` were not exercised in this
-probe.
+Verified on agy 1.5.28 (2026-12-10), Windows 11 x64 (`10.0.26300.0`): an isolated install from the verified `v1.232.1`
+package into a disposable `HOME`/`USERPROFILE` via `agy plugin install <package>` exited `0`, installed to
+`<home>/.gemini/config/plugins/agentics`, and `agy plugin list --json` reported `name: "agentics"`, `enabled: true`,
+`version: "1.232.1"`, `source: "antigravity"`, `26` skills, and `hooks: ["agentics"]`. `disable`, `enable`, `uninstall`,
+and reinstall succeeded, and `agy mcp list` reported `No MCP servers configured.` before and after install. Live session
+hook dispatch is recorded in [Live hook check](#live-hook-check) above; live skill routing was not exercised in this
+pass. Retained prior probe: agy 1.5.13 (2026-11-21).
 
 ## Enable, disable, and remove
 
@@ -255,9 +270,10 @@ Record the `agy --version` output and each result.
   (26 skills).
 - `bin/`: `bin/agx` (POSIX `sh`) and `bin/agx.exe` (native Windows), invoked via the launcher-path fallback when bare
   `agx` is not on `PATH`.
-- Hooks: repository-root `hooks.json` (`PreToolUse` -> `"./hooks/run-hook.cmd" antigravity pre-tool`), shared dispatcher
-  `hooks/run-hook.cmd`, Windows fetch helper `hooks/fetch-hook.ps1`, manifest `hooks/SHA256SUMS`, and the six platform
-  binaries under `hooks/bin/`.
+- Hooks: repository-root `hooks.json` (`PreToolUse` -> `"./hooks/run-hook.cmd" antigravity pre-tool` and `SessionStart`
+  -> `"./hooks/run-hook.cmd" antigravity startup`), shared dispatcher `hooks/run-hook.cmd`, Windows fetch helper
+  `hooks/fetch-hook.ps1`, and runtime manifest `hooks/SHA256SUMS` (platform binaries are provisioned on demand or
+  preseeded under `hooks/bin/`).
 - MCP: Agentics ships no MCP server configuration.
 
 ## Orchestration

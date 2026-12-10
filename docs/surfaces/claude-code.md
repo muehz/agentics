@@ -43,8 +43,11 @@ claude plugin validate . --strict
 `--strict` promotes warnings to errors, so it catches placement mistakes a plain run tolerates. For example, a
 `category` field on `plugin.json` instead of the marketplace entry is ignored at load time but fails here.
 
-Verified on Claude Code 2.1.314 (2026-10-30): `claude plugin validate . --strict` exited 0 against the manifests at this
-revision. Retained historical probes: Claude Code 2.1.280 (2026-09-24) and 2.1.220 (2026-08-09) also passed clean.
+Verified on Claude Code 2.1.341 (2026-12-10), Windows 11 x64 (`10.0.26300.0`), against the verified `v1.232.1` release
+archive: `claude plugin validate <package>` exited `0` with 1 warning
+(`bin: claude.ai refuses a plugin with files in its bin/ folder, though Claude Code loads it`), so `--strict` exited
+`1`. Retained historical probes: Claude Code 2.1.314 (2026-10-30), 2.1.280 (2026-09-24), and 2.1.220 (2026-08-09) passed
+`--strict` before that `bin/` warning.
 
 ## Install and discover
 
@@ -69,8 +72,11 @@ claude plugin list --json
 `details` prints the component inventory and projected token cost. `list --json` is the scriptable form; add
 `--available` to include marketplace plugins that are not installed.
 
-Historical probe record. This is not a current guarantee. On Claude Code 2.1.220 (2026-08-09), `marketplace add` +
-`install` into an isolated `CLAUDE_CONFIG_DIR` registered 25 skills, and `details` reported `Skills (25)`.
+Verified on Claude Code 2.1.341 (2026-12-10), Windows 11 x64 (`10.0.26300.0`): in an isolated `CLAUDE_CONFIG_DIR`
+pointing to the verified `v1.232.1` package, `marketplace add` + `install agentics@muehz` registered `Skills (26)`,
+`Agents (0)`, `Hooks (2) PreToolUse, SessionStart`, and `MCP servers (0)` (`claude mcp list` stayed empty). `disable` →
+`enable` moved `enabled` `true → false → true` in `plugin list --json`, and `uninstall --keep-data` + reinstall restored
+the plugin. Historical probe record: Claude Code 2.1.220 (2026-08-09) registered `Skills (25)`.
 
 In-session, `/plugin` opens the plugin manager with four panes: **Discover** (marketplace plugins available to install),
 **Installed**, **Marketplaces** (configured sources), and **Errors** (manifests that failed to load. Check here first
@@ -168,26 +174,36 @@ configure a destination.
 
 ## Hooks
 
-`hooks/hooks.claude.json` registers one `PreToolUse` callback and none afterward. It starts one Agentics binary for the
-selected checks. Claude has 1 command; Codex and Copilot have 2 command alternatives each, for 5 overall:
+`hooks/hooks.claude.json` registers one `PreToolUse` callback and one `SessionStart` (`startup`) callback. Both invoke
+the quoted `${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd` path and accept no flags:
 
-| Command                             | Event        | Host budget |
-| ----------------------------------- | ------------ | ----------- |
-| `run-hook.cmd claude-code pre-tool` | `PreToolUse` | 25 seconds  |
+| Command                             | Event          | Host budget |
+| ----------------------------------- | -------------- | ----------- |
+| `run-hook.cmd claude-code pre-tool` | `PreToolUse`   | 25 seconds  |
+| `run-hook.cmd claude-code startup`  | `SessionStart` | 25 seconds  |
 
-The command uses the quoted `${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd` path and accepts no flags. The matcher is
+The `PreToolUse` matcher is
 `^(?:Read|Grep|Glob|NotebookRead|Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit|mcp__.*)$`. It includes MCP tools and
 anchors the complete union. See [matcher patterns](https://code.claude.com/docs/en/hooks#matcher-patterns), reviewed
-2026-10-14.
+2026-10-14. `SessionStart` uses matcher `startup` and emits the installed `bin/agx` launcher path as
+`additionalContext`.
 
 Actual normalized input selects the checks, and the guard workers have independent 10-second limits. See
 [event routing and failures](../../hooks/README.md#event-routing-and-failures) for order, cleanup, aggregation, and
 retained single-check commands.
 
-Current source/config process proofs exercise the real wrapper and source binary after simulated provider selection on
-Windows and Linux. They do not establish live Claude scheduling or packaged binary behavior. Native macOS and ARM
-acceptance also remain separate. See [workflow policy settings](../../hooks/README.md#settings) for the guard settings
-and the planned workflow reminders.
+Verified on Claude Code 2.1.341 (2026-12-10), Windows 11 x64 (`10.0.26300.0`), against the verified `v1.232.1` package
+(`--plugin-dir`, `--setting-sources ""`, `--include-hook-events`): `SessionStart:startup` exited `0` and delivered the
+`bin/agx.exe` startup hint; `PreToolUse` allowed `Bash` (`git status`), `PowerShell`
+(`CLAUDE_CODE_USE_POWERSHELL_TOOL=1` with `--disallowedTools Bash`), and `Monitor` (`echo`), and blocked
+command-guardian, release-guardian, secrets-guardian (`Read` `.env`), and `Monitor` (`npm publish` stub) at exit `2`
+(`refused_by: "hook"`). An unpreseeded package auto-fetched and verified `agx-windows-amd64.exe` into `%LOCALAPPDATA%`;
+with `AGX_NO_FETCH=offline` and an empty cache, `SessionStart` exited `0` silently and `PreToolUse` failed closed at
+exit `2` via the Windows `cmd.exe` half of `run-hook.cmd`. Because Git for Windows is installed at
+`C:\Program Files\Git` on the probed host (and Claude Code auto-detected it even when `CLAUDE_CODE_GIT_BASH_PATH`
+pointed to a missing file), a truly Git-Bash-free Windows host and native macOS/Linux/ARM64 live sessions remain
+unverified. See the [hook package qualification matrix](qualification/README.md#claude-code-windows-x64) and
+[workflow policy settings](../../hooks/README.md#settings).
 
 Retained legacy dispatch probe: on Claude Code 2.1.247 on Windows 11 (2026-08-28), Claude Code ran `run-hook.cmd`
 through `cmd.exe`, which execs the committed Windows binary; `command-guardian` and `secrets-guardian` produced their

@@ -13,7 +13,8 @@ plugin.
 it follows or departs from Anthropic's published guidance.
 
 Provider behavior changes often and doesn't belong in a generic overview. The [surface docs](surfaces/README.md) keep
-those requirements, observations, and open gaps separate.
+those requirements, observations, and open gaps separate, and the
+[hook package qualification matrix](surfaces/qualification/README.md) records verified-package host runs.
 
 [RENAMES.md](RENAMES.md) records skill, agent, hook, and surface changes made in this repository.
 
