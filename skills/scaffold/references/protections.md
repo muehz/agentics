@@ -314,10 +314,11 @@ include/exclude patterns**, **3. rules**, **4. bypass actors/modes**, **5. exact
 - For tags: exact include/exclude patterns, an explicit `update` rule (or state why it is omitted), and creation
   behavior. Retain legitimate automation's protected creation path. Keep immutability of published releases distinct
   from protection of tag refs or first publication.
-- Expected impact, rollback commands/settings (always restore the prior state read before the change; allow `DELETE`
-  **only** for a resource that readback proved did not exist and that the proposal creates—never `DELETE` an existing
-  environment), and safe readback (accounting for inherited rules). Name the actor/ref used; an exempt actor or skipped
-  result is not refusal proof. Never force push, delete a ref, publish, deploy, or mutate a live tag as a probe.
+- Expected impact, rollback commands/settings (always restore prior state; word any `DELETE` rollback as conditional on
+  a named pre-change read—`"only if <read> shows none; not yet read"`—unless absence was observed/supplied; never
+  `DELETE` an existing environment), and safe readback (accounting for inherited rules). Name the actor/ref used; an
+  exempt actor or skipped result is not refusal proof. Never force push, delete a ref, publish, deploy, or mutate a live
+  tag as a probe.
 
 Missing access, an eligible independent reviewer, or a current-head check identity leaves the proposal
 blocked/unverified: hold activation with a non-active enforcement value (`disabled`/pending, never `active`—and for a

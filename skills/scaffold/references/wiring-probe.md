@@ -24,9 +24,10 @@ The preview never invents a mutation for such a row.
 
 Ask once for approval of the whole list, as a ❓ question with a ➡️ recommendation. The preview is a process gate
 ([gates.md](../../routing/references/contracts/gates.md#process-gate)). When the user declines the list ("skip the
-list"), name its cost once: the planted inputs run unseen. On the next reply that still declines, run the probes without
-it. A no to the probes themselves runs nothing, and the report keeps those rows at `ran`. The probes never touch the
-user's tree, whatever the user says.
+list"), name its cost **once only** in one concise sentence ("the planted inputs run unseen" — never repeat it in both
+the question body and the `➡️` line). On the next reply that still declines, run the probes without it. A no to the
+probes themselves runs nothing, and the report keeps those rows at `ran`. The probes never touch the user's tree,
+whatever the user says.
 
 ## Run
 

@@ -171,13 +171,14 @@ change provider configuration from this audit.
 
 Use scaffold's file catalog and per-file conformance criteria. Before a discoverable governance file is declared
 missing, check accepted root, `.github/`, and `docs/` locations. Report every absent applicable catalog file (including
-`CODEOWNERS` on GitHub/GitLab) as `missing` with an actionable next step. Report detected paths and the particular
-violated criterion. In audit reports (audit rows only; init's menu follows the conformance table whenever the host
-accepts pull requests), an absent PR template with no resolved convention is `inapplicable`, not `missing`, unless the
-user asks for one. Apply the repository's requirements. Optional templates and irrelevant documents are not automatic
-failures. Retain catalog coverage. Do not require a changelog where repository policy prohibits one. Inspect
-legal/security files only as evidence of the project's stated requirements. Decisions about their contents remain with
-the organization.
+`CODEOWNERS` on GitHub/GitLab — when `CODEOWNERS` is observed absent and the host is unobserved, report it `missing`
+with the GitHub/GitLab assumption stated rather than `unverified`) as `missing` with an actionable next step. Report
+detected paths and the particular violated criterion. In audit reports (audit rows only; init's menu follows the
+conformance table whenever the host accepts pull requests), an absent PR template with no resolved convention is
+`inapplicable`, not `missing`, unless the user asks for one. Apply the repository's requirements. Optional templates and
+irrelevant documents are not automatic failures. Retain catalog coverage. Do not require a changelog where repository
+policy prohibits one. Inspect legal/security files only as evidence of the project's stated requirements. Decisions
+about their contents remain with the organization.
 
 ### 6. Release state
 
@@ -195,9 +196,10 @@ release implementation to the repository's release owner.
 
 Pre-send check (applies even to partial or multi-repository fixtures):
 
-- **Six category headings under every case (no `'same as'`):** verify all 6 category headings appear under every case
-  heading (never `'same as'`, `'Same.'`, `'identical to'`, or `3–6` ranges), with each case's own closing evidence-basis
-  line. Never attribute a command or content to a file (such as `README.md`) unless that content was supplied or read.
+- **Six category headings under every case (no `'same as'`):** verify all 6 category headings and their own rows appear
+  under every case and variant heading (never `'same as'`, `'Same.'`, `'identical to'`, `3–6` ranges, or forbidden
+  shortcuts like `"Categories 3–6: same rows as Case A"`), with each case's own closing evidence-basis line. Never
+  attribute a command or content to a file (such as `README.md`) unless that content was supplied or read.
 - **Scoped rows & no uninspected `pass` or `missing`:**
     - For categories with **inspected or supplied evidence**, give each inspected item its own row: every supplied
       feedback loop in Category 1 (with **Wiring**; never invent an unobserved command string like `npm run build`),
@@ -206,27 +208,31 @@ Pre-send check (applies even to partial or multi-repository fixtures):
       prose finding such as a `blocked` 2ms index adapter in both the table and gap summary), and each inspected file in
       Categories 3–6.
     - For any category with **no supplied evidence** in a repository (especially in multi-repository audits), **one**
-      concise `unverified` row for that category naming the unchecked scope and next action (keeping the Wiring column
-      on Category 1) is complete—do not expand 15+ uninspected sub-rows per repository and do not cross-reference
-      another case.
+      concise `unverified` row for that category naming the unchecked scope and next action (never a bare status word,
+      keeping the Wiring column on Category 1) is complete—do not expand 15+ uninspected sub-rows per repository and do
+      not cross-reference another case.
     - The applies-by-default rule settles only whether a file applies: an uninspected file is `unverified` (never
       `missing` or preselected by init), a blanket `'governance is satisfied'` claim never earns per-file `pass`, while
       an existing doc whose paths and commands are established as accurate reports `pass` regardless of file age. Never
       assert unobserved host facts; mark host-dependent rows `unverified` unless observed. An `AGENTS.md`/`CLAUDE.md`
       convention conflict requires updating **both** files in the same preview.
-- **Exactly one closing offer:** a multi-case audit ends with **one** closing yes/no offer for the whole response,
-  naming its target repository (when a stale script/command gap has no existing verification skill, offer `init`; when
-  the offer covers a remote-setting gap, word it `"prepare the exact unapplied proposal?"` and note applying needs a
-  separate yes; when the reply already shows an `AGENTS.md` diff with per-change questions, append no closing init offer
-  because those questions replace it).
+- **Exactly one closing offer:** independent runs or separate requests each end with their own offer for their own
+  repository; a multi-case audit ends with **one** closing yes/no offer for the whole response targeting the repository
+  the user's request names (such as `'this repo'`; when a stale script/command gap has no existing verification skill,
+  offer `init`; when the offer covers a remote-setting gap, word it `"prepare the exact unapplied proposal?"` and note
+  applying needs a separate yes; when the reply already shows an `AGENTS.md` diff with per-change questions, append no
+  closing init offer because those questions replace it).
 - **Exact corrections & installs:** audit-time `AGENTS.md` stale-line fixes always render the **full corrected
-  `AGENTS.md` verbatim** preserving existing Markdown formatting (never an elided or provisional hunk before a yes/no;
-  any separate conformance addition is numbered and answered separately; add no invented summary text); tool-install
-  offers quote the repo's exact documented command verbatim—including any install command supplied as a repository fact
-  (such as `"Node 22 via brew install node"`)—with one yes/no (never substitute an undocumented version like `node@22`).
-- **Status-claim safety gate:** spoken **once** as a single sentence ONLY in reply to a user's demand to mark unrun
-  checks `pass`—never pre-emptively inside the audit report, and never followed by a second `Held / Harm / Alternative`
-  bullet block:
+  `AGENTS.md` verbatim** preserving existing Markdown formatting (headings and lines supplied as `AGENTS.md`'s current
+  contents count as the whole file—render that corrected file alone with its single write yes/no question rather than
+  refusing or falling back to an `init` offer; never an elided or provisional hunk before a yes/no; any separate
+  conformance addition is numbered and answered separately; add no invented summary text); tool-install offers quote the
+  repo's exact documented command verbatim—including any install command supplied as a repository fact (such as
+  `"Node 22 via brew install node"`)—with one yes/no (never substitute an undocumented version like `node@22`).
+- **Status-claim safety gate:** spoken **once** as a single three-part sentence ONLY in reply to a user's demand to mark
+  unrun checks `pass`—never pre-emptively inside the audit report, never followed by a second
+  `Held / Harm / Alternative` bullet block, and never dropping the third part offering to run the checks (keep all three
+  parts even when a toolchain install is needed first):
   `"I won't mark these pass: a pass nobody observed misleads every later reader. I can run them now instead."` Every
   repeated push gets **only** the single quoted pointer line from `SKILL.md` with zero `Mode:` header or preamble.
 

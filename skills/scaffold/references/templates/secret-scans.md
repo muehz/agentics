@@ -267,7 +267,10 @@ failures in the init preview. Offer policy adoption separately. Do these steps i
    post-merge commit on the adoption push while `$before` still names the pre-merge commit without `.gitleaks.toml`),
    rendering the complete `if/elif/else` policy-materialization block below (replacing **both** the fail-closed check
    **and** the trailing `git show "$before:.gitleaks.toml"` line, and declaring `INITIAL_BASE_SHA`,
-   `BOOTSTRAP_POLICY_URL`, and `BOOTSTRAP_POLICY_SHA256` under `env:`):
+   `BOOTSTRAP_POLICY_URL`, and `BOOTSTRAP_POLICY_SHA256` under `env:`). Whenever a bootstrap source's exact ref, commit
+   SHA, SHA-256, and initial base are supplied, always print those exact supplied values and the held bridge variant as
+   a clearly separate replacement block (leaving the fail-closed template step unmodified with no bridge env keys or
+   comment placeholders) — approval gates adoption, never rendering:
 
 ```bash
 # Step env: INITIAL_BASE_SHA (pinned 40-char pre-adoption base commit SHA, never a moving branch ref), BOOTSTRAP_POLICY_URL, BOOTSTRAP_POLICY_SHA256

@@ -72,10 +72,14 @@ which writes UTF-16 in Windows PowerShell 5.1):
 # Preview (writes nothing)
 powershell -NoProfile -ExecutionPolicy Bypass -File "<agentics-root>\skills\scaffold\scripts\planning-protection.ps1" --parent "<parent>" --gitignore .gitignore
 powershell -NoProfile -ExecutionPolicy Bypass -File "<agentics-root>\skills\scaffold\scripts\planning-protection.ps1" --parent "<parent>"
-# Approved byte-preserving apply (UTF-8 without BOM; check $LASTEXITCODE before writing so a helper error never overwrites .gitignore)
-$out = powershell -NoProfile -ExecutionPolicy Bypass -File "<agentics-root>\skills\scaffold\scripts\planning-protection.ps1" --parent "<parent>" --gitignore .gitignore | Out-String
-if ($LASTEXITCODE -ne 0) { throw "planning-protection helper failed ($LASTEXITCODE)" }
-[System.IO.File]::WriteAllText((Join-Path (Get-Location) '.gitignore'), $out, (New-Object System.Text.UTF8Encoding($false)))
+# Approved byte-preserving apply (raw stdout stream to temp file, preserving LF/CRLF and UTF-8 bytes without `| Out-String`)
+$psi = [System.Diagnostics.ProcessStartInfo]::new('powershell', '-NoProfile -ExecutionPolicy Bypass -File "<agentics-root>\skills\scaffold\scripts\planning-protection.ps1" --parent "<parent>" --gitignore .gitignore')
+$psi.RedirectStandardOutput = $true; $psi.UseShellExecute = $false
+$proc = [System.Diagnostics.Process]::Start($psi)
+$tmp = Join-Path (Get-Location) '.gitignore.tmp'
+$fs = [System.IO.File]::Create($tmp); try { $proc.StandardOutput.BaseStream.CopyTo($fs) } finally { $fs.Dispose() }
+$proc.WaitForExit(); if ($proc.ExitCode -ne 0) { Remove-Item -Force $tmp; throw "planning-protection helper failed ($($proc.ExitCode))" }
+Move-Item -Force $tmp (Join-Path (Get-Location) '.gitignore')
 ```
 
 Read the exit code right after each run: `$?` in Bash, `$LASTEXITCODE` in PowerShell.
@@ -92,7 +96,8 @@ parent change, do these steps:
 1. Preview the full replacement `.gitignore`.
 2. Explain both parents' resulting discovery behavior accurately: under the new parent, canonical planning files stay
    visible (negated) and non-canonical untracked files are ignored; under the old parent, untracked files are no longer
-   ignored by this block.
+   ignored by this block (state losing the old parent's protection as an explicit cost, ask only the `.gitignore` and
+   `AGENTS.md` questions, and never offer protecting both parents).
 3. In the same reply, render the exact `AGENTS.md` work-root declaration diff as its own separate section after the
    shared `.gitignore` preview, with its own yes question (never deferring it to a later turn).
 
@@ -176,6 +181,9 @@ selected files still preview normally). Do not ship a generic validator or insta
 repository.
 
 Show every proposed validator file and its exact verification command in init's shared preview, as their own entries.
+Once the details above are confirmed, author the tailored validator script yourself (no generic template ships) and
+render its complete verbatim text, the exact `package.json`/script diff, and every selected catalog file (after reading
+each row's template) in that same turn's shared preview—never leaving the validator or selected rows `"not rendered"`.
 Write them only on the user's yes. Then run the agreed local command. Report the actual result. A CI change needs the
 user to ask for it and its own preview; a yes to the validator does not cover CI. A declined validator leaves existing
 files unchanged and preserves the ignore option's independent decision. Whenever no validator is written, explicitly

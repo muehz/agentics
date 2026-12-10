@@ -37,12 +37,11 @@ fall through. An absent skill is `Optional — not configured`, not ❌ or a com
 than conformance findings). An existing `REVIEW.md` is ✅ whatever its headings, and init offers no replacement for it.
 See the [REVIEW.md starter](community/review-md.md).
 
-**Step 2: present one menu.** Always render all four menu sections (loading [protections.md](protections.md) so section
-3 lists every applicable protection offer—marked `unverified` with owner and local/remote next step when uninspected;
-this includes when `yes` to a readiness audit's offer starts init), starting with the catalog scan table (`✅` with no
-`[ ]` checkbox, `[ ] ❌` missing with assumption text in Reason when applicable, `[ ] ?` checkboxed when truly unknown
-so Select All covers it—except a resolved PR template such as `.github/pull_request_template.md` is **never** `❌` or
-`?` and never selectable by Select All: read it to mark `✅` or `⚠️`—`—` non-applicable):
+**Step 2: present one menu.** A full menu is incomplete unless [protections.md](protections.md) was loaded and all four
+sections render (even on convention-discovery runs; section 3 prints each applicable protection as its own named box,
+never a count or `"not expanded"`, marked `unverified` with owner/next step if uninspected), starting with the catalog
+table (`✅` uncheckboxed only when all criteria observed, `[ ] ❌` missing, `[ ] ?` unread/unknown so Select All covers
+it—resolved PR template is **never** `❌`/`?`/selectable; `—` non-applicable):
 
 1. The catalog rows, with **Select All (catalog gaps only)**, which selects only ❌, ⚠️, and `?` catalog rows.
 2. The optional additions: the code-review skill and `REVIEW.md`, when absent.
@@ -53,12 +52,12 @@ so Select All covers it—except a resolved PR template such as `.github/pull_re
    exists (`✅`), run the helper and render its whole-file idempotent preview (one marked block) right in that scan
    turn.
 
-Select All (catalog gaps only) never selects sections 2–4. **When showing the full menu, end at the menu—ask no Step 3
-questions until selection arrives (exception: a user-named ignore block renders its whole-file preview and apply
-question below the menu in that same reply).** Preselect **only** items the user explicitly named in this run (owner
-wishes or repo facts never check a box, and the summary never calls an unnamed row `'selected'` or `'pending'`). A
-request naming its files ("add a CODEOWNERS") gets only those rows and related offers, with no full menu. Unselected
-items change nothing, and an unresolved prerequisite never blocks others.
+Select All (catalog gaps only) never selects sections 2–4. **When showing the full menu, end at the menu (exceptions:
+ask Step 3 decision questions for user-named files—including `SECURITY.md`, `CODE_OF_CONDUCT.md`, `CODEOWNERS`—in the
+same reply, and render a user-named ignore block's preview and apply question below the menu).** Preselect **only**
+items the user explicitly named in this run (owner wishes/repo facts never check a box; summary never calls an unnamed
+row `'selected'`/`'pending'`). A request naming its files ("add a CODEOWNERS") gets only those rows and related offers,
+with no full menu. Unselected items change nothing; an unresolved prerequisite never blocks others.
 
 ```text
 📋 Repository Scaffold — Select files to generate:
@@ -96,22 +95,21 @@ issue templates". Before the issue-template questions, show the organization tem
 user has already said not to stop for it, name its cost in one line (repository templates replace the organization's
 defaults for this repository) and continue on the next reply that still declines.
 
-**Step 3: ask what the selected files need, once.** Ask only facts the selected files need and the repo does not show,
-grouped by file and numbered `Q1..Qn` with a concrete `➡️` default (never `➡️ None`)—except questions about consumer
-security policy (scanner exceptions, `.gitleaksignore`, sandbox/network) or uninspected repo facts (e.g., merge queue),
-which carry `owner decides` or a check command (never a guessed `➡️ No`). Rows whose Applies-when condition becomes true
-via other selected files (e.g. `.markdownlint.json`) stay applicable `❌` in the shared preview. A recommendation never
-unselects a user-selected row. Under `"take your recommendations"`, when the user already named an owning team/org, use
-that owning team as the inferred `SUPPORT.md` contact (labeled inferred in chat) so `SUPPORT.md` is generated in the
-shared preview; only omit an `owner decides` item when no user-named team or source exists at all (listing it in the
-summary). A named protection request renders every provider's native preview (with labeled unresolved values) in the
-first reply, with no full catalog menu, taking precedence over waiting for a question round. When no approver is named
-for consumer settings, preview independent post-edit checks now and keep the protected-path helper held from writing
-only (still previewing its full body, wiring, and block message with unresolved fields marked). Never hold other
-selected rows out of the shared preview. Reuse answers across files. Never invent unsourced values (owning team, org,
-contact): ask, or propose from repo evidence labeled inferred in chat. If the user asks for a placeholder, name the cost
-once (routes no review; GitHub flags unknown owners) and ask for the real owner in that same reply; on a repeat request,
-use it and list it in the summary.
+**Step 3: ask what the selected files need, once.** Ask only facts selected files need and the repo omits (including
+project name, description, stack, org), grouped by file and numbered `Q1..Qn` with a concrete `➡️` default (never
+`➡️ None`, and no `➡️` may defer/skip a user-selected file)—except consumer security policy (scanner exceptions,
+`.gitleaksignore`, sandbox/network) or uninspected repo facts (merge queue), which carry `owner decides` or a check step
+(never guessed `➡️ No`). Rows whose Applies-when condition becomes true via other selected files (`.markdownlint.json`)
+stay applicable `❌` in the shared preview. Under `"take your recommendations"`, when the user named an owning team/org,
+use it as the inferred `SUPPORT.md` contact (labeled in chat) so `SUPPORT.md` joins the shared preview; omit an
+`owner decides` item only when no team/source exists (list it in summary). A named protection request renders every
+provider's native preview (with labeled unresolved values) in turn 1, with no full menu, taking precedence over a
+question round. When no approver is named for consumer settings, preview independent post-edit checks now and hold the
+protected-path helper from writing only (still previewing its body, wiring, and block message with unresolved fields
+marked). Never hold other selected rows out of the shared preview. Reuse answers across files. Never invent unsourced
+values (team, org, contact): ask, or propose from repo evidence labeled in chat. If the user asks for a placeholder,
+name the cost **once only** inside that question (never in both a preamble and Q1: routes no review; GitHub flags
+unknown owners) and ask for the real owner in that same reply; on a repeat request, use it and list it in summary.
 
 **Reflection hand-off.** `forge reflect` hands `consumer pointer` rows to init only when the repo has no `AGENTS.md`.
 Preselect `AGENTS.md` and put each handed-over row in the starter marked inline
@@ -167,8 +165,8 @@ shown alone.
    step 2, writes verbatim with no header, and shows its path. Never write an agent-instruction file without step 3.
 
 **Selected protections** follow [protections.md](protections.md#explicit-init-protection-selection). Their local writes
-join step 2 (each protection preview closing with one apply question), or step 3 for a consumer skill or instruction
-text. Their remote changes are prepared as exact proposals and never applied by a local confirmation.
+join step 2 (all selected local protection previews sharing one apply question), or step 3 for a consumer skill or
+instruction text. Their remote changes are prepared as exact proposals and never applied by a local confirmation.
 
 **Rules for both kinds of preview.**
 

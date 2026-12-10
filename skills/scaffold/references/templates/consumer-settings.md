@@ -21,7 +21,9 @@ First-reply checklist for any consumer-settings preview or hold:
    secret-file deny preview (e.g., `.env` — rendering a labeled, non-applicable/held preview when a provider's native
    read-deny syntax is unestablished rather than omitting it), and render every referenced post-edit helper script body
    verbatim for each discovered provider (including `.codex/hooks.json` + Codex helper and `.github/hooks/hooks.json` +
-   Copilot helper; never defer behind discovery).
+   Copilot helper; never defer behind discovery). Every host/topic cell marked `"Preview"` or `"disclosed"` must be
+   backed by the rendered config, helper, or limit text (including Codex/Copilot hook files and org-managed admin
+   pointer) in the same reply, or else relabeled `"not rendered"`.
 3. **Disclose provider limits beside previews:** print **both** the Codex `apply_patch` limit (`apply_patch` carries
    patch text in `tool_input.command` rather than `file_path`, so every `Add`, `Update`, and `Move to` header path must
    be extracted) **and** the Copilot HTTP/timeout fail-open limit; state that post-edit hooks cannot prevent or undo an
@@ -194,7 +196,7 @@ for (const p of rawPaths) {
             timeout: 10000,
         });
     } catch (err) {
-        failures.push(`${p}: ${err.killed ? "timeout" : err.message}`);
+        failures.push(`${p}: ${err.code === "ETIMEDOUT" ? "timeout" : err.message}`);
     }
 }
 if (failures.length > 0) {
@@ -250,11 +252,16 @@ const deny = (reason) => {
 const resolveTarget = (abs) => {
     const missing = [];
     let cur = abs;
-    while (!fs.existsSync(cur)) {
-        const parent = path.dirname(cur);
-        if (parent === cur) throw new Error("no existing ancestor");
-        missing.unshift(path.basename(cur));
-        cur = parent;
+    while (true) {
+        try {
+            fs.lstatSync(cur);
+            break;
+        } catch {
+            const parent = path.dirname(cur);
+            if (parent === cur) throw new Error("no existing ancestor");
+            missing.unshift(path.basename(cur));
+            cur = parent;
+        }
     }
     return path.join(fs.realpathSync(cur), ...missing);
 };
@@ -284,11 +291,13 @@ try {
 ```
 
 Replace every example path, reason, owner and route with discovered consumer decisions (keep inference notes in chat
-only—never embed strings like `(inferred; confirm in Q2)` inside helper code or deny strings). Do not invent an
-approver. Do not recommend that a hook be disabled. If the approval route or block reason is unknown, hold **only** the
-protected-path helper and its hook wiring **from writing**—still preview its full helper body, merged hook wiring, and
-block message in that same reply (marking unknown reason or route steps unresolved) and do not hold unrelated consumer
-settings such as allow rules, secret denies, or post-edit checks.
+only—never embed strings like `(inferred; confirm in Q2)` inside helper code or deny strings). A user-named approval
+route counts as known and must be rendered verbatim in the block message (only a truly missing reason or route holds the
+helper). Do not invent an approver. Do not recommend that a hook be disabled. If the approval route or block reason is
+unknown, hold **only** the protected-path helper and its hook wiring **from writing**—still preview its full helper
+body, merged hook wiring, and block message for **every discovered provider** (in the same file shape as post-edit
+previews, marking unknown reason or route steps unresolved) and do not hold unrelated consumer settings such as allow
+rules, secret denies, or post-edit checks.
 
 ## Match the actual provider protocol
 
