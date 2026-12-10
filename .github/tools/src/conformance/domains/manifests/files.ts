@@ -153,10 +153,11 @@ export function loadJson(
  * is not entered and not reported; a file or a symlink with that name is reported. A root that is not a directory (a
  * symlink included) and a directory that cannot be read throw a `RepoFileError`; the root's path is `.`.
  *
- * Given `tracked`, a work folder's `temp` directory is scratch: one that holds no tracked file is neither reported nor
- * entered, and one that holds a tracked file is reported and entered, but below it only the files git tracks and the
- * directories that hold one are visited. `tracked` is called only on reaching such a directory, so a tree without one
- * never runs git; its failure propagates. Without `tracked` the walk enters every directory not in `SKIPPED_DIRS`.
+ * Given `tracked`, a work folder's `temp` directory and any `.worktrees` directory are checkout-local tracked-only
+ * boundaries: one that holds no tracked file is neither reported nor entered, and one that holds a tracked file is
+ * reported and entered, but below it only the files git tracks and the directories that hold one are visited. `tracked`
+ * is called only on reaching such a directory, so a tree without one never runs git; its failure propagates. Without
+ * `tracked` the walk enters every directory not in `SKIPPED_DIRS`.
  */
 export function walkTree(
   root: string,

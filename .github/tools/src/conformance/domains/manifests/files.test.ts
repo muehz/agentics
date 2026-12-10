@@ -359,6 +359,48 @@ test("walkTree with a tracked lister visits only the tracked part of a work fold
   });
 });
 
+test("walkTree enters .worktrees in full without a tracked lister and visits only tracked entries with one", () => {
+  withDir((root) => {
+    writeFile(root, ".worktrees/kept/plugin.json", "{}");
+    writeFile(root, ".worktrees/wt/plugin.json", "{}");
+    writeFile(root, "sub/.worktrees/wt/plugin.json", "{}");
+    writeFile(root, "sub/.worktrees-old/plugin.json", "{}");
+    writeFile(root, "worktrees/plugin.json", "{}");
+    writeFile(root, "ordinary/.worktrees", "x");
+    const unfiltered: string[] = [];
+    walkTree(root, (rel) => unfiltered.push(rel));
+    assert.ok(unfiltered.includes(".worktrees/wt/plugin.json"));
+    assert.ok(unfiltered.includes("sub/.worktrees/wt/plugin.json"));
+
+    let calls = 0;
+    const seen: string[] = [];
+    walkTree(
+      root,
+      (rel) => seen.push(rel),
+      () => {
+        calls += 1;
+        return {
+          files: new Set([".worktrees/kept/plugin.json"]),
+          dirs: new Set([".worktrees", ".worktrees/kept"]),
+        };
+      },
+    );
+    assert.deepEqual(seen, [
+      ".worktrees",
+      ".worktrees/kept",
+      ".worktrees/kept/plugin.json",
+      "ordinary",
+      "ordinary/.worktrees",
+      "sub",
+      "sub/.worktrees-old",
+      "sub/.worktrees-old/plugin.json",
+      "worktrees",
+      "worktrees/plugin.json",
+    ]);
+    assert.equal(calls, 2);
+  });
+});
+
 test("walkTree never follows a symlink", (t) => {
   withDir((root) => {
     mkdirSync(path.join(root, "real"));

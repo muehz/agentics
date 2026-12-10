@@ -110,22 +110,22 @@ test("plugin-json-valid lists every plugin.json in default sort order, ignores a
       "a/node_modules/plugin.json": "{",
       ".claude/plugin.json": "{",
       "x/.claude/y/plugin.json": "{",
-      ".worktrees/w/plugin.json": "{",
+      "worktrees/w/plugin.json": "{",
       "docs/handoffs/plugin.json": "{",
     },
     (root) => {
       const { found, failures } = pluginJsonRules(root);
       assert.deepEqual(found, [
-        ".worktrees/w/plugin.json",
         "a-b/plugin.json",
         "a/c/plugin.json",
         "b/plugin.json",
         "docs/handoffs/plugin.json",
         "plugin.json",
+        "worktrees/w/plugin.json",
       ]);
       assert.deepEqual(
         failures.map((f) => f.path),
-        [".worktrees/w/plugin.json", "docs/handoffs/plugin.json"],
+        ["docs/handoffs/plugin.json", "worktrees/w/plugin.json"],
       );
     },
   );
@@ -644,6 +644,76 @@ test("the walk asks for the tracked files only when it reaches a work folder's t
     },
   );
   withTree({ [`${TEMP}/a.md`]: "x" }, (root) => {
+    assert.throws(
+      () => pluginJsonRules(root, failing),
+      /listing tracked files: boom/,
+    );
+    assert.throws(
+      () => noMcpRules(root, [], failing),
+      /listing tracked files: boom/,
+    );
+  });
+});
+
+test("plugin-json-valid and no-mcp-json skip untracked files under .worktrees and check tracked ones in order", () => {
+  withTree(
+    {
+      ".worktrees/plugin.json": "{",
+      ".worktrees/.mcp.json": "{}",
+      ".worktrees/wt/plugin.json": "{",
+      ".worktrees/wt/.mcp.json": "{}",
+      "sub/.worktrees/wt/plugin.json": "{",
+      "sub/.worktrees/kept/plugin.json": "{",
+      "worktrees/plugin.json": "{",
+      "docs/plugin.json": "{",
+    },
+    (root) => {
+      const untracked = trackedLookup([]);
+      assert.deepEqual(pluginJsonRules(root, untracked).found, [
+        "docs/plugin.json",
+        "worktrees/plugin.json",
+      ]);
+      assert.deepEqual(noMcpRules(root, [], untracked), []);
+
+      const tracked = trackedLookup([
+        ".worktrees/plugin.json",
+        ".worktrees/.mcp.json",
+        "sub/.worktrees/kept/plugin.json",
+      ]);
+      const plugins = pluginJsonRules(root, tracked);
+      assert.deepEqual(plugins.found, [
+        ".worktrees/plugin.json",
+        "docs/plugin.json",
+        "sub/.worktrees/kept/plugin.json",
+        "worktrees/plugin.json",
+      ]);
+      assert.deepEqual(
+        plugins.failures.map((f) => f.path),
+        plugins.found,
+      );
+      assert.deepEqual(
+        noMcpRules(root, [], tracked).map((f) => [f.rule, f.path]),
+        [["no-mcp-json", ".worktrees/.mcp.json"]],
+      );
+    },
+  );
+});
+
+test("the walk asks for tracked files only when it reaches .worktrees and not on near misses", () => {
+  const failing = (): never => {
+    throw new Error("listing tracked files: boom");
+  };
+  withTree(
+    {
+      "worktrees/plugin.json": "{}",
+      ".worktrees-old/.mcp.json": "{}",
+    },
+    (root) => {
+      assert.equal(pluginJsonRules(root, failing).found.length, 1);
+      assert.equal(noMcpRules(root, [], failing).length, 1);
+    },
+  );
+  withTree({ ".worktrees/wt/a.md": "x" }, (root) => {
     assert.throws(
       () => pluginJsonRules(root, failing),
       /listing tracked files: boom/,
@@ -1380,21 +1450,27 @@ test("a dangling link at plugin.json is still a shadow manifest", async (t) => {
   );
 });
 
-test("a hit under .worktrees is walked", async () => {
+test("an untracked hit under .worktrees is not walked and a near miss is", async () => {
+  await assertSeeded((root) => {
+    writeFile(root, ".worktrees/.mcp.json", "{}");
+    writeFile(root, ".worktrees/plugin.json", "{");
+    writeFile(root, "sub/.worktrees/.mcp.json", "{}");
+    writeFile(root, "sub/.worktrees/plugin.json", "{");
+  }, []);
   await assertSeeded(
     (root) => {
-      writeFile(root, ".worktrees/.mcp.json", "{}");
-      writeFile(root, ".worktrees/plugin.json", "{");
+      writeFile(root, "worktrees/.mcp.json", "{}");
+      writeFile(root, "worktrees/plugin.json", "{");
     },
     [
       {
         rule: "plugin-json-valid",
-        path: ".worktrees/plugin.json",
+        path: "worktrees/plugin.json",
         message: "invalid JSON",
       },
       {
         rule: "no-mcp-json",
-        path: ".worktrees/.mcp.json",
+        path: "worktrees/.mcp.json",
         message: "Agentics ships no MCP configuration — remove it",
       },
     ],

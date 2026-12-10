@@ -61,7 +61,8 @@ const partialOf = (cause: unknown): Failure[] =>
  * source rule (4) and the path-reference rule each add their own partial list.
  *
  * The plugin.json and MCP walks share one tracked lookup that runs git with `options.env`, at most once and only when
- * a walk reaches a work folder's `temp` directory. A git failure there is an audit error of the step that met it.
+ * a walk reaches a work folder's `temp` directory or a `.worktrees` directory. A git failure there is an audit error of
+ * the step that met it.
  */
 export async function run(
   repoRoot: string,

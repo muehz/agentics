@@ -1539,6 +1539,49 @@ test("walkTree with a tracked lister delivers only the tracked part of a work fo
   });
 });
 
+test("walkTree enters .worktrees in full without a tracked lister and delivers only tracked entries with one", () => {
+  withDir((root) => {
+    writeFile(root, ".worktrees/kept/SKILL.md", "x");
+    writeFile(root, ".worktrees/wt/SKILL.md", "x");
+    writeFile(root, "sub/.worktrees/wt/SKILL.md", "x");
+    writeFile(root, "sub/.worktrees-old/SKILL.md", "x");
+    writeFile(root, "worktrees/SKILL.md", "x");
+    writeFile(root, "ordinary/.worktrees", "x");
+    const unfiltered = walkedTree(root);
+    assert.ok(unfiltered.includes(".worktrees/wt/SKILL.md"));
+    assert.ok(unfiltered.includes("sub/.worktrees/wt/SKILL.md"));
+
+    let calls = 0;
+    const seen: string[] = [];
+    walkTree(
+      root,
+      (rel) => {
+        seen.push(rel);
+      },
+      () => {
+        calls += 1;
+        return {
+          files: new Set([".worktrees/kept/SKILL.md"]),
+          dirs: new Set([".worktrees", ".worktrees/kept"]),
+        };
+      },
+    );
+    assert.deepEqual(seen, [
+      ".worktrees",
+      ".worktrees/kept",
+      ".worktrees/kept/SKILL.md",
+      "ordinary",
+      "ordinary/.worktrees",
+      "sub",
+      "sub/.worktrees-old",
+      "sub/.worktrees-old/SKILL.md",
+      "worktrees",
+      "worktrees/SKILL.md",
+    ]);
+    assert.equal(calls, 2);
+  });
+});
+
 test("checkedRepoPath does not inspect a dot or empty segment as a component", () => {
   withDir((root) => {
     writeFile(root, "a/b", "x");

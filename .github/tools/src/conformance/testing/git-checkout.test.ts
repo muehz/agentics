@@ -5,7 +5,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { INLINE_FAMILY } from "../domains/skills/frontmatter.ts";
 import { writeFile } from "./files.ts";
-import { git, initCheckout } from "./git-checkout.ts";
+import { addWorktree, git, initCheckout } from "./git-checkout.ts";
 import { withOutside } from "./host.ts";
 import { auditManifests, withManifestsRepo } from "./manifests-repo.ts";
 import { auditRepo, withRepoRepo } from "./repo-repo.ts";
@@ -249,5 +249,30 @@ test("conformance fixtures read their own index even with invalid inherited Git 
       result.failures.map((f) => [f.rule, f.path]),
       [["skill-md-present", dir]],
     );
+  });
+});
+
+test("addWorktree commits an initialized checkout with no HEAD without staging untracked files", () => {
+  withOutside((root) => {
+    writeFile(root, "tracked.txt", "kept\n");
+    writeFile(root, "untracked.txt", "loose\n");
+    initCheckout(root, ["tracked.txt"]);
+
+    const first = addWorktree(root, ".worktrees/one", "branch-one");
+    assert.deepEqual(git(first, "ls-files").trim().split("\n"), [
+      "tracked.txt",
+    ]);
+    const headAfterFirst = git(root, "rev-parse", "HEAD").trim();
+
+    // A second call on the now-committed checkout reuses HEAD without creating another commit.
+    const second = addWorktree(root, ".worktrees/two", "branch-two");
+    assert.equal(git(root, "rev-parse", "HEAD").trim(), headAfterFirst);
+    assert.equal(git(second, "rev-parse", "HEAD").trim(), headAfterFirst);
+  });
+
+  withOutside((root) => {
+    initCheckout(root);
+    const wt = addWorktree(root, ".worktrees/empty", "branch-empty");
+    assert.equal(git(wt, "ls-files").trim(), "");
   });
 });

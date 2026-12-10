@@ -17,6 +17,8 @@ import {
   type RunOptions,
 } from "../../check.ts";
 import {
+  addWorktree,
+  git,
   initCheckout,
   tempIsInsideRepository,
 } from "../../testing/git-checkout.ts";
@@ -2139,6 +2141,242 @@ test("the inline family called with a context that carries no lookup still skips
     );
   });
 });
+
+// Nested worktrees under .worktrees belong to their own checkouts; only what git tracks in the audited checkout counts.
+
+const WORKTREE_COPY = ".worktrees/copy/skills";
+const DEEP_WORKTREE_COPY = "sub/.worktrees/copy/skills";
+
+test("independent nested worktrees under .worktrees are ignored by the outer skills scan", async () => {
+  await withSkillsRepo(async (root) => {
+    const wt = addWorktree(root, ".worktrees/wt", "nested-skills");
+    mkdir(wt, "skills/empty");
+    writeFile(wt, "skills/broken/SKILL.md", "No frontmatter.\n");
+    git(wt, "add", "-f", "--", "skills/broken/SKILL.md");
+
+    const deepWt = addWorktree(root, "sub/.worktrees/deep", "deep-skills");
+    mkdir(deepWt, "skills/empty");
+    writeFile(deepWt, "skills/broken/SKILL.md", "No frontmatter.\n");
+
+    // Both nested worktrees duplicate every seeded skill and carry broken/empty skills, yet the outer scan is clean.
+    assert.deepEqual(await inline(root), { failures: [] });
+  });
+});
+
+test("an untracked copy under .worktrees is skipped without git while near misses are checked", async () => {
+  await withSkillsRepo(async (root) => {
+    copySkills(root, WORKTREE_COPY);
+    copySkills(root, DEEP_WORKTREE_COPY);
+    assert.deepEqual(await inline(root), { failures: [] });
+
+    copySkills(root, "worktrees/copy/skills");
+    copySkills(root, ".worktrees-old/copy/skills");
+    assert.deepEqual(rulesOf(await inline(root)), [
+      "skill-md-present|.worktrees-old/copy/skills/empty",
+      "skill-md-present|worktrees/copy/skills/empty",
+      "skill-name-unique|skills/gate/SKILL.md",
+      "skill-name-unique|worktrees/copy/skills/gate/SKILL.md",
+    ]);
+  });
+});
+
+test("tracked skill entries under .worktrees are audited in order alongside an independent nested worktree", async () => {
+  await withSkillsRepo(async (root) => {
+    const wt = addWorktree(root, ".worktrees/wt", "nested-wt");
+    mkdir(wt, "skills/empty");
+    writeFile(wt, "skills/broken/SKILL.md", "No frontmatter.\n");
+
+    const trackedRoot = ".worktrees/tracked/skills";
+    // Tracked skill dir with no tracked SKILL.md (an untracked SKILL.md on disk does not satisfy presence).
+    writeFile(root, `${trackedRoot}/nodoc/README.md`, "No skill here.\n");
+    writeFile(root, `${trackedRoot}/nodoc/SKILL.md`, skillMD("untracked"));
+    // Untracked sibling directory under the same delivered skills parent is ignored.
+    mkdir(root, `${trackedRoot}/untracked-dir`);
+    // Tracked SKILL.md with incomplete frontmatter.
+    writeFile(root, `${trackedRoot}/bad/SKILL.md`, "---\nname: bad\n---\n");
+    // Tracked SKILL.md colliding with skills/gate/SKILL.md (sorts before skills/).
+    writeFile(root, `${trackedRoot}/gate/SKILL.md`, skillMD("gate"));
+    // Tracked valid unique skill counts as present and reports nothing.
+    writeFile(root, `${trackedRoot}/ok/SKILL.md`, skillMD("ok-tracked"));
+    // Tracked dir under a nested sub/.worktrees with no tracked SKILL.md.
+    writeFile(
+      root,
+      `${DEEP_WORKTREE_COPY}/deep-nodoc/README.md`,
+      "No skill.\n",
+    );
+
+    git(
+      root,
+      "add",
+      "-f",
+      "--",
+      `${trackedRoot}/nodoc/README.md`,
+      `${trackedRoot}/bad/SKILL.md`,
+      `${trackedRoot}/gate/SKILL.md`,
+      `${trackedRoot}/ok/SKILL.md`,
+      `${DEEP_WORKTREE_COPY}/deep-nodoc/README.md`,
+    );
+
+    assert.deepEqual(await inline(root), {
+      failures: [
+        finding("skill-md-present", `${trackedRoot}/nodoc`, "missing SKILL.md"),
+        finding(
+          "skill-md-present",
+          `${DEEP_WORKTREE_COPY}/deep-nodoc`,
+          "missing SKILL.md",
+        ),
+        missingFrontmatter(`${trackedRoot}/bad/SKILL.md`),
+        duplicate(
+          "gate",
+          `${trackedRoot}/gate/SKILL.md`,
+          "skills/gate/SKILL.md",
+        ),
+      ],
+    });
+  });
+});
+
+test("in a checkout an untracked linked SKILL.md in a tracked skill directory under .worktrees is not an audit error", async (t) => {
+  await withSkillsRepo(async (root) => {
+    await withOutside(async (outside) => {
+      const target = path.join(outside, "SKILL.md");
+      writeFileSync(target, skillFile("name: outside"));
+      const readme = `${WORKTREE_COPY}/nodoc/README.md`;
+      writeFile(root, readme, "No skill here.\n");
+      if (
+        !linkOrSkip(t, root, `${WORKTREE_COPY}/nodoc/SKILL.md`, target, "file")
+      )
+        return;
+      initCheckout(root, [readme]);
+      assert.deepEqual(await inline(root), {
+        failures: [
+          finding(
+            "skill-md-present",
+            `${WORKTREE_COPY}/nodoc`,
+            "missing SKILL.md",
+          ),
+        ],
+      });
+    });
+  });
+});
+
+test("an independent nested worktree passed as the explicit scan root is audited as its own checkout", async () => {
+  await withSkillsRepo(async (root) => {
+    const wt = addWorktree(root, ".worktrees/wt", "explicit-skills");
+    // Break the outer checkout after branching so the explicit nested scan proves isolation from outer.
+    mkdir(root, "skills/outer-empty");
+
+    mkdir(wt, "skills/empty");
+    writeFile(wt, "skills/broken/SKILL.md", "No frontmatter.\n");
+    // Nested untracked .worktrees inside wt is ignored, while tracked .worktrees inside wt is checked.
+    copySkills(wt, ".worktrees/inner/skills");
+    writeFile(wt, ".worktrees/kept/skills/nodoc/README.md", "No skill.\n");
+    git(wt, "add", "-f", "--", ".worktrees/kept/skills/nodoc/README.md");
+
+    assert.deepEqual(await inline(wt), {
+      failures: [
+        finding(
+          "skill-md-present",
+          ".worktrees/kept/skills/nodoc",
+          "missing SKILL.md",
+        ),
+        finding("skill-md-present", "skills/empty", "missing SKILL.md"),
+        missingFrontmatter("skills/broken/SKILL.md"),
+      ],
+    });
+  });
+});
+
+test("skills read errors under .worktrees are ignored when untracked and reported when tracked or explicit", async () => {
+  await withSkillsRepo(async (root) => {
+    const wt = addWorktree(root, ".worktrees/wt", "skills-read-err");
+    writeFile(wt, "unreadable/note.md", "x");
+    writeFile(root, ".worktrees/tracked/bad/note.md", "x");
+    writeFile(
+      root,
+      ".worktrees/tracked/skills/denied/SKILL.md",
+      skillMD("denied"),
+    );
+
+    const fault = Object.assign(new Error("denied"), { code: "EACCES" });
+    const realReadDir = seams.readDir;
+    const deniedWtDir = path.join(wt, "unreadable");
+    const deniedTrackedDir = path.join(root, ".worktrees", "tracked", "bad");
+    const denyDirs: Seams["readDir"] = (dir) => {
+      if (dir === deniedWtDir || dir === deniedTrackedDir) throw fault;
+      return realReadDir(dir);
+    };
+
+    // Untracked nested worktree and untracked .worktrees/tracked/bad are never entered.
+    assert.deepEqual(
+      await withSeams({ readDir: denyDirs }, () => inline(root)),
+      { failures: [] },
+    );
+
+    // Scanning the nested worktree explicitly reports the unreadable directory relative to it.
+    assert.deepEqual(await withSeams({ readDir: denyDirs }, () => inline(wt)), {
+      failures: [],
+      error: "unreadable: EACCES",
+    });
+
+    // Tracking a file under .worktrees/tracked/bad makes the outer scan enter it and report the error.
+    git(root, "add", "-f", "--", ".worktrees/tracked/bad/note.md");
+    assert.deepEqual(
+      await withSeams({ readDir: denyDirs }, () => inline(root)),
+      { failures: [], error: ".worktrees/tracked/bad: EACCES" },
+    );
+
+    // Untrack the unreadable directory and verify an unreadable tracked SKILL.md under .worktrees.
+    git(root, "rm", "-q", "--cached", "--", ".worktrees/tracked/bad/note.md");
+    git(root, "add", "-f", "--", ".worktrees/tracked/skills/denied/SKILL.md");
+    const realReadFile = seams.readFile;
+    const deniedSkill = path.join(
+      root,
+      ".worktrees",
+      "tracked",
+      "skills",
+      "denied",
+      "SKILL.md",
+    );
+    assert.deepEqual(
+      await withSeams(
+        {
+          readFile: (target) => {
+            if (target === deniedSkill) throw fault;
+            return realReadFile(target);
+          },
+        },
+        () => inline(root),
+      ),
+      {
+        failures: [],
+        error:
+          "skills: reading .worktrees/tracked/skills/denied/SKILL.md: .worktrees/tracked/skills/denied/SKILL.md: EACCES",
+      },
+    );
+  });
+});
+
+test(
+  "a .git that is not a repository passes without .worktrees and is an audit error with one",
+  {
+    skip: tempIsInsideRepository()
+      ? "the temp directory is inside a git repository"
+      : false,
+  },
+  async () => {
+    await withSkillsRepo(async (root) => {
+      mkdir(root, ".git");
+      mkdir(root, "worktrees");
+      assert.deepEqual(await inline(root), { failures: [] });
+      mkdir(root, ".worktrees");
+      const result = await inline(root);
+      assert.deepEqual(result.failures, []);
+      assert.match(result.error ?? "", /^skills: listing tracked files: /);
+    });
+  },
+);
 
 // --- the frontmatter scenarios through the whole domain ------------------------
 

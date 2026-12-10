@@ -5,6 +5,19 @@ import { describeChildFailure } from "./domains/tools/exec.ts";
 import { RepoFileError, repoFileErrorOf } from "./repo-file-error.ts";
 import { isWorkFolderTempDir } from "./work-folder-temp.ts";
 
+/**
+ * Directory name reserved for nested Git worktrees at any depth. Untracked contents belong to those nested checkouts;
+ * files Git tracks in the audited checkout under the same name still belong to this checkout and are audited.
+ */
+export const WORKTREES_DIR = ".worktrees";
+
+/** Whether the slash path lies strictly below a `.worktrees` directory at any depth. */
+export function inWorktreesDir(rel: string): boolean {
+  return (
+    rel.startsWith(`${WORKTREES_DIR}/`) || rel.includes(`/${WORKTREES_DIR}/`)
+  );
+}
+
 const GIT_LOCATION = new Set([
   "GIT_DIR",
   "GIT_WORK_TREE",
@@ -157,6 +170,7 @@ function directoryScope(
     case "manifests":
       if (walk.mode === "skills-tree" && rel === "evals") return "skip";
       if (walk.skipDirs.has(name)) return "skip";
+      if (name === WORKTREES_DIR) return "tracked";
       break;
   }
   return isWorkFolderTempDir(rel) ? "tracked" : "all";
