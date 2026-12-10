@@ -310,6 +310,16 @@ The docs don't say how the **Publish** action then appears.
 - MCP: Agentics ships no MCP server configuration. A Codex workspace that needs GitHub, Azure DevOps, Playwright, or
   another server declares it in its own Codex MCP config.
 
+## Known limits
+
+- **10,000-token (40,000-byte) tool output middle-truncation.** Codex estimates a single shell/tool output's tokens as
+  `ceil(UTF-8 bytes / 4)` and cuts outputs over 10,000 tokens (40,000 bytes), keeping the head and tail while dropping
+  the middle; the eval reader page is 30,000 bytes. Verified on codex-cli 0.176.0 (2026-12-10), Windows 11 x64: reading
+  a 24,000-byte Markdown file via `Get-Content -Raw` returned without truncation, while a 59,939-byte Markdown file was
+  reported as truncated with its closing marker still present. Agentics caps `SKILL.md` at 24,000 bytes and every other
+  file under `skills/` at 30,000 bytes ([ADR 0025](../adr/0025-skill-files-are-capped-in-bytes.md)) so files read whole
+  never lose their middle.
+
 ## Orchestration
 
 The historical observations below were verified on codex-cli 0.133.0 (2026-07-06); current provider contracts are called

@@ -233,9 +233,13 @@ active skill inventory.
 
 ## Known limits
 
-- **24,000-byte `SKILL.md` body limit.** Antigravity loads only the first 24,000 bytes of each `SKILL.md` body and emits
-  a validator warning for longer files. All 26 Agentics `SKILL.md` bodies are under 24,000 bytes with zero `SKILL.md`
-  warnings, enforced by CI (`ci-antigravity-native.ts`).
+- **24,000-byte `SKILL.md` body limit and `read_file` page cap.** Antigravity loads only the first 24,000 bytes of each
+  `SKILL.md` body and emits a validator warning for longer files (`only the first 24000 are loaded`, re-verified on
+  `agy 1.5.28`, 2026-12-10, on synthetic 24,000 B vs 24,574 B bodies). All 26 Agentics `SKILL.md` bodies are under
+  24,000 bytes with zero `SKILL.md` warnings, enforced by CI (`ci-antigravity-native.ts`). For on-demand reference
+  files, Antigravity's `read_file` tool caps each single read at **800 lines or 46,080 bytes (45 KiB)** and returns a
+  partial read with continuation offsets beyond that threshold; Agentics's 30,000-byte cap
+  ([ADR 0025](../adr/0025-skill-files-are-capped-in-bytes.md)) keeps references inside one page.
 - **`bin/agx` PATH fallback.** Antigravity does not place a plugin's `bin/` directory on the agent's `PATH`, so skills
   rely on the `<plugin-root>/bin/agx` (or `bin/agx.exe` on Windows) fallback when bare `agx` is not recognized.
 - **`0755` Marketplace permission behavior.** Antigravity Marketplace packaging expects `0755` executable mode bits on

@@ -143,6 +143,16 @@ For an unsupported direct `chat.pluginLocations` registration, Agentics has no r
 `.claude-plugin/plugin.json` pointing `hooks` at `./hooks/hooks.claude.json` while repository-root `hooks.json` uses
 Antigravity's schema rather than Copilot's; what VS Code would resolve from that unsupported route is unobserved.
 
+## Known limits
+
+- **File-read boundaries follow the active harness.** On the default **Copilot harness** (since VS Code 1.143), sessions
+  run in the Copilot SDK Agent Host — the same runtime as [Copilot CLI](copilot-cli.md#known-limits), where default
+  `view` gates whole-file reads at 20,480 bytes unless `view_range` or `forceReadLargeFiles` is passed. For the
+  deprecated **Local harness** (removal February 2027), official VS Code documentation reviewed on 2026-12-10 publishes
+  no hardcoded file-read byte cap for `SKILL.md` or reference reads beyond model context-window limits. Neither
+  harness's file-read boundary has been probed live inside the VS Code UI. See
+  [ADR 0025](../adr/0025-skill-files-are-capped-in-bytes.md) for cross-host size caps.
+
 ## Reversibility
 
 Uninstall or disable `agentics@muehz` in [Copilot CLI](copilot-cli.md#enable-disable-and-refresh) and reload VS Code.

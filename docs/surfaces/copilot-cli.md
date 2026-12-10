@@ -381,6 +381,17 @@ staged local-install flow:
 
 Record the Copilot version and what happened. The install summary isn't evidence that a prompt or lifecycle event ran.
 
+## Known limits
+
+- **20,480-byte (20 KiB) default `view` single-read gate.** Copilot CLI's `view` tool refuses a default whole-file read
+  (no `view_range` and no `forceReadLargeFiles: true`) once a file exceeds 20,480 bytes, costing an extra tool
+  round-trip rather than silently truncating content. Verified on Copilot CLI 1.0.124 (2026-12-10), Windows 11 x64: a
+  20,480-byte file returned in full, whereas a 20,481-byte file returned
+  `File too large to read at once (20.0 KB). Consider using the grep tool to search within the file, or view with view_range to read specific sections.`;
+  passing `forceReadLargeFiles: true` returned files up to 120,000 bytes in full. In the same probe, the `skill` tool
+  loaded Agentics's largest `SKILL.md` (`skills/decompose/SKILL.md`, 23,995 bytes) in full through its closing
+  `## References` section. See [ADR 0025](../adr/0025-skill-files-are-capped-in-bytes.md) for cross-host size caps.
+
 ## Orchestration
 
 Verified on Copilot CLI 1.0.67 (2026-07-06). Every surface doc answers these five questions in the same order, so
