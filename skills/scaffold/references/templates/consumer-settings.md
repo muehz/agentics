@@ -328,7 +328,12 @@ approval_policy = "on-request"
 // .codex/hooks.json (trusted project Codex hook; apply_patch carries patch text in tool_input.command)
 {
     "hooks": {
-        "PostToolUse": [{ "matcher": "apply_patch|Write|Edit", "command": "node .codex/hooks/post-edit-check.cjs" }]
+        "PostToolUse": [
+            {
+                "matcher": "apply_patch|Write|Edit",
+                "hooks": [{ "type": "command", "command": "node .codex/hooks/post-edit-check.cjs" }]
+            }
+        ]
     }
 }
 ```
