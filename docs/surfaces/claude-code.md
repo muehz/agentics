@@ -33,8 +33,8 @@ the same version on 2026-11-11 gave the same result: the bare name ran `bin/agx-
 
 ## Validation
 
-Claude Code provides a native manifest validator. It is the only provider-native validation check Agentics currently
-configures in CI:
+Claude Code provides a native manifest validator. It is one of two provider-native validation checks Agentics configures
+in CI (alongside Antigravity's `agy plugin validate`):
 
 ```bash
 claude plugin validate . --strict
@@ -44,10 +44,11 @@ claude plugin validate . --strict
 `category` field on `plugin.json` instead of the marketplace entry is ignored at load time but fails here.
 
 Verified on Claude Code 2.1.341 (2026-12-10), Windows 11 x64 (`10.0.26300.0`), against the verified `v1.232.1` release
-archive: `claude plugin validate <package>` exited `0` with 1 warning
+archive and checkout: `claude plugin validate <package>` exited `0` with 1 warning
 (`bin: claude.ai refuses a plugin with files in its bin/ folder, though Claude Code loads it`), so `--strict` exited
-`1`. Retained historical probes: Claude Code 2.1.314 (2026-10-30), 2.1.280 (2026-09-24), and 2.1.220 (2026-08-09) passed
-`--strict` before that `bin/` warning.
+`1`. CI remains pinned to `@anthropic-ai/claude-code@2.1.220`, which exits `0` under `--strict`. Retained historical
+probes: Claude Code 2.1.314 (2026-10-30), 2.1.280 (2026-09-24), and 2.1.220 (2026-08-09) passed `--strict` before that
+`bin/` warning.
 
 ## Install and discover
 
@@ -74,9 +75,10 @@ claude plugin list --json
 
 Verified on Claude Code 2.1.341 (2026-12-10), Windows 11 x64 (`10.0.26300.0`): in an isolated `CLAUDE_CONFIG_DIR`
 pointing to the verified `v1.232.1` package, `marketplace add` + `install agentics@muehz` registered `Skills (26)`,
-`Agents (0)`, `Hooks (2) PreToolUse, SessionStart`, and `MCP servers (0)` (`claude mcp list` stayed empty). `disable` →
-`enable` moved `enabled` `true → false → true` in `plugin list --json`, and `uninstall --keep-data` + reinstall restored
-the plugin. Historical probe record: Claude Code 2.1.220 (2026-08-09) registered `Skills (25)`.
+`Agents (0)`, `Hooks (2) PreToolUse, SessionStart`, `MCP servers (0)`, and `LSP servers (0)` (`claude mcp list` stayed
+empty, and `plugin list --json` showed `agentics@muehz` and `cc-plugin-agents-md@builtin` enabled). `disable` → `enable`
+moved `enabled` `true → false → true` in `plugin list --json`, and `uninstall --keep-data` + reinstall restored the
+plugin. Historical probe record: Claude Code 2.1.220 (2026-08-09) registered `Skills (25)`.
 
 In-session, `/plugin` opens the plugin manager with four panes: **Discover** (marketplace plugins available to install),
 **Installed**, **Marketplaces** (configured sources), and **Errors** (manifests that failed to load. Check here first
@@ -147,13 +149,13 @@ Code Review analyzes the pull request against the repository and reads `CLAUDE.m
 name `AGENTS.md`, and Agentics keeps no `CLAUDE.md`, so don't assume this repository's instructions reach it. Neither
 integration is documented as a continuation of a local Claude Code conversation. See
 [Claude Code GitHub Actions](https://code.claude.com/docs/en/github-actions), read 2026-09-01, and
-[Customize Code Review](https://code.claude.com/docs/en/code-review-customize), read 2026-10-30.
+[Customize Code Review](https://code.claude.com/docs/en/code-review-customize), read 2026-12-10.
 
 Repository instructions are the shared context boundary. Claude Code v2.1.277 and later reads `AGENTS.md` directly when
 the repository has no `CLAUDE.md`, `.claude/CLAUDE.md`, or `CLAUDE.local.md`; a `CLAUDE.md` makes it read that file
 instead. Agentics keeps no `CLAUDE.md` for that reason. Older versions, a disabled built-in
 `cc-plugin-agents-md@builtin` plugin (`agents-md@builtin` before v2.1.285), or the first session after an upgrade read
-`CLAUDE.md` only. See [How Claude remembers your project](https://code.claude.com/docs/en/memory), read 2026-10-30. The
+`CLAUDE.md` only. See [How Claude remembers your project](https://code.claude.com/docs/en/memory), read 2026-12-10. The
 Copilot cloud agent and Copilot CLI read `AGENTS.md`, and Codex reads it directly. See
 [Get the best results with Copilot cloud agent](https://docs.github.com/en/copilot/tutorials/cloud-agent/get-the-best-results),
 the
@@ -174,19 +176,19 @@ configure a destination.
 
 ## Hooks
 
-`hooks/hooks.claude.json` registers one `PreToolUse` callback and one `SessionStart` (`startup`) callback. Both invoke
-the quoted `${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd` path and accept no flags:
+`hooks/hooks.claude.json` registers one `PreToolUse` guard callback and one `SessionStart` (`startup`) startup-hint
+callback (and no post-tool hook). Both invoke the quoted `${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd` path and accept no
+flags. Across all four providers, there are 6 `PreToolUse` command strings and 6 `SessionStart` command strings (1
+Claude, 1 Antigravity, 2 Copilot alternatives, 2 Codex alternatives per event):
 
-| Command                             | Event          | Host budget |
-| ----------------------------------- | -------------- | ----------- |
-| `run-hook.cmd claude-code pre-tool` | `PreToolUse`   | 25 seconds  |
-| `run-hook.cmd claude-code startup`  | `SessionStart` | 25 seconds  |
+| Command                             | Event          | Matcher                                                                                                 | Host budget |
+| ----------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------- | ----------- |
+| `run-hook.cmd claude-code pre-tool` | `PreToolUse`   | `^(?:Read\|Grep\|Glob\|NotebookRead\|Bash\|PowerShell\|Write\|Edit\|MultiEdit\|NotebookEdit\|mcp__.*)$` | 25 seconds  |
+| `run-hook.cmd claude-code startup`  | `SessionStart` | `startup`                                                                                               | 25 seconds  |
 
-The `PreToolUse` matcher is
-`^(?:Read|Grep|Glob|NotebookRead|Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit|mcp__.*)$`. It includes MCP tools and
-anchors the complete union. See [matcher patterns](https://code.claude.com/docs/en/hooks#matcher-patterns), reviewed
-2026-10-14. `SessionStart` uses matcher `startup` and emits the installed `bin/agx` launcher path as
-`additionalContext`.
+The `PreToolUse` matcher includes MCP tools and anchors the complete union; `SessionStart` uses matcher `startup` and
+emits the installed `bin/agx` launcher path as `additionalContext` on new sessions. See
+[matcher patterns](https://code.claude.com/docs/en/hooks#matcher-patterns), reviewed 2026-12-10.
 
 Actual normalized input selects the checks, and the guard workers have independent 10-second limits. See
 [event routing and failures](../../hooks/README.md#event-routing-and-failures) for order, cleanup, aggregation, and
@@ -212,7 +214,7 @@ documented outcomes on the Live check. `release-guardian` did not exist yet.
 ## Hook protocol
 
 What Claude Code does with a command hook's exit code and streams, from the
-[Hooks reference](https://code.claude.com/docs/en/hooks), read 2026-10-30. What Agentics emits for each outcome is the
+[Hooks reference](https://code.claude.com/docs/en/hooks), read 2026-12-10. What Agentics emits for each outcome is the
 Provider Output Matrix in each guardian section of the hooks README:
 [command guardian](../../hooks/README.md#command-guardian-provider-output-matrix),
 [release guardian](../../hooks/README.md#release-guardian-provider-output-matrix), and
@@ -227,13 +229,17 @@ Provider Output Matrix in each guardian section of the hooks README:
 
 On exit 0, stdout is parsed as JSON when it begins with `{` and ends with `}`. `PreToolUse` reads
 `hookSpecificOutput.permissionDecision` (`allow`, `deny`, `ask`, `defer`) with `permissionDecisionReason`, and
-`hookSpecificOutput.additionalContext`. Empty stdout is the default behavior. `timeout` is in seconds
-(`hooks/hooks.claude.json` sets 25). A hook that reaches it is canceled, its output is discarded, and the tool call
-continues through the normal permission flow, except in the two cases below.
+`hookSpecificOutput.additionalContext`. Empty stdout is the default behavior. On another non-zero exit (not 2), valid
+schema-passing JSON on stdout still applies unless the hook fails closed under one of the two cases below.
+`SessionStart` reads `hookSpecificOutput.additionalContext` (with `hookEventName: "SessionStart"`) on exit 0; Agentics's
+`startup` hook uses it to surface the installed `agx` launcher path and carries no guard decision. `timeout` is in
+seconds (`hooks/hooks.claude.json` sets 25). A hook that reaches it is canceled, its output is discarded, and the tool
+call continues through the normal permission flow, except in the two cases below.
 
 A failed hook or timeout blocks in two cases. The first is a hook with `onFailure: "block"` (Claude Code 2.1.295 or
-later), which Agentics does not set. The second is a shell-form `PreToolUse` command hook on Windows without Git Bash
-when `onFailure` is unset; there, any exit other than 0 or 2 counts as a failure. Agentics has not exercised that host.
+later for command and HTTP hooks; 2.1.328 or later for `mcp_tool` hooks), which Agentics does not set. The second is a
+shell-form `PreToolUse` command hook on Windows without Git Bash when `onFailure` is unset; there, any exit other than 0
+or 2 counts as a failure. Agentics has not exercised that host.
 
 One fact shapes the Agentics adapter on this surface. Exit 1 does not block outside those two cases. The legacy
 single-check command uses that status for adapter or core faults. Grouped Pre-tool intentionally converts infrastructure
@@ -262,7 +268,7 @@ default only on older models, and agents without them coordinate through message
 `Agent` invocation starts a new subagent. In-process teammates do not survive `/resume` and cannot start background
 subagents: their subagents run in the foreground. Nested teams are not supported. Source:
 [Subagents](https://code.claude.com/docs/en/sub-agents), [Agent teams](https://code.claude.com/docs/en/agent-teams) and
-[Tools reference](https://code.claude.com/docs/en/tools-reference), read 2026-11-19.
+[Tools reference](https://code.claude.com/docs/en/tools-reference), read 2026-12-10.
 
 ### Concurrency and nesting
 
@@ -275,7 +281,7 @@ spawning. A session also caps concurrent subagents at 20 by default (`CLAUDE_COD
 teams are the separate mechanism for workers that must communicate with each other. Agentics still requires explicit
 authorization for multi-agent execution. A user-typed `/agentics:execute` invocation is one authorization route; silent
 auto-selection of the Agentics skill is not. Source: [Subagents](https://code.claude.com/docs/en/sub-agents), read
-2026-10-30.
+2026-12-10.
 
 ### Native agent contract
 

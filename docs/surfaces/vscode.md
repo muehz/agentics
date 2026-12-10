@@ -8,35 +8,38 @@ installed via Copilot CLI (no `chat.pluginLocations` entry in VS Code `settings.
 UI check confirmed automatic plugin discovery, `/agentics:routing` (`intent` → `execute` / `tdd`), `SessionStart` `agx`
 startup hint delivery, `PreToolUse` allow (`git status`) and deny across command-guardian, release-guardian, and
 secrets-guardian (`.env`), and `0` added MCP servers. A clean CLI profile probe (`--user-data-dir` / `--extensions-dir`,
-`--list-extensions` returning `0`) also passed on `1.148.0`. Missing-binary fault behavior inside VS Code UI and
-non-Windows hosts remain unverified. See the
+`--list-extensions` returning empty) passed on VS Code 1.148.0 (2026-12-10) and reproduced on VS Code 1.150.0
+(2026-12-10). Missing-binary fault behavior inside VS Code UI and non-Windows hosts remain unverified. See the
 [hook package qualification matrix](qualification/README.md#vs-code-windows-x64).
 
 Provider behavior in this document was source-reviewed against the current official documentation and the release notes
-through 1.144 on 2026-10-30. None of it is Agentics-live-confirmed unless stated otherwise. Agentics makes no claim of
+through 1.150 on 2026-12-10. None of it is Agentics-live-confirmed unless stated otherwise. Agentics makes no claim of
 behavioral parity with the CLI surfaces. The host controls Agent Plugins behavior, settings, and organization policy
 independently.
 
 When VS Code exposes an installed Agentics skill, invoke it as `/agentics:<skill>`.
 
-## Two harnesses
+## Harnesses
 
-VS Code runs agent sessions on one of two harnesses, and the answer to most "how does Agentics behave here" questions
+VS Code runs agent sessions on a selectable harness, and the answer to most "how does Agentics behave here" questions
 depends on which one a session uses. Since 1.143 the Copilot harness is the default for new sessions, after a
-progressive rollout in 1.142.
+progressive rollout in 1.142. **The Local harness is deprecated and scheduled for removal in February 2027.** VS Code
+also supports selecting Claude and Codex harnesses (disabled when Copilot enterprise-managed settings apply unless
+permitted via `vscode.allowedHarnesses`, added in 1.147).
 
-| Question                   | Copilot harness                                                                          | Local harness                                               |
+| Question                   | Copilot harness (default)                                                                | Local harness (deprecated; removal Feb 2027)                |
 | -------------------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
 | What runs the session      | The Copilot SDK, in VS Code's Agent Host, the harness Copilot CLI uses                   | VS Code's built-in agent harness                            |
-| Lifetime                   | Runs independently of the editor window and continues after it closes                    | Tied to the editor window; closing it stops the agent       |
+| Lifetime                   | Runs independently of the editor window and continues across editor restarts (1.150+)    | Tied to the editor window; closing it stops the agent       |
 | Models                     | Per the Copilot harness; not every built-in or extension tool is there                   | The models configured in VS Code                            |
 | Subagents, context, effort | The native `task` tool; other controls unconfirmed; see [copilot-cli.md](copilot-cli.md) | The `agent/runSubagent` contract in **Orchestration** below |
 | Hooks                      | Configuration and payloads depend on the harness                                         | SDK policy hooks are not loaded                             |
 | Customization settings     | Their own set                                                                            | A different set from the Copilot harness                    |
 
-Source-confirmed against VS Code's agents and agent plugins pages. Agentics has not confirmed which skills or hooks load
-in either harness. The rest of this page is a Local-harness description unless it says otherwise, so most of it covers
-the non-default case.
+Source-confirmed against VS Code's agents, agent plugins, and subagents pages. Live skill routing, `SessionStart`, and
+`PreToolUse` allow/deny were confirmed on VS Code `1.148.0` via Copilot CLI inheritance (see above); Local-harness
+loading remains unverified. The **Orchestration** section below still documents the deprecated Local harness contract
+alongside pointers to the default Copilot harness.
 
 The maintainer reported startup working in VS Code Local during compatible preparation. That report does not identify a
 verified release archive or cover the Copilot harness.
@@ -47,7 +50,9 @@ Agentics's supported VS Code route is **Copilot CLI inheritance**: install Agent
 [Copilot CLI](copilot-cli.md#install-and-discover) (which keeps plugins under `~/.copilot/installed-plugins/`), and VS
 Code discovers it automatically with no separate `chat.pluginLocations` entry in VS Code `settings.json`. Agentics does
 not support a separate `chat.pluginLocations` configuration route. Organization policy can still control Agent Plugins
-and allowed sources.
+and allowed sources. Note that the
+[agent plugin authoring reference](https://code.visualstudio.com/docs/agents/reference/agent-plugin-reference) documents
+separate plugin inventories for `/plugin` slash commands and the Agent Customizations editor.
 
 ## What a settings edit does not establish
 
@@ -80,10 +85,10 @@ registration even if the runtime check fails.
 ## Orchestration
 
 Every surface doc answers these five questions in the same order. This lets readers compare them directly. The answers
-below describe the **Local harness** and its `agent/runSubagent` tool. A Copilot-harness session follows
-[copilot-cli.md](copilot-cli.md) instead, and Agentics has not confirmed that VS Code exposes every Copilot CLI control
-there. **Nothing below is established by the settings edit. Registration is a static fact; it does not establish plugin
-discovery, loading, or dispatch.**
+below describe the **deprecated Local harness** (scheduled for removal in February 2027) and its `agent/runSubagent`
+tool. A Copilot-harness session (the default) follows [copilot-cli.md](copilot-cli.md) instead, and Agentics has not
+confirmed that VS Code exposes every Copilot CLI control there. **Nothing below is established by the settings edit.
+Registration is a static fact; it does not establish plugin discovery, loading, or dispatch.**
 
 ### Context
 
@@ -126,10 +131,17 @@ availability or live-binding claim.
 Agentics local setup writes no VS Code-specific hook setting or configuration, and Agentics has no VS Code-dedicated
 hook adapter. No `surface:"vscode"` stamp is written to captured records. VS Code itself supports plugin hooks, and
 their configuration and payloads depend on the session's harness; SDK policy hooks are not loaded in Local-harness
-sessions. That host capability does not establish that Agentics's hooks are loaded or exercised by this setup. Agentics
-has no root `plugin.json`, so VS Code's manifest lookup would select `.claude-plugin/plugin.json`, whose `hooks` field
-names the Claude config. VS Code tells authors to use "the hook schema supported by the plugin's target runtime", and
-what happens to that config in a Copilot-harness session is unobserved.
+sessions. That host capability does not establish that Agentics's hooks are loaded or exercised by this setup.
+
+Per the [agent plugin authoring reference](https://code.visualstudio.com/docs/agents/reference/agent-plugin-reference)
+(read 2026-12-10), VS Code auto-detects plugin format from `plugin.json` (Agent Plugins 1.0 or Copilot),
+`.claude-plugin/plugin.json` (Claude), or `.plugin/plugin.json` (Legacy OpenPlugin), and looks for plugin hooks at
+format-specific paths (`com.github.copilot/hooks/hooks.json`, `hooks/hooks.json` for Claude, or root `hooks.json` for
+Copilot). Through Copilot CLI inheritance, live `SessionStart` and `PreToolUse` allow/deny execution is verified on VS
+Code `1.148.0` Windows x64 (see the [hook package qualification matrix](qualification/README.md#vs-code-windows-x64)).
+For an unsupported direct `chat.pluginLocations` registration, Agentics has no root `plugin.json` and ships
+`.claude-plugin/plugin.json` pointing `hooks` at `./hooks/hooks.claude.json` while repository-root `hooks.json` uses
+Antigravity's schema rather than Copilot's; what VS Code would resolve from that unsupported route is unobserved.
 
 ## Reversibility
 
