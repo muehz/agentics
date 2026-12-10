@@ -21,7 +21,7 @@ the unified page as the controlling package and marketplace source.
 ### Published requirements and Agentics against them
 
 Verified 2026-08-21 against `/plugins/build/plugins`; the `Entry name + source` row re-verified 2026-09-24 after the
-entry moved to `"./"` (codex-cli 0.156.0, isolated install); the manifest row re-read 2026-10-30:
+entry moved to `"./"` (codex-cli 0.156.0, isolated install); the manifest row re-read 2026-12-10:
 
 | Requirement                                                                 | Agentics                                   |
 | --------------------------------------------------------------------------- | ------------------------------------------ |
@@ -64,9 +64,12 @@ script, the committed `.codex/` tree, and the CI parity check have all been remo
 The manifest's `hooks` field points at `./hooks/hooks.codex.json`, the Codex hook config, rather than the
 `hooks/hooks.json` that Codex discovers by default. Agentics ships no file at that default path.
 
-The [build page](https://developers.openai.com/plugins/build/plugins), read 2026-10-30, now prefers a root `plugin.json`
-and says existing `.codex-plugin/plugin.json` files "remain supported as a compatibility fallback". Agentics stays on
-the fallback, which an isolated 0.166.0 install still accepts.
+The [build page](https://developers.openai.com/plugins/build/plugins), read 2026-12-10, prefers a root `plugin.json`
+(Agent Plugins 1.0 with `extensions.com.openai`) and says existing `.codex-plugin/plugin.json` files remain supported as
+a compatibility fallback. Codex `0.175.0` also added explicit `hooks` declarations in Agent Plugins `plugin.json` using
+the existing hook approval flow ([#65316](https://github.com/openai/codex/pull/65316)). Agentics stays on the
+`.codex-plugin/plugin.json` fallback (since a root `plugin.json` would alter Copilot CLI manifest precedence), which an
+isolated 0.176.0 install still accepts.
 
 Codex is skills-first. Since the retirement of the `wayfinder` SessionStart hook, every other surface is too. Skill
 discovery is harness-native everywhere.
@@ -92,7 +95,7 @@ the manifest and those binaries. Codex materializes those exact artifacts into i
 ## Hook protocol
 
 What Codex does with a command hook's exit code and streams, from [Hooks](https://learn.chatgpt.com/docs/hooks), read
-2026-09-24; the former `developers.openai.com/codex/hooks` address redirects there. What Agentics emits for each outcome
+2026-12-10; the former `developers.openai.com/codex/hooks` address redirects there. What Agentics emits for each outcome
 is the Provider Output Matrix in each guardian section of the hooks README:
 [command guardian](../../hooks/README.md#command-guardian-provider-output-matrix),
 [release guardian](../../hooks/README.md#release-guardian-provider-output-matrix), and
@@ -105,10 +108,14 @@ is the Provider Output Matrix in each guardian section of the hooks README:
 | 2     | Blocking decision; the reason is read from stderr                            |
 | other | Failure; the hook error is reported and the operation is not blocked         |
 
-`PreToolUse` reads `hookSpecificOutput.permissionDecision` (`allow`, `deny`) with `permissionDecisionReason`. `timeout`
-is in seconds (default 600; `hooks/hooks.codex.json` sets 25). Provider-level errors, missing servers, and host timeouts
-do not block the operation. Grouped Pre-tool intentionally converts its own infrastructure and selected guard faults
-into a deny response before that outer timeout.
+`PreToolUse` reads `hookSpecificOutput.permissionDecision` (`allow`, `deny`) with `permissionDecisionReason`, as well as
+`hookSpecificOutput.additionalContext` and `updatedInput` (with `permissionDecision: "allow"`). `SessionStart` reads
+`hookSpecificOutput.additionalContext` (with `hookEventName: "SessionStart"`), which Agentics's `startup` hook uses to
+surface the installed `agx` launcher path. `timeout` is in seconds (default 600; `hooks/hooks.codex.json` sets 25). By
+default, provider-level errors, missing servers, and host timeouts do not block the operation; since Codex `0.173.0`,
+synchronous command and MCP tool hooks can set `onFailure: "block"` so a failed `PreToolUse` check blocks the tool
+([#62831](https://github.com/openai/codex/pull/62831)), which Agentics does not currently set. Grouped Pre-tool
+intentionally converts its own infrastructure and selected guard faults into a deny response before that outer timeout.
 
 Codex reads a decision from the response document. The renderer emits `{}` when it has nothing to say and renders a deny
 as `permissionDecision: "deny"` on exit 0. The renderer never uses exit 2. The legacy single-check command returns
@@ -181,9 +188,14 @@ Verified on codex-cli 0.156.0 (2026-09-24, historical): the same sequence reprod
 `marketplace add` on the repo root resolves and installs `agentics@muehz` at the manifest's current version
 (`installed: true, enabled: true`), `remove` empties the installed set, and reinstall restores it.
 
-Verified on codex-cli 0.166.0 (2026-10-30): the same sequence reproduces. `--available` lists `agentics@muehz` with
-`installed: false`, and the install lands under `plugins/cache/muehz/agentics/<manifest version>/`. The `/hooks` trust
-step and hook execution were not exercised.
+Verified on codex-cli 0.166.0 (2026-10-30, historical): the same sequence reproduces. `--available` lists
+`agentics@muehz` with `installed: false`, and the install lands under
+`plugins/cache/muehz/agentics/<manifest version>/`. The `/hooks` trust step and hook execution were not exercised.
+
+Verified on codex-cli 0.176.0 (2026-12-10): the same sequence reproduces in an isolated `CODEX_HOME`. `--available`
+lists `agentics@muehz` with `installed: false, enabled: false`, `plugin add agentics@muehz` installs under
+`plugins/cache/muehz/agentics/<manifest version>/` (`installed: true, enabled: true`), `plugin remove agentics@muehz`
+empties the installed set, and reinstall restores it. The `/hooks` trust step and hook execution were not exercised.
 
 > Historical (0.147.0): the `--available` query returned an empty plugin set before install and after removal. On
 > codex-cli 0.156.0 (2026-09-24) it lists `agentics@muehz` with `installed: false` in both states; `--available`
@@ -261,13 +273,13 @@ The docs don't say how the **Publish** action then appears.
 ## Packaged Assets
 
 - Skills: every canonical skill under `skills/`, discovered through the Codex manifest's `"./skills/"` path.
-- Hooks: Codex registers one `PreToolUse` callback and none afterward. It runs two checks, `commands` and
-  `secrets-guardian`, and starts one Agentics binary. The command is `run-hook.cmd codex pre-tool`, with no flags. It
-  has `command` and `commandWindows` alternatives bound to `PLUGIN_ROOT`, yielding 2 alternatives here and 5 across all
-  three providers.
-
-    Pre uses matcher `*` and a 25-second host budget. See
-    [matcher patterns](https://learn.chatgpt.com/docs/hooks#matcher-patterns), reviewed 2026-10-14.
+- Hooks: Codex registers one `PreToolUse` guard callback and one `SessionStart` startup-hint callback (and no post-tool
+  hook). `PreToolUse` runs two checks, `commands` and `secrets-guardian`, and starts one Agentics binary
+  (`run-hook.cmd codex pre-tool`, matcher `*`, timeout 25s). `SessionStart` (`run-hook.cmd codex startup`, matcher
+  `startup`, timeout 25s) emits the installed `agx` launcher path via `hookSpecificOutput.additionalContext` and carries
+  no guard decision. Each callback has `command` and `commandWindows` alternatives bound to `PLUGIN_ROOT`, yielding 2
+  alternatives per event here and 6 per event across all four providers. See
+  [matcher patterns](https://learn.chatgpt.com/docs/hooks#matcher-patterns), reviewed 2026-12-10.
 
     Actual normalized input selects the checks, and the guard workers have separate 10-second limits. See
     [event routing and failures](../../hooks/README.md#event-routing-and-failures) for order, cleanup, aggregation, and
@@ -350,7 +362,7 @@ stable.
 - **User-only.** Codex Cloud tasks and best-of-N runs (`codex cloud exec --attempts N`) are dispatched by the user,
   never the model.
 - **Observability.** Codex exposes `SubagentStart` and `SubagentStop` hook events. Agentics's packaged
-  `hooks.codex.json` currently registers only `PreToolUse`, so it does not attach handlers to the subagent lifecycle
-  events.
+  `hooks.codex.json` currently registers only `PreToolUse` and `SessionStart`, so it does not attach handlers to the
+  subagent lifecycle events.
 
 Dispatch guidance skills follow: `skills/routing/references/surface-dispatch.md`.

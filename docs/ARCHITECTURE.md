@@ -53,7 +53,7 @@ host-level or project-level config.
 ├── skills/                         # Plugin skills (workflow, planning, delivery, creation, operations)
 ├── hooks/                          # Packaged hooks and their source module
 │   ├── README.md                   # Documents every shipped hook, one section per guardian, and indexes the roster
-│   ├── hooks.claude.json           # Claude Code PreToolUse declaration
+│   ├── hooks.claude.json           # Claude Code PreToolUse and SessionStart declaration
 │   ├── hooks.copilot.json          # Copilot CLI hook config (native schema)
 │   ├── hooks.codex.json            # Codex hook config (native schema)
 │   ├── run-hook.cmd                # Cross-platform polyglot dispatcher — resolves the platform binary
@@ -80,7 +80,7 @@ host-level or project-level config.
 │   ├── specs/                      # Chain artifacts: docs/specs/YYYY-MM/<purpose>-<topic>/ (intent, spec, plan, state.tsv);
 │   │                               # scratch and evidence go in each folder's Git-ignored temp/
 │   └── surfaces/                   # Per-surface compatibility docs and the upstream review ledger
-├── hooks.json                      # Antigravity PreToolUse hook config (native schema)
+├── hooks.json                      # Antigravity PreToolUse and SessionStart hook config (native schema)
 ├── stryker.config.mjs              # Stryker mutation-testing config for the TypeScript areas, run from the root
 ├── AGENTS.md                       # Canonical AI-assistant instructions
 ├── CODEOWNERS                      # Review routing for protected paths
@@ -192,11 +192,13 @@ and nothing reads them.
 
 ### Hooks
 
-Three hooks ship with the plugin; all run before a tool runs. Each provider config invokes one PreToolUse callback, for
-6 configured command variants overall: 1 for Claude Code, 1 for Antigravity (in repository-root `hooks.json`), and 2
-each for Codex and Copilot CLI. That callback runs two checks. `commands` applies the `command-guardian` rules and then
-the `release-guardian` rules as one check, and `secrets-guardian` runs the credential checks. Each hook also stays
-available as its own single-check command.
+Three guard hooks ship with the plugin; all run before a tool runs. Each provider config invokes one `PreToolUse`
+(`preToolUse` on Copilot) guard callback and one `SessionStart` (`sessionStart` on Copilot) launcher-hint callback, for
+6 configured command variants per event (12 overall): 1 for Claude Code, 1 for Antigravity (in repository-root
+`hooks.json`), and 2 each for Codex and Copilot CLI. The Pre-tool callback runs two checks: `commands` applies the
+`command-guardian` rules and then the `release-guardian` rules as one check, and `secrets-guardian` runs the credential
+checks. Each guard hook also stays available as its own single-check command. The `startup` callback emits the installed
+`agx` launcher path as session context and carries no guard decision.
 
 | Hook               | Event      | Purpose                                                                                           |
 | ------------------ | ---------- | ------------------------------------------------------------------------------------------------- |

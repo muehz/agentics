@@ -15,14 +15,16 @@ The [command-guardian](#command-guardian-overview), [release-guardian](#release-
 
 ## How hooks run
 
-The checks share a compiled binary for each supported platform. Each provider config registers one callback before a
-tool call and none afterward:
+The checks share a compiled binary for each supported platform. Each provider config registers one guard callback before
+a tool call (`pre-tool`), one session-start launcher-hint callback (`startup`), and no post-tool hook:
 
 ```text
 run-hook.cmd <provider> pre-tool
+run-hook.cmd <provider> startup
 ```
 
-The event command accepts no flags (`<provider>` is `claude-code`, `copilot`, `codex`, or `antigravity`). The dispatcher
+Both event commands accept no flags (`<provider>` is `claude-code`, `copilot`, `codex`, or `antigravity`). `startup`
+emits the installed `agx` launcher path as session context and carries no guard decision. For `pre-tool`, the dispatcher
 starts one Agentics binary per registered event. The binary normalizes the actual input and selects the applicable
 checks. Two checks make up the event:
 
@@ -229,9 +231,10 @@ fail-closed JSON deny document on exit 0.
 ## Hook index
 
 Agentics ships three guard hooks backed by three Go core packages and six platform binaries. Each provider config
-invokes the same dispatcher through one Pre-tool registration, which selects the `commands` and `secrets-guardian`
-checks. There is 1 Claude command, 2 Copilot command alternatives, 2 Codex command alternatives, and 1 Antigravity
-command (in repository-root `hooks.json`): 6 overall.
+invokes the same dispatcher through one Pre-tool guard registration (which selects the `commands` and `secrets-guardian`
+checks) and one SessionStart launcher-hint registration (`startup`, which carries no guard decision). Each event has 6
+configured command variants across the four providers — 1 Claude command, 2 Copilot command alternatives, 2 Codex
+command alternatives, and 1 Antigravity command (in repository-root `hooks.json`) — for 12 command strings overall.
 
 | Hook                                             | Event      | Purpose                                                             |
 | ------------------------------------------------ | ---------- | ------------------------------------------------------------------- |

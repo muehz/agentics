@@ -69,13 +69,15 @@ Invoke an installed Agentics skill as `/agentics:<skill>`.
 - `bash` and `powershell` command fields
 - `${COPILOT_PLUGIN_ROOT}` / `$env:COPILOT_PLUGIN_ROOT` for plugin-relative hook dispatch
 
-Agentics registers one `preToolUse` callback and none afterward in `hooks/hooks.copilot.json`. The command is
-`run-hook.cmd copilot pre-tool`, with no flags. It has `bash` and `powershell` alternatives, yielding 2 alternatives
-here and 5 across all three providers. The event starts one Agentics binary for its selected logical checks.
+Agentics registers one `preToolUse` guard callback and one `sessionStart` startup-hint callback (and no post-tool hook)
+in `hooks/hooks.copilot.json`. Each command (`run-hook.cmd copilot pre-tool` and `run-hook.cmd copilot startup`, with no
+flags) has `bash` and `powershell` alternatives, yielding 2 alternatives per event here and 6 per event across all four
+providers. `preToolUse` starts one Agentics binary for its selected logical checks; `sessionStart` emits the installed
+`agx` launcher path via `additionalContext` on fresh sessions (`source: "startup"` or `"new"`).
 
-Pre uses matcher `.*` with `timeoutSec: 25`. See
+`preToolUse` uses matcher `.*` with `timeoutSec: 25`; `sessionStart` also uses `timeoutSec: 25`. See
 [matcher filtering](https://docs.github.com/en/copilot/reference/hooks-reference#matcher-filtering), reviewed
-2026-10-14.
+2026-12-10.
 
 Actual normalized input selects the checks, and the guards have separate 10-second worker limits. See
 [event routing and failures](../../hooks/README.md#event-routing-and-failures) for order, cleanup, aggregation, and
@@ -91,10 +93,10 @@ guard settings and the planned workflow reminders.
 Copilot CLI also documents a second manifest format: Agent Plugins 1.0. A `plugin.json` opts in by declaring the
 canonical `"$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"`, and the
 [plugin reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference), read
-2026-10-30, also recognizes the v1.1.0 URL. In Copilot CLI, "a manifest without the Agent Plugins `$schema` uses this
-format", meaning the legacy format this page describes. See
+2026-12-10, also recognizes the v1.1.0 URL. In Copilot CLI, "a manifest without one of these exact values uses the
+legacy format and loads as before", meaning the legacy format this page describes. See
 [Creating plugins for Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/plugins-creating),
-read 2026-10-30.
+read 2026-12-10.
 
 `.github/plugin/plugin.json` declares no `$schema`, so Copilot CLI loads it in the legacy format. Agentics does not
 migrate to Agent Plugins 1.0, for two reasons:
@@ -118,7 +120,7 @@ a capability the legacy format lacks, or if 1.0 gains configurable component pat
 What Copilot CLI does with a command hook's exit code and streams, from the
 [hooks reference](https://docs.github.com/en/copilot/reference/hooks-reference) and
 [Using hooks with Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/use-hooks), read
-2026-09-24. What Agentics emits for each outcome is the Provider Output Matrix in each guardian section of the hooks
+2026-12-10. What Agentics emits for each outcome is the Provider Output Matrix in each guardian section of the hooks
 README: [command guardian](../../hooks/README.md#command-guardian-provider-output-matrix),
 [release guardian](../../hooks/README.md#release-guardian-provider-output-matrix), and
 [secrets guardian](../../hooks/README.md#secrets-guardian-provider-output-matrix).
@@ -134,13 +136,14 @@ README: [command guardian](../../hooks/README.md#command-guardian-provider-outpu
 required on `deny`. `timeoutSec` defaults to 30 (`hooks/hooks.copilot.json` sets 25). Host timeouts are fail-open for
 every event, `preToolUse` included: a warning is surfaced and processing proceeds as if the hook had not run.
 
-The [hooks reference](https://docs.github.com/en/copilot/reference/hooks-reference), read 2026-10-30, states that
+The [hooks reference](https://docs.github.com/en/copilot/reference/hooks-reference), read 2026-12-10, states that
 `permissionDecision` controls whether the tool executes and that empty output uses the default behavior. It defines
-`additionalContext` for other events, such as `sessionStart` and `postToolUseFailure`, which Agentics does not register,
-but not for `preToolUse`. Agentics therefore emits no document for a neutral `context` outcome on `preToolUse`, which
-leaves the normal permission flow intact. Copilot `preToolUse` has no advisory channel, so the legacy single-check
-advisory is not surfaced on this event. Grouped Pre-tool retains warning context on stderr without fabricating an allow
-document. This preserves the normal permission flow; stderr is not a documented model-context channel.
+`additionalContext` for other events — including `sessionStart` (which Agentics registers for the `agx` launcher hint on
+`source: "startup"` or `"new"`) and `postToolUseFailure` (which Agentics does not register) — but not for `preToolUse`.
+Agentics therefore emits no document for a neutral `context` outcome on `preToolUse`, which leaves the normal permission
+flow intact. Copilot `preToolUse` has no advisory channel, so the legacy single-check advisory is not surfaced on this
+event. Grouped Pre-tool retains warning context on stderr without fabricating an allow document. This preserves the
+normal permission flow; stderr is not a documented model-context channel.
 
 Two facts shape the Agentics adapter on this surface. Any non-zero exit on `preToolUse` is a deny, so a deny is a
 `permissionDecision: "deny"` document on exit 0, and an adapter or core fault exits 0 with its diagnostic on stderr so
@@ -246,10 +249,16 @@ authenticated interactive session.
 Verified on Copilot CLI 1.0.98 (2026-10-24): a local-directory marketplace add of a tree with no
 `.github/plugin/marketplace.json` installed 26 skills.
 
-Verified on Copilot CLI 1.0.98 (2026-10-30): into a fresh isolated `COPILOT_HOME`/`COPILOT_CACHE_HOME`,
+Verified on Copilot CLI 1.0.98 (2026-10-30, historical): into a fresh isolated `COPILOT_HOME`/`COPILOT_CACHE_HOME`,
 `plugin marketplace list` showed only `awesome-copilot` before the add. `marketplace add` + `marketplace browse muehz`
 listed Agentics, `plugin install agentics@muehz` installed 26 skills live from the checkout, and `skill list --json`
 reported 26 plugin skills. A hosted add of `muehz/agentics` and the `/plugin` dashboard were not exercised.
+
+Verified on Copilot CLI 1.0.124 (2026-12-10): into a fresh isolated `COPILOT_HOME`/`COPILOT_CACHE_HOME`,
+`plugin marketplace list` showed only `awesome-copilot` before the add. `marketplace add` + `marketplace browse muehz`
+listed Agentics, `plugin install agentics@muehz` installed 26 skills live from the checkout (`"source": "live"` at the
+manifest's current version), and `skill list --json` reported 26 plugin skills (29 total including 3 non-plugin skills).
+A hosted add of `muehz/agentics` and the `/plugin` dashboard were not exercised.
 
 ## Enable, disable, and refresh
 
@@ -395,7 +404,7 @@ Pro+ 4, Max 8, Business 16, Enterprise 32, and usage-based billing 32. `subagent
 both settings are ignored on a plan without usage-based billing. A session cannot see its plan, so Agentics uses 2
 unless the plan is known. Source:
 [Copilot CLI command reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference),
-read 2026-11-19.
+read 2026-12-10.
 
 ### Native agent contract
 
