@@ -2564,6 +2564,7 @@ test("every references directory is removed", async () => {
       ...[
         "skills/routing/references/copilot-tools.md",
         "skills/routing/references/surface-dispatch.md",
+        "skills/routing/references/surface-dispatch-hosts.md",
         "skills/routing/references/model-ladders.md",
         "skills/routing/references/model-ladders-examples.md",
       ].map((at) => ({

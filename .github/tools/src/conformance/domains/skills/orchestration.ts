@@ -23,6 +23,7 @@ const SHARED_ROOTS: readonly string[] = ["skills"];
 export const ADAPTER_FILES: readonly string[] = [
   "skills/routing/references/copilot-tools.md",
   "skills/routing/references/surface-dispatch.md",
+  "skills/routing/references/surface-dispatch-hosts.md",
   "skills/routing/references/model-ladders.md",
   "skills/routing/references/model-ladders-examples.md",
 ];

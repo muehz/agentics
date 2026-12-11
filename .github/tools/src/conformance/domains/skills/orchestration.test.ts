@@ -103,6 +103,7 @@ test("the pinned lists hold their committed values", () => {
   assert.deepEqual(ADAPTER_FILES, [
     "skills/routing/references/copilot-tools.md",
     "skills/routing/references/surface-dispatch.md",
+    "skills/routing/references/surface-dispatch-hosts.md",
     "skills/routing/references/model-ladders.md",
     "skills/routing/references/model-ladders-examples.md",
   ]);

@@ -44,6 +44,7 @@ const SHARED_FILES_EXTRA = ["AGENTS.md", "README.md", "docs/ARCHITECTURE.md"];
 const ADAPTER_FILES = [
   "skills/routing/references/copilot-tools.md",
   "skills/routing/references/surface-dispatch.md",
+  "skills/routing/references/surface-dispatch-hosts.md",
   "skills/routing/references/model-ladders.md",
   "skills/routing/references/model-ladders-examples.md",
 ];
