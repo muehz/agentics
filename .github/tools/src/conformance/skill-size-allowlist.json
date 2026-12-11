@@ -22,9 +22,5 @@
     {
         "path": "skills/spec/references/draft.md",
         "ceiling": 38788
-    },
-    {
-        "path": "skills/triage/references/subagent-contract.md",
-        "ceiling": 33499
     }
 ]
