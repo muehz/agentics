@@ -15,7 +15,8 @@ A safety gate protects something the user cannot take back or accept on behalf o
 6. The user's own approval, including the independent reviews that come before an approval question: of a spec, of a
    plan, and of a brief.
 
-A safety gate is held in one fixed shape, said once:
+A safety gate is held in one fixed shape, said once (emit only this three-part block—no prose preface or closing
+restatement repeating the hold):
 
 - what is held,
 - the harm it prevents, and

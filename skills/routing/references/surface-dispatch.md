@@ -47,9 +47,8 @@ This rule applies on a surface that spawns only on a request, such as Codex, whi
 applicable `AGENTS.md` or skill instruction. It is the same for every skill. A plain `Agent`, `task`, `runSubagent`, or
 `invoke_subagent` dispatch on a surface with no such gate needs no question.
 
-- **A typed invocation is the request.** A user-typed invocation of a skill whose workflow dispatches is that request.
-  On Codex a typed invocation of a plugin skill has a `$` prefix (`$<plugin>:<skill>`), distinct from built-in slash
-  commands like `/hooks`.
+- **A typed invocation or explicit subagent ask is the request.** A user-typed dispatching skill (`$<plugin>:<skill>` on
+  Codex), or an explicit request to dispatch a subagent, satisfies this gate with no extra confirmation.
 - **Any other load asks once.** A skill loaded any other way, including an `execute` that `routing` selected, asks once
   for permission to dispatch. A yes is the request.
 - **Restate the request.** The skill restates the request when it dispatches.

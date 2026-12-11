@@ -99,8 +99,9 @@ eleven high-signal categories ([security-fast-scan.md](../security/security-fast
 domain reviewers run ([security-axis.md](../security/security-axis.md)). Each file sets its own confidence filter. A
 plain-language security request with no depth or "fast" wording gets the full depth, the same as no `--fast` flag. An
 example is "do a security pass before we cut the release". State the depth, the chosen filter's confidence threshold,
-and what it discards in one sentence of the report. A reader cannot tell the depths apart from the findings alone, and
-they miss very different amounts.
+and what it discards in one sentence of the report (for example:
+`Security ran at full depth with a confidence threshold of 75, discarding K candidates below it.`). A reader cannot tell
+the depths apart from the findings alone, and they miss very different amounts.
 
 ## Step 6: Spawn the sub-agents in parallel
 

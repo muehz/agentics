@@ -194,7 +194,9 @@ from the top, the first match wins, and its last row takes every other request.
 | 3     | Otherwise                                                                | full chain, from `intent` |
 
 A signal or a middle-path condition the agent cannot observe becomes one question to the user. Unanswered, the request
-takes the last row. A small fix and a `brief` outcome are announced as [The announcement](#the-announcement) says.
+takes the last row. A plainly new feature or multi-part change with no existing diff takes the full chain (`intent`)
+immediately with no classification question. A small fix and a `brief` outcome are announced as
+[The announcement](#the-announcement) says.
 
 ### Small-fix signals
 
@@ -204,10 +206,11 @@ takes the last row. A small fix and a `brief` outcome are announced as [The anno
 3. **No contract change.** It changes no public interface, contract, trust boundary, or
    [data handling](contracts/vocabulary.md#data-handling), judged from the paths and symbols the diff touches.
 4. **Covered.** Existing tests cover the touched code, and the covering test is named and run, or the fix adds a
-   regression test. In a repository with no test suite, the signal holds when the fix names the closest executable
-   check, and that check is seen to fail before the change and pass after it. When the user declines `tdd`'s test and no
-   existing test covers the touched code, the signal holds only when the fix names the closest executable check and that
-   check is seen to fail before the change and pass after it; otherwise the signal fails.
+   regression test. In a repository with no test suite, the signal holds when the fix names the closest executable check
+   already in the repository, and that check is seen to fail before the change and pass after it. When the user declines
+   `tdd`'s test and no existing test covers the touched code, the signal holds only when an existing executable check in
+   the repository covers the code and fails before / passes after the change; an ad-hoc command written for this change
+   does not satisfy signal 4—if no existing check runs the code, signal 4 fails and routes to `intent`.
 5. **Size.** Before any code changes, state signal 5's counts as a forecast from the files and lines the change will
    touch (`git diff --numstat` runs only on an existing diff). On an existing diff, count from `git diff --numstat`
    against the branch's base as the rules below say:
@@ -312,12 +315,18 @@ announcement is not a question. For example:
 > `parseLimit`); covered by the regression test `TestParseLimitRejectsZero`; 1 non-test file, about 6 changed lines, 3%
 > of `src/limits.go`. Running `execute fix`. Say "full chain" to take it through `intent` instead.
 
-A middle-path outcome is announced the same way, naming the one failed signal. The work then goes to `intent`, which
-writes `brief.md` and asks the one approval question.
+A middle-path outcome is announced the same way, naming the one failed signal, the counts, and the full-chain upgrade
+option, then invoking `intent` in the same turn (which writes `brief.md` and asks the one approval question). For
+example:
+
+> Middle path (`brief`): refactor the CSV parser helper. Signals: one sentence; one concern; no contract change
+> (`src/csv.ts`, unexported helper); covered by `TestCsvParse`; signal 5 fails (35/60 lines changed in `src/csv.ts`,
+> over half the file). Routing to `intent` for a `brief.md` with one approval question. Say "full chain" to take it
+> through the full chain instead.
 
 **The user can move the work into the chain at any point.** A request for the chain, before or during `execute fix`,
-stops the fix and starts `intent`. The handoff carries the signals and what the fix learned. No skill moves work the
-other way: once a work folder covers the item, the small-fix check does not run.
+stops the fix and starts `intent`. The handoff lists all five small-fix signals alongside what the fix learned. No skill
+moves work the other way: once a work folder covers the item, the small-fix check does not run.
 
 **A failure report.** A bug fix is classified only after `diagnose` has found the cause. Its signal 4 test is the
 failing test that reproduces the bug, which `execute fix` commits on its own before the fix, unless the user declines

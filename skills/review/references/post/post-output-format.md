@@ -6,8 +6,9 @@ head-metadata line under it, the body, and the envelope's footer as the last lin
 supplies its own report structure, use it, and keep the source citations, the security coverage statement, the marker,
 the head line, and the footer in it.
 
-Write every statement about coverage from what this run did. A comment makes no claim about tools that did not run and
-carries no internal counts, such as reviewer hits or dropped candidates; those go in the run's local report.
+Write every statement about coverage from what this run did. A comment makes no claim about tools that did not run,
+carries zero authoring/simulation notes or unfilled `{...}` placeholders on any posting row, and carries no internal
+counts, such as reviewer hits or dropped candidates; those go in the run's local report.
 
 ## Comment format (issues found)
 

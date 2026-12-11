@@ -1,8 +1,8 @@
 # Secrets detection patterns
 
 Reference for audit Subagent #3. Detect committed credentials in the diff. Match patterns first. Confirm by entropy and
-context. A credential on a tracked line is published with the repository, so whether its file ships to production sets
-the rating and never whether it is a finding. Where this file and
+context. A live-format credential on any tracked line—including vendored, built, or test-fixture paths—is published with
+the repository and is rated **Critical** regardless of path. Where this file and
 [security-principles.md](../security-principles.md#false-positive-suppression) disagree, the principles win.
 
 ## Detection strategy
@@ -156,11 +156,12 @@ Remediation:
 3. Audit provider logs for use of the leaked credential.
 ```
 
-Always recommend rotation first and include the numbered `Remediation:` steps for each secret finding individually. A
-follow-up commit that replaces the line does not invalidate a credential that has already been pushed. Do not prescribe
-a history rewrite or a force-push, and do not run one: that decision belongs to the repository owner. When history
-matters, the finding says that the value stays readable in earlier commits until the owner rewrites them, and that
-rotation is what makes it harmless.
+Always recommend rotation first and include the complete numbered `Remediation:` steps (rotate first, secret manager,
+audit logs) and earlier-commit note for **each** secret finding individually—never collapse a second finding to "same
+steps as above". A follow-up commit that replaces the line does not invalidate a credential that has already been
+pushed. Do not prescribe a history rewrite or a force-push, and do not run one: that decision belongs to the repository
+owner. When history matters, the finding says that the value stays readable in earlier commits until the owner rewrites
+them, and that rotation is what makes it harmless.
 
 ## Composition cooperation
 

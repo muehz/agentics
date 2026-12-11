@@ -62,6 +62,7 @@ open-ended record.
       statement is `shipped behavior differs from the approved spec`.
     - With only an `intent.md`, every `## Outcome` item and every user decision in `## Decisions`. The decision rows
       exclude the assistant-selected next-owner entry and the `**Challenge record:**` entry.
+    - Every scope addition from the diff, with status `unrequested`, severity Informational, and never counted as a gap.
 - **Status.** The status is one of these values:
     - `satisfied`: the diff meets the requirement.
     - `partial`: the diff addresses the requirement incompletely.
