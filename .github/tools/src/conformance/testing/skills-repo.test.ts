@@ -171,6 +171,10 @@ const PINS: Record<string, readonly Pin[]> = {
       "5c11921b8e39523b63424afd23da25fc4c9baf9d3df32224f15c9c3c60915cbf",
     ],
     [
+      "skills/routing/references/surface-dispatch-hosts.md",
+      "5c11921b8e39523b63424afd23da25fc4c9baf9d3df32224f15c9c3c60915cbf",
+    ],
+    [
       "skills/routing/references/surface-dispatch.md",
       "5c11921b8e39523b63424afd23da25fc4c9baf9d3df32224f15c9c3c60915cbf",
     ],
@@ -326,6 +330,10 @@ const PINS: Record<string, readonly Pin[]> = {
     ],
     [
       "skills/routing/references/model-ladders.md",
+      "5c11921b8e39523b63424afd23da25fc4c9baf9d3df32224f15c9c3c60915cbf",
+    ],
+    [
+      "skills/routing/references/surface-dispatch-hosts.md",
       "5c11921b8e39523b63424afd23da25fc4c9baf9d3df32224f15c9c3c60915cbf",
     ],
     [

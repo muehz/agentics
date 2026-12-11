@@ -64,7 +64,7 @@ user waives the demotion (`waive "independence <group>"`; tasks that write the s
 | -------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
 | `DONE`               | Complete, ready for review                                   | Commit and verify                                                                                       |
 | `DONE_WITH_CONCERNS` | Complete, with caveats                                       | Commit and verify; hand the concerns to the reviewer                                                    |
-| `RED`                | The red leg of a bug-fix task stopped after its failing test | [Red commit for a bug fix](mode-procedures.md#red-commit-for-a-bug-fix)                                 |
+| `RED`                | The red leg of a bug-fix task stopped after its failing test | [Red commit for a bug fix](wave-execution.md#red-commit-for-a-bug-fix)                                  |
 | `NEEDS_CONTEXT`      | Missing information or a conflicting assumption              | Answer it in an updated packet and re-dispatch; a second return on the same packet counts on the ladder |
 | `BLOCKED`            | The packet, tools, or dependencies must change               | Change the packet and re-dispatch; a wrong base is fixed by the controller                              |
 

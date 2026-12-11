@@ -21,6 +21,7 @@ import {
 const TRIAGE_ROOT = "skills/triage";
 const TEMPLATE_PATH = `${TRIAGE_ROOT}/references/rollup-template.md`;
 const CONTRACT_PATH = `${TRIAGE_ROOT}/references/subagent-contract.md`;
+const DISPOSITION_ENUM_PATH = `${TRIAGE_ROOT}/references/disposition-enum.md`;
 const DETECTION_PATH = `${TRIAGE_ROOT}/references/source-detection.md`;
 const ISSUE_MODE_PATH = `${TRIAGE_ROOT}/references/issue-mode.md`;
 
@@ -171,7 +172,10 @@ function isSectionMarker(line: string): boolean {
  */
 function enumMappingRule(repoRoot: string): Failure[] {
   const failures: Failure[] = [];
-  const contract = readText(repoRoot, CONTRACT_PATH);
+  const enumPath = isPresent(repoRoot, DISPOSITION_ENUM_PATH)
+    ? DISPOSITION_ENUM_PATH
+    : CONTRACT_PATH;
+  const contract = readText(repoRoot, enumPath);
   const rollup = readText(repoRoot, TEMPLATE_PATH);
 
   const usedBy = new Map<string, string>();
@@ -187,7 +191,7 @@ function enumMappingRule(repoRoot: string): Failure[] {
     return [
       {
         rule: ENUM_RULE,
-        path: CONTRACT_PATH,
+        path: enumPath,
         message: `parsed only ${usedBy.size} enum values ${EM} table shape changed?`,
       },
     ];

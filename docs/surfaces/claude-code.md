@@ -245,6 +245,17 @@ One fact shapes the Agentics adapter on this surface. Exit 1 does not block outs
 single-check command uses that status for adapter or core faults. Grouped Pre-tool intentionally converts infrastructure
 and selected guard faults into exit 2 denials before the outer host timeout.
 
+## Known limits
+
+- **25,000-token `Read` tool output cap.** Claude Code's `Read` tool caps each single read by estimated output tokens
+  (`truncatedByTokenCap: true`) rather than by a fixed 2,000-line ceiling, truncating the tail and instructing the model
+  to paginate with `offset`/`limit`. Verified on Claude Code 2.1.341 (2026-12-10), Windows 11 x64: `Read` with no
+  `offset`/`limit` returned real skill references up to 38,694 bytes (`skills/spec/references/draft.md`, 505 lines),
+  realistic Markdown prose up to 59,939 bytes (653 lines), and a 2,500-line short-line file (47,485 bytes) in full;
+  99,886 bytes of Markdown prose truncated at 68,852 raw bytes (768 lines) against the 25,000-token cap, while dense
+  repetitive text truncated earlier (~22,446 bytes). Agentics's 24,000-byte `SKILL.md` and 30,000-byte reference caps
+  ([ADR 0025](../adr/0025-skill-files-are-capped-in-bytes.md)) stay well inside one `Read` call for Markdown prose.
+
 ## Orchestration
 
 Every surface doc answers these five questions in the same order, so surfaces can be compared directly.

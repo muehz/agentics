@@ -2312,3 +2312,39 @@ test(
     );
   },
 );
+
+const DISPOSITION_ENUM = "skills/triage/references/disposition-enum.md";
+
+test("enumMappingRule reads disposition-enum.md when present and catches unmapped values", async () => {
+  await withTriage(async (root) => {
+    const contractText = readFileSync(abs(root, CONTRACT), "utf8");
+    writeFile(root, DISPOSITION_ENUM, contractText);
+    writeFile(
+      root,
+      CONTRACT,
+      contractText
+        .split("\n")
+        .filter((line) => !line.startsWith("| `"))
+        .join("\n"),
+    );
+    assert.deepEqual(await failuresOf(root), []);
+
+    writeFile(
+      root,
+      DISPOSITION_ENUM,
+      `${contractText}\n| \`unmapped_val\` | Extra | Copilot |\n`,
+    );
+    assert.deepEqual(brief(await failuresOf(root)), [
+      [ENUM, TEMPLATE, `${MISSING_MAPPING}unmapped_val`],
+    ]);
+
+    writeFile(root, DISPOSITION_ENUM, "# Triage Disposition Enum\n");
+    assert.deepEqual(brief(await failuresOf(root)), [
+      [
+        ENUM,
+        DISPOSITION_ENUM,
+        `parsed only 0 enum values ${EM} table shape changed?`,
+      ],
+    ]);
+  });
+});

@@ -13,9 +13,8 @@ skills:
     grading-method: separate-provider-v1
   decompose:
     last-evaluated: 2026-12-04
-    eval-status: passing
+    eval-status: not-run
     eval-digest: 458bef7c2e6a18f2354f1839b87f8d791752d29ec96b9fc70ce8c7e25b2b7933
-    grading-method: separate-provider-v1
   deepen:
     last-evaluated: 2026-12-10
     eval-status: needs-revision
@@ -33,9 +32,8 @@ skills:
     grading-method: separate-provider-v1
   execute:
     last-evaluated: 2026-12-04
-    eval-status: passing
+    eval-status: not-run
     eval-digest: 834b946bedad02091712105891b6f72f320975e9b4dec994e26834b37baad532
-    grading-method: separate-provider-v1
   explain:
     last-evaluated: 2026-12-04
     eval-status: passing
@@ -53,14 +51,12 @@ skills:
     grading-method: separate-provider-v1
   gh:
     last-evaluated: 2026-12-10
-    eval-status: needs-revision
+    eval-status: not-run
     eval-digest: f355ee6f87e93045ccacc81a3e175a7604252b62f2182b3d35757be4ea9e22e3
-    grading-method: separate-provider-v1
   git:
     last-evaluated: 2026-12-04
-    eval-status: passing
+    eval-status: not-run
     eval-digest: b7ecee2c86530c17fc92913edc20888be067b223c6ae03acafbf7425c56882bc
-    grading-method: separate-provider-v1
   handoff:
     last-evaluated: 2026-12-03
     eval-status: passing
@@ -103,9 +99,8 @@ skills:
     grading-method: separate-provider-v1
   routing:
     last-evaluated: 2026-12-11
-    eval-status: passing
+    eval-status: not-run
     eval-digest: d29be98de9d25d6a4182f38ac3340b36a55871c692cdf10bf4f55519975dc05e
-    grading-method: separate-provider-v1
   scaffold:
     last-evaluated: 2026-12-10
     eval-status: passing
@@ -113,9 +108,8 @@ skills:
     grading-method: separate-provider-v1
   spec:
     last-evaluated: 2026-12-10
-    eval-status: passing
+    eval-status: not-run
     eval-digest: 4f215cb5bb3154135818a1286c932871666b92b6e4de5e751593577b996f88c8
-    grading-method: separate-provider-v1
   tdd:
     last-evaluated: 2026-12-03
     eval-status: passing
@@ -128,9 +122,8 @@ skills:
     grading-method: separate-provider-v1
   triage:
     last-evaluated: 2026-12-03
-    eval-status: passing
+    eval-status: not-run
     eval-digest: c7c5b3137a675a1944b925bd6b67038a68395126eccaa6b6c93888e19d8c73ae
-    grading-method: separate-provider-v1
   zealot:
     last-evaluated: 2026-12-04
     eval-status: passing

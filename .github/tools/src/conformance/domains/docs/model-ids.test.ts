@@ -96,15 +96,30 @@ test("Antigravity routing references introduce no unpinned bare gemini model IDs
     ),
     "utf8",
   );
+  const hostsText = readFileSync(
+    path.join(
+      checkoutRoot,
+      "skills",
+      "routing",
+      "references",
+      "surface-dispatch-hosts.md",
+    ),
+    "utf8",
+  );
   assert.match(
-    dispatchText,
+    hostsText,
     /^## Antigravity$/m,
-    "surface-dispatch.md carries an Antigravity section",
+    "surface-dispatch-hosts.md carries an Antigravity section",
   );
   assert.deepEqual(
     findModelIds(dispatchText),
     [],
     "surface-dispatch.md carries no bare model IDs",
+  );
+  assert.deepEqual(
+    findModelIds(hostsText),
+    [],
+    "surface-dispatch-hosts.md carries no bare model IDs",
   );
 
   const ladder = loadLadder(checkoutRoot);

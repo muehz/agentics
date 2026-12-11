@@ -198,8 +198,9 @@ resolution wording throughout.
     spec's approval is current.
 
 6. **Write and stage.** Otherwise write `spec.md`, stage it explicitly with `git add -- <work-folder>/spec.md` and
-   confirm `git diff --cached --name-only` names it (as [draft.md](draft.md#rows-and-staging) says). When step 2 found a
-   current approval, record the revocation and stage `state.tsv` with `git add -- <work-folder>/state.tsv`:
+   confirm `git diff --cached --name-only` names it (as [draft-writing.md](draft-writing.md#rows-and-staging) says).
+   When step 2 found a current approval, record the revocation and stage `state.tsv` with
+   `git add -- <work-folder>/state.tsv`:
 
         agx flow log spec revoke spec.md ok "<what align changed>" none "<next>" --folder <work-folder>
 
@@ -207,9 +208,9 @@ resolution wording throughout.
     to `"spec approve the aligned spec"` otherwise.
 
 7. **Review and approval.** A write that adds or alters behavior, an interface, or a success criterion starts a new
-   review revision, so the review runs before any approval question ([budget](draft.md#independent-review)). A write
-   that changes only the Policy Conflicts section or citations starts none. Then take the spec to the approval table in
-   [SKILL.md](../SKILL.md#approval), and state in the approval question what align changed. A spec whose approval was
-   revoked stays uncommitted until it is approved again.
+   review revision, so the review runs before any approval question ([budget](draft-writing.md#independent-review)). A
+   write that changes only the Policy Conflicts section or citations starts none. Then take the spec to the approval
+   table in [SKILL.md](../SKILL.md#approval), and state in the approval question what align changed. A spec whose
+   approval was revoked stays uncommitted until it is approved again.
 
 Align is not a challenge, so it writes no `challenge` row, and it writes no `create` row.

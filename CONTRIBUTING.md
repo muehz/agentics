@@ -341,12 +341,12 @@ in smaller-model evaluations:
 
 - **Hard byte ceilings and the shrink-only allowlist (`skill-file-size`):** `SKILL.md` is capped at **24,000** decimal
   bytes (not 24 KiB / 24,576 B) and every other tracked file under `skills/` is capped at **30,000** bytes
-  ([ADR 0025](docs/adr/0025-skill-files-are-capped-in-bytes.md)). Legacy files over 30,000 bytes listed in
-  `.github/tools/src/conformance/skill-size-allowlist.json` (for example, `skills/spec/references/draft.md`) may shrink
-  or stay equal, but may **never grow by even 1 byte**; once a listed file shrinks to `<= 30,000` bytes, remove its
-  allowlist entry or `skill-file-size-stale` fails. Always re-check byte sizes _after_ Prettier runs, because Markdown
-  table padding can push a file over its ceiling. Move detailed worked cases into `references/` rather than compressing
-  already-dense `SKILL.md` prose near 24,000 bytes (over-compression regressed `scaffold`).
+  ([ADR 0025](docs/adr/0025-skill-files-are-capped-in-bytes.md)). Any legacy file listed in
+  `.github/tools/src/conformance/skill-size-allowlist.json` (now empty `[]`) may shrink or stay equal, but may **never
+  grow by even 1 byte**; once a listed file shrinks to `<= 30,000` bytes, remove its allowlist entry or
+  `skill-file-size-stale` fails. Always re-check byte sizes _after_ Prettier runs, because Markdown table padding can
+  push a file over its ceiling. Move detailed worked cases into `references/` rather than compressing already-dense
+  `SKILL.md` prose near 24,000 bytes (over-compression regressed `scaffold`).
 - **Repository independence (`skill-repo-independence`):** Files under `skills/**` must stay portable across consumer
   repositories. Never reference Agentics-specific hook names (`command-guardian`, `release-guardian`,
   `secrets-guardian`, `run-hook`, etc.) or repository paths outside `skills/` (`evals/`, `hooks/`, `docs/CHARTER`,
