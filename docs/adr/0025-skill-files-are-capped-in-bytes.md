@@ -17,7 +17,8 @@ _Amended 2026-11-23:_ Lowered `SKILL_MD_BYTE_LIMIT` from 40,000 to **24,000 byte
 `SKILL.md` body load cap so local conformance catches breaches before CI; all 26 `SKILL.md` files already pass) and
 lowered `SKILL_FILE_BYTE_LIMIT` from 40,000 to **30,000 bytes** (matching Codex's 30,000-byte eval reader page and
 leaving framing/line-number headroom below Codex's 40,000-byte rendered-output cut; the 8 reference files between 30,000
-and 38,788 bytes are allowlisted shrink-only in `.github/tools/src/conformance/skill-size-allowlist.json`).
+and 38,788 bytes were allowlisted shrink-only in `.github/tools/src/conformance/skill-size-allowlist.json` and have all
+since been split under 30,000 bytes, leaving the allowlist empty `[]`).
 
 - **Original Rule:** The conformance rule `skill-file-size` caps every git-tracked file under `skills/` at 40,000 bytes:
   each `SKILL.md`, each reference, each script and any other file. The limit lives in two named constants,
