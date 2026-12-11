@@ -571,6 +571,7 @@ test("the first family that raises an audit error stops the run: earlier failure
         "orchestration-file-present",
         "orchestration-file-present",
         "orchestration-file-present",
+        "orchestration-file-present",
         ...Array<string>(4).fill("reference-link"),
         "reference-attribution",
       ]);
