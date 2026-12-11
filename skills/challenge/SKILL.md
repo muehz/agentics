@@ -155,16 +155,16 @@ you have not heard.
    whole interview (Q1, Q2, and on), and order each round by risk. Ask only decisions whose answer changes the plan. A
    point with an obvious answer is not asked: it goes into the summary's **Assumptions** as a stated default the user can
    override.
-3. When a question needs a fact from the environment, dispatch a subagent to find it and ask the rest of the round now.
-   Only a question whose answer the fact can change waits. Name a held question in the round: "Q4 on the dedup key is
-   held while a check of the webhook scaffold runs." When you cannot name what the fact would change, the question is not
-   held. When the host has no subagent dispatch, look the fact up inline before you post the round. When the fact
-   arrives, ask what it unblocked as a follow-up round, and cite the fact wherever a round or the summary uses it.
+3. When a frontier question needs a fact from the environment, look it up before posting the round — dispatch a read-only
+   subagent with a fresh context window (or look it up inline when the host has no subagent dispatch) and wait for the
+   result instead of asking questions while exploration is still running. Cite every looked-up fact wherever a round or
+   the summary uses it. Never ask the user for a fact the repository, git, or tools can answer.
 4. Read the replies under [Collecting answers](../routing/references/contracts/question-format.md#collecting-answers)
    (on a partial reply, record answered questions, keep unanswered ones open without adopting their recommendation, and
    advance to the next frontier question—e.g., Q3—once the open question is answered). For a vague answer, or "I don't
    know", ask once for the specific case or for who would know. Then record what you have.
-5. Recompute the frontier and ask the next round. The interview is complete when the frontier is empty.
+5. Recompute the frontier and ask the next round. The interview is complete when the frontier is empty: every branch in
+   scope visited, every needed fact looked up, and nothing left silently assumed.
 
 In an [unattended](../routing/references/contracts/unattended.md#when-a-run-is-unattended) run, the round goes to the
 dispatcher, and the dispatcher's answers are recorded with the dispatcher as their source. When nobody can answer,

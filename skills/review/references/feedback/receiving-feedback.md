@@ -1,5 +1,3 @@
-<!-- metadata.source: "obra/superpowers (adapted)" -->
-
 # Receiving feedback
 
 Improve the change set. Do not accept every suggestion automatically. Do not defend the current code by reflex.

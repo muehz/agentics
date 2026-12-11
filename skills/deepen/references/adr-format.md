@@ -27,6 +27,13 @@ Only include these when they add genuine value. Most ADRs won't need them.
 - **Revisit when** — the signal or condition that reopens the decision, such as a load threshold, a vendor change, or an
   expired constraint
 
+## When a decision changes
+
+The code is the source of truth for _what_ the system does; an ADR records _why_. When the code moves on from an ADR,
+write a new ADR for the new decision, record the previous approach in its **Considered Options** (why it was adopted and
+why it was replaced), and either mark the old ADR `superseded by ADR-NNNN` or remove it and let Git keep its history,
+matching the repository's convention. Remove any ADR that no longer passes the bar below.
+
 ## Numbering
 
 Scan the resolved ADR directory for the highest existing number and increment by one.

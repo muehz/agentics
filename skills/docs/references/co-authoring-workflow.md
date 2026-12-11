@@ -1,3 +1,5 @@
+<!-- Adapted from anthropics/skills doc-coauthoring (Apache-2.0); modified. -->
+
 # Co-authoring workflow (build mode)
 
 Full detail for the three-stage build workflow in the `docs` skill. Questions use the decision-question format in

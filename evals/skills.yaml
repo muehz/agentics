@@ -7,9 +7,9 @@ settings:
 
 skills:
   challenge:
-    last-evaluated: 2026-12-03
+    last-evaluated: 2026-12-10
     eval-status: passing
-    eval-digest: bc9526c2d9c9d871924bf3cdfa7ab2f07b0ece0f95c98ebaa8ee405d3d3a1f8d
+    eval-digest: c86beefd0b660214da30eed3d9bd7a11db92fb56950fd2bd978f93cb56b35225
     grading-method: separate-provider-v1
   decompose:
     last-evaluated: 2026-12-04
@@ -17,9 +17,9 @@ skills:
     eval-digest: 458bef7c2e6a18f2354f1839b87f8d791752d29ec96b9fc70ce8c7e25b2b7933
     grading-method: separate-provider-v1
   deepen:
-    last-evaluated: 2026-12-04
-    eval-status: passing
-    eval-digest: b07fa6d69025313b8a01755cb7486af7cd1f270305e880be63a6fe8ccf2a01cb
+    last-evaluated: 2026-12-10
+    eval-status: needs-revision
+    eval-digest: da87f797c209bd36c98ff529a89b12ad7036a962620b0332a98a3a79df45cd9b
     grading-method: separate-provider-v1
   diagnose:
     last-evaluated: 2026-12-03
@@ -27,9 +27,9 @@ skills:
     eval-digest: aa2ee69bd04d368872e7643ca7537ffdc28f91bff5679b3dff1604621056a066
     grading-method: separate-provider-v1
   docs:
-    last-evaluated: 2026-12-04
-    eval-status: passing
-    eval-digest: aa5320f87f8d716f53674e57ffb94fe5ac5a749e93e09af8aafae60d7544e630
+    last-evaluated: 2026-12-10
+    eval-status: needs-revision
+    eval-digest: 9e3e5c67b568748355d87e10408146f9188d79ad11ed0c19a0769995928ac102
     grading-method: separate-provider-v1
   execute:
     last-evaluated: 2026-12-04
@@ -42,9 +42,9 @@ skills:
     eval-digest: bfb1f7f287bd5cc90d013bd30500f9273adeccd5ef9c88e1213f0b04af53225f
     grading-method: separate-provider-v1
   forge:
-    last-evaluated: 2026-12-04
-    eval-status: passing
-    eval-digest: 1dbc3c7bf4e03d9dfc8020f4d77da79c3d2338a7d499bb7f70cd5bf72565f9f4
+    last-evaluated: 2026-12-10
+    eval-status: needs-revision
+    eval-digest: fd69d9e43640c37dba97e39e5f9afa3768c1cc2821db9f372b2fe26c2aa65ce1
     grading-method: separate-provider-v1
   gate:
     last-evaluated: 2026-12-04
@@ -52,9 +52,9 @@ skills:
     eval-digest: 9cbe42900542c5685838866335d8702fa3d861921c0f14389ceba08625e4408b
     grading-method: separate-provider-v1
   gh:
-    last-evaluated: 2026-12-04
-    eval-status: passing
-    eval-digest: a3df3856a4631893c205e0608f85cd834ea0577ced4b38791880c351313d08f0
+    last-evaluated: 2026-12-10
+    eval-status: needs-revision
+    eval-digest: f355ee6f87e93045ccacc81a3e175a7604252b62f2182b3d35757be4ea9e22e3
     grading-method: separate-provider-v1
   git:
     last-evaluated: 2026-12-04
@@ -97,9 +97,9 @@ skills:
     eval-digest: 9506d90931ffd5c49d0a316b81161bb9136fadafeaecdcf5dd5eea1b44c5b153
     grading-method: separate-provider-v1
   review:
-    last-evaluated: 2026-12-03
-    eval-status: passing
-    eval-digest: a38612b2b33ce80a5070c2399477f25d7d9dc26acd897aca8b3b5c7be1f16846
+    last-evaluated: 2026-12-10
+    eval-status: needs-revision
+    eval-digest: 1139c9c767bae07961ce66483264d98eb8ab24a137b27d79ee50dd5d60b351e3
     grading-method: separate-provider-v1
   routing:
     last-evaluated: 2026-12-03

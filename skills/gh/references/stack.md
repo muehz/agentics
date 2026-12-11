@@ -19,8 +19,9 @@ gh extension install github/gh-stack
 - gh CLI >= 2.0
 - Stacked PRs must be enabled on the repository. When they are not enabled, commands exit **9**. On exit 9, report that
   to the user and do not retry.
-- Stack metadata is stored in `.git/gh-stack`. It is local only, never committed, and not shared across clones or
-  worktrees.
+- Stack metadata is stored in Git's common directory (`<git-common-dir>/gh-stack`). It is local only, never committed,
+  and not shared across separate clones; `gh-stack` v0.2.0+ shares it across worktrees of the same clone (use
+  `--print-path` with navigation or explicit-target `checkout` when another worktree owns a branch).
 - Recommended: `git config rerere.enabled true` (it remembers conflict resolutions across a cascade of merges or
   rebases). On multi-remote repositories, `checkout` and `trunk` use the default push remote. Resolve its configured
   name with the [base and remote resolver](../../git/references/base-and-remote.md), capture it as `$remote` in the
@@ -28,21 +29,21 @@ gh extension install github/gh-stack
 
 ## Command map
 
-| Command                                                       | Purpose                                                                                                                       |
-| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `init [branches...]`                                          | Initialize a stack; adopts existing branches or creates new ones, bottom to top                                               |
-| `add [branch]`                                                | Add a new branch on top of the stack and optionally commit staged changes (`-A`/`-u`/`-m`). See the `-A` rule below the table |
-| `checkout <stack# \| pr# \| url \| branch>`                   | Check out a stack; no argument opens an interactive picker                                                                    |
-| `rebase`                                                      | Rebase in a cascade across the stack (trunk + inter-branch); `--continue`/`--abort` on conflict                               |
-| `modify`                                                      | Interactive TUI to drop/fold/insert/reorder/rename branches in the stack                                                      |
-| `sync`                                                        | Fetch, rebase, push, and sync PR state; `--prune` deletes local branches for merged PRs                                       |
-| `push`                                                        | Push active branches; per-branch `--force-with-lease`, not atomic                                                             |
-| `submit`                                                      | Push and create/update PRs on GitHub. See safety rules below                                                                  |
-| `link <stack# \| branch-or-pr...>`                            | Create/update a stack on GitHub from existing branches, PR numbers, or PR URLs. No local tracking                             |
-| `merge [stack# \| pr#]`                                       | Atomic all-or-nothing merge up through the chosen PR                                                                          |
-| `view`                                                        | Show the stack (branches + PR status); `--short`, `--json`                                                                    |
-| `unstack [stack#]`                                            | Remove a stack locally and on GitHub; `--local` keeps the remote stack intact                                                 |
-| `up [n]` / `down [n]` / `top` / `bottom` / `trunk` / `switch` | Navigate between branches in the current stack                                                                                |
+| Command                                                       | Purpose                                                                                                                                                                                                               |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `init [branches...]`                                          | Initialize a stack; adopts existing branches or creates new ones, bottom to top                                                                                                                                       |
+| `add [branch]`                                                | Add a new branch on top of the stack and optionally commit staged changes (`-A`/`-u`/`-m`). See the `-A` rule below the table                                                                                         |
+| `checkout <stack# \| pr# \| url \| branch>`                   | Check out a stack; no argument opens an interactive picker                                                                                                                                                            |
+| `rebase`                                                      | Rebase in a cascade across the stack (trunk + inter-branch); `--continue`/`--abort` on conflict                                                                                                                       |
+| `modify`                                                      | Interactive TUI to drop/fold/insert/reorder/rename branches in the stack                                                                                                                                              |
+| `sync`                                                        | Fetch, rebase, push, and sync PR state; `--prune` deletes local branches for merged PRs                                                                                                                               |
+| `push`                                                        | Push active branches; atomic by default in `gh-stack` v0.3.0+ with per-branch `--force-with-lease` (`--no-atomic` or non-empty `GH_STACK_NO_ATOMIC` allows partial updates; pass `--no-atomic=false` to force atomic) |
+| `submit`                                                      | Push and create/update PRs on GitHub. See safety rules below                                                                                                                                                          |
+| `link <stack# \| branch-or-pr...>`                            | Create/update a stack on GitHub from existing branches, PR numbers, or PR URLs. No local tracking                                                                                                                     |
+| `merge [stack# \| pr#]`                                       | Atomic all-or-nothing merge up through the chosen PR                                                                                                                                                                  |
+| `view`                                                        | Show the stack (branches + PR status); `--short`, `--json`                                                                                                                                                            |
+| `unstack [stack#]`                                            | Remove a stack locally and on GitHub; `--local` keeps the remote stack intact                                                                                                                                         |
+| `up [n]` / `down [n]` / `top` / `bottom` / `trunk` / `switch` | Navigate between branches in the current stack                                                                                                                                                                        |
 
 `-A` stages the whole tree, so use `add -A` only on a layer whose edits are the only ones present.
 
