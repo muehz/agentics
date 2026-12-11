@@ -204,7 +204,8 @@ Diagnose's three-attempt limit holds across implementers: see [two-strike-stop.m
 
 ## Step 2: Execute waves
 
-Moved to [wave-execution.md](wave-execution.md#step-2-execute-waves).
+Moved to [wave-execution.md](wave-execution.md#step-2-execute-waves). Load it only when entering Step 2 wave execution
+(skip during Step 0 preflight, routing, and Step 1 wave planning).
 
 ## Repeated trouble in a settled design
 
