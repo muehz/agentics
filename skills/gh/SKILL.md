@@ -123,7 +123,7 @@ Recover the next pushed layer by merging trunk into it and handing push to `git 
 
 ## References
 
-- **Core:** [mode-procedures](references/mode-procedures.md), [flag-tables](references/flag-tables.md), [github-mcp-server](references/github-mcp-server.md), [github-mcp-toolsets](references/github-mcp-toolsets.md), [posting-envelope](references/posting-envelope.md), [search](references/search.md), [projects](references/projects.md), [images](references/images.md)
+- **Core:** [mode-procedures](references/mode-procedures.md), [flag-tables](references/flag-tables.md), [github-mcp-server](references/github-mcp-server.md), [github-mcp-tools](references/github-mcp-tools.md), [github-mcp-toolsets](references/github-mcp-toolsets.md), [posting-envelope](references/posting-envelope.md), [search](references/search.md), [projects](references/projects.md), [images](references/images.md)
 - **Issues:** [index](references/issues/README.md), [issue-fields](references/issues/issue-fields.md), [issue-types](references/issues/issue-types.md), [templates](references/issues/templates.md), [sub-issues](references/issues/sub-issues.md), [dependencies](references/issues/dependencies.md)
 - **Pull requests & stacks:** [linkage](references/pull-requests/linkage.md), [body](references/pull-requests/body.md), [stack](references/stack.md)
 - **Contracts:** [forwarding](../routing/references/forwarding.md), [output-discipline](../routing/references/contracts/output-discipline.md)
