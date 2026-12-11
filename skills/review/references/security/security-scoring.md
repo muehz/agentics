@@ -95,6 +95,9 @@ credential format, which is never suppressed (see
 - CORS: `Access-Control-Allow-Origin` reflected from the request with `Access-Control-Allow-Credentials: true`, on an
   endpoint that returns account data
 - A JWT verified with the `none` algorithm allowed, or with the signature check skipped on one code path
+- A traced weakness whose exploit depends on a deployment condition (for example, a session cookie missing `Secure` on a
+  path that may be served over HTTP): the condition lowers severity to Medium/Minor, not confidence (contrast with the
+  50-anchor `SameSite` case where the framework default could not be read)
 
 ### 50
 

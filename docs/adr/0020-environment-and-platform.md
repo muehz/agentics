@@ -136,7 +136,10 @@ and a skill disagree, and how steps that grow with repository size are bounded. 
   `hooks/go/internal/flow/`; no decision record covers it. Review states a diff size above which it reports the size and
   asks whether to narrow the range or review in slices. Issue mode lists with an explicit limit and reports how many
   issues exist and how many it read. The bounds are numbers in the owning skill, set from a measured run. (verified:
-  hooks/go/internal/flow/lookup.go:44, 2026-11-11)
+  hooks/go/internal/flow/lookup.go:44, 2026-11-11; review 3,000-line / 80-file bounds calibrated from 56 measured
+  `interactive` and `post` runs across Claude and Codex on 2026-12-10: both limits retained after confirming a sharp
+  token/latency knee at ~3,200 lines and independently at 85 files, with multi-agent `post` reaching 3.6M tokens at
+  either cutoff and dropping recall on floor-model `post` at 6,100+ lines / 88 files, skills/review/SKILL.md:132)
 - **Default / Rejected:** a stated bound and a stated action at the bound; rejected: leaving cost unbounded until a
   large repository reports it, because the continuation check runs on every request to start or continue work.
 - **Later work changes:** `hooks/go/internal/flow/`, `skills/routing/references/chain-phases.md`,

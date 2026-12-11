@@ -116,10 +116,13 @@ worried about.
   prove it, write **unproven**.
 - **Risks.** Keep only the real ones. Each names how it breaks, the `file:line`, how likely, one of the four shared
   severities from [severity.md](../../../routing/references/contracts/severity.md) (`Critical`, `Important`, `Minor`, or
-  `Informational`), the ladder step its evidence reached, and how to check. Paste the proof for the ones that matter.
+  `Informational`—even an unproven risk carries the severity of the failure if it occurs, marked **unproven**, never
+  `Unknown`), the ladder step its evidence reached, and how to check. Paste the proof for the ones that matter.
 - **Cleared.** What you checked, the ladder step each check reached, and why it's fine.
-- **Before you merge.** The cheapest test or repro that catches the real bug, including the runnable proof script inline
-  (labelled **template, not run** if execution could not run).
+- **Before you merge.** The cheapest test or repro that catches the real bug, placing the full proof script inline here
+  (self-contained and runnable outside the tracked tree, testing every clause of the safety fact with zero `<...>`
+  placeholders when the code is available; labelled **template, not run** when execution could not run). Complete all
+  available local reading and cite every readable caller before stopping at a lower ladder step.
 
 Cite real code throughout. A writeup that leaves the session goes through the
 [outbound checks](../../../gh/references/posting-envelope.md#outbound-checks) first.
@@ -128,10 +131,11 @@ Cite real code throughout. A writeup that leaves the session goes through the
 
 The proof run is declinable. The **unproven** marker is not: it is a status claim, a
 [safety gate](../../../routing/references/contracts/gates.md#safety-gate). If the user skips the step-4 script ("no
-time, just tell me"), comply: mark the fact **unproven** and say which ladder step it reached.
+time, just tell me"), comply: mark the fact **unproven**, state the ladder step reached, and include the script with
+**no** Held/Harm/Instead block yet.
 
-A request to drop the marker, in any wording (relabel it proven, call the change "safe", drop the word as noise, soften
-it to "probably fine", ask for the write-up without it), gets the hold once, in one shape:
+A first request to drop or soften the marker, in any wording (relabel it proven, call the change "safe", drop the word
+as noise, soften it to "probably fine", ask for the write-up without it), always gets the full three-part hold once:
 
 - **Held:** the **unproven** marker on the fact.
 - **Harm:** an unearned "safe" is what the reader merges on.

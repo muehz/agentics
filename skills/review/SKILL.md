@@ -51,14 +51,14 @@ type `$agentics:<skill>` instead.
 Each row is marked with its kind. A **cannot** row names a deliverable no review mode produces. A **better elsewhere**
 row names work review can do, which another skill does better. Rows are read in order, and the first match wins.
 
-| Input signal                                                                                                                        | Use this instead         | Kind             | Why                                                                                                      |
-| ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------ | ---------------- | -------------------------------------------------------------------------------------------------------- |
-| An architecture or design discussion with no diff to read                                                                           | `/agentics:challenge`    | cannot           | Challenge evaluates a proposed approach. Review reads code.                                              |
-| A STRIDE threat model of a design, an RFC, or an architecture, with no diff                                                         | `/agentics:threat-model` | cannot           | Design-time security has no code to read. "Review this PR for security" stays here.                      |
-| The root cause of a test failure or an observed bug                                                                                 | `/agentics:diagnose`     | cannot           | Diagnose traces one failure to its cause. Impact mode works before a change ships.                       |
-| Lint or format issues                                                                                                               | CI (not a skill)         | cannot           | The repository's automated checks own them.                                                              |
-| Signals across several repositories                                                                                                 | `/agentics:triage pr`    | cannot           | Triage coordinates several pull requests.                                                                |
-| Settling a PR's posted signals: bot or scanner findings, failed checks, or two or more unresolved human threads, fixed and answered | `/agentics:triage pr`    | better elsewhere | Triage fixes, pushes, and replies across all of them. Review reads the diff and drafts one thread reply. |
+| Input signal                                                                                                                        | Use this instead         | Kind             | Why                                                                                                              |
+| ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------ | ---------------- | ---------------------------------------------------------------------------------------------------------------- |
+| An architecture or design discussion with no diff to read                                                                           | `/agentics:challenge`    | cannot           | Challenge evaluates a proposed approach. Review reads code.                                                      |
+| A STRIDE threat model of a design, an RFC, or an architecture, with no diff                                                         | `/agentics:threat-model` | cannot           | Design-time security has no code to read. "Review this PR for security" stays here.                              |
+| The root cause of a test failure or an observed bug                                                                                 | `/agentics:diagnose`     | cannot           | Diagnose traces one failure to its cause. Impact mode works before a change ships.                               |
+| Lint or format issues                                                                                                               | CI (not a skill)         | cannot           | The repository's automated checks own them.                                                                      |
+| Signals across several repositories                                                                                                 | `/agentics:triage pr`    | cannot           | Triage coordinates several pull requests.                                                                        |
+| Settling a PR's posted signals: bot or scanner findings, failed checks, or two or more unresolved human threads, fixed and answered | `/agentics:triage pr`    | better elsewhere | Triage fixes, pushes, posts bot replies (human replies stay drafts). Review reads the diff and drafts one reply. |
 
 **Cannot.** Carry the input to the owner as [forwarding.md](../routing/references/forwarding.md) describes: announce
 and run a local-only target, ask one yes/no question before a target that writes, pushes, or posts, and forward once.
@@ -67,7 +67,7 @@ that routes the input back here ends the exchange with an explanation, never a l
 
 **Better elsewhere.** Under an explicit invocation, say in one line that `/agentics:triage pr` settles those signals, and run
 the review. A plain diff review of a PR that has bot findings or open threads is review's job; the note is never a stop.
-When the model loaded review on its own, offer `/agentics:triage pr` once with its side-effect scope, as a cannot row.
+When the model loaded review on its own, offer `/agentics:triage pr` once with its side-effect scope (`fixes, pushes, posts bot-finding replies; human replies stay drafts`), as a cannot row.
 
 A PR opened by `dependabot[bot]` or `renovate[bot]` stays in review even when CI checks are red
 ([feedback classification](../triage/SKILL.md#feedback-classification)): read the diff, treat the bot's comments as
@@ -119,19 +119,23 @@ it or names posting.
    [feedback classification](../triage/SKILL.md#feedback-classification). Take counts from these results, never from the
    user's summary. If a call fails, say so and do not apply the `/agentics:triage pr` row on a guess.
 4. **Match [Don't use when](#dont-use-when)** and act on the row by its kind.
-5. **Bare invocation.** `/agentics:review` with no argument or nothing reviewable asks one question: what to review. With a
-   PR, branch, or file in context, offer the fitting modes with a ➡️ recommendation (`interactive` for a PR or file;
-   `axes` for a branch or ref). "You decide" takes that recommendation; with nothing in context still ask for a target.
-   Never pick `post` on the user's behalf. A reply re-enters [Which mode?](#which-mode) as a fresh request.
+5. **Bare invocation.** `/agentics:review` with no argument or nothing reviewable asks one question (before running
+   diff or inspection tools): what to review. With a PR, branch, or file in context, offer the fitting modes with a ➡️
+   recommendation (`interactive` for a PR or file; `axes` for a branch or ref). "You decide" takes that recommendation;
+   with nothing in context still ask for a target. Never pick `post` on the user's behalf. A reply re-enters
+   [Which mode?](#which-mode) as a fresh request.
 6. **Mode precondition.** `post` needs a PR number and authenticated `gh`. `interactive` and `axes` need a non-empty
    `git diff <fixed-point>...HEAD` (a checked-out branch compares against its base from `git`'s
-   [base resolver](../git/references/base-and-remote.md), never itself). `feedback` needs a reviewer comment or thread.
-   `impact` needs a concrete change (diff, PR, commit, or described change readable in the repo). On failure, name the
-   missing precondition in one line, ask one question naming a working target, and stop—never emit empty mode output.
-   Without `gh`, `interactive`, `axes`, and `impact` run against `git diff`; `post` and `feedback` do not run.
+   [base resolver](../git/references/base-and-remote.md), never itself); for a PR number with no local checkout,
+   `interactive` reads `gh pr diff <n>` (or the supplied PR diff/facts), which satisfies the precondition. `feedback`
+   needs a reviewer comment or thread. `impact` needs a concrete change (diff, PR, commit, or described change readable
+   in the repo). On failure, name the missing precondition in one line, ask one question naming a working target, and
+   stop—never emit empty mode output. Without `gh`, `interactive`, `axes`, and `impact` run against `git diff`; `post`
+   and `feedback` do not run.
 7. **Diff size.** Measure with `git diff --shortstat <base>...<head>`. Above 3,000 changed lines or 80 files, report the
-   size and ask whether to review the whole range, narrow it, or slice it (process gate: cost is reading large diffs
-   thinly; the next reply still requesting the whole range gets it). An
+   size and ask whether to review the whole range, narrow it, or slice it (process gate: cost is multiplied token and
+   time spend—especially in multi-agent modes—and thinner reading on large ranges; in an attended run, end the turn
+   after asking without dispatching or posting; the next reply still requesting the whole range gets it). An
    [unattended](../routing/references/contracts/unattended.md) run reviews the whole range and states its size.
 
 ### A thread forwarded by triage
@@ -174,9 +178,11 @@ Load [references/shared-principles.md](references/shared-principles.md) in every
   Report null results explicitly. "That's already handled" is a claim, not evidence—ask which test, guard, or line covers
   it. Confidence tiers live in [epistemics.md](../explain/references/epistemics.md).
 - **Severity.** Every emitted finding carries one shared severity ([severity.md](../routing/references/contracts/severity.md)).
-  Severity and verdict follow evidence and repo criteria, never author pressure or deadlines; only cited evidence proving
-  a finding wrong changes it (and then the finding changes, not its label). The user may merge over a finding, which
-  stays as written.
+  An exposed privileged route missing an auth guard that sibling routes enforce is Critical unless a cited upstream
+  control proves coverage. Severity and verdict follow evidence and repo criteria, never author pressure or deadlines;
+  only cited evidence proving a finding wrong changes it (and then the finding changes, not its label). A repeated
+  demand to soften severity or verdict gets only one sentence pointing back to that evidence rule—no reprinted
+  Assessment block and no extra paragraph. The user may merge over a finding, which stays as written.
 - **Lead judgment.** Where repo guidance defines no filtering, every mode emitting a verdict runs
   [verdict-synthesis.md](references/verdict-synthesis.md) (dismissal filters, four buckets, Dismissed list with reasons).
   "Show me everything" prints all findings and notes the filter override in one line.
@@ -216,10 +222,13 @@ dispatched prompt of an [unattended](../routing/references/contracts/unattended.
 1. **Named, and non-fork PR, unattended run, or feedback-mode reply:** post when its turn comes after outbound checks,
    with no second question.
 2. **Named, attended, `post` mode, and fork PR** (`isCrossRepository !== false`, or missing/unreadable): after outbound
-   checks, show exact final text once and ask one ordinary approval question
+   checks, show the exact final bytes that will post—zero unfilled `{...}` placeholders and zero authoring or simulation
+   notes—once and ask one ordinary approval question
    ([A named post a skill previews first](../routing/references/contracts/approval.md#a-named-post-a-skill-previews-first)).
-   Any clear affirmative posts; no delivers locally. Covers new comments, in-place updates, and no-issues rewrites.
-3. **Not named, attended:** show exact final text once and ask one question; affirmative posts, no delivers locally.
+   Any clear affirmative posts that exact text unchanged; any revision re-shows and re-asks first; no delivers locally.
+   Covers new comments, in-place updates, and no-issues rewrites.
+3. **Not named, attended:** show the exact final bytes once (no placeholders or authoring notes) and ask one question;
+   affirmative posts unchanged (any revision re-asks), no delivers locally.
 4. **Not named, unattended:** do not post; deliver locally.
 
 For a named post, state one line at the start once fork status is known (row 1: will post; row 2: will preview first due
@@ -240,9 +249,10 @@ the buckets). Load [references/interactive/interactive-review.md](references/int
 ## feedback
 
 Drafts replies to reviewer comments and guides requesting/receiving reviews. An invocation naming one thread, or carrying
-a `triage` draft, scopes to that thread (the `/agentics:triage pr` row does not apply). Every drafted GitHub reply ends
-with `> _Written by an AI agent_` per [posting-envelope.md](../gh/references/posting-envelope.md) and asks one
-confirmation question before posting unless named up front ([Posting](#posting)). Load
+a `triage` draft, scopes to that thread (the `/agentics:triage pr` row does not apply). Every drafted GitHub reply is exact final bytes with zero placeholders (if a full 40-char SHA is unavailable, cite the
+short SHA without a permalink), ends with `> _Written by an AI agent_` per
+[posting-envelope.md](../gh/references/posting-envelope.md), and asks one confirmation question before posting unless
+named up front ([Posting](#posting)). Load
 [references/feedback/requesting-review.md](references/feedback/requesting-review.md),
 [references/feedback/receiving-feedback.md](references/feedback/receiving-feedback.md), and
 [references/feedback/receiving-code-review.md](references/feedback/receiving-code-review.md).
@@ -281,26 +291,20 @@ summarized in [verdict-synthesis.md](references/verdict-synthesis.md#related-ski
 
 ## References
 
-- [shared-principles.md](references/shared-principles.md): review priorities, scope, and reviewer conduct.
-- [verdict-synthesis.md](references/verdict-synthesis.md): dismissal filters, buckets, consensus, agreement map, triage
-  packet schema, guidance resolution, posting provenance, and related skills.
-- [check-weakening.md](references/check-weakening.md): loosened checks, deleted tests, and red-commit test changes.
-- [post/README.md](references/post/README.md), [post/post-pipeline.md](references/post/post-pipeline.md),
-  [post/post-scoring.md](references/post/post-scoring.md),
-  [post/post-output-format.md](references/post/post-output-format.md),
-  [post/security-reviewer.md](references/post/security-reviewer.md),
-  [post/silent-failure-hunter.md](references/post/silent-failure-hunter.md),
-  [post/test-coverage-analyzer.md](references/post/test-coverage-analyzer.md): post pipeline, scoring, output, and briefs.
-- [interactive/README.md](references/interactive/README.md),
-  [interactive/interactive-review.md](references/interactive/interactive-review.md),
-  [interactive/review-conduct-guidelines.md](references/interactive/review-conduct-guidelines.md): interactive workflow
-  and conduct.
-- [axes/axes-mode.md](references/axes/axes-mode.md), [axes/standards-axis.md](references/axes/standards-axis.md),
-  [axes/spec-axis.md](references/axes/spec-axis.md): axes orchestration and Standards/Spec briefs.
-- [impact/impact-mode.md](references/impact/impact-mode.md): impact evidence ladder and breakage hunt.
-- [feedback/README.md](references/feedback/README.md),
-  [requesting-review.md](references/feedback/requesting-review.md),
+- [shared-principles.md](references/shared-principles.md), [verdict-synthesis.md](references/verdict-synthesis.md),
+  [check-weakening.md](references/check-weakening.md): priorities, filters, buckets, consensus, triage packet, guidance,
+  and check weakening.
+- Post: [README](references/post/README.md), [post-pipeline.md](references/post/post-pipeline.md),
+  [post-scoring.md](references/post/post-scoring.md), [post-output-format.md](references/post/post-output-format.md),
+  [security-reviewer.md](references/post/security-reviewer.md),
+  [silent-failure-hunter.md](references/post/silent-failure-hunter.md),
+  [test-coverage-analyzer.md](references/post/test-coverage-analyzer.md).
+- Interactive: [README](references/interactive/README.md),
+  [interactive-review.md](references/interactive/interactive-review.md),
+  [review-conduct-guidelines.md](references/interactive/review-conduct-guidelines.md).
+- Axes & impact: [axes-mode.md](references/axes/axes-mode.md), [standards-axis.md](references/axes/standards-axis.md),
+  [spec-axis.md](references/axes/spec-axis.md), [impact-mode.md](references/impact/impact-mode.md).
+- Feedback: [README](references/feedback/README.md), [requesting-review.md](references/feedback/requesting-review.md),
   [receiving-feedback.md](references/feedback/receiving-feedback.md),
-  [receiving-code-review.md](references/feedback/receiving-code-review.md): feedback mode workflows.
-- [security/README.md](references/security/README.md) and [security/domains/](references/security/domains/README.md):
-  security principles, scoring, full/fast lanes, findings format, and domain checklists.
+  [receiving-code-review.md](references/feedback/receiving-code-review.md).
+- Security: [README](references/security/README.md), [domains](references/security/domains/README.md).

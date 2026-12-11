@@ -41,7 +41,9 @@ that caught it.
   case in the diff, is Dismissed. Something that exists twice is not yet a pattern.
 - **"I would have done it differently."** A finding whose only support is the reviewer's preferred alternative is
   Dismissed, always. A different structure becomes a finding only when it names the concrete failure the current
-  structure causes.
+  structure causes. Concrete readability or naming observations (such as cryptic abbreviations) are **Minor** findings
+  placed in Consider or Noted, and optional later-change ideas claiming no defect go in **Noted** as
+  **Informational**—neither is dismissed under this filter.
 - **Recorded divergence.** A finding that a recorded
   [user-authorized divergence](../../routing/references/user-authorized-divergence.md) covers is Dismissed, with the
   record cited. A record covers a finding only when the finding is about the rule it names and lies inside its scope:
