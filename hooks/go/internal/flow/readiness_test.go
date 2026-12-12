@@ -74,6 +74,234 @@ const (
 	linkedSpec = "---\nderived-from: [intent.md]\n---\n\n# Spec\n"
 )
 
+func TestPlanReadinessStatus(t *testing.T) {
+	t.Parallel()
+	const standalone = "---\nderived-from: none\n---\n\n# Plan\n"
+	const changed = linkedPlan + "Reordered tasks\n"
+	const compare = "Compare the plan with the approved scope before proceeding."
+	for _, tc := range []struct {
+		name, want, approval, advice string
+	}{
+		{"linked tied approvals", "current", "current", ""},
+		{"edited local plan", "compare", "stale", compare},
+		{"edited committed plan", "compare", "stale", compare},
+		{"later spec approval", "compare", "current", ""},
+		{"later intent approval", "compare", "current", ""},
+		{"changed reapproved intent", "compare", "current", ""},
+		{"stale intent", "blocked", "current", ""},
+		{"stale spec", "blocked", "current", ""},
+		{"stale spec and plan", "blocked", "stale", "Resolve spec.md first."},
+		{"missing intent", "blocked", "current", ""},
+		{"unreadable spec", "blocked", "current", ""},
+		{"revoked spec", "blocked", "current", ""},
+		{"unconfirmed intent", "blocked", "current", ""},
+		{"no plan approval", "blocked", "", ""},
+		{"missing plan", "blocked", "stale", "Restore a readable plan.md first."},
+		{"unreadable plan", "blocked", "stale", "Restore a readable plan.md first."},
+		{"revoked missing plan", "blocked", "", ""},
+		{"replayed after revoke", "blocked", "stale", ""},
+		{"expired link", "blocked", "stale", ""},
+		{"foreign approval", "blocked", "stale", ""},
+		{"foreign link", "blocked", "stale", ""},
+		{"forged approval", "blocked", "stale", ""},
+		{"wrong hash rule", "blocked", "stale", ""},
+		{"invalid header", "blocked", "current", ""},
+		{"removed link", "blocked", "stale", ""},
+		{"spec lost link", "blocked", "current", ""},
+		{"standalone", "current", "current", ""},
+		{"edited standalone", "blocked", "stale", planNext},
+		{"added link", "blocked", "stale", planNext},
+		{"legacy design", "current", "current", ""},
+		{"missing design", "blocked", "current", ""},
+		{"direct intent", "current", "current", ""},
+		{"edited direct intent plan", "blocked", "stale", planNext},
+		{"direct modern intent", "blocked", "current", ""},
+		{"direct incomplete intent", "blocked", "current", ""},
+		{"brief only", "", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			plan := linkedPlan
+			switch tc.name {
+			case "standalone", "edited standalone", "added link":
+				plan = standalone
+			case "legacy design", "missing design":
+				plan = strings.Replace(plan, "spec.md", "design.md", 1)
+			case "direct intent", "edited direct intent plan", "direct modern intent", "direct incomplete intent":
+				plan = strings.Replace(plan, "spec.md", "intent.md", 1)
+			case "invalid header":
+				plan = strings.Replace(plan, "spec.md", "../spec.md", 1)
+			}
+			files := map[string]string{"plan.md": plan, "spec.md": linkedSpec, "intent.md": "# Intent\n"}
+			targets := []string{"intent.md", "spec.md", "plan.md"}
+			switch tc.name {
+			case "legacy design":
+				files["design.md"] = "# Design\n"
+			case "direct intent", "edited direct intent plan", "direct modern intent", "direct incomplete intent":
+				delete(files, "spec.md")
+				targets = []string{"plan.md"}
+				if tc.name != "direct incomplete intent" {
+					files["intent.md"] += "## Problem\n## Outcome\n## Constraints\n## Decisions\n## Open questions\n"
+				}
+				if tc.name == "direct modern intent" {
+					files["intent.md"] += "## Affected users and systems\n"
+					targets = []string{"intent.md", "plan.md"}
+				}
+			case "brief only":
+				files, targets = map[string]string{"brief.md": "# Brief\n"}, []string{"brief.md"}
+			case "no plan approval":
+				targets = targets[:2]
+			}
+			setup := withFiles(files)
+			if tc.name == "edited local plan" {
+				setup = localState(files)
+			}
+			fx := setup(t)
+			dir := filepath.Dir(fx.statePath())
+			at := time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)
+			log := func(args ...string) {
+				t.Helper()
+				var out bytes.Buffer
+				if code := Run(args, fx.repo, os.Getenv, func() time.Time { return at }, &out, &out); code != 0 {
+					t.Fatalf("exit %d: %s", code, out.String())
+				}
+			}
+			approve := func(target, why string) {
+				t.Helper()
+				hash, ok := fileTextHash(dir, target)
+				if !ok {
+					t.Fatal(target)
+				}
+				args := expectBlobArgs(target, "auto", hash, fx.folder)
+				args[5] = why
+				log(args...)
+			}
+			for _, target := range targets {
+				approve(target, "initial")
+			}
+			remove := func(target string) {
+				t.Helper()
+				if err := os.Remove(filepath.Join(dir, target)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			ledger := ledgerPathOf(fx.repo)
+			replace := func(path, old, new string) {
+				t.Helper()
+				body, err := os.ReadFile(path)
+				if err != nil || !strings.Contains(string(body), old) {
+					t.Fatalf("missing %q in %s: %v", old, path, err)
+				}
+				writeFile(t, filepath.Dir(path), filepath.Base(path), strings.Replace(string(body), old, new, 1))
+			}
+			switch tc.name {
+			case "later spec approval":
+				approve("spec.md", "renewed")
+			case "later intent approval":
+				approve("intent.md", "renewed")
+			case "changed reapproved intent", "stale intent":
+				writeFile(t, dir, "intent.md", "# Revised\n")
+				if tc.name == "changed reapproved intent" {
+					approve("intent.md", "renewed")
+				}
+			case "stale spec", "stale spec and plan":
+				writeFile(t, dir, "spec.md", linkedSpec+"Edit\n")
+			case "missing intent":
+				remove("intent.md")
+			case "unreadable spec", "unreadable plan":
+				name := strings.TrimPrefix(tc.name, "unreadable ") + ".md"
+				remove(name)
+				if err := os.Mkdir(filepath.Join(dir, name), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			case "revoked spec":
+				log(contractLog("spec", "revoke", "spec.md", "ok", "withdrawn", "none", contractNext)...)
+			case "missing plan":
+				remove("plan.md")
+			case "revoked missing plan", "replayed after revoke", "expired link":
+				log(contractLog("decompose", "revoke", "plan.md", "ok", "withdrawn", "none", contractNext)...)
+				if tc.name == "revoked missing plan" {
+					remove("plan.md")
+				} else {
+					log(contractLog("decompose", "approve", "plan.md", "ok", "replayed", "text="+sha256Hex(plan), contractNext)...)
+					if tc.name == "expired link" {
+						replace(ledger, "00Z\tapprove\t"+fx.folder+"\tplan.md", "01Z\tapprove\t"+fx.folder+"\tplan.md")
+					} else {
+						// Isolate the consent check from the link's own expiry.
+						replace(ledger, "00Z\tplan-source\t", "01Z\tplan-source\t")
+					}
+				}
+			case "unconfirmed intent":
+				replace(ledger, "\tintent.md\t", "\tother.md\t")
+			case "foreign approval":
+				replace(ledger, "approve\t"+fx.folder+"\tplan.md", "approve\tother\tplan.md")
+			case "foreign link":
+				replace(ledger, "plan-source\t"+fx.folder, "plan-source\tother")
+			case "forged approval":
+				replace(fx.statePath(), "text="+sha256Hex(plan), "text="+sha256Hex("other"))
+				replace(ledger, "plan-source\t"+fx.folder+"\tplan.md\t"+sha256Hex(plan), "plan-source\t"+fx.folder+"\tplan.md\t"+sha256Hex("other"))
+			case "wrong hash rule":
+				replace(fx.statePath(), "text="+sha256Hex(plan), "blob="+sha256Hex(plan))
+			case "spec lost link":
+				writeFile(t, dir, "spec.md", strings.Replace(linkedSpec, "[intent.md]", "none", 1))
+				approve("spec.md", "renewed")
+			case "removed link":
+				writeFile(t, dir, "plan.md", standalone)
+			case "added link":
+				writeFile(t, dir, "plan.md", linkedPlan)
+			case "edited standalone", "edited direct intent plan":
+				writeFile(t, dir, "plan.md", plan+"Edit\n")
+			}
+			switch tc.name {
+			case "edited local plan", "edited committed plan", "stale spec and plan", "replayed after revoke", "expired link", "foreign approval", "foreign link":
+				writeFile(t, dir, "plan.md", changed)
+			}
+			before := func(path string) string {
+				t.Helper()
+				b, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return string(b)
+			}
+			stateRows, records := before(fx.statePath()), before(ledger)
+			lines := statusOf(t, fx.repo, fx.folder)
+			if !slices.Equal(lines, statusOf(t, fx.repo, fx.folder)) || stateRows != before(fx.statePath()) || records != before(ledger) {
+				t.Fatal("repeated status changed output, state or ledger")
+			}
+			var readiness []string
+			for _, line := range lines {
+				if strings.HasPrefix(line, "readiness:") {
+					readiness = append(readiness, line)
+				}
+			}
+			if tc.want == "" {
+				if len(readiness) != 0 {
+					t.Fatalf("unexpected readiness: %q", readiness)
+				}
+				return
+			}
+			want := "readiness: plan.md " + tc.want
+			if !slices.Equal(readiness, []string{want}) || slices.Index(lines, want)+1 != slices.Index(lines, "orders: none") {
+				t.Fatalf("want only %q before orders, got %q", want, lines)
+			}
+			approval := ""
+			if tc.approval != "" {
+				approval = "approvals: plan.md approved 2026-11-01 " + tc.approval
+			}
+			if got := lineWith(lines, "approvals: plan.md "); got != approval {
+				t.Fatalf("plan approval %q, want %q", got, approval)
+			}
+			if tc.advice != "" {
+				stale := lineWith(lines, "stale: "+fx.folder+"/plan.md ")
+				if !strings.HasSuffix(stale, ". "+tc.advice) || tc.want == "compare" && strings.Contains(stale, "approve it again") {
+					t.Fatalf("want %q, got %q", tc.advice, stale)
+				}
+			}
+		})
+	}
+}
+
 func TestPlanSourceEvidence(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

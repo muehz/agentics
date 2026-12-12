@@ -71,6 +71,114 @@ func regularSibling(dir, target string) bool {
 	return err == nil && info.Mode().IsRegular()
 }
 
+// approvalCheck keeps status and readiness on the same file revision.
+type approvalCheck struct {
+	target, date              string
+	key, want, state, current string
+	body                      []byte
+}
+
+// An approval or revocation survives removal of the plan itself.
+func (t *trail) hasPlanHistory() bool {
+	for _, tr := range t.rows {
+		r := tr.stateRow
+		if r[4] == "plan.md" && (r[3] == "approve" || r[3] == "revoke") {
+			return true
+		}
+	}
+	return false
+}
+
+// planReadiness reports evidence only. A comparison still needs a scope
+// review. Its second result supplies the action on a stale plan diagnostic.
+func (t *trail) planReadiness(approvals map[string]int, revoked map[string]string, checked map[string]approvalCheck) (state, advice string) {
+	const plan = "plan.md"
+	const exact = "Review it, then approve it again; execute will not start until you do."
+	dir := t.flow.stored.dir
+	index, approved := approvals[plan]
+	if !approved {
+		if _, err := os.Lstat(filepath.Join(dir, plan)); os.IsNotExist(err) && !t.hasPlanHistory() {
+			return "", ""
+		}
+		return "blocked", ""
+	}
+	p := checked[plan]
+	if p.current == "" || !regularSibling(dir, plan) {
+		return "blocked", "Restore a readable plan.md first."
+	}
+	// A changed file is stale even without a matching local approval. Check
+	// the original hash independently before considering its source evidence.
+	if p.want == "" || t.recorded("approve", plan, p.want) <= revoked[plan] {
+		return "blocked", exact
+	}
+	source, ok := derivedFrom(plan, p.body)
+	if !ok {
+		return "blocked", exact
+	}
+	later, full := false, false
+	for source != "" {
+		if !regularSibling(dir, source) {
+			return "blocked", "Resolve " + source + " first."
+		}
+		if source == "design.md" {
+			// A legacy design is a sibling input without an approval gate.
+			break
+		}
+		if source == "intent.md" && !full {
+			// A direct link predates the intent approval gate. A spec's
+			// governing intent must still carry a current approval.
+			if !fiveSectionIntent(dir) {
+				return "blocked", "Resolve intent.md first."
+			}
+			break
+		}
+		a := checked[source]
+		if a.state != "current" {
+			return "blocked", "Resolve " + source + " first."
+		}
+		next, valid := derivedFrom(source, a.body)
+		if !valid {
+			return "blocked", "Resolve " + source + " first."
+		}
+		later = later || approvals[source] > index
+		full = full || source == "spec.md" && next == "intent.md"
+		source = next
+	}
+	if p.state == "current" && !later {
+		return "current", ""
+	}
+	if full && t.originalPlanSources(p, revoked[plan]) {
+		return "compare", "Compare the plan with the approved scope before proceeding."
+	}
+	return "blocked", exact
+}
+
+func fiveSectionIntent(dir string) bool {
+	body, err := os.ReadFile(filepath.Join(dir, "intent.md"))
+	if err != nil {
+		return false
+	}
+	if _, ok := derivedFrom("intent.md", body); !ok {
+		return false
+	}
+	sections := []string{"## Problem", "## Outcome", "## Constraints", "## Decisions", "## Open questions"}
+	for _, line := range artifactLines(body) {
+		if !line.section || string(line.text) == divergencesHeading {
+			continue
+		}
+		if len(sections) == 0 || string(line.text) != sections[0] {
+			return false
+		}
+		sections = sections[1:]
+	}
+	return len(sections) == 0
+}
+
+// Only a guarded text approval can have a matching plan-source record.
+func (t *trail) originalPlanSources(plan approvalCheck, revoked string) bool {
+	return plan.key == "text" && t.recorded("plan-source", "plan.md", plan.want) > revoked
+}
+
 // hasPlanSources checks the guarded plan bytes, not a later copy. Require
 // the ordinary approval to be readable in this clone before adding proof of
 // its source chain, even when the ledger append reported success.

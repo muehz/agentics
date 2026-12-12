@@ -1728,11 +1728,11 @@ func entryStatusCases() []contractCase {
 				t.Helper()
 				var kinds []string
 				for _, line := range strings.Split(strings.TrimRight(res.stdout, "\n"), "\n") {
-					if prefix, _, ok := strings.Cut(line, ": "); ok && slices.Contains([]string{"stale", "unconfirmed", "orders", "divergences", "unrecorded", "blocks", "sessions"}, prefix) {
+					if prefix, _, ok := strings.Cut(line, ": "); ok && slices.Contains([]string{"stale", "unconfirmed", "readiness", "orders", "divergences", "unrecorded", "blocks", "sessions"}, prefix) {
 						kinds = append(kinds, prefix)
 					}
 				}
-				want := []string{"stale", "unconfirmed", "orders", "divergences", "unrecorded", "unrecorded", "unrecorded", "unrecorded", "blocks", "sessions"}
+				want := []string{"stale", "unconfirmed", "readiness", "orders", "divergences", "unrecorded", "unrecorded", "unrecorded", "unrecorded", "blocks", "sessions"}
 				if !slices.Equal(kinds, want) {
 					t.Errorf("line order %q, want %q: %q", kinds, want, res.stdout)
 				}

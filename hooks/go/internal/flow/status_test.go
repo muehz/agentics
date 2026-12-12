@@ -1360,6 +1360,7 @@ func TestStatusParitySummary(t *testing.T) {
 		"stale: " + folderX + "/intent.md differs from the content approved 2026-10-14 (approved blob=aaaa, current blob=unavailable). " + stalePointerText + ". " + phaseNeutralNext,
 		"stale: " + folderX + "/plan.md differs from the content approved 2026-10-14 (approved blob=dddd, current blob=" + planHash + "). " + stalePointerText + ". " + planNext,
 		"unconfirmed: " + folderX + "/spec.md was approved 2026-10-14" + unconfirmedTail,
+		"readiness: plan.md blocked",
 		"orders: none", "divergences: none",
 		"blocks: task-3 blocked since 2026-10-14", "mode: pair (feat/x)", "slice: not bound", "unaccounted: not computed (this branch is not bound to the flow)", "sessions: 1", "last: 2026-10-14T13:30:00Z s1",
 		"mismatch: verify task-1 commit 0000000000000000000000000000000000000009 is not an ancestor of HEAD and patch-id eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee matches no commit on this branch",

@@ -65,14 +65,25 @@ func (p *program) status(args []string) int {
 		targets = append(targets, target)
 	}
 	sort.Strings(targets)
-	var approvalLines, staleLines, unconfirmedLines []string
+	checked := make(map[string]approvalCheck, len(targets))
 	for _, target := range targets {
 		row := t.rows[approvals[target]].stateRow
 		fields := statusFields(target, row[0], row[7])
-		target, evidence := fields[0], fields[2]
-		date, _, _ := strings.Cut(fields[1], "T")
-		key, want := evidenceOf("approve", target, evidence).approved()
-		state, current, _ := t.checkApproval(p.dir, target, key, want, revoked[target])
+		a := approvalCheck{target: fields[0]}
+		a.date, _, _ = strings.Cut(fields[1], "T")
+		a.key, a.want = evidenceOf("approve", a.target, fields[2]).approved()
+		a.state, a.current, a.body = t.checkApproval(p.dir, a.target, a.key, a.want, revoked[a.target])
+		if target != "plan.md" && target != "intent.md" && target != "spec.md" {
+			a.body = nil
+		}
+		checked[target] = a
+	}
+	readiness, planAdvice := t.planReadiness(approvals, revoked, checked)
+	var approvalLines, staleLines, unconfirmedLines []string
+	for _, target := range targets {
+		a := checked[target]
+		target, date := a.target, a.date
+		key, want, state, current := a.key, a.want, a.state, a.current
 		if state == "unconfirmed here" {
 			unconfirmedLines = append(unconfirmedLines, "unconfirmed: "+logical+"/"+target+" was approved "+date+", and this clone has no record of it. Present it and ask once; a yes writes a new row.")
 		}
@@ -87,7 +98,7 @@ func (p *program) status(args []string) int {
 		pointer := stalePointer(stored, p.dir, loc, target, key, want)
 		next := "Review it, then approve it again; a phase that needs this approval will not start until you do."
 		if target == "plan.md" {
-			next = "Review it, then approve it again; execute will not start until you do."
+			next = planAdvice
 		}
 		if current == "" {
 			current = "unavailable"
@@ -120,6 +131,9 @@ func (p *program) status(args []string) int {
 	}
 	for _, line := range unconfirmedLines {
 		fmt.Fprintln(p.stdout, line)
+	}
+	if readiness != "" {
+		fmt.Fprintln(p.stdout, "readiness: plan.md "+readiness)
 	}
 	for _, line := range t.entryStatusLines() {
 		fmt.Fprintln(p.stdout, line)
