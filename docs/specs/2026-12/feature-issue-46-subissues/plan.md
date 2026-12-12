@@ -266,6 +266,8 @@ review before dependent work. No group depends on itself.
 
 - **2026-12-11, execute wave 3, task-3 files** — Include `hooks/go/internal/flow/status.go` for passing the matched revision to the stale diagnostic. Reason: The readiness check and diagnostic should share one bounded search for an approved copy.
 
+- **2026-12-11, execute runtime review, task-2 files** — Include `hooks/go/internal/flow/ledger.go` and `hooks/go/internal/flow/trail.go` to match source evidence to repeated approvals of the same plan. Reason: An interrupted or later unlinked approval could reuse an earlier link, including two approvals in one second.
+
 ## Documentation impact
 
 | Doc                                      | Affected by | Change needed                                   |
