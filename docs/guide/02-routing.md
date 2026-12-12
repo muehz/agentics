@@ -9,26 +9,39 @@ type `$agentics:<skill>` instead.
 
 ## Show where the work stands
 
-Include the issue or work folder and say what you want to do next. Your session reads the work folder's `state.tsv`
-record, following `routing`, before choosing the lifecycle owner. The `flow` helper reads that record, and the
-[routing reference](../../skills/routing/references/chain-phases.md) says how. The phase to run is the first word of the
-current row's `next`, so an intent awaiting your approval stays in intent, an approved intent goes to `spec`, and a plan
-still awaiting approval goes back to `decompose`. An approval whose artifact changed since you approved it reads as
-stale and stops the run until you approve again. This includes the intent's approval. When the helper does not run, the
-session says so, reads the work folder by hand, and applies the same rule.
+Name the issue or work folder and say what you want to do next.
+[Routing](../../skills/routing/references/chain-phases.md) reads the work history. If your intent still needs approval,
+the session returns to `intent`. A plan still awaiting your go-ahead goes to `decompose`. A change to the approved text
+of the intent or spec needs fresh approval. After an intent change, the session checks that the spec still covers it.
+
+A change to the plan can leave the original approval marked `stale` even when work can continue. Read the separate plan
+readiness line in `agx flow status` if you want to see why.
+
+- `current` means the usual checks can proceed.
+- `compare` means the session must [check the plan against the approved scope](04-build.md#run-the-approved-plan) first.
+  A later approval of the intent or spec requires this check even if the plan stayed the same.
+- `blocked` means the session must resolve a problem first. Missing, revoked or unreadable evidence stops affected work.
+  An approval copied from another clone needs confirmation here.
+
+An older plan can qualify if this clone confirms the approvals and can prove which spec and intent the approved plan
+came from. Verified copies from history can supply that proof. If the clone recorded the link but has no old copy, the
+session says it cannot show a historical diff and checks the entire outline. Adding a heading or link today proves
+nothing about the original. If the plan stands alone, proof of origin is missing or the helper lacks this report, you
+must approve the edited plan itself. If the helper fails, the session reports the gap and holds any work it cannot
+verify.
 
 [`intent`](../../skills/intent/SKILL.md) captures and challenges the problem, outcome, and scope, then asks you to
 approve it. [`spec`](../../skills/spec/SKILL.md) defines the solution, sized to what the work needs. Every spec gets an
 independent review before you are asked to approve it. [`decompose`](../../skills/decompose/SKILL.md) turns the spec
-into ordered, testable tasks and obtains execution approval. On routine work one question approves the spec and the plan
-together. [`execute`](../../skills/execute/SKILL.md) implements an approved plan and verifies each task. After
-implementation is complete, [`gate`](../../skills/gate/SKILL.md) verifies closure and records the result. The
+into ordered, testable tasks. On routine work you can approve the spec and authorize the start in one answer.
+[`execute`](../../skills/execute/SKILL.md) implements an approved plan and verifies each task. After implementation is
+complete, [`gate`](../../skills/gate/SKILL.md) verifies closure and records the result. The
 [Agentics AI SDLC](../AISDLC.md) describes the risk tiers that decide how many approval questions you see.
 
 You do not need a separate command to enter the chain. Ask to start or continue work ("let's work on #123", "implement
 this issue") and [`routing`](../../skills/routing/SKILL.md) reads the issue, checks for an existing branch, pull
-request, or work folder, and enters the phase that owns the work now. An approved plan runs in `execute` without a
-second approval question; push, pull request creation, and merge still ask. To choose a phase yourself, invoke it
+request, or work folder, and enters the phase that owns the work now. Once the checks pass, `execute` continues within
+scope. Push, pull request creation and merge each require their own authorization. To choose a phase yourself, invoke it
 directly, for example `/agentics:intent` or `/agentics:spec`.
 
 Use these prompts for five common starting points:
@@ -53,20 +66,17 @@ independent review runs before you are asked to approve it. Writing the spec doe
 Page 2 of the export list repeats the last row of page 1. Fix it.
 ```
 
-A failure report is not a chain entry, so this goes to `diagnose` first, which finds the root cause before anything
-changes. Only once the cause is known does the fix take the small-fix path, and only when every small-fix signal holds:
-the diff fits in one sentence, it addresses one concern, it changes no public interface, contract, trust boundary, or
-data handling, a test covers the touched code, and the diff stays within the size limits. Otherwise the fix enters the
-chain. The session announces the classification and each signal before any change. `execute fix` commits the failing
-test that reproduces the bug on its own before the fix. `execute` implements it with no work folder, and gate checks it
-before the pull request. Ask for the full chain at any time to move the work into `intent`.
+A failure report goes to `diagnose` first. If a plan already covers the work, the session checks that plan. Otherwise,
+once the cause is known, the fix can take the [small-fix path](../AISDLC.md#the-small-fix-path) only when every signal
+holds. The session explains which signals apply. For a qualifying fix, the session tests the failure first and Gate
+checks the result. Other fixes enter the full chain. You can request the full chain at any time.
 
 ```text
 Continue implementing the approved plan in this work folder. Read its task list and resume the remaining work.
 ```
 
-This goes to `execute` after the session reads the plan and confirms its approval and ordered tasks. Existing approval
-carries forward for that scope. A file named `plan.md` alone does not establish approval or completed implementation.
+The session checks the original approval, any changes to scope and the evidence for completed tasks before `execute`
+releases more work. A plan file alone cannot establish any of these.
 
 ```text
 Explain the issue displayed above: what problem does it describe, and what would change for users?

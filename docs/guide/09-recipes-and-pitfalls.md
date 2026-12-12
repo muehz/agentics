@@ -14,15 +14,18 @@ Three end-to-end prompt sequences, then every pitfall from the guide in one tabl
 7. Invoke the user-only `handoff` skill with your host's explicit syntax.
 ```
 
-Each line is one phase boundary from pages [03. Plan](03-plan.md) through [06. Ship](06-ship.md). The sequence works
-because each downstream phase receives the artifact and approval it requires. Intent asks for your approval, spec gets
-an independent review, and decompose reviews the written task graph before validation and execution approval. On routine
-work step 3 asks one question that approves the spec and the plan together. Elevated work, such as a public contract,
-asks you to approve the spec at step 2 and the plan at step 3. Step 4 runs in `auto`: subagents implement, model quality
-reviews run per review group, integration reviews run at group boundaries when their triggers fire, and nothing pauses.
-Say "use pair mode" at step 4 to review each wave yourself. Nothing asks `execute` for judgment or `intent` for code.
-Step 5 is the one optional line: the gate's own review runs either way, and the interactive pass adds only the review
-verdict, which gate's readiness answer reads as one input.
+On routine work, step 3 asks whether you approve the spec and want to start the plan. You can answer either part
+separately. For elevated work, approve the spec at step 2 before planning. Step 4 assumes you've agreed to start. In
+`auto`, the session reports between waves and pauses affected work when it needs evidence or a decision. Say “use pair
+mode” to review each wave yourself. The optional review at step 5 is separate from Gate's review.
+
+To resume, try “Continue the export plan. I moved the usage example ahead of the independent tests.” If the
+[scope check](04-build.md#run-the-approved-plan) passes, work continues without another start question. Adding a new
+export format would change the agreed outcome. Expect a revised proposal for approval first.
+
+Suppose a commit between waves changes the example to include column headings. To confirm responsibility, say “I asked
+for that change to the example.” The session records just that commit and checks the history again. On resume it reuses
+that confirmation. The example still needs its checks.
 
 ## Recipe: a bug, report to merged
 
@@ -42,6 +45,17 @@ folder. Otherwise the fix enters the chain at `intent`, as in the feature recipe
 a small fix into the chain. Either way, `gate` closes the branch. For a small fix it checks the record's `skip chain`
 row, the verification and review, the controller audit, the red commit, and the PR description's reason, signals, and
 red commit SHA.
+
+If diagnosis stalls, you can change direction. Try “Count failed exports so we can measure the problem. Leave retries
+alone.” With your consent to that runtime change and a plan that covers it, the session tests the counter and leaves the
+cause unknown. Finding no cause waives nothing. If you declined a diagnosis step, that choice covers only that step for
+this change. The session reuses a matching waiver when a small fix moves into the plan. Testing, review and permission
+to change behavior still apply.
+
+After handoff the session checks your original instruction or the question and your affirmative reply, or an explicit
+decision in the current intent, spec or brief whose approval this clone can verify. A summary or issue comment alone
+cannot supply consent. If permission is missing or disputed, or the effect changes, the session asks only about that
+point. If you refused or withdrew permission, the change stays on hold until you reopen it.
 
 ## Recipe: an outage, page to drill
 

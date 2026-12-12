@@ -2,10 +2,9 @@
 
 Shape work before code. The planning chain moves from intent to a solution spec to delivery slices and a plan. Intent
 challenges direction and asks you to approve it. Spec defines the solution and gets an independent review before any
-approval question. Decompose owns the plan, which carries the slices, and challenges the written task graph before
-validation and execution approval. On routine work one question approves the spec and the plan together. Elevated work,
-such as a public contract, auth, or a migration, asks for each separately. Your prompts steer which phase you are in.
-The [Agentics AI SDLC](../AISDLC.md) describes the whole flow, the risk tiers, and the small-fix path that skips these
+approval question. Decompose checks how to deliver it. On routine work you can approve the spec and agree to start the
+plan in one reply. Elevated work, such as a public contract, auth or a migration, requires separate decisions. The
+[Agentics AI SDLC](../AISDLC.md) describes the whole flow, the risk tiers, and the small-fix path that skips these
 artifacts.
 
 Planning changes to unfamiliar code goes better after the [Understand](side-understand.md) side page: how it works and
@@ -34,10 +33,17 @@ involved, and one end-to-end verification step in the seven required sections of
 reviews every spec, and you see its findings with the approval question. On a host that cannot dispatch a subagent, the
 session reads the spec against the reviewer charter itself, records a self-read, and the approval question says the
 review was not independent. A spec with an open policy conflict gets no approval question. Spec does not split delivery
-work. On routine work, [`decompose`](../../skills/decompose/SKILL.md) then drafts the plan and one question approves
-both. On elevated work you approve the spec first, and the plan gets its own question. Either way, decompose tests
-whether the outcomes can ship independently and, when they can, writes the slice sections inside one shared `plan.md`.
-"What we agreed" anchors the spec to the intent output instead of reopening settled direction.
+work.
+
+If you end the discussion early, the session lists outstanding questions, recommendations and who can settle them. Only
+your answers count as decisions. An unresolved question about scope, behavior, permission or acceptance blocks both
+approval paths. So does uncertainty about whether a question affects the solution. Resume with just those questions.
+Optional implementation details stay open for planning and allow approval to proceed.
+
+On routine work, [`decompose`](../../skills/decompose/SKILL.md) drafts the plan before you decide on the spec. On
+elevated work you approve the spec first. Either way, decompose tests whether the outcomes can ship independently and,
+when they can, writes the slice sections inside one shared `plan.md`. "What we agreed" anchors the spec to the intent
+output instead of reopening settled direction.
 
 ## Break it into an ordered plan
 
@@ -50,14 +56,22 @@ Why this phrasing works: a reviewed spec gives [`decompose`](../../skills/decomp
 requires: approved on elevated work, or still awaiting the combined question on routine work. Decompose owns the
 independent-delivery test, and one shared `plan.md` whose slice sections carry the breakdown; it does not redefine the
 solution. When two or more slices share no files and depend on no unmerged slice, it marks them as lanes that separate
-sessions can build at the same time. It writes the task graph, challenges that written graph, then runs plan validation
-and proportionality checks. Your yes to the approval question writes an `approve plan.md` row, bound to the plan's
-content, and hands it to [04. Build](04-build.md). On routine work that is the same question that approves the spec. Ask
-for an ephemeral plan if you want session-only storage. The work folder also carries a committed `state.tsv`: writing
-`plan.md`, challenging it, and approving it each leave one row behind, with its reason. Changing the plan after you
-approve it makes the approval stale, and `execute` asks you to approve again. The `## Divergences` section of the
-intent, the spec, and the plan does not count as a change, and neither does the plan's `## Standing orders` section.
-`execute` appends to them during a run.
+sessions can build at the same time. It challenges the dependencies and checks the plan's size and coverage.
+
+Each proposal gets one initial plan review. If the reviewer finds a blocking error, such as a missing dependency,
+Decompose keeps that verdict. It records each correction and checks it against the finding, then checks coverage on the
+corrected plan. On resume it reuses the review and checks that the evidence matches that review and the corrected
+version. A missing review, mismatched evidence, a later failed check or an unresolved blocker keeps the plan in draft.
+Gaps in required coverage need a correction or an authorized waiver. Corrections do not repeat the whole review. A
+different proposal before approval gets its own review.
+
+You'll see what will ship, what could go wrong, how the work will be checked and when commits happen. Decompose asks
+once whether to begin. On routine work you can say “I approve the spec. Wait to start the plan.” Only a clear yes to
+starting the version shown sends work to [04. Build](04-build.md). Silence and requests for edits leave the decision
+open. If the version changes before approval is recorded, you'll see a fresh offer.
+
+[Routing](02-routing.md#show-where-the-work-stands) explains when later edits can proceed within that scope. Ask for an
+ephemeral plan if you want session-only storage.
 
 ## Read the card and the size line before you approve
 
@@ -82,7 +96,8 @@ needs, because each of those rows only checks one task at a time.
 When the numbers look wrong, the skill says so before it hands off, names the smaller plan in one line, and offers to
 reorder or resize. When the support share, an unexamined bespoke build, or environment fit trips a signal, the offer
 leads with the resize and lists each deferred item with the demand that would bring it back. Otherwise it leads with the
-reorder. You can decline. The plan then records `override by user` and gets built at the size you chose.
+reorder. You can decline. The plan then records `override by user` and keeps the size you chose. You still decide
+whether to begin.
 
 ## Apply pressure before committing
 
