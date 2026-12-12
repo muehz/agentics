@@ -74,10 +74,12 @@ no-workflow-fits rule), the plan's first deliverable is the **designed workflow 
   row 11: draft the spec inline, then continue writing the plan in the same turn), passing the existing decisions and
   the precise gap. Do not infer missing requirements. Do not count explicitly deferred follow-ups as requested
   increments. No internal handoff authorizes implementation or external publication.
-- **The routine hand-off.** `spec` hands over a reviewed spec without asking its approval when its tier is routine.
-  Decompose accepts it when its `**Spec review:**` line is recorded under **Scope Decisions**, its Policy Conflicts has
-  no `Resolution: open` entry, its **Further Notes** record no unresolved solution blocker, and its `challenge spec.md`
-  row is not `pending`. Step 6 then asks the spec's approval with the plan's.
+- **The routine hand-off.** Before accepting a reviewed routine spec or offering or recording combined approval, even on
+  re-entry with a staged draft, verify its `**Spec review:**` line under **Scope Decisions**, no `Resolution: open`
+  under **Policy Conflicts** and no pending solution challenge. Check field 4 and **Further Notes** against
+  [solution questions](../../spec/references/draft.md#solution-questions). Return any open scope, behavior,
+  authorization or acceptance question or uncertain effect to `spec` even after `declined` or `ok`. Carry optional
+  details into planning as open follow-ups. They alone never block the combined question at Step 6.
 - **Re-entry.** Read the plan, sources, trail and fresh `flow status`. Return missing or invalid required sources to
   `intent` or `spec`. If intent changed, verify that the specification still covers it before relying on it. For a
   draft, resume the unfinished step, check [review corrections](coverage-check.md#review-corrections) against the
@@ -167,13 +169,11 @@ the ignored `temp/`.
   an open challenge question that must be asked and resolved before Step 5—never bundled into the approval question.
   When the challenge finds no real gap, record `challenge plan.md` `ok` and go straight to Step 5 and Step 6's approval
   question. Never silently invent an answer.
-- **An unanswered gap is a pending blocker.** An "undecided" answer counts as unanswered. When the user ends a challenge
-  round early after answering some questions, record each remaining question's recommendation explicitly with source
-  `recommendation taken when the user ended the round` (not bare unanswered) rather than omitting the taken
-  recommendation. Save the draft with a `pending` `challenge plan.md` row (Step 6), and offer no execution while any
-  blocker remains unresolved. Name each open question as a blocker in the report and list it under remaining questions
-  in `**Challenge record:**`. Independent, fully defined planning may continue while the blocker waits. Once every gap
-  is answered, rebuild affected tasks, then run Step 5.
+- **An unanswered gap is a pending blocker.** An "undecided" answer counts as unanswered. Even when the user ends a
+  round early, keep each open plan gap in field 4 with its owner, any recommendation and the effect on execution. Save
+  the draft with a `pending` `challenge plan.md` row (Step 6), name each blocker in the report and offer no execution
+  while any remains. Independent, fully defined planning may continue. Once every gap is answered, rebuild affected
+  tasks, then run Step 5.
 - **Unattended runs.** When the run is unattended ([unattended.md](../../routing/references/contracts/unattended.md)),
   record `pending`, save the draft, and offer no execution. Still run Step 5 and record the real results; only the
   challenge result stays `pending`.

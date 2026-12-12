@@ -63,10 +63,10 @@ The caller records the result: `intent`, `spec`, and `decompose` each write the 
 row for their own artifact, as [chain-artifacts.md](../decompose/references/chain-artifacts.md) defines them. `routing`
 has no artifact and records neither. Challenge writes no row itself.
 
-The caller's own rules decide what an unanswered question means for its artifact. A question that took its recommended
-answer when the user ended the round (see [Ending the interview](#ending-the-interview)) is returned with that source,
-never as the user's answer, and the caller may keep it open: `intent` keeps it a `blocker`, and `decompose` keeps the
-plan challenge `pending`.
+Return unanswered and unasked questions as open, including when the user ends the round. The caller decides the effect.
+`intent` keeps direction blockers, `decompose` keeps unanswered plan gaps pending, and `spec` holds both approval
+routes for open scope, behavior, authorization or acceptance choices and uncertain effects. Only optional implementation
+details can remain as follow-ups after a completed discussion ([solution questions](../spec/references/draft.md#solution-questions)).
 
 ## Which mode?
 
@@ -199,9 +199,10 @@ ended early, the line also lists the frontier left unasked.
 Then the sections below, in this order. **Omit every empty section completely** (never print an empty heading such as
 `**Open questions:** None`).
 
-- **Resolved decisions.** Each decision with its source: the user's answer, an accepted recommendation, a recommendation
-  taken when the user ended the round, or a lookup.
-- **Open questions.** Decisions that still need someone's input, with who that is when known.
+- **Resolved decisions.** Give each answer and its source, including any cited lookup, dispatcher answer or
+  recommendation the user explicitly accepted under [Collecting answers](../routing/references/contracts/question-format.md#collecting-answers).
+- **Open questions.** List each unanswered or unasked question, who can settle it, any recommendation and its
+  disposition, including the effect on approval. Flag uncertain effects. Keep these out of decisions and assumptions.
 - **Risks.** Each with the guarantee, test, or decision still needed to close it. Name the gap, not the fix.
 - **Assumptions.** The stated defaults from Step 3, and anything else the plan takes as given.
 - **Concerns weighed and set aside.** Each weak spot from Step 4 that an answer resolved or that you judged not worth
@@ -212,14 +213,12 @@ Then the sections below, in this order. **Omit every empty section completely** 
 
 ## Ending the interview
 
-The user can end the interview at any point, in any words.
+The user can end the interview in any words. Silence leaves the round pending. Neither silence nor ending accepts a
+recommendation or approves anything.
 
-| When the user ends it                 | What happens                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Before answering any question         | Say in one sentence what was not examined, and stop. Write no summary.                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| After answering at least one question | Immediately emit the full [Step 5](#step-5-summarize-the-shared-understanding) summary opening with the **Scope examined** line. Each unanswered question of the current round takes its recommended answer, attributed explicitly as `recommendation taken when the user ended the round` (distinguishing user answers from taken recommendations and unresolved open questions). A question whose recommended answer would publish, post, or halt the work stays open. Unasked questions are listed as the open frontier. |
-
-Ending the interview never approves the plan.
+- Before any answer, say in one sentence what went unexamined and stop without a summary. Return known gaps to the caller.
+- After any answer, immediately give the full [Step 5](#step-5-summarize-the-shared-understanding) summary, starting
+  with **Scope examined**. Keep the rest open, including questions deferred to a later round.
 
 ## Verdicts and approval
 

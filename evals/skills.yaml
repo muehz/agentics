@@ -8,9 +8,8 @@ settings:
 skills:
   challenge:
     last-evaluated: 2026-12-10
-    eval-status: passing
+    eval-status: not-run
     eval-digest: c86beefd0b660214da30eed3d9bd7a11db92fb56950fd2bd978f93cb56b35225
-    grading-method: separate-provider-v1
   decompose:
     last-evaluated: 2026-12-04
     eval-status: not-run
@@ -68,9 +67,8 @@ skills:
     grading-method: separate-provider-v1
   intent:
     last-evaluated: 2026-12-03
-    eval-status: passing
+    eval-status: not-run
     eval-digest: 9c68ccb3d2ecc2953f36b7fd1c8b59aa446b91f5e2da5b25d763a0e585f5d4ef
-    grading-method: separate-provider-v1
   ops:
     last-evaluated: 2026-12-03
     eval-status: passing

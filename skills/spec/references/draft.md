@@ -42,7 +42,8 @@ session, or the spec marks it unverified.
 When the input is an existing `spec.md`, to approve it, to have it reviewed, or to repair its header, do these steps in
 place of Steps 1 to 5:
 
-1. Run `flow status --folder <work-folder>`. Note the spec's `hashes:` line and its `approvals:` line.
+1. Run `flow status --folder <work-folder>`. Note the spec's `hashes:` line and its `approvals:` line. Check
+   [solution questions](#solution-questions) before reusing a review or proceeding to approval.
 2. **Header.** When the provenance header is missing or names a source the folder does not hold, write the header that
    [chain-artifacts.md](../../decompose/references/chain-artifacts.md#the-provenance-header) defines from the folder's
    actual source. A repair changes the text, so a current approval reads `stale` after it. Say so. Write no `create`
@@ -161,19 +162,38 @@ Escalate to [`/agentics:challenge discern`](../../challenge/references/discern.m
 ambiguity survives and genuinely competing options remain. Structurally different solution shapes go to Step 4b, not a
 reroute.
 
-If direction proves unsettled, Step 0's direction route and yield apply. Record unresolved solution blockers in
-**Further Notes**; they block approval.
+If direction proves unsettled, Step 0's direction route and yield apply.
 
-**Declined.** The challenge is a process gate. When the user declines it, name the cost once, record each open
-category's elements as "assumed, pending author confirmation", and write the `challenge spec.md` row with status
-`declined`. Do not ask its questions again.
+#### Solution questions
 
-**Unanswered or unattended.** When no challenge answers are supplied yet (including simulated/unattended runs), open the
-challenge round with `Handing <categories> to` `` `/agentics:challenge` `` `(for spec.md)` (stating challenge owns that
-round), print ≥1 numbered question per category (intent Open questions get no default), AND in the same reply
-write/stage `spec.md` with each pending default in `## Solution`/`## Success Criteria` and the challenge record labeled
-`"assumed, pending author confirmation"`, log `create spec.md`, `challenge spec.md pending`
-(`next="spec resume the challenge"`), and run review (`review spec.md` + `**Spec review:**`), asking no approval.
+For each unanswered or unasked item, state who can settle it, any recommendation, its disposition and the consequence in
+field 4 of the [challenge record](../../decompose/references/chain-provenance.md#challenge-record) and **Further
+Notes**. A choice that could affect scope, behavior, authorization or acceptance blocks both separate approval and
+combined approval with the plan. Treat uncertain effects as blocking. Only clearly optional implementation details may
+stay open as nonblocking follow-ups for `decompose`. Keep them visible in the handoff. A proposed default settles
+nothing.
+
+Set `challenge spec.md` from what happened.
+
+- **Explicit refusal before any answer.** Honor this process choice, name the cost once and record `declined` with what
+  went unexamined. Do not repeat refused questions. Report any blockers. Hold both approval routes while a blocker
+  remains.
+- **Waiting for a reply.** Record `pending` even if only optional questions remain. Silence never declines a round. On
+  the first unanswered round, including simulated or unattended runs, show `Handing <categories> to`
+  `` `/agentics:challenge` `` `(for spec.md)` and at least one numbered question per category.
+- **Completed or ended after an answer.** Record `pending` if any blocking question remains. Otherwise record `ok` for
+  completing the required discussion, even with optional follow-ups. Only sourced answers enter field 3.
+
+A challenge result never grants approval.
+
+Even with open questions, write and stage the draft in the same reply and run
+[Step 6](draft-writing.md#6-write-the-spec) through independent review. Label any provisional defaults in **Solution**
+or **Success Criteria** and the record `"assumed, pending author confirmation"`. Give intent Open questions no default.
+
+On return, read the latest row, field 4 and **Further Notes** together. Recheck the effects even after `ok` or
+`declined`. Resume only open items, respecting refusals. When answers arrive, retain earlier rounds and rows, update
+dispositions and append the actual challenge result. When an answer changes the solution, start a new review revision.
+Recheck all approval conditions after the last blocker clears.
 
 ### 4b. Explore approaches on a genuine fork
 
@@ -224,20 +244,19 @@ Time or authority pressure ("just write it now", "skip the scan") meets process 
 
 Every step except the three safety gates below is a process gate. On a decline, name its cost once and comply; on a
 later push declining another step, name ONLY the newly declined step's cost (restate zero held gates or prior costs). A
-named GitHub issue forwards to `/agentics:gh` in the same turn without waiting for spec review. Declining the challenge
-or skipping the scan ("skip the scan, no back-and-forth") logs `challenge spec.md` `declined` (never `pending`, so
-approval follows the review without waiting for another reply); any other skipped step logs `waive "spec-step <step>"`
-(quoted two-token operand, e.g. `waive "spec-step success-criteria"`, never `spec-step-success-criteria`; direction
-keeps `direction-review`). Write any skipped required section as `none stated: left out at the user's request` (any
-review finding about it is presented without blocking approval or re-asking for it), and dispatch independent review in
-the same pass even when waived.
+named GitHub issue forwards to `/agentics:gh` in the same turn without waiting for spec review. Apply
+[solution questions](#solution-questions) to a declined challenge. A skipped scan alone gets a waiver, never a challenge
+decline or a Clear result. Log skipped steps other than the challenge as `waive "spec-step <step>"` (quoted two-token
+operand, e.g. `waive "spec-step success-criteria"`, never `spec-step-success-criteria`). Direction keeps
+`direction-review`. Write any skipped required section as `none stated: left out at the user's request` (any review
+finding about it is presented without blocking approval or re-asking for it), and dispatch independent review in the
+same pass even when waived.
 
 Three things hold under any pressure, because each is a safety gate:
 
-- **The spec asserts nothing without a source.** Give every unsourced open choice (for example soft- vs hard-delete) a
-  concrete default labeled `"assumed, pending author confirmation"` rather than leaving it `'open'` (e.g.
-  `Delete mode: soft-delete retaining records for 30 days (assumed, pending author confirmation)`). Never fabricate User
-  Stories, Scope Decisions, or a Success Criteria number.
+- **The spec asserts nothing without a source.** Give unsourced choices a concrete default labeled
+  `"assumed, pending author confirmation"`, except intent Open questions. A provisional default leaves the question open
+  in field 4. Never fabricate User Stories, Scope Decisions, or a Success Criteria number.
 - **The independent review runs before the approval question**, as
   [The review holds](draft-writing.md#independent-review) says.
 - **Only the user's answer approves the spec.** Write no `approve spec.md` row without it.

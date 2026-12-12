@@ -24,13 +24,10 @@ executing that step.
   and returns, and its bare-goal row does not send it back here. A request to continue or to change skill is not a
   decline and never accepts a recommended answer. When the direction is already concrete, challenge its assumptions; do
   not manufacture choices or re-ask settled ones.
-- **A round the user ends.** When the user ends a round after answering at least one of its questions, `challenge`
-  returns each unanswered question with its recommendation and the source
-  `recommendation taken when the user ended the round`. That is a decline of those questions, not an answer to them.
-  Keep each one a `blocker` that names its recommendation, list it in the Challenge record's remaining-questions field,
-  and record the challenge as `declined`. The answers the user did give stay decisions. A blocker becomes a decision
-  when the user answers it (including accepting its recommendation by name), and Step 4's gate can waive it. A
-  recommendation is never the user's answer.
+- **A round the user ends.** When the user explicitly ends a partially answered round, record `declined`. Keep each
+  unanswered direction question as a `blocker` with its owner, any recommendation and the effect on approval in field 4.
+  Record only sourced answers as decisions. A user answer, including explicit acceptance of a recommendation, can
+  resolve a blocker. Step 4's waiver defers the blocker without supplying an answer.
 - **An unattended run.** As [unattended.md](../../routing/references/contracts/unattended.md#when-a-run-is-unattended)
   defines it, an unattended run puts no question to the user. A dispatched subagent sends its direction questions to its
   dispatcher, and the dispatcher's answers are recorded with the dispatcher as their source; it never asks the
@@ -55,13 +52,13 @@ executing that step.
   on the brief's `Constraints` line ([brief.md](brief.md#write)).
 - **A user's change.** For a [user's change](../../execute/references/fix-entry.md#a-users-change), **Decisions**
   records its reason (`declined` or `no root cause`) and the runtime-change approval when one applies.
-- **Decisions.** Record each challenge resolution with its source. A recommendation becomes a decision only with an
-  answer; one taken when the user ended a round is not an answer. Add remaining risks and deferred questions here.
+- **Decisions.** Record each challenge resolution with its source. Add remaining risks and deferred questions here.
 - **Challenge record.** Write the `**Challenge record:**` entry in **Decisions** with the five fields the contract's
-  record rule names, as a numbered list in the contract's order. Copy the target, scope, and rounds from the challenge
-  summary's **Scope examined** line. An immediate decline has no summary and uses `declined YYYY-MM-DD, no round asked`.
-  A carried-forward pass uses `prior record dated YYYY-MM-DD` and the prior record's fields. Present for `ok`,
-  `declined`, and a pending pass after one asked round.
+  record rule names, as a numbered list in the contract's order. Copy target, scope and rounds from **Scope examined**
+  when available. If no answer came, follow
+  [Challenge record](../../decompose/references/chain-provenance.md#challenge-record) for the actual questions asked or
+  `declined YYYY-MM-DD, no round asked`. A carried-forward pass uses `prior record dated YYYY-MM-DD` and the prior
+  record's fields. Present for `ok`, `declined`, and a pending pass after one asked round.
 - **Card and existing intents.** Each of the five card bullets (`Change`, `Why now`, `Out of scope`, `Risk`, `Source`)
   is one sentence, or `none stated` when the source does not support it
   ([skim-rules.md](../../decompose/references/skim-rules.md#the-card)); `Source` covers writers with no live session.

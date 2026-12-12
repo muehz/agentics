@@ -56,12 +56,15 @@ Record these facts as `note` rows in `state.tsv` without editing approved text.
 
 [flow-state.md](../../execute/references/flow-state.md#events) gives each row's evidence.
 
+## Challenge record
+
 Each artifact's `challenge` row records review of that artifact's own scope, independently. Intent reviews direction,
 spec reviews the solution, and plan reviews the written task graph.
 
-**Execution rule.** A `challenge` row with status `ok` means the challenge skill ran to completion for this artifact and
-this scope in an identifiable session. Its findings were resolved or explicitly accepted. None of these ever upgrades
-the row:
+**Execution rule.** A challenge pass earns `ok` only when the skill completed the required discussion for this artifact
+and scope in an identifiable session. Intent and plan findings must be resolved or explicitly accepted. Spec can retain
+optional implementation follow-ups under [solution questions](../../spec/references/draft.md#solution-questions). None
+of these alone earns `ok`:
 
 - A read of the challenge skill.
 - A mention of the challenge skill.
@@ -91,17 +94,13 @@ the same fields. The entry names five fields, in this order:
 In an intent and a spec, write the five fields as a numbered list nested under the `**Challenge record:**` label, in
 this order. The plan's record already uses a numbered list.
 
-**A recommendation taken when the user ended the round is not an answer.** When the user ends a round after answering
-part of it, `challenge` gives each unanswered question of that round its recommended answer with the source
-`recommendation taken when the user ended the round`. That source is not the user's answer. `challenge`'s summary lists
-these questions under **Resolved decisions**. A question whose recommended answer would publish, post, or halt the work
-stays open. Unasked questions are the open frontier. Both are already remaining questions in field (4). A recommendation
-the user accepted, by name or by accepting every recommendation in the round, is an answer, with the source
-`user accepted the recommendation`. A question that took its recommendation when the round ended never goes in field
-(3). It goes in field (4), with its recommendation and the source `recommendation taken when the user ended the round`.
-Field (3) is otherwise unchanged: resolutions from the user, a lookup, a dispatcher, or the source artifact stay there
-with their sources. The owning skill's own rules settle that question's disposition and the challenge row's status, as
-[`challenge`'s caller rule](../../challenge/SKILL.md#called-by-another-skill) says.
+**Answers and open questions.** Field 3 holds only sourced answers from the user, dispatcher, source artifact or a
+lookup. Use `user accepted the recommendation` only for questions explicitly covered by a valid acceptance
+([Collecting answers](../../routing/references/contracts/question-format.md#collecting-answers)). Ending a round or
+declining supplies no answer. Put each unanswered or unasked item from **Open questions** in field 4 with its owner, any
+recommendation, disposition and effect on approval. Without a summary, record known gaps there directly. Preserve
+original sources and prior rounds when updating dispositions. Apply the
+[caller's rules](../../challenge/SKILL.md#called-by-another-skill) for the artifact's status.
 
 The execution reference is never a transcript or session identifier. The entry is present in these cases:
 
@@ -109,9 +108,9 @@ The execution reference is never a transcript or session identifier. The entry i
 - Status `declined`. The entry states what was declined and what went unexamined.
 - A `pending` row after at least one round. The entry states the round asked and the unanswered questions.
 
-Only a pass that was never offered has no entry. That is a `pending` row where the owning skill never invoked
-`challenge` at all. Examples are an unattended run and a scan that came back Clear. A `challenge` row alone never proves
-a review, resolves an open blocker, or authorizes implementation. An `ok` row with no entry is a defect.
+A pass never offered has no entry. Record `pending` if the challenge was required but never invoked. The separate `ok`
+with evidence `scan=clear` records a Clear spec scan without an interview or entry. Any other `ok` without a record is a
+defect. A row alone never proves review, resolves a blocker or authorizes implementation.
 
 **The execution reference has two sources.**
 
@@ -119,11 +118,9 @@ The challenge summary's **Scope examined** line supplies the target, the scope, 
 question numbers. The owning skill supplies the session date. A copy of the summary line alone therefore never completes
 field (2). The writer adds the date to it.
 
-**A decline before any round was asked has no summary**, because `challenge` writes one only for an interview that ran.
-That entry cites no summary and invents no `Scope examined` line. Its field (2) is the fixed form
-`declined YYYY-MM-DD, no round asked`. Field (1) names the artifact and what went unexamined in place of a scope the
-interview never covered. Fields (3) and (5) read "none". A `declined` row still carries an entry here, because the pass
-was offered and refused. The alternative is that a writer invents rounds that were never asked.
+**Before any answer**, there is no summary. Name the artifact and what went unexamined in field 1. In field 2 use
+`declined YYYY-MM-DD, no round asked` for an immediate refusal. If questions were asked, give the session date, rounds
+and actual question numbers and mark them unanswered. Use "none" for fields 3 and 5.
 
 **A carried-forward pass has no current summary either.**
 
