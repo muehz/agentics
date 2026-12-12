@@ -254,6 +254,18 @@ review before dependent work. No group depends on itself.
 
 ## Divergences
 
+- **2026-12-11, execute wave 1, task-6 files** — Include `skills/execute/references/wave-pauses.md`, `skills/execute/references/wave-execution.md`, `skills/execute/references/parallel-lanes.md` and `skills/execute/references/flow-evidence.md` for approval instructions. Replay a pause split, a resumed lane, a verified older blob and a local plan with only an attested link. Require a missing-diff disclosure, no duplicate, and a hold on missing correction or changed source evidence. Reason: Existing instructions require unconditional reapproval in those paths.
+- **2026-12-11, execute wave 1, task-7 files** — Align the readiness clause in `skills/gate/references/branch/propose-and-execute.md` before task 12 handles findings. Recheck both historical and local resume through the proposal, including dropped checks, missing completion evidence and changed intent. Reason: A later Gate step could ask again after a successful comparison.
+- **2026-12-11, execute wave 1, task-9 files** — Align the covered-flow example in `skills/routing/references/user-authorized-divergence.md` with fix intake. Test both permission sources, same-branch cross-change and cross-step rejection, issue comments, changed effects and exact waiver counts. Reason: The example always records a new unassigned waiver.
+- **2026-12-11, execute wave 1, task-11 acceptance** — Require `node .github/tools/src/conformance/cli.ts skills --repo .` and `npm run format:check` after staging alongside the Go and host cases. Reason: The shared skill checks apply to lane setup instructions.
+- **2026-12-11, execute wave 1, task-12 acceptance** — Recheck full displayed file bytes before either reconciliation write as well as guarding approval. Change only a divergence after display, choose Keep and require no lost edit or completed decision. Reason: The approval hash excludes this section.
+- **2026-12-11, execute wave 1, task-13 files** — Include `skills/spec/references/draft.md` and `skills/decompose/references/step-procedures.md` for stale and revised offers. Check retrievable evidence, plain questions and the original hash guard. Reason: Mandatory prompts here also disclose internal identifiers.
+- **2026-12-11, execute wave 1, run evaluation** — For Review separately and for Gate, Challenge, Intent, Diagnose and TDD on their first edits, omit the grading method on reset. Retain prior date and digest, with grading history in Git. Reason: The pinned engine rejects the field for not-run entries. The user approved all six resets on this basis.
+
+- **2026-12-11, execute wave 1, run verification** — Use fresh isolated agent replays and pinned conformance for local execution. Keep authenticated Linux host runs and paired provider evaluations as release requirements. Reason: The user authorized this distinction because the Linux builder has no authenticated provider.
+
+- **2026-12-11, execute wave 3, task-3 files** — Include `hooks/go/internal/flow/status.go` for passing the matched revision to the stale diagnostic. Reason: The readiness check and diagnostic should share one bounded search for an approved copy.
+
 ## Documentation impact
 
 | Doc                                      | Affected by | Change needed                                   |
