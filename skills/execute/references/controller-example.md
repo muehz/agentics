@@ -19,8 +19,9 @@ the plan path after `/agentics:execute`.
   orders: 1 recorded, 0 unrecorded        unaccounted: none        (no mismatch: line)
 [git status --porcelain → empty. No pending verify row: a fresh run.]
 
-You: Running docs/specs/2026-11/feature-install-hook/plan.md in auto: 4 tasks in 2 waves. You named no close-out
-     steps, so I'll ask before anything leaves this machine.
+You: I'll run four tasks in two waves. I'll commit each task locally and save the plan and records separately
+     at each wave and run boundary and before handoff. Any failing tests, fixes or reverts get separate commits.
+     I'll ask before anything leaves this machine.
 
 [Sub-step 1: no **Coverage:** blocking items. The register holds one order: "1. No new dependencies."]
 [Sub-step 2: the plan is already in the repository; nothing to persist.]
@@ -30,6 +31,7 @@ You: Running docs/specs/2026-11/feature-install-hook/plan.md in auto: 4 tasks in
  so the graph is acyclic and the groups are not independent: no final review.]
 [Sub-step 6: on branch feat/install-hook already. The approval is current, so no approve row.]
   execute | enter | run | ok | auto chosen: no mode named | mode=auto branch=feat/install-hook | execute dispatch stage 1
+[Confirm the branch binding. The full audit is clean. Save the committed work folder separately.]
 [Sub-step 8: the plan is trusted and no task carries a **Packet review:** mark. Tasks 1 and 3 state Tier Deep, so
  Stage 1 runs for them. Tasks 2 and 4 state Tier Standard, so Stage 1 is skipped for them once each passes the
  self-containment check. Two packet reviewers go out in one batch, at Deep.]
@@ -118,8 +120,21 @@ Aggregate reviewer (wave-1): CLEAR
   execute | verify | task-2 | ok | repair mode calls the renamed helper | commit=6f7a8b9 patch-id=4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d | execute continue wave 2
   execute | verify | group-wave-1 | ok | integration review of wave-1 clear | commit=6f7a8b9 | execute continue wave 2
 
-Boundary report: group wave-1 shipped; verification and Outcome proof shown; task-2 fixed twice, its ladder at 1;
-no divergence entries. Continuing.
+[The group check finds a new commit editing the installer guide. Its author matches the user's name.
+ task-4 is still writing its own files. Preserve those edits.]
+You: The installer guide now includes a per-user example. That affects the documentation task.
+     Did you make or request this change, should I investigate, or should I leave that task paused?
+User: Continue.
+You: The flag work can continue. The documentation task stays paused until we know where the change came from.
+  execute | block | task-3 | blocked | installer guide edit a7cd821 unexplained | none | execute resolve the guide edit
+  execute | pause | run | pending | awaiting source of the guide edit a7cd821 | none | execute resume the guide check
+User: I asked for the per-user example.
+[Verify the example matches that instruction. Record it with auto:a7cd821.]
+  execute | commit | user | ok | user requested the per-user example | commit=a7cd821 patch-id=485a7f85c27834bb9328332346f91312ec24a83c | execute recheck the guide change
+[Check local attestation. Recheck readiness, scope, tests, packet paths and full range. No issues remain.]
+  execute | unblock | task-3 | ok | source and checks confirmed | none | execute continue wave 2
+You: The installer checks and reviews passed. I can continue with the documentation.
+[On resume reuse the confirmed change. No new attribution or task verdict.]
 ```
 
 ## Wave 2

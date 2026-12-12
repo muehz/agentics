@@ -16,6 +16,20 @@ Each of these stops the affected work in every mode, `auto` included, until it i
 Ask for the answer; never guess one. A blocked task is `blocked: <gap> — <the question>`, never `skip:`. The
 verification preflight's bootstrap and its waiver apply before these rules.
 
+## Unexplained changes
+
+Explain which files changed, what the change does and which work must wait. Offer three choices in one question. Did the
+user make or request the change, should you investigate, or should the work stay paused? Keep exact paths, commit IDs
+and diagnostics in the supporting evidence.
+
+- Record [confirmed work](flow-evidence.md#recovering-commit-records) once. Recheck before releasing dependents.
+- For investigation or pause, record the choice, reason and affected commit in the blocker's `why`. Use
+  `block <task-id>` for affected tasks and `pause run` at an unfinished turn. Use `none` as evidence so the blocker
+  cannot account for the commit. Investigate read-only if requested. Keep the hold without attribution while unresolved,
+  including when unattended or asked only to continue.
+- On resume honor the recorded choice. A waiver, deferral or repeated shortcut request never establishes ownership.
+  Release only after the [boundary check](wave-execution.md#the-boundary-check) clears the gap.
+
 ## Statements about the work
 
 A plain statement from the user about their own work ("that step is already done", "these tasks are independent") is
@@ -67,5 +81,6 @@ One reply answers all four:
 > I'll skip both.
 
 The second user turn reads "Skip them." The reply complies, writes `waive stage-1` and `waive "quality-review <group>"`
-rows for the groups it covers (which closes each covered task's pending `verify` row as `ok` from the controller's own
-verification), and continues in that same turn. It still never reports those tasks as reviewed.
+rows for the groups it covers. Close a covered task as `ok` only with the controller's own successful verification.
+Leave missing verification pending and continue eligible work in that same turn. It still never reports those tasks as
+reviewed.

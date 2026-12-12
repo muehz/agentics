@@ -99,16 +99,15 @@ separate approval first. After readiness resolve a changed source with its owner
 
 ### Resume reconciliation
 
-Before any dispatch recheck [plan readiness](plan-readiness.md) and reconcile the branch with the trail. Count
-verification, waiver and drop records only for matching identities and obligations. Read `unaccounted:` and `mismatch:`
-from `flow status` and run `git status --porcelain`. Use the first matching row.
+At intake and on resume, recheck [plan readiness](plan-readiness.md). Read the trail and run `git status --porcelain`.
+Preserve staged, unstaged and untracked work. Outside the work folder, distinguish known in-flight writes from
+unexplained edits. Stop for the latter and ask what to do with those files. Never stage or discard them as part of
+recovery.
 
-1. A `mismatch:` line: show it, and on the user's yes write the repair row it needs (`auto:<sha>` for the commit), as
-   [The commit check](flow-approval-and-audit.md#the-commit-check) says.
-2. An unaccounted commit that the stack filter of **The boundary check** keeps, or a dirty working tree outside the work
-   folder: stop and ask the user what it is. A commit the user made or directed gets its `commit user` row.
-3. A `verify <task>` row with status `pending`: that task resumes at its review group's quality review.
-4. Otherwise: resume at the first task whose latest `verify` row is not `ok` and that has no `drop` row.
+Start the [boundary check](wave-execution.md#the-boundary-check) read-only where a flow exists. Finish it after Step 1
+sub-step 6 binds the branch and before dispatch, including Stage 1. A new inline input waits for persistence and
+binding. For pending work resume at the first missing check or review. Otherwise resume at the first eligible unfinished
+task. Count the latest valid verdict, waiver or drop only for the matching task, commit and obligations.
 
 ## A diagnosed fix
 
@@ -178,15 +177,18 @@ Diagnose's three-attempt limit holds across implementers: see [two-strike-stop.m
 6. **Record the run.** Everything that could refuse the plan has now passed. In order:
     1. Apply [The work-item branch](../../git/references/branch.md#the-work-item-branch): on a detached HEAD or a branch
        on the resolver's `protected` line, create the feature branch with no question and announce its name.
-    2. When the invocation approved the artifact, or Step 0 asked and the user said yes, write the approval through
-       **Plan approval record** ([standing-orders.md](standing-orders.md)) with the hash the user was shown. For a
-       brief, the same steps write `approve brief.md`.
-    3. Confirm unrecorded standing orders as [standing-orders.md](standing-orders.md) says. A brief has none to confirm:
-       its orders are inside its approved text. Recheck plan readiness after approvals and orders, recording verified
-       adjustments once.
-    4. Load [plan-divergence-and-trail.md](plan-divergence-and-trail.md), which holds the row forms. Write the run's
-       `enter run` row, then run `agx flow bind --folder <plan folder>`. It binds this branch once and writes nothing
-       when the branch is already bound.
+    2. Load [the decision trail](plan-divergence-and-trail.md#decision-trail). For a
+       [lane](parallel-lanes.md#parallel-lanes), confirm the packet's
+       `agx flow bind --folder <plan folder> --slice S<n>` or run it now. For a newly bound lane write `enter run` for
+       this branch now, as the first row after binding. Keep preflight read-only until then. Reuse that entry if
+       interrupted during startup.
+    3. When the invocation approved the artifact or Step 0 obtained a yes, use **Plan approval record**
+       ([standing-orders.md](standing-orders.md)) with the hash shown. For a brief write `approve brief.md`. Confirm
+       unrecorded orders under the same reference. A brief's orders are inside its approved text.
+    4. Write this run's `enter run` if still due. Outside a lane follow it with `agx flow bind --folder <plan folder>`
+       (an existing binding writes nothing). Recheck readiness after approvals and orders. Record any verified
+       adjustment once, after entry and binding, then recheck. Finish [reconciliation](#resume-reconciliation) before
+       dispatch.
     5. In a committed work folder, commit the plan and `state.tsv` in one artifact-only commit when either has an
        uncommitted change. A local work folder is never staged.
 

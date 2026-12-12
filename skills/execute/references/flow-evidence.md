@@ -122,6 +122,33 @@ merge commit with a patch-id or a non-merge commit without one. For a set of key
 `auto` and `auto:<sha>` are resolved into the commit form before the row is stored. A cell that holds the literal word
 `auto` in `state.tsv`, written there by hand, fits no form.
 
+### Recovering commit records
+
+Read the full trail alongside the actual changes. Match valid records to the same task, obligations, commit and
+operation before filling any gap. Reuse them even across sessions. A clean audit alone cannot show that a task was
+tested or reviewed. A later wave row can name a commit that still lacks its own verdict.
+
+1. **Routine work.** Restore a missing record without a question only when direct evidence shows the operation and the
+   result at that commit. Use the original event and evidence form. For a proven task or correction commit awaiting
+   checks, write `verify <task-id> pending` with `auto:<sha>` (use the isolated form for an isolated packet). Record
+   proven failures immediately. A successful command alone leaves the task pending until review. Never replace a later
+   verdict with an earlier step. Never invent review timing or treat a passing test as review clearance. Run missing
+   authorized checks and outstanding reviews under [wave execution](wave-execution.md#review-groups-and-snapshot-rules).
+   Until then keep the work pending and hold dependents under those rules. Honor only applicable waivers and name
+   unverified work.
+2. **Other commits.** For a proven non-task fix, triage or housekeeping operation use its own `commit` kind under
+   [commit accounting](flow-approval-and-audit.md#commit-accounting). Keep required reviews outstanding until evidenced.
+   Never classify an unknown change as housekeeping to clear the audit.
+3. **User work.** Require an explicit statement that the user made or directed this change, or reliable prior evidence
+   tying that instruction to this exact diff. An author name, subject, silence or a general request to continue proves
+   neither. Without that evidence follow [unexplained changes](when-to-pause.md#unexplained-changes). On confirmation
+   immediately log one `execute commit user ok` with `auto:<sha>` for the actual commit and a reason naming the change
+   and the user's role. This records attribution alone. It grants no scope, waiver or verification.
+4. **Check the write.** For each `commit` row verify [local attestation](flow-approval-and-audit.md#the-ledger) for this
+   folder, kind and full SHA. A copied row alone is insufficient. On a failed write or missing attestation hold the
+   work, preserve the decision and resolve the failure before retrying. Recheck existing evidence first to avoid
+   duplicates. Repeat [the boundary check](wave-execution.md#the-boundary-check).
+
 ## Rows each skill writes
 
 | Skill                            | Rows                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
