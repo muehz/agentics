@@ -169,6 +169,71 @@ func TestPlanReadinessStatusFreshProofAfterUnconfirmedPlan(t *testing.T) {
 	}
 }
 
+func TestPlanReadinessStatusUnconfirmedCutoff(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, key string
+		edited    bool
+	}{
+		{"current plan", "text", false},
+		{"historical plan", "text", true},
+		{"historical blob", "blob", true},
+	} {
+		for _, step := range []time.Duration{0, time.Second} {
+			t.Run(tc.name+"/"+step.String(), func(t *testing.T) {
+				t.Parallel()
+				spec := linkedSpec
+				if tc.edited {
+					spec = strings.Replace(spec, "[intent.md]", "none", 1)
+				}
+				files := map[string]string{"intent.md": "# Intent\n", "spec.md": spec, "plan.md": linkedPlan}
+				fx := withFiles(files)(t)
+				at := time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)
+				log := func(args []string) {
+					t.Helper()
+					var out bytes.Buffer
+					if code := Run(args, fx.repo, os.Getenv, func() time.Time { return at }, &out, &out); code != 0 {
+						t.Fatalf("log %v: exit %d: %s", args, code, out.String())
+					}
+				}
+				for _, target := range []string{"intent.md", "spec.md"} {
+					log(expectBlobArgs(target, "auto", sha256Hex(files[target]), fx.folder))
+				}
+				hash := sha256Hex(linkedPlan)
+				if tc.key == "blob" {
+					hash = firstRuleHash(fx.repo, fx.folder, "plan.md")
+					log(contractLog("decompose", "approve", "plan.md", "ok", "original", "blob="+hash, contractNext))
+					entry := ledgerEntry{"approve", fx.folder, "plan.md", hash}
+					if err := appendLedger(filepath.Join(fx.repo, ".git"), entry, at); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					log(expectBlobArgs("plan.md", "auto", hash, fx.folder))
+				}
+				commitAll(t, fx.repo, "original documents")
+				at = at.Add(step)
+				revised := linkedSpec + "Revised\n"
+				writeFile(t, fx.repo, fx.folder+"/spec.md", revised)
+				log(expectBlobArgs("spec.md", "auto", sha256Hex(revised), fx.folder))
+				at = at.Add(step)
+				log(contractLog("decompose", "approve", "plan.md", "ok", "typed", tc.key+"="+hash, contractNext))
+				want := "current"
+				if tc.edited {
+					writeFile(t, fx.repo, fx.folder+"/plan.md", linkedPlan+"Edited\n")
+					want = "stale"
+				}
+				lines := statusOf(t, fx.repo, fx.folder)
+				if got := lineWith(lines, "approvals: plan.md "); got != "approvals: plan.md approved 2026-11-01 "+want {
+					t.Fatalf("want unchanged %s approval diagnostic, got %q", want, got)
+				}
+				if got := lineWith(lines, "readiness:"); got != "readiness: plan.md blocked" {
+					t.Fatalf("unconfirmed repeat moved the governing spec cutoff: %q", got)
+				}
+			})
+		}
+	}
+}
+
 func TestPriorPlanOrigin(t *testing.T) {
 	t.Parallel()
 	const at = "2026-11-01T10:00:00Z"
