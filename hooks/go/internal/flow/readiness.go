@@ -108,9 +108,9 @@ func (t *trail) planReadiness(repoDir string, approvals map[string]int, revoked 
 	if p.current == "" || !regularSibling(dir, plan) {
 		return "blocked", "Restore a readable plan.md first."
 	}
-	// A changed file is stale even without a matching local approval. Check
-	// the original hash independently before considering its source evidence.
-	if p.want == "" || t.recorded("approve", plan, p.want) <= revoked[plan] {
+	// An older receipt for the same hash can confirm the text for status.
+	// Only a confirmed event can set the cutoff for governing source changes.
+	if p.want == "" || t.planReadinessRecord("approve", p.want) <= revoked[plan] {
 		return "blocked", exact
 	}
 	source, ok := derivedFrom(plan, p.body)
@@ -179,7 +179,7 @@ func fiveSectionIntent(dir string) bool {
 // Older approvals and interrupted ledger writes can lack a plan-source
 // record. In that case both links must come from verified original copies.
 func (t *trail) originalPlanSources(dir string, index int, revoked string, plan, spec approvalCheck) bool {
-	if plan.key == "text" && t.planSourceRecord("plan-source", plan.want) > revoked {
+	if plan.key == "text" && t.planReadinessRecord("plan-source", plan.want) > revoked {
 		return true
 	}
 	body := plan.prior
@@ -227,7 +227,7 @@ func (p *program) hasPlanSources(loc locatedFlow, plan []byte, hash string) bool
 	t := newTrail(loc, "", rows, loc.gitDir, p.repo.common())
 	approvals, revoked := t.approvalRows()
 	planIndex, found := approvals["plan.md"]
-	if !found || t.rows[planIndex].stateRow[7] != "text="+hash || t.planSourceRecord("approve", hash) <= revoked["plan.md"] {
+	if !found || t.rows[planIndex].stateRow[7] != "text="+hash || t.planReadinessRecord("approve", hash) <= revoked["plan.md"] {
 		return false
 	}
 	for _, target := range []string{"spec.md", "intent.md"} {

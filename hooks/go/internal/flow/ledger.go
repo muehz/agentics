@@ -113,7 +113,8 @@ func appendLedger(common string, entry ledgerEntry, at time.Time) error {
 }
 
 // A receipt can distinguish approvals in different seconds. Within the
-// latest second each distinct row for the same text needs its own receipt.
+// latest second each distinct row for the same hash needs its own receipt.
+// The ledger stores the hash alone for both text and legacy blob approvals.
 type planClaim struct {
 	entry ledgerEntry
 	at    string
@@ -131,15 +132,15 @@ func (t *trail) latestPlanClaim() planClaim {
 		if r[4] != "plan.md" || r[3] != "approve" || r[5] != "ok" {
 			continue
 		}
-		key, hash := tr.cell.approved()
+		_, hash := tr.cell.approved()
 		if claim.rows == 0 {
-			if key != "text" || hash == "" {
+			if hash == "" {
 				break
 			}
 			claim.entry = ledgerEntry{"approve", t.flow.ledgerKey, "plan.md", hash}
 			claim.at = r[0]
 		}
-		if key == "text" && hash == claim.entry.hash {
+		if hash == claim.entry.hash {
 			claim.rows++
 		}
 	}
@@ -151,7 +152,7 @@ func (t *trail) latestPlanClaim() planClaim {
 // record written after a revoke row from one written before it. It is empty
 // outside a repository, without Git, or when no line was written. A line
 // without five fields is skipped. The second result says whether the latest
-// plan claim has matching receipts for its source link. Other uses of the
+// plan claim has matching receipts for readiness. Other uses of the
 // ledger retain the ordinary hash and revocation checks.
 func readLedger(common string, claim planClaim) (map[ledgerEntry]string, bool) {
 	entries := make(map[ledgerEntry]string)

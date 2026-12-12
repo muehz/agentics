@@ -38,7 +38,7 @@ type trail struct {
 	load        func() map[ledgerEntry]string
 	entries     map[ledgerEntry]string
 	loaded      bool
-	planReceipt bool // Whether the latest plan approval can carry a source link.
+	planReceipt bool // Whether the latest plan approval can establish readiness.
 }
 
 // newTrail reads rows into a trail of flow. Each row's reason comes from
@@ -195,9 +195,9 @@ func (t *trail) recorded(kind, target, hash string) string {
 	return t.ledger()[ledgerEntry{kind, t.flow.ledgerKey, target, hash}]
 }
 
-// planSourceRecord requires the latest approval's own receipt both when
-// writing the source link and when relying on it after an edit.
-func (t *trail) planSourceRecord(kind, hash string) string {
+// planReadinessRecord requires the latest plan approval's own receipt before
+// using its position in the trail or recording its source link.
+func (t *trail) planReadinessRecord(kind, hash string) string {
 	at := t.recorded(kind, "plan.md", hash)
 	if !t.planReceipt {
 		return ""
