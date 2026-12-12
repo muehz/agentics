@@ -16,11 +16,11 @@ wave pause, do these steps:
 
 ## Applying the feedback
 
-Read the feedback by the first row that matches:
+Read the feedback by the first row that matches. Before continuing a plan recheck [plan readiness](plan-readiness.md).
 
 | Order | Feedback                                                                 | Do                                                                                                                                                                                                                   |
 | ----- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1     | It changes what a task builds: its scope, its criteria, or the task list | Follow **When the user changes the work mid-run** in `SKILL.md`: the revision goes to `decompose`, and the revised plan needs a new approval before the run resumes at Step 0.                                       |
+| 1     | It changes what a task builds: its scope, its criteria, or the task list | Use [mid-run changes](wave-execution.md#when-the-user-changes-the-work-mid-run). Recheck [plan readiness](plan-readiness.md) for a split, reorder or other revision.                                                 |
 | 2     | It asks for a fix to work that shipped                                   | Send the fix to the implementer of the task it names (in `pair`, the session makes it). Commit it, then continue the group's quality reviewer with the fix commits. The reviewer's verdict writes the `verify` rows. |
 | 3     | It adds a constraint or an exception to a repository rule                | Append the standing order or the user-authorized divergence, with its row.                                                                                                                                           |
 | 4     | It approves the wave, or asks for nothing                                | Continue.                                                                                                                                                                                                            |

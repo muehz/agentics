@@ -145,8 +145,8 @@ An `approve spec.md` or `approve plan.md` row's `why` names the tier and the sig
 - An existing `state.tsv` keeps its `# flow-state 1` line and is never rewritten. New rows are appended to it. A new
   file has no version line and starts with the header row. A helper older than this format skips a file's first two
   lines unread, so it drops the first row of a file created without the line.
-- A `blob=` approval is checked by the first rule for as long as it exists. When it goes stale it is approved again, and
-  the new row carries `text=`.
+- Check a `blob=` approval under its original rule. For a stale plan apply [plan readiness](plan-readiness.md) before
+  deciding whether reapproval is needed. A fresh approval always uses `text=`.
 - After the upgrade the ledger is empty, so every existing approval whose hash matches reads `unconfirmed here`. The
   phase that needs it presents the artifact, asks once, and writes a new row on yes.
 - A standing order or an open divergence written before the upgrade reads `unrecorded` until its row is written again

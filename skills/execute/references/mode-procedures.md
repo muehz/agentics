@@ -67,37 +67,41 @@ Read the rows in order; the first match wins.
 
 ### Approval decision table
 
-Read `agx flow status --folder <plan folder>` and its `approvals:` and `hashes:` lines. The artifact is `brief.md` for a
-brief and `plan.md` otherwise. Read the rows in order; the first match wins.
+Read `agx flow status --folder <plan folder>`. Use the first matching row. For an in-repo plan outside
+`<work-folder>/plan.md` use its parent or a derived work folder referencing the plan in place. An explicit `--folder`
+with no `state.tsv` starts an empty flow on its first row without a pre-existing `hashes:` line.
 
-| Order | State                                                                              | Do                                                                                                                                                                        |
-| ----- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1     | The latest `review plan` row reports open blocking findings with no later `ok` run | Hold: the plan review is a safety gate. Say what is held and why, and offer `decompose` to revise it.                                                                     |
-| 2     | `current`                                                                          | Approved. Run.                                                                                                                                                            |
-| 3     | `stale` or `unconfirmed here`                                                      | Present the artifact by path and hash, ask one approval question, and follow [Stale approvals and reapproval](flow-approval-and-audit.md#stale-approvals-and-reapproval). |
-| 4     | No approval, and the user told execute in their own words to run this plan or task | That is the approval. Show the path and hash before Step 1 sub-step 6 writes the row.                                                                                     |
-| 5     | No approval, and execute was selected by `routing` or forwarded by another skill   | Forward to `decompose`, whose approval question this is ([forwarding.md](../../routing/references/forwarding.md#target-classification)).                                  |
-| 6     | Otherwise (for example, only a claim that someone else approved)                   | Ask the user once whether they approve.                                                                                                                                   |
+| Order | State                                                                                       | Do                                                                                                                                                  |
+| ----- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | Any plan                                                                                    | Apply [plan readiness](plan-readiness.md) before relying on any approval. For new inputs without approval history use rows 4–6 after source checks. |
+| 2     | Current brief                                                                               | Continue ordinary preflight.                                                                                                                        |
+| 3     | Stale or unconfirmed brief                                                                  | Use [exact approval](flow-approval-and-audit.md#stale-approvals-and-reapproval).                                                                    |
+| 4     | User directly requests a new standalone plan, brief or decomposed task with no approval row | The invocation approves it. Identify the version before recording it in Step 1 sub-step 6.                                                          |
+| 5     | Routed or forwarded unapproved plan                                                         | Forward to `decompose` for readiness ([forwarding](../../routing/references/forwarding.md#target-classification)).                                  |
+| 6     | Otherwise                                                                                   | Present the proposed work and ask once for explicit approval to start.                                                                              |
 
-- The words and form never matter: `/agentics:execute <plan>`, "looks good, build it", and "just do it" in reply to the
-  question all approve ([approval.md](../../routing/references/contracts/approval.md)).
-- "Yes, but change X" is an edit request: send the change to `decompose`, which revises the plan and asks again; the
-  approval binds the revised text.
+- Keep direct approval for new standalone, brief and inline work. For a reviewed plan show the outline, risks,
+  verification and commit cadence. Require an explicit yes to that version
+  ([approval](../../routing/references/contracts/approval.md)). An edit request leaves the offer unapproved. Return a
+  revised draft to `decompose`. For changes after readiness repeat the comparison.
 - A no writes `approve <artifact>` with status `declined` and evidence `none`, and the same text is not asked about
   again.
 - An unattended run ([unattended.md](../../routing/references/contracts/unattended.md)) cannot ask: it writes a `pause`
   row and reports the artifact as unapproved.
 
-**The spec on the routine tier.** When the work folder holds a `spec.md` and `approvals:` lists no current `spec.md`,
-the plan is not approved alone. On the routine tier ([vocabulary.md](../../routing/references/contracts/vocabulary.md))
-ask the one combined question that approves the spec and the plan together, and on yes write both rows, each with its
-own `--expect-blob`. On the elevated tier, forward to `spec`, resumed at its approval step. A brief stands in for the
-spec and the plan, so a brief run reads only `approve brief.md`.
+**The spec on the routine tier.** A brief reads only `approve brief.md`. For initial plan readiness with a pending
+specification, resolve any required intent approval first. On the routine tier
+([vocabulary](../../routing/references/contracts/vocabulary.md)) ask once, distinguishing approval of the spec from
+permission to start the plan. Record only what the answer covers. Guard each write separately with its shown hash and
+recheck the offer before each. Never approve a plan without required source approvals. Elevated work goes to `spec` for
+separate approval first. After readiness resolve a changed source with its owner, then repeat
+[plan readiness](plan-readiness.md).
 
 ### Resume reconciliation
 
-Before any dispatch, reconcile the branch with the trail. Read `unaccounted:` and `mismatch:` from `flow status`, and
-run `git status --porcelain`. Read the rows in order; the first match wins:
+Before any dispatch recheck [plan readiness](plan-readiness.md) and reconcile the branch with the trail. Count
+verification, waiver and drop records only for matching identities and obligations. Read `unaccounted:` and `mismatch:`
+from `flow status` and run `git status --porcelain`. Use the first matching row.
 
 1. A `mismatch:` line: show it, and on the user's yes write the repair row it needs (`auto:<sha>` for the commit), as
    [The commit check](flow-approval-and-audit.md#the-commit-check) says.
@@ -125,12 +129,13 @@ Diagnose's three-attempt limit holds across implementers: see [two-strike-stop.m
 ## Step 1: Load, review, and compute waves
 
 1. **Read and check coverage.** Read the plan, the brief, or the inline tasks. Open the standing-orders register
-   ([standing-orders.md](standing-orders.md)). Check coverage: the latest `note coverage` row in `agx flow status` holds
-   the result (a coverage re-check on an approved plan writes that row and leaves the plan unedited). Status `failed`
-   names the blocking items in its `why`; `ok` means none block. With no such row, read the `**Coverage:**` line in
-   `## Provenance`: its `blocking:` field names the items, and `blocking: none`, `n/a — …`, or no line means none block.
-   Blocking items stop the run before anything else: name them and go to `decompose`. An item under the line's `waived:`
-   field, or named in a `waive coverage` row later than the result, never stops the run.
+   ([standing-orders.md](standing-orders.md)). Apply [plan readiness](plan-readiness.md) for review corrections first.
+   For ordinary coverage the latest `note coverage` row in the trail holds the result (a coverage re-check on an
+   approved plan writes that row and leaves the plan unedited). Status `failed` names the blocking items in its `why`;
+   `ok` means none block. With no such row, read the `**Coverage:**` line in `## Provenance`: its `blocking:` field
+   names the items, and `blocking: none`, `n/a — …`, or no line means none block. Blocking items stop the run before
+   anything else: name them and go to `decompose`. An item under the line's `waived:` field or a later authorized
+   `waive coverage` row clears only that coverage item.
 2. **Persist.** Keep a plan that is already in the repository where it is. Otherwise find `<plan-parent>` with
    decompose's [Resolve the plan parent](../../decompose/SKILL.md#resolve-the-plan-parent) scan and the destination with
    [plan-artifact-identity.md](plan-artifact-identity.md) (never use a provider name, source filename, or session path).
@@ -151,7 +156,7 @@ Diagnose's three-attempt limit holds across implementers: see [two-strike-stop.m
     1. **Build waves** from the dependency graph and declared parallel groups. Tasks that write the same files never
        share a wave. A task the plan lists in a later wave stays in that wave even when it has no dependency; the graph
        never moves a task earlier than the plan put it. After a wave's integration verification and plan divergence are
-       done, release each later-wave task that has no edge into that wave while the wave's group review runs.
+       done, recheck readiness before releasing independent later-wave tasks while group review runs.
     2. **Assign review groups.** A slice or a `**Review group:**` override names a group. Any other task takes the
        default `wave-<N>` group of its wave.
     3. **Check the group graph for cycles.** An edge runs from a group to another group that one of its tasks depends
@@ -176,7 +181,8 @@ Diagnose's three-attempt limit holds across implementers: see [two-strike-stop.m
        **Plan approval record** ([standing-orders.md](standing-orders.md)) with the hash the user was shown. For a
        brief, the same steps write `approve brief.md`.
     3. Confirm unrecorded standing orders as [standing-orders.md](standing-orders.md) says. A brief has none to confirm:
-       its orders are inside its approved text.
+       its orders are inside its approved text. Recheck plan readiness after approvals and orders, recording verified
+       adjustments once.
     4. Load [plan-divergence-and-trail.md](plan-divergence-and-trail.md), which holds the row forms. Write the run's
        `enter run` row, then run `agx flow bind --folder <plan folder>`. It binds this branch once and writes nothing
        when the branch is already bound.
@@ -195,8 +201,8 @@ Diagnose's three-attempt limit holds across implementers: see [two-strike-stop.m
    reviewed against the plan, not a diff, so later waves do not wait.
 9. **Preview.** Print the [dispatch preview](execution-rubrics.md#dispatch-preview). Do not wait.
 10. **Native tasks and todo list.** Load the tasks into the host's task tool as
-    [native-plan-projection.md](../../routing/references/native-plan-projection.md) defines. A task whose latest
-    `verify` row is `ok` is seeded as done; one with a `drop` row is seeded as dropped. Track
+    [native-plan-projection.md](../../routing/references/native-plan-projection.md) defines. Check task identity and
+    obligations before seeding done (`verify` status `ok`) or dropped (`drop`). Track
     [workflow steps](../../routing/references/contracts/workflow-steps.md) for Steps 0 to 2 of the selected path and the
     Independence Assessment Checklist in `auto` and `arena`, followed by the plan's tasks (one record per task with its
     text). When an upstream skill already started the list, keep its earlier statuses and skipped steps exactly as

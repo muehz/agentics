@@ -124,11 +124,12 @@ this session. When nothing is left for this session, the run ends after the laun
 runs only the tasks under that slice, through the same Steps 0 to 2. `S<n>` composes with any mode argument. The packet
 names `auto`, and a user who types `pair` gets `mode=pair`, which covers this lane branch only. The lane run writes its
 own `enter run` row, with `evidence` `mode=<mode> branch=<lane branch>`, as its first row after
-`agx flow bind --slice S<n>`. The plan's existing approval covers the run (Step 0 still requires `approvals:` to list
-`plan.md` as `current`), so it writes no second `approve plan.md` row. A lane is not an isolated packet. Its
-implementers run in the lane session's own worktree and record the shared-worktree **Commit evidence** form. A packet's
-draft-pull-request instruction is a close-out named in advance under **Safety gates**. A lane run applies none of this
-section. It writes no packets, asks no union question, and makes no start-point commit.
+`agx flow bind --slice S<n>`. At lane intake and resume apply [plan readiness](plan-readiness.md) to the whole plan.
+Recheck slice ownership, dependencies and the launch packet against current evidence before release. A verified
+comparison writes no second `approve plan.md` row. A lane is not an isolated packet. Its implementers run in the lane
+session's own worktree and record the shared-worktree **Commit evidence** form. A packet's draft-pull-request
+instruction is a close-out named in advance under **Safety gates**. A lane run applies none of this section. It writes
+no packets, asks no union question, and makes no start-point commit.
 
 **The union rule.** Every lane appends rows to the same `state.tsv`. Lane branches conflict on it at merge unless Git
 merges that file by union. Check with `git check-attr merge -- <work folder>/state.tsv`. If the output ends in

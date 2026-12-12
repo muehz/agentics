@@ -14,8 +14,9 @@ Read the rows in order; the first match wins:
    it and asks for its approval again.
 2. An exception to a repository rule for this work: a
    [user-authorized divergence](plan-divergence-and-trail.md#user-authorized-divergence).
-3. A change to what a task builds (its scope, criteria, or the task list): let running tasks finish, hold the rest, and
-   send the revision to `decompose`. The revised plan needs a new approval, and the run resumes at Step 0.
+3. A plan change to scope, criteria, order or tasks goes to `decompose` for any needed revision. Resume at Step 0 with
+   [plan readiness](plan-readiness.md). Hold affected work and dependents while checking the change. A verified in-scope
+   adjustment needs no further readiness answer.
 4. Otherwise: ask one question.
 
 ### Task verification, commit evidence, and commit accounting
@@ -50,7 +51,7 @@ Read the rows in order; the first match wins:
 For a plan run, at each review-group boundary (once the group's quality review and any integration review it triggered
 have cleared) and again before the completion handoff:
 
-1. Run `agx flow status --folder <plan folder>` and read `unaccounted:`.
+1. Run `agx flow status --folder <plan folder>`, apply [plan readiness](plan-readiness.md) and read `unaccounted:`.
 2. When this branch's pull request is based on another open pull request's branch, the helper still measures from the
    default branch. Use [the stack-base resolver](plan-divergence-and-trail.md#the-stack-base-resolver) to obtain
    `base_oid`. Keep only the listed commits that `git rev-list HEAD --not "$base_oid"` holds. A commit outside that
@@ -117,8 +118,8 @@ result.
       later task.
     - When a group's quality review clears, run [aggregate-wave-review.md](aggregate-wave-review.md) with the group's
       task and fix commits.
-    - Release a later-wave task once its prerequisites are ready under **Review groups** and no divergence other than a
-      `rule` entry touches its packet; a touched packet waits for its Stage 1 re-review.
+    - Before dispatch and dependent release recheck [plan readiness](plan-readiness.md), **Review groups** prerequisites
+      and Stage 1 for touched packets.
     - A critical finding holds only the dependents of the task it names.
     - Record the boundary report and the rows, then continue. With `pause`, take the wave pause first
       ([wave-pauses.md](wave-pauses.md)).
@@ -147,10 +148,10 @@ result.
 - **Isolated packets.** When an implementer works in a worktree other than yours, load
   [isolated-packets.md](isolated-packets.md) before you dispatch it. Worktrees are for isolated packets and arena
   candidates only; tasks that write the same files run one after another.
-- **Tracker state & native task records.** Readiness comes from plan state alone: dependency edges, cleared groups, and
-  divergence entries. Execute reads no issue state and closes no issue. Write each task's status to the host's task tool
-  at the points [native-plan-projection.md](../../routing/references/native-plan-projection.md) names: in progress at
-  dispatch, done only after its latest `verify` row is `ok`. A failed write never fails the run; report it once. Never
+- **Tracker state & native task records.** Check plan readiness, dependency edges, cleared groups and recorded
+  divergences. Execute reads no issue state and closes no issue. Write each task's status to the host's task tool at the
+  points [native-plan-projection.md](../../routing/references/native-plan-projection.md) names: in progress at dispatch,
+  done only with `verify` status `ok` for current obligations. A failed write never fails the run. Report it once. Never
   read the records back as truth, except under that reference's fleet contract.
 
 ### Red commit for a bug fix
