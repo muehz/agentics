@@ -60,8 +60,9 @@ did you make or request this change, or should we defer it to a linked issue? Wo
 know its source.”
 
 - **Fix.** Send the finding to the responsible owner for investigation and correction. Gate makes no fix. Use `execute`
-  for a fix task, `execute fix` for a small fix or the user for their own work. The author records the correction with
-  `commit fix` or repairs the evidence as Step 8 describes. Keep the finding open until rechecked.
+  for a fix task, `execute fix` for a small fix or the user for their own work. Follow the owner's evidence rules. Use
+  `verify <task-id>` for task corrections and `verify fix` for standalone fixes. Reserve `commit fix` for non-task
+  corrections. Repair missing evidence as Step 8 describes. Keep the finding open until rechecked.
 - **Accept an unexplained commit.** Require explicit confirmation the user made or directed this specific change, or
   reliable evidence of their earlier instruction tied to the actual diff. A generic “accept”, a request to record it,
   permission to continue, author name, subject, copied row or silence cannot establish this. While uncertain, hold
