@@ -76,8 +76,8 @@ the plain draft proposal. It never authorizes a stack. A stack needs its own yes
 
 Naming execution up front settles the handoff only. Require [the plan decision](contracts/approval.md#plan-decisions)
 and check [plan readiness](chain-phases.md#plan-readiness) before implementing a plan, including on explicit invocation.
-Resolve source holds first. Send missing review or correction proof and unwaived blocking `**Coverage:**` items to
-`/agentics:decompose`, naming the gaps.
+Resolve source holds first. Send missing required review or correction proof and unwaived blocking `**Coverage:**` items
+to `/agentics:decompose`, naming the gaps.
 
 An approval that `flow status` reports as `unconfirmed here` is not a settled route. The phase that needs the approval
 presents the artifact and asks once, and a yes writes a new row. An unattended run cannot ask, so it stops before that
@@ -108,7 +108,7 @@ a settled route removes an offer's question and changes no other row.
 | `/agentics:gate` for a readiness question ("Is this ready to merge?")                                                                                       | A. auto-forward          | Its Step 0 refreshes the evidence read-only, answers, and runs nothing                                                 |
 | `routing`, `/agentics:intent`, `/agentics:spec`, `/agentics:decompose`                                                                                      | A. auto-forward          | They select a phase or write local lifecycle artifacts. Their own approval questions still fire.                       |
 | `/agentics:execute` with missing or invalid required sources                                                                                                | to the source owner      | Resolve intent, specification and coverage first.                                                                      |
-| `/agentics:execute` with missing review, unresolved corrections or unwaived blocking coverage                                                               | to `/agentics:decompose` | Name the gap.                                                                                                          |
+| `/agentics:execute` with missing required review, unresolved corrections or unwaived blocking coverage                                                      | to `/agentics:decompose` | Name the gap.                                                                                                          |
 | `/agentics:execute` with plan approval `unconfirmed here`                                                                                                   | ask first                | The phase that needs approval presents the plan and asks once.                                                         |
 | `/agentics:execute` after [plan readiness](chain-phases.md#plan-readiness) succeeds                                                                         | settled route            | Run preflight without repeating the readiness question.                                                                |
 | `/agentics:execute` with an unresolved comparison                                                                                                           | hold                     | Name the uncertainty or return the change to its owner.                                                                |

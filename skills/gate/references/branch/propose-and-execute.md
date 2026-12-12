@@ -106,6 +106,12 @@ destination and mention the others in one clause at most: no ❓, no ➡️ line
 
 ## Step 12: Execute the choice
 
+On a plan or brief flow, before entering Step 12 and immediately before each merge, push or pull request write,
+including each stack layer, recheck [Step 8 item 2](review-and-audit.md#step-8-review-and-audit) for the feature branch.
+Read the current artifacts, orders, local approval evidence, task trail and completion proof even if `HEAD` is
+unchanged. On drift discard the prior decision and repeat affected checks and Step 11 before proceeding. If readiness,
+approval or required completion proof is held or cannot be verified, keep the branch and report the hold.
+
 When a change set gate did not author landed after the statuses were recorded, apply the re-run rule of Step 8 before
 Option 1 merges or Option 2 pushes.
 

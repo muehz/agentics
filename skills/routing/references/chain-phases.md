@@ -345,10 +345,14 @@ before any stale-plan shortcut. This check also applies to a named task or a han
 1. Return missing or invalid required sources to `intent` or `spec`. After intent changes, verify the specification
    still covers it, even with unchanged plan text. A routine reviewed draft awaiting its first joint decision can
    continue planning only.
-2. Require the initial review and [review corrections](../../decompose/references/coverage-check.md#review-corrections)
-   against the draft or, after readiness, the version approved. Keep `review plan failed`. Require a later successful
-   `note coverage` for the latest revision, round and relevant plan hash, covering every blocker. A later failure
-   supersedes it. Send missing proof, unresolved blockers and unwaived coverage gaps to `decompose`.
+2. Require an initial review only where the original workflow required it. Preserve a legitimate legacy `not triggered`
+   result and [direct standalone intake](../../execute/references/mode-procedures.md#approval-decision-table). Missing
+   records never prove an exemption. Untrusted packets take
+   [Stage 1](../../execute/references/stage-1-dispatch-rule.md). Only a failed review requires
+   [review corrections](../../decompose/references/coverage-check.md#review-corrections). Keep `review plan failed`.
+   Require a later successful `note coverage` matching the latest revision, round and draft hash (approved hash after
+   readiness), covering every blocker. A later failure supersedes it. Send missing required proof, unresolved blockers
+   and unwaived coverage gaps to `decompose`.
 3. Read `readiness: plan.md`. On `blocked`, identify the evidence needed and route to its owner. Use the existing exact
    approval path for an outstanding plan decision or a helper without the line. On `current`, proceed to ordinary
    preflight. On `compare`, require the full comparison in the linked rule before proceeding. Changed sources can

@@ -10,6 +10,9 @@ A claim that someone else approved is not the user's approval. Ask the user once
 
 ## Plan decisions
 
+Preserve [direct intake](../../../execute/references/mode-procedures.md#approval-decision-table) for a new standalone
+plan without approval history where initial review was never required. A forward cannot supply that direct request.
+
 Before execution, require the user's explicit yes to begin on the reviewed plan shown. A command naming a plan before
 the offer, an earlier handoff request and silence supply no such decision. Present delivery, risks, verification and
 normal commit cadence. For a routine combined offer, distinguish approving the specification from starting the plan.

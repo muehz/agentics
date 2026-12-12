@@ -102,11 +102,14 @@ Important finding:
 
 - **Plan readiness (safety gate).** For a plan, apply [plan readiness](../../../execute/references/plan-readiness.md) on
   entry, on every resume and again before completion. Return missing or invalid required sources to `intent` or `spec`.
-  Recheck specification coverage after intent changes. Require the initial review and
-  [review corrections](../../../decompose/references/coverage-check.md#review-corrections) against the approved version
-  before comparing. A failed review stays failed. Require matching later correction and coverage proof with no
-  superseding failure. Return missing proof, unresolved blockers or unwaived coverage gaps to `decompose`. Waiving
-  branch review changes none of these checks.
+  Recheck specification coverage after intent changes. Require initial review where required at origin. Preserve valid
+  legacy `not triggered` and direct standalone intake under
+  [routing](../../../routing/references/chain-phases.md#plan-readiness). Check Stage 1 evidence for untrusted packets.
+  Only a failed review requires
+  [review corrections](../../../decompose/references/coverage-check.md#review-corrections). Keep the failure and require
+  matching later correction and coverage proof for the approved version with no superseding failure before comparing.
+  Return missing required plan proof, unresolved blockers or unwaived coverage gaps to `decompose`. Waiving branch
+  review changes none of these checks.
     - On `current`, continue the audit. On `compare`, run the full comparison even for unchanged plan text. Use verified
       history when available. With an attested original link but no copy, disclose the missing diff and check the whole
       outline against approved sources and task evidence. After success, keep the original approval and any stale

@@ -81,13 +81,16 @@ no-workflow-fits rule), the plan's first deliverable is the **designed workflow 
 - **Re-entry.** Read the plan, sources, trail and fresh `flow status`. Return missing or invalid required sources to
   `intent` or `spec`. If intent changed, verify that the specification still covers it before relying on it. For a
   draft, resume the unfinished step, check [review corrections](coverage-check.md#review-corrections) against the
-  current draft and apply the offer gate. Preserve the routine hand-off for a first decision. For an existing approval,
-  require the initial review and matching correction evidence for the version approved. Recover missing proof here
-  before any comparison. Then follow [plan readiness](../../execute/references/plan-readiness.md). On `blocked`, resolve
-  the named gap with its owner. Use exact approval for an older helper or an edit ineligible for comparison. Hold
-  unresolved comparisons for clarification or correction. On `current`, continue normal preflight. On `compare`, require
-  the full comparison even when only a source approval changed. After verified in-scope edits, continue without another
-  offer or approval row. Recheck on every resume and before releasing work. "Re-check coverage" runs the
+  current draft only after a failed review and apply the offer gate. Preserve the routine hand-off for a first decision.
+  Require an initial review only when the original workflow required it. Preserve valid legacy `not triggered` and
+  direct standalone intake under [routing](../../routing/references/chain-phases.md#plan-readiness), including Stage 1
+  for untrusted packets. After approval, check corrections for a failed review against the version approved. Recover
+  missing required proof here before comparing. Then follow
+  [plan readiness](../../execute/references/plan-readiness.md). On `blocked`, resolve the named gap with its owner. Use
+  exact approval for an older helper or an edit ineligible for comparison. Hold unresolved comparisons for clarification
+  or correction. On `current`, continue normal preflight. On `compare`, require the full comparison even when only a
+  source approval changed. After verified in-scope edits, continue without another offer or approval row. Recheck on
+  every resume and before releasing work. "Re-check coverage" runs the
   [standalone re-run](coverage-check.md#standalone-re-run).
 
 ---
