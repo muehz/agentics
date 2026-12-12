@@ -65,13 +65,13 @@ The Agentics Cursor plugin package is retired. See [Cursor](../surfaces/cursor.m
 
 ### VS Code Copilot Chat
 
-Replace the old Agentics package path in `chat.pluginLocations` and reload VS Code. Check that Agentics is discoverable
-and responds in Copilot Chat. Settings alone do not prove that it loaded.
+VS Code inherits the plugin installed through Copilot CLI (`~/.copilot/installed-plugins/`). Update or remove
+`agentics@muehz` in [Copilot CLI](#copilot-cli) and reload VS Code, then check that Agentics is discoverable and
+responds in Copilot Chat.
 
-To remove the **local registration**, delete your Agentics package entry from `chat.pluginLocations` and keep other
-entries. See [VS Code configuration](../surfaces/vscode.md#configuration) and its
-[live check](../surfaces/vscode.md#live-check). The maintainer reported startup working in the Local harness. Check the
-installed package in your own harness.
+If you are upgrading from an older setup that added an Agentics entry to `chat.pluginLocations` in VS Code
+`settings.json`, delete that entry and keep other entries. See
+[VS Code configuration](../surfaces/vscode.md#configuration) and its [live check](../surfaces/vscode.md#live-check).
 
 ## Find the symptom
 

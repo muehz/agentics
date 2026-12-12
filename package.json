@@ -17,7 +17,6 @@
         "plugin:teardown": "node .github/tools/src/plugin/cli.ts --teardown",
         "plugin:validate": "node .github/tools/src/plugin/cli.ts --validate",
         "plugin:validate:fast": "node .github/tools/src/plugin/cli.ts --validate --fast",
-        "plugin:vscode": "node .github/tools/src/plugin/cli.ts --vscode",
         "test:tools": "npm --prefix .github/tools test",
         "test:tools:coverage": "npm --prefix .github/tools run test:coverage",
         "test:hooks": "go test -C hooks/go ./...",

@@ -568,18 +568,6 @@ export class Profile {
     }
     return dir;
   }
-  assertNoSettingsFileUnder(directory: string): void {
-    for (const item of readdirSync(directory, { withFileTypes: true })) {
-      const path = join(directory, item.name);
-      if (item.isDirectory()) this.assertNoSettingsFileUnder(path);
-      else
-        assert.notEqual(
-          item.name,
-          "settings.json",
-          `Unexpected settings file: ${path}`,
-        );
-    }
-  }
 }
 export function createProfile(t: TestContext): Profile {
   return new Profile(t);

@@ -365,11 +365,11 @@ test("the independent validate and stage fixtures run the CLI from one source in
 test("a stage fixture run passes the Node floor check", (t) => {
   const p = createProfile(t),
     f = createStageFixture(t);
-  // --vscode reaches its instructions only after the floor check, which runs first, passed.
-  const r = p.run({ script: f.cli(), args: ["--vscode"] });
+  // --status reaches its output only after the floor check, which runs first, passed.
+  const r = p.run({ script: f.cli(), args: ["--status"], noCLIs: true });
   assert.ok(!r.stderr.includes("Node range"), r.stderr);
   assert.equal(r.exit, 0, r.stdout + r.stderr);
-  assert.ok(r.stdout.includes("local plugin registration"), r.stdout);
+  assert.ok(r.stdout.includes("=== Plugin Status ==="), r.stdout);
   const root = JSON.parse(
     readFileSync(join(findRepoRoot(), "package.json"), "utf8"),
   ) as { engines: unknown };
