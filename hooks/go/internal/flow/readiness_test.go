@@ -75,6 +75,66 @@ const (
 	linkedSpec = "---\nderived-from: [intent.md]\n---\n\n# Spec\n"
 )
 
+func TestPlanReadinessStatusRepeatedPlanHash(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, want string
+		step       time.Duration
+		relinked   bool
+	}{
+		{"distinct seconds", "blocked", time.Second, false},
+		{"same second", "blocked", 0, false},
+		{"fresh proof across seconds", "compare", time.Second, true},
+		{"fresh proof within second", "compare", 0, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fx := localState(nil)(t)
+			dir := filepath.Dir(fx.statePath())
+			at := time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)
+			// With a nonzero step the state and ledger writes cross a second.
+			now := func() time.Time {
+				sampled := at
+				at = at.Add(tc.step)
+				return sampled
+			}
+			approve := func(target, body, why string) {
+				t.Helper()
+				writeFile(t, dir, target, body)
+				args := expectBlobArgs(target, "auto", sha256Hex(body), fx.folder)
+				args[5] = why
+				var out bytes.Buffer
+				if code := Run(args, fx.repo, os.Getenv, now, &out, &out); code != 0 {
+					t.Fatalf("approve %s: exit %d: %s", target, code, out.String())
+				}
+			}
+			approve("intent.md", "# Intent\n", "initial")
+			approve("spec.md", linkedSpec, "initial")
+			approve("plan.md", linkedPlan, "initial")
+			revision := strings.Replace(linkedSpec, "[intent.md]", "none", 1)
+			links := 1
+			if tc.relinked {
+				revision = linkedSpec + "Second revision\n"
+				links++
+			}
+			approve("spec.md", revision, "revised")
+			approve("plan.md", linkedPlan, "renewed")
+			approve("spec.md", linkedSpec+"Third revision\n", "latest")
+			writeFile(t, dir, "plan.md", linkedPlan+"Edited\n")
+
+			ledger := strings.Join(readLines(t, ledgerPathOf(fx.repo)), "\n")
+			key := "\t" + fx.folder + "\tplan.md\t" + sha256Hex(linkedPlan)
+			if strings.Count(ledger, "\tapprove"+key) != 2 || strings.Count(ledger, "\tplan-source"+key) != links {
+				t.Fatalf("want two plan approvals and %d links, got %q", links, ledger)
+			}
+			lines := statusOf(t, fx.repo, fx.folder)
+			if got := lineWith(lines, "readiness:"); got != "readiness: plan.md "+tc.want {
+				t.Fatalf("want %s after identical plan reapproval, got %q", tc.want, got)
+			}
+		})
+	}
+}
+
 func TestPriorPlanOrigin(t *testing.T) {
 	t.Parallel()
 	const at = "2026-11-01T10:00:00Z"
