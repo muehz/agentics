@@ -193,8 +193,8 @@ The line is written to no file. It asks nothing. A skill that asks no approval q
   is open when the line prints.
 - `spec` prints no status line. It states the tier in one line that starts `Tier: `, with its plain meaning, and shows
   the review's findings before its approval question.
-- `decompose` prints no status line. Before its approval questions it shows each artifact by path and hash, with a short
-  summary and the findings the reviews left open, as `references/approval.md` sets.
+- `decompose` prints no status line. Before its approval questions it summarizes each artifact and the findings left
+  open. Keep version details as evidence per [approval.md](approval.md).
 
 ## What the rules forbid
 

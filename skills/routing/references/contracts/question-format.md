@@ -3,8 +3,9 @@
 This file holds the format of a decision question and the way its answers are collected. A skill that asks the user a
 decision question uses this format.
 
-The format does not govern one-line clarifiers, fixed yes/no confirmations, or approval questions whose wording another
-rule fixes. A fixed question is never reshaped into the format.
+Use [Decisions and evidence](output-discipline.md#decisions-and-evidence) in chat and in dialogs. Describe choices by
+their effect so the user can answer without an identifier. Keep one-line clarifiers, fixed yes/no confirmations and
+fixed approval questions in their own formats.
 
 Format each question exactly like so:
 

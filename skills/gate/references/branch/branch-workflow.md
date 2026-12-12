@@ -46,7 +46,10 @@ artifact-only and needs no row. Every other commit gate makes gets a `commit` ro
 [Commit rows](#commit-rows) says, so a later gate run reads it from the trail.
 
 **Questions.** A decision question uses the format and the collection rules in
-[question-format.md](../../../routing/references/contracts/question-format.md). One question holds one decision.
+[question-format.md](../../../routing/references/contracts/question-format.md). One question holds one decision. Follow
+[Decisions and evidence](../../../routing/references/contracts/output-discipline.md#decisions-and-evidence) for
+progress, stops and questions. On a held audit, explain which changes remain unexplained or unchecked, what is paused
+and what would clear it. Show exact diagnostics and commit IDs on request.
 
 **Unattended runs.** [unattended.md](../../../routing/references/contracts/unattended.md) defines an unattended run.
 Such a run asks nothing. Where a step names an unattended default, the run takes it and says so in the report. At any
@@ -87,7 +90,7 @@ A stop ends the run before Step 12. Each stop leaves exactly what this table say
 | The flow helper cannot write a row                              | none                 | none      | whatever was written before; the report names the miss |
 
 A stop before Step 2 has resolved a flow writes nothing: it has made no commit and holds no folder. Every other stop
-reports what Steps 3 to 6 already committed, by SHA.
+summarizes what Steps 3 to 6 already committed and retains each SHA.
 
 ## Step 1: Read the branch
 
@@ -143,7 +146,7 @@ lines:
 - `base-branch`: the name the proposal, the pull request base and a local merge use. Write it to `<scratch>/gate-base`
   with the file-write tool, not a shell command, as UTF-8 with no trailing newline.
 - `base-ref`: the comparison point, fetched by the resolver. Stop and report when its `fetched` field says the ref is
-  absent. Resolve it once to a commit and report the id. `<base-sha>` below is that id, so a stale local copy of the
+  absent. Resolve it once to a commit and retain the id. `<base-sha>` below is that id, so a stale local copy of the
   base is never compared against.
 - `push-remote`: written to `<scratch>/gate-push-remote` the same way, for the slice-branch listing. Option 2's push
   resolves it again through `git push`, with `protected`.
@@ -185,8 +188,8 @@ sections and the line reads `all` or `not bound`, ask which slice the branch car
 
 ## Step 3: Commit uncommitted work
 
-Before staging, check for interrupted Step 5 proposals. Exclude those files from this commit for recovery in Step 5.
-Show `git status --porcelain`, `git diff --stat` and `git diff --cached --stat`. Sort every changed path:
+Before staging, check for interrupted Step 5 proposals. Exclude those files from this commit for recovery in Step 5. Run
+and retain `git status --porcelain`, `git diff --stat` and `git diff --cached --stat`. Sort every changed path:
 
 - **In scope:** a path in the `**Files:**` list of an in-scope plan task, a canonical artifact under the work folder
   (leave untracked extras in the session folder root for Step 4 to move into `temp/`—never commit them in Step 3), or,
@@ -194,10 +197,10 @@ Show `git status --porcelain`, `git diff --stat` and `git diff --cached --stat`.
 - **Out of scope:** every other path.
 
 Commit the in-scope paths with no question: completing the gated work authorizes a scoped local commit. Write the
-`commit user` row unless the commit is artifact-only. Ask one question about the out-of-scope paths, listing them, with
-the recommendation to leave them out when nothing on the branch touches them. On "commit them", commit them in the same
-way. On "leave them", they stay uncommitted, the report names them, and a removal in Step 13 that would lose them stops
-for the user. The unattended default is "leave them".
+`commit user` row unless the commit is artifact-only. Describe the out-of-scope changes and ask once whether to commit
+them, with the recommendation to leave them out when nothing on the branch touches them. On "commit them", commit them
+in the same way. On "leave them", they stay uncommitted, the report names them, and a removal in Step 13 that would lose
+them stops for the user. The unattended default is "leave them".
 
 ## Step 4: Tidy the work folder
 
@@ -231,14 +234,13 @@ to the report.
 original bytes of each eligible `<dir>/<artifact>` in `<scratch>/reconcile-<artifact>`. Prepare only the minimal edits
 and append ` Reconciled: <YYYY-MM-DD>.` to their entries. Apply provisionally only against the unchanged original.
 Retain the exact proposed bytes and verify them on disk before and after reading each post-edit `text=<hash>` from
-`flow status --folder <folder>`. Show the full diff per document against its saved original
-(`git diff --no-index -- <scratch>/reconcile-<artifact> <dir>/<artifact>`). Verify that the diff shows exactly the
-proposal. Keep paths and hashes available as evidence.
+`flow status --folder <folder>`. Explain what each edit changes, then show the full diff per document against its saved
+original (`git diff --no-index -- <scratch>/reconcile-<artifact> <dir>/<artifact>`). Verify that the diff shows exactly
+the proposal. Keep paths and hashes available as evidence.
 
-**3. Ask once.** Explain what each edit changes and ask in one round for a separate choice per document. Approve adopts
-that wording. Keep restores the previous wording and leaves those entries open. Neither authorizes starting work. Honor
-clear combined answers such as “approve both” once. Process clear answers independently. Leave unanswered decisions
-pending and hold the next step.
+**3. Ask once.** Use one round for a separate choice per document. Approve adopts that wording. Keep restores the
+previous wording and leaves those entries open. Neither authorizes starting work. Honor clear combined answers such as
+“approve both” once. Process clear answers independently. Leave unanswered decisions pending and hold the next step.
 
 **Check before either action.** Immediately before approval or restoration, compare the entire live file byte for byte
 with the displayed proposal. The approval hash omits divergences and normalizes whitespace. On any drift, unreadable

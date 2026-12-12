@@ -92,11 +92,10 @@ change is never finished on the middle path.
 Every brief gets one independent review before its approval question. Dispatch one fresh general-purpose subagent with
 [brief-reviewer-charter.md](brief-reviewer-charter.md) and the brief's absolute path, complete the review pass (verdict
 `READY`/`REVISE`, findings tally, recorded `- **Brief review:**` line, and rendering the revised `brief.md` verbatim
-when findings trigger a revision), and then present the brief path, `flow status` hash, direction summary, and single
-approval question naming `execute`. The reviewer runs at the Deep tier, and at Max only when the user selects Max for
-the review. **Reviewer selection** in the [model ladder](../../routing/references/model-ladders.md#reviewer-selection)
-resolves the tier, and [surface-dispatch.md](../../routing/references/surface-dispatch.md) gives the host's dispatch
-mechanism.
+when findings trigger a revision), and then present the summary and single approval question naming `execute`. The
+reviewer runs at the Deep tier, and at Max only when the user selects Max for the review. **Reviewer selection** in the
+[model ladder](../../routing/references/model-ladders.md#reviewer-selection) resolves the tier, and
+[surface-dispatch.md](../../routing/references/surface-dispatch.md) gives the host's dispatch mechanism.
 
 Resolve each finding in the brief, or keep it open; the budget below says which open findings may go with the approval
 question. Record the review under **Decisions** as
@@ -132,12 +131,12 @@ A repeated demand gets a one-line pointer back to that alternative.
 
 Run [Step 4](../SKILL.md#step-4-route-to-spec-and-ask-for-approval)'s approval procedure with `brief.md` in place of
 `intent.md`: no question while an open question remains, the status line, the noted `hashes: brief.md text=<hash>`, the
-answer table, the approval guard, and asking again by content. Before asking, show the brief's full resolved path, its
-actual hash from `flow status` (never an ellipsis or placeholder), a concrete summary of its behavior, task, and
-decisions, and the `- **Brief review:**` line, then ask the approval question directly:
+answer table, the approval guard, and asking again by content. For a stale brief, use
+[reapproval](../../execute/references/flow-approval-and-audit.md#stale-approvals-and-reapproval) with the review rules
+above. Summarize the behavior, task, decisions and review outcome, including any open findings, then ask once:
 
-> "Brief written to `<brief-path>`. Approve this change? Your yes lets `execute` make this one change; commits, the pull
-> request, and the merge keep their own gates."
+> "Approve this change? Your yes lets `execute` make this one change. Commits, the pull request and the merge keep their
+> own gates."
 
 The rows are:
 
@@ -157,6 +156,6 @@ An unattended run writes and reviews the brief, asks nothing, and reports that a
 
 ## Hand off
 
-The approved brief is the consent to run its one task, as an approved plan is for its tasks. Announce `execute` with the
-brief's path and run it. A capture-only, another-session, or paused request saves and reports the route instead. `gate`
-follows `execute`, as for any other path.
+The approved brief is the consent to run its one task, as an approved plan is for its tasks. Announce the change and run
+`execute` with the brief's path. A capture-only, another-session, or paused request saves and reports the route instead.
+`gate` follows `execute`, as for any other path.

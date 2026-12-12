@@ -87,7 +87,7 @@ Classes follow [gates.md](../routing/references/contracts/gates.md) and [output-
 
 ### End states
 
-Report state, plan path, and what remains:
+Explain what can proceed and what remains. Keep paths and rows as evidence.
 
 - **Forwarded / answered:** Step 0 answered/forwarded (no plan, no row).
 - **Slices only:** slice sections, staged plan, `create` row.
@@ -153,7 +153,7 @@ Run and report items 1–7 in exact order before any approval question:
 
 Details (folder, `review plan` format, slicing-only, tier escalation, failed-plan override): [step-procedures.md](references/step-procedures.md#step-6-storage-tier-and-hand-off).
 
-**Approve, edit, commit, and route.** Follow [approval.md](references/approval.md) for the summary, question and guarded writes. Show delivery, verification, remaining risks, normal commit cadence and `Artifact validator: <result>`. Ask once whether to begin, even after an upfront handoff request. Only the user's explicit yes to the version shown permits `approve plan.md` with `auto` and `--expect-blob` for its displayed `text=` hash. Never invent a user turn or row.
+**Approve, edit, commit, and route.** Follow [approval.md](references/approval.md) for the summary, question and guarded writes. Show delivery, verification, remaining risks, normal commit cadence and `Artifact validator: <result>`. Ask once whether to begin, even after an upfront handoff request. Only the user's explicit yes to the version shown permits `approve plan.md` with `auto` and `--expect-blob` for that version's retained `text=` hash. Never invent a user turn or row.
 
 On a draft task edit, update in place, run a scoped challenge (resolve lookup questions yourself), rerun all ten checks and finish Step 5 in the same reply when clear. Restage, recheck and show the new version for its own decision. A waiver that changes the text also invalidates the offer. For a plan already approved, use [re-entry](references/step-procedures.md#step-0-preflight-edge-cases).
 

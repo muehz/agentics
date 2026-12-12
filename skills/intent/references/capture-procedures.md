@@ -128,8 +128,8 @@ the latest `challenge intent.md` row first:
 
 To reapprove a stale intent, follow
 [Stale approvals and reapproval](../../execute/references/flow-approval-and-audit.md#stale-approvals-and-reapproval):
-put its `stale:` line and diff pointer in front of the one approval question as literal context, not as a second
-question.
+explain what changed or why comparison is unavailable. Offer the diff when available alongside the one approval
+question. Keep the diagnostic and pointer available on request.
 
 ---
 
@@ -137,7 +137,7 @@ question.
 
 The user wants to measure execute outcomes, with the full chain deferred. Challenge settles the decision the measure
 serves, what a verified outcome means, and the scope. Storage and collection behavior stay undefined and are labelled
-`downstream`, owned by `spec draft`. Write the Challenge record, print the status line, show the path and hash, and ask
+`downstream`, owned by `spec draft`. Write the Challenge record, summarize the direction, print the status line and ask
 the approval question. On yes, log `approve intent.md` with a `next` that reads `spec`, and continue into spec within
 the user's authorization without asking which skill comes next. If the success criterion were still unanswered, it would
 stay a blocker, and no approval question would be asked until the user answered it or waived it.

@@ -96,7 +96,7 @@ Keep this step on the direction. The [principles check](../routing/references/co
 
 ### Step 3. Write the intent
 
-Write or update `intent.md` per [chain-artifacts.md](../decompose/references/chain-artifacts.md#intentmd) with the six sections in order: **Problem**, **Outcome**, **Affected users and systems**, **Constraints**, **Decisions**, **Open questions**. Open a new intent with `# Intent: <topic>` (no front matter) and the five-line card from [skim-rules.md](../decompose/references/skim-rules.md#the-card) (`Change`, `Why now`, `Out of scope`, `Risk`, `Source` — no `Ask` line). Preserve existing intents' existing layout unless conversion is requested. Render the title, card, six sections, and five-field `**Challenge record:**` (with session `YYYY-MM-DD` date) using one consistent `<work-folder>` path across staging, display, and `agx flow log`.
+Write or update `intent.md` per [chain-artifacts.md](../decompose/references/chain-artifacts.md#intentmd) with the six sections in order: **Problem**, **Outcome**, **Affected users and systems**, **Constraints**, **Decisions**, **Open questions**. Open a new intent with `# Intent: <topic>` (no front matter) and the five-line card from [skim-rules.md](../decompose/references/skim-rules.md#the-card) (`Change`, `Why now`, `Out of scope`, `Risk`, `Source` — no `Ask` line). Preserve existing intents' existing layout unless conversion is requested. Render the title, card, six sections, and five-field `**Challenge record:**` (with session `YYYY-MM-DD` date) using one consistent `<work-folder>` path across staging, evidence, and `agx flow log`.
 
 Read [references/capture-procedures.md](references/capture-procedures.md#step-3-writing-and-logging) for section-by-section content rules (allowed code under [Code in artifacts](../decompose/references/chain-artifacts.md#code-in-artifacts), forwarded constraints, user's change recording, Decisions, and the five-field `**Challenge record:**`), plus the `diagnose` waiver row and staging hygiene.
 
@@ -120,12 +120,13 @@ Stage `state.tsv` separately (`git add -- <work-folder>/state.tsv`); never stage
 
     agx flow log intent waive direction-blockers ok "<the user's reason, or none given>" none "intent ask for approval" --folder <work-folder>
 
-and (4) continue directly to the status line, path, hash, summary, and approval question below (without logging approval yet).
+and (4) continue directly to the summary, status line and approval question below (without logging approval yet).
 
-**Status line and question.** Once zero blockers remain, print one chat/report line before asking: `Status: <n> open questions (<d> deferred, <w> left for the spec) · approval pending` (or `Status: no open questions · approval pending`), with `<n> = <d> + <w>` and no blocker count. Re-stage `intent.md`, run `agx flow status --folder <work-folder>`, note `hashes: intent.md text=<hash>`, and always show the concrete resolved path and exact `text=<hash>` from that run with a direction summary (full text only on request) before asking (if `flow status` fails or cannot return a hash, keep approval pending and report the error rather than asking without an actual hash):
+**Status line and question.** Once zero blockers remain, re-stage `intent.md` and run `agx flow status --folder <work-folder>`. Retain the resolved path and `hashes: intent.md text=<hash>` per [Decisions and evidence](../routing/references/contracts/output-discipline.md#decisions-and-evidence). If status fails or the hash is missing, explain the hold and leave approval pending without asking.
 
-> "Intent written to `<intent-path>`. Approve this direction? Your yes lets `spec draft` define the solution; nothing
-> is implemented."
+Summarize the direction (full text on request). Before asking, print one chat/report line: `Status: <n> open questions (<d> deferred, <w> left for the spec) · approval pending` (or `Status: no open questions · approval pending`), with `<n> = <d> + <w>` and no blocker count.
+
+> "Approve this direction? Your yes lets `spec draft` define the solution. Implementation stays on hold."
 
 Ask in every attended run (including capture-only); unattended runs ask nothing and report approval pending. Intent never opens issues or authors slices.
 
@@ -135,7 +136,7 @@ Ask in every attended run (including capture-only); unattended runs ask nothing 
 
 If the [approval guard](../execute/references/flow-approval-and-audit.md#the-approval-guard) refuses, `intent.md` changed after display: re-run `flow status`, re-show, and re-ask (never bypass the guard).
 
-**After a yes.** Explain the next step in plain language and name `spec draft` once. If the user authorized continuing past intent (up front or in the approving reply), execute the guarded `approve intent.md ok` row using the displayed `<work-folder>` path and **begin `spec draft` in this same turn**; otherwise save and report the route without starting `spec draft`. No hand-off authorizes implementation, publication, or scope expansion.
+**After a yes.** Explain the next step in plain language and name `spec draft` once. If the user authorized continuing past intent (up front or in the approving reply), execute the guarded `approve intent.md ok` row using the retained `<work-folder>` path and **begin `spec draft` in this same turn**; otherwise save and report the route without starting `spec draft`. No hand-off authorizes implementation, publication, or scope expansion.
 
 ## References
 

@@ -121,9 +121,9 @@ four labeled lines, then a numbered list (every `<placeholder>` below is illustr
 actually read from a loaded policy skill; when no policy body could be read, list targets under **Unverified:** and
 write `None — no policy body read` instead of inventing an `open` rule conflict, never state what an unread rule
 requires in resolution options — offer only `"change the design to remove the conflict"` — and never treat examples in
-`policy-skill-contract.md` as real policy evidence; when asking to resolve an open conflict, quote only the recorded
-entry, offer `resolved: <how>` or `exception accepted <date>: <your reason>`, and state that path, hash, and the
-approval question follow either answer):
+`policy-skill-contract.md` as real policy evidence). When asking about a conflict, quote only the recorded entry.
+Explain the affected work and ask how to change the design or, where allowed, why to accept an exception. Keep approval
+separate until all conflicts and other blockers clear. Record the answer in the form below.
 
 ```
 ## Policy Conflicts

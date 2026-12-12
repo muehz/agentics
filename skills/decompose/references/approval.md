@@ -23,26 +23,26 @@ names the tool for each host. Every mechanism writes the same rows.
 
 ## Before a question
 
-A session plan ([session-plan.md](session-plan.md)) has no work folder, so steps 2 and 3 do not apply to it. Show it by
-its absolute path with no hash, and leave the plan's `(<hash>)` out of the question. A yes to it writes no
-`approve plan.md` row and no `order <n>` row, and nothing is staged or committed: `execute` materializes the plan into a
-work folder and records the approval there. A spec that the same question covers still takes every step and its own
-rows.
+Follow [Decisions and evidence](../../routing/references/contracts/output-discipline.md#decisions-and-evidence). A
+[session plan](session-plan.md) has no work folder. Skip steps 2 and 3 for it. Retain its absolute path and offered
+content without a hash. A yes writes no `approve plan.md` or `order <n>` row here and nothing is staged or committed.
+`execute` materializes the plan into a work folder and records the approval there. A spec covered by the same question
+still takes every step and its own rows.
 
 1. Format the artifact with the repository's own formatter when one covers its path, so a commit-time formatter finds
    nothing to change.
 2. Confirm the artifact is staged, or in the work folder under the `local` storage setting.
 3. Run `agx flow status --folder <work-folder>` and use each artifact's `hashes:` line, `text=<hash>`. Check
    [review corrections](coverage-check.md#review-corrections) before offering the plan.
-4. Show each path and hash with a summary of at most five lines. Include goal, size, delivery order, tier and its
+4. Summarize each artifact in at most five lines. Include goal, size, delivery order, tier and its
    [plain meaning](../../routing/references/contracts/vocabulary.md), what to inspect, remaining risks, verification and
    normal cadence. Explain it once. Use one local task commit per task, with separate failing-test, correction and
    revert commits when needed. In committed storage save plan and trail separately from code at wave and run boundaries
    and before handoff. Local storage never stages them. Identify standing orders covered by the decision. Give full text
    on request.
-5. Show what the reviews left open. For the plan: each `**Plan review finding (presented):**` line, each coverage
-   warning, and `self-read (not independent)` when the plan review was a self-read. For a spec: each finding the spec
-   records under **Further Notes** as `Spec review finding (presented)`, the `**Spec review:**` line's counts, and
+5. Show what the reviews left open. For the plan: each presented plan review finding, each coverage warning, and
+   `self-read (not independent)` when the plan review was a self-read. For a spec: each finding the spec records under
+   **Further Notes** as `Spec review finding (presented)`, the `**Spec review:**` line's counts, and
    `self-read (not independent)` when that line records a self-read.
 
 On Copilot, when the combined question goes through the question tool, show the summary and the findings in a chat
@@ -53,33 +53,31 @@ lines state that a yes also approves `spec.md` at `<spec-path>`.
 
 **The plan question:**
 
-"Plan `<plan-path>` (`<hash>`) is ready. Begin this plan (via `/agentics:execute`)?"
+"The plan is ready. Begin the work (via `/agentics:execute`)?"
 
-When the Plan Validation Checklist was waived or the plan challenge was declined, replace `is ready` with the actual
-status naming what was waived or declined (for example,
-`Plan <plan-path> (<hash>) is saved (checklist waived; plan challenge declined). Approve it for execution (via /agentics:execute)?`).
+When the Plan Validation Checklist was waived or the plan challenge was declined, give the actual status instead of
+claiming readiness. For example, "The plan is saved. You waived the checklist and declined the challenge. Begin the work
+(via `/agentics:execute`)?"
 
 **The spec question:**
 
-"Approve spec `<spec-path>` (`<hash>`)? This plan raised the tier to elevated (`<signals>`), so the spec is approved on
-its own before the plan."
+"Approve the specification? We need that decision before asking whether to start the plan."
+
+Explain the reason for the separate decision with the tier above.
 
 **The combined question.** It covers two artifacts, so it offers an answer for each:
 
-"You can approve both, the spec alone, or neither. Approve spec `<spec-path>` (`<spec-hash>`) and begin plan
-`<plan-path>` (`<plan-hash>`) (via `/agentics:execute`)?"
-
-`<plan-path>` is the destination actually written this run: the repository path, or the session plan file when the user
-asked for an ephemeral plan.
+"You can approve both, just the specification, or neither. The plan waits unless you approve both. Approve the
+specification and begin the plan (via `/agentics:execute`)?"
 
 ## The rows each answer writes
 
 Before each approval write, reread the displayed artifacts, their sources, the trail and standing orders. Confirm the
 review evidence and offer still hold. For a combined yes guard the spec first, then confirm that approval is current
-before guarding the plan. Each successful approval requires `auto` and its own displayed `text=` hash as `--expect-blob`
-through the [approval guard](../../execute/references/flow-approval-and-audit.md#the-approval-guard). If anything
-changed unexpectedly or the guard refuses, stop. Preserve completed rows, recheck, and present the changed version for
-its own decision. Never substitute a new hash into the old answer.
+before guarding the plan. Each successful approval requires `auto` and its own original `text=` hash from the offer as
+`--expect-blob` through the [approval guard](../../execute/references/flow-approval-and-audit.md#the-approval-guard). If
+anything changed unexpectedly or the guard refuses, stop. Preserve completed rows, recheck, and present the changed
+version for its own decision. Never substitute a new hash into the old answer.
 
 The `why` names the tier, the signals that fired, and what the approval rested on, as
 `<tier>: <signals or no signal fired>; <basis>`, for example

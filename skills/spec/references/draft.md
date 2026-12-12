@@ -49,10 +49,10 @@ place of Steps 1 to 5:
    actual source. A repair changes the text, so a current approval reads `stale` after it. Say so. Write no `create`
    row.
 3. **Review.** Reuse the latest `review spec.md` row when its `why` hash matches pre-step-2 (headers are unreviewed).
-   Otherwise read the `stale:` diff yourself (read-only; offering the diff only concerns showing it to the user), quote
-   `stale:` in one sentence, and classify it: a wording-only hand edit reuses the review and asks the single approval
-   question (path + current `text=` hash) in that **same reply**; a behavioral/interface/criteria change starts a new
-   revision and review ([Step 6](draft-writing.md#independent-review)). If unreadable, run the review.
+   Otherwise compare the previous version yourself read-only when available. Explain the change, offer the diff and
+   retain the `stale:` diagnostic as evidence. For wording alone reuse the review and apply Step 4 in the **same
+   reply**. A behavioral, interface or criteria change starts a new revision and review
+   ([Step 6](draft-writing.md#independent-review)). If comparison is unavailable, say so and run the review.
 4. **Tier and approval.** Evaluate the [tier](draft-writing.md#tier), then take the spec to the
    [approval](draft-writing.md#approval).
 

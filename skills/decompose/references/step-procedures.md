@@ -218,10 +218,10 @@ the ignored `temp/`.
 
 ## Step 6: Storage, tier, and hand-off
 
-- **Failed-plan override.** Do not offer a failed plan. Report failed checklist rows with the saved path, hash and
-  readiness summary. If all other gates hold and the user explicitly directs execution of that displayed version despite
-  those failures, follow [approval.md](approval.md), list those rows in `why` and keep `**Result:** failed`. This cannot
-  excuse missing review evidence, unresolved blockers or unwaived blocking coverage.
+- **Failed-plan override.** Do not offer a failed plan. Summarize the work, failed checks and consequences. Retain the
+  saved path and hash as evidence. If all other gates hold and the user explicitly directs execution of that displayed
+  version despite those failures, follow [approval.md](approval.md), list those rows in `why` and keep
+  `**Result:** failed`. This cannot excuse missing review evidence, unresolved blockers or unwaived blocking coverage.
 - **Repository storage and folder identity.** Save the plan as `<plan-parent>/YYYY-MM/<purpose>-<topic>/plan.md` per
   [chain-artifacts.md](chain-artifacts.md). `<purpose>` is one of `feature`, `refactor`, `upgrade`, `infrastructure`,
   `architecture`, `data`, `process`, or `design`. Reuse an existing work folder when a sibling `intent.md` or `spec.md`
@@ -252,9 +252,9 @@ the ignored `temp/`.
   the full plan, comply immediately without re-arguing: write the full plan, record
   `**Proportionality:** override by user` with all five real computed signal counts and fired signals, log one
   `waive proportionality` row without asking for a reason, and still run the Plan Validation Checklist.
-- **Concrete Step 6 output.** Deliver concrete filled-in values for the saved plan path, `flow status` `text=<hash>`,
-  summary fields, artifact validator result, and review result (no bracketed placeholders), and preserve the source's
-  exact slice dependency direction (never invert or serialize independent slices).
+- **Concrete Step 6 output.** Give the actual summary, artifact validator result and review result. Retain the saved
+  plan path and applicable `flow status` `text=<hash>` for each offer (no placeholders). Preserve the source's exact
+  slice dependency direction (never invert or serialize independent slices).
 - **Readiness claims.** Never call a plan "validated" unless every checklist row ran this session and passed. "Ready to
   execute" also requires the offer gate. "Reviewed" also requires an `ok` `challenge plan.md` row (a validated plan with
   a declined challenge is "validated; plan challenge declined"). If asked to call an unvalidated plan validated, say it
@@ -275,6 +275,6 @@ the ignored `temp/`.
   concrete ID (no placeholders), write the concrete function and test code into each waived task's steps, log
   `waive no-code` naming those task IDs, record row 8 as `pass (no-code waived by user: <task ids>)`, and apply Step 5
   with that waiver scope. Recheck affected rows and final coverage. If already offered, show the updated plan and ask
-  about the new hash when the gates clear.
+  for a decision on that revision when the gates clear.
 - **Row 9 (Commands).** Never fails solely because this session cannot reach a service: reachability is `execute`'s
   verification preflight, and a task naming its runner (user or CI) is valid.
