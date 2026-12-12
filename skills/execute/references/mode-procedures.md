@@ -130,12 +130,13 @@ Diagnose's three-attempt limit holds across implementers: see [two-strike-stop.m
 
 1. **Read and check coverage.** Read the plan, the brief, or the inline tasks. Open the standing-orders register
    ([standing-orders.md](standing-orders.md)). Apply [plan readiness](plan-readiness.md) for review corrections first.
-   For ordinary coverage the latest `note coverage` row in the trail holds the result (a coverage re-check on an
-   approved plan writes that row and leaves the plan unedited). Status `failed` names the blocking items in its `why`;
-   `ok` means none block. With no such row, read the `**Coverage:**` line in `## Provenance`: its `blocking:` field
-   names the items, and `blocking: none`, `n/a — …`, or no line means none block. Blocking items stop the run before
-   anything else: name them and go to `decompose`. An item under the line's `waived:` field or a later authorized
-   `waive coverage` row clears only that coverage item.
+   For ordinary coverage use the latest `note coverage` for this proposal after its latest `review plan`, including
+   standalone rechecks on the approved plan. With no review and none required, use the latest note for this proposal.
+   Never reach back to an earlier proposal. `ok` means none block. A later `failed` supersedes `ok` and names blocking
+   items in `why`. With no applicable note, read `blocking:` on the current proposal's `**Coverage:**` line in
+   `## Provenance`. `blocking: none`, `n/a — …` or no line means none block. An item under `waived:` or a later
+   authorized `waive coverage` for this proposal clears only that item. For remaining blockers stop, name them and go to
+   `decompose`.
 2. **Persist.** Keep a plan that is already in the repository where it is. Otherwise find `<plan-parent>` with
    decompose's [Resolve the plan parent](../../decompose/SKILL.md#resolve-the-plan-parent) scan and the destination with
    [plan-artifact-identity.md](plan-artifact-identity.md) (never use a provider name, source filename, or session path).
