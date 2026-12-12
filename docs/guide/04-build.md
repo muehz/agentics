@@ -63,9 +63,11 @@ session checks consent, the commit and its local record before continuing. It re
 adds the rule twice. A copied record, a mixed commit or a later unrelated edit cannot pass as that setup.
 
 You get a worktree command and launch instructions for each lane. Start each session in its own worktree. Independent
-lanes can merge in any order. The home session runs `gate branch` on each lane. If a pull request conflicts only in
-`state.tsv`, merge the base branch into the lane locally so Git can apply the union rule. Check
-[parallel lanes](../../skills/execute/references/parallel-lanes.md) for the exact rule and launch steps.
+lanes can merge in any order. Each lane session runs Gate for its own slice. If the plan has two or more independent
+groups, return to the home session after all lanes merge. It runs the final integration review on a branch that has
+merged the updated base. If a pull request conflicts only in `state.tsv`, merge the base branch into the lane locally so
+Git can apply the union rule. Check [parallel lanes](../../skills/execute/references/parallel-lanes.md) for the exact
+rule and launch steps.
 
 ## Test-drive the change
 
