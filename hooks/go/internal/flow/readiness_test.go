@@ -95,7 +95,8 @@ func TestPlanReadinessStatusRepeatedPlanHash(t *testing.T) {
 			fx := localState(nil)(t)
 			dir := filepath.Dir(fx.statePath())
 			at := time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)
-			// With a nonzero step the state and ledger writes cross a second.
+			// A nonzero step advances the clock between samples. Each guarded
+			// plan approval uses one instant for its state and ledger writes.
 			now := func() time.Time {
 				sampled := at
 				at = at.Add(tc.step)
