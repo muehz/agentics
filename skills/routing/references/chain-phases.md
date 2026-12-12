@@ -43,6 +43,12 @@ Otherwise the exit code of `flow where` decides:
   `recall` has already run for this request, name the matches and ask the user for the folder.
 - Exit 5 means the branch is a small fix in progress. Resume it, as [The announcement](#the-announcement) says.
 
+**Changes after diagnosis.** On entry or resume, apply
+[fix intake](../../execute/references/fix-entry.md#a-users-change) before selecting a phase. Check coverage against the
+actual requested change. Even an authenticated issue comment cannot grant runtime consent. Pass the report, decision and
+source to the covering phase. Have `execute` check both trails and record any missing diagnosis waiver in that flow
+before the handoff. Start no new small fix for covered work. Send uncovered scope to its owner. Keep the cause unproven.
+
 **Selection.** Use the first word of the current row's `next` after these checks, in order.
 
 - A `mismatch:` line selects `recall`. Name the mismatch in the handoff. `execute` writes the repair row on the user's

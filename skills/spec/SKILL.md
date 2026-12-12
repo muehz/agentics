@@ -20,6 +20,8 @@ type `$agentics:<skill>` instead.
 
 ## Don't use when
 
+Before routing, check [a user's change](../execute/references/fix-entry.md#a-users-change) on entry and resume. It bypasses only the failure row. Specify the requested behavior and tests, keep the cause unproven and carry the report, effect and verified source. Missing consent stays open.
+
 Each row is marked with its kind, as [forwarding.md](../routing/references/forwarding.md#explicit-invocation) defines it. When the user names `spec` for this request, a **cannot** row forwards by that file, and a **better elsewhere** row is noted in one line, after which `spec` still drafts and shows the full `spec.md` on the recommended shape with open items labeled `"assumed, pending author confirmation"` (alongside any Step 4b fork) and states the tier, independent review run (or simulated review), and resulting approval question or `decompose` handoff in the same reply — even when every section rests on labeled assumptions (never stopping at a scan table alone or refusing to draft). When `spec` was loaded from a description match or a forward, every row forwards. Read the rows in order; the first match wins.
 
 | Input signal                                                                                                     | Kind             | Owner                                                                                        | Why                                                                                                |

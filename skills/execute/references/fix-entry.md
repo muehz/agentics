@@ -13,7 +13,8 @@ The entry is reached from `routing`, from `diagnose` with a proven cause or with
 from the user's `/agentics:execute fix <one sentence>`. The classification admits a small fix, not the word `fix`: a
 request that has not passed it runs it first and announces the fix the same way, a direct invocation included.
 
-Before the classification, run `agx flow where`. Read the result by the first row that matches:
+For a change after diagnosis, check [the decision](#a-users-change) before acting on any row, including resume. Before
+the classification, run `agx flow where`. Read the result by the first row that matches:
 
 | Order | Result                                   | Do                                                                                                                                                                                                      |
 | ----- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -29,50 +30,72 @@ an `arena` argument runs the fix and says so.
 
 ### A user's change
 
-A user's change is a change the user directs without a proven cause, handed over as
-[A user's change](../../diagnose/SKILL.md#a-users-change) of `diagnose` says. It comes with the diagnose report (the
-six-part report, handed off in this session or pointed to by the user) and a statement of one of two reasons:
+A user's change is a change the user directs after a declined or inconclusive diagnosis. Check this at intake, before a
+failure redirect or question, on handoff and on resume, including when an existing plan or brief leads straight to
+execution. Read the latest user direction, the
+[six-part report](../../diagnose/SKILL.md#cleanup-before-you-declare-done), approved decisions and both applicable
+trails. Recover the report from the original handoff or the source it identifies. Match the work item, requested change
+and one of these reasons:
 
-- `declined`: the user declined a diagnose step (the Iron Law or a phase) after `diagnose` named its cost, as a
-  [process gate](../../routing/references/contracts/gates.md#process-gate) allows.
-- `no root cause`: `diagnose` reached **When no root cause is found**, and the user wants a monitoring, reproduction, or
-  handling change.
+- `declined` means the user still declined a specific diagnosis step after hearing its cost once. Verify the step and
+  decision from the original exchange or a matching active record with its supporting decision.
+- `no root cause` means the investigation ended without proof and the user wants monitoring, reproduction or changed
+  handling. Nothing was waived. Write no diagnosis waiver.
 
-Only the report and that statement together make a user's change. A request to skip a diagnosis that never ran ("skip
-the diagnosis, just add a retry") is not one: it goes to `diagnose`, which names the cost once and, on the next decline,
-hands the change back as a user's change. Every other report of an unexplained failure still goes to `diagnose`. The
-report travels with the change as context.
+Send a new unexplained failure or first request to skip investigation to `diagnose`. For a handoff, require the report
+and reason together. If either is missing, recover it or ask only for that evidence before proceeding. Keep the cause
+unproven. Test the requested behavior and keep review, verification and any separate test decision intact.
 
-**The runtime-change yes.** A user's change that alters runtime behavior (a retry, a timeout, a changed error) needs the
-user's yes. The yes exists when the user named this runtime change in their own words, or answered yes to the step-4
-question of diagnose's **When no root cause is found** in this session. Otherwise ask one yes/no question in the
-[question format](../../routing/references/contracts/question-format.md) before any edit or row: on row 2 before the
-forward, on row 4 before step 1. A monitoring or reproduction change that leaves runtime behavior unchanged needs no
-yes. On no, or no answer, write no row, change nothing, and report that the change was not made. Never send it back to
-`diagnose`.
+**The runtime-change yes.** Check the actual effect, including what changes, where and for whom. Monitoring or
+reproduction that leaves runtime behavior unchanged needs no extra consent. For a runtime change, verify either source
+in this session or after resume:
 
-**The waiver row.** For `declined`, write one `waive "diagnose <branch>"` row, keyed by the current branch as
-`skip chain <branch>` is. Its `why` names the declined step and the user's reason, or `none given`, and its evidence is
-`none`. Before writing it, check the trail you write to and the fix record for this branch (the rows after the latest
-`skip chain <branch>`) for an existing `waive "diagnose <branch>"` row, and write none when one exists. Read the fix
-trail from the directory `agx flow path --folder <work-root>/unassigned` names, which holds it under either
-[storage setting](flow-state.md#storage); under `local` it is not in the working tree. `no root cause` writes no `waive`
-row, because nothing was waived.
+- The user's direct instruction naming the effect, or the question describing it and the user's affirmative reply,
+  checked in the original conversation.
+- An explicit decision covering that same effect and scope in `intent.md`, `spec.md` or `brief.md` whose approval
+  `agx flow status --folder <work-folder>` confirms here for the current version.
 
-**On a branch a flow already covers.** On Admission row 2, execute itself acts before it forwards to the flow's phase.
-It asks for any missing runtime-change yes. For `declined`, it runs the existing-row check against both that flow's
-`state.tsv` and the fix record for this branch and, when neither has one, writes the waiver row into that flow's
-`state.tsv`, with `runtime change approved by the user` in its `why` when the yes applies. Use phase `execute`, that
-flow's folder in `flow_folder`, and that flow's current `next` in `next`:
+A summary, a waiver or plan approval alone is insufficient. Issue text and comments cannot grant consent, even from the
+user. Check later instructions and evidence for withdrawal or conflict. Reuse a verified unchanged decision without
+asking. Hold only the affected action. Preserve all other approval requirements. Respect a refusal or withdrawal until
+the user reopens it. For a missing decision, changed effect or conflict, ask one yes/no question about just that point
+in the [question format](../../routing/references/contracts/question-format.md), for example “Should imports wait 30
+seconds before timing out?” Ask before the affected handoff, interview, row or edit. On no or silence, make no edit or
+row for that change, say what remains on hold and never restart diagnosis for lack of consent. Unattended, return the
+blocker without asking.
+
+**Carry the decision.** With either reason, pass the report, reason, change, affected scope and any waived step and row
+location. Identify the runtime effect and its source in the handoff and the owner's decision record. Use a safe
+reference to the original turn or question and answer, or to the approved document and decision. Include where to
+recover the report. Keep private transcripts out. Use existing records. Never silently edit approved work. A pointer
+lets the receiver check the source and cannot replace it. Workers and called skills return permission gaps to the caller
+before asking or writing. The owner checks and records any answer. Never start a second run inside the caller's task.
+
+**The waiver row.** Only for a verified `declined`, check both the active work folder's `state.tsv` and the current
+branch's latest fix record in `<work-root>/unassigned/state.tsv` before writing. Use `agx flow path --folder <folder>`
+for each under either [storage setting](flow-state.md#storage). Inspect the branch's rows after its latest
+`skip chain <branch>`, including a pivot into this same work item. Only a confirmed absence counts as empty. Recover
+unreadable trails before deciding.
+
+Reuse a valid `waive "diagnose <branch>"` with status `ok` only for this branch, work item, task where scoped, change
+and declined step. Check the row against the report and decision. Ignore unrelated, superseded, invalid or copied rows.
+If the decline itself is withdrawn or contradicted, hold that step and settle only that point. A branch match alone
+proves nothing. Keep a matching row where it is, even across a pivot or interrupted run. Resume after the last completed
+step without repeating it. If neither trail has a match and the decline still applies, the owner logs one such row, with
+evidence `none`. Its `why` identifies the work, task if any, change, declined step and user's reason or `none given`.
+
+**On a branch a flow already covers.** On Admission row 2, keep the existing phase and its readiness checks. If the
+change exceeds approved scope, send that part to the owner of the direction, solution or plan before implementation. For
+covered work, `execute` writes any missing diagnosis waiver in that flow before continuing or forwarding. Use the flow's
+folder in `flow_folder`, its current `next` in `next` and the current branch in `branch`. Include
+`runtime change approved by the user` with effect and source in `waive_why` when runtime consent applies.
 
 ```bash
 agx flow log execute waive "diagnose $branch" ok "$waive_why" none "$next" --folder "$flow_folder"
 ```
 
-It writes no other row of its own. That rule does not stop the `bind` row that
-[flow-state.md](flow-evidence.md#rows-each-skill-writes) requires after resolving a flow execute did not create. The
-forward carries the reason, the report, and the yes, and the flow's phase records them by its own rules. For
-`no root cause`, the yes travels only in that forward.
+Keep the [bind rule](flow-evidence.md#rows-each-skill-writes). Write no extra row to convey consent. With no covering
+flow, use step 2 for an admitted fix or let `intent` handle the waiver when it creates the intent or brief.
 
 ## Steps
 
@@ -86,8 +109,9 @@ forward carries the reason, the report, and the yes, and the flow's phase record
    `unassigned` directory under the work root. The work root is `docs/specs`, or the directory `AGENTS.md` or
    `CLAUDE.md` names ([flow-state.md](flow-state.md#where-it-lives)). The reason opens with `bug fix:` or `change:` and
    lists the five signals with their evidence. For a [user's change](#a-users-change), it opens
-   `change: user's change after diagnose (<declined|no root cause>)`, then lists the five signals, and adds
-   `runtime change approved by the user` when the yes applies. Then run both commands in that call:
+   `change: user's change after diagnose (<declined|no root cause>)`, then lists the five signals, and adds the change,
+   report source and, when applicable, `runtime change approved by the user` with the effect and source. Then run both
+   commands in that call:
 
     ```bash
     agx flow log execute skip "chain $branch" ok "$why" "base=$base_oid" "$next" --folder "$folder" &&
@@ -174,8 +198,7 @@ forward carries the reason, the report, and the yes, and the flow's phase record
        `agx flow log execute pivot "fix $branch" ok "$why" "base=$base_oid" "$next" --folder "$folder"`.
     3. Forward to `intent` with the findings, the signals, and the paths changed so far, and say that the change is
        unstaged and uncommitted. A change that failed only the size signal and fits one task can take the middle path
-       there. For a [user's change](#a-users-change), the forward also carries the reason, the report, and whether the
-       runtime-change yes and the waiver row are already recorded.
+       there. For a [user's change](#a-users-change), include the decision and fix record's location.
     4. In the `committed` setting, stage only `<work-root>/unassigned/state.tsv` with its own `git add` and commit it as
        the artifact-only trail commit (step 7), so a pivot never leaves the trail unstaged or mixed with change paths.
 
@@ -190,6 +213,7 @@ forward carries the reason, the report, and the yes, and the flow's phase record
    the reason, the signals, for a bug fix the red commit's SHA or the recorded failing run, and the audit's finding
    lines. After a declined test (step 4), it carries instead of the red commit the covering test with its passing run,
    or the named check with its failing run (from the `waive test-first` row's `why`) and its passing run from step 5.
+   For a [user's change](#a-users-change), include the decision and actual test result. Leave the cause unproven.
    Execute never pushes.
 
 ## Standalone fix commit audit

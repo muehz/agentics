@@ -25,6 +25,8 @@ type `$agentics:<skill>` instead.
 
 ## Don't use when
 
+Outside an active incident, apply [fix intake](../execute/references/fix-entry.md#a-users-change) before the failure row or any question about a change after diagnosis. A user's change skips the diagnosis redirect. Question only open decisions about the requested behavior. Keep the cause unproven. Return the report, effect and verified source with the summary. A missing or contradicted permission stays open for the caller, even if marked settled. Never infer consent from a recommendation.
+
 Read the rows from the top; the first match wins. The **Kind** column says what an explicit invocation does with the
 row, as [forwarding.md](../routing/references/forwarding.md#explicit-invocation) defines it: a `cannot` row forwards,
 and a `better elsewhere` row is named in one line and the run continues here. When the model loaded this skill on its

@@ -21,9 +21,8 @@ skills:
     grading-method: separate-provider-v1
   diagnose:
     last-evaluated: 2026-12-03
-    eval-status: passing
+    eval-status: not-run
     eval-digest: aa2ee69bd04d368872e7643ca7537ffdc28f91bff5679b3dff1604621056a066
-    grading-method: separate-provider-v1
   docs:
     last-evaluated: 2026-12-10
     eval-status: needs-revision
@@ -108,9 +107,8 @@ skills:
     eval-digest: 4f215cb5bb3154135818a1286c932871666b92b6e4de5e751593577b996f88c8
   tdd:
     last-evaluated: 2026-12-03
-    eval-status: passing
+    eval-status: not-run
     eval-digest: e6687ab3ac59844eff02ab760e9d839efd683a3ed5cddb186c4e5bc42e6a3e5c
-    grading-method: separate-provider-v1
   threat-model:
     last-evaluated: 2026-12-03
     eval-status: passing

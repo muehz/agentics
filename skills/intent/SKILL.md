@@ -62,6 +62,8 @@ Commits, pushes, and pull requests for the waived change keep their own rules.
 
 ### Step 0. Preflight
 
+For a change after diagnosis, run the [consent check](#step-1-gather-the-direction) before routing, even on resume.
+
 Check the input against **Don't use when**. Forward matching rows directly in this turn via [forwarding.md](../routing/references/forwarding.md#target-classification) (carry the full original input verbatim and invoke the target in this turn; forward once, ask no starter question for the target). Under an explicit invocation, a `better elsewhere` row gets one line naming the other route and continues at Step 1. On the exempt-class row when model-loaded, make the edit directly, name the exempt class in one short line, and write no intent.
 
 ### Step 1. Gather the direction
@@ -70,7 +72,7 @@ Read current project state, any open issue, PR, or repository file the user name
 
 **How the run arrived** decides which pre-interview checks run (continuation check, phase selection, small-fix classification): read the arrival table in [references/capture-procedures.md](references/capture-procedures.md#step-1-arrival-and-binding) and explicitly run and report every required check (including reporting the continuation check result on model-selected runs before small-fix classification or `execute fix`) before asking any direction question. Reuse any classification or findings a handoff or forward carries rather than re-deriving them.
 
-**A user's change.** When the input carries a [user's change](../execute/references/fix-entry.md#a-users-change) that alters runtime behavior and lacks the user's yes, ask one yes/no question under [question-format.md](../routing/references/contracts/question-format.md) before the interview, any edit, or any row. On no or no answer, write nothing, report it was not captured, and never send it back to `diagnose`. Unattended runs ask nothing and record the missing yes as a `blocker`.
+**A user's change.** Apply [fix intake](../execute/references/fix-entry.md#a-users-change) before the interview, any edit or row, including brief entry and resume. Carry the report and decision. Record the effect and source under **Decisions** in the intent or brief. For `declined`, use the shared waiver check and `why` at creation, even after a pivot. Return missing consent as a blocker when unattended. Waiving an open question cannot grant consent.
 
 **Binding the flow.** Record state with bare `agx flow …` ([flow-state.md](../execute/references/flow-commands.md#commands)). When resolving a flow `intent` did not create, run `agx flow bind` once (refuses on default branch or detached `HEAD`). Pass `--folder <work-folder>` on every `flow` call, using the resolved folder or the new folder under [chain-artifacts.md](../decompose/references/chain-artifacts.md#the-work-folder).
 
