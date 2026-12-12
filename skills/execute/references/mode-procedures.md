@@ -43,6 +43,13 @@ and a resume from the last verified boundary.
 
 ### Input classification
 
+For work after a declined or inconclusive diagnosis, apply [the user's change checks](fix-entry.md#a-users-change) on
+direct plan, brief or inline entry and on resume, before approval, materialization or dispatch. Check the report, reason
+and both applicable trails. For a runtime change, verify the same effect and scope against the original user instruction
+or question and affirmative reply, or an explicit decision in a current, locally confirmed approved intent, spec or
+brief. Check for withdrawal or conflict. A summary or a request to start alone cannot supply consent. Hold only the
+affected work and resolve only the missing decision.
+
 Read the rows in order; the first match wins.
 
 | Order | Input                                                                                                    | Run                                               |
@@ -88,6 +95,13 @@ with no `state.tsv` starts an empty flow on its first row without a pre-existing
   again.
 - An unattended run ([unattended.md](../../routing/references/contracts/unattended.md)) cannot ask: it writes a `pause`
   row and reports the artifact as unapproved.
+
+Before offering routine combined approval and again before each guarded write, apply
+[solution questions](../../spec/references/draft.md#solution-questions). Read the latest `challenge spec.md` row with
+field 4 of the challenge record and **Further Notes** together. Return to `spec` on `pending` or any open question
+affecting scope, behavior, authorization or acceptance, including uncertain effects, even after `ok` or `declined`. Only
+clearly optional implementation details may remain as visible follow-ups after the round ends. A challenge result grants
+no approval.
 
 **The spec on the routine tier.** A brief reads only `approve brief.md`. For initial plan readiness with a pending
 specification, resolve any required intent approval first. On the routine tier
