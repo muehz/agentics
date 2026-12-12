@@ -54,6 +54,9 @@ table padded, as Prettier formats it. Plan Validation Checklist row 4 checks eac
 - **Written by:** `decompose` v[skill version that wrote this plan]
 - **Validated:** not run
 - **Plan review:** [<READY | REVISE> — <c> critical, <i> important, <m> minor, <n> informational, rev <r>, run <k>]
+- **Review scope:** [proposal and delivery approach examined]
+- **Review correction:** [one per blocker, with severity, location, finding, correction, check and observed result or
+  what remains open. Omit when there are none.]
 - **Plan review finding (presented):** [one line per open Minor or Informational finding, as `<finding> (<location>)`;
   omit the line when there is none]
 - **Proportionality:** [pass | reordered | resized | sliced | override by user] — skeleton `[task-id]`→`[task-id]`, [N]
@@ -79,7 +82,8 @@ table padded, as Prettier formats it. Plan Validation Checklist row 4 checks eac
 >   an untouched draft.
 > - **Plan review:** the last run's verdict, its tally by severity, its revision, and its run number. Add
 >   `, self-read (not independent)` for a self-read. Keep an existing `not triggered` line on a plan written before
->   every plan was reviewed.
+>   every plan was reviewed. Keep `REVISE` and its counts after fixes. Record each resolution separately and
+>   [check the final plan](coverage-check.md#review-corrections). Keep its hash in the note, outside the plan.
 > - **Proportionality:** the check's disposition, then the real counts.
 >
 > A slicing-only plan reads `**Result:** not run — slicing only, no tasks`, `**Validated:** not run — slicing only`,
@@ -179,8 +183,8 @@ confirms these lines, and Step 6 writes one `order <n>` row for each.]
 
 `execute` owns this section and appends to it at wave boundaries. `gate` marks an entry `Reconciled`. Leave it empty
 when you write the plan. The section sits outside the approval hash, so an appended entry leaves the approval current.
-After approval, never edit a task to record a divergence, because a body edit makes the approval `stale`, and a stale
-plan approval stops the run. Append an entry instead.
+After approval, append a divergence instead of editing a task to record it. Apply the
+[approval rules](chain-provenance.md#the-provenance-header) to body changes.
 
 ## Documentation impact
 

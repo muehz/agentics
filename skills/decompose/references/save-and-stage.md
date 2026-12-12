@@ -30,15 +30,14 @@ A second `create plan.md` would make the artifact look created twice. The log is
 correct the count.
 
 One `review plan` row follows for each plan-document reviewer return from Step 5, after the `create` row and before the
-`challenge` row. An in-session self-read writes it too. A re-run (round 2) writes its own row. A run that ran no plan
-review writes none.
+`challenge` row. Include an actual self-read. Reuse, corrections and coverage checks write no review row.
 
 The `challenge plan.md` row follows only a write that ran or declined the challenge pass. Otherwise, a slicing-only
 request or a standalone coverage re-check would record a result that never happened.
 
-An update that also answers the execution question yes still writes its `approve plan.md` row. That row records the
-approval transition, not the write. Write it with evidence `auto` and `--expect-blob <hash>`. `<hash>` is the hash that
-`flow status` prints on its `hashes: plan.md text=<hash>` line for the content the user was shown. The
+Only an explicit yes to the displayed plan permits `approve plan.md`. An edit invalidates the offer. Write the row with
+evidence `auto` and `--expect-blob <hash>`. `<hash>` is the hash that `flow status` prints on its
+`hashes: plan.md text=<hash>` line for the content the user was shown. The
 [approval guard](../../execute/references/flow-approval-and-audit.md#the-approval-guard) writes the row only when the
 plan still has that hash.
 
@@ -91,12 +90,12 @@ Set the values below before the snippet runs:
   `decompose write the tasks`, because `execute` refuses a plan with no tasks.
 - `REVIEW_STATUS`, `REVIEW_WHY`, and `REVIEW_EVIDENCE` (`$PlanReviews` in PowerShell) hold one entry per plan reviewer
   return, in order. Each status is `ok` when the verdict is Ready and `failed` when it asked for revision. Each `why` is
-  one line on what the review found. Each evidence is
-  `kind=plan dispatched=<UTC ts, form 2026-10-30T10:00:00Z> round=<1 or 2> blocked=<latency seconds> rev=<n> by=<independent|self>`.
-  `round` is the run's number within revision `rev`, and `by` is `self` for a self-read. Step 5's review budget counts
-  only the rows that name the current `rev=` with `by=independent`, so a row without both pairs is invisible to it. The
-  latency is the whole blocked time, because `decompose` runs no implementer. The entry list is empty when no review
-  ran. The rows carry the same `next` as the `create` row, `CREATE_NEXT`.
+  one line identifying the proposal and tally by severity. For a failed verdict include the blocker IDs or locations so
+  the corrections can be checked against the original findings. Each evidence is
+  `kind=plan dispatched=<UTC ts, form 2026-10-30T10:00:00Z> round=<k> blocked=<latency seconds> rev=<n> by=<independent|self>`.
+  `round` is the actual run within revision `rev`. Use `by=self` for a self-read. The latency is the whole blocked time,
+  because `decompose` runs no implementer. The entry list is empty when no review ran. The rows carry the same `next` as
+  the `create` row, `CREATE_NEXT`.
 
 ```bash
 WORK_ROOT="docs/specs" # or the directory AGENTS.md / CLAUDE.md names
@@ -228,6 +227,10 @@ if ($Storage -eq 'committed' -and $RowWritten) {
     if ($LASTEXITCODE -ne 0) { Write-Error 'row written but not staged; report it'; exit 1 }
 }
 ```
+
+After the snippet, run `agx flow status --folder <work-folder>`. For a failed review, follow
+[Review corrections](coverage-check.md#review-corrections) before the offer or pause. Stage `state.tsv` again after
+logging under committed storage. If a write or check fails, stop and report it.
 
 The rows' fields follow the event table and evidence forms in [flow-state.md](../../execute/references/flow-state.md).
 

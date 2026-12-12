@@ -78,9 +78,13 @@ no-workflow-fits rule), the plan's first deliverable is the **designed workflow 
   Decompose accepts it when its `**Spec review:**` line is recorded under **Scope Decisions**, its Policy Conflicts has
   no `Resolution: open` entry, its **Further Notes** record no unresolved solution blocker, and its `challenge spec.md`
   row is not `pending`. Step 6 then asks the spec's approval with the plan's.
-- **Re-entry.** Two requests need no new plan. A request to approve or execute an existing plan that has no current
-  approval runs Step 6's approval question on that plan as it stands, after the offer gate. "Re-check coverage" runs the
-  [standalone re-run](coverage-check.md#standalone-re-run).
+- **Re-entry.** Read the plan, its sources and the trail. For a draft, resume the unfinished step, verify
+  [review corrections](coverage-check.md#review-corrections) and apply the offer gate. For an existing approval, check
+  that evidence against the version approved before following
+  [readiness and approval rules](../../execute/references/flow-approval-and-audit.md). On `compare`, require the scope
+  comparison before continuing. Retain readiness for verified in-scope changes without another question or approval row.
+  Resolve blocked sources with their owners. Keep exact approval rules where comparison is unavailable. "Re-check
+  coverage" runs the [standalone re-run](coverage-check.md#standalone-re-run).
 
 ---
 
@@ -149,7 +153,8 @@ the ignored `temp/`.
 
 ## Step 4b: Challenge resolutions, blockers, and unattended
 
-- **Reuse.** A prior review of the same unchanged plan can be reused only with its scope and resolutions available.
+- **Reuse.** Reuse a prior challenge only with its scope and resolutions available. Challenge changed scope separately
+  from the Step 5 plan review.
 - **Resolutions.** Rebuild gaps the source already answers or the user answers now in place, then run and report the
   full Step 5 sequence in order through Step 6's approval offer. Any scope assumption inferred from challenge answers is
   an open challenge question that must be asked and resolved before Step 5—never bundled into the approval question.
@@ -187,18 +192,18 @@ the ignored `temp/`.
   approval question, state in so many words in the approval question that `execute` will review every task at Stage 1,
   and set every task's `**Packet review:**` to `yes — plan review was a self-read`. A self-read spends no independent
   run.
-- **Review budget.** Each revision allows two independent runs. Count them from `review plan` rows whose evidence names
-  the current `rev=` and `by=independent` (never from a header line or session memory). A `by=self` row is not counted.
-    - Run 2 happens only when fixes for run 1's findings changed reviewed scope (a task, file, edge, or acceptance
-      criterion). A wording fix causes no run.
-    - A new revision with a fresh budget (`rev` = `last review plan rev + 1`) starts when reviewed scope changes for any
-      reason other than fixing that revision's findings: a user-requested change, an edit request on the approval
-      question, a coverage fix after review, or tasks added after gate's converge pass. Scope that no review covered is
-      never approved or stamped as reviewed.
-    - When the last run of a revision still reports a Critical or Important finding, present the findings and ask
-      whether to revise the plan or stop. Ask no approval question; a finding closes only by a fix, and a user-ordered
-      revision starts the next budget.
-    - A resumed session reads the rows and may dispatch a reviewer while the revision has a run left.
+- **Review budget.** Run one initial plan review per proposal. Start at `rev=1 round=1`. Before readiness, a genuinely
+  different proposal (such as replacing the delivery approach) replaces the draft after any required source decisions.
+  Give it its own review at the next `rev`, round 1. Keep all earlier rows.
+- **Resume.** Read the latest `review plan` row and its scope, findings and resolutions in Provenance. Count actual
+  returns by revision and reviewer, including historical rounds. Count only `by=independent` as independent. A missing
+  required review holds the draft until it runs. If a recorded review lacks evidence, recover the record or hold and
+  identify the gap. Never infer a verdict or repeat a review just because the session changed.
+- **Corrections.** Fix Critical and Important findings, recheck affected checklist rows, dependencies, parallel groups,
+  proportionality and the artifact validator, then check
+  [each finding and final coverage](coverage-check.md#review-corrections). Corrections and edits within the same
+  proposal keep the review revision and round even when a task or edge changes. Record what changed and which checks
+  actually ran. Keep task, integration and completion reviews separate.
 - **Minor and Informational findings.** Present remaining Minor and Informational findings with the execution question,
   each recorded in Provenance as `**Plan review finding (presented):** <finding> (<location>)`. They never block.
 
@@ -206,10 +211,10 @@ the ignored `temp/`.
 
 ## Step 6: Storage, tier, and hand-off
 
-- **Failed-plan override.** A `failed` plan is not offered. After failing rows are reported, a user who tells you to
-  proceed anyway in their own words approves the plan as it stands: show its path and hash, write the `approve plan.md`
-  row with the failing rows in its `why`, and route to `execute`. A direction given before the rows were reported ("then
-  hand it to execute") is not that approval.
+- **Failed-plan override.** Do not offer a failed plan. Report failed checklist rows with the saved path, hash and
+  readiness summary. If all other gates hold and the user explicitly directs execution of that displayed version despite
+  those failures, follow [approval.md](approval.md), list those rows in `why` and keep `**Result:** failed`. This cannot
+  excuse missing review evidence, unresolved blockers or unwaived blocking coverage.
 - **Repository storage and folder identity.** Save the plan as `<plan-parent>/YYYY-MM/<purpose>-<topic>/plan.md` per
   [chain-artifacts.md](chain-artifacts.md). `<purpose>` is one of `feature`, `refactor`, `upgrade`, `infrastructure`,
   `architecture`, `data`, `process`, or `design`. Reuse an existing work folder when a sibling `intent.md` or `spec.md`
@@ -261,9 +266,8 @@ the ignored `temp/`.
   specific-steps clause covers every task. Before any waiver, quote any needed existing code with concrete `path:lines`
   citations. Under a `waive no-code` row, comply across every affected task the user named, list every waived task's
   concrete ID (no placeholders), write the concrete function and test code into each waived task's steps, log
-  `waive no-code` naming those task IDs, record row 8 as `pass (no-code waived by user: <task ids>)`, rerun the
-  plan-document review as a new revision with the waived task IDs passed as waiver scope, print the rerun review result
-  and updated `**Plan review:**` line, and re-show the path, new hash, and approval question if the plan had already
-  been shown.
+  `waive no-code` naming those task IDs, record row 8 as `pass (no-code waived by user: <task ids>)`, and apply Step 5
+  with that waiver scope. Recheck affected rows and final coverage. If already offered, show the updated plan and ask
+  about the new hash when the gates clear.
 - **Row 9 (Commands).** Never fails solely because this session cannot reach a service: reachability is `execute`'s
   verification preflight, and a task naming its runner (user or CI) is valid.

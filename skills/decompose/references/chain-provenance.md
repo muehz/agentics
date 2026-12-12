@@ -36,17 +36,18 @@ only through the [approval guard](../../execute/references/flow-approval-and-aud
 records the go-ahead to execute the plan. `decompose` writes it when the user answers yes to the execution question.
 That yes also confirms the plan's standing orders, so right after it `decompose` writes one `order <n>` row with
 evidence `auto` for each line of the plan's `## Standing orders` section ([save-and-stage.md](save-and-stage.md) gives
-the call). `execute` writes the `approve plan.md` row the same way when it materializes a plan that arrived with no
-repository file. `execute` also writes it the same way when a repository plan has no current `approve` row at invocation
-and the user invoked execute on it. `execute` never writes an `approve plan.md` row for a plan with no `### Task` entry.
-It refuses such a plan and routes to `decompose`. An intent's approval is the user's yes to the one approval question
-`intent` asks. The yes is recorded as an `approve intent.md` row, like the others. No spec work starts without it. The
-middle path's `brief.md` is a chain artifact too. It is hashed and approved like an intent: the user's yes to its one
-approval question is an `approve brief.md` row. A rewrite of an approved artifact makes its approval read `stale`, and
-the user approves again. An entry appended to its `## Divergences` section is not a rewrite.
+the call). When `execute` materializes a session plan, it verifies the user's yes covers that exact plan. Invoking
+`execute` alone gives no approval. Require the same guarded decision for an unapproved repository plan. `execute` never
+writes an `approve plan.md` row for a plan with no `### Task` entry. It refuses such a plan and routes to `decompose`.
+An intent's approval is the user's yes to the one approval question `intent` asks. The yes is recorded as an
+`approve intent.md` row, like the others. No spec work starts without it. The middle path's `brief.md` is a chain
+artifact too. It is hashed and approved like an intent: the user's yes to its one approval question is an
+`approve brief.md` row. Rewriting approved text makes the approval read `stale`. Intent, spec and brief changes require
+fresh approval. For a plan, verify [review corrections](coverage-check.md#review-corrections) against the approved
+version, then follow [readiness and approval rules](../../execute/references/flow-approval-and-audit.md). A successful
+comparison preserves the original go-ahead without approving the edited text.
 
-Nothing the workflow requires after an approval edits the approved text. Each such fact is a `note` row in `state.tsv`,
-never an edit to approved text:
+Record these facts as `note` rows in `state.tsv` without editing approved text.
 
 - a slice's issue link, `note slice-S<n>`
 - a lane's merge, `note lane-S<n>`
@@ -151,10 +152,11 @@ An entry is one list item:
 reconciled entry ends with `Reconciled: <YYYY-MM-DD>.` An entry with no `Reconciled:` ending is open. The open count is
 the number of open entries. Each entry also has one `diverge` row in `state.tsv`.
 
-**Never edit the body of an approved artifact to record a divergence.** A body edit makes the approval `stale`, and a
-stale plan approval stops the run. The approval hash leaves the section out, so an appended entry leaves the approval
-`current` ([flow-state.md](../../execute/references/flow-approval-and-audit.md#approval-and-verification)). Open entries
-are amendments to the approved text. `execute` passes them to every worker. `gate` folds an entry into the body only
-after the user approves the reconciled text in
+**Never edit the body of an approved artifact to record a divergence.** The approval hash leaves the section out, so an
+appended entry leaves the approval `current`
+([flow-state.md](../../execute/references/flow-approval-and-audit.md#approval-and-verification)). Open entries are
+amendments to the approved text. `execute` passes them to every worker. `gate` folds an entry into the body only after
+the user approves the reconciled text in
 [Step 5](../../gate/references/branch/branch-workflow.md#step-5-reconcile-divergences), and the user's yes writes the
-new approval. An entry the user keeps stays open.
+new approval. Recheck and record [review corrections](coverage-check.md#review-corrections) against the reconciled
+version before relying on them. An entry the user keeps stays open.
