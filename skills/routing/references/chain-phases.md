@@ -43,15 +43,14 @@ Otherwise the exit code of `flow where` decides:
   `recall` has already run for this request, name the matches and ask the user for the folder.
 - Exit 5 means the branch is a small fix in progress. Resume it, as [The announcement](#the-announcement) says.
 
-**Selection.** The phase to run is the first word of the current row's `next`. Two lines of `flow status` take
-precedence over it:
+**Selection.** Use the first word of the current row's `next` after these checks, in order.
 
 - A `mismatch:` line selects `recall`. Name the mismatch in the handoff. `execute` writes the repair row on the user's
   yes, and `flow` itself never repairs a mismatch. When `recall` has already run for this request, do not select it
   again: name the mismatch and that repair step.
-- A stale approval stops the run for a new approval. The phase that owns the stale approval runs the reapproval as
-  [Stale approvals and reapproval](../../execute/references/flow-approval-and-audit.md#stale-approvals-and-reapproval)
-  describes. Routing names the stale approval in its handoff and records no approval itself.
+- For a plan, apply [plan readiness](#plan-readiness) before acting on a stale plan. Send other stale artifacts to their
+  owners for [reapproval](../../execute/references/flow-approval-and-audit.md#stale-approvals-and-reapproval). Name the
+  evidence in the handoff. Routing records no approval.
 
 A `next` of `gate` is offered, not run, and selection never creates approval, as
 [What selection does not decide](#what-selection-does-not-decide) says.
@@ -337,13 +336,30 @@ check.
 **A small fix in progress.** When `flow where` exits 5, the branch is a small fix in progress. Announce it with the
 `skip chain` row as evidence. Continue with `execute fix`, or offer `gate` when its `verify fix` row reads `ok`.
 
+## Plan readiness
+
+Before selecting work under a plan, on explicit entry, on every resume and before releasing dependent work, read the
+plan, its sources, trail and fresh `flow status`. Apply [plan readiness](../../execute/references/plan-readiness.md)
+before any stale-plan shortcut. This check also applies to a named task or a handoff to Gate.
+
+1. Return missing or invalid required sources to `intent` or `spec`. After intent changes, verify the specification
+   still covers it, even with unchanged plan text. A routine reviewed draft awaiting its first joint decision can
+   continue planning only.
+2. Require the initial review and [review corrections](../../decompose/references/coverage-check.md#review-corrections)
+   against the draft or, after readiness, the version approved. Keep `review plan failed`. Require a later successful
+   `note coverage` for the latest revision, round and relevant plan hash, covering every blocker. A later failure
+   supersedes it. Send missing proof, unresolved blockers and unwaived coverage gaps to `decompose`.
+3. Read `readiness: plan.md`. On `blocked`, identify the evidence needed and route to its owner. Use the existing exact
+   approval path for an outstanding plan decision or a helper without the line. On `current`, proceed to ordinary
+   preflight. On `compare`, require the full comparison in the linked rule before proceeding. Changed sources can
+   require it even when the plan approval reads current. Continue after success without repeating the approval or
+   divergence. Hold unresolved differences. Repeat on drift.
+
 ## What selection does not decide
 
-- **Consent.** Selection never creates approval. An `approve plan.md` row that `flow status` lists as current is the
-  consent to execute the plan's scope, whichever way the user arrived. A selected `execute` is therefore announced and
-  run with no forwarding question. `execute` still runs its own preflight on the plan. Commit, push, pull request
-  creation, paid runs, and merge keep their own gates. A plan whose `**Coverage:**` line names an unwaived blocking item
-  is not settled. `execute` refuses it at Step 1.
+- **Consent.** Selection never creates approval. After readiness is established, announce and run a selected `execute`
+  without a forwarding question. Its preflight still runs. Commit, push, pull request creation, paid runs and merge keep
+  their own gates.
 - **Unconfirmed approvals.** An approval that `flow status` reports as `unconfirmed here` is not consent and not a
   settled route ([forwarding.md](forwarding.md#the-route-is-already-settled)). Its row arrived by merge, pull or copy.
   The phase that needs the approval presents the artifact and asks once, and a yes writes a new row. An unattended run,
@@ -351,6 +367,5 @@ check.
   phase, writes a `pause` row, and reports the artifact as unconfirmed. It never confirms on the user's behalf.
 - **Completion.** A `next` of `gate` is offered, not run. Completion is an explicit request, never inferred from
   `plan.md`.
-- **Explicit requests.** A request that already names its phase keeps its own approval path and skips selection. Two
-  cases qualify: a named phase skill, or a named approved plan the user asks to execute. Routing's Step 0 **Already
-  decomposed** test reads that plan before it accepts the claim.
+- **Explicit requests.** Naming a phase or asking to execute a named plan skips selection. The phase still checks
+  [plan readiness](#plan-readiness) before acting. Routing reads a claimed plan under Step 0's **Already decomposed**.

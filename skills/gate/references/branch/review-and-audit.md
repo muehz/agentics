@@ -100,15 +100,29 @@ line then keeps the tally with its mark and adds `; full depth waived`, and Step
 [What a reader sees](../../../execute/references/flow-state.md#what-a-reader-sees) defines them. Each failure is an
 Important finding:
 
-- **The plan approval.** The `approvals:` line must list `plan.md` (or `brief.md`) as `current`. A `stale` or
-  `unconfirmed here` approval is the user's own approval, a safety gate: gate never writes it for them. When the
-  artifact's text, path, and hash have already been shown and the user replies affirmatively (e.g., "mark it approved"),
-  write `approve <artifact> --expect-blob <hash>` immediately with no second question. Otherwise present the artifact by
-  its path and the hash from its `hashes:` line, and ask once whether the user approves the current text. A yes writes
-  the `approve` row through the guard, as Step 5 shows. A no writes `approve <artifact> declined`, and the gate holds:
-  the finding takes no accept or defer, and Step 11 proposes keeping the branch while the user revises the artifact
-  through `decompose` (for `plan.md`) or `intent` (for `brief.md`) and approves it again. The unattended default is to
-  ask nothing and hold the same way.
+- **Plan readiness (safety gate).** For a plan, apply [plan readiness](../../../execute/references/plan-readiness.md) on
+  entry, on every resume and again before completion. Return missing or invalid required sources to `intent` or `spec`.
+  Recheck specification coverage after intent changes. Require the initial review and
+  [review corrections](../../../decompose/references/coverage-check.md#review-corrections) against the approved version
+  before comparing. A failed review stays failed. Require matching later correction and coverage proof with no
+  superseding failure. Return missing proof, unresolved blockers or unwaived coverage gaps to `decompose`. Waiving
+  branch review changes none of these checks.
+    - On `current`, continue the audit. On `compare`, run the full comparison even for unchanged plan text. Use verified
+      history when available. With an attested original link but no copy, disclose the missing diff and check the whole
+      outline against approved sources and task evidence. After success, keep the original approval and any stale
+      diagnostic. Never ask again, duplicate a divergence or propose a body edit for a reconciled change.
+    - On `blocked` or unresolved differences, name the gap and hold for its owner. A missing required check must be
+      restored or changed through its governing document. Approval of the plan alone cannot clear these gaps.
+- **Exact approval (safety gate).** Require current approval for a brief, for a plan under an older helper without
+  readiness output and wherever the shared rule requires exact approval. Once other prerequisites hold, show the text,
+  path and hash and ask once for the outstanding decision under
+  [approval](../../../routing/references/contracts/approval.md). Apply an existing answer to that unchanged offer
+  without repeating it. A yes uses `approve <artifact> --expect-blob <hash>` through the guard. A no writes
+  `approve <artifact> declined` and holds for `decompose` (plan) or `intent` (brief). Unattended, hold without asking.
+- **Completion proof.** Independently require task evidence, required task and integration reviews, verification and the
+  controller audit below. Match proof to the current obligations. An old identifier, an obsolete check or a drop that
+  loses a required outcome cannot close a task. Require fresh proof for changed obligations. Keep missing required proof
+  open for `execute` even after successful comparison.
 - **The tasks.** Each in-scope task needs a latest `verify <task>` row with status `ok`, or a `drop <task>` row, which
   closes it. Skip a `verify` row that an `invalid:` line of `flow status` names, matched as
   [Invalid rows](../../../execute/references/flow-commands.md#invalid-rows) says: the latest row is the latest one no

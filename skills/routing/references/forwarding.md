@@ -57,12 +57,11 @@ target's own approval gates.
 A route is already settled when one of these holds:
 
 - the user named the phase skill themselves (`/agentics:gate branch`, or the same request in words);
-- an approved plan records the execution approval (`flow status` lists a current `plan.md` approval);
+- the plan for this item meets [plan readiness](chain-phases.md#plan-readiness) after all required checks;
 - the user named the step in the request, its turn has come, and it touches what the user named.
 
 That is the answer the offer would ask for. When a route is settled, announce it in one line and run. Do not ask the
-yes/no question. Forwarding does not weaken consent. The approval already happened, and a repeated question would only
-relitigate a decided answer.
+yes/no question. A settled route answers only the handoff question. The target still checks consent.
 
 A step the user named in the request is a commit, a push, a draft pull request, starting execution after planning, or
 posting a named comment or issue. It is settled in every skill, with no second question. It covers only what the user
@@ -75,10 +74,10 @@ on one open PR or a linear chain of them. An open spec gap withholds both. A dra
 the plain draft proposal. It never authorizes a stack. A stack needs its own yes
 ([gate's Answers](../../gate/references/branch/propose-and-execute.md#answers)).
 
-Execution that the user named up front ("plan this, then hand it to execute") is settled when planning ends. The plan is
-shown, by its path and hash at least, before the approval row is written. An approved plan whose `**Coverage:**` line
-lists an unwaived blocking item is not settled. Such a plan goes to `/agentics:decompose`, with the blocking items
-named. `execute` itself refuses such a plan, so a forward there would stop at its Step 1.
+Naming execution up front settles the handoff only. Require [the plan decision](contracts/approval.md#plan-decisions)
+and check [plan readiness](chain-phases.md#plan-readiness) before implementing a plan, including on explicit invocation.
+Resolve source holds first. Send missing review or correction proof and unwaived blocking `**Coverage:**` items to
+`/agentics:decompose`, naming the gaps.
 
 An approval that `flow status` reports as `unconfirmed here` is not a settled route. The phase that needs the approval
 presents the artifact and asks once, and a yes writes a new row. An unattended run cannot ask, so it stops before that
@@ -92,9 +91,8 @@ Two kinds of step are never settled by an earlier statement.
 - A write that changes what later agents are told: an instruction file, a skill, a generated verification skill or its
   helper scripts. It needs the user's yes in the session, after the exact text to be written is shown.
 
-The same holds for a phase that the current row's `next` selected. A selected `execute` on a plan with a current
-`plan.md` approval for this item is settled, whichever way the user arrived
-([chain-phases.md](chain-phases.md#what-selection-does-not-decide)).
+A phase selected by `next` follows the same rules. A stale plan can retain readiness after successful comparison. A
+current approval alone cannot settle changed sources.
 
 ## Target classification
 
@@ -104,19 +102,21 @@ and the requested scope. It never reclassifies the target.
 Read the rows in order: the first match wins. Check [the settled route](#the-route-is-already-settled) before the table:
 a settled route removes an offer's question and changes no other row.
 
-| Target                                                                                                                                                      | Behavior                 | Why                                                                                                                                              |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `/agentics:review feedback`, `/agentics:review interactive`, `/agentics:review axes`, `/agentics:challenge`, `/agentics:diagnose`, `/agentics:zealot tests` | A. auto-forward          | Local only. See the note on `/agentics:zealot tests` below the table.                                                                            |
-| `/agentics:gate` for a readiness question ("Is this ready to merge?")                                                                                       | A. auto-forward          | Its Step 0 refreshes the evidence read-only, answers, and runs nothing                                                                           |
-| `routing`, `/agentics:intent`, `/agentics:spec`, `/agentics:decompose`                                                                                      | A. auto-forward          | They select a phase or write local lifecycle artifacts. Their own approval questions still fire.                                                 |
-| `/agentics:execute` on an approved plan whose `**Coverage:**` line lists an unwaived blocking item                                                          | to `/agentics:decompose` | Name the blocking items. `execute` refuses such a plan.                                                                                          |
-| `/agentics:execute` on a plan whose approval reads `unconfirmed here`                                                                                       | ask first                | The phase that needs the approval presents the plan and asks once                                                                                |
-| `/agentics:execute` on a plan with a current approval                                                                                                       | settled route            | The approval already happened                                                                                                                    |
-| `/agentics:execute` on a plan with no current approval                                                                                                      | to `/agentics:decompose` | [Approval](contracts/approval.md) is the user's yes in any wording, the execution question, or execution named up front. A forward is never one. |
-| `/agentics:gate`, `/agentics:triage pr`, `/agentics:gh` writes, `/agentics:git`, `/agentics:git resolve`, `/agentics:scaffold`, `/agentics:threat-model`    | B. offer                 | They write code, push, post, or change repository files other than lifecycle artifacts                                                           |
-| "No skill", normal implementation                                                                                                                           | boundary statement       | Say that this skill has no workflow for the job. The session may do the work directly. Never a stop.                                             |
-| `_forbidden_`, CI                                                                                                                                           | no forward               | State the boundary and stop. See the guard rails.                                                                                                |
-| Otherwise: any target that no row above names                                                                                                               | B. offer                 | An unnamed target may write, push, or post                                                                                                       |
+| Target                                                                                                                                                      | Behavior                 | Why                                                                                                                    |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `/agentics:review feedback`, `/agentics:review interactive`, `/agentics:review axes`, `/agentics:challenge`, `/agentics:diagnose`, `/agentics:zealot tests` | A. auto-forward          | Local only. See the note on `/agentics:zealot tests` below the table.                                                  |
+| `/agentics:gate` for a readiness question ("Is this ready to merge?")                                                                                       | A. auto-forward          | Its Step 0 refreshes the evidence read-only, answers, and runs nothing                                                 |
+| `routing`, `/agentics:intent`, `/agentics:spec`, `/agentics:decompose`                                                                                      | A. auto-forward          | They select a phase or write local lifecycle artifacts. Their own approval questions still fire.                       |
+| `/agentics:execute` with missing or invalid required sources                                                                                                | to the source owner      | Resolve intent, specification and coverage first.                                                                      |
+| `/agentics:execute` with missing review, unresolved corrections or unwaived blocking coverage                                                               | to `/agentics:decompose` | Name the gap.                                                                                                          |
+| `/agentics:execute` with plan approval `unconfirmed here`                                                                                                   | ask first                | The phase that needs approval presents the plan and asks once.                                                         |
+| `/agentics:execute` after [plan readiness](chain-phases.md#plan-readiness) succeeds                                                                         | settled route            | Run preflight without repeating the readiness question.                                                                |
+| `/agentics:execute` with an unresolved comparison                                                                                                           | hold                     | Name the uncertainty or return the change to its owner.                                                                |
+| `/agentics:execute` on any other plan needing approval                                                                                                      | to `/agentics:decompose` | Apply [the plan decision](contracts/approval.md#plan-decisions). Naming execution in advance settles the handoff only. |
+| `/agentics:gate`, `/agentics:triage pr`, `/agentics:gh` writes, `/agentics:git`, `/agentics:git resolve`, `/agentics:scaffold`, `/agentics:threat-model`    | B. offer                 | They write code, push, post, or change repository files other than lifecycle artifacts                                 |
+| "No skill", normal implementation                                                                                                                           | boundary statement       | Say that this skill has no workflow for the job. The session may do the work directly. Never a stop.                   |
+| `_forbidden_`, CI                                                                                                                                           | no forward               | State the boundary and stop. See the guard rails.                                                                      |
+| Otherwise: any target that no row above names                                                                                                               | B. offer                 | An unnamed target may write, push, or post                                                                             |
 
 `/agentics:zealot tests` writes only disposable mutant worktrees and snapshot files under the host temporary directory,
 plus the worktree metadata Git keeps for them. It removes all of it before it reports.

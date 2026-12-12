@@ -24,7 +24,7 @@ Mark qualifying slices `**Lane:** yes` after the **Dependencies** line of each q
 shares a file with another open lane (never disqualify on a later dependent slice), or on every slice of a consolidated
 single-path plan. Mark lanes against the merge state when the plan is written. After the plan is approved, a lane's
 merge is recorded as a `note lane-S<n>` row, never as an edit to the plan, because an edit makes the approval stale.
-Re-mark lanes only on a plan update that already needs a new approval. A lane adds no approval question and no file;
+Re-mark lanes only during a plan update subject to the re-entry check. A lane adds no approval question and no file;
 `execute` writes the launch packets.
 
 ### Bespoke workflow design
@@ -78,13 +78,17 @@ no-workflow-fits rule), the plan's first deliverable is the **designed workflow 
   Decompose accepts it when its `**Spec review:**` line is recorded under **Scope Decisions**, its Policy Conflicts has
   no `Resolution: open` entry, its **Further Notes** record no unresolved solution blocker, and its `challenge spec.md`
   row is not `pending`. Step 6 then asks the spec's approval with the plan's.
-- **Re-entry.** Read the plan, its sources and the trail. For a draft, resume the unfinished step, verify
-  [review corrections](coverage-check.md#review-corrections) and apply the offer gate. For an existing approval, check
-  that evidence against the version approved before following
-  [readiness and approval rules](../../execute/references/flow-approval-and-audit.md). On `compare`, require the scope
-  comparison before continuing. Retain readiness for verified in-scope changes without another question or approval row.
-  Resolve blocked sources with their owners. Keep exact approval rules where comparison is unavailable. "Re-check
-  coverage" runs the [standalone re-run](coverage-check.md#standalone-re-run).
+- **Re-entry.** Read the plan, sources, trail and fresh `flow status`. Return missing or invalid required sources to
+  `intent` or `spec`. If intent changed, verify that the specification still covers it before relying on it. For a
+  draft, resume the unfinished step, check [review corrections](coverage-check.md#review-corrections) against the
+  current draft and apply the offer gate. Preserve the routine hand-off for a first decision. For an existing approval,
+  require the initial review and matching correction evidence for the version approved. Recover missing proof here
+  before any comparison. Then follow [plan readiness](../../execute/references/plan-readiness.md). On `blocked`, resolve
+  the named gap with its owner. Use exact approval for an older helper or an edit ineligible for comparison. Hold
+  unresolved comparisons for clarification or correction. On `current`, continue normal preflight. On `compare`, require
+  the full comparison even when only a source approval changed. After verified in-scope edits, continue without another
+  offer or approval row. Recheck on every resume and before releasing work. "Re-check coverage" runs the
+  [standalone re-run](coverage-check.md#standalone-re-run).
 
 ---
 

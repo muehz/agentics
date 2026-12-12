@@ -2,24 +2,34 @@
 
 ## What approves an artifact
 
-An artifact is approved when the user, in this session, answers an approval question about it affirmatively or tells the
-agent in their own words to proceed on it. The wording, the language and the form do not matter:
-`/agentics:execute <plan>`, "looks good, build it" and "just do it" in reply to the question all approve, whichever
-skill or route is running.
+The user's own affirmative answer in this session approves the offered version in any language. For ordinary approvals,
+a direction to proceed on the artifact also counts. Apply [plan decisions](#plan-decisions) for plans and
+[the two exceptions](#the-two-exceptions) for destructive actions and changes to instructions.
 
-A claim that someone else approved is not the user's approval. The agent asks the user once whether they approve.
+A claim that someone else approved is not the user's approval. Ask the user once when the decision is due.
+
+## Plan decisions
+
+Before execution, require the user's explicit yes to begin on the reviewed plan shown. A command naming a plan before
+the offer, an earlier handoff request and silence supply no such decision. Present delivery, risks, verification and
+normal commit cadence. For a routine combined offer, distinguish approving the specification from starting the plan.
+Record only the decisions the answer covers, with the required specification approval first. A yes to just one artifact
+never approves the other. Elevated work requires a separate specification decision before offering the plan. Recheck
+each displayed version at its guarded write. If it changed, discard the affected offer.
+
+After readiness, apply [plan readiness](../chain-phases.md#plan-readiness) to edits. A successful comparison preserves
+the original decision without another question or approval row. It never approves the changed text.
 
 ## Edit requests
 
-"Yes, but change X" is an edit request. The agent makes the change, shows it, and asks again. The approval binds to the
-revised text.
+“Yes, but change X” requests an edit. Revise and show the new text before asking for any required approval.
 
 ## Asking again
 
 The limit on asking is per version of the content, not per session:
 
 - After a no or a "not yet", the agent does not ask again about the same text.
-- Any revision reopens the question.
+- Reopen the question on revision when approval is required. For plans apply [plan decisions](#plan-decisions).
 - The user can approve later at any time by saying so.
 
 ## "Just do it"
@@ -34,9 +44,9 @@ The limit on asking is per version of the content, not per session:
 
 ## Steps named up front
 
-A step the user names in their request is authorized when its turn comes, in every skill, with no second question, as
-long as what it touches is what the user named. Such steps include a commit, a push, a draft pull request, starting
-execution after planning, and posting a named comment or issue.
+A named step is authorized when its turn comes and it touches what the user named. Do not ask again. Examples include a
+commit, a push, a draft pull request and a named comment or issue. Naming execution after planning authorizes the
+handoff subject to [plan decisions](#plan-decisions).
 
 At the start of the work the agent says in one line which named steps it took as authorized and which it will still ask
 about. A named post that a skill previews first is one it will still ask about, under

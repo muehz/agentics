@@ -8,6 +8,14 @@ Step 13 (worktree cleanup), and Step 14 (write trail rows).
 The exit is one message: the status lines that apply, every finding with its severity, the advice list, and then either
 the questions or the proposal.
 
+On a plan flow, recheck [Step 8 item 2](review-and-audit.md#step-8-review-and-audit). If the plan, governing sources,
+approval evidence or orders changed, discard the comparison and repeat the checks. A successful comparison needs no
+approval question, even with stale plan text. Keep the missing-diff disclosure when history was unavailable. A readiness
+hold, missing required completion proof or blocking spec or plan review finding stays open until resolved through its
+owner ([severity.md](../../../routing/references/contracts/severity.md#rules)). Treat these and held brief approvals as
+unanswered Important findings when setting status. Exclude them from finding questions, acceptance, deferral and waiver.
+Keep the branch while held.
+
 **Status lines.** Print a line only for a step that ran or was waived. A step that did not apply prints nothing (omit
 `Work folder:`, `Reconcile:`, and `Converge:` on a no-flow run), and one closing sentence names the steps that did not
 run and why, when any normally runs. The lines are `Gate status:`, `Tests:`, `Work folder:`, `Reconcile:`, `Docs:`,
@@ -59,10 +67,6 @@ answer writes a new row.
 - **Defer.** Write `waive finding <lane> <locator>` with the issue link in its evidence (`issue=<link>`), for an
   unaccounted commit too. A deferral with no link is recorded as an accept.
 
-A plan or brief approval that is not `current` gets no such question: it is the safety gate Step 8 holds, and it closes
-only by a new approval of the artifact. A blocking finding of a spec or plan review closes the same way, by a fix or a
-revision of the artifact ([severity.md](../../../routing/references/contracts/severity.md#rules)).
-
 A Minor finding gets no question. When the trigger in
 [Instruction lessons](../../SKILL.md#cross-cutting-rules-all-four-modes) fired, its question joins this round as a
 question of its own.
@@ -74,7 +78,7 @@ destination and mention the others in one clause at most: no ❓, no ➡️ line
 
 | Situation                                                | Proposed destination                                                |
 | -------------------------------------------------------- | ------------------------------------------------------------------- |
-| A plan or brief approval is held (Step 8)                | keep the branch, with the revision path from Step 8                 |
+| Step 8 holds readiness, approval or required proof       | keep the branch, with the resolution path from Step 8               |
 | Converge withholds merge and pull request                | keep the branch, with the ways forward from Step 9                  |
 | The Security lane is incomplete and not waived           | keep the branch, with the ways forward from Step 8                  |
 | The controller audit was not computed, or not run        | keep the branch, with the ways forward from Step 8                  |

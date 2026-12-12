@@ -18,7 +18,7 @@ Every part below follows these rules:
 
 - The tidy step never deletes content: it moves, renames, and untracks, and it untracks only on the answer "untrack
   them" to its one question about the index. Its only edits are a `derived-from` line and relative links, and it never
-  edits an artifact whose approval reads `current` (part 8).
+  edits a current artifact or a plan subject to comparison (part 8).
 - A name collision keeps both copies. The moved entry takes the lowest free numbered name.
 - Tracked or force-added paths leave the index with `git rm -r --cached --ignore-unmatch`, only on that answer, and
   their local contents stay on disk. Untracked extras move into `temp/` without a question.
@@ -308,17 +308,18 @@ git rm -r --cached --ignore-unmatch -- "$F/temp"
 **8. Apply the legacy rule and fix references.** Read `flow status --folder <folder>` first. An approval binds the whole
 artifact except its `## Divergences` section and a plan's `## Standing orders` section
 ([flow-state.md](../../../execute/references/flow-approval-and-audit.md#approval-and-verification)), so an edit
-elsewhere makes it `stale`. Part 8 never edits a file that the `approvals:` line lists as `current`. For such a file it
-reports each `derived-from` rewrite or link fix it would make as a dangling name or link, and leaves the file unchanged.
+elsewhere makes it `stale`. Protect every file with current approval and every plan with `readiness: plan.md compare`,
+including after successful comparison. Never use cleanup to repair blocked or uncertain provenance. If the status cannot
+be established, leave the file alone. Report each skipped rewrite or link fix as a dangling name or link.
 
-When `plan.md` or `spec.md` names `[design.md]` in its `derived-from` field, and its approval is not `current`, edit the
-line to `derived-from: none` only when part 6 moved that `design.md` in this run, or a `temp/design.md` already exists
-by exact name. Re-check the header against
+Only in unprotected files, when `plan.md` or `spec.md` names `[design.md]` in its `derived-from` field, edit the line to
+`derived-from: none` only when part 6 moved that `design.md` in this run, or a `temp/design.md` already exists by exact
+name. Re-check the header against
 [The provenance header](../../../decompose/references/chain-artifacts.md#the-provenance-header) after the edit. When no
 `design.md` exists at the root or in `temp/`, leave the header alone and report the dangling name. Fix the relative
 links in the folder's `intent.md`, `plan.md` and `spec.md` that pointed at a path this step moved, in the same
-unapproved files. Report the hits for each old path outside the folder, from the `git grep` lines parts 5 and 6 printed,
-and edit none of them. Never rewrite `state.tsv` or a history `*.tsv` file.
+unprotected files. Report the hits for each old path outside the folder, from the `git grep` lines parts 5 and 6
+printed, and edit none of them. Never rewrite `state.tsv` or a history `*.tsv` file.
 
 **9. Recheck, report, and commit.** Repeat part 2's listing and the coverage check. The root holds only canonical names,
 history `*.tsv` files, and the entries reported and left in place. The report is one `Work folder:` line that reads

@@ -30,7 +30,7 @@ Read in order; first match wins. Kinds follow [forwarding.md](../routing/referen
 4. **Spec with no current approval and no recorded `**Spec review:**`, open policy conflict, no header, or a spec/intent outside a work folder (no readable approval)** — _cannot_: its owner (`spec` or `intent`).
 5. **Approved `brief.md`** (one-task middle-path change) — _cannot_: `execute`.
 6. **Bug/failure fix with unproven root cause** (proven = user/diagnose names faulty code location and behavior) — _cannot_: `diagnose`.
-7. **Request to implement a plan with current approval or pending scope comparison** — _cannot_: `execute`. Handle requests to repair review evidence here.
+7. **Request to implement a plan after readiness checks pass** — _cannot_: `execute`. Repair review evidence here.
 8. **Request to verify finished work** — _cannot_: `gate`.
 9. **Backlog story splitting for sprint refinement** without intent/spec/design/inline requirements — _cannot_: no skill; say so and help directly if asked.
 10. **One action with nothing to sequence** — _better elsewhere_: no skill; do directly.
@@ -95,6 +95,8 @@ Report state, plan path, and what remains:
 - **Approved:** committed plan with `approve` + `order` rows, route to `execute`.
 
 ### Step 0: Preflight — Confirm the Input Fits
+
+For existing plans, apply [re-entry](references/step-procedures.md#step-0-preflight-edge-cases) before forwarding, editing or offering approval. Resolve invalid sources with their owners first. A reviewed routine spec pending its first decision cannot replace a revoked or stale approval. Recheck after edits and before handoff. When readiness survives, skip the approval offer.
 
 Answer hypothetical/exploratory asks briefly and offer real planning in one line. Else match **Don't use when** in order. A **cannot** forward writes no skeleton plan: forward once per [forwarding.md](../routing/references/forwarding.md) naming the target's open question. If the user insists after a missing-requirements forward, ask once for the open requirements without assuming them or forwarding again; write the plan only after requirements or confirmed assumptions arrive. Edge cases: [step-procedures.md](references/step-procedures.md#step-0-preflight-edge-cases), [standalone coverage re-run](references/coverage-check.md#standalone-re-run).
 
