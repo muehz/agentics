@@ -84,6 +84,7 @@ func TestPlanReadinessStatusRepeatedPlanHash(t *testing.T) {
 	}{
 		{"distinct seconds", "blocked", time.Second, false},
 		{"same second", "blocked", 0, false},
+		{"interrupted tied approval", "blocked", 0, false},
 		{"fresh proof across seconds", "compare", time.Second, true},
 		{"fresh proof within second", "compare", 0, true},
 	} {
@@ -118,6 +119,12 @@ func TestPlanReadinessStatusRepeatedPlanHash(t *testing.T) {
 				links++
 			}
 			approve("spec.md", revision, "revised")
+			if tc.name == "interrupted tied approval" {
+				// An unfinished line swallows the next approval, leaving
+				// only the earlier consent and link readable for this hash.
+				path := ledgerPathOf(fx.repo)
+				writeFile(t, filepath.Dir(path), filepath.Base(path), strings.Join(readLines(t, path), "\n")+"\npartial\t")
+			}
 			approve("plan.md", linkedPlan, "renewed")
 			approve("spec.md", linkedSpec+"Third revision\n", "latest")
 			writeFile(t, dir, "plan.md", linkedPlan+"Edited\n")
