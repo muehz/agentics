@@ -41,31 +41,46 @@ controller audit, and red-commit check to Step 11. Even when `Tests:` reads `not
 Step 11 still proposes a draft PR (and Option 2 still opens one if authorized), with `Tests: not run` and `BLOCKED`
 reported honestly unless a safety or withheld hold in the proposal table below keeps the branch.
 
-**Questions.** While a Critical or Important finding has no fix and no answer, the message asks one question per finding
-and ends there, before any proposal. A named destination waits too. A finding has an answer when the user gave one in
-this run, or when an `attested` `waivers:` line answers it as Step 8 item 7 says; that finding gets no question and is
-listed as `accepted <date>` with the row's reason. Every other finding with a recorded `waive` row is asked again,
-naming the earlier answer and its date. The ➡️ line recommends from the finding itself, never from the row, and the new
-answer writes a new row.
+**Questions.** Keep the independent holds above and any unavailable audit out of this round. For other Critical or
+Important findings, including documentation, apply proven ownership and valid answers from this run or Step 8 item 7
+first. Ask one question per remaining finding in one round and wait before proposing or acting on any destination.
+Unattended, stop without asking when an answer is missing. Name any earlier answer and date. Explain what changed, which
+work waits and the consequence of each choice. Keep the lane, locator, exact paths and audit output as supporting
+evidence. Recommend from the finding itself.
 
 ```text
-❓ **Q1** - **<severity> finding: <lane> <locator>**: <the finding in one line>. Fix it, accept it, or defer it to an issue?
+❓ **Q1** - **Retry guidance**: The guide still promises three attempts. Should we fix the guide, accept the discrepancy, or defer it to a linked issue?
 
-➡️ <the recommended answer and why>
+➡️ Fix the guide so readers can predict when retries will stop.
 ```
 
-- **Fix.** Gate never fixes a finding. The fix comes from `execute`, as a fix task under the same plan, or from
-  `execute fix` for a small fix, or from the user, and its commit gets the `commit fix` row its author writes. When the
-  user says the fix landed, the checks re-run once under the re-run budget.
-- **Accept.** For an `audit` finding from an `unaccounted:` line (including when the user explicitly asks to record or
-  add that unaccounted commit), write `commit user` with `auto:<sha>` for that commit immediately—never an unearned
-  `verify` row and no further question—in the form [Commit rows](branch-workflow.md#commit-rows) gives, with
-  `--folder <work-root>/unassigned` on a small fix, and no `waive` row. `flow log` attests the row, so the commit is
-  accounted for and this clone does not ask again. Every other Accept, a `mismatch:` or `red-commit` finding on
-  `commit:<sha>` included, writes `waive finding <lane> <locator>`, with the locator
-  [emission.md](../emission.md#the-waive-row) defines, and the user's reason or `none given`. No reason is asked for.
-- **Defer.** Write `waive finding <lane> <locator>` with the issue link in its evidence (`issue=<link>`), for an
-  unaccounted commit too. A deferral with no link is recorded as an accept.
+For an unexplained commit, inspect the actual diff. Name the affected files in plain language and make Accept an
+explicit statement of ownership. For example, “A change in the retry settings doubles the wait. Should I investigate,
+did you make or request this change, or should we defer it to a linked issue? Work relying on it stays paused until we
+know its source.”
+
+- **Fix.** Send the finding to the responsible owner for investigation and correction. Gate makes no fix. Use `execute`
+  for a fix task, `execute fix` for a small fix or the user for their own work. The author records the correction with
+  `commit fix` or repairs the evidence as Step 8 describes. Keep the finding open until rechecked.
+- **Accept an unexplained commit.** Require explicit confirmation the user made or directed this specific change, or
+  reliable evidence of their earlier instruction tied to the actual diff. A generic “accept”, a request to record it,
+  permission to continue, author name, subject, copied row or silence cannot establish this. While uncertain, hold
+  dependent work for confirmation or investigation. With proof, immediately write one `commit user` with `auto:<sha>`
+  and the reason under [Commit rows](branch-workflow.md#commit-rows), using `--folder <work-root>/unassigned` for a
+  small fix. Require local attestation. Never write a waiver or verification for that acceptance.
+- **Other Accept.** For documentation, `mismatch:`, `red-commit` and other eligible findings write
+  `waive finding <lane> <locator>` with the user's reason or `none given` under
+  [emission.md](../emission.md#the-waive-row). Ask for no reason. A waiver neither attributes the commit nor repairs
+  evidence.
+- **Defer.** Record the same finding waiver with `issue=<link>`, including for an unexplained commit. Without a link,
+  explain that this would count as Accept and apply the corresponding Accept requirements before recording anything.
+  Never infer ownership from deferral.
+
+Record each disposition once. On investigation or pause retain the blocker and reason. A waiver or deferral never
+releases execution that depends on unexplained work. After correction or attribution rerun applicable checks and the
+Step 8 audit from the same base before continuing, even for a row-only repair. Honor the re-run budget for new commits.
+On resume verify the trail and audit before writing again. Reuse valid records and report unresolved or unavailable
+evidence.
 
 A Minor finding gets no question. When the trigger in
 [Instruction lessons](../../SKILL.md#cross-cutting-rules-all-four-modes) fired, its question joins this round as a
@@ -93,12 +108,12 @@ destination and mention the others in one clause at most: no ❓, no ➡️ line
 
 - A yes to the proposed draft pull request, push, or refresh authorizes the push and the pull request write for this
   branch. A yes to a stack offer authorizes `link` and the pushes and draft pull requests the offer named.
-- A destination the user named earlier answers the step when the request named this branch, or was made during this gate
-  run. State the proposal once as the record and continue into Step 12. A destination named for another branch, or in an
-  earlier gate run, authorizes nothing here. A named push or pull request covers the plain draft path only; a stack
-  offer still needs its own yes.
-- Another destination named in reply (merge locally, keep, discard) runs that option. While converge, the Security hold
-  or an audit not computed withholds merge and pull request, a merge or pull request gets that hold again in one line.
+- A destination the user named earlier answers the step only when no hold prevents it and the request either named this
+  branch or came during this gate run. State the proposal once as the record and continue into Step 12. A destination
+  named for another branch, or in an earlier gate run, authorizes nothing here. A named push or pull request covers the
+  plain draft path only; a stack offer still needs its own yes.
+- Another destination named in reply (merge locally, keep, discard) runs that option. While any hold above withholds
+  delivery, keep the branch and repeat the hold in one line even for a previously named merge, push or pull request.
 - Option 1 on a base that has a remote counterpart runs only on the user's explicit choice, after one line that says the
   local base will then be ahead of its remote and that pushing the base is the user's step.
 - "Not yet" or "stop" ends the run as [Stops](branch-workflow.md#stops) says.
@@ -320,4 +335,4 @@ Remove the session files at the end, for every option. The command is the same i
 rm -f -- '<scratch>/gate-branch' '<scratch>/gate-worktree' '<scratch>/gate-base' '<scratch>/gate-push-remote'
 ```
 
-Remove each `<scratch>/reconcile-<artifact>` copy that Step 5 made the same way, naming each file.
+Remove each completed `<scratch>/reconcile-<artifact>` copy that Step 5 made the same way, naming each file.

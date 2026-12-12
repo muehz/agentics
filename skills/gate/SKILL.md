@@ -159,11 +159,8 @@ Load [references/change/change-workflow.md](references/change/change-workflow.md
 - **Authorization.** Honor named steps when due under [approval.md](../routing/references/contracts/approval.md). For discard, dropping a release
   tag or deleting a change record, confirm once at action time with the user naming the action or target. Any clear affirmative in any language confirms ordinary steps. A local
   commit authorizes no push. Push permission covers only the named branch.
-- **Approval is the user's.** When approval is required, show text, path and hash and ask. On a clear affirmative
-  in any language, use the [guard](../execute/references/flow-approval-and-audit.md#the-approval-guard) immediately
-  with `approve <artifact> --expect-blob <hash>` for the unchanged offer. An edit request invalidates the offer. Never ask twice about an answered offer. Likewise, a user's
-  explicit request to record or add an unaccounted commit is itself the Accept: write `commit user` with `auto:<sha>`
-  immediately (never an unearned `verify` row) and ask nothing further.
+- **Approval is the user's.** Show the exact text or diff and explain the choice. Keep the path and hash as supporting evidence. On a clear yes in any language for the unchanged offer, use the [guard](../execute/references/flow-approval-and-audit.md#the-approval-guard) immediately with `approve <artifact> --expect-blob <hash>`. An edit invalidates the offer. Never ask twice about an answered offer.
+- **Commit ownership.** Attribute unexplained work only when the user made or directed that change (Step 11). A request to record it alone supplies no such evidence.
 - **Outbound text.** Draft every text gate sends before it leaves the machine, including pull request bodies and
   change-record issues. Apply the [outbound checks](../gh/references/posting-envelope.md#outbound-checks) to directly posted text and report what was withheld. An unnamed post
   is shown and confirmed once, by any clear affirmative. Git runs the final [session artifact check](../git/references/push.md#check-session-artifacts-before-pushing)

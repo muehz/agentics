@@ -8,17 +8,17 @@ launcher-path fallback [flow-state.md](../../execute/references/flow-commands.md
 
 ## The rows
 
-| Row                                        | Written when                                                                         | Mode            |
-| ------------------------------------------ | ------------------------------------------------------------------------------------ | --------------- |
-| the verdict: `branch`, `release`, `change` | once per run, after the mode's artifact exists, or at a stop                         | all three       |
-| `waive <what>`                             | when the user declines a process gate or accepts or defers a finding, at that moment | branch, release |
-| `commit <kind>`                            | right after a commit gate made that is not artifact-only                             | branch          |
-| `approve <artifact>`                       | on the user's answer to Step 5's question, or to Step 8's approval question          | branch          |
-| `escape`                                   | when Step 8 finds a Critical or Important defect that an earlier review cleared      | branch          |
-| `pause`                                    | after the verdict row, when the run stops before a destination                       | branch          |
-| `done`                                     | last, after a local merge or a discard has deleted the branch                        | branch          |
-| `skip <item>`, `na <item>`                 | for a release checklist item or a change record section skipped or not applicable    | release, change |
-| `bind`                                     | through `flow bind`, once, after the gate resolves a flow it did not create          | branch          |
+| Row                                        | Written when                                                                      | Mode            |
+| ------------------------------------------ | --------------------------------------------------------------------------------- | --------------- |
+| the verdict: `branch`, `release`, `change` | once per run, after the mode's artifact exists, or at a stop                      | all three       |
+| `waive <what>`                             | on a process decline or finding disposition requiring a waiver                    | branch, release |
+| `commit <kind>`                            | after a non-artifact commit or confirmed attribution in Step 11                   | branch          |
+| `approve <artifact>`                       | on the user's answer to Step 5's question, or to Step 8's approval question       | branch          |
+| `escape`                                   | when Step 8 finds a Critical or Important defect that an earlier review cleared   | branch          |
+| `pause`                                    | after the verdict row, when the run stops before a destination                    | branch          |
+| `done`                                     | last, after a local merge or a discard has deleted the branch                     | branch          |
+| `skip <item>`, `na <item>`                 | for a release checklist item or a change record section skipped or not applicable | release, change |
+| `bind`                                     | through `flow bind`, once, after the gate resolves a flow it did not create       | branch          |
 
 A row written mid-run stays written when the run stops later, so a stop never loses a decision the user already made.
 
@@ -84,22 +84,24 @@ in `task:task-3` for an invalid `verify task-3` row, `task:red-task-3` for an in
 `task:fix` and `task:red-fix` on a small fix. The row records the answer. `flow status` prints one `waivers:` line per
 valid row, marked `attested` when this clone's ledger holds it
 ([Reading the state](../../execute/references/flow-commands.md#reading-the-state)). When several lines name one target,
-the latest decides. Only when its locator names the finding exactly does an `attested` line answer the finding, so that
-a later run in this clone does not ask again: `commit:<sha>` or `task:<task-id>`, the forms of the `audit`, `red-commit`
-and `trail` lanes. A `<path>` or `<path>:<line>` locator, even attested, and any `unattested` line leave the finding to
-be asked again, naming the earlier answer ([Step 8 item 7](branch/review-and-audit.md#step-8-review-and-audit)).
+the latest decides. Use [Step 8 item 7](branch/review-and-audit.md#step-8-review-and-audit) for exact matches,
+exceptions and repeat questions. A waiver records a finding decision only. Keep any linked deferral distinct from
+acceptance. Neither supplies missing proof or clears unexplained work for execution.
 
 ## The `commit` row
 
-Written by the step that made the commit, in the same turn, or by Step 11's Accept for an unaccounted commit, as the
-[Commit rows](branch/branch-workflow.md#commit-rows) table says. The evidence is `auto:<sha>`.
+Use [Commit rows](branch/branch-workflow.md#commit-rows) in the same turn, with `auto:<sha>`. For unexplained work only
+[Step 11](branch/propose-and-execute.md#step-11-propose-the-next-step) with confirmed ownership earns `commit user`.
+Require local attestation and write no waiver or verification for it.
 
 ## The `approve` row
 
-Gate writes an `approve` row only on the user's answer. A yes passes `--expect-blob` with the `text=` hash that
-`flow status` printed after the edit, as
-[the approval guard](../../execute/references/flow-approval-and-audit.md#the-approval-guard) requires. A no writes
-status `declined` with evidence `none`. Gate never carries an earlier approval forward over an edit.
+Record only the user's answer for that version. For reconciliation apply
+[Step 5](branch/branch-workflow.md#step-5-reconcile-divergences)'s full byte checks before Approve or Keep. A yes
+additionally requires [the approval guard](../../execute/references/flow-approval-and-audit.md#the-approval-guard) with
+`--expect-blob` and the offered `text=` hash from `flow status`. A no writes `declined` with evidence `none`, after
+verified restoration for Keep. Never carry an approval over Gate's edit. Successful plan comparison alone writes no
+approval.
 
 ## The `escape` row
 
