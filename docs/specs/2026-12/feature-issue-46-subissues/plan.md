@@ -268,6 +268,14 @@ review before dependent work. No group depends on itself.
 
 - **2026-12-11, execute runtime review, task-2 files** — Include `hooks/go/internal/flow/ledger.go` and `hooks/go/internal/flow/trail.go` to match source evidence to repeated approvals of the same plan. Reason: An interrupted or later unlinked approval could reuse an earlier link, including two approvals in one second.
 
+- **2026-12-11, execute wave 7, task-11 files** — Align `skills/execute/references/flow-state.md` on housekeeping and file order for equal timestamps in the approved lane patch. Reason: The shared reader contract also governs interrupted lane starts.
+- **2026-12-11, execute wave 7, task-13 files** — Align `skills/decompose/references/session-plan.md` with decision-first wording while preserving native metadata. Reason: The session-only path also mandated internal identifiers in the question.
+- **2026-12-11, execute wave 7, task-14 files** — Update only the flow merge paragraph of `CONTRIBUTING.md` alongside the guides. Reason: The consumer explanation and contributor guidance must agree on the timestamp tie-break.
+
+- **2026-12-11, execute wave 7, task-8 files** — Use `skills/execute/references/mode-procedures.md` for the direct combined approval checks shared with task 9. Reason: Direct intake can skip the spec owner's challenge checks.
+- **2026-12-11, execute wave 7, task-9 files** — Use the same `skills/execute/references/mode-procedures.md` preflight for direct plan, brief and inline consent checks. Reason: A diagnosis handoff may resume through another entry path.
+- **2026-12-11, execute wave 7, run verification** — Run the remaining conformance and full validation commands in isolated exports without `evals/holdout/`. Reason: The repository-wide skills checker enumerates holdout banks. No scenario content is needed for the development checks.
+
 ## Documentation impact
 
 | Doc                                      | Affected by | Change needed                                   |
