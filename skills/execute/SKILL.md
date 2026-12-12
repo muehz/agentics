@@ -47,7 +47,7 @@ Plan (`/agentics:execute [auto [pause]|pair|arena] <plan> [S<n>]`), `brief.md` o
 
 Every mode runs the same model reviews; user reviews never replace them ([mode-procedures.md](references/mode-procedures.md#modes), [execution-rubrics.md](references/execution-rubrics.md#modes-comparison)).
 
-**Controller rule.** In `auto`/`arena`, only subagents write code; controller writes only flow artifacts (`state.tsv`, `## Divergences`, `## Standing orders`) and host task records, making only task, red, and `git revert --no-edit <sha>` commits. Findings, failed verifications, and harness repairs go to an implementer. Controller patches are a process gate: state cost once (including `gate` controller-audit visibility) and hold the finding—dispatch no implementer for it until the user answers; on next ask, patch, commit, log `commit user` (`auto:<sha>`) + `waive controller-rule`. `fix` is exempt ([fix-entry.md](references/fix-entry.md)).
+**Controller rule.** In `auto`/`arena`, only subagents write code. The controller writes only flow artifacts (`state.tsv`, `## Divergences`, `## Standing orders` and launch packets) and host task records. It makes only task, red, artifact-only and `git revert --no-edit <sha>` commits. The sole setup exception is the user's explicit consent to add and commit one [lane merge rule](references/parallel-lanes.md#the-union-rule). Verify and record it as housekeeping before the plan commit. Findings, failed verifications, and harness repairs go to an implementer. Controller patches are a process gate: state cost once (including `gate` controller-audit visibility) and hold the finding—dispatch no implementer for it until the user answers; on next ask, patch, commit, log `commit user` (`auto:<sha>`) + `waive controller-rule`. `fix` is exempt ([fix-entry.md](references/fix-entry.md)).
 
 ## Mode selection & dispatch preview
 
@@ -139,7 +139,7 @@ Load [model-ladders.md](../routing/references/model-ladders.md) before resolving
 
 ## Parallel lanes
 
-Plans with `**Lane:** yes` write launch packets and start no lane session ([parallel-lanes.md](references/parallel-lanes.md)).
+For `**Lane:** yes` follow [parallel lanes](references/parallel-lanes.md) at intake and resume. The home session prepares packets for eligible lanes after checking the start point. Only the user launches sessions. A lane runs just its slice and never repeats setup.
 
 ## Native dispatch by surface
 

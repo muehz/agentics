@@ -226,12 +226,18 @@ renumbered list keeps its records. An entry whose text changes loses its record.
 
 ## Commit accounting
 
-Every commit on the branch has a row:
+Account for each commit on the branch.
 
 - A task commit has its `verify` row. A red commit has its `verify red-<task>` row.
 - An artifact-only commit changes only files under the flow's work folder. It needs no row.
 - Any other commit has a `commit` row. It takes `auto:<sha>`, never a bare `auto`, and `flow log` attests it in
   [the ledger](#the-ledger).
+
+For [lane setup](parallel-lanes.md#the-union-rule), the home controller records the verified single-rule commit as
+`execute commit housekeeping ok` before committing the plan and trail. Require this clone's attestation for the exact
+setup SHA. Only the work-folder commit of that pair is artifact-only. Apply the same checks on every lane branch.
+Neither a filename nor a prior housekeeping record covers another change to that path. Check each later commit
+separately under [Check 3](#auditing-a-branch).
 
 `flow status` lists every other non-merge commit between the merge base with the default branch and `HEAD` that no row
 names. A row of any event names a commit in one of these ways:

@@ -9,28 +9,24 @@ A plan whose slices carry `**Lane:** yes` has lanes: slices the user runs in sep
 its own branch. For such a plan, execute writes a launch packet per lane and prints how to start each one. It runs no
 lane in this session unless invoked on that lane, and it never starts a lane session itself.
 
-**Start point.** Do these steps in order:
+**Start point.** Only the home session prepares lanes. On intake and resume:
 
-1. Apply [The work-item branch](../../git/references/branch.md#the-work-item-branch) first: on a detached HEAD or a
-   branch on the resolver's `protected` line, create the feature branch with no question, so no start-point commit lands
-   on a protected branch. Step 1 sub-step 6 then finds it in place.
-2. Settle **The union rule** below, before you write the packets. When the user accepts the union line, commit
-   `.gitattributes` alone at once, in a commit that holds only that line.
-3. Step 1 sub-step 6's artifact-only commit of the plan and `state.tsv` follows it and is the plan commit. When that
-   step had nothing to commit, or the work folder is local and never committed, HEAD is the plan commit. Packets are
-   written after it and before sub-step 8 dispatches Stage 1 reviewers.
-
-Neither commit holds code, and each holds one kind of artifact, so gate's controller audit reads both as artifact-only
-commits. Each lane branch starts at the plan commit, so the branch has the approved plan and the merge rule in its
-history.
-
-**Worked start-point sequence:** (1) commit `.gitattributes` alone (`git add -- .gitattributes && git commit`), (2)
-artifact-only plan commit (`git add -- "$plan_file" "$state_file" && git commit` → `$plan_oid`), (3) write
-`temp/lanes/S<n>.md` packets, (4) print (never execute) single-quoted worktree + launch commands (passing the resolved
-branch, sibling directory, and plan SHA via `git worktree add -b "$lane_branch" -- "$lane_dir" "$plan_oid"` with
-single-quoted literal arguments in the printed output). Inside that worktree, an `S<n>` lane session runs
-`agx flow bind` with `--slice S<n>`, `enter run`, and `/agentics:execute auto` on that slice (only `S<n>` tasks, closing
-via `gate`).
+1. In Step 1 sub-step 5 skip merged lanes as below. Recheck the
+   [lane criteria](../../decompose/references/chain-artifacts.md#slices-inside-planmd). Open lanes must have disjoint
+   task files and no unmet dependencies. Hold affected lanes on conflict and return stale assignments to `decompose`.
+   Never change lane markings here. Skip setup when no lane needs a packet.
+2. Follow [sub-step 6](mode-procedures.md#step-1-load-review-and-compute-waves) on the
+   [work-item branch](../../git/references/branch.md#the-work-item-branch). Reuse this run's entry and binding on retry.
+   During reconciliation check for [interrupted setup](#interrupted-setup) before treating a commit as unknown. Once
+   reconciled, settle [the union rule](#the-union-rule) before sub-step 6's artifact commit.
+3. In committed storage, commit only the work folder's plan and trail together when due. Confirm the actual commit
+   changes only those paths and holds the intended versions, including any setup record. This commit needs no row. Use
+   its full SHA as the plan commit. When nothing is due or [storage](flow-state.md#storage) is local, use the verified
+   current HEAD. Never stage local records.
+4. Repeat the [boundary check](wave-execution.md#the-boundary-check) against that start point. Inspect status and audit
+   findings, including every later attributes change. Stop on failed writes, uncertain evidence or unresolved setup.
+   Explain what holds the lanes and keep the technical evidence available. After all checks clear, write packets and
+   print launch lines before Stage 1.
 
 **Merged lanes.** A lane merges into the pull request base, the branch the plan targets, not into this session's branch.
 Resolve the base branch and its remote with the [resolver](../../git/references/base-and-remote.md) and use its
@@ -77,7 +73,7 @@ directory. Each packet holds, in this order:
     - the plan's Outcome proof, when the lane holds a skeleton-path task;
 5. the branch, with these parts:
     - its name;
-    - the plan commit's SHA (the last start-point commit, which carries the `.gitattributes` commit in its history);
+    - the verified plan commit's SHA from **Start point**;
     - the instruction to create the branch there in a new worktree beside this checkout;
 
     The name is this session's branch name with `-s<n>` appended (**Start point** has already moved off the default
@@ -101,12 +97,13 @@ lane's new worktree does not hold this checkout's ignored `temp/`:
 - Copilot: `copilot -i 'Read <absolute packet path> and follow it.'`, or the same prompt in a new Copilot app session.
 
 Before each lane's launch lines, print the worktree procedure. Give the branch name and sibling worktree path as data.
-In the shell call that reads them into `lane_branch` and `lane_dir`, also read the validated plan commit id into
-`plan_oid`, then run `git worktree add -b "$lane_branch" -- "$lane_dir" "$plan_oid"`. When the branch already exists,
-verify `refs/heads/$lane_branch` first, then run `git worktree add -- "$lane_dir" "$lane_branch"` to attach the existing
-local branch. Keep the short name as the final argument after `--` so Git attaches the branch. When a worktree already
-holds the branch, print its path and the launch lines. Tell the user to launch from inside that worktree. A session
-launched from this checkout must move into the lane worktree before `/agentics:execute`. The ways to move are:
+For a new branch print `git worktree add -b "$lane_branch" -- "$lane_dir" "$plan_oid"` with the resolved name, path and
+verified plan commit as single-quoted literals. For an existing branch, verify `refs/heads/$lane_branch` first. Hold if
+it lacks the verified start point or belongs to other work. If already checked out, use its worktree. Otherwise print
+`git worktree add -- "$lane_dir" "$lane_branch"` to attach it. Keep the short name as the final argument after `--` so
+Git attaches the branch. When a worktree already holds the branch, print its path and the launch lines. Tell the user to
+launch from inside that worktree. A session launched from this checkout must move into the lane worktree before
+`/agentics:execute`. The ways to move are:
 
 - Claude Code: its worktree tool, or a new agent-view session opened in that directory.
 - Codex and Copilot: `cd`.
@@ -122,53 +119,91 @@ this session. When nothing is left for this session, the run ends after the laun
 
 **Running one lane.** Invoked with a slice ID (`/agentics:execute auto <plan path> S<n>`), execute runs one lane. It
 runs only the tasks under that slice, through the same Steps 0 to 2. `S<n>` composes with any mode argument. The packet
-names `auto`, and a user who types `pair` gets `mode=pair`, which covers this lane branch only. The lane run writes its
-own `enter run` row, with `evidence` `mode=<mode> branch=<lane branch>`, as its first row after
-`agx flow bind --slice S<n>`. At lane intake and resume apply [plan readiness](plan-readiness.md) to the whole plan.
-Recheck slice ownership, dependencies and the launch packet against current evidence before release. A verified
-comparison writes no second `approve plan.md` row. A lane is not an isolated packet. Its implementers run in the lane
-session's own worktree and record the shared-worktree **Commit evidence** form. A packet's draft-pull-request
-instruction is a close-out named in advance under **Safety gates**. A lane run applies none of this section. It writes
-no packets, asks no union question, and makes no start-point commit.
+names `auto`, and a user who types `pair` gets `mode=pair`, which covers this lane branch only. After
+`agx flow bind --slice S<n>` the first new row is `enter run` with `evidence` `mode=<mode> branch=<lane branch>`. Reuse
+it on interrupted startup. At lane intake and resume apply [plan readiness](plan-readiness.md) to the whole plan.
+Recheck disjoint ownership, dependencies, packet and start commit against the branch, then repeat the
+[boundary check](wave-execution.md#the-boundary-check) with the slice binding. A verified comparison writes no second
+`approve plan.md` row. A lane is not an isolated packet. Its implementers run in the lane session's own worktree and
+record the shared-worktree **Commit evidence** form. A packet's draft-pull-request instruction is a close-out named in
+advance under **Safety gates**. A lane writes no packets, asks no union question and makes no start-point commit.
 
-**The union rule.** Every lane appends rows to the same `state.tsv`. Lane branches conflict on it at merge unless Git
-merges that file by union. Check with `git check-attr merge -- <work folder>/state.tsv`. If the output ends in
-`merge: union`, the rule is present. If the trail already holds a `waive union-rule` row, the user declined it. If
-either holds, skip the question. Otherwise, before you write any packet, ask one question in the
-[question format](../../routing/references/contracts/question-format.md). It offers to add
-`<work-root>/**/state.tsv merge=union` to the root `.gitattributes`, created if absent. Recommend yes with ➡️, so each
-lane's rows merge without a conflict.
+### The union rule
 
-On a yes, append the line only when `git status --porcelain -- .gitattributes` prints nothing. Then commit it on its
-own, as **Start point** says. When the file has uncommitted changes, do these steps:
+For a fresh start, check `git check-attr merge -- <work folder>/state.tsv` from the repository root using the logical
+path. An effective `merge: union` needs no new setup or question. Confirm it applies at the lane start point. Reuse an
+existing valid `waive union-rule`. Neither excuses an unexplained change. A dirty file cannot prove the rule will travel
+to a lane. Stop on failed reads or an uncertain result.
 
-1. Say so.
-2. Write no packet.
-3. Stop until the user commits or discards the changes, or answers no.
+If neither applies and no prior decision covers this setup, use the
+[question format](../../routing/references/contracts/question-format.md) once. Offer to add and commit one rule so local
+merges keep both branches' progress, or leave the settings alone and risk manual conflict resolution. Recommend adding
+it. Explain that this changes only the root `.gitattributes`, creating it if absent. Show the exact proposed line with
+the resolved work root. Plan approval and permission to continue give no setup consent. Without an answer, pause lane
+preparation.
 
-A no answer writes the `waive union-rule` row below. On a no, do these steps:
+- **No.** Leave the file alone. Record `waive union-rule` once with status `ok`, the user's reason or `none given`, and
+  evidence `none`. Continue without setup.
+- **Yes.** Only the home controller may make this setup change. Follow the
+  [commit contract](../../git/references/commit.md#the-commit-contract) and the checks below. This is neither a task nor
+  a controller waiver.
 
-1. Write nothing to `.gitattributes`.
-2. Log `waive union-rule` with status `ok` and `why` set to the user's reason, or `none given`.
-3. Say that each lane merged after the first will conflict on `state.tsv`.
+Explain that GitHub may still report a trail conflict. A local merge of the base into the lane applies the rule where
+present. Without it, manual resolution must keep both sides' rows. Never sort the trail.
+[Readers](flow-state.md#what-a-reader-sees) count identical rows once and break timestamp ties in file order. Leave any
+push to the authorized close-out.
 
-After a yes or a no, tell the user these points:
+### Verify and record setup
 
-- GitHub's merge button and merge API do not apply union merge drivers.
-- A pull request whose only conflict is in `state.tsv` is resolved by a local merge of the base branch into the lane
-  branch.
-- The union rule applies in that local merge.
-- A push follows that merge.
+1. At the root check `git status --porcelain --untracked-files=all --ignored -- .gitattributes`, the index and the file
+   itself without following links. Require a clean regular file or complete absence. Protect staged, unstaged, untracked
+   and ignored work. If the file has uncommitted changes, leave it untouched and withhold packets until the user
+   resolves it or declines the rule. Keep all ordinary dirty-work checks.
+2. Save the parent SHA, consent and exact proposed change. If the line already exists but is ineffective, stop and
+   explain the conflict. Never append it twice. Append only `<work-root>/**/state.tsv merge=union` and its newline,
+   inserting one separating newline only after a nonempty unterminated last line. Preserve all prior bytes. Stage only
+   the literal root `.gitattributes` path for this change. Preserve unrelated index entries, including any staged plan.
+3. Check the actual candidate against the saved parent. Only on a match commit that path alone (`git commit --only` with
+   an explicit pathspec). Repeat the check against the resulting commit and confirm its only parent is the saved SHA.
+   Inspect the complete raw tree diff without rename detection, modes and exact blob bytes. Require just that root path
+   and exactly the addition above. Preserve an existing regular mode (`100644` or `100755`). Creation must be a new
+   regular `100644` file. Reject extra paths, altered prior bytes, mode or type changes and uncertain reads. Recheck
+   that the committed rule is effective.
+4. Immediately record the verified setup once. Substitute the full setup SHA and logical folder. For local storage use
+   `execute check the lane start point` as the next step.
 
-The merge never needs a re-sort: a reader orders rows by `ts`, counts identical rows once, and gives file order no
-meaning ([flow-state.md](flow-state.md#what-a-reader-sees)).
+    `agx flow log execute commit housekeeping ok "Keep progress from each lane in local merges" "auto:<sha>" "execute save the plan and trail" --folder "<work folder>"`
 
-**Reviews per lane.** Independent lanes merge in any order, each as its own pull request. Each lane session runs its own
-group reviews and closes out through its own `gate`, which judges only that slice. The home session runs no `gate` on a
-lane. Gate's stack hand-off applies only to a later slice that depends on a lane, never to the lanes themselves. When
-the plan has two or more mutually independent groups, the final integration review belongs to the home session, on a
-branch that has merged the base after every lane merged ([aggregate-wave-review.md](aggregate-wave-review.md)). The home
-session runs it when it is next invoked on the plan with every lane merged.
+    Check the exit, actual row and [clone ledger](flow-approval-and-audit.md#the-ledger) for this folder, `housekeeping`
+    and full SHA. Hold on any failure. Never use a task verdict, user attribution, waiver or path exemption in place of
+    this record.
+
+### Interrupted setup
+
+Before skipping an effective rule or retrying any write, inspect the branch history, consent, operation results, trail
+and local ledger. Repeat the parent and effectiveness checks above for a setup attempt. Hold if any setup commit lacks a
+proven link to the user's consent. Resume at the first missing step.
+
+- **After the setup commit**, restore only a genuinely absent row, once, when direct evidence ties this controller's
+  successful operation and explicit consent to that exact change. Use the command above for the original setup SHA, even
+  if HEAD moved. The rule or commit message alone proves neither.
+- **After the row**, reuse the attested record. Commit the plan and trail only if due.
+- **After the plan commit**, verify its contents and ancestry and reuse it for packets if still current. Reconcile
+  intervening changes and recalculate **Start point** before launch. Never repeat a completed write.
+
+A copied or partially written record without matching local proof cannot clear setup. On doubt, mixed changes or
+conflicting evidence, preserve the work, hold packets and follow
+[record recovery](flow-evidence.md#recovering-commit-records). Recheck after repair. No later edit inherits setup
+consent.
+
+### Reviews per lane
+
+Independent lanes merge in any order, each as its own pull request. Each lane session runs its own group reviews and
+closes out through its own `gate`, which judges only that slice. The home session runs no `gate` on a lane. Gate's stack
+hand-off applies only to a later slice that depends on a lane, never to the lanes themselves. When the plan has two or
+more mutually independent groups, the final integration review belongs to the home session, on a branch that has merged
+the base after every lane merged ([aggregate-wave-review.md](aggregate-wave-review.md)). The home session runs it when
+it is next invoked on the plan with every lane merged.
 
 ## Native dispatch by surface
 

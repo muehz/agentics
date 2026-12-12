@@ -154,7 +154,7 @@ counts nothing; the skills count.
 | The user's grant of one more fresh dispatch | `unblock <task>`                                                                                |
 | Fix attempts per defect                     | `verify <task>` rows with status `failed` and `cause=fix-attempt`                               |
 | The arena re-run                            | `pivot arena`                                                                                   |
-| Changes that gate authored                  | `commit housekeeping`                                                                           |
+| Gate changes or Execute lane setup          | `commit housekeeping`                                                                           |
 
 ## Evidence forms
 
@@ -227,10 +227,9 @@ An Agentics gate uses its listed head. Any other rule a user lets you skip uses 
 
 ## What a reader sees
 
-A reader treats the file as a set: identical rows count once. Rows are ordered by `ts`, with file order as the
-tie-break. The current state is the row with the greatest `ts`. File order carries no meaning. A rebase replay that
-repeats a row, or a union merge that interleaves two branches, changes nothing a reader sees. A writer only appends.
-Nothing rewrites or sorts the file, and nothing rewrites the version line of a file that has one.
+Read each identical row once, at its first occurrence. Order the distinct rows by `ts`, breaking ties in file order. The
+last row in that order gives the current state. A writer only appends. Nothing rewrites or sorts the file, and nothing
+rewrites the version line of a file that has one.
 
 ## When to write a row
 
