@@ -142,6 +142,30 @@ func TestPlanReadinessStatusRepeatedPlanHash(t *testing.T) {
 	}
 }
 
+func TestPlanReadinessStatusFreshProofAfterUnconfirmedPlan(t *testing.T) {
+	t.Parallel()
+	files := map[string]string{"intent.md": "# Intent\n", "spec.md": linkedSpec, "plan.md": linkedPlan}
+	older := row("2026-11-01T10:00:00Z", "decompose", "approve", "plan.md", "ok", "typed", "text="+sha256Hex(linkedPlan), contractNext)
+	fx := localState(files, older)(t)
+	now := func() time.Time { return time.Date(2026, 11, 1, 10, 0, 1, 0, time.UTC) }
+	for _, target := range []string{"intent.md", "spec.md", "plan.md"} {
+		args := expectBlobArgs(target, "auto", sha256Hex(files[target]), fx.folder)
+		var out bytes.Buffer
+		if code := Run(args, fx.repo, os.Getenv, now, &out, &out); code != 0 {
+			t.Fatalf("approve %s: exit %d: %s", target, code, out.String())
+		}
+	}
+	ledger := strings.Join(readLines(t, ledgerPathOf(fx.repo)), "\n")
+	key := "\t" + fx.folder + "\tplan.md\t" + sha256Hex(linkedPlan)
+	if strings.Count(ledger, "\tapprove"+key) != 1 || strings.Count(ledger, "\tplan-source"+key) != 1 {
+		t.Fatalf("want one guarded plan approval and source link, got %q", ledger)
+	}
+	writeFile(t, filepath.Dir(fx.statePath()), "plan.md", linkedPlan+"Edited\n")
+	if got := lineWith(statusOf(t, fx.repo, fx.folder), "readiness:"); got != "readiness: plan.md compare" {
+		t.Fatalf("want compare after fresh guarded approval, got %q", got)
+	}
+}
+
 func TestPriorPlanOrigin(t *testing.T) {
 	t.Parallel()
 	const at = "2026-11-01T10:00:00Z"
