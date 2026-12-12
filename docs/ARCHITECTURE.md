@@ -256,13 +256,12 @@ a server is the consumer's decision, made in their own host-level or project-lev
 Agentics has one product identity, `agentics`, but each host can have a native surface adapter. Shared hook logic lives
 under `hooks/`, with per-surface hook configs under `hooks/` and at repository-root `hooks.json` (Antigravity);
 per-surface compatibility docs live under `docs/surfaces/`. Antigravity, Claude Code, Copilot CLI, and Codex have
-repository-local marketplace or plugin manifests. VS Code registers the verified package through its
-`chat.pluginLocations` setting. See the [VS Code install guide](surfaces/vscode.md#configuration).
+repository-local marketplace or plugin manifests. VS Code inherits the plugin installed through Copilot CLI
+(`~/.copilot/installed-plugins/`) with no separate VS Code settings entry. See the
+[VS Code install guide](surfaces/vscode.md#configuration).
 
-Claude Code and Copilot CLI read `.claude-plugin/marketplace.json` directly. VS Code Copilot Chat takes the package root
-as a local plugin from `chat.pluginLocations`. It auto-detects the plugin format from the manifests at the root and at
-format-specific paths (Agent Plugins 1.0, Copilot `plugin.json`, Claude `.claude-plugin/plugin.json`); Agentics has not
-verified which of its manifests VS Code selects.
+Claude Code and Copilot CLI read `.claude-plugin/marketplace.json` directly. VS Code Copilot Chat discovers the
+installed Copilot CLI plugin automatically; a separate `chat.pluginLocations` configuration path is unsupported.
 
 Copilot CLI and Codex use these repository adapter paths:
 

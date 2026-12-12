@@ -79,8 +79,8 @@ packaging:
    [secrets guardian](../../hooks/README.md#secrets-guardian-live-check). Record the VS Code version and active harness.
 5. Inspect the MCP server list again. Agentics should add none.
 
-In Insiders, open that editor's user settings. Record the VS Code version and the invocation result. Remove the local
-registration even if the runtime check fails.
+In Insiders, reload the Insiders window after updating Copilot CLI and record the VS Code version and invocation result.
+Tear down or uninstall the test package in Copilot CLI even if the runtime check fails.
 
 ## Orchestration
 
@@ -120,11 +120,11 @@ Source-confirmed: cost-tier capping bounds requested models, and the Local harne
 Code. Agentics policy resolves Copilot and VS Code dispatches by role and work class, per
 `skills/routing/references/model-ladders.md`, which also holds the fallback chains. A first clear explicit model,
 effort, or tier pin takes precedence immediately at its stated scope, including a supported below-default or
-out-of-table model. Organization policy can disable `chat.plugins.enabled` centrally, which is why `--status` reports
-enablement as `unknown` rather than asserting it. In the Local harness, `runSubagent` has no verified per-dispatch
-effort or context control; bind the model where accepted and disclose any limitation. Agentics has not verified which
-Copilot CLI controls a Copilot-harness session in VS Code exposes. The role mapping is Agentics policy, not a current
-availability or live-binding claim.
+out-of-table model. Organization policy can disable `chat.plugins.enabled` centrally, so installation alone does not
+establish runtime enablement. In the Local harness, `runSubagent` has no verified per-dispatch effort or context
+control; bind the model where accepted and disclose any limitation. Agentics has not verified which Copilot CLI controls
+a Copilot-harness session in VS Code exposes. The role mapping is Agentics policy, not a current availability or
+live-binding claim.
 
 ## Hooks
 

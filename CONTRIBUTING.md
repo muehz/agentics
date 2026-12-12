@@ -128,19 +128,17 @@ npm install                        # pinned formatting toolchain + activates the
 npm run plugin:setup               # builds and stages local native files, then registers and installs the plugin
 ```
 
-| Action                          | Command                                                  |
-| ------------------------------- | -------------------------------------------------------- |
-| Setup local dev (CLI)           | `npm run plugin:setup`                                   |
-| Print VS Code settings          | `npm run plugin:vscode`                                  |
-| Print VS Code Insiders settings | `node .github/tools/src/plugin/cli.ts --vscode-insiders` |
-| Run the conformance suite       | `npm run plugin:validate`                                |
-| Run it without the tests        | `npm run plugin:validate:fast`                           |
-| Show installed plugins          | `npm run plugin:status`                                  |
-| Swap CLI back to remote         | `npm run plugin:teardown`                                |
+| Action                    | Command                        |
+| ------------------------- | ------------------------------ |
+| Setup local dev (CLI)     | `npm run plugin:setup`         |
+| Run the conformance suite | `npm run plugin:validate`      |
+| Run it without the tests  | `npm run plugin:validate:fast` |
+| Show installed plugins    | `npm run plugin:status`        |
+| Swap CLI back to remote   | `npm run plugin:teardown`      |
 
-`--vscode` prints the three settings to add, check, and remove. Agentics never edits your `settings.json`, and
-`--vscode` ignores `--teardown` and `--status`. The maintainer CLI does not hand your checkout to the CLIs. It copies
-the checkout's tracked and untracked-but-not-ignored files into
+VS Code inherits plugins installed through Copilot CLI (`~/.copilot/installed-plugins/`), so `npm run plugin:setup`
+covers VS Code whenever Copilot CLI is installed and requires no `settings.json` edit. The maintainer CLI does not hand
+your checkout to the CLIs. It copies the checkout's tracked and untracked-but-not-ignored files into
 `${XDG_CACHE_HOME:-$HOME/.cache}/agentics-local-marketplace` and registers that instead. A CLI installs a local
 marketplace by copying the source directory, and in directory mode it copies everything — so pointing one at the
 checkout puts `.git/`, `node_modules/`, and `.claude/worktrees/` in its install cache, 318 MB of it for 17 MB of plugin.

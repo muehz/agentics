@@ -9,8 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { join, sep } from "node:path";
-import { REPO_ROOT } from "../plugin/common.ts";
+import { join } from "node:path";
 import {
   createProfile,
   createStageFixture,
@@ -195,9 +194,10 @@ test("marketplace: setup without a CLI exits 1 after setup validation", (t) => {
   for (const text of [
     "All manifests valid (conformance manifests)",
     noCliLine,
-    "  node .github/tools/src/plugin/cli.ts --vscode",
+    "VS Code inherits plugins installed through Copilot CLI.",
   ])
     assert.ok(r.stdout.includes(text), r.stdout);
+  assert.ok(!r.stdout.includes("--vscode"), r.stdout);
   assert.ok(!r.stdout.includes("plugin.sh"), r.stdout);
   assert.ok(!r.stdout.includes("PASS tools"), r.stdout);
 });
@@ -404,126 +404,6 @@ test("last action flag wins", (t) => {
   assert.ok(!r.stdout.includes("Teardown"));
 });
 
-/** The settings path the instructions name, built from the profile's own directories for the host platform. */
-function expectedSettingsPath(p: Profile, dirName: string): string {
-  const tail = [dirName, "User", "settings.json"];
-  if (process.platform === "win32") return join(p.appdata, ...tail);
-  if (process.platform === "darwin")
-    return [p.home, "Library", "Application Support", ...tail].join("/");
-  return [p.xdg, ...tail].join("/");
-}
-
-/** The repository path in the form the snippet prints: forward slashes on every platform. */
-const repoKey = REPO_ROOT.split(sep).join("/");
-
-/** The whole block the VS Code modes print. */
-function expectedVscodeBlock(
-  p: Profile,
-  label: string,
-  dirName: string,
-): string {
-  return (
-    [
-      `=== ${label}: local plugin registration ===`,
-      "",
-      "Settings file:",
-      `  ${expectedSettingsPath(p, dirName)}`,
-      "",
-      "Add these three keys to that file:",
-      "",
-      '  "chat.pluginLocations": {',
-      `    "${repoKey}": true`,
-      "  },",
-      '  "chat.plugins.marketplaces": ["muehz/agentics"],',
-      '  "chat.plugins.enabled": true',
-      "",
-      `To check the registration, confirm "${repoKey}" is present under`,
-      "chat.pluginLocations and set to true.",
-      "",
-      "To remove it, delete that one entry from chat.pluginLocations.",
-      "Leave chat.plugins.marketplaces and chat.plugins.enabled in place —",
-      "they are the remote configuration, and remote installs resolve",
-      "through them.",
-      "",
-      "\u{1F4A1} Validate the checkout first with:",
-      "   node .github/tools/src/plugin/cli.ts --validate",
-    ].join("\n") + "\n\n"
-  );
-}
-
-test("vscode prints the whole block", (t) => {
-  const p = createProfile(t);
-  const r = p.run({ args: ["--vscode"] });
-  assert.equal(r.exit, 0, r.stdout + r.stderr);
-  assert.equal(r.stdout, expectedVscodeBlock(p, "VS Code", "Code"));
-  assert.equal(r.stderr, "");
-});
-
-test("vscode snippet is valid JSON naming the repository", (t) => {
-  const r = createProfile(t).run({ args: ["--vscode"] });
-  const lines = r.stdout.split("\n");
-  const first = lines.findIndex((line) =>
-    line.includes('"chat.pluginLocations": {'),
-  );
-  const last = lines.findIndex((line) =>
-    line.includes('"chat.plugins.enabled": true'),
-  );
-  assert.ok(first >= 0 && last > first, r.stdout);
-  const parsed = JSON.parse(`{${lines.slice(first, last + 1).join("\n")}}`);
-  assert.deepEqual(parsed["chat.pluginLocations"], { [repoKey]: true });
-  assert.equal(parsed["chat.plugins.enabled"], true);
-});
-
-test("vscode insiders names the Insiders variant", (t) => {
-  const p = createProfile(t);
-  const r = p.run({ args: ["--vscode-insiders"] });
-  assert.equal(r.exit, 0, r.stdout + r.stderr);
-  assert.equal(
-    r.stdout,
-    expectedVscodeBlock(p, "VS Code Insiders", "Code - Insiders"),
-  );
-});
-
-test("vscode prints instructions without writes or CLI calls", (t) => {
-  const p = createProfile(t),
-    r = p.run({ args: ["--vscode"] });
-  assert.equal(r.exit, 0, r.stdout + r.stderr);
-  for (const key of [
-    "chat.pluginLocations",
-    "chat.plugins.marketplaces",
-    "chat.plugins.enabled",
-  ])
-    assert.ok(r.stdout.includes(key));
-  assert.equal(r.log.trim(), "");
-  for (const dir of [p.home, p.xdg, p.appdata])
-    p.assertNoSettingsFileUnder(dir);
-});
-
-test("vscode teardown and status print the same instructions", (t) => {
-  const p = createProfile(t);
-  const base = p.run({ args: ["--vscode"] });
-  for (const extra of ["--teardown", "--status"]) {
-    const r = p.run({ args: ["--vscode", extra] });
-    assert.equal(r.exit, 0, r.stdout + r.stderr);
-    assert.equal(r.stdout, base.stdout);
-    assert.ok(r.stdout.includes("To remove it, delete that one entry"));
-  }
-});
-
-test("vscode modes exit 0 with nothing on stderr", (t) => {
-  const p = createProfile(t);
-  for (const args of [
-    ["--vscode"],
-    ["--vscode-insiders"],
-    ["--vscode", "--teardown"],
-    ["--vscode-insiders", "--status"],
-  ]) {
-    const r = p.run({ args });
-    assert.equal(r.exit, 0, args.join(" ") + r.stdout + r.stderr);
-    assert.equal(r.stderr, "", args.join(" "));
-  }
-});
-
 test("entrypoint domain selections and retired markers", (t) => {
   const f = createValidateFixture(t);
   const dir = join(f.root, ".github/tools/src/plugin");
@@ -534,6 +414,9 @@ test("entrypoint domain selections and retired markers", (t) => {
   for (const marker of [
     "AGX_CONFORMANCE_PIN",
     "--pin",
+    "--vscode",
+    "--vscode-insiders",
+    "chat.pluginLocations",
     "AGX_VSCODE_TESTING",
     "AGX_VSCODE_SETTINGS_PATH",
     "agentics-vscode-state",
@@ -719,10 +602,12 @@ test("dispatch: help exits 0 and documents supported options", (t) => {
     r.stdout,
   );
   assert.ok(!r.stdout.includes("plugin.sh"), r.stdout);
-  for (const option of ["--vscode-insiders", "--validate"])
+  for (const option of ["--status", "--validate"])
     assert.ok(r.stdout.includes(option));
   for (const option of [
     "--bump",
+    "--vscode",
+    "--vscode-insiders",
     "AGX_VALIDATE_VSCODE_LOCAL_SH_FIXTURES",
     "AGX_VALIDATE_VSCODE_SETTINGS_FIXTURES",
   ])
@@ -775,44 +660,14 @@ test("validate: strict validation outside the Node range stops before conformanc
   );
 });
 
-test("validate: vscode validate runs validation instead of instructions", (t) => {
-  const p = createProfile(t),
-    f = createValidateFixture(t);
-  const { result: r, calls } = runFixture(p, f, ["--vscode", "--validate"]);
-  assert.equal(r.exit, 0, r.stdout + r.stderr);
-  assert.ok(r.stdout.includes("=== Validating manifests ==="));
-  assert.ok(r.stdout.includes("All manifests valid (conformance all)"));
-  for (const text of ["PASS hooks", "PASS manifests", "PASS tools"])
-    assert.ok(r.stdout.includes(text), r.stdout);
-  assert.ok(!r.stdout.includes("chat.pluginLocations"));
-  assert.equal(
-    validateArgvMismatch(calls, f, ["hooks"], ["all", "--exclude", "hooks"]),
-    "",
-  );
-});
-
-test("validate: vscode validate fast runs fast validation", (t) => {
-  const p = createProfile(t),
-    f = createValidateFixture(t);
-  const { result: r, calls } = runFixture(p, f, [
-    "--vscode",
-    "--validate",
-    "--fast",
-  ]);
-  assert.equal(r.exit, 0, r.stdout + r.stderr);
-  assert.ok(!r.stdout.includes("chat.pluginLocations"));
-  assertFastRun(p, f, r, calls);
-});
-
 // --fast modifies --validate only; on any other action, including the default
 // install, it must stop before doing anything.
-for (const args of [["--fast"], ["--fast", "--status"], ["--vscode", "--fast"]])
+for (const args of [["--fast"], ["--fast", "--status"]])
   test(`dispatch: fast without validate is a usage error: ${args.join(" ")}`, (t) => {
     const r = runCli(t, args);
     assert.equal(r.exit, 1, r.stdout + r.stderr);
     assert.ok(r.stdout.includes("--fast needs --validate"), r.stdout);
     assert.ok(r.stdout.includes("--help for usage"), r.stdout);
-    assert.ok(!r.stdout.includes("chat.pluginLocations"));
     assert.ok(!r.stdout.includes("=== Plugin Status ==="));
     assert.equal(r.log.trim(), "", "--fast without --validate invoked a CLI");
   });
@@ -828,6 +683,14 @@ test("dispatch: retired bump option is unknown", (t) => {
   const r = runCli(t, ["--bump", "minor"]);
   assert.equal(r.exit, 1);
   assert.ok(r.stdout.includes("Unknown option: --bump"));
+});
+
+test("dispatch: retired vscode options are unknown", (t) => {
+  for (const flag of ["--vscode", "--vscode-insiders"]) {
+    const r = runCli(t, [flag]);
+    assert.equal(r.exit, 1);
+    assert.ok(r.stdout.includes(`Unknown option: ${flag}`), r.stdout);
+  }
 });
 
 test("validate: failing stub reports strict failure", (t) => {

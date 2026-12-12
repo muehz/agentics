@@ -227,7 +227,6 @@ const floorCases: [string, string[]][] = [
   ["--status", ["--status"]],
   ["--teardown", ["--teardown"]],
   ["--validate", ["--validate"]],
-  ["--vscode", ["--vscode"]],
 ];
 for (const [name, args] of floorCases) {
   test(`the CLI stops at the floor for ${name}`, () => {

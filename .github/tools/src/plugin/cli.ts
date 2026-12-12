@@ -2,7 +2,6 @@ import { parseArgs } from "./args.ts";
 import { checkNodeFloor } from "./floor.ts";
 import { setupLocal, showStatus, teardownLocal } from "./marketplace.ts";
 import { runValidate } from "./validate.ts";
-import { showVscode } from "./vscode.ts";
 
 /**
  * Entry file for the maintainer CLI. It runs unconditionally, with no
@@ -20,13 +19,8 @@ async function main(argv: readonly string[]): Promise<number> {
   if (!checkNodeFloor({ action: parsed.action })) {
     return 1;
   }
-  // --validate acts on the repository with or without --vscode.
   if (parsed.action === "validate") {
     return runValidate({ mode: "strict", speed: parsed.mode });
-  }
-  // Setup, status and teardown have the same answer for VS Code, so one block serves all three.
-  if (parsed.vscode !== "") {
-    return showVscode(parsed.vscode);
   }
   switch (parsed.action) {
     case "setup":

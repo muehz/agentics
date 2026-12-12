@@ -16,7 +16,6 @@ test("no arguments set up the local checkout", () => {
   assert.deepEqual(parseArgs([]), {
     kind: "run",
     action: "setup",
-    vscode: "",
     mode: "full",
   });
 });
@@ -49,7 +48,6 @@ test("--validate --fast selects the fast mode", () => {
   assert.deepEqual(parseArgs(["--validate", "--fast"]), {
     kind: "run",
     action: "validate",
-    vscode: "",
     mode: "fast",
   });
 });
@@ -82,6 +80,8 @@ test("help states that every mode needs Node and --validate needs Go", () => {
   assert.match(text, /^Usage: node \.github\/tools\/src\/plugin\/cli\.ts /);
   assert.match(text, /Every mode needs Node in the engines\.node range/);
   assert.match(text, /--validate also needs Go/);
+  assert.match(text, /VS Code inherits plugins installed through Copilot CLI/);
+  assert.doesNotMatch(text, /--vscode/);
   assert.doesNotMatch(text, /Installing the plugin needs neither/);
   assert.doesNotMatch(text, /plugin\.sh/);
 });
@@ -93,28 +93,17 @@ test("every usage line names the node entry", () => {
   assert.equal(CLI_COMMAND, "node .github/tools/src/plugin/cli.ts");
 });
 
-test("--vscode --validate validates", () => {
-  const parsed = parseArgs(["--vscode", "--validate"]);
-  assert.deepEqual(parsed, {
-    kind: "run",
-    action: "validate",
-    vscode: "code",
-    mode: "full",
-  });
-});
-
-test("--vscode-insiders --teardown keeps the teardown action and the variant", () => {
-  assert.deepEqual(parseArgs(["--vscode-insiders", "--teardown"]), {
-    kind: "run",
-    action: "teardown",
-    vscode: "insiders",
-    mode: "full",
-  });
-});
-
-test("the last VS Code variant wins", () => {
-  const parsed = parseArgs(["--vscode", "--vscode-insiders"]);
-  assert.equal(parsed.kind === "run" && parsed.vscode, "insiders");
+test("retired --vscode and --vscode-insiders options are rejected as unknown", () => {
+  for (const flag of ["--vscode", "--vscode-insiders"]) {
+    assert.deepEqual(parseArgs([flag]), {
+      kind: "exit",
+      code: 1,
+      lines: [
+        `Unknown option: ${flag}`,
+        `Run ${CLI_COMMAND} --help for usage.`,
+      ],
+    });
+  }
 });
 
 test("cli.ts --help prints usage and exits 0", () => {
@@ -133,14 +122,14 @@ test("cli.ts rejects an unknown option with exit 1", () => {
   assert.match(result.stdout, /^Unknown option: --bogus\n/);
 });
 
-test("cli.ts --vscode prints the instructions and exits 0", () => {
-  const result = spawnSync(process.execPath, [CLI, "--vscode"], {
-    encoding: "utf8",
-  });
-  assert.equal(result.status, 0);
-  assert.ok(
-    result.stdout.startsWith("=== VS Code: local plugin registration ===\n"),
-  );
+test("cli.ts rejects retired --vscode options with exit 1", () => {
+  for (const flag of ["--vscode", "--vscode-insiders"]) {
+    const result = spawnSync(process.execPath, [CLI, flag], {
+      encoding: "utf8",
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stdout, new RegExp(`^Unknown option: ${flag}\\n`));
+  }
 });
 
 test("root package.json defines the maintainer npm script shortcuts", () => {
@@ -155,7 +144,6 @@ test("root package.json defines the maintainer npm script shortcuts", () => {
     "plugin:teardown": `${CLI_COMMAND} --teardown`,
     "plugin:validate": `${CLI_COMMAND} --validate`,
     "plugin:validate:fast": `${CLI_COMMAND} --validate --fast`,
-    "plugin:vscode": `${CLI_COMMAND} --vscode`,
     "test:tools": "npm --prefix .github/tools test",
     "test:tools:coverage": "npm --prefix .github/tools run test:coverage",
     "test:hooks": "go test -C hooks/go ./...",
@@ -169,4 +157,5 @@ test("root package.json defines the maintainer npm script shortcuts", () => {
   for (const [name, command] of Object.entries(expected)) {
     assert.equal(pkg.scripts?.[name], command, `scripts.${name}`);
   }
+  assert.equal(Object.hasOwn(pkg.scripts ?? {}, "plugin:vscode"), false);
 });

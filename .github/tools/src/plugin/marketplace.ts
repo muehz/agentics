@@ -7,7 +7,6 @@
 import { spawnSync } from "node:child_process";
 import { lstatSync, readdirSync, statSync, writeSync } from "node:fs";
 import path from "node:path";
-import { CLI_COMMAND } from "./args.ts";
 import {
   MARKETPLACE_NAME,
   PLUGINS,
@@ -161,8 +160,7 @@ export async function setupLocal(
     out("  • Codex CLI:    npm install -g @openai/codex");
     out("  • Antigravity:  install Antigravity (agy)");
     out();
-    out("For VS Code, run:");
-    out(`  ${CLI_COMMAND} --vscode`);
+    out("VS Code inherits plugins installed through Copilot CLI.");
     return 1;
   }
 
@@ -343,7 +341,7 @@ export async function teardownLocal(
   if (clis.length === 0) {
     // The stage is Agentics's own artifact, so it goes even when no CLI is left to unregister it from.
     await remove();
-    out("⚠ No CLI found. Remove plugins manually in VS Code.");
+    out("⚠ No CLI found.");
     return 1;
   }
 

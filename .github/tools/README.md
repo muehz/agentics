@@ -26,16 +26,15 @@ Scripts under `skills/*/scripts/` run on consumers' machines and must not depend
 
 ## plugin (maintainer CLI)
 
-`.github/tools/src/plugin/cli.ts` is the maintainer CLI behind setup, teardown, status, `--validate` and the VS Code
-instructions. Node runs it directly, and every mode needs Node in the `engines.node` range. Its modules sit beside it:
+`.github/tools/src/plugin/cli.ts` is the maintainer CLI behind setup, teardown, status, and `--validate`. Node runs it
+directly, and every mode needs Node in the `engines.node` range. Its modules sit beside it:
 
-- `args.ts` parses the argument list into an action, a validate mode and a VS Code variant.
+- `args.ts` parses the argument list into an action and a validate mode.
 - `common.ts` holds the checkout root, the marketplace name, the cache paths and CLI detection.
 - `floor.ts` checks the running Node against `engines.node` and prints one line when it fails.
 - `validate.ts` runs the `--validate` stages (hook verifier, conformance, typecheck, tools tests, boundaries).
 - `stage.ts` builds, verifies and removes the clean marketplace stage that each CLI installs from.
 - `marketplace.ts` registers the stage on each detected CLI, swaps back on teardown and lists status.
-- `vscode.ts` prints the VS Code settings to write by hand.
 
 `.github/tools/src/entrypoint/` holds the CLI's end-to-end tests. `testing/harness.ts` builds the fixtures and fake
 CLIs, and `testing/shell-support.ts` holds the test PATH and POSIX quoting helpers.

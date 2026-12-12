@@ -124,7 +124,7 @@ Open the page for your tool and substitute the absolute `Verified package` path 
 - [Copilot CLI](../surfaces/copilot-cli.md#install-and-discover)
 - [Codex](../surfaces/codex.md#local-install)
 - [Antigravity](../surfaces/antigravity.md#install-and-discover)
-- [VS Code Copilot Chat](../surfaces/vscode.md#configuration)
+- [VS Code Copilot Chat](../surfaces/vscode.md#configuration) — inherits the plugin installed through Copilot CLI
 
 The [Cursor plugin](../surfaces/cursor.md) was removed.
 
@@ -152,8 +152,9 @@ Why this phrasing works: "Agentics routing" exercises routing, Agentics's automa
 `execute` applies `tdd` to each task. A correct install therefore answers by starting `intent` for the change and saying
 `execute` will apply `tdd` to each task, not with a generic testing essay. If you get a generic essay, the response does
 not establish that Agentics loaded. Re-check the inventory and runtime evidence described for your surface (on
-Antigravity, check `agy plugin list --json` and invoke skills as `/<skill-name>`). The VS Code page distinguishes the
-maintainer's Local-harness startup report from a package-load check on your harness.
+Antigravity, check `agy plugin list --json` and invoke skills as `/<skill-name>`). On VS Code Copilot Chat, install
+through Copilot CLI first and reload VS Code; see the [VS Code page](../surfaces/vscode.md) for verified Copilot-harness
+checks and deprecated Local-harness notes.
 
 ## Trust the hooks (Codex)
 

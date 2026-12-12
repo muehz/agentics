@@ -76,7 +76,6 @@ Run commands from the repository root.
 | Install this checkout into local CLIs               | `npm run plugin:setup`                                                                                           |
 | List installed plugins and marketplaces             | `npm run plugin:status`                                                                                          |
 | Remove local plugins and restore remote ones        | `npm run plugin:teardown`                                                                                        |
-| Print local plugin settings for VS Code             | `npm run plugin:vscode`                                                                                          |
 | Run the eval engine from a sibling clone            | `node ../evals/evals/src/cli/main.ts <verb>`                                                                     |
 | Test hooks                                          | `npm run test:hooks`                                                                                             |
 | Test the TypeScript tools                           | `npm run test:tools`                                                                                             |
