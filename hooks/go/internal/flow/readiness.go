@@ -179,7 +179,7 @@ func fiveSectionIntent(dir string) bool {
 // Older approvals and interrupted ledger writes can lack a plan-source
 // record. In that case both links must come from verified original copies.
 func (t *trail) originalPlanSources(dir string, index int, revoked string, plan, spec approvalCheck) bool {
-	if plan.key == "text" && t.recorded("plan-source", "plan.md", plan.want) > revoked {
+	if plan.key == "text" && t.planSourceRecord("plan-source", plan.want) > revoked {
 		return true
 	}
 	body := plan.prior
@@ -227,7 +227,7 @@ func (p *program) hasPlanSources(loc locatedFlow, plan []byte, hash string) bool
 	t := newTrail(loc, "", rows, loc.gitDir, p.repo.common())
 	approvals, revoked := t.approvalRows()
 	planIndex, found := approvals["plan.md"]
-	if !found || t.rows[planIndex].stateRow[7] != "text="+hash || t.recorded("approve", "plan.md", hash) <= revoked["plan.md"] {
+	if !found || t.rows[planIndex].stateRow[7] != "text="+hash || t.planSourceRecord("approve", hash) <= revoked["plan.md"] {
 		return false
 	}
 	for _, target := range []string{"spec.md", "intent.md"} {

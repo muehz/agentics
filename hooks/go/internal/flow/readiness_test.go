@@ -55,9 +55,11 @@ func TestPlanSourceEvidenceAtWrite(t *testing.T) {
 			if len(rows) != 3 || rows[2][7] != "text="+hash {
 				t.Fatalf("approval lost or changed: %v", rows)
 			}
-			entries := readLedger(filepath.Join(fx.repo, ".git"))
+			entries, _ := readLedger(filepath.Join(fx.repo, ".git"), planClaim{})
 			if got := entries[ledgerEntry{"approve", fx.folder, "plan.md", hash}]; (got != "") == tc.interrupted {
 				t.Fatalf("unexpected plan attestation %q, interrupted=%v", got, tc.interrupted)
+			} else if !tc.interrupted && got != rows[2][0] {
+				t.Fatalf("plan receipt timestamp %q, want state timestamp %q", got, rows[2][0])
 			}
 			want := ""
 			if tc.linked {

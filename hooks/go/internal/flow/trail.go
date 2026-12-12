@@ -35,9 +35,10 @@ type trail struct {
 	gitDir string
 	common string
 
-	load    func() map[ledgerEntry]string
-	entries map[ledgerEntry]string
-	loaded  bool
+	load        func() map[ledgerEntry]string
+	entries     map[ledgerEntry]string
+	loaded      bool
+	planReceipt bool // Whether the latest plan approval can carry a source link.
 }
 
 // newTrail reads rows into a trail of flow. Each row's reason comes from
@@ -49,7 +50,11 @@ func newTrail(flow locatedFlow, header string, rows []stateRow, gitDir, common s
 	for i, r := range rows {
 		t.rows[i] = trailRow{stateRow: r, cell: cellOf(r), reason: reasons[i]}
 	}
-	t.load = func() map[ledgerEntry]string { return readLedger(common, t.planApprovalClaims()...) }
+	t.load = func() map[ledgerEntry]string {
+		entries, confirmed := readLedger(common, t.latestPlanClaim())
+		t.planReceipt = confirmed
+		return entries
+	}
 	return t
 }
 
@@ -188,6 +193,16 @@ func (t *trail) ledger() map[ledgerEntry]string {
 // and hash under the flow's ledger key, or "" when this clone holds none.
 func (t *trail) recorded(kind, target, hash string) string {
 	return t.ledger()[ledgerEntry{kind, t.flow.ledgerKey, target, hash}]
+}
+
+// planSourceRecord requires the latest approval's own receipt both when
+// writing the source link and when relying on it after an edit.
+func (t *trail) planSourceRecord(kind, hash string) string {
+	at := t.recorded(kind, "plan.md", hash)
+	if !t.planReceipt {
+		return ""
+	}
+	return at
 }
 
 // invalidLines returns an invalid: line for each verify, waive, and demote row

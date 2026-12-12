@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // sliceTagged returns the text of cell with the slice= pair of the current
@@ -316,7 +317,14 @@ func (p *program) log(args []string) int {
 	if session == "" {
 		session = p.getenv("CLAUDE_CODE_SESSION_ID")
 	}
-	if err := appendState(dir, logical, session, values, p.now); err != nil {
+	now := p.now
+	if plan != nil {
+		// Match the plan row, its receipt and its source link even if
+		// appending state or checking sources crosses a second boundary.
+		at := now()
+		now = func() time.Time { return at }
+	}
+	if err := appendState(dir, logical, session, values, now); err != nil {
 		fmt.Fprintln(p.stderr, err)
 		return 1
 	}
@@ -337,9 +345,7 @@ func (p *program) log(args []string) int {
 	if ok {
 		entry := ledgerEntry{kind, loc.ledgerKey, cleanCell(values[2]), hash}
 		common := p.repo.common()
-		// The two records attest one event. Checking sources may cross a
-		// second boundary, but must not give the link a later revocation cutoff.
-		at := p.now()
+		at := now()
 		if appendLedger(common, entry, at) == nil && plan != nil && p.hasPlanSources(loc, plan, hash) {
 			entry.kind = "plan-source"
 			_ = appendLedger(common, entry, at)

@@ -112,40 +112,57 @@ func appendLedger(common string, entry ledgerEntry, at time.Time) error {
 	return closeErr
 }
 
-// Equal hashes can represent separate approvals, even within one second.
-// Count distinct trail rows so a missing receipt cannot borrow an old link.
-func (t *trail) planApprovalClaims() []ledgerEntry {
-	var claims []ledgerEntry
-	for _, tr := range t.rows {
+// A receipt can distinguish approvals in different seconds. Within the
+// latest second each distinct row for the same text needs its own receipt.
+type planClaim struct {
+	entry ledgerEntry
+	at    string
+	rows  int
+}
+
+func (t *trail) latestPlanClaim() planClaim {
+	var claim planClaim
+	for i := len(t.rows) - 1; i >= 0; i-- {
+		tr := t.rows[i]
 		r := tr.stateRow
-		if r[3] == "approve" && r[4] == "plan.md" && r[5] == "ok" {
-			if key, hash := tr.cell.approved(); key == "text" {
-				claims = append(claims, ledgerEntry{"approve", t.flow.ledgerKey, "plan.md", hash})
+		if claim.rows > 0 && r[0] != claim.at {
+			break
+		}
+		if r[4] != "plan.md" || r[3] != "approve" || r[5] != "ok" {
+			continue
+		}
+		key, hash := tr.cell.approved()
+		if claim.rows == 0 {
+			if key != "text" || hash == "" {
+				break
 			}
+			claim.entry = ledgerEntry{"approve", t.flow.ledgerKey, "plan.md", hash}
+			claim.at = r[0]
+		}
+		if key == "text" && hash == claim.entry.hash {
+			claim.rows++
 		}
 	}
-	return claims
+	return claim
 }
 
 // readLedger returns the entries of the ledger in the common Git directory common,
 // each with the latest timestamp among its lines, so that a lookup can tell a
 // record written after a revoke row from one written before it. It is empty
 // outside a repository, without Git, or when no line was written. A line
-// without five fields is skipped. Only the last approval of a plan hash may
-// supply its source link. Ambiguous links leave verified history as fallback.
-func readLedger(common string, claims ...ledgerEntry) map[ledgerEntry]string {
+// without five fields is skipped. The second result says whether the latest
+// plan claim has matching receipts for its source link. Other uses of the
+// ledger retain the ordinary hash and revocation checks.
+func readLedger(common string, claim planClaim) (map[ledgerEntry]string, bool) {
 	entries := make(map[ledgerEntry]string)
 	if common == "" {
-		return entries
+		return entries, false
 	}
 	body, err := os.ReadFile(ledgerFile(common))
 	if err != nil {
-		return entries
+		return entries, false
 	}
-	pending := make(map[ledgerEntry]int)
-	for _, claim := range claims {
-		pending[claim]++
-	}
+	receipts := 0
 	for _, line := range strings.Split(string(body), "\n") {
 		fields := strings.Split(line, "\t")
 		if len(fields) != 5 {
@@ -154,8 +171,8 @@ func readLedger(common string, claims ...ledgerEntry) map[ledgerEntry]string {
 		// The timestamp has one fixed width, so the later of two sorts last.
 		entry := ledgerEntry{fields[1], fields[2], fields[3], fields[4]}
 		if entry.kind == "approve" && entry.target == "plan.md" {
-			if pending[entry] > 0 {
-				pending[entry]--
+			if entry == claim.entry && fields[0] == claim.at {
+				receipts++
 			}
 			// Ledger order breaks timestamp ties. A new approval can be
 			// complete without a link, or writing the link can fail.
@@ -164,8 +181,7 @@ func readLedger(common string, claims ...ledgerEntry) map[ledgerEntry]string {
 			}
 		}
 		if entry.kind == "plan-source" {
-			// Both ledger lines use one clock sample. The state row may
-			// have been written in an earlier second.
+			// Both ledger lines use one clock sample.
 			approval := ledgerEntry{"approve", entry.folder, entry.target, entry.hash}
 			if fields[0] != entries[approval] {
 				continue
@@ -175,10 +191,5 @@ func readLedger(common string, claims ...ledgerEntry) map[ledgerEntry]string {
 			entries[entry] = fields[0]
 		}
 	}
-	for claim, missing := range pending {
-		if missing > 0 {
-			delete(entries, ledgerEntry{"plan-source", claim.folder, claim.target, claim.hash})
-		}
-	}
-	return entries
+	return entries, claim.rows > 0 && receipts == claim.rows && entries[claim.entry] == claim.at
 }
