@@ -928,7 +928,7 @@ const EXPECTED: Readonly<Record<string, Failure[]>> = {
     {
       rule: "triage-rollup-shape",
       path: "skills/triage/references/rollup-template.md",
-      message: `example 1: header verdict is not \`N fixed ${MIDDLE_DOT} M needs you\` or \`Nothing needs you\`: @jdoe ${EM} all done ${MIDDLE_DOT} 1 needs you`,
+      message: `example 1: verdict strip does not match the rollup verdict grammar: **Verdict:** all done ${MIDDLE_DOT} **1 needs you** ${MIDDLE_DOT} 1 accepted | **Head:** \`a1b2c3d4\` | **Validation:** tests passed`,
     },
   ],
   "triage-attestation-footer": [
@@ -943,7 +943,7 @@ const EXPECTED: Readonly<Record<string, Failure[]>> = {
       rule: "triage-attestation-prefix",
       path: "skills/triage/references/notes.md",
       message:
-        'line 3: footer missing its `> ` blockquote prefix: "_Triaged by an AI agent_"',
+        'line 3: footer missing its `> ` blockquote prefix: "_Written by an AI agent_"',
     },
   ],
   "triage-attestation-legacy": [
@@ -1968,7 +1968,7 @@ test("a footer behind a doubled quote prefix", async () => {
   assert.deepEqual(
     await auditSlice(
       CONTENT_SLICE,
-      triageRef("notes.md", ">> _Triaged by an AI agent_\n"),
+      triageRef("notes.md", ">> _Written by an AI agent_\n"),
     ),
     CLEAN_RUN,
   );

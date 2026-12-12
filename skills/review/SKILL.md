@@ -14,6 +14,7 @@ allowed-tools:
     - Bash(gh pr diff:*)
     - Bash(gh pr comment:*)
     - Bash(gh pr list:*)
+    - Bash(gh pr checks:*)
     - Bash(gh repo view:*)
     - Bash(gh issue view:*)
     - Bash(gh issue list:*)
@@ -48,31 +49,28 @@ type `$agentics:<skill>` instead.
 
 ## Don't use when
 
-Each row is marked with its kind. A **cannot** row names a deliverable no review mode produces. A **better elsewhere**
-row names work review can do, which another skill does better. Rows are read in order, and the first match wins.
+Each row is marked with its kind. A **cannot** row names a deliverable no review mode produces. Rows are read in order,
+and the first match wins.
 
-| Input signal                                                                                                                        | Use this instead         | Kind             | Why                                                                                                              |
-| ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------ | ---------------- | ---------------------------------------------------------------------------------------------------------------- |
-| An architecture or design discussion with no diff to read                                                                           | `/agentics:challenge`    | cannot           | Challenge evaluates a proposed approach. Review reads code.                                                      |
-| A STRIDE threat model of a design, an RFC, or an architecture, with no diff                                                         | `/agentics:threat-model` | cannot           | Design-time security has no code to read. "Review this PR for security" stays here.                              |
-| The root cause of a test failure or an observed bug                                                                                 | `/agentics:diagnose`     | cannot           | Diagnose traces one failure to its cause. Impact mode works before a change ships.                               |
-| Lint or format issues                                                                                                               | CI (not a skill)         | cannot           | The repository's automated checks own them.                                                                      |
-| Signals across several repositories                                                                                                 | `/agentics:triage pr`    | cannot           | Triage coordinates several pull requests.                                                                        |
-| Settling a PR's posted signals: bot or scanner findings, failed checks, or two or more unresolved human threads, fixed and answered | `/agentics:triage pr`    | better elsewhere | Triage fixes, pushes, posts bot replies (human replies stay drafts). Review reads the diff and drafts one reply. |
+| Input signal                                                                                        | Use this instead         | Kind   | Why                                                                                                    |
+| --------------------------------------------------------------------------------------------------- | ------------------------ | ------ | ------------------------------------------------------------------------------------------------------ |
+| An architecture or design discussion with no diff to read                                           | `/agentics:challenge`    | cannot | Challenge evaluates a proposed approach. Review reads code.                                            |
+| A STRIDE threat model of a design, an RFC, or an architecture, with no diff                         | `/agentics:threat-model` | cannot | Design-time security has no code to read. "Review this PR for security" stays here.                    |
+| The root cause of a test failure or an observed bug                                                 | `/agentics:diagnose`     | cannot | Diagnose traces one failure to its cause. Impact mode works before a change ships.                     |
+| Lint or format issues                                                                               | CI (not a skill)         | cannot | The repository's automated checks own them.                                                            |
+| Signals across several repositories                                                                 | `/agentics:triage pr`    | cannot | Triage coordinates several pull requests.                                                              |
+| Settling a PR's posted signals (fix, push, post bot replies, or answer 2+ unresolved human threads) | `/agentics:triage pr`    | cannot | Triage fixes, pushes, and posts bot replies (human replies stay drafts); review never fixes or pushes. |
 
-**Cannot.** Carry the input to the owner as [forwarding.md](../routing/references/forwarding.md) describes: announce
-and run a local-only target, ask one yes/no question before a target that writes, pushes, or posts, and forward once.
-The CI row and the `/agentics:threat-model` row forward nowhere: name the row and the target in one line, then stop. A target
-that routes the input back here ends the exchange with an explanation, never a loop.
+**Cannot.** Carry the input to the owner per [forwarding.md](../routing/references/forwarding.md): announce and run a
+local-only target, ask one yes/no question before a target that writes, pushes, or posts (for `/agentics:triage pr`,
+state its side-effect scope: `fixes, pushes, posts bot-finding replies; human replies stay drafts`), and forward once.
+The CI and `/agentics:threat-model` rows forward nowhere: name the row and target in one line, then stop. A target that
+routes the input back here ends with an explanation, never a loop.
 
-**Better elsewhere.** Under an explicit invocation, say in one line that `/agentics:triage pr` settles those signals, and run
-the review. A plain diff review of a PR that has bot findings or open threads is review's job; the note is never a stop.
-When the model loaded review on its own, offer `/agentics:triage pr` once with its side-effect scope (`fixes, pushes, posts bot-finding replies; human replies stay drafts`), as a cannot row.
-
-A PR opened by `dependabot[bot]` or `renovate[bot]` stays in review even when CI checks are red
-([feedback classification](../triage/SKILL.md#feedback-classification)): read the diff, treat the bot's comments as
-context, and if any CI check is red, add a one-line note (never a forwarding offer or stop) that `/agentics:triage pr`
-settles the red checks.
+**Plain diff review with open signals.** Reviewing a PR's diff stays in review even when the PR also has bot/scanner
+findings, red checks, 2+ unresolved human threads, or a `dependabot[bot]` / `renovate[bot]` author
+([feedback classification](../triage/SKILL.md#feedback-classification)): read the diff, treat bot comments as context,
+and add a one-line note (never a forwarding offer or stop) that `/agentics:triage pr` settles those signals.
 
 ## Which mode?
 
@@ -117,7 +115,7 @@ it or names posting.
    `gh api graphql -F owner='{owner}' -F name='{repo}' -F number=<n> -f query='query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { reviewThreads(first: 100) { nodes { isResolved comments(first: 1) { nodes { author { login } } } } } } } }'`.
    Classify each thread by its first comment's author per
    [feedback classification](../triage/SKILL.md#feedback-classification). Take counts from these results, never from the
-   user's summary. If a call fails, say so and do not apply the `/agentics:triage pr` row on a guess.
+   user's summary. If a call fails, say so and do not apply the `/agentics:triage pr` rows on a guess.
 4. **Match [Don't use when](#dont-use-when)** and act on the row by its kind.
 5. **Bare invocation.** `/agentics:review` with no argument or nothing reviewable asks one question (before running
    diff or inspection tools): what to review. With a PR, branch, or file in context, offer the fitting modes with a ➡️
@@ -125,14 +123,15 @@ it or names posting.
    with nothing in context still ask for a target. Never pick `post` on the user's behalf. A reply re-enters
    [Which mode?](#which-mode) as a fresh request.
 6. **Mode precondition.** `post` needs a PR number and authenticated `gh`. `interactive` and `axes` need a non-empty
-   `git diff <fixed-point>...HEAD` (a checked-out branch compares against its base from `git`'s
-   [base resolver](../git/references/base-and-remote.md), never itself); for a PR number with no local checkout,
-   `interactive` reads `gh pr diff <n>` (or the supplied PR diff/facts), which satisfies the precondition. `feedback`
+   `git diff <fixed-point>...HEAD` (a local branch compares against its base from `git`'s
+   [base resolver](../git/references/base-and-remote.md), never itself); for a PR number, `interactive` resolves base
+   and head from `gh pr view <n>` (using `gh pr diff <n>` or supplied PR diff/facts when commits are not local; see
+   [interactive-review.md](references/interactive/interactive-review.md#git-range-to-review)). `feedback`
    needs a reviewer comment or thread. `impact` needs a concrete change (diff, PR, commit, or described change readable
    in the repo). On failure, name the missing precondition in one line, ask one question naming a working target, and
    stop—never emit empty mode output. Without `gh`, `interactive`, `axes`, and `impact` run against `git diff`; `post`
    and `feedback` do not run.
-7. **Diff size.** Measure with `git diff --shortstat <base>...<head>`. Above 3,000 changed lines or 80 files, report the
+7. **Diff size.** Measure with `git diff --shortstat <base>...<head>` (or `gh pr view <n> --json additions,deletions,changedFiles` when PR commits are not local). Above 3,000 changed lines or 80 files, report the
    size and ask whether to review the whole range, narrow it, or slice it (process gate: cost is multiplied token and
    time spend—especially in multi-agent modes—and thinner reading on large ranges; in an attended run, end the turn
    after asking without dispatching or posting; the next reply still requesting the whole range gets it). An
@@ -249,8 +248,10 @@ the buckets). Load [references/interactive/interactive-review.md](references/int
 ## feedback
 
 Drafts replies to reviewer comments and guides requesting/receiving reviews. An invocation naming one thread, or carrying
-a `triage` draft, scopes to that thread (the `/agentics:triage pr` row does not apply). Every drafted GitHub reply is exact final bytes with zero placeholders (if a full 40-char SHA is unavailable, cite the
-short SHA without a permalink), ends with `> _Written by an AI agent_` per
+a `triage` draft, scopes to that thread (the `/agentics:triage pr` settling row does not apply). Every drafted GitHub
+reply is exact final bytes with zero placeholders (if a full 40-char SHA is unavailable, cite the short SHA without a
+permalink), opens with `<!-- agentics:review:reply:{commentId} -->` (updated in place on reruns when owned by the
+authenticated login), ends with `> _Written by an AI agent_` per
 [posting-envelope.md](../gh/references/posting-envelope.md), and asks one confirmation question before posting unless
 named up front ([Posting](#posting)). Load
 [references/feedback/requesting-review.md](references/feedback/requesting-review.md),

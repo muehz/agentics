@@ -180,7 +180,7 @@ const PINS: Record<string, readonly Pin[]> = {
     ],
     [
       "skills/triage/SKILL.md",
-      "c0a9b6a484d1f75ec454d8d906ff1c881b8e5384164ec06fde16c8719720db65",
+      "1bed66b25a964edb3b90b49c394dbb009ecab716ee75f25145593254c22cfda7",
     ],
     [
       "skills/triage/references/checks/checks-triage.md",
@@ -188,19 +188,19 @@ const PINS: Record<string, readonly Pin[]> = {
     ],
     [
       "skills/triage/references/issue-mode.md",
-      "8bfcdf747d92a24cd941f39f0c5b5a3b1ad75d5baa4edce08e22cf7d51f77ac2",
+      "802be2a4d63052f549ec021016e35f4257ea4dd08bdd624b07d1a116b2e5e19f",
     ],
     [
       "skills/triage/references/orchestration-lifecycle.md",
-      "de1e7483cfb40ba9c884996f82171cae38afd28ff2985647ed132f49f524a4e5",
+      "2e4126783022c8b9d13aa9e111e2503a88e60ab64221edc3736bc5c764c0455e",
     ],
     [
       "skills/triage/references/pull-requests/copilot/copilot-triage.md",
-      "8c925b826e7d21557cef87cb8a97475d70694c36bf2fe5724f2b6a60896c2b21",
+      "fa1246ff8feffaa3dda46c73a701c4f72f7d9f1528903e2e025f33a334cfb123",
     ],
     [
       "skills/triage/references/rollup-template.md",
-      "b60177ef8ebb76dfb8c9b54518b06b5809affd8b8a37caa8cff7743308c3dbf9",
+      "96a084473c1927858a8b27f8e75f5cb69dcde7799fa6f7c01a83860831b57e20",
     ],
     [
       "skills/triage/references/source-detection.md",
@@ -208,7 +208,7 @@ const PINS: Record<string, readonly Pin[]> = {
     ],
     [
       "skills/triage/references/subagent-contract.md",
-      "20e9c220be64ae5f58aa71dd22918004a3498c2b7d69b12b8524c2f43097985a",
+      "6146e07c3a89c11ee8a33ec0766eddd0c8c97bfc69f8d99e6412cc52153d73bc",
     ],
   ],
   inline: [
@@ -256,7 +256,7 @@ const PINS: Record<string, readonly Pin[]> = {
   triage: [
     [
       "skills/triage/SKILL.md",
-      "c0a9b6a484d1f75ec454d8d906ff1c881b8e5384164ec06fde16c8719720db65",
+      "1bed66b25a964edb3b90b49c394dbb009ecab716ee75f25145593254c22cfda7",
     ],
     [
       "skills/triage/references/checks/checks-triage.md",
@@ -264,19 +264,19 @@ const PINS: Record<string, readonly Pin[]> = {
     ],
     [
       "skills/triage/references/issue-mode.md",
-      "8bfcdf747d92a24cd941f39f0c5b5a3b1ad75d5baa4edce08e22cf7d51f77ac2",
+      "802be2a4d63052f549ec021016e35f4257ea4dd08bdd624b07d1a116b2e5e19f",
     ],
     [
       "skills/triage/references/orchestration-lifecycle.md",
-      "de1e7483cfb40ba9c884996f82171cae38afd28ff2985647ed132f49f524a4e5",
+      "2e4126783022c8b9d13aa9e111e2503a88e60ab64221edc3736bc5c764c0455e",
     ],
     [
       "skills/triage/references/pull-requests/copilot/copilot-triage.md",
-      "8c925b826e7d21557cef87cb8a97475d70694c36bf2fe5724f2b6a60896c2b21",
+      "fa1246ff8feffaa3dda46c73a701c4f72f7d9f1528903e2e025f33a334cfb123",
     ],
     [
       "skills/triage/references/rollup-template.md",
-      "b60177ef8ebb76dfb8c9b54518b06b5809affd8b8a37caa8cff7743308c3dbf9",
+      "96a084473c1927858a8b27f8e75f5cb69dcde7799fa6f7c01a83860831b57e20",
     ],
     [
       "skills/triage/references/source-detection.md",
@@ -284,7 +284,7 @@ const PINS: Record<string, readonly Pin[]> = {
     ],
     [
       "skills/triage/references/subagent-contract.md",
-      "20e9c220be64ae5f58aa71dd22918004a3498c2b7d69b12b8524c2f43097985a",
+      "6146e07c3a89c11ee8a33ec0766eddd0c8c97bfc69f8d99e6412cc52153d73bc",
     ],
   ],
   orchestration: [

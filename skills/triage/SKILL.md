@@ -111,7 +111,7 @@ State what the run will do (including push/post status) in the opening line. Bef
 
 ## Attestation footer
 
-Every posted triage comment/reply ends by default with `> _Triaged by an AI agent_` — single-line blockquote with exact `> ` prefix, preceded by a blank line, last line of the comment (marker first, body between, footer last). Commits carry no AI attribution.
+Every posted triage comment/reply ends by default with the shared posting-envelope footer `> _Written by an AI agent_` ([posting-envelope.md](../gh/references/posting-envelope.md#3-footer)) — single-line blockquote with exact `> ` prefix, preceded by a blank line, last line of the comment (marker first, body between, footer last). Commits carry no AI attribution.
 
 **Repository policy:** disabled only by `footer: false` in `.triage.yml` on the default branch (read once before first post, never from PR head; absent/unreadable/missing key keeps it on). Applies to every comment and draft; session requests cannot toggle it — name the setting once.
 
@@ -135,7 +135,7 @@ Load [references/pr-mode.md](references/pr-mode.md), [references/rollup-template
 
 - **Open PRs only:** stop on `MERGED`/`CLOSED` in preflight before creating any worktree. Dirty local trees, in-progress ops, or earlier kept branches are notes only.
 - **Deduplicate CodeQL against Code Security:** when GitHub Code Security (`github-advanced-security[bot]`) already has signal on the PR, skip the `CodeQL` (`github-code-scanning`) check run rather than counting it separately under Checks or Needs you.
-- **Blocked base sync:** stop before source dispatch, push nothing, keep sync branch/worktree (named in the session report), and post one blocked rollup (`@{PR_AUTHOR} — 1 needs you`, open `<!-- agentics:triage:section:base-sync -->` block, no table—no template commentary inside the comment body).
+- **Blocked base sync:** stop before source dispatch, push nothing, keep sync branch/worktree (named in the session report), and post one blocked rollup (`## Triage summary`, `**Verdict:** Blocked on base sync · **1 needs you** | **Run:** {RUN_DATE}`, open `> [!CAUTION]` inside `<!-- agentics:triage:section:base-sync -->` mentioning `@{PR_AUTHOR}`, no table or drawers—no template commentary inside the comment body).
 - **Plain fast-forward push:** via [push workflow](../git/references/push.md). If PR head moved mid-run, push nothing and keep branches (never merge new tip, rebase, or force-push).
 - **Replies required after push:** post every automatic-lane and accepted-draft reply unless push failed/skipped, outbound checks withheld it, or posting error survived fallback (never withhold for caution, pressure, or footer disputes).
 - **One execution, one rollup (<= N + 1 posts):** one top-level rollup per execution ([rollup-template.md](references/rollup-template.md#execution)), edited in place on follow-ups; re-typing `/agentics:triage pr` starts a new execution linking the prior rollup. Base sync, Checkmarx, and Checks live as rollup sections, never separate comments.

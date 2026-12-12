@@ -89,8 +89,9 @@ The write boundary is read-only. Tell every reviewer:
 
 The return contract: a list of candidates (possibly empty), plus **what you could not check**: a domain you could not
 cover, a manifest you could not resolve, a sink you could not trace. A gap silently dropped becomes a clean result
-nobody earned. A reviewer that returns neither is `failed: no result` for its domain, and the limits statement names the
-domain as not read.
+nobody earned. A reviewer that returns neither is `failed: no result` for its domain: name the failed domain in
+`Not read:` and append `; incomplete: {failed domains} failed` to the Security tally (if all 6 domains fail, report the
+whole Security lane as `failed: <reason>` with no clean limits statement).
 
 ## Step 4: Score in batches
 
@@ -130,6 +131,9 @@ response is never posted.
 
 ## Notes
 
-- Default to code reading. Run builds, tests, typechecks, or scanners the repository asks for when they are available
-  within the host's permissions; otherwise name the limitation. The limits statement describes what actually ran.
+- Default to code reading. `gh pr checks` is pre-authorized in `allowed-tools` for reading PR scanner check states.
+  Builds, tests, typechecks, or scanners requested by repository guidance run outside the read-only allowlist and
+  execute only when available within the host's permissions (and after explicit user yes on a fork PR, never
+  unattended); otherwise name the exact unexecuted check and limitation in `Ran:` / `Not read:`. The limits statement
+  describes what actually ran.
 - Use `gh` for GitHub interactions, not web fetch.

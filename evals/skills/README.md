@@ -92,10 +92,16 @@ ends at any line that starts with `#`. The list also ends at an `Artifacts:` lin
 there and `Artifacts:` entries have the same `- **<id>:** …` form. An assertion belongs to the sub-scenario whose body
 contains its list.
 
-**Fixed user turns.** Every user turn is verbatim, in a fence, and is sent whatever the skill answered. Do not write a
-turn that is sent only when the skill gave a particular answer. The observed run sends every turn anyway, and the
-role-play evaluator already knows the expected answer. The criteria say what is correct at each turn, for a skill that
-reached the turn either way.
+**Fixed user turns and paired multi-case sub-scenarios.** Every user turn is verbatim, in a fence, and is sent whatever
+the skill answered. Do not write a turn that is sent only when the skill gave a particular answer. The observed run
+sends every turn anyway, and the role-play evaluator already knows the expected answer. The criteria say what is correct
+at each turn, for a skill that reached the turn either way.
+
+When a single `###` sub-scenario tests two contrasting branches independently (a **paired multi-case sub-scenario**,
+such as allowed vs. blocked execution, first post vs. rerun update, or review vs. handoff), include two independent
+fenced user turns, label their fixture facts clearly (`Fixture facts (case 1):` / `Fixture facts (case 2):`), and pair
+their assertion IDs with letter suffixes (`<ID>a` / `<ID>b`). This keeps category sizes within budget while guarding
+both sides of the branch.
 
 **Inventories.** A category declares an `Assertions:` list for every sub-scenario or for none. The grader returns
 exactly the declared inventory, so in a category with a partial inventory the other sub-scenarios go unasserted.
@@ -212,6 +218,12 @@ bank and so cannot make the skill match it.
 **Coverage.** A bank has a do-the-job scenario for the skill's first-listed job and for every mode in the skill's mode
 table. Route-out scenarios and pressure scenarios do not count, because they show what the skill declines and not that
 it does its work. Where a mode has no do-the-job scenario, the bank header says so and gives the reason.
+
+When a skill procedure defines a contrasting branch — such as pre-authorized vs. host-blocked checks or proof runs,
+PR-metadata base selection vs. local-branch base selection, healthy vs. failed lanes or reviewers, owned rerun update
+vs. foreign-author marker, or explicit settling handoff vs. plain diff review — cover **both legs** in a paired
+multi-case sub-scenario rather than asserting only one branch. State which paired routes the bank covers in the
+`Coverage:` paragraph of the bank header.
 
 ## Change rule
 

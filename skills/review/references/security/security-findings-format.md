@@ -65,8 +65,11 @@ The `axes` lane and the `--composed` envelope close with a tally of open finding
 [axes mode](../axes/axes-mode.md#step-7-aggregate-and-report) prints it:
 
 ```text
-Security ({fast | full}): {C} Critical, {I} Important, {M} Minor.
+Security ({fast | full}): {C} Critical, {I} Important, {M} Minor{; incomplete: {failed domains or unsettled count}}.
 ```
+
+If the whole Security lane failed (all 6 full-depth domain reviewers failed, or the fast-scan reviewer failed), emit
+`Security: failed: {reason}.` instead of a zero-count tally and omit the limits statement below.
 
 No security path gives a verdict or a merge recommendation. A consumer such as `gate` reads the tally
 ([severity.md](../../../routing/references/contracts/severity.md#rules)).
@@ -79,8 +82,8 @@ and the dropped count goes to the local report.) Build it from what this run did
 
 ```text
 Security limits: read by a model against {the domains or categories read}, over {the target}.
-Ran: {the checks or scanners this run executed and their results, or "no scanner or check"}{; PR checks seen: {name and state of each scanner check `gh pr checks` reported}}.
-Not read: {domains skipped, files or paths not reached, sinks not traced, or "nothing" only when that is true}.
+Ran: {the checks or scanners this run executed and their results, or "no scanner or check"}{; could not run: {requested checks blocked by host permissions or unavailable}}{; PR checks seen: {name and state of each scanner check `gh pr checks` reported}}.
+Not read: {domains skipped, failed domains with reason, files or paths not reached, sinks not traced, or "nothing" only when that is true}.
 Filter: confidence {threshold}; {K} candidates below it were not reported.
 This lists what one reading found; it does not establish that the target is secure.
 ```

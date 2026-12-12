@@ -84,7 +84,7 @@ current behavior the change builds on.>
 
 **Why a person:** <ready-for-human only: the judgment, design, access or manual test the work needs>
 
-> _Triaged by an AI agent_
+> _Written by an AI agent_
 ```
 
 ## Examples
@@ -123,7 +123,7 @@ result, including "...", is at most 1024 characters.
 - Changing the 1024-character limit.
 - Multi-line descriptions.
 
-> _Triaged by an AI agent_
+> _Written by an AI agent_
 ```
 
 ### An enhancement
@@ -159,7 +159,7 @@ amount. It contains no customer identifier. A range longer than 31 days returns 
 - Other export formats.
 - Scheduled or emailed exports.
 
-> _Triaged by an AI agent_
+> _Written by an AI agent_
 ```
 
 ### A brief that does not work

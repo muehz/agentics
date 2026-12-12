@@ -1,25 +1,52 @@
-want: header verdict is not
+want: verdict strip does not match the rollup verdict grammar
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000000-12345 -->
 
-Triage — checks triage complete: **0 new replies posted**. The earlier Copilot remediation and reply are retained below.
+## Triage summary
 
-| Source | Status | Found | Fixed | Accepted | Dismissed | Needs you |
-| ------ | ------ | ----- | ----- | -------- | --------- | --------- |
-| Checks | Completed | 5 | 5 | — | — | 0 |
+**Verdict:** checks triage complete: 0 new replies posted
 
-<details><summary>Details</summary>
+<details open>
+<summary><strong>Addressed findings</strong> · 3 fixed</summary>
+<dl><dd>
 
-#### Base sync
+| Finding | Source | Severity | Outcome |
+| :--- | :--- | :--- | :--- |
+| [Token refresh jitter](https://example.invalid/r/1)<br><sub>`src/token.ts:12`</sub> | Copilot Review | Important | Fixed · `61b4f677` |
+| [Retry cap](https://example.invalid/r/2)<br><sub>`src/token.ts:44`</sub> | Copilot Review | Important | Fixed · `8f510784` |
+| [Backoff test](https://example.invalid/r/3)<br><sub>`src/token.test.ts:19`</sub> | Copilot Review | Minor | Fixed · `9c1d2e3f` |
 
-<!-- agentics:triage:section:base-sync -->
-Up to date — `main` was already an ancestor of the PR head.
-<!-- agentics:triage:section-end:base-sync -->
+<sub>3 replies posted</sub>
 
-#### Checks
-
-- **Fixed (5):** `49f6fe20` events.tsv ordering
-
+</dd></dl>
 </details>
 
-> _Triaged by an AI agent_
+<details>
+<summary><strong>Sources &amp; coverage</strong> · 1 completed</summary>
+<dl><dd>
+
+| Source | Status | Found | Fixed | Accepted | Dismissed | Needs you |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
+| Copilot Review | Completed | 3 | 3 | 0 | 0 | 0 |
+
+</dd></dl>
+</details>
+
+---
+
+<h6>
+<details>
+<summary>Run info · Base sync: up to date</summary>
+<dl><dd>
+
+<!-- agentics:triage:section:base-sync -->
+- **Base sync:** Up to date — `main` was already an ancestor of the PR head.
+<!-- agentics:triage:section-end:base-sync -->
+- **Validation:** `npm test` passed.
+- **Execution:** `1790000000-12345`
+
+</dd></dl>
+</details>
+</h6>
+
+> _Written by an AI agent_

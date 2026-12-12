@@ -1,44 +1,66 @@
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000000-12345 -->
 
-Triage — 6 fixed
+## Triage summary
+
+**Verdict:** 5 fixed | **Head:** `9c1d2e3f` | **Validation:** tests passed
+
+<details open>
+<summary><strong>Addressed findings</strong> · 5 fixed</summary>
+<dl><dd>
+
+| Finding | Source | Severity | Outcome |
+| :--- | :--- | :--- | :--- |
+| [Test / Go (linux, tests)](https://example.invalid/job/1) | Checks | Important | Fixed · `a1b2c3d4` |
+| [Test / Go (linux, race)](https://example.invalid/job/2) | Checks | Important | Fixed · `a1b2c3d4` |
+| [Test / Go (macos, tests)](https://example.invalid/job/3) | Checks | Important | Fixed · `a1b2c3d4` |
+| [Test / Go (windows, tests)](https://example.invalid/job/4) | Checks | Important | Fixed · `a1b2c3d4` |
+| [Check / Hooks](https://example.invalid/job/5) | Checks | Important | Fixed · `a1b2c3d4` |
+
+</dd></dl>
+</details>
+
+<details>
+<summary><strong>Sources &amp; coverage</strong> · 1 completed</summary>
+<dl><dd>
 
 | Source | Status | Found | Fixed | Accepted | Dismissed | Needs you |
-| ------ | ------ | ----- | ----- | -------- | --------- | --------- |
-| Copilot Review | Completed | 1 | 1 | 0 | 0 | 0 |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
 | Checks | Completed | 5 | 5 | — | — | 0 |
-| **Total** | | **6** | **6** | **0** | **0** | **0** |
 
-<details><summary>Details</summary>
+</dd></dl>
+</details>
 
-#### Base sync
-
-<!-- agentics:triage:section:base-sync -->
-Up to date — `main` was already an ancestor of the PR head `5eed0001`.
-<!-- agentics:triage:section-end:base-sync -->
-
-#### Copilot Review
-
-- **Fixed (1):** `bf7152cf` launcher roster
-
-<sub>1 reply posted</sub>
-
-#### Checks
-
-- **Fixed (5):** one root cause, `49f6fe20` events.tsv ordering
+<details>
+<summary><strong>Check run details</strong> · 1 section (5 jobs grouped)</summary>
+<dl><dd>
 
 <!-- agentics:triage:section:checks:111017699360 -->
-<details><summary>events.tsv ordering (5 jobs): fixed (run 2026-10-02)</summary>
+<details><summary>state.tsv ordering (5 jobs): fixed (run 2026-10-02)</summary>
 
-**Category:** Test/validation · **Tier:** Auto-fix
-
-`events-tsv-order` failed after the union merge: row 6 preceded row 5. Fixed in `49f6fe20` by stably sorting body rows by timestamp; all 11 rows preserved.
-
-Failed jobs: [Validate Claude Plugin Strictly](https://github.com/acme/payments-api/actions/runs/3/job/111017699360) · [Conformance (all, Ubuntu)](https://github.com/acme/payments-api/actions/runs/3/job/111017699378) · [Test / Go (ubuntu-latest, tests)](https://github.com/acme/payments-api/actions/runs/3/job/111017699792) · [Test / Go (xcode-27, tests)](https://github.com/acme/payments-api/actions/runs/3/job/111017699886) · [Test / Go (windows-latest, tests)](https://github.com/acme/payments-api/actions/runs/3/job/111017699917)
+Fixed in `a1b2c3d4` across all 5 failed jobs.
 
 </details>
 <!-- agentics:triage:section-end:checks:111017699360 -->
 
+</dd></dl>
 </details>
 
-> _Triaged by an AI agent_
+---
+
+<h6>
+<details>
+<summary>Run info · Base sync: up to date</summary>
+<dl><dd>
+
+<!-- agentics:triage:section:base-sync -->
+- **Base sync:** Up to date — `main` was already an ancestor of the PR head.
+<!-- agentics:triage:section-end:base-sync -->
+- **Validation:** `go test ./...` passed.
+- **Execution:** `1790000000-12345`
+
+</dd></dl>
+</details>
+</h6>
+
+> _Written by an AI agent_

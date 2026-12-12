@@ -1,40 +1,52 @@
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000000-12345 -->
 
-Triage — 1 fixed
+## Triage summary
+
+**Verdict:** 2 fixed | **Head:** `9c1d2e3f` | **Validation:** tests passed
+
+<details open>
+<summary><strong>Addressed findings</strong> · 2 fixed</summary>
+<dl><dd>
+
+| Finding | Source | Severity | Outcome |
+| :--- | :--- | :--- | :--- |
+| [Fix 1](https://example.invalid/r/1)<br><sub>`src/a.go:10`</sub> | Copilot Review | Important | Fixed · `11111111` |
+| [Fix 2](https://example.invalid/r/2)<br><sub>`src/b.go:20`</sub> | Copilot Review | Minor | Fixed · `22222222` |
+
+<sub>2 replies posted</sub>
+
+</dd></dl>
+</details>
+
+<details>
+<summary><strong>Sources &amp; coverage</strong> · 1 completed · 1 skipped</summary>
+<dl><dd>
 
 | Source | Status | Found | Fixed | Accepted | Dismissed | Needs you |
-| ------ | ------ | ----- | ----- | -------- | --------- | --------- |
-| Copilot Review | Completed | 1 | 1 | 0 | 0 | 0 |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
+| Copilot Review | Completed | 2 | 2 | 0 | 0 | 0 |
 | Checks | Skipped | — | — | — | — | — |
-| **Total** | | **1** | **1** | **0** | **0** | **0** |
+| **Total** | | **2** | **2** | **0** | **0** | **0** |
 
-<details><summary>Details</summary>
+</dd></dl>
+</details>
 
-#### Base sync
+---
+
+<h6>
+<details>
+<summary>Run info · Base sync: up to date</summary>
+<dl><dd>
 
 <!-- agentics:triage:section:base-sync -->
-Up to date — `main` was already an ancestor of the PR head.
+- **Base sync:** Up to date — `main` was already an ancestor of the PR head.
 <!-- agentics:triage:section-end:base-sync -->
+- **Source notes:** Checks skipped (not in `--source` filter).
+- **Execution:** `1790000000-12345`
 
-#### Copilot Review
-
-- **Fixed (1):** `d0bf1d14` commit-guard eligibility
-
-<sub>1 reply posted</sub>
-
-#### Checks
-
-Skipped (not in `--source` filter). The prior run's section is kept below.
-
-<!-- agentics:triage:section:checks:107251411373 -->
-<details><summary>Test / Go (windows-latest, tests): needs you (run 2026-09-23)</summary>
-
-`TestReplayByteAccounting/untracked_question_question` failed with `git add: exit status 1` in the Windows runner's temp fixture. Untouched by this PR, and passed on the next push.
-
+</dd></dl>
 </details>
-<!-- agentics:triage:section-end:checks:107251411373 -->
+</h6>
 
-</details>
-
-> _Triaged by an AI agent_
+> _Written by an AI agent_

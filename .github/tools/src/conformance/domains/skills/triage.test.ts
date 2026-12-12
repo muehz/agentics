@@ -44,8 +44,8 @@ const options: RunOptions = {
 
 const EM = String.fromCodePoint(0x2014);
 const ROBOT = String.fromCodePoint(0x1f916);
-const FOOTER = "> _Triaged by an AI agent_";
-const BARE = "_Triaged by an AI agent_";
+const FOOTER = "> _Written by an AI agent_";
+const BARE = "_Written by an AI agent_";
 
 const TEMPLATE = "skills/triage/references/rollup-template.md";
 const CONTRACT = "skills/triage/references/subagent-contract.md";
@@ -791,7 +791,7 @@ test("a bare footer line is a prefix failure showing the line quoted", async () 
   await withTriage(async (root) => {
     writeFile(root, NOTES, "# Notes\n\n" + BARE + "\n");
     assert.deepEqual(brief(await failuresOf(root)), [
-      [PREFIX, NOTES, prefixMessage(3, '"_Triaged by an AI agent_"')],
+      [PREFIX, NOTES, prefixMessage(3, '"_Written by an AI agent_"')],
     ]);
   });
 });
@@ -806,7 +806,7 @@ test("a bare footer in an emitter is a footer failure and then a prefix failure"
         COPILOT,
         prefixMessage(
           3,
-          '"Every posted body closes with _Triaged by an AI agent_"',
+          '"Every posted body closes with _Written by an AI agent_"',
         ),
       ],
     ]);
@@ -820,7 +820,7 @@ test("a footer nested two blockquote levels deep is a prefix failure", async () 
       [
         PREFIX,
         NOTES,
-        'line 3: footer nested deeper than one blockquote level: "> > _Triaged by an AI agent_"',
+        'line 3: footer nested deeper than one blockquote level: "> > _Written by an AI agent_"',
       ],
     ]);
   });
@@ -842,7 +842,7 @@ test("each footer occurrence on a line is judged", async () => {
         NOTES,
         prefixMessage(
           3,
-          '"_Triaged by an AI agent_ and > _Triaged by an AI agent_"',
+          '"_Written by an AI agent_ and > _Written by an AI agent_"',
         ),
       ],
     ]);
@@ -853,12 +853,46 @@ test("a bare footer line ending in CRLF is reported with the carriage return sho
   await withTriage(async (root) => {
     writeFile(root, NOTES, "# Notes\r\n\r\n" + BARE + "\r\n");
     assert.deepEqual(brief(await failuresOf(root)), [
-      [PREFIX, NOTES, prefixMessage(3, '"_Triaged by an AI agent_\\r"')],
+      [PREFIX, NOTES, prefixMessage(3, '"_Written by an AI agent_\\r"')],
     ]);
   });
 });
 
 test("each superseded form is one legacy failure, in a fixed order", async () => {
+  await withTriage(async (root) => {
+    mutateFile(
+      root,
+      DETECTION,
+      "# Source detection",
+      "# Source detection\n\n> _Triaged by an AI agent_",
+    );
+    assert.deepEqual(brief(await failuresOf(root)), [
+      [
+        LEGACY,
+        DETECTION,
+        "retains the superseded triage-only footer; use the posting envelope footer",
+      ],
+    ]);
+  });
+  await withTriage(async (root) => {
+    writeFile(
+      root,
+      "skills/gh/references/posting-envelope.md",
+      "# GitHub posting envelope\n\n> _Triaged by an AI agent_\n",
+    );
+    assert.deepEqual(brief(await failuresOf(root)), [
+      [
+        FOOTER_RULE,
+        "skills/gh/references/posting-envelope.md",
+        "posting envelope drifted from the expected shared footer",
+      ],
+      [
+        LEGACY,
+        "skills/gh/references/posting-envelope.md",
+        "posting envelope retains the superseded triage-only footer literal",
+      ],
+    ]);
+  });
   await withTriage(async (root) => {
     mutateFile(
       root,
@@ -946,7 +980,7 @@ test("a markered fence ending in the footer and a space still fires", async () =
       [
         FENCE,
         TEMPLATE,
-        'markered fence must close with the footer (ends "> _Triaged by an AI agent_ ")',
+        'markered fence must close with the footer (ends "> _Written by an AI agent_ ")',
       ],
     ]);
   });
@@ -1962,7 +1996,7 @@ test("triage-attestation-prefix", async () => {
       rule: "triage-attestation-prefix",
       path: "skills/triage/references/notes.md",
       message:
-        'line 3: footer missing its `> ` blockquote prefix: "_Triaged by an AI agent_"',
+        'line 3: footer missing its `> ` blockquote prefix: "_Written by an AI agent_"',
     },
   ]);
 });
@@ -2056,7 +2090,7 @@ test("a footer line ending in a carriage return", async () => {
           rule: "triage-attestation-fence",
           path: "skills/triage/references/rollup-template.md",
           message:
-            'markered fence must close with the footer (ends "> _Triaged by an AI agent_\\r")',
+            'markered fence must close with the footer (ends "> _Written by an AI agent_\\r")',
         },
       ],
     },
@@ -2067,7 +2101,7 @@ test("a footer nested two quote levels deep", async () => {
   assert.deepEqual(
     await auditSlice(
       CONTENT_SLICE,
-      seeds.triageRef("notes.md", `> > _Triaged by an AI agent_\n`),
+      seeds.triageRef("notes.md", `> > _Written by an AI agent_\n`),
     ),
     {
       failures: [
@@ -2075,7 +2109,7 @@ test("a footer nested two quote levels deep", async () => {
           rule: "triage-attestation-prefix",
           path: "skills/triage/references/notes.md",
           message:
-            'line 1: footer nested deeper than one blockquote level: "> > _Triaged by an AI agent_"',
+            'line 1: footer nested deeper than one blockquote level: "> > _Written by an AI agent_"',
         },
       ],
     },
@@ -2086,7 +2120,7 @@ test("a bare footer and a quoted one on one line", async () => {
   assert.deepEqual(
     await auditSlice(
       CONTENT_SLICE,
-      seeds.triageRef("notes.md", `_Triaged by an AI agent_ then ${FOOTER}\n`),
+      seeds.triageRef("notes.md", `_Written by an AI agent_ then ${FOOTER}\n`),
     ),
     {
       failures: [
@@ -2094,7 +2128,7 @@ test("a bare footer and a quoted one on one line", async () => {
           rule: "triage-attestation-prefix",
           path: "skills/triage/references/notes.md",
           message:
-            'line 1: footer missing its `> ` blockquote prefix: "_Triaged by an AI agent_ then > _Triaged by an AI agent_"',
+            'line 1: footer missing its `> ` blockquote prefix: "_Written by an AI agent_ then > _Written by an AI agent_"',
         },
       ],
     },

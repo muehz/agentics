@@ -1,37 +1,57 @@
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000000-12345 -->
 
-@jdoe — 2 needs you
+## Triage summary
 
-### Needs you
+**Verdict:** 1 fixed · **2 needs you** | **Head:** `9c1d2e3f` | **Validation:** tests passed
 
-- **Copilot Review — payments/refund.py:88:** subagent failed before producing output; branch `triage/copilot-242-fixture` preserved for recovery.
-- **Bot Review (chatgpt-codex-connector[bot]) — payments/refund.py:90:** **HIGH (P1)** duplicate remains unresolved because the owner failed; no fix shipped. [Thread](https://example.invalid/thread/codex-242)
+> [!IMPORTANT]
+> **Needs your decision (@jdoe)**
+>
+> 1. **Copilot Review:** failed — the specialist for this source produced no result.
+> 2. **Important (P1)** · [Guard nil map](https://example.invalid/r/2) — owner source did not resolve this duplicate. (`Bot Review (chatgpt-codex-connector[bot])`)
 
-| Source | Status | Found | Fixed | Accepted | Dismissed | Needs you |
-| ------ | ------ | ----- | ----- | -------- | --------- | --------- |
-| Copilot Review | Failed | — | — | — | — | — |
-| Bot Review (chatgpt-codex-connector[bot]) | Completed | 1 | 0 | 0 | 0 | 1 |
-| **Total** | | **1** | **0** | **0** | **0** | **1** |
+<details open>
+<summary><strong>Addressed findings</strong> · 1 fixed</summary>
+<dl><dd>
 
-<details><summary>Details</summary>
-
-#### Base sync
-
-<!-- agentics:triage:section:base-sync -->
-Up to date — `main` was already an ancestor of the PR head.
-<!-- agentics:triage:section-end:base-sync -->
-
-#### Copilot Review
-
-Subagent failed before producing output. Branch triage/copilot-242-fixture preserved for recovery.
-
-#### Bot Review (chatgpt-codex-connector[bot])
-
-- **Needs you (1):** `payments/refund.py:90` **HIGH (P1)** — duplicate of the owner finding; owner source did not resolve it, so no fix shipped.
+| Finding | Source | Severity | Outcome |
+| :--- | :--- | :--- | :--- |
+| [Close body](https://example.invalid/r/3)<br><sub>`client/http.go:71`</sub> | Bot Review (chatgpt-codex-connector[bot]) | Minor (P2) | Fixed · `4c1d2e3f` |
 
 <sub>1 reply posted</sub>
 
+</dd></dl>
 </details>
 
-> _Triaged by an AI agent_
+<details>
+<summary><strong>Sources &amp; coverage</strong> · 1 completed · 1 failed</summary>
+<dl><dd>
+
+| Source | Status | Found | Fixed | Accepted | Dismissed | Needs you |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
+| Copilot Review | Failed | — | — | — | — | — |
+| Bot Review (chatgpt-codex-connector[bot]) | Completed | 2 | 1 | 0 | 0 | 1 |
+| **Total** | | **2** | **1** | **0** | **0** | **1** |
+
+</dd></dl>
+</details>
+
+---
+
+<h6>
+<details>
+<summary>Run info · Base sync: up to date</summary>
+<dl><dd>
+
+<!-- agentics:triage:section:base-sync -->
+- **Base sync:** Up to date — `main` was already an ancestor of the PR head.
+<!-- agentics:triage:section-end:base-sync -->
+- **Validation:** `go test ./...` passed.
+- **Execution:** `1790000000-12345`
+
+</dd></dl>
+</details>
+</h6>
+
+> _Written by an AI agent_

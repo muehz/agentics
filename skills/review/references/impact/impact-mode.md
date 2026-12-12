@@ -73,11 +73,14 @@ worried about.
    prove it cheaply, mark it unproven. Don't round up. Run any proof script from a scratch location outside the tracked
    tree, or delete it after you run it. Never leave it staged or committed in the reviewed repo.
 
-    **Whose code runs.** The proof runs the change's code on this machine. When the change is the user's own work, or a
-    branch of this repository, run it. When it is a pull request whose head is in another repository (a fork), ask once
-    before running it: the proof executes code nobody here wrote. On a no, or in an
-    [unattended](../../../routing/references/contracts/unattended.md) run, hand back the script labeled **template, not
-    run**, and the fact stops at the ladder step you reached.
+    **Whose code runs and host permissions.** The proof runs the change's code on this machine using a runtime outside
+    `SKILL.md`'s read-only `allowed-tools` list. When the change is the user's own work or a branch of this repository
+    **and** the host permits executing the proof command, run it. When the host or tool permissions do not authorize
+    executing the proof runtime, do not pretend it ran: hand back the script labeled **template, not run**, name the
+    blocked command/permission limit, and keep the safety fact **unproven** at the ladder step you reached. When the
+    change is a pull request whose head is in another repository (a fork), ask once before running it: the proof
+    executes code nobody here wrote. On a no, or in an [unattended](../../../routing/references/contracts/unattended.md)
+    run, hand back the script labeled **template, not run**, and the fact stops at the ladder step you reached.
 
     When the repo lacks what a runnable proof needs, do these steps:
 

@@ -28,6 +28,22 @@ recorded user-authorized divergence.
 
 **Base:** {BASE_SHA} **Head:** {HEAD_SHA}
 
+**Resolving Base and Head:**
+
+- **Pull request target (`/agentics:review interactive <n>`):** resolve the PR's base and head from PR metadata via
+  `gh pr view <n> --json baseRefName,baseRefOid,headRefName,headRefOid,additions,deletions,changedFiles` — never from
+  `git`'s base resolver on whatever local branch happens to be checked out, and never a hardcoded `origin/main`. When
+  both `baseRefOid` and `headRefOid` exist locally, run the three-dot `git diff` commands below and read base-revision
+  guidance from `baseRefOid` via `git show` (passing the fixed guidance filename from
+  [Repository guidance](../../SKILL.md#repository-guidance)). When the PR commits are not fetched locally (such as a
+  fork PR or no local checkout), read the diff with `gh pr diff <n>` (or the supplied PR diff/facts), measure diff size
+  from `additions`, `deletions`, and `changedFiles`, and read each base-revision guidance file at `baseRefOid` via the
+  GitHub repository contents API (or MCP file-read tool at ref `baseRefOid`) — never substitute local `HEAD` or
+  working-tree files for the PR's base or head.
+- **Local branch or file-path target (no PR number):** resolve `{BASE_SHA}` from the user-supplied ref or `git`'s
+  [base resolver](../../../git/references/base-and-remote.md) (never comparing a branch against itself) and `{HEAD_SHA}`
+  from `HEAD` (plus working-tree edits when reviewing uncommitted changes).
+
 ```bash
 git diff --stat {BASE_SHA}...{HEAD_SHA}
 git diff {BASE_SHA}...{HEAD_SHA}

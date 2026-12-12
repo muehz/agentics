@@ -168,22 +168,54 @@ You understand 1,2,3,6. Unclear on 4,5.
 
 ## GitHub thread replies
 
-Reply to inline GitHub review comments in the comment thread, not as a top-level PR comment:
+Reply to inline GitHub review comments in the comment thread, not as a top-level PR comment. Write the finished reply to
+a file (never inline in double quotes, which lets the shell expand `$(...)`, backticks, or `!`):
 
-```bash
-gh api repos/{owner}/{repo}/pulls/<pr-number>/comments/<comment-id>/replies -F body=@<reply-file>
+```text
+<!-- agentics:review:reply:{commentId} -->
+
+{reply body}
+
+> _Written by an AI agent_
 ```
 
-`gh` fills in `{owner}` and `{repo}` from the current repository. Replace `<pr-number>` and `<comment-id>`.
-`<comment-id>` is the `id` of the first comment in the thread. Write the reply to a file and pass its path as
-`<reply-file>`. A reply typed inside double quotes lets the shell run any `$(...)` or backticks in it.
+`<commentId>` is the numeric `id` of the thread's first (root) review comment. Every reply Agentics posts follows the
+shared marker, body, outbound-check, and footer rules in
+[skills/gh/references/posting-envelope.md](../../../gh/references/posting-envelope.md) (omitting the footer only when
+`.triage.yml` on the default branch sets `footer: false`). A reply posts only under the skill's
+[Posting](../../SKILL.md#posting) rule: a reply the user names (for example "reply to that thread saying …") posts with
+no second question, and a reply the user did not name is shown once, exactly as it will post, and posted after one yes.
+A reply drafted from a triage-forwarded packet (`agentics.triage.review-feedback`) is draft-only and never posts
+directly; triage owns its own `<!-- agentics:triage:reply:... -->` marker.
 
-Every reply Agentics posts follows the shared marker, body, and footer rules in
-[skills/gh/references/posting-envelope.md](../../../gh/references/posting-envelope.md), so a review reply carries the
-envelope's footer too. A reply posts only under the skill's [Posting](../../SKILL.md#posting) rule: a reply the user
-names (for example "reply to that thread saying …") posts with no second question, and a reply the user did not name is
-shown once, exactly as it will post, and posted after one yes. A reply the agent drafts from a triage packet is
-draft-only; the packet's `effects` field says so.
+### Identifying an existing reply on reruns
+
+Before posting a new reply to a thread, check whether the agent already posted one under the authenticated login so a
+rerun updates in place instead of posting a duplicate
+([posting-envelope.md](../../../gh/references/posting-envelope.md#1-idempotency-marker)):
+
+1. Read the authenticated login once (`gh api user --jq .login`, MCP `get_me`, or GraphQL `viewer.login`).
+2. List the PR's review comments on `repos/{owner}/{repo}/pulls/<pr-number>/comments` (`--paginate` or MCP equivalent)
+   and filter to replies in this thread (`in_reply_to_id == <comment-id>`) whose body starts with
+   `<!-- agentics:review:reply:<comment-id> -->` **and** whose `.user.login` equals the authenticated login.
+3. **Owned match found:** update that reply in place instead of creating a new one:
+
+    ```bash
+    gh api repos/{owner}/{repo}/pulls/comments/<reply-comment-id> -X PATCH -F body=@<reply-file>
+    ```
+
+4. **No owned match found:** create a new reply on the thread root:
+
+    ```bash
+    gh api repos/{owner}/{repo}/pulls/<pr-number>/comments/<comment-id>/replies -F body=@<reply-file>
+    ```
+
+**Ownership edge cases:**
+
+- **Authenticated login unreadable:** edit nothing, post a new reply, and state in the session report that ownership
+  could not be checked and a duplicate is possible.
+- **Marker under another author:** never edit or copy that reply; post the agent's own reply beside it and note in the
+  session report that a foreign comment carries the marker.
 
 ## The bottom line
 

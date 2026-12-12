@@ -94,12 +94,12 @@ Which one happened is part of the result.
 unless the user passed `--security` or asked for a security review. The eleven fast categories hold no dependency check,
 so that one reviewer also loads [dependency-review-guide.md](../security/domains/dependency-review-guide.md) and reviews
 the changed manifest and lockfile entries against it: new or renamed packages, install scripts, Git, URL or tarball
-sources, and version downgrades. The report names that checklist in its `Read:` line. `--fast` selects one reviewer over
-eleven high-signal categories ([security-fast-scan.md](../security/security-fast-scan.md)). Without it, six parallel
-domain reviewers run ([security-axis.md](../security/security-axis.md)). Each file sets its own confidence filter. A
-plain-language security request with no depth or "fast" wording gets the full depth, the same as no `--fast` flag. An
-example is "do a security pass before we cut the release". State the depth, the chosen filter's confidence threshold,
-and what it discards in one sentence of the report (for example:
+sources, and version downgrades. The report names that checklist in its `Security limits:` line. `--fast` selects one
+reviewer over eleven high-signal categories ([security-fast-scan.md](../security/security-fast-scan.md)). Without it,
+six parallel domain reviewers run ([security-axis.md](../security/security-axis.md)). Each file sets its own confidence
+filter. A plain-language security request with no depth or "fast" wording gets the full depth, the same as no `--fast`
+flag. An example is "do a security pass before we cut the release". State the depth, the chosen filter's confidence
+threshold, and what it discards in one sentence of the report (for example:
 `Security ran at full depth with a confidence threshold of 75, discarding K candidates below it.`). A reader cannot tell
 the depths apart from the findings alone, and they miss very different amounts.
 
@@ -158,20 +158,27 @@ Each finding keeps its lane label and carries the shared severity that
 [severity.md](../../../routing/references/contracts/severity.md#producer-mapping) maps it to: a Standards `[HARD]` is
 Important and `[SOFT]` is Minor; a Spec `[MISSING]` or `[WRONG]` is Important and `[ADDED]` is Informational; a Security
 Critical is Critical, High is Important, and Medium and Low are Minor. Axes mode gives no verdict and no merge
-recommendation: a consumer such as `gate` reads the tallies. When the Security lane report carries its own
-`Merge recommendation` line, drop that line from the `## Security` section; the Security tally replaces it.
+recommendation: a consumer such as `gate` reads the tallies, and the Security lane emits neither.
+
+When a dispatched lane fails (`failed: <reason>`), emit `Failed: <reason>. No findings were produced for this lane.`
+under its `## <Lane>` heading — never emit a zero-count tally or a clean security limits statement for a failed lane. In
+full-depth Security, if 1–5 of the 6 domain reviewers fail while others return results, keep the surviving findings,
+list every failed domain and its reason in `Not read:`, append `; incomplete: {failed domains} failed` to the Security
+tally, and report `security run (full)` in `Lanes:`; if all 6 fail (or the fast-scan reviewer fails), report the whole
+Security lane as `failed: <reason>`.
 
 Close with a one-line tally per lane, counting open findings by shared severity. Informational findings are listed and
 not counted:
 
 > Standards: <I> Important, <M> Minor. Spec: <I> Important. Security ({fast | full}): <C> Critical, <I> Important, <M>
-> Minor.
+> Minor{; incomplete: ...}.
 
-Use these lines for an omitted lane:
+Use these lines for omitted, skipped, or failed lanes:
 
-- If the Standards sub-agent failed: "Standards: failed: {reason}."
-- If the spec sub-agent was skipped: "Spec: skipped — no spec available."
-- If the Security axis did not run: "Security: not run. {reason}"
+- Standards: `Standards: failed: {reason}.` or `Standards: skipped — {reason}.` (for example under `--spec-only`).
+- Spec: `Spec: skipped — no spec available.` or `Spec: failed: {reason}.`
+- Security: `Security: not run. {reason}` (not triggered), `Security: skipped — {reason}.` (for example under
+  `--spec-only`), or `Security: failed: {reason}.` (dispatched and returned no usable result).
 
 End the aggregate with exactly one `Lanes:` line, after the one-line summary. It is the last line of the report:
 
@@ -179,9 +186,8 @@ End the aggregate with exactly one `Lanes:` line, after the one-line summary. It
 
 Each `<state>` is `run`, `skipped: <reason>`, or `failed: <reason>`. The security state adds `(fast)` or `(full)` only
 after `run`, never after `skipped:` or `failed:`. A lane that was dispatched and returned nothing is
-`failed: no result`, never `run` and never `failed (fast)`. The forms for an omitted lane are
-`Standards: failed: <reason>.`, `Spec: skipped — no spec available.`, and `Security: not run. <reason>`. A report
-without the `Lanes:` line is incomplete, and no consumer reads it as a full review.
+`failed: no result`, never `run` and never `failed (fast)`. A report without the `Lanes:` line is incomplete, and no
+consumer reads it as a full review.
 
 **The security limits statement.** Carry it into the report verbatim. It is the one part of the aggregate that you must
 never summarize away. It matters most when the Security axis found nothing. A `## Security` heading with no findings and

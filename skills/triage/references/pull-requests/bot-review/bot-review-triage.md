@@ -167,7 +167,7 @@ Every completed reply body ends with the AI attestation footer, on its own line 
 
 {reply body}
 
-> _Triaged by an AI agent_
+> _Written by an AI agent_
 ```
 
 For a specialised-source duplicate, emit only its marker line as the proposed body. Keep its disposition `null`. The

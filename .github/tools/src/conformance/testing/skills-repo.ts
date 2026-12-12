@@ -30,8 +30,8 @@ const MIDDLE_DOT = String.fromCodePoint(0x00b7);
 const QUESTION_MARK = String.fromCodePoint(0x2753);
 const ARROW = String.fromCodePoint(0x27a1, 0xfe0f);
 
-/** The footer every triage emission carries. */
-export const FOOTER = "> _Triaged by an AI agent_";
+/** The shared posting-envelope footer every triage emission carries. */
+export const FOOTER = "> _Written by an AI agent_";
 
 /** The repo-relative path of the eval record the eval-metadata fixture holds. */
 export const EVAL_RECORD_PATH = "evals/skills.yaml";
@@ -181,41 +181,93 @@ export const VALID_ROLLUP = [
   "<!-- agentics:triage:rollup -->",
   "<!-- agentics:triage:execution:1790000000-12345 -->",
   "",
-  "@jdoe " + EM + " 6 fixed " + MIDDLE_DOT + " 1 needs you",
+  "## Triage summary",
   "",
-  "### Needs you",
+  "**Verdict:** 6 fixed " +
+    MIDDLE_DOT +
+    " **1 needs you** " +
+    MIDDLE_DOT +
+    " 1 accepted | **Head:** `a1b2c3d4` | **Validation:** tests passed",
   "",
-  "- **Checks " +
+  "> [!IMPORTANT]",
+  "> **Needs your decision (@jdoe)**",
+  ">",
+  "> 1. **Important** " +
+    MIDDLE_DOT +
+    " [Test / Go (xcode-27, tests)](https://example.invalid/job/1) " +
     EM +
-    " Test / Go (xcode-27, tests):** fails non-deterministically. [Failed job](https://example.invalid/job/1)",
+    " fails non-deterministically. (`Checks`)",
+  "",
+  "<details open>",
+  "<summary><strong>Addressed findings</strong> " +
+    MIDDLE_DOT +
+    " 6 fixed " +
+    MIDDLE_DOT +
+    " 1 accepted</summary>",
+  "<dl><dd>",
+  "",
+  "| Finding | Source | Severity | Outcome |",
+  "| :--- | :--- | :--- | :--- |",
+  "| [Transaction scope](https://example.invalid/r/1)<br><sub>`db/tx.go:31`</sub> | Copilot Review | Important | Fixed " +
+    MIDDLE_DOT +
+    " `8bf374e5` |",
+  "| [Raw-batch replay](https://example.invalid/r/2)<br><sub>`db/batch.go:64`</sub> | Copilot Review | Important | Fixed " +
+    MIDDLE_DOT +
+    " `c8f94ee4` |",
+  "| [Emergency record](https://example.invalid/r/3)<br><sub>`db/emergency.go:18`</sub> | Copilot Review | Important | Fixed " +
+    MIDDLE_DOT +
+    " `8e432a58` |",
+  "| [Hand-off scope](https://example.invalid/r/4)<br><sub>`api/handoff.go:55`</sub> | Copilot Review | Minor | Fixed " +
+    MIDDLE_DOT +
+    " `5857b0b7` |",
+  "| [Fresh-read guard](https://example.invalid/r/5)<br><sub>`api/read.go:29`</sub> | Copilot Review | Minor | Fixed " +
+    MIDDLE_DOT +
+    " `f9f6e0e3` |",
+  "| [Permissive dev CORS](https://example.invalid/r/6)<br><sub>`api/cors.go:14`</sub> | Copilot Review | Minor | Accepted (deliberate on dev endpoint) |",
+  "| [Format drift](https://example.invalid/job/0) | Checks | Minor | Fixed " +
+    MIDDLE_DOT +
+    " `a1b2c3d4` |",
+  "",
+  "<sub>6 replies posted</sub>",
+  "",
+  "</dd></dl>",
+  "</details>",
+  "",
+  "<details>",
+  "<summary><strong>Sources &amp; coverage</strong> " +
+    MIDDLE_DOT +
+    " 1 completed " +
+    MIDDLE_DOT +
+    " 1 partial</summary>",
+  "<dl><dd>",
   "",
   "| Source | Status | Found | Fixed | Accepted | Dismissed | Needs you |",
-  "| ------ | ------ | ----- | ----- | -------- | --------- | --------- |",
+  "| :--- | :--- | ---: | ---: | ---: | ---: | ---: |",
   "| Copilot Review | Completed | 6 | 5 | 1 | 0 | 0 |",
   "| Checks | Partial | 2 | 1 | " + EM + " | " + EM + " | 1 |",
   "| **Total** | | **8** | **6** | **1** | **0** | **1** |",
   "",
-  "<details><summary>Details</summary>",
+  "</dd></dl>",
+  "</details>",
   "",
-  "#### Base sync",
+  "---",
+  "",
+  "<h6>",
+  "<details>",
+  "<summary>Run info " + MIDDLE_DOT + " Base sync: up to date</summary>",
+  "<dl><dd>",
   "",
   "<!-- agentics:triage:section:base-sync -->",
-  "Up to date " + EM + " `main` was already an ancestor of the PR head.",
+  "- **Base sync:** Up to date " +
+    EM +
+    " `main` was already an ancestor of the PR head.",
   "<!-- agentics:triage:section-end:base-sync -->",
+  "- **Validation:** `go test ./...` passed.",
+  "- **Execution:** `1790000000-12345`",
   "",
-  "#### Copilot Review",
-  "",
-  "- **Fixed (5):** `8bf374e5`",
-  "- **Accepted (1):** `api/cors.go:14` " + EM + " deliberate.",
-  "",
-  "<sub>6 replies posted</sub>",
-  "",
-  "#### Checks",
-  "",
-  "- **Fixed (1):** Format drift " + EM + " `a1b2c3d4`",
-  "- **Needs you (1):** Test / Go (xcode-27, tests)",
-  "",
+  "</dd></dl>",
   "</details>",
+  "</h6>",
   "",
   FOOTER,
 ].join("\n");
@@ -1010,8 +1062,8 @@ export const BREAKERS: Readonly<Record<string, (root: string) => void>> = {
     replaceFirst(
       root,
       "skills/triage/references/rollup-template.md",
-      "@jdoe " + EM + " 6 fixed",
-      "@jdoe " + EM + " all done",
+      "**Verdict:** 6 fixed",
+      "**Verdict:** all done",
     ),
   "triage-attestation-footer": (root) =>
     writeFile(
@@ -1023,7 +1075,7 @@ export const BREAKERS: Readonly<Record<string, (root: string) => void>> = {
     writeFile(
       root,
       "skills/triage/references/notes.md",
-      "# Notes\n\n_Triaged by an AI agent_\n",
+      "# Notes\n\n_Written by an AI agent_\n",
     ),
   "triage-attestation-legacy": (root) =>
     mutateFile(

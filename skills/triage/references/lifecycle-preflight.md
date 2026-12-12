@@ -221,8 +221,10 @@ later; an older git stops the run with its error. One that touches a path in
 2. Push nothing.
 3. Dispatch no source.
 4. Keep the sync worktree and branch intact per the abort contract below, and name both in the session report.
-5. When posting is authorized, post the rollup with the Base sync block open under the header
-   `@{PR_AUTHOR} — 1 needs you` (see `rollup-template.md`, "Base sync block").
+5. When posting is authorized, post the blocked rollup (`## Triage summary`,
+   `**Verdict:** Blocked on base sync · **1 needs you** | **Run:** {RUN_DATE}`, and the open `> [!CAUTION]` block inside
+   `<!-- agentics:triage:section:base-sync -->` mentioning `@{PR_AUTHOR}`; see `rollup-template.md`, "Blocked base sync
+   variant").
 
 **Merged.** On `merged cleanly` or `merged — N conflicts resolved`, set `{PR_HEAD_SHA}` to `sync-head:`. Phase 1
 detection and every Phase 2 worktree start from this synced head. The Checks source still reads check runs against

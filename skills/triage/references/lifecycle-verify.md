@@ -109,9 +109,11 @@ in place. Do these steps:
    carries this execution's key and whose author is `{LOGIN}`. Never edit a comment that carries the key under any other
    author, and name it in the session report. A follow-up never makes up a key; without the execution's own key it edits
    nothing and says so.
-2. Change only the rows and Details blocks of the sources that the follow-up touched. Recompute the Total row, the
-   header verdict, and the needs-you list from the resulting rows. A re-check that detects nothing sets the source's row
-   to `No new findings`. Carry every other row and block forward byte for byte, including the link line.
+2. Update only the rows in **Sources &amp; coverage**, the affected rows in **Addressed findings**, and any touched
+   anchored sections in **Source details** for the sources that the follow-up touched. Recompute the Total row, the
+   `**Verdict:**` strip, drawer summary counts, and the `> [!IMPORTANT]` list from the resulting rows. A re-check that
+   detects nothing sets the source's row to `No new findings` and records its prior-run summary under **Run info**.
+   Carry every other row, section, and the earlier-pass link forward byte for byte.
 3. Check the edited body against `rollup-template.md`, "Validate before posting", and the outbound checks. Edit the
    comment, fetch it back as Phase 7 does, and tell the developer in one line that the rollup was updated.
 
