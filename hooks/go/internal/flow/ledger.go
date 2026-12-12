@@ -11,8 +11,9 @@ import (
 // The ledger records, in one clone, the rows written there that a read must
 // tell from rows that arrived by commit: approvals written through the content
 // guard (approve), standing orders (order), rule divergences (rule), commit
-// rows (commit) and finding waivers (waive). A state.tsv row can be copied or
-// committed into another clone; the ledger cannot, because it lives in the Git
+// rows (commit) and finding waivers (waive). A plan-source line additionally
+// attests the source chain of a guarded plan, never consent by itself.
+// A state.tsv row can travel to another clone. The ledger lives in the Git
 // directory, which Git neither commits nor lists.
 
 // ledgerEntry is one ledger line without its timestamp, the part a lookup compares.
@@ -83,11 +84,11 @@ func resolvedPath(path string) string {
 
 // appendLedger appends entry to the ledger in the common Git directory common
 // with one write on an append handle, as appendState appends a row.
-func appendLedger(common string, entry ledgerEntry, now func() time.Time) error {
+func appendLedger(common string, entry ledgerEntry, at time.Time) error {
 	if common == "" {
 		return errNoLedger
 	}
-	fields := []string{now().UTC().Format("2006-01-02T15:04:05Z"), entry.kind, entry.folder, entry.target, entry.hash}
+	fields := []string{at.UTC().Format("2006-01-02T15:04:05Z"), entry.kind, entry.folder, entry.target, entry.hash}
 	for _, field := range fields {
 		// A separator inside a field would split it into other fields or another
 		// line, which a lookup could then match.

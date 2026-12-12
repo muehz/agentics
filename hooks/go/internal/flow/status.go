@@ -56,22 +56,10 @@ func (p *program) status(args []string) int {
 	report := p.statusDetails(top, loc, t)
 	invalid := t.invalidLines()
 	sessions := make(map[string]bool)
-	approvals := make(map[string]stateRow)
-	// revoked holds the ts of each target's latest revoke row.
-	revoked := make(map[string]string)
 	for _, tr := range t.rows {
-		row := tr.stateRow
-		sessions[row[1]] = true
-		if row[3] == "approve" && row[5] == "ok" {
-			approvals[row[4]] = row
-		}
-		if row[3] == "revoke" {
-			delete(approvals, row[4])
-			if row[0] > revoked[row[4]] {
-				revoked[row[4]] = row[0]
-			}
-		}
+		sessions[tr.stateRow[1]] = true
 	}
+	approvals, revoked := t.approvalRows()
 	var targets []string
 	for target := range approvals {
 		targets = append(targets, target)
@@ -79,31 +67,14 @@ func (p *program) status(args []string) int {
 	sort.Strings(targets)
 	var approvalLines, staleLines, unconfirmedLines []string
 	for _, target := range targets {
-		row := approvals[target]
+		row := t.rows[approvals[target]].stateRow
 		fields := statusFields(target, row[0], row[7])
 		target, evidence := fields[0], fields[2]
 		date, _, _ := strings.Cut(fields[1], "T")
-		// The row's key names the rule its hash was written under. A row
-		// without a recorded hash keeps the first rule, so its line reads as
-		// it did before the second rule existed.
 		key, want := evidenceOf("approve", target, evidence).approved()
-		var current string
-		if key == "text" {
-			current, _ = fileTextHash(dir, target)
-		} else {
-			current = contentHashAt(p.dir, dir, loc.dir, target)
-		}
-		state := "stale"
-		if current != "" && current == want {
-			state = "current"
-			// A revoke withdraws the consent every earlier record holds, so an
-			// approve row with the same hash that arrives later by merge or copy
-			// confirms nothing; only a record written after the revoke does. A
-			// record in the revoke's own second is not after it.
-			if recorded := t.recorded("approve", target, want); recorded == "" || recorded <= revoked[target] {
-				state = "unconfirmed here"
-				unconfirmedLines = append(unconfirmedLines, "unconfirmed: "+logical+"/"+target+" was approved "+date+", and this clone has no record of it. Present it and ask once; a yes writes a new row.")
-			}
+		state, current, _ := t.checkApproval(p.dir, target, key, want, revoked[target])
+		if state == "unconfirmed here" {
+			unconfirmedLines = append(unconfirmedLines, "unconfirmed: "+logical+"/"+target+" was approved "+date+", and this clone has no record of it. Present it and ask once; a yes writes a new row.")
 		}
 		approvalLines = append(approvalLines, "approvals: "+target+" approved "+date+" "+state)
 		if state != "stale" {

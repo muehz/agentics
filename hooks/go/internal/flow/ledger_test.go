@@ -98,7 +98,7 @@ func TestLedgerWriterAgreesWithRecordOf(t *testing.T) {
 				}
 				fx := c.setup(t)
 				for i, step := range c.steps {
-					agreeStep(t, fx, step, i)
+					agreeStep(t, fx, step, i, false)
 				}
 			})
 		}
@@ -107,7 +107,7 @@ func TestLedgerWriterAgreesWithRecordOf(t *testing.T) {
 
 // agreeStep runs one step of a case as the contract table does, and when it is
 // a log call compares the ledger with the shape of the row it wrote.
-func agreeStep(t *testing.T, fx *contractFixture, step contractStep, index int) {
+func agreeStep(t *testing.T, fx *contractFixture, step contractStep, index int, wantSource bool) {
 	t.Helper()
 	if step.before != nil {
 		step.before(t, fx)
@@ -170,15 +170,25 @@ func agreeStep(t *testing.T, fx *contractFixture, step contractStep, index int) 
 		}
 		return
 	}
-	if len(linesAfter) != len(linesBefore)+1 {
-		t.Fatalf("%s: the %s row %q added %d ledger lines, want one (%s %s)", what, event, target, len(linesAfter)-len(linesBefore), kind, hash)
+	kinds := []string{kind}
+	if wantSource {
+		kinds = append(kinds, "plan-source")
 	}
-	fields := strings.Split(linesAfter[len(linesAfter)-1], "\t")
-	if len(fields) != 5 {
-		t.Fatalf("%s: ledger line %q has %d fields, want 5", what, linesAfter[len(linesAfter)-1], len(fields))
+	if len(linesAfter) != len(linesBefore)+len(kinds) {
+		t.Fatalf("%s: the %s row %q added %d ledger lines, want %v for %s", what, event, target, len(linesAfter)-len(linesBefore), kinds, hash)
 	}
-	if fields[1] != kind || fields[3] != target || fields[4] != hash {
-		t.Errorf("%s: ledger line kind %q target %q hash %q, want %q %q %q", what, fields[1], fields[3], fields[4], kind, target, hash)
+	for i, kind := range kinds {
+		line := linesAfter[len(linesBefore)+i]
+		fields := strings.Split(line, "\t")
+		if len(fields) != 5 {
+			t.Fatalf("%s: ledger line %q has %d fields, want 5", what, line, len(fields))
+		}
+		if fields[1] != kind || fields[3] != target || fields[4] != hash {
+			t.Errorf("%s: ledger line kind %q target %q hash %q, want %q %q %q", what, fields[1], fields[3], fields[4], kind, target, hash)
+		}
+		if wantSource && fields[2] != fx.folder {
+			t.Errorf("%s: ledger folder %q, want %q", what, fields[2], fx.folder)
+		}
 	}
 }
 
