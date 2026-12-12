@@ -73,12 +73,19 @@ func (p *program) status(args []string) int {
 		a.date, _, _ = strings.Cut(fields[1], "T")
 		a.key, a.want = evidenceOf("approve", a.target, fields[2]).approved()
 		a.state, a.current, a.body = t.checkApproval(p.dir, a.target, a.key, a.want, revoked[a.target])
+		if a.state == "stale" {
+			pointer, prior := approvedPointer(p.dir, loc, a.target, a.key, a.want)
+			a.pointer = pointer
+			if target == "plan.md" {
+				a.prior = prior
+			}
+		}
 		if target != "plan.md" && target != "intent.md" && target != "spec.md" {
 			a.body = nil
 		}
 		checked[target] = a
 	}
-	readiness, planAdvice := t.planReadiness(approvals, revoked, checked)
+	readiness, planAdvice := t.planReadiness(p.dir, approvals, revoked, checked)
 	var approvalLines, staleLines, unconfirmedLines []string
 	for _, target := range targets {
 		a := checked[target]
@@ -95,7 +102,7 @@ func (p *program) status(args []string) int {
 		if want != "" {
 			approved = key + "=" + want
 		}
-		pointer := stalePointer(stored, p.dir, loc, target, key, want)
+		pointer := a.pointer
 		next := "Review it, then approve it again; a phase that needs this approval will not start until you do."
 		if target == "plan.md" {
 			next = planAdvice

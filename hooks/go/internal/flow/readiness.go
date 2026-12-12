@@ -76,6 +76,8 @@ type approvalCheck struct {
 	target, date              string
 	key, want, state, current string
 	body                      []byte
+	pointer                   string
+	prior                     []byte // Verified history behind a stale plan's pointer.
 }
 
 // An approval or revocation survives removal of the plan itself.
@@ -91,7 +93,7 @@ func (t *trail) hasPlanHistory() bool {
 
 // planReadiness reports evidence only. A comparison still needs a scope
 // review. Its second result supplies the action on a stale plan diagnostic.
-func (t *trail) planReadiness(approvals map[string]int, revoked map[string]string, checked map[string]approvalCheck) (state, advice string) {
+func (t *trail) planReadiness(repoDir string, approvals map[string]int, revoked map[string]string, checked map[string]approvalCheck) (state, advice string) {
 	const plan = "plan.md"
 	const exact = "Review it, then approve it again; execute will not start until you do."
 	dir := t.flow.stored.dir
@@ -147,7 +149,7 @@ func (t *trail) planReadiness(approvals map[string]int, revoked map[string]strin
 	if p.state == "current" && !later {
 		return "current", ""
 	}
-	if full && t.originalPlanSources(p, revoked[plan]) {
+	if full && t.originalPlanSources(repoDir, index, revoked[plan], p, checked["spec.md"]) {
 		return "compare", "Compare the plan with the approved scope before proceeding."
 	}
 	return "blocked", exact
@@ -174,9 +176,42 @@ func fiveSectionIntent(dir string) bool {
 	return len(sections) == 0
 }
 
-// Only a guarded text approval can have a matching plan-source record.
-func (t *trail) originalPlanSources(plan approvalCheck, revoked string) bool {
-	return plan.key == "text" && t.recorded("plan-source", "plan.md", plan.want) > revoked
+// Older approvals and interrupted ledger writes can lack a plan-source
+// record. In that case both links must come from verified original copies.
+func (t *trail) originalPlanSources(dir string, index int, revoked string, plan, spec approvalCheck) bool {
+	if plan.key == "text" && t.recorded("plan-source", "plan.md", plan.want) > revoked {
+		return true
+	}
+	body := plan.prior
+	if plan.state == "current" {
+		body = plan.body
+	}
+	if source, ok := derivedFrom("plan.md", body); !ok || source != "spec.md" {
+		return false
+	}
+
+	// The governing spec is the last unrevoked approval before this plan,
+	// even when a replacement shares its timestamp.
+	before := trail{rows: t.rows[:index]}
+	approvals, revocations := before.approvalRows()
+	i, found := approvals["spec.md"]
+	if !found {
+		return false
+	}
+	key, want := t.rows[i].cell.approved()
+	if want == "" || t.recorded("approve", "spec.md", want) <= revocations["spec.md"] {
+		return false
+	}
+	body = spec.body
+	match := key == spec.key && want == spec.current
+	if key != spec.key {
+		match = matchesApproval(dir, t.flow.dir, "spec.md", key, want, body)
+	}
+	if !match {
+		_, body = approvedPointer(dir, t.flow, "spec.md", key, want)
+	}
+	source, ok := derivedFrom("spec.md", body)
+	return ok && source == "intent.md"
 }
 
 // hasPlanSources checks the guarded plan bytes, not a later copy. Require

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -73,6 +74,149 @@ const (
 	linkedPlan = "---\nderived-from: [spec.md]\n---\n\n# Plan\n"
 	linkedSpec = "---\nderived-from: [intent.md]\n---\n\n# Spec\n"
 )
+
+func TestPriorPlanOrigin(t *testing.T) {
+	t.Parallel()
+	const at = "2026-11-01T10:00:00Z"
+	const intent = "# Intent\n"
+	for _, tc := range []struct {
+		name, want string
+		renewSpec  bool
+	}{
+		{"text with deleted revision", "compare", false},
+		{"legacy blob with replaced spec", "compare", true},
+		{"same spec under new hash rule", "compare", true},
+		{"interrupted link", "compare", false},
+		{"unchanged plan with renewed spec", "compare", true},
+		{"new plan header", "blocked", false},
+		{"new spec header", "blocked", true},
+		{"missing old plan copy", "blocked", false},
+		{"missing old spec copy", "blocked", true},
+		{"spec first approved after plan", "blocked", true},
+		{"spec revoked before plan", "blocked", true},
+		{"unconfirmed prior spec", "blocked", true},
+		{"no local copy", "blocked", false},
+		{"interrupted consent", "blocked", false},
+		{"replayed consent", "blocked", false},
+		{"outside history window", "blocked", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			plan, spec := linkedPlan, linkedSpec
+			switch tc.name {
+			case "new plan header":
+				plan = strings.Replace(plan, "[spec.md]", "none", 1)
+			case "new spec header":
+				spec = strings.Replace(spec, "[intent.md]", "none", 1)
+			}
+			files := map[string]string{"intent.md": intent, "spec.md": spec, "plan.md": plan}
+			setup := withFiles(files)
+			if tc.name == "no local copy" {
+				setup = localState(files)
+			}
+			fx := setup(t)
+			dir := filepath.Dir(fx.statePath())
+			var rows []string
+			var ledger string
+			approve := func(target, key, hash string, confirmed bool) {
+				t.Helper()
+				if hash == "" {
+					t.Fatal("missing approval hash for " + target)
+				}
+				phase := strings.TrimSuffix(target, ".md")
+				if target == "plan.md" {
+					phase = "decompose"
+				}
+				rows = append(rows, row(at, phase, "approve", target, "ok", "approved", key+"="+hash, contractNext))
+				if confirmed {
+					ledger += at + "\tapprove\t" + fx.folder + "\t" + target + "\t" + hash + "\n"
+				}
+			}
+			key, specHash, planHash := "text", sha256Hex(spec), sha256Hex(plan)
+			if tc.name == "legacy blob with replaced spec" || tc.name == "same spec under new hash rule" {
+				key = "blob"
+				specHash = firstRuleHash(fx.repo, fx.folder, "spec.md")
+				planHash = firstRuleHash(fx.repo, fx.folder, "plan.md")
+			}
+			approve("intent.md", "text", sha256Hex(intent), true)
+			if tc.name != "spec first approved after plan" {
+				approve("spec.md", key, specHash, tc.name != "unconfirmed prior spec")
+			}
+			switch tc.name {
+			case "spec revoked before plan":
+				rows = append(rows, row(at, "spec", "revoke", "spec.md", "ok", "withdrawn", "none", contractNext))
+			case "replayed consent":
+				rows = append(rows, row(at, "decompose", "revoke", "plan.md", "ok", "withdrawn", "none", contractNext))
+			}
+			approve("plan.md", key, planHash, tc.name != "interrupted consent")
+			switch tc.name {
+			case "interrupted consent":
+				ledger += at + "\tapprove\t" + fx.folder + "\tplan.md\t" + planHash[:8]
+			case "interrupted link":
+				ledger += at + "\tplan-source\t" + fx.folder + "\tplan.md\t" + planHash[:8]
+			}
+			switch tc.name {
+			case "missing old spec copy", "same spec under new hash rule":
+				writeFile(t, dir, "spec.md", linkedSpec+"Never approved\n")
+			case "missing old plan copy":
+				writeFile(t, dir, "plan.md", linkedPlan+"Never approved\n")
+			}
+			pointer := localPointer
+			if !fx.local {
+				commitAll(t, fx.repo, "initial documents")
+				pointer = foundPointer(t, fx.repo, "HEAD", fx.folder+"/plan.md")
+			}
+			switch tc.name {
+			case "text with deleted revision":
+				git(t, fx.repo, "rm", "-q", fx.folder+"/plan.md")
+				commitAll(t, fx.repo, "delete plan")
+			case "outside history window":
+				for i := range 20 {
+					writeFile(t, dir, "plan.md", linkedPlan+strconv.Itoa(i)+"\n")
+					commitAll(t, fx.repo, "revise plan")
+				}
+				pointer = stalePointerText
+			case "missing old plan copy":
+				pointer = stalePointerText
+			}
+			if tc.renewSpec {
+				revised := linkedSpec + "Revised\n"
+				if tc.name == "same spec under new hash rule" {
+					revised = linkedSpec
+				}
+				writeFile(t, dir, "spec.md", revised)
+				approve("spec.md", "text", sha256Hex(revised), true)
+				if tc.name == "spec revoked before plan" {
+					ledger = strings.ReplaceAll(ledger, "00Z\tapprove\t"+fx.folder+"\tspec.md", "01Z\tapprove\t"+fx.folder+"\tspec.md")
+				}
+			}
+			if tc.name != "unchanged plan with renewed spec" {
+				writeFile(t, dir, "plan.md", linkedPlan+"Reordered tasks\n")
+			}
+			state := headerRow + "\n" + strings.Join(rows, "\n") + "\n"
+			writeFile(t, dir, "state.tsv", state)
+			writeFile(t, fx.repo, ".git/agentics/flow/ledger.tsv", ledger)
+			lines := statusOf(t, fx.repo, fx.folder)
+			if got := lineWith(lines, "readiness:"); got != "readiness: plan.md "+tc.want {
+				t.Fatalf("want %s, got %s", tc.want, got)
+			}
+			if tc.name != "unchanged plan with renewed spec" {
+				advice := planNext
+				if tc.want == "compare" {
+					advice = "Compare the plan with the approved scope before proceeding."
+				}
+				if got := lineWith(lines, "stale: "+fx.folder+"/plan.md "); !strings.HasSuffix(got, "). "+pointer+". "+advice) {
+					t.Fatalf("unexpected pointer or advice: %s", got)
+				}
+			}
+			for path, want := range map[string]string{fx.statePath(): state, ledgerPathOf(fx.repo): ledger} {
+				if got, err := os.ReadFile(path); err != nil || string(got) != want {
+					t.Fatalf("status changed %s: %v", path, err)
+				}
+			}
+		})
+	}
+}
 
 func TestPlanReadinessStatus(t *testing.T) {
 	t.Parallel()

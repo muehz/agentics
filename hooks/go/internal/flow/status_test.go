@@ -744,6 +744,31 @@ func assertRecordedStaleLine(t *testing.T, repo, folder, artifact, keptCurrent, 
 	}
 }
 
+// GIT_TRACE is process-wide, so this command test must run serially.
+func TestStalePointerSharedWithPlanReadiness(t *testing.T) {
+	fx := withFiles(map[string]string{"intent.md": "# Intent\n", "spec.md": linkedSpec, "plan.md": linkedPlan})(t)
+	for _, target := range []string{"intent.md", "spec.md", "plan.md"} {
+		approveAuto(t, fx.repo, fx.folder, target)
+	}
+	records := readLines(t, ledgerPathOf(fx.repo))
+	if len(records) != 4 || !strings.Contains(records[3], "\tplan-source\t") {
+		t.Fatalf("missing plan-source in %q", records)
+	}
+	writeFile(t, fx.repo, ".git/agentics/flow/ledger.tsv", strings.Join(records[:3], "\n")+"\n")
+	commitAll(t, fx.repo, "linked plan")
+	writeFile(t, fx.repo, fx.folder+"/plan.md", linkedPlan+"Edit\n")
+	trace := filepath.Join(t.TempDir(), "trace.txt")
+	res := statusCommandRun(t, fx.repo, []string{"GIT_TRACE=" + trace}, "status", "--folder", fx.folder)
+	mustExit(t, res, 0, "status")
+	if !strings.Contains(res.stdout, "readiness: plan.md compare\n") {
+		t.Fatalf("missing comparison: %s", res.stdout)
+	}
+	body, err := os.ReadFile(trace)
+	if err != nil || strings.Count(string(body), "--show-prefix") != 1 {
+		t.Fatalf("expected one history lookup: %v\n%s", err, body)
+	}
+}
+
 func TestStalePointerFoundAtDepthOneCommand(t *testing.T) {
 	t.Parallel()
 	for _, artifact := range []string{"intent.md", "spec.md", "plan.md", "notes.md"} {
