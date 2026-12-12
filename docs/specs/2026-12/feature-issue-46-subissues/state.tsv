@@ -3,3 +3,9 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-12T01:54:31Z	-	intent	challenge	intent.md	pending	Q1 to Q4 await direction on plan edits, existing approvals, open recommendations and waivers	intent.md	intent resume the challenge
 2026-12-12T01:55:47Z	-	intent	challenge	intent.md	ok	User accepted Q1 to Q4 on verified scope, existing plans, unresolved recommendations and scoped waivers	intent.md	intent ask for approval
 2026-12-12T01:57:48Z	-	intent	approve	intent.md	ok	User approved the shared direction for issue 46 and its seven children	text=1f4ec0f4ce2f881f9e55f0f5c593c8677d82103e68d8912834b034bba0ecce69	spec define the solution
+2026-12-12T01:58:12Z	-	intent	bind	chore/issue-46-subissues	ok	bound chore/issue-46-subissues to this flow	none	spec define the solution
+2026-12-12T02:02:24Z	-	spec	create	spec.md	ok	Separate plan readiness from approval of exact text and use attested commit evidence	spec.md	spec review the draft
+2026-12-12T02:02:24Z	-	spec	challenge	spec.md	ok	scan clear: nothing to challenge	scan=clear	spec review the draft
+2026-12-12T02:04:16Z	-	spec	review	spec.md	failed	3 findings, 3 blocking; reviewed text=7e0d58f8730db30ddd4faad530ad5fdad64769313a6031363f03fd209d7fe86f	kind=spec dispatched=2026-12-12T02:02:25Z round=1 blocked=91 rev=1 by=independent	spec revise the spec
+2026-12-12T02:06:19Z	-	spec	review	spec.md	ok	0 findings, 0 blocking; reviewed text=879ec4cfea9afecdf483f230caac99dbc383eb8463bca939f942959dd8539c8b	kind=spec dispatched=2026-12-12T02:05:04Z round=2 blocked=64 rev=1 by=independent	spec ask for approval
+2026-12-12T02:07:37Z	-	spec	approve	spec.md	ok	elevated: flow status and approval contract; user approved independently reviewed specification for issue 46	text=879ec4cfea9afecdf483f230caac99dbc383eb8463bca939f942959dd8539c8b	decompose write the plan
