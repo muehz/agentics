@@ -49,7 +49,7 @@ func newTrail(flow locatedFlow, header string, rows []stateRow, gitDir, common s
 	for i, r := range rows {
 		t.rows[i] = trailRow{stateRow: r, cell: cellOf(r), reason: reasons[i]}
 	}
-	t.load = func() map[ledgerEntry]string { return readLedger(common) }
+	t.load = func() map[ledgerEntry]string { return readLedger(common, t.planApprovalClaims()...) }
 	return t
 }
 

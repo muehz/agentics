@@ -112,12 +112,28 @@ func appendLedger(common string, entry ledgerEntry, at time.Time) error {
 	return closeErr
 }
 
+// Equal hashes can represent separate approvals, even within one second.
+// Count distinct trail rows so a missing receipt cannot borrow an old link.
+func (t *trail) planApprovalClaims() []ledgerEntry {
+	var claims []ledgerEntry
+	for _, tr := range t.rows {
+		r := tr.stateRow
+		if r[3] == "approve" && r[4] == "plan.md" && r[5] == "ok" {
+			if key, hash := tr.cell.approved(); key == "text" {
+				claims = append(claims, ledgerEntry{"approve", t.flow.ledgerKey, "plan.md", hash})
+			}
+		}
+	}
+	return claims
+}
+
 // readLedger returns the entries of the ledger in the common Git directory common,
 // each with the latest timestamp among its lines, so that a lookup can tell a
 // record written after a revoke row from one written before it. It is empty
 // outside a repository, without Git, or when no line was written. A line
-// without five fields is skipped.
-func readLedger(common string) map[ledgerEntry]string {
+// without five fields is skipped. Only the last approval of a plan hash may
+// supply its source link. Ambiguous links leave verified history as fallback.
+func readLedger(common string, claims ...ledgerEntry) map[ledgerEntry]string {
 	entries := make(map[ledgerEntry]string)
 	if common == "" {
 		return entries
@@ -126,6 +142,10 @@ func readLedger(common string) map[ledgerEntry]string {
 	if err != nil {
 		return entries
 	}
+	pending := make(map[ledgerEntry]int)
+	for _, claim := range claims {
+		pending[claim]++
+	}
 	for _, line := range strings.Split(string(body), "\n") {
 		fields := strings.Split(line, "\t")
 		if len(fields) != 5 {
@@ -133,8 +153,31 @@ func readLedger(common string) map[ledgerEntry]string {
 		}
 		// The timestamp has one fixed width, so the later of two sorts last.
 		entry := ledgerEntry{fields[1], fields[2], fields[3], fields[4]}
+		if entry.kind == "approve" && entry.target == "plan.md" {
+			if pending[entry] > 0 {
+				pending[entry]--
+			}
+			// Ledger order breaks timestamp ties. A new approval can be
+			// complete without a link, or writing the link can fail.
+			if fields[0] >= entries[entry] {
+				delete(entries, ledgerEntry{"plan-source", entry.folder, entry.target, entry.hash})
+			}
+		}
+		if entry.kind == "plan-source" {
+			// Both ledger lines use one clock sample. The state row may
+			// have been written in an earlier second.
+			approval := ledgerEntry{"approve", entry.folder, entry.target, entry.hash}
+			if fields[0] != entries[approval] {
+				continue
+			}
+		}
 		if fields[0] > entries[entry] {
 			entries[entry] = fields[0]
+		}
+	}
+	for claim, missing := range pending {
+		if missing > 0 {
+			delete(entries, ledgerEntry{"plan-source", claim.folder, claim.target, claim.hash})
 		}
 	}
 	return entries
