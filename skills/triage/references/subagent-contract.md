@@ -56,10 +56,10 @@ IMPORTANT CONSTRAINTS — READ BEFORE DOING ANYTHING:
    `gh workflow run`, no re-run or re-request call to the Actions or
    Checks REST API, and no commit made only to start CI again.
    The orchestrator handles all remote interaction after merging commits.
-7. Every `thread_reply` body in proposed_responses[] MUST end with the AI
-   attestation footer, on its own line after the body (the idempotency marker
-   stays first):
-   > _Triaged by an AI agent_
+7. Every `thread_reply` body in proposed_responses[] MUST end with the shared AI
+   attestation footer from [posting-envelope.md](../../gh/references/posting-envelope.md#3-footer),
+   on its own line after the body (the idempotency marker stays first):
+   > _Written by an AI agent_
    This applies to all sources and all dispositions. Two exceptions:
    - A `rollup_section` body carries NO footer. The rollup it sits in closes
      with the only one.
@@ -197,7 +197,7 @@ When finished, output results as a fenced JSON block with this exact schema:
             "target_type": "thread_reply | rollup_section",
             "target_id": "<commentId, threadId, or section key>",
             "check_run_ids": "[<check_run_id>, ...] for a Checks rollup_section; omitted otherwise",
-            "body": "<!-- agentics:triage:reply:{source}:{targetId} -->\n\nFixed in {SHA} — description.\n\n> _Triaged by an AI agent_",
+            "body": "<!-- agentics:triage:reply:{source}:{targetId} -->\n\nFixed in {SHA} — description.\n\n> _Written by an AI agent_",
             "disposition": "<see Disposition Enum below>",
             "needs_human_review": false,
             "associated_commit_sha": "abc1234 | null"

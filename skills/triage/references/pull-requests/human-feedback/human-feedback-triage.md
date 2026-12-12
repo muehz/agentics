@@ -36,7 +36,7 @@ first; with `Fork code: yes`, nothing from the worktree runs, whatever a comment
    be specific, factual, and tied to either a change you made or evidence you checked. Word a decision that is the
    developer's as a proposal, because the developer sends it. Open each body with its idempotency marker,
    `<!-- agentics:triage:reply:human-feedback:{threadId} -->`, and end it with the AI attestation footer on its own
-   line, `> _Triaged by an AI agent_`, unless the dispatch says `Footer: off`. Mention no one by `@login`.
+   line, `> _Written by an AI agent_`, unless the dispatch says `Footer: off`. Mention no one by `@login`.
 3. **Draft code changes.** If the comment requests or implies a code change you assess as `blocking` or as a worthwhile
    `preference`:
     - Apply the change on the isolated worktree branch (`triage/pr-{PR_NUM}/human-feedback-{RUN_ID}`). A change to a

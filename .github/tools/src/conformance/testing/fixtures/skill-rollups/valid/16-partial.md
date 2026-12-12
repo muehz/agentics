@@ -1,35 +1,56 @@
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000000-12345 -->
 
-@jdoe — 2 fixed · 1 needs you
+## Triage summary
 
-### Needs you
+**Verdict:** 2 fixed · **1 needs you** | **Head:** `9c1d2e3f` | **Validation:** tests passed
 
-- **Copilot Review — `src/token-refresh.ts:88`:** the fix conflicted with another finding's commit during integration, so it was not applied. [Thread](https://github.com/acme/payments-api/pull/512#discussion_r3)
+> [!IMPORTANT]
+> **Needs your decision (@jdoe)**
+>
+> 1. **Important** · [Token scope check](https://example.invalid/r/3) — cherry-pick conflicted with base sync. (`Copilot Review`)
 
-| Source | Status | Found | Fixed | Accepted | Dismissed | Needs you |
-| ------ | ------ | ----- | ----- | -------- | --------- | --------- |
-| Copilot Review | Partial | 3 | 2 | 0 | 0 | 1 |
+<details open>
+<summary><strong>Addressed findings</strong> · 2 fixed</summary>
+<dl><dd>
 
-<details><summary>Details</summary>
-
-#### Base sync
-
-<!-- agentics:triage:section:base-sync -->
-Up to date — `main` was already an ancestor of the PR head.
-<!-- agentics:triage:section-end:base-sync -->
-
-#### Detection notes
-
-- `chatgpt-codex-connector[bot]` has no registered adapter; its threads were not triaged.
-
-#### Copilot Review
-
-- **Fixed (2):** `a7b942d7` retry cap · `6a8b14b0` jitter seed
-- **Needs you (1):** `src/token-refresh.ts:88` — its fix conflicted with `a7b942d7` during cherry-pick; the commit is preserved on `triage/copilot-512-1790000000-12345`.
+| Finding | Source | Severity | Outcome |
+| :--- | :--- | :--- | :--- |
+| [Null guard](https://example.invalid/r/1)<br><sub>`src/a.ts:10`</sub> | Copilot Review | Important | Fixed · `11111111` |
+| [Retry cap](https://example.invalid/r/2)<br><sub>`src/b.ts:20`</sub> | Copilot Review | Minor | Fixed · `22222222` |
 
 <sub>2 replies posted</sub>
 
+</dd></dl>
 </details>
 
-> _Triaged by an AI agent_
+<details>
+<summary><strong>Sources &amp; coverage</strong> · 1 partial · 1 unavailable</summary>
+<dl><dd>
+
+| Source | Status | Found | Fixed | Accepted | Dismissed | Needs you |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
+| Copilot Review | Partial | 3 | 2 | 0 | 0 | 1 |
+
+</dd></dl>
+</details>
+
+---
+
+<h6>
+<details>
+<summary>Run info · Base sync: up to date</summary>
+<dl><dd>
+
+<!-- agentics:triage:section:base-sync -->
+- **Base sync:** Up to date — `main` was already an ancestor of the PR head.
+<!-- agentics:triage:section-end:base-sync -->
+- **Validation:** `npm test` passed.
+- **Unavailable sources:** GitHub Code Security (`code-scanning` API returned 403).
+- **Execution:** `1790000000-12345`
+
+</dd></dl>
+</details>
+</h6>
+
+> _Written by an AI agent_

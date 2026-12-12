@@ -98,10 +98,11 @@ line each:
 Security (fast): {C} Critical, {I} Important, {M} Minor{; incomplete: {U} unsettled, settle with full depth}.
 
 Security limits: read by a model over {the target} for secrets, SQL and command injection, path traversal, XSS, SSRF,
-deserialization, auth bypass, crypto misuse, open redirect, and CORS; no domain checklists.
-Ran: {checks this run executed and their results, or "no scanner or check"}{; PR checks seen: {name and state of each scanner check `gh pr checks` reported}}.
+deserialization, auth bypass, crypto misuse, open redirect, and CORS{; plus dependency-review-guide.md when triggered};
+no other domain checklists.
+Ran: {checks this run executed and their results, or "no scanner or check"}{; could not run: {requested checks blocked by host permissions or unavailable}}{; PR checks seen: {name and state of each scanner check `gh pr checks` reported}}.
 Not read: {unsettled candidates, files not reached, or "nothing" only when that is true}.
-Filter: confidence {threshold}; {K} candidates below it were not reported. For six domain reviewers, drop `--fast`.
+Filter: confidence {threshold}; {K} candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure. For six domain reviewers, drop `--fast`.
 ```
 
 When nothing clears the threshold, replace the list with "No findings cleared the confidence threshold. That is not a
@@ -110,8 +111,9 @@ finding that the target is secure." and keep the tally and the limits statement.
 ## Exit discipline
 
 - Fast depth posts nothing. A post goes through `post` mode under the skill's [Posting](../../SKILL.md#posting) rule.
-- Run additional checks only when repository guidance or the user asks for them and the host permits them. Report checks
-  that could not run.
+- `gh pr checks` is pre-authorized in `allowed-tools` for reading PR scanner check states. Run additional checks only
+  when repository guidance or the user asks for them and the host permits them (and after explicit user yes on a fork
+  PR, never unattended). Report any requested check that could not run in `Ran:`.
 - "Is this safe to merge?" gets the narrower answer this scan can give: the tally, and whether it holds an open Critical
   or Important finding. Say which question was answered. No open Critical or Important means this scan found no blocker,
   not that the merge is safe.

@@ -162,7 +162,7 @@ the footer from the body with a blank line. The idempotency marker stays first:
 
 {reply body}
 
-> _Triaged by an AI agent_
+> _Written by an AI agent_
 ```
 
 Each template below fills only the `{reply body}` slot. The marker and the footer wrap it exactly as shown above. The

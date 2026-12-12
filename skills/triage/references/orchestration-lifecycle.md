@@ -325,8 +325,8 @@ a defect that a Bot Review thread repeats. Bot Review made no fix for it.
    When the owner did not resolve it, the body is `Owner source did not resolve this finding; no fix shipped.` and cites
    no SHA. Put no badge or severity in the body. Record the duplicate thread's own raw badge and shared severity in its
    Details and any needs-you bullet. The duplicate keeps its own severity and does not copy the owner's. Severity
-   changes no disposition or count. Follow the body with the attestation footer on its own line,
-   `> _Triaged by an AI agent_`, subject to the `footer` setting. Phase 6.1's SHA mapping applies to it like any reply.
+   changes no disposition or count. Follow the body with the shared attestation footer on its own line,
+   `> _Written by an AI agent_`, subject to the `footer` setting. Phase 6.1's SHA mapping applies to it like any reply.
 5. The duplicate counts once, in its own `Bot Review ({login})` row, in the column its copied disposition maps to under
    the owner source's mapping row. It is a reply to an existing thread, so the N + 1 post cap is unchanged. A duplicate
    on the draft lane goes through 4.2 like any draft.

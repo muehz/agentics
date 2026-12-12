@@ -1,28 +1,51 @@
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000000-12345 -->
 
-Triage — 3 fixed
+## Triage summary
 
-Earlier triage pass: [rollup of 2026-11-04](https://github.com/acme/payments-api/pull/230#issuecomment-123456)
+**Verdict:** 2 fixed | **Head:** `9c1d2e3f` | **Validation:** tests passed
 
-| Source | Status | Found | Fixed | Accepted | Dismissed | Needs you |
-| ------ | ------ | ----- | ----- | -------- | --------- | --------- |
-| Copilot Review | Completed | 3 | 3 | 0 | 0 | 0 |
+<details open>
+<summary><strong>Addressed findings</strong> · 2 fixed</summary>
+<dl><dd>
 
-<details><summary>Details</summary>
+| Finding | Source | Severity | Outcome |
+| :--- | :--- | :--- | :--- |
+| [Null guard](https://example.invalid/r/1)<br><sub>`src/a.ts:10`</sub> | Copilot Review | Important | Fixed · `3e7a91c2` |
+| [Timeout constant](https://example.invalid/r/2)<br><sub>`src/b.ts:20`</sub> | Copilot Review | Minor | Fixed · `b4d08f15` |
 
-#### Base sync
+<sub>2 replies posted</sub>
 
-<!-- agentics:triage:section:base-sync -->
-Up to date — `main` was already an ancestor of the PR head.
-<!-- agentics:triage:section-end:base-sync -->
-
-#### Copilot Review
-
-- **Fixed (3):** `61b4f677` token refresh jitter · `8f510784` retry cap · `9c1d2e3f` backoff test
-
-<sub>3 replies posted · threads are left for you to resolve</sub>
-
+</dd></dl>
 </details>
 
-> _Triaged by an AI agent_
+<details>
+<summary><strong>Sources &amp; coverage</strong> · 1 completed</summary>
+<dl><dd>
+
+| Source | Status | Found | Fixed | Accepted | Dismissed | Needs you |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
+| Copilot Review | Completed | 2 | 2 | 0 | 0 | 0 |
+
+</dd></dl>
+</details>
+
+---
+
+<h6>
+<details>
+<summary>Run info · Base sync: up to date · Earlier pass: 2026-11-04</summary>
+<dl><dd>
+
+<!-- agentics:triage:section:base-sync -->
+- **Base sync:** Up to date — `main` was already an ancestor of the PR head.
+<!-- agentics:triage:section-end:base-sync -->
+- **Validation:** `npm test` passed.
+- **Earlier triage pass:** [rollup of 2026-11-04](https://github.com/acme/payments-api/pull/230#issuecomment-123456)
+- **Execution:** `1790000000-12345`
+
+</dd></dl>
+</details>
+</h6>
+
+> _Written by an AI agent_

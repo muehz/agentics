@@ -284,7 +284,7 @@ Fill every placeholder. A question to the reporter is specific and answerable, n
 
 - <a specific question>
 
-> _Triaged by an AI agent_
+> _Written by an AI agent_
 ```
 
 Put everything settled so far under "established", so the next pass does not ask it again.
@@ -298,7 +298,7 @@ I tried to reproduce this and could not. What I did: <steps, environment and obs
 
 **What would help, @<reporter login>:** <a specific gap: a minimal reproduction, the exact version, the environment>.
 
-> _Triaged by an AI agent_
+> _Written by an AI agent_
 ```
 
 **Wontfix-bug:**
@@ -309,7 +309,7 @@ costly, or the behavior is correct>. <A workaround or an alternative, when one e
 
 Closing as not planned.
 
-> _Triaged by an AI agent_
+> _Written by an AI agent_
 ```
 
 **Wontfix-enhancement:**
@@ -320,7 +320,7 @@ record>. <The record: [.out-of-scope/<concept>.md](permalink), only when the fil
 
 Closing as not planned.
 
-> _Triaged by an AI agent_
+> _Written by an AI agent_
 ```
 
 Link the `.out-of-scope/` file only when it exists on the default branch at posting time. A file this run wrote is
@@ -333,7 +333,7 @@ This looks like a duplicate of #<canonical>, which has more context and is track
 
 Closing as a duplicate.
 
-> _Triaged by an AI agent_
+> _Written by an AI agent_
 ```
 
 **Stale:** for a `needs-info` issue closed after 90 days with no answer from the reporter.
@@ -342,7 +342,7 @@ Closing as a duplicate.
 Closing this because the questions above have had no answer for 90 days. If you can still provide the details, comment
 here and a maintainer can reopen it.
 
-> _Triaged by an AI agent_
+> _Written by an AI agent_
 ```
 
 ## Relationships

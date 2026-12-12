@@ -1,37 +1,55 @@
-want: pending review bullet is not the pinned text
+want: pending review item is not the pinned text
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000000-12345 -->
 
-@jdoe — 3 fixed · 1 needs you
+## Triage summary
 
-### Needs you
+**Verdict:** 2 fixed · **1 needs you** | **Head:** `9c1d2e3f` | **Validation:** tests passed
 
-- **Human Feedback:** not handled — mchen left 2 threads that need someone to approve replies.
+> [!IMPORTANT]
+> **Needs your decision (@jdoe)**
+>
+> 1. **Human Feedback:** 3 threads from mchen wait for review.
 
-| Source | Status | Found | Fixed | Accepted | Dismissed | Needs you |
-| ------ | ------ | ----- | ----- | -------- | --------- | --------- |
-| Copilot Review | Completed | 3 | 3 | 0 | 0 | 0 |
-| Human Feedback | Pending Review | — | — | — | — | — |
-| **Total** | | **3** | **3** | **0** | **0** | **0** |
+<details open>
+<summary><strong>Addressed findings</strong> · 2 fixed</summary>
+<dl><dd>
 
-<details><summary>Details</summary>
+| Finding | Source | Severity | Outcome |
+| :--- | :--- | :--- | :--- |
+| [Refund rounding](https://example.invalid/r/1)<br><sub>`billing/refund.go:27`</sub> | Copilot Review | Important | Fixed · `5a1c0d2e` |
+| [Missing timeout](https://example.invalid/r/2)<br><sub>`client/http.go:41`</sub> | Copilot Review | Important | Fixed · `7b2e1f30` |
 
-#### Base sync
-
-<!-- agentics:triage:section:base-sync -->
-Up to date — `main` was already an ancestor of the PR head.
-<!-- agentics:triage:section-end:base-sync -->
-
-#### Copilot Review
-
-- **Fixed (3):** `034b29e` skill structure · planning contract · hillclimb contract
-
-<sub>3 replies posted</sub>
-
-#### Human Feedback
-
-Not handled — no one was present to approve replies, so nothing was drafted or posted.
-
+</dd></dl>
 </details>
 
-> _Triaged by an AI agent_
+<details>
+<summary><strong>Sources &amp; coverage</strong> · 1 completed · 1 pending</summary>
+<dl><dd>
+
+| Source | Status | Found | Fixed | Accepted | Dismissed | Needs you |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
+| Copilot Review | Completed | 2 | 2 | 0 | 0 | 0 |
+| Human Feedback | Pending Review | — | — | — | — | — |
+| **Total** | | **2** | **2** | **0** | **0** | **0** |
+
+</dd></dl>
+</details>
+
+---
+
+<h6>
+<details>
+<summary>Run info · Base sync: up to date</summary>
+<dl><dd>
+
+<!-- agentics:triage:section:base-sync -->
+- **Base sync:** Up to date — `main` was already an ancestor of the PR head.
+<!-- agentics:triage:section-end:base-sync -->
+- **Execution:** `1790000000-12345`
+
+</dd></dl>
+</details>
+</h6>
+
+> _Written by an AI agent_

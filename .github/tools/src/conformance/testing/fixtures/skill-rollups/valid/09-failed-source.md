@@ -1,36 +1,57 @@
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000000-12345 -->
 
-@jdoe — 2 fixed · 1 needs you
+## Triage summary
 
-### Needs you
+**Verdict:** 2 fixed · **1 needs you** | **Head:** `9c1d2e3f` | **Validation:** tests passed
 
-- **Checkmarx One:** the subagent failed before producing output; nothing from this source was triaged. Branch `triage/checkmarx-512-1790000000-12345` preserved for recovery.
+> [!IMPORTANT]
+> **Needs your decision (@jdoe)**
+>
+> 1. **Checkmarx One:** failed — the specialist for this source produced no result.
+
+<details open>
+<summary><strong>Addressed findings</strong> · 2 fixed</summary>
+<dl><dd>
+
+| Finding | Source | Severity | Outcome |
+| :--- | :--- | :--- | :--- |
+| [Null check](https://example.invalid/r/1)<br><sub>`src/a.ts:10`</sub> | Copilot Review | Important | Fixed · `11111111` |
+| [Retry cap](https://example.invalid/r/2)<br><sub>`src/b.ts:20`</sub> | Copilot Review | Minor | Fixed · `22222222` |
+
+<sub>2 replies posted</sub>
+
+</dd></dl>
+</details>
+
+<details>
+<summary><strong>Sources &amp; coverage</strong> · 1 completed · 1 failed</summary>
+<dl><dd>
 
 | Source | Status | Found | Fixed | Accepted | Dismissed | Needs you |
-| ------ | ------ | ----- | ----- | -------- | --------- | --------- |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
 | Copilot Review | Completed | 2 | 2 | 0 | 0 | 0 |
 | Checkmarx One | Failed | — | — | — | — | — |
 | **Total** | | **2** | **2** | **0** | **0** | **0** |
 
-<details><summary>Details</summary>
-
-#### Base sync
-
-<!-- agentics:triage:section:base-sync -->
-Up to date — `main` was already an ancestor of the PR head.
-<!-- agentics:triage:section-end:base-sync -->
-
-#### Copilot Review
-
-- **Fixed (2):** `965a935` decode trailing whitespace · `7da0d47` comparator types
-
-<sub>2 replies posted</sub>
-
-#### Checkmarx One
-
-Subagent failed before producing output. Branch `triage/checkmarx-512-1790000000-12345` preserved for recovery.
-
+</dd></dl>
 </details>
 
-> _Triaged by an AI agent_
+---
+
+<h6>
+<details>
+<summary>Run info · Base sync: up to date</summary>
+<dl><dd>
+
+<!-- agentics:triage:section:base-sync -->
+- **Base sync:** Up to date — `main` was already an ancestor of the PR head.
+<!-- agentics:triage:section-end:base-sync -->
+- **Validation:** `npm test` passed.
+- **Execution:** `1790000000-12345`
+
+</dd></dl>
+</details>
+</h6>
+
+> _Written by an AI agent_

@@ -118,7 +118,7 @@ Every reply body ends with the AI attestation footer, on its own line after the 
 
 {reply body}
 
-> _Triaged by an AI agent_
+> _Written by an AI agent_
 ```
 
 Reply templates follow [`../copilot/copilot-triage.md`](../copilot/copilot-triage.md) Phase 5, with three

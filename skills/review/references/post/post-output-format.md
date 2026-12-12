@@ -31,8 +31,9 @@ Found {N} issues:
 
 ---
 
-Security coverage: read by a model against {the domains read}{; not read: the domains skipped, and why}. This lists what
-one reading found. It is not a scan, and it does not establish that the diff is secure.
+Security coverage: read by a model against {the domains read}{; not read: the domains skipped and why}{; could not
+check: {gaps}}{; checks: {base-guidance security check and result, or PR scanner checks seen}}. This lists what one
+reading found. It is not a scan, and it does not establish that the diff is secure.
 
 > _Written by an AI agent_
 ```
@@ -48,10 +49,18 @@ category, CWE, traced evidence, a concrete fix, and the permalink. On a public r
 security issue that is not fixed stays out of the comment, as
 [post-pipeline.md](post-pipeline.md#step-9-post-the-comment) says.
 
-**The security coverage line does not depend on whether a security finding exists.** It goes on every posted comment.
-Otherwise a reader who sees no security items reads the review as "a reviewer looked and the code is fine". Build it
-from what reviewer #8 returned: the domains it read, the domains it skipped, and the gaps it could not check. When the
-base revision's guidance requested a security check that ran, name it and its result in that line.
+**The security coverage line does not depend on whether a security finding exists — or whether Reviewer #8 succeeded.**
+It goes on every posted comment. Otherwise a reader who sees no security items reads the review as "a reviewer looked
+and the code is fine". Build it from what reviewer #8 returned: the domains it read, the domains it skipped, and the
+gaps it could not check. When base-revision guidance requested a security check that ran (or could not run under host
+permissions), or PR scanner checks were read via `gh pr checks`, name them and their states in that line. If Reviewer #8
+failed (`failed: <reason>`) or returned no coverage breakdown, still emit the mandatory line:
+
+```text
+Security coverage: security reviewer failed ({reason}); no security domains were read. This review does not establish that the diff is secure.
+```
+
+Never omit the line on a #8 failure, and never claim domains were read that #8 did not return.
 
 Never write "no security issues found". Never render a clean security result as `Pass`, `Clean`, or `Secure`.
 
@@ -66,8 +75,9 @@ Never write "no security issues found". Never render a clean security result as 
 No findings cleared the confidence bar at this head. Read for: {the review passes performed, including the applicable
 repository guidance}.
 
-Security coverage: read by a model against {the domains read}{; not read: the domains skipped, and why}. A clean review
-is not a finding that the diff is secure.
+Security coverage: read by a model against {the domains read}{; not read: the domains skipped and why}{; could not
+check: {gaps}}{; checks: {base-guidance security check and result, or PR scanner checks seen}}. A clean review is not a
+finding that the diff is secure.
 
 > _Written by an AI agent_
 ```

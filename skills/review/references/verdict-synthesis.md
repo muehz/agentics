@@ -194,6 +194,14 @@ not a human (`type User`), returns `no draft produced` with the reason and never
   renamed in the PR is itself a finding candidate reviewed under the base revision's version or defaults.
 - **Fork-PR checks:** a check requested by base-revision guidance executes fork code when the PR head lives in another
   repository, so it runs only after explicit user confirmation in this session and never runs unattended.
+- **Authorized checks and proof runs:** `gh pr checks` is pre-authorized in `allowed-tools` for reading PR scanner and
+  CI check states; if it fails or is unavailable, state that explicitly instead of assuming check results.
+  Repository-requested checks (builds, tests, typechecks, linters, scanners) and `impact` proof scripts invoke commands
+  outside the skill's read-only `allowed-tools` allowlist: execute them only when the host permits them (and on a fork
+  PR, only after explicit user yes in this session, never unattended). When blocked by host permissions or unavailable,
+  report the exact command as not run and state the limitation (in security limits `Ran:` / `Not read:`, or in `impact`
+  by handing back the script labeled **template, not run** and keeping the safety fact **unproven** at the ladder step
+  reached).
 
 ## Posting sources and authorization
 

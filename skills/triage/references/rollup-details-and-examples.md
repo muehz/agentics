@@ -1,50 +1,53 @@
 # Rollup Details, Construction, and Examples
 
-Split from [rollup-template.md](rollup-template.md). Defines Details blocks, source sections, the Base sync block, the
-body size budget, construction instructions, prior-row preservation, and rendered examples.
+Split from [rollup-template.md](rollup-template.md). Defines the Addressed findings drawer, source sections, the Base
+sync block inside Run info, the body size budget, construction instructions, prior-row preservation, and rendered
+examples.
 
-## Details blocks
+## Addressed findings drawer
 
-Inside the single Details fold, every block opens with a `####` heading: `#### Base sync` first, then
-`#### Detection notes`, then one `#### {Source}` per table row, in table order.
+Render **Addressed findings** whenever at least one finding across the run was `Fixed`, `Accepted`, or `Dismissed`
+(including triaged findings on `Push Blocked` or `Push Skipped` rows). Use `<details open>` when the table has `<= 10`
+finding rows, and `<details>` (collapsed) when it has more than `10` rows.
 
-- **Under a source heading,** each non-zero disposition is its own bullet, labeled with its count: `- **Fixed (5):** …`,
-  `- **Accepted (1):** …`, `- **Dismissed (1):** …`, `- **Needs you (1):** …`. Fixed lists its short SHAs with a few
-  words each, separated by `·`. Every other bullet gives the location and the reason in one clause.
-- **Break every non-Fixed count down by reason.** `1 dismissed` is ambiguous; `1 dismissed (pre-existing)` is not.
-- **Final SHA after a push.** After a successful push, every Fixed bullet names its final pushed SHA. A duplicate lists
-  that SHA even when its owner source's Details already lists it. Severity labels, locations and ownership explanations
-  never replace the SHA. On blocked or skipped pushes, use the wording below.
-- **Severity is presentation.** In Details, label each finding with its shared severity from
-  [severity.md](../../routing/references/contracts/severity.md) (Critical, Important, Minor, Informational), and give
-  the source's own label beside it when it has one, as in `**Important (P1)**`. Carry the same severity into any
-  needs-you bullet for that finding. Order findings by severity within the source. Labels never change dispositions or
-  counts. A finding the source gave no label stays triaged, with the severity the specialist assigned from the meanings.
-- **Flag partially-correct findings explicitly.** Any single count misrepresents a finding whose underlying observation
-  held but whose specific claim did not. Examples are right problem, wrong file; real deviation, wrong cause; and valid
-  concern, overstated severity. Say what held and what didn't, in the bullet. A reader who only scans the table must not
-  conclude that the reviewer was simply wrong.
-- **Name any catch-all finding**, with its raw `disposition` value (counting rule 2).
-- **Close the block with one `<sub>` line** when there are replies, thread notes, or size-budget notes to report. Put
-  the line after the bullets and any sections. Example: `<sub>6 replies posted</sub>`. The line names a reply that
-  failed to post after the Phase 6.2 fallback retry. It gives the reply's target (`path:line` or comment ID), so the
-  developer can post it by hand. A posting failure moves no counts.
-- **A source's sections** (Checks, Checkmarx) follow its bullets, inside their anchors (see "Source sections").
-- **A status with no counts** (`Failed`, `Skipped`, `No new findings`, `Pending Review`) gets one plain sentence under
-  its heading instead of bullets. The sentence states the reason or the prior run's summary. `Pending Review` uses the
-  fixed sentence in "Needs you".
-- **A `Push Blocked` or `Push Skipped` row keeps its bullets**, because its findings were triaged. Each Fixed bullet
-  says the fix was not pushed, and gives no SHA, because none exists on the PR.
+Summary: `<strong>Addressed findings</strong> · {NON_ZERO_DISPOSITION_COUNTS}` (for example, `3 fixed`,
+`5 fixed · 1 accepted`, or `2 fixed (not pushed)` when fixes did not land).
 
-`#### Detection notes` renders only when the complete Phase 1 state record contains `skipped`, `unhandled`, `forwarded`,
-`forward_failed`, or `unverified` results: one bullet per result, with the precise reason and `no draft produced` for
-`forward_failed`. The notes are context only. They create no row, count, post, or needs-you bullet.
+Table shape (`| Finding | Source | Severity | Outcome |`, with no blank lines inside the table):
+
+- **Finding:** linked short summary to the review thread, check run, or scan, with
+  `<sub>\`{path}:{line}\`</sub>`on the next line via`<br>`when the finding has a code location (for example,`[Guard nil map write](https://github.com/acme/payments-api/pull/230#discussion_r100)<br><sub>\`store/cache.go:42\`</sub>`). For suppressed Copilot findings with no thread URL, omit the link and append `(suppressed)`inside`<sub>`.
+  For threadless check runs, link to the check job URL or name the check directly.
+- **Source:** the row's display name from **Sources &amp; coverage** (for example, `Copilot Review`, `Checks`,
+  `Bot Review (chatgpt-codex-connector[bot])`).
+- **Severity:** presentation only. Use the shared severity from
+  [severity.md](../../routing/references/contracts/severity.md) (`Critical`, `Important`, `Minor`, `Informational`),
+  adding the source's own label in parentheses when present (for example, `Important (P1)`). Order rows by severity
+  within each source. Labels never change dispositions or counts.
+- **Outcome:**
+    - `Fixed · \`{short_sha}\``after a successful push (always the final pushed SHA from Phase 5; for cross-bot duplicates, append`(via
+      {Owner Source})` and still keep the pushed SHA).
+    - `Fixed (not pushed)` on `Push Blocked` or `Push Skipped` rows (never cite an unpushed SHA).
+    - `Accepted ({one-clause reason})` — never write bare `Accepted` without a reason.
+    - `Dismissed ({one-clause reason})` — break every dismissed finding down by reason (for example, `pre-existing`,
+      `false positive`, `already fixed`).
+    - **Partially-correct findings:** when the underlying observation held but the specific claim did not (right
+      problem, wrong file; valid concern, overstated severity), state what held and what did not inside the Outcome
+      reason so a reader scanning the table does not assume the reviewer was simply wrong.
+- **Closing `<sub>` line:** optional single line directly under the table reporting reply counts (for example,
+  `<sub>3 replies posted · threads are left for you to resolve</sub>`), any reply that failed to post after Phase 6.2
+  fallback retry (naming `path:line` or comment ID; a posting failure moves no counts), or size-budget compaction notes.
+
+Sources with no addressed findings (`Failed`, `Skipped`, `No new findings`, `Pending Review`) add no rows to **Addressed
+findings**. `Pending Review` rows appear only in **Sources &amp; coverage** (all `—` counts) and in `> [!IMPORTANT]`
+with the exact pinned item; never leak a reviewer, thread, or count.
 
 ## Source sections
 
-A source with no review thread to reply in delivers its detail as a collapsed section under its `#### {Source}` heading.
-Checkmarx One, Checks, and any future adapter without a review thread are such sources. Such a source never gets a
-top-level comment of its own. Each section is one `rollup_section` response from the source's subagent
+A source with no review thread to reply in (Checks, Checkmarx One, and any future threadless adapter) delivers its
+detailed logs or scan tables inside the collapsed Tier 2 **Source details** drawer (titled `Check run details` when only
+Checks sections appear, or `Source details` when Checkmarx or multiple threadless sources appear). Such a source never
+gets a top-level comment of its own. Each section is one `rollup_section` response from the source's subagent
 ([subagent-contract.md](subagent-contract.md)).
 
 | Source        | Sections per run         | Key                                     |
@@ -52,9 +55,9 @@ top-level comment of its own. Each section is one `rollup_section` response from
 | Checkmarx One | one                      | `checkmarx`                             |
 | Checks        | one per root-cause group | `checks:{lowest check_run_id in group}` |
 
-Every section has the same frame. A follow-up finds a section to replace or carry by its open and close anchors, so
-never drop them. Never put the attestation footer inside a section. The rollup closes with the only one. The summary
-omits the source name, because the heading above it already carries it.
+Every section keeps the same anchor frame inside the drawer. A follow-up finds a section to replace or carry by its open
+and close anchors, so never drop them. Never put the attestation footer inside a section; the rollup closes with the
+only one.
 
 ```text
 <!-- agentics:triage:section:{key} -->
@@ -67,56 +70,50 @@ omits the source name, because the heading above it already carries it.
 ```
 
 `{RUN_DATE}` is the run's UTC date, `YYYY-MM-DD`. It stays in the summary when a follow-up carries the section forward,
-so a reader can tell which pass produced it.
+so a reader can tell which pass produced it. Run the posting envelope's redaction over every section before placing it
+in the rollup (Phase 6.4).
 
-A section is text the specialist wrote from logs and tool output, so the orchestrator runs the posting envelope's
-redaction over it before it joins the body (Phase 6.4).
-
-**Checks sections group by root cause.** Failed check runs that share one root cause render as one section. One root
-cause means the same failed test or error signature, fixed or deferred together. Its summary names the cause and the job
-count, for example `state.tsv ordering (5 jobs): fixed (run 2026-10-02)`, and its body links every job. Found still
-counts one finding per failed check run, which matches the PR's list of red checks.
+**Checks sections group by root cause.** Failed check runs sharing one root cause render as one section whose summary
+names the cause and job count (for example, `state.tsv ordering (5 jobs): fixed (run 2026-10-02)`) and whose body links
+every job. `Found` in **Sources &amp; coverage** still counts one finding per failed check run.
 
 **Which sections a run renders:**
 
-- A source this run triaged renders fresh sections from its `rollup_section` responses. When a follow-up re-checks a
+- A source triaged in this pass renders fresh sections from its `rollup_section` responses. When a follow-up re-checks a
   source, its sections in the execution's rollup are replaced, not merged: a check that passes now has no section.
-- A fresh command reads no earlier rollup, so it carries no section. A source it excludes by `--source` renders as a
-  `Skipped` row, and its block is the one sentence `Skipped (not in --source filter).`
-- A follow-up carries every block it did not touch forward byte for byte, sections included, from each open anchor
-  through its close anchor (see "Prior-row preservation").
-- A source rendered `No new findings` keeps its one-sentence prior-run note and no sections.
-- On `PUSH_STATUS` `push_blocked` or `fork_skipped`, render no fresh sections. The SHAs they cite do not exist on the
-  remote.
+- A fresh command reads no earlier rollup, so it carries no section. A source excluded by `--source` renders as a
+  `Skipped` row in **Sources &amp; coverage** and a one-line note under **Run info**
+  (`Skipped (not in --source filter)`).
+- A follow-up carries every untouched section forward byte for byte, from open anchor through close anchor (see
+  "Prior-row preservation").
+- A source rendered `No new findings` carries no sections and records its one-sentence prior-run summary under **Run
+  info**.
+- On `PUSH_STATUS` `push_blocked` or `fork_skipped`, render no fresh sections (their cited SHAs do not exist on remote).
 
 ## Base sync block
 
-Base sync (Phase 0.4, not a Phase 1 source) runs on every PR-mode run, so its block always renders. The block is the
-first Details block, under `#### Base sync`, keyed `base-sync`. Its body follows `SYNC_OUTCOME` (see
-[`source-detection.md`](source-detection.md), "Base sync"):
+Base sync (Phase 0.4, not a Phase 1 source) runs on every PR-mode run. On non-blocked runs, its anchored block renders
+first inside the Tier 3 **Run info** drawer (`<h6><details>`), keyed `base-sync`. Its body follows `SYNC_OUTCOME`
+([`source-detection.md`](source-detection.md), "Base sync"):
 
-- `up to date`, `merged cleanly`, `skipped — --no-sync`, `skipped — fork PR`: one plain sentence between the anchors,
-  with no nested fold. A fork PR's sentence says the base was not merged because nothing from a fork is built or run on
-  the maintainer's machine, so sources read the PR head unsynced.
-- `merged — N conflicts resolved`: a section fold for the file table, with any version-bump note from the specialist's
-  step 6. The fold holds one `| File | Disposition | Rationale |` row per conflicted file, each `fix` (a `defer` blocks
-  the sync instead).
-- `blocked`: the one block that is never folded. It renders directly under the header, which reads
-  `@{PR_AUTHOR} — 1 needs you`. It shows a bold `**Base sync — blocked (run {RUN_DATE})**` line and a paragraph. The
-  paragraph names the conflicted files and says that the merge was kept for the maintainer to finish. Phases 1-5 never
-  ran, so there is no needs-you list and no Details. No table follows the block: carry-forward reads only the
-  execution's own rollup, and a fresh command has none yet, so no prior row exists to list.
+- `up to date`, `merged cleanly`, `skipped — --no-sync`, `skipped — fork PR`: one bullet line between the anchors, with
+  no nested fold. A fork PR states that base was not merged because nothing from a fork is built or run on the
+  maintainer's machine, so sources read the PR head unsynced.
+- `merged — N conflicts resolved`: a `- **Base sync:**` bullet plus a nested `<details>` conflict table between the
+  anchors, including any version-bump note from the specialist's step 6. The table holds one
+  `| File | Disposition | Rationale |` row per conflicted file, each `fix` (`defer` blocks the sync instead).
+- `blocked`: never folded. Renders directly below the blocked verdict line inside
+  `<!-- agentics:triage:section:base-sync -->` wrapping a `> [!CAUTION]` callout
+  (`> **Base sync blocked (@{PR_AUTHOR})**`) and a paragraph naming the conflicted files and stating that the merge is
+  kept for the maintainer to finish. Phases 1–5 never ran, so there is no `> [!IMPORTANT]`, no table, and no drawers.
 
 ```text
-#### Base sync
-
 <!-- agentics:triage:section:base-sync -->
-<details><summary>Merged <code>main</code> — 2 conflicts resolved (run 2026-09-24)</summary>
-
-Version bump merged away: `package.json` carries the base's `2.4.0`.
+- **Base sync:** Merged `main` — 2 conflicts resolved (run 2026-09-24). Version bump merged away: `package.json` carries the base's `2.4.0`.
+<details><summary>Resolved conflicts (2 files)</summary>
 
 | File | Disposition | Rationale |
-| ---- | ----------- | --------- |
+| :--- | :--- | :--- |
 | `src/token-refresh.ts` | fix | Combined both sides' scheduling changes — base's backoff cap and the PR's jitter fix apply to different code paths. |
 | `package.json` | fix | Took the PR's dependency bump; version field reverted to the base's, per the note above. |
 
@@ -127,103 +124,73 @@ Version bump merged away: `package.json` carries the base's `2.4.0`.
 ## Body size budget
 
 GitHub rejects a comment body longer than 65,536 characters. The rollup is always **one** comment. When the finished
-body is longer than 65,000 characters, shrink it in this order. Stop at the first step that fits. Steps 1-3 only touch
-sections this run generated fresh (its own `rollup_section` responses). They never touch carried-forward sections. A
-follow-up keeps those byte for byte per "Source sections" above, so it never silently edits another source's earlier
-output.
+body is longer than 65,000 characters, shrink it in this order and stop at the first step that fits. Steps 1–3 only
+touch sections this run generated fresh (never carried-forward sections):
 
 1. Replace each Checks section's log excerpt with a link to the check run's `details_url`.
-2. Collapse each Checks section to one line between its anchors, with no `<details>` wrapper:
-   `**{subject}** — {outcome}. [Log]({details_url})`. The `{subject}` is the section's check name or root cause.
-3. Collapse every remaining freshly generated section to its summary text and a link to the source's own report. The
-   link is, for example, the Checkmarx scan URL or the PR's conflict view. Keep the section between its anchors.
-
-If the body still exceeds the limit after step 3, only then touch carried-forward sections:
-
-4. Collapse carried-forward sections the same way (summary text and a link between their anchors). This is the one
-   allowed exception to byte-for-byte preservation. It fires only when steps 1-3 on this run's own sections were not
-   enough. Name the exception explicitly in that source's `<sub>` line. The line lets a reader (and a later follow-up)
-   tell that the section was touched for size, not content.
-
-If the body still exceeds the limit after step 4, apply a terminal compaction. During it, never drop a source row, a
-disposition count, or a needs-you bullet to make room. Never split the rollup into a second comment. The steps are:
-
-5. Truncate the Details blocks' free text (detection notes, bullet reasons) to fixed short forms. Then remeasure.
-6. **Post the best body that fits.** Never claim success on a body that does not fit. The cases are:
+2. Collapse each Checks section to one line between its anchors, with no nested `<details>` wrapper:
+   `**{subject}** — {outcome}. [Log]({details_url})`.
+3. Collapse every remaining freshly generated section to its summary text and a link to the source's own report (for
+   example, Checkmarx scan URL), keeping the open and close anchors intact.
+4. Only if still over 65,000 characters, collapse carried-forward sections the same way. This is the sole allowed
+   exception to byte-for-byte preservation; note the shortened sections in the **Addressed findings** `<sub>` line (or
+   under **Run info** if there are no addressed findings).
+5. Terminal compaction: shorten free text in **Run info** notes and **Addressed findings** outcome descriptions to fixed
+   short forms, then remeasure. Never drop a `Sources & coverage` row, disposition count, or `> [!IMPORTANT]` item, and
+   never split into a second comment.
+6. **Post the best body that fits:**
     - Under 65,000 characters: post as usual.
-    - Between 65,000 and GitHub's 65,536-character hard limit: post it with an added
-      `**Truncated:** this run's content exceeded GitHub's comment size limit; section and detail text above was shortened to fit.`
-      line as the last line inside Details.
-    - Still at or over 65,536 after steps 1-5: the rollup cannot post, because GitHub hard-rejects it. Report the
-      measured character count and which parts were shortened in the run's own output. Record it as a Phase 7
-      verification warning (see 7.1). This case is not expected in practice: the Size guards in
-      [`source-detection.md`](source-detection.md) already bound how many findings a single run can produce.
-
-When any of steps 3-5 ran, name the shortened sections in the affected source's `<sub>` line.
+    - Between 65,000 and 65,536 characters: post with
+      `- **Truncated:** this run's content exceeded GitHub's comment size limit; section and detail text above was shortened to fit.`
+      inside **Run info** (directly above `- **Execution:**`).
+    - At or over 65,536 characters after steps 1–5: do not post. Report the measured length and shortened sections in
+      the session report and record a Phase 7 verification warning (7.1).
 
 ## Construction instructions
 
 1. Iterate over all subagent results collected in Phase 4.
-2. Build one row per source per the rules above.
-3. **Prior-row preservation.** A fresh command renders only the rows of its own `detected_sources`; it reads no earlier
-   rollup. A follow-up applies "Prior-row preservation" to its execution's rollup.
-4. Compute the Total row from the rollup's rows. `No new findings`, `Failed`, `Skipped`, and `Pending Review` rows
-   contribute zeros.
-5. Check the balance (counting rule 3). If a row is short, a disposition fell through the mapping. Route it to Needs
-   you. Name it in the source's block. Do not post a table that does not add up.
-6. Write the needs-you bullets. Then write the header verdict from the counts.
-7. When the PR has an earlier rollup, render `{EARLIER_PASS_LINE}` directly under the header verdict, before the blocked
-   base-sync block and `{SUPERSEDES_LINE}`, per "Earlier pass link". Phase 6.4 step 1 in
-   [`orchestration-lifecycle.md`](orchestration-lifecycle.md) finds the earlier rollup.
-8. Build the Details blocks per "Details blocks": base sync, detection notes, then one block per row with its sections.
-9. Apply the SHA mapping from Phase 5 to any commit references.
-10. When the PR carries a comment under a retired per-source marker, render `{SUPERSEDES_LINE}` (see Idempotency).
-11. Fit the body to "Body size budget".
-12. Run "Validate before posting". Correct any failure.
-13. Post with `add_issue_comment` as a new top-level comment, with the `<!-- agentics:triage:rollup -->` marker and the
-    execution key line. This is the run's only top-level comment. The command never updates an existing comment under
-    any of the three rollup markers or a retired per-source marker. Only a follow-up edits a rollup, and only its own
-    execution's.
+2. Build one row per source for **Sources &amp; coverage** per the counting rules. Apply "Prior-row preservation" on
+   follow-ups (a fresh command reads no earlier rollup).
+3. Compute `**Total**` when the table has `>= 2` rows and `>= 1` counted row (`No new findings`, `Failed`, `Skipped`,
+   and `Pending Review` contribute zeros).
+4. Verify every counted row balances (`Fixed + Accepted + Dismissed + Needs you == Found`). Route any unmapped
+   disposition to `Needs you` and name its raw disposition value.
+5. Apply the Phase 5 SHA mapping to every commit reference.
+6. Write the `> [!IMPORTANT]` numbered items (if `{NEEDS} > 0`) and compute the `## Triage summary` + `**Verdict:**`
+   metadata strip from the table counts, pushed/current head SHA, and observed validation summary.
+7. Build the Tier 2 drawers in order: **Addressed findings** (open if `<= 10` rows, collapsed above `10`, omitted if 0
+   addressed rows), **Sources &amp; coverage** (collapsed), and **Check run details** / **Source details** (collapsed,
+   omitted if no threadless sections).
+8. Build the Tier 3 **Run info** drawer (`---`, `<h6><details>`): `base-sync` anchored block first, validation details,
+   any unavailable/detection/source notes, earlier triage pass link (from Phase 6.4 step 1), supersedes notice (if a
+   retired per-source comment by `{LOGIN}` exists), truncation note if applicable, and `- **Execution:** \`{RUN_ID}\``.
+9. Fit the body to "Body size budget", then run "Validate before posting" in [rollup-template.md](rollup-template.md).
+10. Post with `add_issue_comment` as a new top-level comment opening with `<!-- agentics:triage:rollup -->` and
+    `<!-- agentics:triage:execution:{RUN_ID} -->` and closing with `> _Written by an AI agent_` (unless
+    `footer: false`). Only a follow-up edits its own execution's rollup in place.
 
 ## Prior-row preservation
 
 Carry-forward is local to an execution: it reads only the execution's own rollup, never an earlier rollup on the PR. A
-fresh command has no rollup yet, so it carries nothing. Its table holds only the sources it detected, and a source it
-excludes by `--source` is a `Skipped` row (see "Source sections").
+fresh command carries nothing.
 
-**Rule.** A follow-up rebuilds its own rollup from the body it holds. It changes only the rows and Details blocks of the
-sources it touched. It then recomputes the Total row, the header verdict, and the needs-you list from the resulting
-rows. Every other row and block, a `--source`-excluded source's included, carries forward byte for byte. A follow-up
-that re-checks a source and detects nothing sets that source's row to `No new findings`, with every count rendered as
-`—`, and its block to the one-sentence prior-run note. Without that row the source would vanish from the table, and the
-developer could not tell whether it was resolved, skipped, or never re-checked.
-
-**Example.** The command renders Copilot Review and Checkmarx One with counts. A follow-up re-checks Checkmarx One,
-which detects nothing, and carries the Copilot Review row forward:
-
-```text
-| Source         | Status          | Found | Fixed | Accepted | Dismissed | Needs you |
-| -------------- | --------------- | ----- | ----- | -------- | --------- | --------- |
-| Copilot Review | Completed       | 2     | 2     | 0        | 0         | 0         |
-| Checkmarx One  | No new findings | —     | —     | —        | —         | —         |
-| **Total**      |                 | **2** | **2** | **0**    | **0**     | **0**     |
-```
-
-The Checkmarx block after the follow-up reads
-`No new findings on this run (prior run: 3 findings, 2 fixed, 1 dismissed as not applicable).`
+**Rule.** A follow-up rebuilds its own rollup from the body it holds. It updates only the rows in **Sources &amp;
+coverage**, the affected rows in **Addressed findings**, and any touched anchored sections in **Source details** for the
+sources it touched. It then recomputes `**Total**`, the `**Verdict:**` strip, drawer summary counts, and
+`> [!IMPORTANT]` from the resulting rows. Untouched rows, untouched Addressed findings rows, untouched anchored
+sections, and the earlier-pass link carry forward byte for byte. A re-checked source with nothing new becomes
+`No new findings` (all `—` cells) with a prior-run summary note under **Run info** (for example,
+`Checkmarx One: no new findings on this run (prior run: 3 findings, 2 fixed, 1 dismissed as not applicable).`).
 
 > **Marker hygiene.** Multiple distinct markers coexist in a triage run:
 >
-> - The three rollup markers (see Idempotency).
-> - The execution key line `<!-- agentics:triage:execution:{RUN_ID} -->`, second in this execution's rollup (see
->   "Execution").
-> - Retired per-source markers like `<!-- checkmarx-triage-summary -->`. The orchestrator reads them only to render
->   `{SUPERSEDES_LINE}`.
-> - The section anchors `<!-- agentics:triage:section:{key} -->` inside this comment.
-> - The colon-delimited `<!-- agentics:triage:reply:{source}:{threadId} -->`.
+> - The three rollup markers (`<!-- agentics:triage:rollup -->`, `<!-- triage:rollup -->`, `<!-- triage-summary -->`).
+> - The execution key line `<!-- agentics:triage:execution:{RUN_ID} -->`, line 2 of this execution's rollup.
+> - Retired per-source markers (read only to decide the `- **Supersedes:**` line in **Run info**).
+> - Section anchors `<!-- agentics:triage:section:{key} -->` / `<!-- agentics:triage:section-end:{key} -->`.
+> - Thread reply markers `<!-- agentics:triage:reply:{source}:{threadId} -->`.
 >
-> The orchestrator checks each marker independently for idempotency. Never collapse them. When you look up legacy
-> markers, use exact-match detection (not substring search).
+> Check each marker independently using exact-match detection (never substring search).
 
 ## Examples
 
@@ -235,139 +202,222 @@ These rendered rollups are what conformance checks. Copy their shape.
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000000-12345 -->
 
-Triage — 3 fixed
+## Triage summary
 
-| Source | Status | Found | Fixed | Accepted | Dismissed | Needs you |
-| ------ | ------ | ----- | ----- | -------- | --------- | --------- |
-| Copilot Review | Completed | 3 | 3 | 0 | 0 | 0 |
+**Verdict:** 3 fixed | **Head:** `9c1d2e3f` | **Validation:** tests passed
 
-<details><summary>Details</summary>
+<details open>
+<summary><strong>Addressed findings</strong> · 3 fixed</summary>
+<dl><dd>
 
-#### Base sync
-
-<!-- agentics:triage:section:base-sync -->
-Up to date — `main` was already an ancestor of the PR head.
-<!-- agentics:triage:section-end:base-sync -->
-
-#### Copilot Review
-
-- **Fixed (3):** `61b4f677` token refresh jitter · `8f510784` retry cap · `9c1d2e3f` backoff test
+| Finding | Source | Severity | Outcome |
+| :--- | :--- | :--- | :--- |
+| [Add token refresh jitter](https://github.com/acme/payments-api/pull/230#discussion_r101)<br><sub>`src/token-refresh.ts:44`</sub> | Copilot Review | Important | Fixed · `61b4f677` |
+| [Cap retry attempts](https://github.com/acme/payments-api/pull/230#discussion_r102)<br><sub>`src/token-refresh.ts:88`</sub> | Copilot Review | Important | Fixed · `8f510784` |
+| [Add backoff boundary test](https://github.com/acme/payments-api/pull/230#discussion_r103)<br><sub>`src/token-refresh.test.ts:19`</sub> | Copilot Review | Minor | Fixed · `9c1d2e3f` |
 
 <sub>3 replies posted · threads are left for you to resolve</sub>
 
+</dd></dl>
 </details>
 
-> _Triaged by an AI agent_
+<details>
+<summary><strong>Sources &amp; coverage</strong> · 1 completed</summary>
+<dl><dd>
+
+| Source | Status | Found | Fixed | Accepted | Dismissed | Needs you |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
+| Copilot Review | Completed | 3 | 3 | 0 | 0 | 0 |
+
+</dd></dl>
+</details>
+
+---
+
+<h6>
+<details>
+<summary>Run info · Base sync: up to date</summary>
+<dl><dd>
+
+<!-- agentics:triage:section:base-sync -->
+- **Base sync:** Up to date — `main` was already an ancestor of the PR head.
+<!-- agentics:triage:section-end:base-sync -->
+- **Validation:** `npm test` passed (42 tests, 0 failures).
+- **Execution:** `1790000000-12345`
+
+</dd></dl>
+</details>
+</h6>
+
+> _Written by an AI agent_
 ```
 
-**Later pass:** a later command on a PR that already has a rollup; the link line sits directly under the header.
+**Later pass:** a later command on a PR that already has a rollup; the earlier-pass link sits inside Run info.
 
 ```text
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790600000-24680 -->
 
-Triage — 2 fixed
+## Triage summary
 
-Earlier triage pass: [rollup of 2026-11-04](https://github.com/acme/payments-api/pull/230#issuecomment-123456)
+**Verdict:** 2 fixed | **Head:** `b4d08f15` | **Validation:** tests passed
 
-| Source | Status | Found | Fixed | Accepted | Dismissed | Needs you |
-| ------ | ------ | ----- | ----- | -------- | --------- | --------- |
-| Copilot Review | Completed | 2 | 2 | 0 | 0 | 0 |
+<details open>
+<summary><strong>Addressed findings</strong> · 2 fixed</summary>
+<dl><dd>
 
-<details><summary>Details</summary>
-
-#### Base sync
-
-<!-- agentics:triage:section:base-sync -->
-Up to date — `main` was already an ancestor of the PR head.
-<!-- agentics:triage:section-end:base-sync -->
-
-#### Copilot Review
-
-- **Fixed (2):** `3e7a91c2` null guard on refresh · `b4d08f15` timeout constant
+| Finding | Source | Severity | Outcome |
+| :--- | :--- | :--- | :--- |
+| [Guard null refresh token](https://github.com/acme/payments-api/pull/230#discussion_r201)<br><sub>`src/token-refresh.ts:52`</sub> | Copilot Review | Important | Fixed · `3e7a91c2` |
+| [Extract timeout constant](https://github.com/acme/payments-api/pull/230#discussion_r202)<br><sub>`src/token-refresh.ts:12`</sub> | Copilot Review | Minor | Fixed · `b4d08f15` |
 
 <sub>2 replies posted · threads are left for you to resolve</sub>
 
+</dd></dl>
 </details>
 
-> _Triaged by an AI agent_
+<details>
+<summary><strong>Sources &amp; coverage</strong> · 1 completed</summary>
+<dl><dd>
+
+| Source | Status | Found | Fixed | Accepted | Dismissed | Needs you |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
+| Copilot Review | Completed | 2 | 2 | 0 | 0 | 0 |
+
+</dd></dl>
+</details>
+
+---
+
+<h6>
+<details>
+<summary>Run info · Base sync: up to date · Earlier pass: 2026-11-04</summary>
+<dl><dd>
+
+<!-- agentics:triage:section:base-sync -->
+- **Base sync:** Up to date — `main` was already an ancestor of the PR head.
+<!-- agentics:triage:section-end:base-sync -->
+- **Validation:** `npm test` passed (44 tests, 0 failures).
+- **Earlier triage pass:** [rollup of 2026-11-04](https://github.com/acme/payments-api/pull/230#issuecomment-123456)
+- **Execution:** `1790600000-24680`
+
+</dd></dl>
+</details>
+</h6>
+
+> _Written by an AI agent_
 ```
 
-**Bot Review:** one row per login, with a cross-bot duplicate counted under the owner source's mapping of its
-disposition.
+**Bot Review:** one row per login, with a cross-bot duplicate counted under the owner source's mapping and retaining the
+pushed SHA.
 
 ```text
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000100-23456 -->
 
-Triage — 3 fixed
+## Triage summary
+
+**Verdict:** 3 fixed | **Head:** `4c1d2e3f` | **Validation:** tests passed
+
+<details open>
+<summary><strong>Addressed findings</strong> · 3 fixed</summary>
+<dl><dd>
+
+| Finding | Source | Severity | Outcome |
+| :--- | :--- | :--- | :--- |
+| [Guard nil map write](https://github.com/acme/payments-api/pull/230#discussion_r301)<br><sub>`store/cache.go:42`</sub> | Copilot Review | Important | Fixed · `9f07e753` |
+| [Guard nil map write](https://github.com/acme/payments-api/pull/230#discussion_r302)<br><sub>`store/cache.go:42`</sub> | Bot Review (chatgpt-codex-connector[bot]) | Important (P1) | Fixed · `9f07e753` (via Copilot Review) |
+| [Close response body](https://github.com/acme/payments-api/pull/230#discussion_r303)<br><sub>`client/http.go:71`</sub> | Bot Review (chatgpt-codex-connector[bot]) | Minor (P2) | Fixed · `4c1d2e3f` |
+
+<sub>3 replies posted</sub>
+
+</dd></dl>
+</details>
+
+<details>
+<summary><strong>Sources &amp; coverage</strong> · 2 completed</summary>
+<dl><dd>
 
 | Source | Status | Found | Fixed | Accepted | Dismissed | Needs you |
-| ------ | ------ | ----- | ----- | -------- | --------- | --------- |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
 | Copilot Review | Completed | 1 | 1 | 0 | 0 | 0 |
 | Bot Review (chatgpt-codex-connector[bot]) | Completed | 2 | 2 | 0 | 0 | 0 |
 | **Total** | | **3** | **3** | **0** | **0** | **0** |
 
-<details><summary>Details</summary>
-
-#### Base sync
-
-<!-- agentics:triage:section:base-sync -->
-Up to date — `main` was already an ancestor of the PR head.
-<!-- agentics:triage:section-end:base-sync -->
-
-#### Copilot Review
-
-- **Fixed (1):** `9f07e753` nil map write
-
-#### Bot Review (chatgpt-codex-connector[bot])
-
-- **Fixed (2):** `9f07e753` **Important (P1)** nil map write — also raised by Copilot Review; one fix serves both · `4c1d2e3f` **Minor (P2)** missing close
-
-<sub>2 replies posted</sub>
-
+</dd></dl>
 </details>
 
-> _Triaged by an AI agent_
+---
+
+<h6>
+<details>
+<summary>Run info · Base sync: up to date</summary>
+<dl><dd>
+
+<!-- agentics:triage:section:base-sync -->
+- **Base sync:** Up to date — `main` was already an ancestor of the PR head.
+<!-- agentics:triage:section-end:base-sync -->
+- **Validation:** `go test ./...` passed.
+- **Execution:** `1790000100-23456`
+
+</dd></dl>
+</details>
+</h6>
+
+> _Written by an AI agent_
 ```
 
-**Mixed:** two sources, one item needs the author, base sync up to date.
+**Mixed with partial run and unavailable source:** two active sources, one unresolved decision, Check run details
+drawer, and an unavailable source recorded under Run info.
 
 ```text
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000200-34567 -->
 
-@jdoe — 6 fixed · 1 needs you
+## Triage summary
 
-### Needs you
+**Verdict:** 6 fixed · **1 needs you** · 1 accepted | **Head:** `a1b2c3d4` | **Validation:** tests passed
 
-- **Checks — Go suite (macos-15, tools-rest):** `TestRunCycleClassifiesProviderOutcomes` fails non-deterministically; no source fix is supported by the run. [Failed job](https://github.com/acme/payments-api/actions/runs/1/job/2)
+> [!IMPORTANT]
+> **Needs your decision (@jdoe)**
+>
+> 1. **Important** · [Go suite (macos-15, tools-rest)](https://github.com/acme/payments-api/actions/runs/1/job/2) — `TestRunCycleClassifiesProviderOutcomes` fails non-deterministically with no source fix supported by the run. (`Checks`)
 
-| Source | Status | Found | Fixed | Accepted | Dismissed | Needs you |
-| ------ | ------ | ----- | ----- | -------- | --------- | --------- |
-| Copilot Review | Completed | 6 | 5 | 1 | 0 | 0 |
-| Checks | Completed | 2 | 1 | — | — | 1 |
-| **Total** | | **8** | **6** | **1** | **0** | **1** |
+<details open>
+<summary><strong>Addressed findings</strong> · 6 fixed · 1 accepted</summary>
+<dl><dd>
 
-<details><summary>Details</summary>
-
-#### Base sync
-
-<!-- agentics:triage:section:base-sync -->
-Up to date — `main` was already an ancestor of the PR head.
-<!-- agentics:triage:section-end:base-sync -->
-
-#### Copilot Review
-
-- **Fixed (5):** `8bf374e5` transaction scope · `c8f94ee4` raw-batch replay · `8e432a58` emergency record · `5857b0b7` hand-off scope · `f9f6e0e3` fresh-read
-- **Accepted (1):** `api/cors.go:14` — the permissive CORS on the dev-only endpoint is deliberate.
+| Finding | Source | Severity | Outcome |
+| :--- | :--- | :--- | :--- |
+| [Narrow transaction scope](https://github.com/acme/payments-api/pull/230#discussion_r401)<br><sub>`db/tx.go:31`</sub> | Copilot Review | Important | Fixed · `8bf374e5` |
+| [Replay raw batch on retry](https://github.com/acme/payments-api/pull/230#discussion_r402)<br><sub>`db/batch.go:64`</sub> | Copilot Review | Important | Fixed · `c8f94ee4` |
+| [Persist emergency record](https://github.com/acme/payments-api/pull/230#discussion_r403)<br><sub>`db/emergency.go:18`</sub> | Copilot Review | Important | Fixed · `8e432a58` |
+| [Tighten hand-off scope](https://github.com/acme/payments-api/pull/230#discussion_r404)<br><sub>`api/handoff.go:55`</sub> | Copilot Review | Minor | Fixed · `5857b0b7` |
+| [Avoid stale read after write](https://github.com/acme/payments-api/pull/230#discussion_r405)<br><sub>`api/read.go:29`</sub> | Copilot Review | Minor | Fixed · `f9f6e0e3` |
+| [Dev-only CORS header](https://github.com/acme/payments-api/pull/230#discussion_r406)<br><sub>`api/cors.go:14`</sub> | Copilot Review | Minor | Accepted (permissive CORS on dev-only endpoint is deliberate) |
+| [Format check](https://github.com/acme/payments-api/actions/runs/1/job/1) | Checks | Minor | Fixed · `a1b2c3d4` |
 
 <sub>6 replies posted</sub>
 
-#### Checks
+</dd></dl>
+</details>
 
-- **Fixed (1):** `a1b2c3d4` Format
-- **Needs you (1):** Go suite (macos-15, tools-rest) — fails non-deterministically; no source fix is supported.
+<details>
+<summary><strong>Sources &amp; coverage</strong> · 1 completed · 1 partial · 1 unavailable</summary>
+<dl><dd>
+
+| Source | Status | Found | Fixed | Accepted | Dismissed | Needs you |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
+| Copilot Review | Completed | 6 | 5 | 1 | 0 | 0 |
+| Checks | Partial | 2 | 1 | — | — | 1 |
+| **Total** | | **8** | **6** | **1** | **0** | **1** |
+
+</dd></dl>
+</details>
+
+<details>
+<summary><strong>Check run details</strong> · 2 sections</summary>
+<dl><dd>
 
 <!-- agentics:triage:section:checks:108511819201 -->
 <details><summary>Format: fixed (run 2026-10-02)</summary>
@@ -389,65 +439,110 @@ The job failed in `TestRunCycleClassifiesProviderOutcomes/needs` (`cycle exit = 
 </details>
 <!-- agentics:triage:section-end:checks:108511819244 -->
 
+</dd></dl>
 </details>
 
-> _Triaged by an AI agent_
+---
+
+<h6>
+<details>
+<summary>Run info · Base sync: up to date</summary>
+<dl><dd>
+
+<!-- agentics:triage:section:base-sync -->
+- **Base sync:** Up to date — `main` was already an ancestor of the PR head.
+<!-- agentics:triage:section-end:base-sync -->
+- **Validation:** `npm run format:check` and `go test ./...` passed locally.
+- **Unavailable sources:** GitHub Code Security (`code-scanning` API returned 403 — token lacks `security_events` scope).
+- **Execution:** `1790000200-34567`
+
+</dd></dl>
+</details>
+</h6>
+
+> _Written by an AI agent_
 ```
 
-**Unattended with a draft-lane source:** Copilot fixes landed; human feedback waits for someone to approve replies.
+**Unattended with a draft-lane source:** Copilot fixes landed; Human Feedback waits for someone to approve replies with
+fixed privacy-preserving wording.
 
 ```text
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000250-11223 -->
 
-@jdoe — 2 fixed · 1 needs you
+## Triage summary
 
-### Needs you
+**Verdict:** 2 fixed · **1 needs you** | **Head:** `7b2e1f30` | **Validation:** tests passed
 
-- **Human Feedback:** not handled — replies here need someone to approve them, and no one was present.
+> [!IMPORTANT]
+> **Needs your decision (@jdoe)**
+>
+> 1. **Human Feedback:** not handled — replies here need someone to approve them, and no one was present.
+
+<details open>
+<summary><strong>Addressed findings</strong> · 2 fixed</summary>
+<dl><dd>
+
+| Finding | Source | Severity | Outcome |
+| :--- | :--- | :--- | :--- |
+| [Fix refund rounding](https://github.com/acme/payments-api/pull/230#discussion_r501)<br><sub>`billing/refund.go:27`</sub> | Copilot Review | Important | Fixed · `5a1c0d2e` |
+| [Add missing request timeout](https://github.com/acme/payments-api/pull/230#discussion_r502)<br><sub>`client/http.go:41`</sub> | Copilot Review | Important | Fixed · `7b2e1f30` |
+
+<sub>2 replies posted</sub>
+
+</dd></dl>
+</details>
+
+<details>
+<summary><strong>Sources &amp; coverage</strong> · 1 completed · 1 pending</summary>
+<dl><dd>
 
 | Source | Status | Found | Fixed | Accepted | Dismissed | Needs you |
-| ------ | ------ | ----- | ----- | -------- | --------- | --------- |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
 | Copilot Review | Completed | 2 | 2 | 0 | 0 | 0 |
 | Human Feedback | Pending Review | — | — | — | — | — |
 | **Total** | | **2** | **2** | **0** | **0** | **0** |
 
-<details><summary>Details</summary>
-
-#### Base sync
-
-<!-- agentics:triage:section:base-sync -->
-Up to date — `main` was already an ancestor of the PR head.
-<!-- agentics:triage:section-end:base-sync -->
-
-#### Copilot Review
-
-- **Fixed (2):** `5a1c0d2e` refund rounding · `7b2e1f30` missing timeout
-
-<sub>2 replies posted</sub>
-
-#### Human Feedback
-
-Not handled — no one was present to approve replies, so nothing was drafted or posted.
-
+</dd></dl>
 </details>
 
-> _Triaged by an AI agent_
+---
+
+<h6>
+<details>
+<summary>Run info · Base sync: up to date</summary>
+<dl><dd>
+
+<!-- agentics:triage:section:base-sync -->
+- **Base sync:** Up to date — `main` was already an ancestor of the PR head.
+<!-- agentics:triage:section-end:base-sync -->
+- **Validation:** `go test ./...` passed.
+- **Execution:** `1790000250-11223`
+
+</dd></dl>
+</details>
+</h6>
+
+> _Written by an AI agent_
 ```
 
-**Blocked:** base sync stopped before any source ran, so the rollup has no table.
+**Blocked:** base sync stopped before any source ran, so the rollup renders only the caution alert with no table and no
+drawers.
 
 ```text
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000300-45678 -->
 
-@jdoe — 1 needs you
+## Triage summary
+
+**Verdict:** Blocked on base sync · **1 needs you** | **Run:** 2026-10-02
 
 <!-- agentics:triage:section:base-sync -->
-**Base sync — blocked (run 2026-10-02)**
-
-Merge stopped on `src/token-refresh.ts`: both sides changed the same retry logic for different reasons, and the correct combination isn't derivable from the commits. The merge is kept for the maintainer to finish. No source was triaged this pass and nothing was pushed.
+> [!CAUTION]
+> **Base sync blocked (@jdoe)**
+>
+> Merge stopped on `src/token-refresh.ts`: both sides changed the same retry logic for different reasons, and the correct combination isn't derivable from the commits. The merge is kept for the maintainer to finish. No source was triaged this pass and nothing was pushed.
 <!-- agentics:triage:section-end:base-sync -->
 
-> _Triaged by an AI agent_
+> _Written by an AI agent_
 ```

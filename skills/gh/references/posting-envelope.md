@@ -70,15 +70,16 @@ already done. If it differs, do these steps:
 
 **Marker registry:**
 
-| Marker                                               | Owner              | Where                                                      |
-| ---------------------------------------------------- | ------------------ | ---------------------------------------------------------- |
-| `<!-- agentics:triage:rollup -->`                    | `triage` (PR mode) | Top-level PR comment                                       |
-| `<!-- agentics:triage:execution:{RUN_ID} -->`        | `triage` (PR mode) | Second line of the rollup, one per execution               |
-| `<!-- agentics:triage:section:{key} -->`             | `triage` (PR mode) | Source section inside the rollup, closed by `section-end`  |
-| `<!-- agentics:triage:rollup:{source} -->`           | `triage` (PR mode) | Retired: earlier versions' per-source comments, left as-is |
-| `<!-- agentics:triage:reply:{source}:{threadId} -->` | `triage` (PR mode) | Review-thread reply                                        |
-| `<!-- agentics:review:post -->`                      | `review` (post)    | Top-level PR comment                                       |
-| `<!-- agentics:gate:change:{record-id} -->`          | `gate` (change)    | Footer comment on the related PR                           |
+| Marker                                               | Owner                 | Where                                                      |
+| ---------------------------------------------------- | --------------------- | ---------------------------------------------------------- |
+| `<!-- agentics:triage:rollup -->`                    | `triage` (PR mode)    | Top-level PR comment                                       |
+| `<!-- agentics:triage:execution:{RUN_ID} -->`        | `triage` (PR mode)    | Second line of the rollup, one per execution               |
+| `<!-- agentics:triage:section:{key} -->`             | `triage` (PR mode)    | Source section inside the rollup, closed by `section-end`  |
+| `<!-- agentics:triage:rollup:{source} -->`           | `triage` (PR mode)    | Retired: earlier versions' per-source comments, left as-is |
+| `<!-- agentics:triage:reply:{source}:{threadId} -->` | `triage` (PR mode)    | Review-thread reply                                        |
+| `<!-- agentics:review:post -->`                      | `review` (`post`)     | Top-level PR comment                                       |
+| `<!-- agentics:review:reply:{commentId} -->`         | `review` (`feedback`) | Review-thread reply (keyed on root `commentId`)            |
+| `<!-- agentics:gate:change:{record-id} -->`          | `gate` (change)       | Footer comment on the related PR                           |
 
 A new posting surface adds a registry row. It reuses this grammar. Never introduce a different marker shape. Triage's
 own references remain the authority for triage's markers, including compatibility rules for markers already posted on
@@ -108,8 +109,7 @@ after the body. Never indent it, nest it deeper, or decorate it further. Issue b
 The footer is repository policy. It is on by default, and a repository switches it off in its `.triage.yml`.
 [skills/triage/SKILL.md](../../triage/SKILL.md) defines the key.
 
-Triage's own posts keep the literal that triage's skill defines. A new posting surface uses the footer above and
-introduces no other footer literal.
+Every posting surface, including triage, uses this footer literal and introduces no other.
 
 ### Outbound checks
 

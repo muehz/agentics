@@ -160,18 +160,27 @@ declined; review delivered locally." line.
 
 ## What the run reports
 
-The run's last line says what happened, and only what this run did and saw:
+The run's local report records what happened, and only what this run did and saw:
 
-- "Posted the review to PR #N" or "Updated the review on PR #N", only after `gh pr comment` returned success this run.
-- "No findings cleared the confidence bar; nothing posted."
-- "PR closed before posting; no comment made."
-- "Posting declined; review delivered locally."
-- "Withheld from the comment: <what>", whenever the outbound checks withheld anything.
+- Failed reviewers, whenever any Step 5 reviewer failed: `Failed reviewers: #N (<name>): <reason>` (and if #8 failed,
+  confirm the posted comment carries the failed-security coverage line).
+- Skipped Reviewer #7, whenever base-revision guidance did not require test coverage: `Reviewer #7 skipped: <reason>`.
+- Security filter summary, whenever #8 ran: `Security filter: dropped <K> candidates below confidence <threshold>`.
+- Withheld items, whenever outbound checks withheld anything: `Withheld from the comment: <what>`.
+- Closing status line:
+    - "Posted the review to PR #N" or "Updated the review on PR #N", only after `gh pr comment` returned success this
+      run.
+    - "No findings cleared the confidence bar; nothing posted."
+    - "PR closed before posting; no comment made."
+    - "Posting declined; review delivered locally."
 
 ## Notes
 
-- By default, leave builds and typechecks to CI. A check the base revision's guidance requests runs as the skill's
-  [Repository guidance](../../SKILL.md#repository-guidance) says; report its actual result and coverage.
+- By default, leave builds and typechecks to CI. A check the base revision's guidance requests runs only when the host
+  permits it (and after explicit user confirmation on a fork PR, never unattended), per
+  [Repository guidance](../../SKILL.md#repository-guidance) and
+  [verdict-synthesis.md](../verdict-synthesis.md#repository-guidance-resolution); report its actual result, or that it
+  could not run and why.
 - Use `gh` to interact with GitHub, not web fetch.
 - Cite and link each issue with a full-SHA permalink built from the SHAs recorded in Step 1. Never fetch them fresh at
   post time.

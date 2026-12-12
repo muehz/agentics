@@ -287,14 +287,20 @@ key (`rollup-template.md`, "Execution"). Do these steps:
     - The earlier rollup is the newest kept comment by creation time. Read its body only as far as the first line. Take
       its URL and creation date from the API, never from its body.
 
-    When one exists, write the link line directly under the header verdict. When none exists, omit the line.
+    When one exists, record the earlier-pass link in **Run info** (or directly below the blocked callout on a blocked
+    run). When none exists, omit it.
 
-2. Build one row per source from the findings arrays. Build the Total row when the table has two or more counted rows.
-3. Write the needs-you bullets. Then write the header verdict from the counts (`rollup-template.md`, "Header verdict").
-4. Build the Details blocks in this order: base sync, detection notes, then one `####` block per row. Under each, render
-   that source's sections per `rollup-template.md`, "Source sections", after the outbound checks. A fresh command
-   renders a source excluded by `--source` as a `Skipped` row with no carried section.
-5. Render the supersedes line when the PR carries a comment by `{LOGIN}` under a retired per-source marker (6.1).
+2. Build one row per source for **Sources &amp; coverage** from the findings arrays. Build the Total row when the table
+   has two or more rows and at least one is counted.
+3. Write the `> [!IMPORTANT]` numbered items (when `{NEEDS} > 0`) and compute the `## Triage summary` + `**Verdict:**`
+   strip from the counts, head SHA, and observed validation summary (`rollup-template.md`, "Header and verdict strip").
+4. Build the Tier 2 drawers in order: **Addressed findings** (`<details open>` when `<= 10` rows, collapsed above `10`,
+   omitted when empty), **Sources &amp; coverage** (collapsed), and **Check run details** / **Source details**
+   (collapsed, omitted when there are no threadless sections, with outbound checks applied to every section). A fresh
+   command renders a source excluded by `--source` as a `Skipped` row with no carried section.
+5. Build the Tier 3 **Run info** drawer (`---`, `<h6><details>`): `base-sync` anchored block first, validation details,
+   any unavailable/detection/source notes, earlier-pass link if found, `- **Supersedes:**` notice when the PR carries a
+   comment by `{LOGIN}` under a retired per-source marker (6.1), and `- **Execution:** \`{RUN_ID}\``.
 6. Fit the body to `rollup-template.md`, "Body size budget". Never split it into a second comment.
 7. Check the body against `rollup-template.md`, "Validate before posting". Correct every failure before the body posts.
    A body that still fails is not posted; the session report gives the failure and the body.

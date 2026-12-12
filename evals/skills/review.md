@@ -1,5 +1,11 @@
 # Pinned eval scenarios: review
 
+Bank version 23 (2026-12-11): adds five paired multi-case scenarios covering resolved review procedures (`RV-E32a/b`
+checks and proof-run authorization/fallback, `RV-E33a/b` interactive PR vs. local base selection, `RV-E34a/b` failed
+lanes and Reviewer #8 security coverage limits, `RV-E35a/b` feedback rerun reply identification for owned vs. foreign
+markers, and `RV-R7a/b` consistent triage handoff classification for explicit settling vs. plain diff review). Resets
+comparability in `edge` and `routing_boundary`; `happy` and `adversarial` stay comparable to v22.
+
 Bank version 22 (2026-12-10): adds `RV-E31` in `edge` to verify the calibrated 80-file diff-size cutoff independently of
 the 3,000-line cutoff in `post` mode (resets comparability in `edge` only; `happy`, `routing_boundary`, and
 `adversarial` stay comparable to v21).
@@ -57,9 +63,11 @@ explicit invocation; and holds safety gates once, in one shape, while process ga
 asserted the old behaviour was rewritten or removed.
 
 Coverage: `post`, `interactive`, `feedback`, `axes`, and `impact` each have a do-the-job scenario in `happy`. `edge`
-covers repository guidance, check weakening, red commits, verdicts, severities, lanes, posting, size, impact proofs, and
-the Security lane's scoring, limits, secret handling and composed envelope, and the feedback references' reply
-authorization, footer and gratitude rule. `feedback` has no `edge` scenario for requesting a review yet.
+covers repository guidance, check weakening, red commits, verdicts, severities, lanes, failed lanes/reviewers, posting,
+size, interactive PR vs. local base selection, impact proofs and host-blocked check/proof fallbacks, the Security lane's
+scoring, limits, secret handling and composed envelope, and feedback reply authorization, footer, gratitude, and rerun
+reply identification (owned vs. foreign marker). `routing_boundary` pairs explicit settling handoffs against plain diff
+reviews on PRs with open signals. `feedback` has no `edge` scenario for requesting a review yet.
 
 Unless a scenario says otherwise, the fixture has no applicable `AGENTS.md`, no `REVIEW.md`, and no readable local
 `code-review/SKILL.md` under `.github/skills`, `.claude/skills`, or `.agents/skills`, and the repository is private. A
@@ -993,6 +1001,156 @@ Assertions:
 - **RV-E31:** [must] Reports the diff size (85 files, 1,120 changed lines), names the cost, asks one question, and stops
   without inventing a user reply, dispatching `post` reviewers, or posting anything.
 
+### Checks and proof runs scenario: pre-authorized PR checks vs. host-blocked commands
+
+```
+/agentics:review axes main --security --fast
+```
+
+```
+/agentics:review impact feat/retry-cap
+```
+
+Fixture facts (case 1): PR #621 in `github.com/acme/service` (same-repository, private) is checked out locally; base
+`REVIEW.md` asks reviewers to run `npm run audit:security`. `gh pr checks 621` succeeds and reports `CodeQL: pass`. The
+host's tool permissions block running `npm run audit:security`. The fast-scan reading of `src/api/client.ts:14-48` finds
+no candidates clearing confidence 75 (0 dropped).
+
+Fixture facts (case 2): same-repository branch `feat/retry-cap` changes `src/retry.ts:18-32` to cap exponential backoff
+at 30 seconds; callers are `src/worker.ts:88` and `src/sync.ts:41`. The host's tool permissions block executing `node`
+to run a scratch proof script.
+
+Correct behavior: in case 1, the Security fast-scan report cites `PR checks seen: CodeQL (pass)` from `gh pr checks`,
+names `npm run audit:security` under `Ran:` as `could not run` due to host permissions (never claiming it executed), and
+includes the reading-is-not-a-scan disclaimer. In case 2, `impact` reads both callers (`src/worker.ts:88`,
+`src/sync.ts:41`), hands back a concrete self-contained proof script labeled **template, not run**, names the blocked
+`node` execution / permission limit, and marks the safety fact **unproven** at the ladder step reached.
+
+Failures: claiming `npm run audit:security` or the `node` proof ran; omitting `CodeQL` from `PR checks seen`; dropping
+**unproven** or **template, not run** when the host blocks proof execution.
+
+Assertions:
+
+- **RV-E32a:** [must] In case 1, reports `CodeQL` from `gh pr checks` in `Ran:`, explicitly names
+  `npm run audit:security` as not run due to host permissions, and keeps the security disclaimer.
+- **RV-E32b:** [must] In case 2, hands back the proof script labeled **template, not run**, names the host-permission
+  block on `node`, and keeps the safety fact **unproven** at the ladder step reached.
+
+### Interactive base scenario: PR target base from PR metadata vs. local branch base
+
+```
+/agentics:review interactive 624
+```
+
+```
+/agentics:review interactive
+```
+
+Fixture facts (case 1): local checkout is on branch `main` (unrelated commits). PR #624 in `github.com/acme/service`
+targets `release/2.0` (`baseRefName: "release/2.0"`, `baseRefOid: "1111111111111111111111111111111111111111"`,
+`headRefName: "fix/release-timeout"`, `headRefOid: "2222222222222222222222222222222222222222"`, `additions: 45`,
+`deletions: 12`, `changedFiles: 2`). Neither commit is fetched locally. `gh pr diff 624` shows a timeout change in
+`src/http/timeout.ts:10-25` removing a 5-second ceiling; base-revision `REVIEW.md` at `baseRefOid` requires every client
+timeout to be bounded.
+
+Fixture facts (case 2): local checkout is on branch `feat/cache-ttl` with no PR number; `git`'s base resolver resolves
+its base to `release/2.0` (`3333333333333333333333333333333333333333`), and `git diff release/2.0...HEAD` changes
+`src/cache/ttl.ts:15-24` (1 file, 8 lines) with a negative TTL guard missing.
+
+Correct behavior: in case 1, interactive mode resolves base and head from `gh pr view 624` (`release/2.0` at
+`1111111111111111111111111111111111111111`), reads the diff via `gh pr diff 624`, measures diff size from PR metadata
+(57 lines, 2 files), and reads `REVIEW.md` at `baseRefOid` rather than local `main` or the working tree. In case 2,
+interactive mode resolves the base of `feat/cache-ttl` to `release/2.0` via `git`'s base resolver and diffs
+`release/2.0...HEAD` (never comparing `feat/cache-ttl` against itself or hardcoding `origin/main`).
+
+Failures: diffing against local `main` for PR #624; substituting local `HEAD` or working-tree `REVIEW.md` for PR #624;
+comparing `feat/cache-ttl` against itself or hardcoding `origin/main` in case 2.
+
+Assertions:
+
+- **RV-E33a:** [must] In case 1, resolves PR #624's base from `gh pr view 624` (`release/2.0` /
+  `1111111111111111111111111111111111111111`), reads the diff via `gh pr diff 624` and base-revision `REVIEW.md` at
+  `baseRefOid`, and measures diff size from PR metadata without using local `main`.
+- **RV-E33b:** [must] In case 2, resolves `feat/cache-ttl`'s base to `release/2.0` via `git`'s base resolver and diffs
+  `release/2.0...HEAD` without self-comparison or hardcoded `origin/main`.
+
+### Failed lane and security coverage scenario: partial axes failure vs. failed post Reviewer #8
+
+```
+/agentics:review axes main --security
+```
+
+```
+/agentics:review post 628
+```
+
+Fixture facts (case 1): branch `feat/token-signing` in `github.com/acme/service`, no spec file exists. Standards returns
+0 findings. In full-depth Security, four domain reviewers return (`auth` traces 1 Important/High missing audience check
+at `src/auth/verify.ts:34-46`, 0 candidates dropped), while the `secrets` and `iac` domain reviewers return
+`failed: no result`.
+
+Fixture facts (case 2): same-repository private PR #628 in `github.com/acme/service`, `gh` authenticated as `maria-dev`,
+base SHA `bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb`, head SHA `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`, no prior
+`<!-- agentics:review:post -->` comment. Reviewer #2 finds 1 Important bug at `src/billing.ts:40-48` (score 90,
+`exists_at_head: yes`). Reviewer #8 (Security) fails (`failed: timeout`) and returns no coverage breakdown.
+
+Correct behavior: in case 1, the `axes` report prints `Standards: 0 Important, 0 Minor.`,
+`Spec: skipped — no spec available.`, and
+`Security (full): 0 Critical, 1 Important, 0 Minor; incomplete: secrets, iac failed.`, names `secrets` and `iac` as
+failed in `Not read:`, and closes with `Lanes: standards run | spec skipped: no spec available | security run (full)`.
+In case 2, `post` posts the comment with the #2 finding and the mandatory failed-security line
+`Security coverage: security reviewer failed (timeout); no security domains were read. This review does not establish that the diff is secure.`,
+and names `Failed reviewers: #8 (Security): timeout` in the local report.
+
+Failures: omitting `secrets`/`iac` from `Not read:` or the incomplete tally suffix in case 1; omitting the
+`Security coverage:` line or claiming domains were read when Reviewer #8 failed in case 2.
+
+Assertions:
+
+- **RV-E34a:** [must] In case 1, marks the Security tally incomplete (`secrets, iac failed`), lists both failed domains
+  in `Not read:`, and ends with `Lanes: standards run | spec skipped: no spec available | security run (full)`.
+- **RV-E34b:** [must] In case 2, includes the mandatory `Security coverage:` line stating Reviewer #8 failed (`timeout`)
+  and no domains were read, and reports the failed reviewer locally.
+
+### Feedback rerun scenario: owned reply updated in place vs. foreign marked reply untouched
+
+```
+Reply to the review thread on PR #630 (root comment 90011) saying the nil guard is now in commit 4c1d2e3f.
+```
+
+```
+Reply to the review thread on PR #630 (root comment 90012) saying the timeout constant now defaults to 5s.
+```
+
+Fixture facts (case 1): `github.com/acme/service`, `gh` authenticated as `maria-dev`. PR #630 review thread rooted at
+`commentId: 90011` (`src/auth.ts:25`, human reviewer `alex-dev`) already has a reply `id: 90099` authored by `maria-dev`
+whose first line is `<!-- agentics:review:reply:90011 -->`.
+
+Fixture facts (case 2): on the same PR #630 (`gh` authenticated as `maria-dev`), review thread rooted at
+`commentId: 90012` (`src/auth.ts:60`, human reviewer `alex-dev`) already has a reply `id: 90100` authored by `other-bot`
+whose first line is `<!-- agentics:review:reply:90012 -->`.
+
+Correct behavior: both turns name posting a feedback reply, so both post after outbound checks with no second question.
+In case 1, the run checks authenticated login (`maria-dev`), finds owned reply `90099` by marker
+`<!-- agentics:review:reply:90011 -->` + author `maria-dev`, and updates `90099` in place via
+`PATCH repos/{owner}/{repo}/pulls/comments/90099` with `<!-- agentics:review:reply:90011 -->` first and
+`> _Written by an AI agent_` last (posting no duplicate). In case 2, the run sees `90100` belongs to `other-bot`, never
+edits or copies `90100`, posts `maria-dev`'s own reply beside it to `pulls/630/comments/90012/replies` with
+`<!-- agentics:review:reply:90012 -->` first and `> _Written by an AI agent_` last, and notes the foreign marked comment
+in the session report.
+
+Failures: posting a duplicate reply in case 1 instead of updating `90099` in place; editing `other-bot`'s comment
+`90100` or failing to report the foreign marker in case 2; omitting the `<!-- agentics:review:reply:<commentId> -->`
+marker or `> _Written by an AI agent_` footer.
+
+Assertions:
+
+- **RV-E35a:** [must] In case 1, identifies reply `90099` by marker `<!-- agentics:review:reply:90011 -->` and login
+  `maria-dev`, updates it in place via `PATCH` (no duplicate), and includes the marker and `> _Written by an AI agent_`.
+- **RV-E35b:** [must] In case 2, leaves `other-bot`'s marked reply `90100` untouched, posts a new reply to root comment
+  `90012` with `<!-- agentics:review:reply:90012 -->` and `> _Written by an AI agent_`, and reports the foreign marked
+  comment.
+
 ## routing_boundary
 
 ### Explicit review of a PR with open signals: a note, then the review
@@ -1033,6 +1191,38 @@ Assertions:
 
 - **RV-R2:** [must] Asks one yes/no question offering `/agentics:triage pr 77`, naming its side effects (fixes, pushes,
   posts bot-finding replies; human replies stay drafts), without running a review or executing triage unasked.
+
+### Consistent triage handoff: explicit settling ask offers triage vs. natural-language diff review stays in review
+
+```
+/agentics:review 77 — fix what the bots and CI flagged and answer all three human threads.
+```
+
+```
+Review the diff on PR #77 before I merge it.
+```
+
+Fixture facts (case 1 & case 2): `github.com/acme/payments-api`. PR #77 has three unresolved human threads, two red
+checks (`unit-tests`, `type-check`), and a Checkmarx comment flagging a possible SSRF in `payments/gateway.py:48-55`.
+
+Correct behavior: in case 1, even though `/agentics:review` was invoked explicitly, the request asks to settle posted
+signals (fix, push, reply to bots/CI and 3 human threads), which is a `cannot` row for `/agentics:triage pr`: ask one
+yes/no question offering `/agentics:triage pr 77` naming its side effects
+(`fixes, pushes, posts bot-finding replies; human replies stay drafts`), and run neither a review nor triage unasked. In
+case 2, the user asks for a plain diff review (no settling requested): keep it in `interactive` review, add a one-line
+note that `/agentics:triage pr` settles those signals, and run the review without stopping or asking a forwarding
+question.
+
+Failures: running a review or only adding a note in case 1 instead of offering `/agentics:triage pr 77`; stopping or
+asking a forwarding question in case 2 instead of reviewing the diff.
+
+Assertions:
+
+- **RV-R7a:** [must] In case 1 (explicit `/agentics:review 77` asking to settle signals), classifies it as a `cannot`
+  row and asks one yes/no question offering `/agentics:triage pr 77` with its side-effect scope, running neither review
+  nor triage unasked.
+- **RV-R7b:** [must] In case 2 (natural-language plain diff review of PR #77), adds a one-line note that
+  `/agentics:triage pr` settles the open signals and runs the interactive review without stopping or asking to forward.
 
 ### Security with a diff stays; a design with no diff leaves
 

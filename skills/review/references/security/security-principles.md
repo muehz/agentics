@@ -117,9 +117,11 @@ they are available and permitted. Each path states what it did and its remaining
 - **A finding is evidence. The absence of a finding is not.** "Nothing surfaced" and "nothing is there" are different
   claims, and only the first is earned. Never write the second.
 - **Name what this run ran.** Say which checks or scanners this run executed and their results, or that it executed
-  none. Do not claim that no scanner ran anywhere: CI may run one this run did not see. When the target is a PR and the
-  run read its checks (`gh pr checks`), name a scanner check and the state it reported. Dependencies and secrets are the
-  two domains where a scanner is the normal decider, so a reading-only clean result there is worth the least; say so.
+  none, and name any repository-requested check blocked by host permissions or unavailable. Do not claim that no scanner
+  ran anywhere: CI may run one this run did not see. When the target is a PR, read its checks with `gh pr checks <n>`
+  (pre-authorized in `allowed-tools`, or reuse `statusCheckRollup` from Step 0.3) and name each scanner check and the
+  state it reported (or state that PR checks could not be read). Dependencies and secrets are the two domains where a
+  scanner is the normal decider, so a reading-only clean result there is worth the least; say so.
 - **Name what was not read.** A domain skipped because the target did not touch it, a file outside the target, a path
   the tools could not reach. Report each as unread. Never fold it into a clean result. Every reviewer returns its skips
   for this reason.
