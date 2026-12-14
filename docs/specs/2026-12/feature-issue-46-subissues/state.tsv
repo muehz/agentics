@@ -144,3 +144,4 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-14T04:33:51Z	'-	gate	commit	triage	ok	verify local receipts for plan and source approval events	commit=4165afe8e8daaddd0ff62a6f407f4cc7440f4dc2 patch-id=6c940da499f44f01f19ecd709f298d2868e432ae	gate offer branch completion review
 2026-12-14T04:33:53Z	'-	gate	commit	triage	ok	refresh checksums after approval receipt fixes	commit=71d7042b9ab4b9fd0e5234dbc465636134a84788 patch-id=92c62280e062f3b29679a9cd6cc1e0a5e2eae30e	gate offer branch completion review
 2026-12-14T04:33:54Z	'-	gate	escape	task-2	failed	A prior receipt could confirm an unrecorded source approval during readiness checks	found-by=copilot severity=important review=integration	gate offer branch completion review
+2026-12-14T04:44:18Z	-	gate	commit	triage	ok	Format the corrected consumer guide example	commit=c328670c350003953ef49bf0038ccdd7b1ef4aaa patch-id=9de9880136b2a33f1a6c23f20907bb37ed883a3b	gate offer branch completion review
