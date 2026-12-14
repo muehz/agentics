@@ -348,6 +348,11 @@ serial group per task. Quality review defaults to each slice.
 
 ## Divergences
 
+- **2026-12-14, execute Step 1, task-11 files** — Include `skills/gate/references/branch/branch-workflow.md` Step 6 in the plain-language waiver checks. Reason: the refresh step can discard pending edits on the first decline, contrary to the approved two-turn rule.
+- **2026-12-14, execute Step 1, task-14 files** — Include `skills/decompose/references/step-procedures.md` and `skills/decompose/references/plan-template.md` for the self-read reason. Reason: the plan writer must preserve why an independent review was unavailable for the later approval question.
+- **2026-12-14, execute Step 1, task-18 files** — Include `skills/execute/references/stage-1-dispatch-rule.md`, `skills/execute/references/verification-preflight.md`, `skills/execute/references/wave-pauses.md` for the human waiver message only. Reason: these reports specify their own wording and would otherwise miss the approved wording and consequence.
+- **2026-12-14, execute Step 1, task-21 files** — Include `skills/execute/references/review-gated-process.md` in the retry correction. Reason: its general diagram directs a diagnosed defect back for another attempt after the third failed fix.
+
 ## Documentation impact
 
 | Doc                        | Affected by | Change needed                                                                     |
