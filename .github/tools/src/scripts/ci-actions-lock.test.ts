@@ -250,7 +250,7 @@ test("verify-lockfile.yml runs ci-actions-lock.ts on pinned Node after installin
   assert.equal(workflow.jobs.verify.name, "Check / Actions lockfile");
   const steps = workflow.jobs.verify.steps;
   const checkout = steps.findIndex((s) => s.uses === "actions/checkout@v7.0.1");
-  const node = steps.findIndex((s) => s.uses === "actions/setup-node@v7.1.0");
+  const node = steps.findIndex((s) => s.uses === "actions/setup-node@v7.2.0");
   const install = steps.findIndex((s) =>
     s.run?.includes("gh extension install github/gh-actions-lock --pin "),
   );
