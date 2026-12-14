@@ -53,3 +53,5 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-14T23:09:28Z	-	execute	review	task-28	failed	Important: make the unavailable-dispatch result explicit for Recall	kind=packet dispatched=2026-12-14T23:08:13Z round=1 blocked=75	execute continue wave 1
 2026-12-14T23:10:27Z	-	execute	review	task-28	ok	READY, stop only unavailable lookup with named gap and preserve raw transcript boundary	kind=packet dispatched=2026-12-14T23:09:36Z round=2 blocked=51	execute continue wave 1
 2026-12-14T23:15:21Z	-	execute	pause	run	pending	S1 fixtures and local preflight ready; waiting for separate provider authorization before baseline runs or skill edits	none	execute resume S1 task-1 baseline
+2026-12-14T23:20:24Z	-	execute	order	4	ok	User limited execution to local preparation and kept provider calls paused	entry=1cfeb793847fbdfdd19888d077b9c14aaaaa68d078397bf0f90a48aebe2f29ff	execute preserve local preparation only
+2026-12-14T23:21:06Z	-	execute	pause	run	pending	User requested local preparation only. S1 inputs and offline fixture controls checked. No provider run or behavior edit.	none	execute hold S1 before provider baseline until explicit user authorization

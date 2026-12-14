@@ -345,6 +345,7 @@ serial group per task. Quality review defaults to each slice.
 2. For each batch capture the pre-edit baseline and evaluate the same scenarios across direct, routed and sibling
    entries. Preserve all required evidence, including consequential failures.
 3. Allow only justified, documented and tested exceptions. No new publication rights or changes to repository policy.
+4. Keep provider calls paused and complete local preparation only until the user explicitly resumes provider work.
 
 ## Divergences
 
