@@ -346,6 +346,8 @@ serial group per task. Quality review defaults to each slice.
    entries. Preserve all required evidence, including consequential failures.
 3. Allow only justified, documented and tested exceptions. No new publication rights or changes to repository policy.
 4. Keep provider calls paused and complete local preparation only until the user explicitly resumes provider work.
+5. Resume local implementation with provider evaluations deferred. Preserve each pre-edit control, keep the
+   local checks and review requirements, and report provider evidence as pending until separately authorized.
 
 ## Divergences
 
@@ -353,6 +355,7 @@ serial group per task. Quality review defaults to each slice.
 - **2026-12-14, execute Step 1, task-14 files** — Include `skills/decompose/references/step-procedures.md` and `skills/decompose/references/plan-template.md` for the self-read reason. Reason: the plan writer must preserve why an independent review was unavailable for the later approval question.
 - **2026-12-14, execute Step 1, task-18 files** — Include `skills/execute/references/stage-1-dispatch-rule.md`, `skills/execute/references/verification-preflight.md`, `skills/execute/references/wave-pauses.md` for the human waiver message only. Reason: these reports specify their own wording and would otherwise miss the approved wording and consequence.
 - **2026-12-14, execute Step 1, task-21 files** — Include `skills/execute/references/review-gated-process.md` in the retry correction. Reason: its general diagram directs a diagnosed defect back for another attempt after the third failed fix.
+- **2026-12-14, execute wave 1, run rule** — Defer provider runs from the pre-edit and per-slice checks in `plan.md` until later, keeping matched controls, local checks and all acceptance requirements. User: "can we proceed with implementation and defer the evals until later?" Reason: allow local implementation while provider use stays paused. Reconciled: 2026-12-14.
 
 ## Documentation impact
 
