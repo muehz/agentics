@@ -1,6 +1,7 @@
 package flow
 
 import (
+	"bytes"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -8,7 +9,46 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
+
+func TestPlanReadinessDuplicateGuardedApproval(t *testing.T) {
+	t.Parallel()
+	files := map[string]string{"intent.md": "# Intent\n", "spec.md": linkedSpec, "plan.md": linkedPlan}
+	fx := localState(files)(t)
+	now := func() time.Time { return time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC) }
+	log := func(args []string) {
+		t.Helper()
+		var out bytes.Buffer
+		if code := Run(args, fx.repo, os.Getenv, now, &out, &out); code != 0 {
+			t.Fatalf("log %v: exit %d: %s", args, code, out.String())
+		}
+	}
+	check := func(after, want string) {
+		t.Helper()
+		if got := lineWith(statusOf(t, fx.repo, fx.folder), "readiness:"); got != "readiness: plan.md "+want {
+			t.Errorf("after %s: want %s, got %q", after, want, got)
+		}
+	}
+	for _, target := range []string{"intent.md", "spec.md", "plan.md"} {
+		log(expectBlobArgs(target, "auto", sha256Hex(files[target]), fx.folder))
+	}
+	check("first approval", "current")
+	hash := sha256Hex(linkedPlan)
+	log(expectBlobArgs("plan.md", "auto", hash, fx.folder))
+	rows := stateRowsIn(t, fx.statePath())
+	if len(rows) != 4 || !slices.Equal(rows[2], rows[3]) || len(rowsOf(fx.statePath())) != 3 {
+		t.Fatalf("expected identical approvals to count once in the trail: %v", rows)
+	}
+	check("identical retry", "current")
+	writeFile(t, filepath.Dir(fx.statePath()), "plan.md", linkedPlan+"Edited\n")
+	check("editing the retried plan", "compare")
+	writeFile(t, filepath.Dir(fx.statePath()), "plan.md", linkedPlan)
+
+	// Neither receipt for the identical writes can confirm a distinct row.
+	log(contractLog("decompose", "approve", "plan.md", "ok", "typed", "text="+hash, contractNext))
+	check("distinct unguarded repeat", "blocked")
+}
 
 func TestLedgerRecordOf(t *testing.T) {
 	const (
