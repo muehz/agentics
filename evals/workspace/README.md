@@ -41,7 +41,7 @@ packet:
 
 ```bash
 # Example on Linux / macOS (both Claude and Codex supported):
-node ../evals/evals/src/cli/main.ts packet --repo . --skill tdd --scenario happy --configuration with_skill --out /tmp/ws-tdd-packet
+node ../evals/src/cli/main.ts packet --repo . --skill tdd --scenario happy --configuration with_skill --out /tmp/ws-tdd-packet
 cp evals/workspace/tdd.md /tmp/ws-tdd-packet/_eval/bank.md
 node -e '
 const fs = require("node:fs");
@@ -54,7 +54,7 @@ const text = fs.readFileSync(p, "utf8").replace(
 );
 fs.writeFileSync(p, text);
 '
-node ../evals/evals/src/cli/main.ts --packet /tmp/ws-tdd-packet --output /tmp/ws-tdd-out \
+node ../evals/src/cli/main.ts --packet /tmp/ws-tdd-packet --output /tmp/ws-tdd-out \
   --claude claude-haiku-5-5 --claude-grader claude-sonnet-5-5 \
   --codex gpt-6-luna --codex-grader gpt-6.1-terra --effort high
 ```
@@ -62,7 +62,7 @@ node ../evals/evals/src/cli/main.ts --packet /tmp/ws-tdd-packet --output /tmp/ws
 ```powershell
 # Example on Windows (Codex opt-in only):
 $env:ATLAS_EVAL_ALLOW_WINDOWS_CODEX_WORKSPACE = "1"
-node ..\evals\evals\src\cli\main.ts packet --repo . --skill tdd --scenario happy --configuration with_skill --out "$env:TEMP\ws-tdd-packet"
+node ..\evals\src\cli\main.ts packet --repo . --skill tdd --scenario happy --configuration with_skill --out "$env:TEMP\ws-tdd-packet"
 Copy-Item evals\workspace\tdd.md "$env:TEMP\ws-tdd-packet\_eval\bank.md" -Force
 node -e '
 const fs = require("node:fs");
@@ -76,6 +76,6 @@ const text = fs.readFileSync(p, "utf8").replace(
 );
 fs.writeFileSync(p, text);
 '
-node ..\evals\evals\src\cli\main.ts --packet "$env:TEMP\ws-tdd-packet" --output "$env:TEMP\ws-tdd-out" `
+node ..\evals\src\cli\main.ts --packet "$env:TEMP\ws-tdd-packet" --output "$env:TEMP\ws-tdd-out" `
   --codex gpt-6-luna --codex-grader gpt-6.1-terra --effort high
 ```

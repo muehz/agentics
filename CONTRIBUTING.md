@@ -814,8 +814,8 @@ that order. `--capture` writes the verdicts and scorecards into one directory. `
 reports any criterion that fell below the bar:
 
 ```bash
-node ../evals/evals/src/cli/main.ts baseline --capture evals/runs/<date>
-node ../evals/evals/src/cli/main.ts baseline --compare evals/runs/<date>
+node ../evals/src/cli/main.ts baseline --capture evals/runs/<date>
+node ../evals/src/cli/main.ts baseline --compare evals/runs/<date>
 ```
 
 The directory comes first and the flags come after it. Run the commands from the repository root. A relative path
@@ -839,7 +839,7 @@ whose path the command prints.
 `evals proof` checks that every stamp agrees with its evidence and with the issue tracker:
 
 ```bash
-GH_TOKEN=$(gh auth token) node ../evals/evals/src/cli/main.ts proof --since 2026-09-25
+GH_TOKEN=$(gh auth token) node ../evals/src/cli/main.ts proof --since 2026-09-25
 ```
 
 It checks four things for each skill.
