@@ -55,7 +55,7 @@ func TestPlanSourceEvidenceAtWrite(t *testing.T) {
 			if len(rows) != 3 || rows[2][7] != "text="+hash {
 				t.Fatalf("approval lost or changed: %v", rows)
 			}
-			entries, _ := readLedger(filepath.Join(fx.repo, ".git"), planClaim{})
+			entries := readLedger(filepath.Join(fx.repo, ".git"), fx.folder, nil)
 			if got := entries[ledgerEntry{"approve", fx.folder, "plan.md", hash}]; (got != "") == tc.interrupted {
 				t.Fatalf("unexpected plan attestation %q, interrupted=%v", got, tc.interrupted)
 			} else if !tc.interrupted && got != rows[2][0] {
@@ -113,6 +113,11 @@ func TestPlanReadinessSourceReceipts(t *testing.T) {
 			}
 			approve("intent.md")
 			approve("spec.md")
+			if tc.tied {
+				// Identical spec rows count once in the trail, even when
+				// both guarded writes left receipts.
+				approve("spec.md")
+			}
 			if !tc.before {
 				approve("plan.md")
 			}
@@ -346,6 +351,7 @@ func TestPriorPlanOrigin(t *testing.T) {
 			dir := filepath.Dir(fx.statePath())
 			var rows []string
 			var ledger string
+			when := at
 			approve := func(target, key, hash string, confirmed bool) {
 				t.Helper()
 				if hash == "" {
@@ -355,9 +361,9 @@ func TestPriorPlanOrigin(t *testing.T) {
 				if target == "plan.md" {
 					phase = "decompose"
 				}
-				rows = append(rows, row(at, phase, "approve", target, "ok", "approved", key+"="+hash, contractNext))
+				rows = append(rows, row(when, phase, "approve", target, "ok", "approved", key+"="+hash, contractNext))
 				if confirmed {
-					ledger += at + "\tapprove\t" + fx.folder + "\t" + target + "\t" + hash + "\n"
+					ledger += when + "\tapprove\t" + fx.folder + "\t" + target + "\t" + hash + "\n"
 				}
 			}
 			key, specHash, planHash := "text", sha256Hex(spec), sha256Hex(plan)
@@ -413,10 +419,12 @@ func TestPriorPlanOrigin(t *testing.T) {
 					revised = linkedSpec
 				}
 				writeFile(t, dir, "spec.md", revised)
-				approve("spec.md", "text", sha256Hex(revised), true)
 				if tc.name == "spec revoked before plan" {
-					ledger = strings.ReplaceAll(ledger, "00Z\tapprove\t"+fx.folder+"\tspec.md", "01Z\tapprove\t"+fx.folder+"\tspec.md")
+					// The renewal must be confirmed after the revoke so only
+					// the missing pre-plan approval blocks comparison.
+					when = "2026-11-01T10:00:01Z"
 				}
+				approve("spec.md", "text", sha256Hex(revised), true)
 			}
 			if tc.name != "unchanged plan with renewed spec" {
 				writeFile(t, dir, "plan.md", linkedPlan+"Reordered tasks\n")

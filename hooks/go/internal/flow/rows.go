@@ -12,13 +12,13 @@ func rowsOf(path string) []stateRow {
 	return readRows(path, nil)
 }
 
-func readRows(path string, onDuplicate func(stateRow)) []stateRow {
+func readRows(path string, observe func(stateRow)) []stateRow {
 	countStateRead(path)
 	body, err := os.ReadFile(path)
 	if err != nil {
 		return nil
 	}
-	return parseRows(body, onDuplicate)
+	return parseRows(body, observe)
 }
 
 // rowsIn parses state.tsv bytes as rowsOf does: identical rows count once, and
@@ -30,8 +30,8 @@ func rowsIn(body []byte) []stateRow {
 	return parseRows(body, nil)
 }
 
-// parseRows reports discarded copies to readers that account for each write.
-func parseRows(body []byte, onDuplicate func(stateRow)) []stateRow {
+// parseRows reports each write before identical rows collapse into one event.
+func parseRows(body []byte, observe func(stateRow)) []stateRow {
 	var rows []stateRow
 	seen := make(map[string]bool)
 	for _, line := range strings.Split(string(body), "\n") {
@@ -42,10 +42,10 @@ func parseRows(body []byte, onDuplicate func(stateRow)) []stateRow {
 		if len(cells) < 9 || cells[0] == "ts" {
 			continue
 		}
+		if observe != nil {
+			observe(cells)
+		}
 		if seen[line] {
-			if onDuplicate != nil {
-				onDuplicate(cells)
-			}
 			continue
 		}
 		seen[line] = true

@@ -42,6 +42,22 @@ func (t *trail) checkApproval(dir, target, key, want, revoked string) (state, cu
 	return "current", current, body
 }
 
+// Matching content alone cannot establish when an approval occurred.
+// A historical source may have been renewed since the plan was approved.
+// For the plan itself only the latest local receipt can set the cutoff.
+func (t *trail) approvalConfirmed(index int, revoked string) bool {
+	tr := t.rows[index]
+	_, hash := tr.cell.approved()
+	r := tr.stateRow
+	if hash == "" || r[0] <= revoked {
+		return false
+	}
+	latest := t.recorded("approve", r[4], hash)
+	counts := t.events[approvalEvent{r[4], hash, r[0]}]
+	return counts.writes > 0 && counts.receipts == counts.writes &&
+		(r[4] != "plan.md" || r[0] == latest)
+}
+
 // derivedFrom reads only the single-field opening header. A valid source-free
 // document returns an empty name with ok true. A legacy design is a source
 // for an existing spec or plan, never a link in the full approval chain.
@@ -110,7 +126,7 @@ func (t *trail) planReadiness(repoDir string, approvals map[string]int, revoked 
 	}
 	// An older receipt for the same hash can confirm the text for status.
 	// Only a confirmed event can set the cutoff for governing source changes.
-	if p.want == "" || t.planReadinessRecord("approve", p.want) <= revoked[plan] {
+	if !t.approvalConfirmed(index, revoked[plan]) {
 		return "blocked", exact
 	}
 	source, ok := derivedFrom(plan, p.body)
@@ -135,7 +151,7 @@ func (t *trail) planReadiness(repoDir string, approvals map[string]int, revoked 
 			break
 		}
 		a := checked[source]
-		if a.state != "current" {
+		if a.state != "current" || !t.approvalConfirmed(approvals[source], revoked[source]) {
 			return "blocked", "Resolve " + source + " first."
 		}
 		next, valid := derivedFrom(source, a.body)
@@ -179,7 +195,7 @@ func fiveSectionIntent(dir string) bool {
 // Older approvals and interrupted ledger writes can lack a plan-source
 // record. In that case both links must come from verified original copies.
 func (t *trail) originalPlanSources(dir string, index int, revoked string, plan, spec approvalCheck) bool {
-	if plan.key == "text" && t.planReadinessRecord("plan-source", plan.want) > revoked {
+	if plan.key == "text" && t.recorded("plan-source", "plan.md", plan.want) > revoked {
 		return true
 	}
 	body := plan.prior
@@ -199,7 +215,7 @@ func (t *trail) originalPlanSources(dir string, index int, revoked string, plan,
 		return false
 	}
 	key, want := t.rows[i].cell.approved()
-	if want == "" || t.recorded("approve", "spec.md", want) <= revocations["spec.md"] {
+	if !t.approvalConfirmed(i, revocations["spec.md"]) {
 		return false
 	}
 	body = spec.body
@@ -223,13 +239,13 @@ func (p *program) hasPlanSources(loc locatedFlow, plan []byte, hash string) bool
 	if !ok || source != "spec.md" || !regularSibling(dir, "plan.md") {
 		return false
 	}
-	retries := make(planRetries)
-	rows := readRows(filepath.Join(dir, "state.tsv"), retries.count)
+	events := make(approvalEvents)
+	rows := readRows(filepath.Join(dir, "state.tsv"), events.count)
 	t := newTrail(loc, "", rows, loc.gitDir, p.repo.common())
-	t.retries = retries
+	t.events = events
 	approvals, revoked := t.approvalRows()
 	planIndex, found := approvals["plan.md"]
-	if !found || t.rows[planIndex].stateRow[7] != "text="+hash || t.planReadinessRecord("approve", hash) <= revoked["plan.md"] {
+	if !found || t.rows[planIndex].stateRow[7] != "text="+hash || !t.approvalConfirmed(planIndex, revoked["plan.md"]) {
 		return false
 	}
 	for _, target := range []string{"spec.md", "intent.md"} {
@@ -239,7 +255,7 @@ func (p *program) hasPlanSources(loc locatedFlow, plan []byte, hash string) bool
 		}
 		key, want := t.rows[index].cell.approved()
 		state, _, body := t.checkApproval(p.dir, target, key, want, revoked[target])
-		if state != "current" {
+		if state != "current" || !t.approvalConfirmed(index, revoked[target]) {
 			return false
 		}
 		source, ok = derivedFrom(target, body)

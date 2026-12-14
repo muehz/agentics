@@ -35,11 +35,10 @@ type trail struct {
 	gitDir string
 	common string
 
-	load        func() map[ledgerEntry]string
-	entries     map[ledgerEntry]string
-	loaded      bool
-	planReceipt bool // Whether the latest plan approval can establish readiness.
-	retries     planRetries
+	load    func() map[ledgerEntry]string
+	entries map[ledgerEntry]string
+	loaded  bool
+	events  approvalEvents
 }
 
 // newTrail reads rows into a trail of flow. Each row's reason comes from
@@ -52,9 +51,7 @@ func newTrail(flow locatedFlow, header string, rows []stateRow, gitDir, common s
 		t.rows[i] = trailRow{stateRow: r, cell: cellOf(r), reason: reasons[i]}
 	}
 	t.load = func() map[ledgerEntry]string {
-		entries, confirmed := readLedger(common, t.latestPlanClaim())
-		t.planReceipt = confirmed
-		return entries
+		return readLedger(common, flow.ledgerKey, t.events)
 	}
 	return t
 }
@@ -125,10 +122,10 @@ func (p *program) openTrail(folder string) (locatedFlow, *trail, int) {
 		return locatedFlow{}, nil, p.locateFailed(err)
 	}
 	var rows []stateRow
-	retries := make(planRetries)
+	events := make(approvalEvents)
 	if loc.unassigned {
 		var local string
-		rows, local = p.unassignedRows(loc.dir, retries.count)
+		rows, local = p.unassignedRows(loc.dir, events.count)
 		loc.stored, loc.gitDir = storedFolder{loc.dir, storageCommitted}, loc.dir
 		if local != "" && holdsFlow(local) {
 			// Git never runs in the local store, where it would answer for the
@@ -148,10 +145,10 @@ func (p *program) openTrail(folder string) (locatedFlow, *trail, int) {
 		return locatedFlow{}, nil, 1
 	}
 	if !loc.unassigned {
-		rows = parseRows(body, retries.count)
+		rows = parseRows(body, events.count)
 	}
 	t := newTrail(loc, headerLine(body), rows, loc.gitDir, p.repo.common())
-	t.retries = retries
+	t.events = events
 	return loc, t, 0
 }
 
@@ -197,16 +194,6 @@ func (t *trail) ledger() map[ledgerEntry]string {
 // and hash under the flow's ledger key, or "" when this clone holds none.
 func (t *trail) recorded(kind, target, hash string) string {
 	return t.ledger()[ledgerEntry{kind, t.flow.ledgerKey, target, hash}]
-}
-
-// planReadinessRecord requires the latest plan approval's own receipt before
-// using its position in the trail or recording its source link.
-func (t *trail) planReadinessRecord(kind, hash string) string {
-	at := t.recorded(kind, "plan.md", hash)
-	if !t.planReceipt {
-		return ""
-	}
-	return at
 }
 
 // invalidLines returns an invalid: line for each verify, waive, and demote row

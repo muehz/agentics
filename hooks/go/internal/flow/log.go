@@ -318,9 +318,9 @@ func (p *program) log(args []string) int {
 		session = p.getenv("CLAUDE_CODE_SESSION_ID")
 	}
 	now := p.now
-	if plan != nil {
-		// Match the plan row, its receipt and its source link even if
-		// appending state or checking sources crosses a second boundary.
+	if plan != nil || guarded && (values[2] == "spec.md" || values[2] == "intent.md") {
+		// Match plan and source rows to their receipts even if appending state
+		// or checking the plan's sources crosses a second boundary.
 		at := now()
 		now = func() time.Time { return at }
 	}

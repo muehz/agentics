@@ -112,73 +112,46 @@ func appendLedger(common string, entry ledgerEntry, at time.Time) error {
 	return closeErr
 }
 
-// Identical rows keep their first position in the trail, but each guarded
-// write appends a receipt. Count the extra writes so their receipts cannot
-// be used to confirm a distinct, unguarded approval in the same second.
-type planRetries map[planReceiptKey]int
+// Each approval write needs a local receipt for its target, hash and second.
+// Count writes before deduplication so an identical retry cannot lend its
+// receipt to a different approval in the same second.
+type approvalEvent struct{ target, hash, at string }
 
-type planReceiptKey struct{ at, hash string }
+type receiptCounts struct{ writes, receipts int }
 
-func (retries planRetries) count(r stateRow) {
-	if r[4] == "plan.md" && r[3] == "approve" && r[5] == "ok" {
+type approvalEvents map[approvalEvent]receiptCounts
+
+func (events approvalEvents) count(r stateRow) {
+	if r[3] != "approve" || r[5] != "ok" {
+		return
+	}
+	switch r[4] {
+	case "plan.md", "spec.md", "intent.md":
 		_, hash := cellOf(r).approved()
-		retries[planReceiptKey{r[0], hash}]++
-	}
-}
-
-// A receipt can distinguish approvals in different seconds. Within the
-// latest second each write for the same hash needs its own receipt.
-// The ledger stores the hash alone for both text and legacy blob approvals.
-type planClaim struct {
-	entry ledgerEntry
-	at    string
-	rows  int
-}
-
-func (t *trail) latestPlanClaim() planClaim {
-	var claim planClaim
-	for i := len(t.rows) - 1; i >= 0; i-- {
-		tr := t.rows[i]
-		r := tr.stateRow
-		if claim.rows > 0 && r[0] != claim.at {
-			break
-		}
-		if r[4] != "plan.md" || r[3] != "approve" || r[5] != "ok" {
-			continue
-		}
-		_, hash := tr.cell.approved()
-		if claim.rows == 0 {
-			if hash == "" {
-				break
-			}
-			claim.entry = ledgerEntry{"approve", t.flow.ledgerKey, "plan.md", hash}
-			claim.at = r[0]
-		}
-		if hash == claim.entry.hash {
-			claim.rows++
+		if hash != "" {
+			key := approvalEvent{r[4], hash, r[0]}
+			counts := events[key]
+			counts.writes++
+			events[key] = counts
 		}
 	}
-	claim.rows += t.retries[planReceiptKey{claim.at, claim.entry.hash}]
-	return claim
 }
 
 // readLedger returns the entries of the ledger in the common Git directory common,
 // each with the latest timestamp among its lines, so that a lookup can tell a
 // record written after a revoke row from one written before it. It is empty
 // outside a repository, without Git, or when no line was written. A line
-// without five fields is skipped. The second result says whether the latest
-// plan claim has matching receipts for readiness. Other uses of the
-// ledger retain the ordinary hash and revocation checks.
-func readLedger(common string, claim planClaim) (map[ledgerEntry]string, bool) {
+// without five fields is skipped. The same pass counts receipts for the
+// approval events in this folder, including earlier source approvals.
+func readLedger(common, folder string, events approvalEvents) map[ledgerEntry]string {
 	entries := make(map[ledgerEntry]string)
 	if common == "" {
-		return entries, false
+		return entries
 	}
 	body, err := os.ReadFile(ledgerFile(common))
 	if err != nil {
-		return entries, false
+		return entries
 	}
-	receipts := 0
 	for _, line := range strings.Split(string(body), "\n") {
 		fields := strings.Split(line, "\t")
 		if len(fields) != 5 {
@@ -186,10 +159,14 @@ func readLedger(common string, claim planClaim) (map[ledgerEntry]string, bool) {
 		}
 		// The timestamp has one fixed width, so the later of two sorts last.
 		entry := ledgerEntry{fields[1], fields[2], fields[3], fields[4]}
-		if entry.kind == "approve" && entry.target == "plan.md" {
-			if entry == claim.entry && fields[0] == claim.at {
-				receipts++
+		if entry.kind == "approve" && entry.folder == folder {
+			key := approvalEvent{entry.target, entry.hash, fields[0]}
+			if counts, ok := events[key]; ok {
+				counts.receipts++
+				events[key] = counts
 			}
+		}
+		if entry.kind == "approve" && entry.target == "plan.md" {
 			// Ledger order breaks timestamp ties. A new approval can be
 			// complete without a link, or writing the link can fail.
 			if fields[0] >= entries[entry] {
@@ -207,5 +184,5 @@ func readLedger(common string, claim planClaim) (map[ledgerEntry]string, bool) {
 			entries[entry] = fields[0]
 		}
 	}
-	return entries, claim.rows > 0 && receipts == claim.rows && entries[claim.entry] == claim.at
+	return entries
 }
