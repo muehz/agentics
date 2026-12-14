@@ -77,6 +77,75 @@ const (
 	linkedSpec = "---\nderived-from: [intent.md]\n---\n\n# Spec\n"
 )
 
+func TestPlanReadinessSourceReceipts(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, target string
+		tied, before bool
+	}{
+		{"later spec", "spec.md", false, false},
+		{"tied intent", "intent.md", true, false},
+		{"before plan", "spec.md", false, true},
+		{"tied before plan", "spec.md", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			files := map[string]string{"intent.md": "# Intent\n", "spec.md": linkedSpec, "plan.md": linkedPlan}
+			fx := withFiles(files)(t)
+			at := time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)
+			now := func() time.Time {
+				sampled := at
+				if !tc.tied {
+					at = at.Add(time.Second)
+				}
+				return sampled
+			}
+			log := func(args []string) {
+				t.Helper()
+				var out bytes.Buffer
+				if code := Run(args, fx.repo, os.Getenv, now, &out, &out); code != 0 {
+					t.Fatalf("log %v: exit %d: %s", args, code, out.String())
+				}
+			}
+			approve := func(target string) {
+				t.Helper()
+				log(expectBlobArgs(target, "auto", sha256Hex(files[target]), fx.folder))
+			}
+			approve("intent.md")
+			approve("spec.md")
+			if !tc.before {
+				approve("plan.md")
+			}
+			log(contractLog(strings.TrimSuffix(tc.target, ".md"), "approve", tc.target, "ok", "typed", "text="+sha256Hex(files[tc.target]), contractNext))
+			if tc.before {
+				approve("plan.md")
+			}
+			ledger := strings.Join(readLines(t, ledgerPathOf(fx.repo)), "\n")
+			if linked := strings.Contains(ledger, "\tplan-source\t"); linked == tc.before {
+				t.Errorf("unexpected source link, ledger %q", ledger)
+			}
+			lines := statusOf(t, fx.repo, fx.folder)
+			if got := lineWith(lines, "approvals: "+tc.target+" "); !strings.HasSuffix(got, " current") {
+				t.Errorf("earlier consent still confirms the content: %q", got)
+			}
+			if got := lineWith(lines, "readiness:"); got != "readiness: plan.md blocked" {
+				t.Errorf("typed source moved readiness: %q", got)
+			}
+			at = at.Add(time.Second)
+			approve(tc.target)
+			// A genuine renewal confirms the latest source. It cannot prove
+			// the spec at plan approval when that row was typed.
+			want := "compare"
+			if tc.before {
+				want = "blocked"
+			}
+			if got := lineWith(statusOf(t, fx.repo, fx.folder), "readiness:"); got != "readiness: plan.md "+want {
+				t.Errorf("after guarded renewal want %s, got %q", want, got)
+			}
+		})
+	}
+}
+
 func TestPlanReadinessStatusRepeatedPlanHash(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -386,6 +455,7 @@ func TestPlanReadinessStatus(t *testing.T) {
 		name, want, approval, advice string
 	}{
 		{"linked tied approvals", "current", "current", ""},
+		{"exact copies without link receipt", "current", "current", ""},
 		{"edited local plan", "compare", "stale", compare},
 		{"edited committed plan", "compare", "stale", compare},
 		{"later spec approval", "compare", "current", ""},
@@ -498,6 +568,8 @@ func TestPlanReadinessStatus(t *testing.T) {
 				writeFile(t, filepath.Dir(path), filepath.Base(path), strings.Replace(string(body), old, new, 1))
 			}
 			switch tc.name {
+			case "exact copies without link receipt":
+				replace(ledger, "\tplan-source\t", "\tpartial\t")
 			case "later spec approval":
 				approve("spec.md", "renewed")
 			case "later intent approval":
