@@ -54,7 +54,7 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: mkdir -p reports/mutation && printf '%s %s\n' "$TOOL" "$TARGET" > reports/mutation/entry.txt
 
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 26.12.1
 
@@ -120,7 +120,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 26.12.1
 
