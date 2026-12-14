@@ -45,11 +45,12 @@ names work gate can do, which another skill does better.
 | Merge a pull request or mark it ready                                     | `/agentics:gh`         | cannot           | That is repository policy, which gh states.                                                  |
 | A code review of a diff, with no completion decision                      | `/agentics:review`     | better elsewhere | Gate runs the same review, but adds the tests, the audit and a disposition.                  |
 
-**Cannot.** Load [forwarding.md](../routing/references/forwarding.md) and carry the input directly to the owner: announce and
-run any local-only target directly without asking permission (including fixing a finding via `/agentics:execute`, then
-offering one re-run of gate on the fixed work). Ask one yes/no question before a target that pushes or posts externally
-(such as a merge via `gh`—stating `gh`'s repository policy, e.g. agents never merge while `policy.draft_prs` is on, before
-the question—or a plain push via `git`), and forward once.
+**Cannot.** Follow [forwarding.md](../routing/references/forwarding.md) and forward once. Announce and run local-only
+targets directly. After `/agentics:execute` fixes a finding, offer one re-run of gate.
+When the user explicitly requests a plain push, announce and forward to `git push` without asking again. Git still
+checks the branch, destination, protected refs, outgoing changes and session artifacts.
+If a push or post still needs consent, ask one yes/no question before forwarding. For a merge request, first state
+`gh`'s repository policy (agents never merge while `policy.draft_prs` is on), then ask once.
 
 **Better elsewhere.** Under an explicit invocation, say in one line that the other skill fits better, name it, and run
 gate: `/agentics:gate branch` for a review request on a diff, branch, or pull request. Under `/agentics:gate check`, a
