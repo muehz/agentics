@@ -12,8 +12,7 @@ can check, and each such part names its rule below.
 ## Consumers
 
 - the eval engine in [`muehz/evals`](https://github.com/muehz/evals), run from the sibling clone as
-  `node ../evals/src/cli/main.ts` (see
-  [the engine is a sibling clone](../README.md#the-engine-is-a-sibling-clone))
+  `node ../evals/src/cli/main.ts` (see [the engine is a sibling clone](../README.md#the-engine-is-a-sibling-clone))
 - `/agentics:forge eval` for skills — consults the pinned bank first; self-designs only when the bank or a category
   heading is missing
 
