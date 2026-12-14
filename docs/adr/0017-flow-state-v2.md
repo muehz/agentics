@@ -12,6 +12,17 @@ Three boundaries hold throughout. What counts as an approval, and which words gi
 record 0014. Who may make a commit or create a branch is decided in record 0016. How far text from another source is
 trusted is decided in record 0018. This record decides only what the trail records and what a reader of it reports.
 
+> **Status update for plan approvals and review.** The initial plan gets one review per proposal. Decompose retains the
+> verdict and checks corrections and final coverage on the corrected version. The two-run budget below still applies to
+> spec reviews. The original approval keeps its hash rule. Even for an older approval, stale text alone no longer
+> decides whether work can continue. A [scope comparison](../guide/02-routing.md#show-where-the-work-stands) requires
+> local confirmation and proof of the original plan, spec and intent links from the clone ledger or verified earlier
+> versions. It cannot grant a new approval.
+>
+> **Commit evidence.** A user commit requires proof the user made or directed that change. Only the verified, separately
+> recorded lane setup qualifies as housekeeping for the merge rule. [Gate](../guide/06-ship.md#run-the-completion-gate)
+> asks about unresolved audit findings even for documentation.
+
 ## Rules
 
 ### A flow is its work folder; it opens with its first row and closes on every destination

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // sliceTagged returns the text of cell with the slice= pair of the current
@@ -230,6 +231,7 @@ func (p *program) log(args []string) int {
 	logical := loc.logical
 	evidence := values[5]
 	guarded := false
+	var plan []byte
 	if evidence == "auto" || strings.HasPrefix(evidence, "auto:") {
 		switch values[1] {
 		case "order":
@@ -253,15 +255,18 @@ func (p *program) log(args []string) int {
 			if !hasExpect {
 				return reject(invalidCell("evidence", evidence, "approve needs --expect-blob <hash>: run flow status and pass the hash of the content the user was shown"))
 			}
-			hash, ok := fileTextHash(dir, values[2])
-			if !ok || hash != expect {
-				if !ok {
+			hash, body := textHashAndBytes(dir, values[2])
+			if hash == "" || hash != expect {
+				if hash == "" {
 					hash = "unavailable"
 				}
 				return reject(invalidCell("evidence", expect, logical+"/"+values[2]+" current text="+hash+" does not match --expect-blob"))
 			}
 			values[5] = "text=" + hash
 			guarded = true
+			if values[2] == "plan.md" {
+				plan = body
+			}
 		case "verify", "revert", "diverge", "commit":
 			revision := "HEAD"
 			if evidence != "auto" {
@@ -312,7 +317,14 @@ func (p *program) log(args []string) int {
 	if session == "" {
 		session = p.getenv("CLAUDE_CODE_SESSION_ID")
 	}
-	if err := appendState(dir, logical, session, values, p.now); err != nil {
+	now := p.now
+	if plan != nil || guarded && (values[2] == "spec.md" || values[2] == "intent.md") {
+		// Match plan and source rows to their receipts even if appending state
+		// or checking the plan's sources crosses a second boundary.
+		at := now()
+		now = func() time.Time { return at }
+	}
+	if err := appendState(dir, logical, session, values, now); err != nil {
 		fmt.Fprintln(p.stderr, err)
 		return 1
 	}
@@ -332,7 +344,12 @@ func (p *program) log(args []string) int {
 	}
 	if ok {
 		entry := ledgerEntry{kind, loc.ledgerKey, cleanCell(values[2]), hash}
-		_ = appendLedger(p.repo.common(), entry, p.now)
+		common := p.repo.common()
+		at := now()
+		if appendLedger(common, entry, at) == nil && plan != nil && p.hasPlanSources(loc, plan, hash) {
+			entry.kind = "plan-source"
+			_ = appendLedger(common, entry, at)
+		}
 	}
 	return 0
 }

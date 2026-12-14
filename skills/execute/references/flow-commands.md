@@ -228,6 +228,7 @@ hashes: <artifact> text=<hash>
 approvals: <artifact> approved <date> current|stale|unconfirmed here   (or: approvals: none)
 stale: <folder>/<artifact> differs from the content approved <date> (approved <key>=<hash>, current <key>=<hash>). <pointer>. <next>
 unconfirmed: <folder>/<artifact> was approved <date>, and this clone has no record of it. Present it and ask once; a yes writes a new row.
+readiness: plan.md current|compare|blocked
 orders: <r> recorded, <u> unrecorded                                    (or: orders: none)
 divergences: <r> recorded, <u> unrecorded                               (or: divergences: none)
 unrecorded: plan.md standing order <n> | <artifact> divergence <n> | <artifact> rule divergence <target>
@@ -246,6 +247,9 @@ mismatch: <description>
 - `hashes:` prints one line per artifact present, in the order `intent.md`, `spec.md`, `plan.md`, `brief.md`.
 - `stale:` and `unconfirmed:` print one line per approval in that state; see
   [Reading an approval](flow-approval-and-audit.md#reading-an-approval).
+- `readiness:` follows approval diagnostics when a plan or its approval history exists. It changes no approval or exit
+  code. Use [plan readiness](plan-readiness.md) even on `current`. With an older helper keep exact approval rules.
+  Brief-only and small-fix flows have no plan line.
 - `unrecorded:` prints one line per entry; see
   [Standing orders and divergences](flow-approval-and-audit.md#standing-orders-and-divergences).
 - `mode:` prints only when an `enter run` row names the current branch; see [Slice scope](#slice-scope).

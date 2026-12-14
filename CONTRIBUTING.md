@@ -501,10 +501,10 @@ keep both sides' rows, remove the markers, and commit. A row edited by hand surv
 write a correction as a new row and never edit one.
 
 A merge never needs a re-sort. A union merge can put one side's rows ahead of the other's, and a rebase can replay a row
-a second time. The `flow` helper reads the file as a set: identical rows count once, rows are ordered by `ts` with file
-order as the tie-break, and the current state is the row with the greatest `ts`. File order carries no meaning, so a
-replayed row or an interleaved row changes nothing a reader sees. Nothing rewrites or sorts the file, and no conformance
-rule checks row order. The contract is in [`flow-state.md`](skills/execute/references/flow-state.md#what-a-reader-sees).
+a second time. The `flow` helper counts identical rows once, keeping the first occurrence. It orders rows by `ts`.
+Distinct rows with the same timestamp keep their file order, so the last of those rows at the greatest `ts` determines
+the current state. Nothing rewrites or sorts the file, and no conformance rule checks row order. The contract is in
+[`flow-state.md`](skills/execute/references/flow-state.md#what-a-reader-sees).
 
 ### Recommended PR checklist
 
@@ -814,8 +814,8 @@ that order. `--capture` writes the verdicts and scorecards into one directory. `
 reports any criterion that fell below the bar:
 
 ```bash
-node ../evals/evals/src/cli/main.ts baseline --capture evals/runs/<date>
-node ../evals/evals/src/cli/main.ts baseline --compare evals/runs/<date>
+node ../evals/src/cli/main.ts baseline --capture evals/runs/<date>
+node ../evals/src/cli/main.ts baseline --compare evals/runs/<date>
 ```
 
 The directory comes first and the flags come after it. Run the commands from the repository root. A relative path
@@ -839,7 +839,7 @@ whose path the command prints.
 `evals proof` checks that every stamp agrees with its evidence and with the issue tracker:
 
 ```bash
-GH_TOKEN=$(gh auth token) node ../evals/evals/src/cli/main.ts proof --since 2026-09-25
+GH_TOKEN=$(gh auth token) node ../evals/src/cli/main.ts proof --since 2026-09-25
 ```
 
 It checks four things for each skill.

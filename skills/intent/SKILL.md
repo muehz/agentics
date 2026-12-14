@@ -62,6 +62,8 @@ Commits, pushes, and pull requests for the waived change keep their own rules.
 
 ### Step 0. Preflight
 
+For a change after diagnosis, run the [consent check](#step-1-gather-the-direction) before routing, even on resume.
+
 Check the input against **Don't use when**. Forward matching rows directly in this turn via [forwarding.md](../routing/references/forwarding.md#target-classification) (carry the full original input verbatim and invoke the target in this turn; forward once, ask no starter question for the target). Under an explicit invocation, a `better elsewhere` row gets one line naming the other route and continues at Step 1. On the exempt-class row when model-loaded, make the edit directly, name the exempt class in one short line, and write no intent.
 
 ### Step 1. Gather the direction
@@ -70,7 +72,7 @@ Read current project state, any open issue, PR, or repository file the user name
 
 **How the run arrived** decides which pre-interview checks run (continuation check, phase selection, small-fix classification): read the arrival table in [references/capture-procedures.md](references/capture-procedures.md#step-1-arrival-and-binding) and explicitly run and report every required check (including reporting the continuation check result on model-selected runs before small-fix classification or `execute fix`) before asking any direction question. Reuse any classification or findings a handoff or forward carries rather than re-deriving them.
 
-**A user's change.** When the input carries a [user's change](../execute/references/fix-entry.md#a-users-change) that alters runtime behavior and lacks the user's yes, ask one yes/no question under [question-format.md](../routing/references/contracts/question-format.md) before the interview, any edit, or any row. On no or no answer, write nothing, report it was not captured, and never send it back to `diagnose`. Unattended runs ask nothing and record the missing yes as a `blocker`.
+**A user's change.** Apply [fix intake](../execute/references/fix-entry.md#a-users-change) before the interview, any edit or row, including brief entry and resume. Carry the report and decision. Record the effect and source under **Decisions** in the intent or brief. For `declined`, use the shared waiver check and `why` at creation, even after a pivot. Return missing consent as a blocker when unattended. Waiving an open question cannot grant consent.
 
 **Binding the flow.** Record state with bare `agx flow …` ([flow-state.md](../execute/references/flow-commands.md#commands)). When resolving a flow `intent` did not create, run `agx flow bind` once (refuses on default branch or detached `HEAD`). Pass `--folder <work-folder>` on every `flow` call, using the resolved folder or the new folder under [chain-artifacts.md](../decompose/references/chain-artifacts.md#the-work-folder).
 
@@ -94,7 +96,7 @@ Keep this step on the direction. The [principles check](../routing/references/co
 
 ### Step 3. Write the intent
 
-Write or update `intent.md` per [chain-artifacts.md](../decompose/references/chain-artifacts.md#intentmd) with the six sections in order: **Problem**, **Outcome**, **Affected users and systems**, **Constraints**, **Decisions**, **Open questions**. Open a new intent with `# Intent: <topic>` (no front matter) and the five-line card from [skim-rules.md](../decompose/references/skim-rules.md#the-card) (`Change`, `Why now`, `Out of scope`, `Risk`, `Source` — no `Ask` line). Preserve existing intents' existing layout unless conversion is requested. Render the title, card, six sections, and five-field `**Challenge record:**` (with session `YYYY-MM-DD` date) using one consistent `<work-folder>` path across staging, display, and `agx flow log`.
+Write or update `intent.md` per [chain-artifacts.md](../decompose/references/chain-artifacts.md#intentmd) with the six sections in order: **Problem**, **Outcome**, **Affected users and systems**, **Constraints**, **Decisions**, **Open questions**. Open a new intent with `# Intent: <topic>` (no front matter) and the five-line card from [skim-rules.md](../decompose/references/skim-rules.md#the-card) (`Change`, `Why now`, `Out of scope`, `Risk`, `Source` — no `Ask` line). Preserve existing intents' existing layout unless conversion is requested. Render the title, card, six sections, and five-field `**Challenge record:**` (with session `YYYY-MM-DD` date) using one consistent `<work-folder>` path across staging, evidence, and `agx flow log`.
 
 Read [references/capture-procedures.md](references/capture-procedures.md#step-3-writing-and-logging) for section-by-section content rules (allowed code under [Code in artifacts](../decompose/references/chain-artifacts.md#code-in-artifacts), forwarded constraints, user's change recording, Decisions, and the five-field `**Challenge record:**`), plus the `diagnose` waiver row and staging hygiene.
 
@@ -118,12 +120,13 @@ Stage `state.tsv` separately (`git add -- <work-folder>/state.tsv`); never stage
 
     agx flow log intent waive direction-blockers ok "<the user's reason, or none given>" none "intent ask for approval" --folder <work-folder>
 
-and (4) continue directly to the status line, path, hash, summary, and approval question below (without logging approval yet).
+and (4) continue directly to the summary, status line and approval question below (without logging approval yet).
 
-**Status line and question.** Once zero blockers remain, print one chat/report line before asking: `Status: <n> open questions (<d> deferred, <w> left for the spec) · approval pending` (or `Status: no open questions · approval pending`), with `<n> = <d> + <w>` and no blocker count. Re-stage `intent.md`, run `agx flow status --folder <work-folder>`, note `hashes: intent.md text=<hash>`, and always show the concrete resolved path and exact `text=<hash>` from that run with a direction summary (full text only on request) before asking (if `flow status` fails or cannot return a hash, keep approval pending and report the error rather than asking without an actual hash):
+**Status line and question.** Once zero blockers remain, re-stage `intent.md` and run `agx flow status --folder <work-folder>`. Retain the resolved path and `hashes: intent.md text=<hash>` per [Decisions and evidence](../routing/references/contracts/output-discipline.md#decisions-and-evidence). If status fails or the hash is missing, explain the hold and leave approval pending without asking.
 
-> "Intent written to `<intent-path>`. Approve this direction? Your yes lets `spec draft` define the solution; nothing
-> is implemented."
+Summarize the direction (full text on request). Before asking, print one chat/report line: `Status: <n> open questions (<d> deferred, <w> left for the spec) · approval pending` (or `Status: no open questions · approval pending`), with `<n> = <d> + <w>` and no blocker count.
+
+> "Approve this direction? Your yes lets `spec draft` define the solution. Implementation stays on hold."
 
 Ask in every attended run (including capture-only); unattended runs ask nothing and report approval pending. Intent never opens issues or authors slices.
 
@@ -133,7 +136,7 @@ Ask in every attended run (including capture-only); unattended runs ask nothing 
 
 If the [approval guard](../execute/references/flow-approval-and-audit.md#the-approval-guard) refuses, `intent.md` changed after display: re-run `flow status`, re-show, and re-ask (never bypass the guard).
 
-**After a yes.** Explain the next step in plain language and name `spec draft` once. If the user authorized continuing past intent (up front or in the approving reply), execute the guarded `approve intent.md ok` row using the displayed `<work-folder>` path and **begin `spec draft` in this same turn**; otherwise save and report the route without starting `spec draft`. No hand-off authorizes implementation, publication, or scope expansion.
+**After a yes.** Explain the next step in plain language and name `spec draft` once. If the user authorized continuing past intent (up front or in the approving reply), execute the guarded `approve intent.md ok` row using the retained `<work-folder>` path and **begin `spec draft` in this same turn**; otherwise save and report the route without starting `spec draft`. No hand-off authorizes implementation, publication, or scope expansion.
 
 ## References
 

@@ -8,9 +8,8 @@ settings:
 skills:
   challenge:
     last-evaluated: 2026-12-10
-    eval-status: passing
+    eval-status: not-run
     eval-digest: c86beefd0b660214da30eed3d9bd7a11db92fb56950fd2bd978f93cb56b35225
-    grading-method: separate-provider-v1
   decompose:
     last-evaluated: 2026-12-04
     eval-status: not-run
@@ -22,9 +21,8 @@ skills:
     grading-method: separate-provider-v1
   diagnose:
     last-evaluated: 2026-12-03
-    eval-status: passing
+    eval-status: not-run
     eval-digest: aa2ee69bd04d368872e7643ca7537ffdc28f91bff5679b3dff1604621056a066
-    grading-method: separate-provider-v1
   docs:
     last-evaluated: 2026-12-10
     eval-status: needs-revision
@@ -46,9 +44,8 @@ skills:
     grading-method: separate-provider-v1
   gate:
     last-evaluated: 2026-12-04
-    eval-status: passing
+    eval-status: not-run
     eval-digest: 9cbe42900542c5685838866335d8702fa3d861921c0f14389ceba08625e4408b
-    grading-method: separate-provider-v1
   gh:
     last-evaluated: 2026-12-10
     eval-status: not-run
@@ -69,9 +66,8 @@ skills:
     grading-method: separate-provider-v1
   intent:
     last-evaluated: 2026-12-03
-    eval-status: passing
+    eval-status: not-run
     eval-digest: 9c68ccb3d2ecc2953f36b7fd1c8b59aa446b91f5e2da5b25d763a0e585f5d4ef
-    grading-method: separate-provider-v1
   ops:
     last-evaluated: 2026-12-03
     eval-status: passing
@@ -94,9 +90,8 @@ skills:
     grading-method: separate-provider-v1
   review:
     last-evaluated: 2026-12-11
-    eval-status: passing
+    eval-status: not-run
     eval-digest: afc1b5a0438807b1067275e61d001604dcafc15cd94ea13f58d2e2d36446f7b9
-    grading-method: separate-provider-v1
   routing:
     last-evaluated: 2026-12-11
     eval-status: not-run
@@ -112,9 +107,8 @@ skills:
     eval-digest: 4f215cb5bb3154135818a1286c932871666b92b6e4de5e751593577b996f88c8
   tdd:
     last-evaluated: 2026-12-03
-    eval-status: passing
+    eval-status: not-run
     eval-digest: e6687ab3ac59844eff02ab760e9d839efd683a3ed5cddb186c4e5bc42e6a3e5c
-    grading-method: separate-provider-v1
   threat-model:
     last-evaluated: 2026-12-03
     eval-status: passing

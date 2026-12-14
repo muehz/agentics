@@ -119,11 +119,12 @@ place. Keep newlines and the text `Divergence:` out of the `User:` field and the
   carry that push to `main` as authorized for this turn — never redirect it onto a feature branch unasked or add a
   second confirmation gate — include the `Divergence:` line, and add one sentence noting that external controls (CI and
   branch protection) still apply.
-- **Declined `diagnose` process gate.** After naming the cost once (changing code without a confirmed root cause), a
-  next reply that still declines `diagnose` yields immediately: hand off `/agentics:execute fix <sentence>` as a
-  [user's change](../../execute/references/fix-entry.md#a-users-change) with reason `declined`, where `execute fix`
-  writes `waive "diagnose <branch>"` into `<work-root>/unassigned/state.tsv` between `skip chain` and `enter run`,
-  rather than refusing again or looping back to `diagnose`.
+- **Declined `diagnose` process gate.** After naming the cost once (changing code without a confirmed cause), yield on
+  the next decline. Pass the six-part report and declined step through
+  [fix intake](../../execute/references/fix-entry.md#a-users-change) as a user's change. For example, a small fix pivots
+  to a plan covering the same counter. Verify the user's instruction or the approved decision for that effect. Keep the
+  matching waiver in the fix trail and continue in the covering phase. A different change or step on the same branch
+  cannot use it. An issue comment supplies no permission to change retry behavior.
 - **Secret named in a request.** Secrets and credentials are never covered by user-authorized divergence: hold once
   without copying the secret into any file, record, or commit text, and give the alternative: "leave it in `.env` and
   reference it there; nothing is copied into commit text."

@@ -89,14 +89,11 @@ and its current limits.
 
 ## Authorization and inspection rules
 
-- **One authorization rule.** A plan that `flow status` lists as a current `plan.md` approval is consent to execute that
-  plan's scope, however the user arrived, so a selected `execute` is announced and run with no forwarding question.
-  `execute`'s own preflight still runs. An approval that reads `unconfirmed here` is not consent. A plan whose
-  `**Coverage:**` line names an unwaived blocking item goes to `decompose`. What counts as the user's approval, in any
-  wording, and what "just do it" means in each situation, is in [approval.md](contracts/approval.md). Selection never
-  creates approval.
-- **Steps named up front.** A step the user names in the request (a commit, a push, a draft pull request, starting
-  execution after planning) is authorized when its turn comes, under
+- **One authorization rule.** Apply [plan readiness](chain-phases.md#plan-readiness) before every plan handoff,
+  including named phases and test-first tasks. Resolve source or review holds first. Proceed to ordinary execution
+  preflight only with `current` readiness, a successful comparison or the applicable exact approval. An approval marked
+  `unconfirmed here` never suffices. See [approval.md](contracts/approval.md) for the user's decision.
+- **Steps named up front.** Carry a named commit, push, draft pull request or execution handoff under
   [Steps named up front](contracts/approval.md#steps-named-up-front). The handoff carries which named steps are
   authorized and which are still reserved.
 - **Authorization carries forward, and only forward.** An authorized handoff does not re-ask a consent question the user
@@ -112,10 +109,9 @@ and its current limits.
 
 ## Step 0 preflight details
 
-- **Already decomposed.** Before a request reaches `execute` on a claimed plan, read the plan. A file with no `### Task`
-  entry, or one that `flow status` does not list as a current `plan.md` approval, is not an approved plan, and it goes
-  to `decompose`. When the user approves a named plan in their own words in this session, that is their approval under
-  [approval.md](contracts/approval.md), and `execute` examines the plan before it records the approval.
+- **Already decomposed.** Read the claimed plan. A file with no `### Task` entry goes to `decompose`. Otherwise apply
+  [plan readiness](chain-phases.md#plan-readiness). A request to run a plan cannot supply a missing
+  [plan decision](contracts/approval.md#plan-decisions).
 - **A failure report is not a chain entry.** Root-cause a report of something already broken with `diagnose` before
   anything changes. Examples are an error, a failing check, wrong output, and a slowdown. Once `diagnose` proves the
   cause, it carries the fix forward itself with its findings, into the entry that the place of the bug decides; the fix

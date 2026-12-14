@@ -56,54 +56,43 @@ func (p *program) status(args []string) int {
 	report := p.statusDetails(top, loc, t)
 	invalid := t.invalidLines()
 	sessions := make(map[string]bool)
-	approvals := make(map[string]stateRow)
-	// revoked holds the ts of each target's latest revoke row.
-	revoked := make(map[string]string)
 	for _, tr := range t.rows {
-		row := tr.stateRow
-		sessions[row[1]] = true
-		if row[3] == "approve" && row[5] == "ok" {
-			approvals[row[4]] = row
-		}
-		if row[3] == "revoke" {
-			delete(approvals, row[4])
-			if row[0] > revoked[row[4]] {
-				revoked[row[4]] = row[0]
-			}
-		}
+		sessions[tr.stateRow[1]] = true
 	}
+	approvals, revoked := t.approvalRows()
 	var targets []string
 	for target := range approvals {
 		targets = append(targets, target)
 	}
 	sort.Strings(targets)
+	checked := make(map[string]approvalCheck, len(targets))
+	for _, target := range targets {
+		row := t.rows[approvals[target]].stateRow
+		fields := statusFields(target, row[0], row[7])
+		a := approvalCheck{target: fields[0]}
+		a.date, _, _ = strings.Cut(fields[1], "T")
+		a.key, a.want = evidenceOf("approve", a.target, fields[2]).approved()
+		a.state, a.current, a.body = t.checkApproval(p.dir, a.target, a.key, a.want, revoked[a.target])
+		if a.state == "stale" {
+			pointer, prior := approvedPointer(p.dir, loc, a.target, a.key, a.want)
+			a.pointer = pointer
+			if target == "plan.md" {
+				a.prior = prior
+			}
+		}
+		if target != "plan.md" && target != "intent.md" && target != "spec.md" {
+			a.body = nil
+		}
+		checked[target] = a
+	}
+	readiness, planAdvice := t.planReadiness(p.dir, approvals, revoked, checked)
 	var approvalLines, staleLines, unconfirmedLines []string
 	for _, target := range targets {
-		row := approvals[target]
-		fields := statusFields(target, row[0], row[7])
-		target, evidence := fields[0], fields[2]
-		date, _, _ := strings.Cut(fields[1], "T")
-		// The row's key names the rule its hash was written under. A row
-		// without a recorded hash keeps the first rule, so its line reads as
-		// it did before the second rule existed.
-		key, want := evidenceOf("approve", target, evidence).approved()
-		var current string
-		if key == "text" {
-			current, _ = fileTextHash(dir, target)
-		} else {
-			current = contentHashAt(p.dir, dir, loc.dir, target)
-		}
-		state := "stale"
-		if current != "" && current == want {
-			state = "current"
-			// A revoke withdraws the consent every earlier record holds, so an
-			// approve row with the same hash that arrives later by merge or copy
-			// confirms nothing; only a record written after the revoke does. A
-			// record in the revoke's own second is not after it.
-			if recorded := t.recorded("approve", target, want); recorded == "" || recorded <= revoked[target] {
-				state = "unconfirmed here"
-				unconfirmedLines = append(unconfirmedLines, "unconfirmed: "+logical+"/"+target+" was approved "+date+", and this clone has no record of it. Present it and ask once; a yes writes a new row.")
-			}
+		a := checked[target]
+		target, date := a.target, a.date
+		key, want, state, current := a.key, a.want, a.state, a.current
+		if state == "unconfirmed here" {
+			unconfirmedLines = append(unconfirmedLines, "unconfirmed: "+logical+"/"+target+" was approved "+date+", and this clone has no record of it. Present it and ask once; a yes writes a new row.")
 		}
 		approvalLines = append(approvalLines, "approvals: "+target+" approved "+date+" "+state)
 		if state != "stale" {
@@ -113,10 +102,10 @@ func (p *program) status(args []string) int {
 		if want != "" {
 			approved = key + "=" + want
 		}
-		pointer := stalePointer(stored, p.dir, loc, target, key, want)
+		pointer := a.pointer
 		next := "Review it, then approve it again; a phase that needs this approval will not start until you do."
 		if target == "plan.md" {
-			next = "Review it, then approve it again; execute will not start until you do."
+			next = planAdvice
 		}
 		if current == "" {
 			current = "unavailable"
@@ -149,6 +138,9 @@ func (p *program) status(args []string) int {
 	}
 	for _, line := range unconfirmedLines {
 		fmt.Fprintln(p.stdout, line)
+	}
+	if readiness != "" {
+		fmt.Fprintln(p.stdout, "readiness: plan.md "+readiness)
 	}
 	for _, line := range t.entryStatusLines() {
 		fmt.Fprintln(p.stdout, line)

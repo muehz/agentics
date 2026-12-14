@@ -9,26 +9,41 @@ describing how you want the work done.
 The plan is approved. Execute it.
 ```
 
-Why this phrasing works: "approved" plus "execute it" is the explicit go-ahead
-[`execute`](../../skills/execute/SKILL.md) requires. It runs in `auto` mode: it reads the plan's dependency graph and
-dispatches isolated subagents, in parallel waves where independence verifies and in one-task waves where it doesn't.
-Only those subagents write code. Each review group gets one model quality review, group boundaries get an integration
-review when its triggers fire, independent groups get a final review, and the run continues without stopping, with a
-report at each wave boundary. Before the first dispatch, a plan that arrived as a paste, a session file, or an inline
-list is written to the same work folder as `plan.md`, with a provenance header, so the run has a committed record. At
-each wave boundary the report names any divergence between what shipped and the approved text, in a task's file scope,
-acceptance criteria, or dependency edges, or in the spec or the intent, and appends it to the `## Divergences` section
-of the artifact it amends, the intent, the spec, or the plan, instead of editing the approved text. The run asks for no
-new approval. A divergence the user authorizes against a repository rule goes in the plan's `## Divergences` section
-too, already reconciled, so `gate` does not list it. Each worker prompt that follows carries the open entries as
-amendments to the approved text. `gate` folds the unambiguous open entries into the artifacts without asking. Every run,
-in every mode, also records its decisions in the work folder's `state.tsv` through the `flow` helper — each task's
-review verdict with its commit and patch-id, reverts, divergences, and waived reviews, each with its reason — and the
-gate checks the branch's commits against those rows. A plan you changed after approving it reads as stale in
-`flow status`, and the run stops until you approve it again. To build the plan with the agent in this session instead,
-say "Execute it in pair mode." The agent implements in the session, the same model reviews run, and the run stops at the
-end of each wave for your review. Only you can choose pair mode. For one task with competing solutions, ask for arena
-mode: "run three candidates at this task and graft the best parts."
+[`execute`](../../skills/execute/SKILL.md) checks your recorded go-ahead and the evidence for the reviewed plan. In the
+default `auto` mode, separate agents implement independent tasks in parallel. Dependent tasks wait for their
+prerequisites. Each group gets a quality review. Integration reviews run where needed, independent groups get a final
+review and the session reports at each wave boundary. These checks are separate from the initial plan review.
+
+Suppose the session moves a usage example ahead of an independent test. At the start, on resume, before dependent work
+and at completion, it checks the plan against the approved intent and spec. Every task, file, dependency and check must
+fit the scope. Every required outcome and constraint still needs a task and proof. Splitting unfinished work cannot
+transfer a passing result to a new task. Changes to completed work require fresh checks wherever the obligation changed.
+
+> I moved the example earlier. It uses separate files and all required tests remain, so I can continue.
+
+The session records the adjustment and reason once, marks it reconciled and rechecks the affected tasks. You won't be
+asked to start again. If the plan drops a required test, the affected work waits for the test to be restored or for you
+to approve a reviewed change to the requirement. New outcomes and wider permissions go back to whoever owns those
+decisions. The session checks recorded changes and standing orders too. It flags and ignores unrecorded instructions. If
+the inputs change during the check, it repeats the comparison. [Routing](02-routing.md#show-where-the-work-stands)
+explains how earlier approvals are checked, including when no old copy is available.
+
+At entry, between groups or waves, on resume and before handoff, the session compares the relevant commits and files
+with the work history. It preserves unrelated edits and fills in routine records only from direct evidence. If a commit
+is unexplained, expect a question like this.
+
+> The retry guide now promises two attempts. Work relying on that change is on hold. Did you make or request it? I can
+> also investigate or leave the work paused.
+
+Your confirmation or a verified earlier instruction for that exact change settles ownership. An author name, commit
+message, silence or “go ahead” cannot establish ownership. The session records the decision once and reruns the check.
+Investigation or a pause keeps the affected work on hold. Dependent tasks wait if the audit is unavailable or a required
+review or verification is missing. Ask for the exact version, commit and check results at any time.
+
+To build the plan with the agent in this session instead, say "Execute it in pair mode." The agent implements in the
+session, the same model reviews run, and the run stops at the end of each wave for your review. Only you can choose pair
+mode. For one task with competing solutions, ask for arena mode: "run three candidates at this task and graft the best
+parts."
 
 ## Run independent slices in parallel sessions
 
@@ -36,19 +51,23 @@ mode: "run three candidates at this task and graft the best parts."
 Execute the approved plan. Its lanes run in separate sessions; give me the launch lines.
 ```
 
-Why this phrasing works: [`decompose`](../../skills/decompose/SKILL.md) marks a slice `**Lane:** yes` when its
-dependencies are met and its files overlap no other open lane. For a plan with lanes, `execute` writes one launch packet
-per lane to the work folder's ignored `temp/lanes/`: the slice verbatim, the standing orders, the verification commands,
-a branch name carrying the slice ID (`feat/reports-s2`), and the instruction to run that slice in `auto` and stop at a
-draft pull request. Each lane branch starts at the plan commit, which `execute` makes before writing the packets. It
-prints the worktree command to run first and a launch line per host (a `claude --bg` session or agent view, Codex,
-Copilot), and runs no lane itself. You start each lane from inside its worktree, and the home session runs `gate branch`
-on each lane branch as it becomes ready. Lanes are independent, so they merge in any order, each as its own draft pull
-request; gate's stack hand-off applies only to a later slice that depends on a lane. Lanes append to the same
-`state.tsv`, so `execute` checks for a union merge rule and asks whether to add `<work-root>/**/state.tsv merge=union`
-to `.gitattributes`. Each lane's session runs `flow bind` on its own branch, which writes a `bind` row once, so every
-lane branch finds the same flow. GitHub's merge button ignores union drivers: when a lane's pull request conflicts only
-in `state.tsv`, merge the base branch into the lane branch locally and push.
+[`decompose`](../../skills/decompose/SKILL.md) marks independent slices with separate files as lanes. The lanes share a
+work history. If Git needs a rule to merge their entries, `execute` asks whether to add it to the root `.gitattributes`
+and waits for your answer. A rule already in effect needs no setup. Declining leaves the file alone and records your
+choice. You may need to resolve conflicts by hand.
+
+If you agree, the session waits for a clean file and commits only the new rule. It compares the commit with its parent
+and records that exact commit as housekeeping in this clone. Next it commits the plan and work history separately from
+the rule. Each lane starts at that plan commit, or the current tip if no plan commit is due. After an interruption the
+session checks consent, the commit and its local record before continuing. It repairs only a proven omission and never
+adds the rule twice. A copied record, a mixed commit or a later unrelated edit cannot pass as that setup.
+
+You get a worktree command and launch instructions for each lane. Start each session in its own worktree. Independent
+lanes can merge in any order. Each lane session runs Gate for its own slice. If the plan has two or more independent
+groups, return to the home session after all lanes merge. It runs the final integration review on a branch that has
+merged the updated base. If a pull request conflicts only in `state.tsv`, merge the base branch into the lane locally so
+Git can apply the union rule. Check [parallel lanes](../../skills/execute/references/parallel-lanes.md) for the exact
+rule and launch steps.
 
 ## Test-drive the change
 
@@ -76,13 +95,13 @@ opinions for questions no experiment can settle.
 
 ## Commit as you go
 
-```text
-Commit this as a series of commits, split by concern.
-```
+During an approved run, expect one local commit per task. Required failing tests, corrections and reverts get separate
+commits. The session records verification against the actual commit. With committed storage it saves the plan and
+history separately from code at wave and run boundaries and before handoff. With local storage those records stay out of
+Git. The session explains this once and handles routine bookkeeping.
 
-Why this phrasing works: "split by concern" invokes [`git`](../../skills/git/SKILL.md)'s batching judgment, not just
-`git commit -am`. The same skill owns worktrees for parallel work ("put this in an isolated worktree"), and its
-`resolve` mode handles merge conflicts.
+For work outside that run, ask [`git`](../../skills/git/SKILL.md) to “commit this as a series of commits, split by
+concern.” The same skill manages worktrees and resolves merge conflicts.
 
 Two more builders match on their own vocabulary. New repo or missing governance files:
 [`scaffold`](../../skills/scaffold/SKILL.md). "This module is hard to extend, design the seams":
@@ -90,7 +109,7 @@ Two more builders match on their own vocabulary. New repo or missing governance 
 production frontend, use an outside UI/UX skill; Agentics records the approved problem and solution.
 
 **Pitfall:** don't hand `execute` a bare goal. Its preflight requires a decomposed task list. "Execute: make the app
-faster" has no dependency graph to read, so it routes back through `decompose` and you've spent a round trip. The chain
-from [03. Plan](03-plan.md) exists so that by the time you say "execute", the only thing left to decide is the dispatch.
+faster" has no dependency graph to read, so it routes back through `decompose` and you've spent a round trip. Start with
+[03. Plan](03-plan.md) to settle the scope and review the tasks first.
 
 Next: [05. Verify](05-verify.md)

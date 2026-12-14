@@ -9,12 +9,16 @@ import (
 type stateRow []string
 
 func rowsOf(path string) []stateRow {
+	return readRows(path, nil)
+}
+
+func readRows(path string, observe func(stateRow)) []stateRow {
 	countStateRead(path)
 	body, err := os.ReadFile(path)
 	if err != nil {
 		return nil
 	}
-	return rowsIn(body)
+	return parseRows(body, observe)
 }
 
 // rowsIn parses state.tsv bytes as rowsOf does: identical rows count once, and
@@ -23,6 +27,11 @@ func rowsOf(path string) []stateRow {
 // before it: comment lines, header rows and lines short of nine cells are
 // skipped wherever they appear.
 func rowsIn(body []byte) []stateRow {
+	return parseRows(body, nil)
+}
+
+// parseRows reports each write before identical rows collapse into one event.
+func parseRows(body []byte, observe func(stateRow)) []stateRow {
 	var rows []stateRow
 	seen := make(map[string]bool)
 	for _, line := range strings.Split(string(body), "\n") {
@@ -30,7 +39,13 @@ func rowsIn(body []byte) []stateRow {
 			continue
 		}
 		cells := strings.Split(line, "\t")
-		if len(cells) < 9 || cells[0] == "ts" || seen[line] {
+		if len(cells) < 9 || cells[0] == "ts" {
+			continue
+		}
+		if observe != nil {
+			observe(cells)
+		}
+		if seen[line] {
 			continue
 		}
 		seen[line] = true

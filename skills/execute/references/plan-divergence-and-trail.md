@@ -6,7 +6,8 @@ to.
 ## Plan divergence
 
 A committed artifact that silently disagrees with the diff is a stale record, which is worse than no record. At each
-wave boundary report, compare what shipped with the approved text. Three kinds of difference count:
+wave boundary report apply [plan readiness](plan-readiness.md), then compare what shipped with the checked outline and
+governing sources. Three kinds of difference count:
 
 - **Plan fields.** The packet's file scope (`**Files:**`), acceptance criteria (`**Acceptance Criteria:**`), or
   dependency edges (the packet's `**Dependencies:**` value and the plan's `## Dependency Graph`, not the
@@ -14,8 +15,8 @@ wave boundary report, compare what shipped with the approved text. Three kinds o
 - **Spec.** Shipped behavior, an interface, or a success criterion that differs from `spec.md`.
 - **Intent.** An outcome, constraint, or decision in `intent.md` that no longer holds.
 
-Wording, names, and formatting are not divergences. You decide whether a difference counts. Ask the user nothing. A
-user-authorized divergence is a separate kind that the user states, so nothing compares it; see
+Wording, names, and formatting are not divergences. Classify observed differences yourself. A user-authorized divergence
+is a separate kind that the user states, so check its authorization and scope separately under
 [User-authorized divergence](#user-authorized-divergence).
 
 For the plan fields, a divergence is any of these:
@@ -42,22 +43,19 @@ and not part of any task packet's `**Files:**` list.
 Record a divergence: **append** one entry to the `## Divergences` section of the artifact it amends, in the directory
 that `flow path --folder <plan folder>` prints. Use the entry format in
 [chain-artifacts.md](../../decompose/references/chain-artifacts.md#the-divergences-section). **Never edit the body of an
-approved artifact to record a divergence.** A body edit makes the approval `stale`, and a stale plan approval stops the
-run. The approval hash leaves the section out, so an appended entry leaves the approval `current`. A file with no such
-heading gets one at its end with its first entry. In a committed work folder, stage the artifact path again after the
-write, as Step 1 sub-step 2 does. Execute commits it in the wave's artifact commit, under the run's commit
-authorization, with no approval question. Nothing here pushes.
+approved artifact to record a divergence.** Record an already-applied adjustment once as reconciled under
+[plan readiness](plan-readiness.md). An appended entry leaves the authorization unchanged. A file with no such heading
+gets one at its end with its first entry. In a committed work folder, stage the artifact path again after the write, as
+Step 1 sub-step 2 does. Execute commits it in the wave's artifact commit, under the run's commit authorization, with no
+approval question. Nothing here pushes.
 
-**Self-check.** Before you write to an approved artifact, run `flow status` and note whether its approval reads
-`current`. After the write, run it again. When the approval read `current` before and reads `stale` after, the write
-changed the body. Rebuild the file from its last staged or committed content plus the new entries only, stage it, and
-run `flow status` once more. Continue the run and ask for no new approval. When the approval was already `stale` before
-the write, a hand edit or an earlier body edit caused it. Rebuild nothing, because that would undo a user's edit. Append
-the entry. For `plan.md`, stop the run for a new approval, as Step 0 requires. For `spec.md` and `intent.md`, continue;
-the approval stays `stale`.
+**Self-check.** Before appending, read the full file and `flow status`. Recheck both afterward. If anything changed
+beyond the intended append, preserve user edits, correct only your own unintended changes and repeat
+[plan readiness](plan-readiness.md). Never rebuild from a staged or committed copy over newer edits. A stale plan
+requires the table. A stale required source holds affected work until resolved with its owner.
 
-**Stops.** Divergences do not stop the run. Stop only for something outside the authorization: scope expansion past the
-intent, a contradicted user decision, a destructive step, or an external publication.
+**Stops.** Recording a divergence grants no permission. Hold affected work for unresolved scope or proof, contradicted
+decisions, unauthorized destructive steps or external publication.
 
     ## Divergences
 
@@ -80,16 +78,17 @@ A spec or intent entry quotes its target the same way, as `"spec.md <field>"` or
 target's words become separate arguments, and the call prints the usage and exits 1 with no row written.
 
 An open entry with no row that holds its hash reads `unrecorded` in `flow status`, and so does an entry whose text
-changed after its row ([flow-state.md](flow-approval-and-audit.md#standing-orders-and-divergences)). A divergence found
-mid-wave waits for that report. A run that never reaches a boundary has nothing verified to record. An entry other than
-a `rule` entry that touches a not-yet-implemented packet sends that packet back through Stage 1 per the **Stage 1
+changed after its row ([flow-state.md](flow-approval-and-audit.md#standing-orders-and-divergences)). A shipped
+difference found mid-wave waits for that report. Record a verified plan adjustment before acting on it. An entry other
+than a `rule` entry that touches a not-yet-implemented packet sends that packet back through Stage 1 per the **Stage 1
 dispatch rule**. The report names each packet it re-reviews.
 
 ### User-authorized divergence
 
 A [user-authorized divergence](../../routing/references/user-authorized-divergence.md) is a departure from a repository
-rule that the user decided on. It amends no approved text, so nothing compares it and `gate` has nothing to reconcile.
-When the run has a plan, the controller appends one entry for it to the plan's `## Divergences`, already reconciled:
+rule that the user decided on. Check the recorded exception against its authorized scope. It amends no approved text and
+`gate` has nothing to reconcile. When the run has a plan, the controller appends one entry for it to the plan's
+`## Divergences`, already reconciled:
 
     - **<date>, execute wave <n>, <task-id> rule** — <rule> (<document>). User: "<their words>". Reason: <reason>. Reconciled: <YYYY-MM-DD>.
 
@@ -119,12 +118,12 @@ A `rule` entry never sends a packet back through Stage 1 on its own. When the de
 scope, acceptance criteria, or edges, the comparison records that plan divergence as its own entry, as it does today,
 and that entry alone triggers the re-review. The two entries are separate.
 
-When the authorized departure also makes the work differ from `spec.md` or `intent.md`, the wave-boundary comparison
-would append an ordinary open entry for it, and gate Step 5 would fold that departure into the approved text only after
-the user approves the reconciled text. The controller instead appends the matching entry to that artifact's
-`## Divergences`, already ending `Reconciled: <YYYY-MM-DD>.`, with a `diverge <artifact> <field>` row written with
-`--entry last`. Because the entry is already reconciled, Step 5 never lists it. The `rule` entry names the user's
-decision it rests on.
+Only within the approved outcomes, checks and permissions, when the authorized departure also makes the work differ from
+`spec.md` or `intent.md`, the wave-boundary comparison would append an ordinary open entry for it, and gate Step 5 would
+fold that departure into the approved text only after the user approves the reconciled text. The controller instead
+appends the matching entry to that artifact's `## Divergences`, already ending `Reconciled: <YYYY-MM-DD>.`, with a
+`diverge <artifact> <field>` row written with `--entry last`. Because the entry is already reconciled, Step 5 never
+lists it. The `rule` entry names the user's decision it rests on.
 
 ### The stack-base resolver
 

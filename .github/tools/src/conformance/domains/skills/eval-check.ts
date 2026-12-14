@@ -35,7 +35,7 @@ export const NODE_FLAGS: readonly string[] = [
 ];
 
 /** The engine's main entry, relative to the root of a muehz/evals clone. */
-const MAIN_ENTRY = ["evals", "src", "cli", "main.ts"];
+const MAIN_ENTRY = ["src", "cli", "main.ts"];
 
 /** How many trailing stderr lines an audit error carries. */
 const STDERR_TAIL_LINES = 30;

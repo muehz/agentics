@@ -91,9 +91,8 @@ such as `"skip X"`, gives no reason and logs `none given`):
 
     agx flow log decompose waive coverage ok "<item ids>: <reason, or none given>" none "decompose ask for approval" --folder <work-folder>
 
-When a waiver reply also explicitly approves the plan (for example, `"skip X and approve it"`), update `**Coverage:**`,
-restage, write the `waive coverage` row, show the post-waiver `flow status` `text=<hash>`, and write `approve plan.md`
-against that post-waiver hash in the same reply with no second approval question.
+If the waiver changes the draft, update `**Coverage:**`, restage and log the waiver. Recheck the corrected plan before
+offering the new version. Even "skip X and approve it" cannot approve text the user has yet to see.
 
 A fix or waiver changes only the plan or the recorded waiver, never `spec.md` or `intent.md`.
 
@@ -110,18 +109,51 @@ or one of the `n/a — …` forms above. A waived item appears under `waived`, w
 the line always reflects the whole plan. Items the source assigns outside the selected set take
 `n/a — outside selected slice` and never block the execution offer.
 
+## Review corrections
+
+Use this check before offering a corrected draft, on resume and after approved reconciliation. In a work folder read the
+latest `review plan` in trail order. Match the proposal, verdict, revision, round and findings to
+[Provenance](plan-template.md#provenance). Never reach past a newer review. If that review returned `REVISE`, keep
+`review plan failed` and require the proof below. A correction check never writes a review or approval row. For a
+session plan retain checks in Provenance and verify the exact session text on handoff without writing rows.
+
+On resume verify existing proof first. Record a result only for a new check.
+
+### Record a correction
+
+1. Recheck every Critical and Important finding against the final tasks. In draft Provenance record each finding,
+   location, fix and observable check result. Recheck final coverage against the sources, including required tests, and
+   verify each claimed waiver by item. A coverage waiver cannot close a review blocker.
+2. Finish Provenance and formatting before taking the plan's `text=` hash from `agx flow status --folder <work-folder>`.
+   Verify the saved version still matches the checks. Log the result after its failed review row. Use the actual review
+   revision and round. Put the hash only in the reason so the note does not change the plan it names.
+
+       agx flow log decompose note coverage <ok|failed> "rev=<n> round=<k> text=<hash> <checked findings and coverage or remaining gaps>" "plan.md#provenance" "<next>" --folder <work-folder>
+
+    Use `ok` only when every blocker is fixed and verified and no required coverage is missing without a recorded
+    waiver. Otherwise use `failed`, identify the gaps and pause. A missing hash or failed write holds the plan.
+
+### Verify existing proof
+
+1. Require the latest `note coverage` after that review to be `ok`, point to the correction record and match all three
+   values. Check its results against every finding and final coverage. An earlier success cannot override a later
+   failure. Missing, partial, stale or inconsistent proof holds work for Decompose to recover and recheck. Reuse a
+   verified result without another row.
+2. Before readiness match the current draft. After readiness match the version that received guarded approval **before**
+   comparing any later edits. Use the approved hash and verified provenance. Never substitute a changed working copy for
+   missing proof.
+3. After the user approves a reconciliation at Gate, retain closure only if the findings, fixes and coverage are
+   unchanged. Recheck them and record a fresh result against the reconciled hash, preserving all earlier rows. If
+   anything no longer holds, record failure and return to Decompose.
+
 ## Standalone re-run
 
-A re-check requested on its own ("re-check coverage"), for example after `/agentics:spec align` or a plan edit, re-runs
-this pass and does not redo decomposition. Where the result goes depends on the plan's approval in `flow status`:
+Recheck coverage without redoing decomposition, creating the plan or running another challenge.
 
-| Plan approval                   | Where the result goes                                                                                                                                            |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `current` or `unconfirmed here` | A `note coverage` row: status `ok` and evidence `none` when nothing blocks, else status `failed` and the blocking item ids in its `why`. The plan is not edited. |
-| Otherwise: none, or `stale`     | The `**Coverage:**` line is rewritten, and the plan is staged as an update per [save-and-stage.md](save-and-stage.md).                                           |
-
-An approved plan is not edited, because an edit makes its approval stale and would ask the user to approve the same
-tasks again. When the re-run finds a blocking item on an approved plan, report it with its items and offer the fix: a
-plan update, which then needs a new approval, or a waiver row. When the user waives coverage on an approved plan, write
-`waive coverage` to `state.tsv` only — do not edit `plan.md`'s `**Coverage:**` line and do not ask for a reason. Emit no
-`create plan.md` row and no `challenge` row. This pass does not change the plan's header.
+- For an unapproved draft, update `**Coverage:**` and stage per [save-and-stage.md](save-and-stage.md). Recheck
+  [review corrections](#review-corrections) if required.
+- With an existing approval, including stale or unconfirmed, leave the plan untouched. Log `note coverage` with `failed`
+  and the blocking IDs for any failure. If the latest review failed, follow [Review corrections](#review-corrections)
+  for any new note. A coverage pass alone cannot clear the hold. Otherwise log `ok` with evidence `none` when clear.
+  Report blocking items and offer a fix or waiver. Log authorized waivers only in the trail. Apply
+  [re-entry](step-procedures.md#step-0-preflight-edge-cases) before continuing.

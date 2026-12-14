@@ -11,8 +11,9 @@ import (
 // The ledger records, in one clone, the rows written there that a read must
 // tell from rows that arrived by commit: approvals written through the content
 // guard (approve), standing orders (order), rule divergences (rule), commit
-// rows (commit) and finding waivers (waive). A state.tsv row can be copied or
-// committed into another clone; the ledger cannot, because it lives in the Git
+// rows (commit) and finding waivers (waive). A plan-source line additionally
+// attests the source chain of a guarded plan, never consent by itself.
+// A state.tsv row can travel to another clone. The ledger lives in the Git
 // directory, which Git neither commits nor lists.
 
 // ledgerEntry is one ledger line without its timestamp, the part a lookup compares.
@@ -83,11 +84,11 @@ func resolvedPath(path string) string {
 
 // appendLedger appends entry to the ledger in the common Git directory common
 // with one write on an append handle, as appendState appends a row.
-func appendLedger(common string, entry ledgerEntry, now func() time.Time) error {
+func appendLedger(common string, entry ledgerEntry, at time.Time) error {
 	if common == "" {
 		return errNoLedger
 	}
-	fields := []string{now().UTC().Format("2006-01-02T15:04:05Z"), entry.kind, entry.folder, entry.target, entry.hash}
+	fields := []string{at.UTC().Format("2006-01-02T15:04:05Z"), entry.kind, entry.folder, entry.target, entry.hash}
 	for _, field := range fields {
 		// A separator inside a field would split it into other fields or another
 		// line, which a lookup could then match.
@@ -111,12 +112,38 @@ func appendLedger(common string, entry ledgerEntry, now func() time.Time) error 
 	return closeErr
 }
 
+// Each approval write needs a local receipt for its target, hash and second.
+// Count writes before deduplication so an identical retry cannot lend its
+// receipt to a different approval in the same second.
+type approvalEvent struct{ target, hash, at string }
+
+type receiptCounts struct{ writes, receipts int }
+
+type approvalEvents map[approvalEvent]receiptCounts
+
+func (events approvalEvents) count(r stateRow) {
+	if r[3] != "approve" || r[5] != "ok" {
+		return
+	}
+	switch r[4] {
+	case "plan.md", "spec.md", "intent.md":
+		_, hash := cellOf(r).approved()
+		if hash != "" {
+			key := approvalEvent{r[4], hash, r[0]}
+			counts := events[key]
+			counts.writes++
+			events[key] = counts
+		}
+	}
+}
+
 // readLedger returns the entries of the ledger in the common Git directory common,
 // each with the latest timestamp among its lines, so that a lookup can tell a
 // record written after a revoke row from one written before it. It is empty
 // outside a repository, without Git, or when no line was written. A line
-// without five fields is skipped.
-func readLedger(common string) map[ledgerEntry]string {
+// without five fields is skipped. The same pass counts receipts for the
+// approval events in this folder, including earlier source approvals.
+func readLedger(common, folder string, events approvalEvents) map[ledgerEntry]string {
 	entries := make(map[ledgerEntry]string)
 	if common == "" {
 		return entries
@@ -132,6 +159,27 @@ func readLedger(common string) map[ledgerEntry]string {
 		}
 		// The timestamp has one fixed width, so the later of two sorts last.
 		entry := ledgerEntry{fields[1], fields[2], fields[3], fields[4]}
+		if entry.kind == "approve" && entry.folder == folder {
+			key := approvalEvent{entry.target, entry.hash, fields[0]}
+			if counts, ok := events[key]; ok {
+				counts.receipts++
+				events[key] = counts
+			}
+		}
+		if entry.kind == "approve" && entry.target == "plan.md" {
+			// Ledger order breaks timestamp ties. A new approval can be
+			// complete without a link, or writing the link can fail.
+			if fields[0] >= entries[entry] {
+				delete(entries, ledgerEntry{"plan-source", entry.folder, entry.target, entry.hash})
+			}
+		}
+		if entry.kind == "plan-source" {
+			// Both ledger lines use one clock sample.
+			approval := ledgerEntry{"approve", entry.folder, entry.target, entry.hash}
+			if fields[0] != entries[approval] {
+				continue
+			}
+		}
 		if fields[0] > entries[entry] {
 			entries[entry] = fields[0]
 		}

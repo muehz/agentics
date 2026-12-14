@@ -38,16 +38,16 @@ derived-from: [intent.md]
 Set `derived-from` to `[intent.md]` when the work folder holds one, and to `none` otherwise, including a legacy design
 read in place. The header holds no other field.
 
-Write the `**Challenge record:**` entry under **Scope Decisions** when the Step 4 challenge ran, was declined, or was
-left pending, with the contract's five fields. A Clear scan writes no entry. Never copy an intent's challenge as proof
-of a new solution review.
+Write the five-field [challenge record](../../decompose/references/chain-provenance.md#challenge-record) under **Scope
+Decisions** for this solution's challenge, including a refusal or pending round. A Clear scan writes no entry. Apply
+[solution questions](draft.md#solution-questions) to the record, **Further Notes** and the approval decision.
 
 Then in the chat reply itself (not only inside a full-spec paste), reproduce the five card lines verbatim (`Change`,
-`Why now`, `Out of scope`, `Ask`, `Risk` — shape from `skim-rules.md`, content sourced/assumed), **At a glance**,
-Verification with named seams, and the path. **Pre-send checklist (every draft reply):** principles result (if
-applicable), policy line, triggered threat-model offer, numbered challenge questions (if any), card, At a glance,
-Verification, path, charter-loaded review line/row, bare `Tier: ` line, and approval question or `decompose` handoff.
-Ask no permission for the reversible draft.
+`Why now`, `Out of scope`, `Ask`, `Risk` — shape from `skim-rules.md`, content sourced/assumed), **At a glance**, and
+Verification with named seams. **Pre-send checklist (every draft reply):** principles result (if applicable), policy
+line, triggered threat-model offer, numbered challenge questions (if any), card, At a glance, Verification,
+charter-based review outcome, bare `Tier: ` line, and approval question, handoff or blocker report. Ask no permission
+for the reversible draft.
 
 #### Rows and staging
 
@@ -72,16 +72,18 @@ agx flow log spec pause spec.md pending "<what is pending>" none "<next>"
 
 - **Mandatory row checklist before first review:** after staging `spec.md`, log in order and run
   `git add -- <work-folder>/state.tsv` after **each** row (including `review`): (1) `create spec.md`, (2)
-  `challenge spec.md` (`ok` + `scan=clear`, `declined`, or `pending` + `next="spec resume the challenge"`), (3) write
-  `**Spec review:**`, restage `spec.md`, then log `review spec.md` so `reviewed text=` matches the approval hash (never
-  a second `create`). On `yes`, pass that shown hash to `approve --expect-blob <hash>`, stage `state.tsv`, and commit
-  both (simulated if no git repo, never skipped).
+  `challenge spec.md` per [Step 4](draft.md#solution-questions) (`ok` + `scan=clear` for a Clear scan) or the applicable
+  scan waiver when there was no challenge or scan, (3) write `**Spec review:**`, restage `spec.md`, then log
+  `review spec.md` so `reviewed text=` matches the approval hash (never a second `create`). On `yes`, pass the offered
+  version's original hash to `approve --expect-blob <hash>`, stage `state.tsv`, and commit both (simulated if no git
+  repo, never skipped).
 - A `review` row's `<ts>` is dispatch UTC time (`date -u +%Y-%m-%dT%H:%M:%SZ` /
   `(Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')`), `blocked` is total latency seconds, `<hash>` is
-  `flow status`'s `text=` hash, status is `ok` (no Critical/Important) or `failed`, and `<next>` is
-  `spec ask for approval` (elevated/spec-only/existing `plan.md`), `decompose write the plan` (routine hand-off),
-  `spec revise the spec` (`failed`), or `spec resume the challenge` (`pending` challenge).
-- `approve` passes `--expect-blob <hash>` shown to the user ([the approval guard](#approval)).
+  `flow status`'s `text=` hash and status is `ok` (no Critical/Important) or `failed`. For a pending challenge or open
+  solution blocker, set `<next>` on both challenge and review rows to `spec resume the challenge`. Otherwise use
+  `spec review the draft` on the challenge row and `spec revise the spec` (failed), `spec ask for approval`
+  (elevated/spec-only/existing `plan.md`) or `decompose write the plan` (routine handoff) on review.
+- `approve` passes the retained hash via `--expect-blob <hash>` ([the approval guard](#approval)).
 
 #### Independent review
 
@@ -146,26 +148,29 @@ beginning literally `Tier: ` (never preceded by `**Tier:**`) with its plain mean
 
 #### Approval
 
-Whether this skill asks is decided by the approval table in [SKILL.md](../SKILL.md#approval). When it asks:
+Check [solution questions](draft.md#solution-questions) before each offer, handoff or approval write, including on
+resume. A pending challenge or open blocker stops both routes. Show the consequence and who can resolve it, keeping
+optional follow-ups visible. Otherwise use the approval table in [SKILL.md](../SKILL.md#approval). When it asks:
 
-1. Show the review's findings: each presented finding with its location, or `spec review: no findings`, and say so when
-   the review was a self-read. Name any element labeled "assumed, pending author confirmation".
-2. Run (or show) `agx flow status --folder <work-folder>`, then include explicit `Path:` and `text=<hash>` lines beside
-   the summary (using a labeled placeholder when `flow status` cannot run).
-3. Ask once: "Approve this spec? Your yes records the approval, which permits the handoff to `decompose`."
+1. Show each presented finding and the part it affects, or `spec review: no findings`. Disclose any self-read and name
+   every element labeled "assumed, pending author confirmation".
+2. Run `agx flow status --folder <work-folder>`. Retain the path and `text=<hash>` for the version summarized. If
+   unavailable, explain why approval must wait. Never ask or write an approval with a placeholder.
+3. Ask once: "Approve this spec? Your yes records the decision and permits a handoff to planning." For a spec-only
+   request, say instead that approval records the decision and work stops here.
 
 The answer decides what follows, under [approval.md](../../routing/references/contracts/approval.md):
 
-| Answer                                | What follows                                                                                                                                                                                                                                                                                          |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A yes, in any wording                 | Same turn: confirm `spec.md` unchanged (placeholder hash counts read-only), write `approve spec.md` `--expect-blob <hash>`, stage `state.tsv`, commit both ([commit.md](../../git/references/commit.md#the-commit-contract); committed only after `git log -1 --stat`, else proposed), hand off/stop. |
-| An edit request ("yes, but change X") | Make the change. When it changes reviewed scope, it starts a new review revision. Show the result and its new hash, and ask again.                                                                                                                                                                    |
-| A no                                  | Write the `approve spec.md` row with status `declined`. Say the spec is written and unapproved. Do not ask again about the same text; a revision reopens the question.                                                                                                                                |
-| "Not yet"                             | Write a `pause spec.md` row whose `next` reads `spec ask the approval again`. Do not ask again about the same text.                                                                                                                                                                                   |
-| No answer                             | Write no row.                                                                                                                                                                                                                                                                                         |
+| Answer                                | What follows                                                                                                                                                                                                                                                                        |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A yes, in any wording                 | Same turn: confirm `spec.md` unchanged against the offer, write `approve spec.md` `--expect-blob <hash>`, stage `state.tsv`, commit both ([commit.md](../../git/references/commit.md#the-commit-contract); committed only after `git log -1 --stat`, else proposed), hand off/stop. |
+| An edit request ("yes, but change X") | Make the change. When it changes reviewed scope, it starts a new review revision. Repeat the offer steps for the revision.                                                                                                                                                          |
+| A no                                  | Write the `approve spec.md` row with status `declined`. Say the spec is written and unapproved. Do not ask again about the same text; a revision reopens the question.                                                                                                              |
+| "Not yet"                             | Write a `pause spec.md` row whose `next` reads `spec ask the approval again`. Do not ask again about the same text.                                                                                                                                                                 |
+| No answer                             | Write no row.                                                                                                                                                                                                                                                                       |
 
 When [the approval guard](../../execute/references/flow-approval-and-audit.md#the-approval-guard) refuses the row, the
-spec changed after it was shown. Run `flow status` again, show the spec's new hash and what changed, and ask again.
+spec changed after it was shown. Explain what changed and repeat the offer steps with fresh `flow status` evidence.
 Never write the row with other evidence to get past the guard. An approval the user gave before the spec was written and
 reviewed is not an approval of its content: ask the question after the review.
 
@@ -263,7 +268,8 @@ Cover the feature's real footprint without padding stories.
 
 ## Further Notes
 
-Optional: include when noting presented review findings, declined/pending threat-model mitigations, unresolved blockers,
-or empirical lookups (what ran, result, fixture limits — separate from `## Scope Decisions`). Omit otherwise.
+Include open solution questions and optional planning follow-ups from [Step 4](draft.md#solution-questions). Also
+include presented review findings, declined/pending threat-model mitigations, unresolved blockers or empirical lookups
+(what ran, result, fixture limits — separate from `## Scope Decisions`). Omit the section when empty.
 
 </spec-template>

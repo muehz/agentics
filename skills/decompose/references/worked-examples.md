@@ -1,8 +1,8 @@
 # Worked examples
 
-The examples below show five decompose runs, end to end. Paths, dates, and hashes are illustrative. Where an example
-disagrees with `SKILL.md`, `SKILL.md` wins. Which inputs this skill accepts, and where the others go, is the
-`## Don't use when` table in `SKILL.md`.
+The examples below show six decompose runs. Paths, dates, and hashes are illustrative. Where an example disagrees with
+`SKILL.md`, `SKILL.md` wins. Which inputs this skill accepts, and where the others go, is the `## Don't use when` table
+in `SKILL.md`.
 
 ## Example 1: an approved spec, from construction to handoff
 
@@ -51,6 +51,7 @@ user says "plan this".
     - **Written by:** `decompose` v4.25.0
     - **Validated:** 2026-09-12, rows 1-10 all run
     - **Plan review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+    - **Review scope:** CSV export of orders through the route and serializer
     - **Proportionality:** pass — skeleton `task-1`→`task-2`, 0 tasks ahead of it (0 support); 2 outcome / 1 support
       tasks; signals fired: none
 
@@ -94,10 +95,9 @@ asks for three retries with backoff on upload failure.
    Report row 9 and what it needs (a command that exercises recovery and its expected output). Do not ask the execution
    question. Do not call the plan validated or reviewed.
 5. **Later, same session.** The user supplies `go test ./uploader -run TestRetryFakeBucket`, expected `ok`. Rebuild
-   `task-3` around it. This is a change the user asked for, so it starts revision 2 of the plan, with a fresh review
-   budget. Rerun all 10 rows, then the proportionality check, the coverage check, and the plan review. Every row passes,
-   so `**Result:** pass`. The report says `validated; plan challenge declined`, never "reviewed". The skill asks the
-   plan question.
+   `task-3` around it. Keep the original review. Rerun all ten rows, proportionality, coverage and the validator if
+   present. Check any corrections. Every row passes, so `**Result:** pass`. Report `validated; plan challenge declined`
+   and ask the plan question.
 
 ## Example 3: an elevated plan from a routine-tier spec
 
@@ -122,18 +122,18 @@ policy conflict.
 **Input.** `docs/specs/2026-09/feature-bulk-import/spec.md` is approved. The user opens with "plan this, and then hand
 it to execute."
 
-1. Step 0 fits. The announce line says the run will write the plan and take starting execution afterwards as authorized.
+1. Step 0 fits. Announce that the run will write the plan and ask whether to begin.
 2. Steps 1 to 4a produce a draft. The user says "skip the challenge." The skill names the cost once, as in Example 2.
    The user declines again, so it records a `declined` `challenge plan.md` row and the record reads
    `declined 2026-09-16, no round asked`.
 3. Step 5 runs all 10 rows. Row 9 fails: `task-2` says "check the imported rows look right", with no command. Nothing in
    this session can fix it, and the result reads `**Result:** failed — row 9: task-2 has no run command`.
-4. The report names row 9 and what it needs. The skill writes no approval row: the upfront "hand it to execute" named
-   execution of a plan that passes, and this plan does not.
-5. The user has now seen row 9 and says "execute it anyway." That is their approval of the plan as it stands. The skill
-   shows the plan by path and hash, logs `approve plan.md` with `why`
-   `routine: no signal fired; approved by the user with row 9 failing`, commits, and routes to `execute`. The record
-   stays `**Result:** failed — row 9: task-2 has no run command`, so `execute` reviews every task at Stage 1.
+4. The report shows the saved plan by path and hash, its delivery and verification summary, risks, commit cadence,
+   declined challenge and row 9 failure. The review found no blocker. No approval question or row follows.
+5. The user replies "execute it anyway." Verify the version shown still matches and every other gate holds. Log guarded
+   `approve plan.md` with `why` `routine: no signal fired; approved by the user with row 9 failing`, commit and route to
+   `execute`. The record stays `**Result:** failed — row 9: task-2 has no run command`, so `execute` reviews every task
+   at Stage 1.
 
 ## Example 5: routine tier, one question for spec and plan
 
@@ -158,3 +158,19 @@ current URL. `spec` found no tier signal and handed the spec over.
 
 Contrast: `src/report/share.ts` has no test or verification command in the plan that exercises it. Had `task-1` also
 modified it, the tier check would find the tier elevated, and the spec question would come first, as in Example 3.
+
+With "approve the spec for now" on the routine version, guard only the spec. Pause with the plan choice open. Write no
+plan approval or decline.
+
+## Example 6: a corrected dependency and a pause
+
+The reviewer returns `REVISE` because the export task can run before its counter exists. Keep `review plan failed`,
+revision 1, round 1. In Provenance record the Important finding, add the producer dependency and move export to the next
+group. Check the graph, task index and parallel groups against the tasks. Verify each requirement still has an
+implementing task and test. Keep the original tally. After final formatting and staging, log `note coverage ok` pointing
+to `plan.md#provenance` with `rev=1 round=1 text=<final hash>` and the results in the reason. The user pauses.
+
+On resume, a different hash, an unchecked finding or a later failure holds the offer for a correction check. With
+matching proof, show the corrected plan, tests, remaining risk of stale counts and one commit per task. Ask once whether
+to begin. Guard the user's yes against the shown hash. The trail still contains one review, with its failed verdict
+intact.

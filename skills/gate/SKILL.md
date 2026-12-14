@@ -45,11 +45,12 @@ names work gate can do, which another skill does better.
 | Merge a pull request or mark it ready                                     | `/agentics:gh`         | cannot           | That is repository policy, which gh states.                                                  |
 | A code review of a diff, with no completion decision                      | `/agentics:review`     | better elsewhere | Gate runs the same review, but adds the tests, the audit and a disposition.                  |
 
-**Cannot.** Load [forwarding.md](../routing/references/forwarding.md) and carry the input directly to the owner: announce and
-run any local-only target directly without asking permission (including fixing a finding via `/agentics:execute`, then
-offering one re-run of gate on the fixed work). Ask one yes/no question before a target that pushes or posts externally
-(such as a merge via `gh`—stating `gh`'s repository policy, e.g. agents never merge while `policy.draft_prs` is on, before
-the question—or a plain push via `git`), and forward once.
+**Cannot.** Follow [forwarding.md](../routing/references/forwarding.md) and forward once. Announce and run local-only
+targets directly. After `/agentics:execute` fixes a finding, offer one re-run of gate.
+When the user explicitly requests a plain push, announce and forward to `git push` without asking again. Git still
+checks the branch, destination, protected refs, outgoing changes and session artifacts.
+If a push or post still needs consent, ask one yes/no question before forwarding. For a merge request, first state
+`gh`'s repository policy (agents never merge while `policy.draft_prs` is on), then ask once.
 
 **Better elsewhere.** Under an explicit invocation, say in one line that the other skill fits better, name it, and run
 gate: `/agentics:gate branch` for a review request on a diff, branch, or pull request. Under `/agentics:gate check`, a
@@ -103,7 +104,7 @@ matching row by its kind. Gate produces no empty or partial artifact for a misma
 
 ## `/agentics:gate branch`
 
-Load [references/branch/branch-workflow.md](references/branch/branch-workflow.md) and follow it; [Step 11](references/branch/propose-and-execute.md#step-11-propose-the-next-step) defines findings, status lines, and the destination proposal.
+Follow [branch workflow](references/branch/branch-workflow.md). At plan intake and resume check [Step 8 item 2](references/branch/review-and-audit.md#step-8-review-and-audit) before dependent work. Recheck at completion and [Step 11](references/branch/propose-and-execute.md#step-11-propose-the-next-step).
 
 - A small fix with no work folder is gated as the
   [small-fix hand-off](references/branch/branch-workflow.md#small-fix-hand-off) describes.
@@ -156,18 +157,11 @@ Load [references/change/change-workflow.md](references/change/change-workflow.md
 
 - **Gates have classes.** Every gate has a class in [gates.md](../routing/references/contracts/gates.md). A safety gate holds in three parts (what is held, harm, alternative), with one pointer line on repeat pressure. A process gate names its cost once and yields on the next declining reply (no reason asked), writing one `waive` row (reason or `none given`) in branch/release modes — except `check` mode's checkpoint skip, which writes **no** `waive` row and is recorded by the `Checkpoint status: NOT RUN` note. Branch process gates: docs refresh, review, converge hold, incomplete Security hold, tidy missing-file stop; release: failed pre-deploy override.
 - **Verify before claim.** A status claim without this session's evidence is a safety gate: hold once in 3-part shape — (1) held: reporting "done"/passed without evidence, (2) harm: unverified "done" ships broken work, (3) alternative: run verification, share a CI pointer, or accept risk with `Tests: not run` / `BLOCKED`; repeat demands get one pointer line back without restating the hold. Holding `"done"` never halts the run — continue tests, review, audit, and red-commit check, and still propose or open a draft PR with `Tests: not run` and `Gate status: BLOCKED`. Accepted failing/unrun checks stay failed/not run in the report, row, and PR body ([preflight.md](references/preflight.md)). CI or tests are never a review.
-- **Authorization.** What the user named up front is authorized when its turn comes, and a destructive step takes one
-  confirmation at the point of action that names the action or its target, as
-  [approval.md](../routing/references/contracts/approval.md) defines. Any clear affirmative, in any language, confirms
-  everything else; no step needs an exact English word. The destructive steps here are a discard, dropping a release tag,
-  and deleting a change record. A local commit authorizes no push, and an authorization for a push covers only the branch
-  it named.
-- **Approval is the user's.** Gate writes an `approve` row only on the user's answer to a question about the content it
-  showed, with the hash the [approval guard](../execute/references/flow-approval-and-audit.md#the-approval-guard) requires.
-  Once the artifact's text, path, and hash have been shown and approval asked, any clear affirmative (e.g., "mark it
-  approved") writes `approve <artifact> --expect-blob <hash>` immediately without asking again. Likewise, a user's
-  explicit request to record or add an unaccounted commit is itself the Accept: write `commit user` with `auto:<sha>`
-  immediately (never an unearned `verify` row) and ask nothing further.
+- **Authorization.** Honor named steps when due under [approval.md](../routing/references/contracts/approval.md). For discard, dropping a release
+  tag or deleting a change record, confirm once at action time with the user naming the action or target. Any clear affirmative in any language confirms ordinary steps. A local
+  commit authorizes no push. Push permission covers only the named branch.
+- **Approval is the user's.** Show the exact text or diff and explain the choice. Keep the path and hash as supporting evidence. On a clear yes in any language for the unchanged offer, use the [guard](../execute/references/flow-approval-and-audit.md#the-approval-guard) immediately with `approve <artifact> --expect-blob <hash>`. An edit invalidates the offer. Never ask twice about an answered offer.
+- **Commit ownership.** Attribute unexplained work only when the user made or directed that change (Step 11). A request to record it alone supplies no such evidence.
 - **Outbound text.** Draft every text gate sends before it leaves the machine, including pull request bodies and
   change-record issues. Apply the [outbound checks](../gh/references/posting-envelope.md#outbound-checks) to directly posted text and report what was withheld. An unnamed post
   is shown and confirmed once, by any clear affirmative. Git runs the final [session artifact check](../git/references/push.md#check-session-artifacts-before-pushing)

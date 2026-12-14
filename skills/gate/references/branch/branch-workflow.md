@@ -46,7 +46,10 @@ artifact-only and needs no row. Every other commit gate makes gets a `commit` ro
 [Commit rows](#commit-rows) says, so a later gate run reads it from the trail.
 
 **Questions.** A decision question uses the format and the collection rules in
-[question-format.md](../../../routing/references/contracts/question-format.md). One question holds one decision.
+[question-format.md](../../../routing/references/contracts/question-format.md). One question holds one decision. Follow
+[Decisions and evidence](../../../routing/references/contracts/output-discipline.md#decisions-and-evidence) for
+progress, stops and questions. On a held audit, explain which changes remain unexplained or unchecked, what is paused
+and what would clear it. Show exact diagnostics and commit IDs on request.
 
 **Unattended runs.** [unattended.md](../../../routing/references/contracts/unattended.md) defines an unattended run.
 Such a run asks nothing. Where a step names an unattended default, the run takes it and says so in the report. At any
@@ -68,7 +71,7 @@ fix, and each time the user asks for another review ("review it again").
 | Only files under the work folder (the tidy, the reconcile, the rows) | none: artifact-only                                   |
 | The user's uncommitted work (Step 3)                                 | `commit user`, evidence `auto:<sha>`                  |
 | The docs refresh (Step 6), or a tidy that relocated a file from away | `commit housekeeping`, evidence `auto:<sha>`          |
-| None: Step 11's Accept of an unaccounted commit                      | `commit user`, evidence `auto:<sha>` of that commit   |
+| None: Step 11 confirms user ownership of an existing commit          | `commit user`, evidence `auto:<sha>` of that commit   |
 | Any commit under the `local` storage setting                         | the same rows, written to the clone-local `state.tsv` |
 
 Write the row with `flow log gate commit <kind> ok "<one line>" auto:<sha> "<next>" --folder <folder>` right after the
@@ -87,7 +90,7 @@ A stop ends the run before Step 12. Each stop leaves exactly what this table say
 | The flow helper cannot write a row                              | none                 | none      | whatever was written before; the report names the miss |
 
 A stop before Step 2 has resolved a flow writes nothing: it has made no commit and holds no folder. Every other stop
-reports what Steps 3 to 6 already committed, by SHA.
+summarizes what Steps 3 to 6 already committed and retains each SHA.
 
 ## Step 1: Read the branch
 
@@ -143,7 +146,7 @@ lines:
 - `base-branch`: the name the proposal, the pull request base and a local merge use. Write it to `<scratch>/gate-base`
   with the file-write tool, not a shell command, as UTF-8 with no trailing newline.
 - `base-ref`: the comparison point, fetched by the resolver. Stop and report when its `fetched` field says the ref is
-  absent. Resolve it once to a commit and report the id. `<base-sha>` below is that id, so a stale local copy of the
+  absent. Resolve it once to a commit and retain the id. `<base-sha>` below is that id, so a stale local copy of the
   base is never compared against.
 - `push-remote`: written to `<scratch>/gate-push-remote` the same way, for the slice-branch listing. Option 2's push
   resolves it again through `git push`, with `protected`.
@@ -185,7 +188,8 @@ sections and the line reads `all` or `not bound`, ask which slice the branch car
 
 ## Step 3: Commit uncommitted work
 
-Show `git status --porcelain`, `git diff --stat` and `git diff --cached --stat`. Sort every changed path:
+Before staging, check for interrupted Step 5 proposals. Exclude those files from this commit for recovery in Step 5. Run
+and retain `git status --porcelain`, `git diff --stat` and `git diff --cached --stat`. Sort every changed path:
 
 - **In scope:** a path in the `**Files:**` list of an in-scope plan task, a canonical artifact under the work folder
   (leave untracked extras in the session folder root for Step 4 to move into `temp/`—never commit them in Step 3), or,
@@ -193,10 +197,10 @@ Show `git status --porcelain`, `git diff --stat` and `git diff --cached --stat`.
 - **Out of scope:** every other path.
 
 Commit the in-scope paths with no question: completing the gated work authorizes a scoped local commit. Write the
-`commit user` row unless the commit is artifact-only. Ask one question about the out-of-scope paths, listing them, with
-the recommendation to leave them out when nothing on the branch touches them. On "commit them", commit them in the same
-way. On "leave them", they stay uncommitted, the report names them, and a removal in Step 13 that would lose them stops
-for the user. The unattended default is "leave them".
+`commit user` row unless the commit is artifact-only. Describe the out-of-scope changes and ask once whether to commit
+them, with the recommendation to leave them out when nothing on the branch touches them. On "commit them", commit them
+in the same way. On "leave them", they stay uncommitted, the report names them, and a removal in Step 13 that would lose
+them stops for the user. The unattended default is "leave them".
 
 ## Step 4: Tidy the work folder
 
@@ -204,61 +208,70 @@ Read [tidy.md § Step 4: Tidy the work folder](tidy.md#step-4-tidy-the-work-fold
 
 ## Step 5: Reconcile divergences
 
-This step folds the open divergence entries into the approved artifact bodies, so the review sees the reconciled text.
-It edits `intent.md`, `spec.md`, `plan.md` and `brief.md`, and never code. It is the only place a divergence reaches an
-approved body; every earlier phase appends an entry to `## Divergences` and leaves the body alone.
+Compare recorded open entries with the work and the approved documents (`intent.md`, `spec.md`, `plan.md` or
+`brief.md`). Propose only necessary wording changes. Recover interrupted proposals before applying the skip rules below.
+Never edit code here. An adjustment already applied and reconciled under
+[plan readiness](../../../execute/references/plan-readiness.md) needs no proposal, new entry or approval row.
 
 **When it does not run.** A no-flow run, a small-fix hand-off, a discard named in advance, and a folder with no open
 entry. An entry is open when it has no `Reconciled:` ending
 ([chain-artifacts.md](../../../decompose/references/chain-artifacts.md#the-divergences-section)). A user-authorized
 divergence is written already reconciled, so this step never lists it.
 
-**1. Read the entries.** Read `flow status --folder <folder>` and each artifact's `## Divergences` section. An entry
-that the status lists as `unrecorded` has no force: report it, and apply nothing from it. For every other open entry,
-work out the minimal body edit that makes the artifact match what shipped, and sort it:
+**1. Sort the entries.** Read `flow status --folder <folder>`, the trail and each `## Divergences` section. Check
+[entry records](../../../execute/references/flow-approval-and-audit.md#standing-orders-and-divergences) and any required
+local attestation. Report and ignore unrecorded entries. Leave ambiguous or contradictory ones open and say why. Send
+changes to reviewed scope, including outcomes, interfaces, acceptance, files or permissions, to `intent` (intent or
+brief), `spec` or `decompose` (plan) for review and fresh user approval. A path correction for the same work can
+qualify.
 
-| Entry                                                                                                                                                                            | What gate does                                                                                                   |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| The edit is ambiguous, or contradicts another section                                                                                                                            | Report-only. Note why. Guess no edit.                                                                            |
-| The edit changes reviewed scope: a success criterion, a user story, an interface, a task's acceptance, or which files a task touches (a rename of a listed file is the next row) | Report-only. Name `spec` (for `spec.md`) or `decompose` (for `plan.md`), which review and re-approve a revision. |
-| Any other edit, such as a renamed file or a step done another way under the same criterion                                                                                       | Apply.                                                                                                           |
+Group the remaining open entries that need body edits by document. Verify the starting version and scope against
+existing approvals, including any required plan comparison. Hold unrelated changes or missing approvals for their owner.
+Leave all others alone. Unattended, report proposals as open without editing or asking. With no eligible proposal, skip
+to the report.
 
-The first row wins when an entry matches two.
+**2. Show each diff.** Resolve `<dir>` with `flow path --folder <folder>` for either storage setting. Preserve the exact
+original bytes of each eligible `<dir>/<artifact>` in `<scratch>/reconcile-<artifact>`. Prepare only the minimal edits
+and append ` Reconciled: <YYYY-MM-DD>.` to their entries. Apply provisionally only against the unchanged original.
+Retain the exact proposed bytes and verify them on disk before and after reading each post-edit `text=<hash>` from
+`flow status --folder <folder>`. Explain what each edit changes, then show the full diff per document against its saved
+original (`git diff --no-index -- <scratch>/reconcile-<artifact> <dir>/<artifact>`). Verify that the diff shows exactly
+the proposal. Keep paths and hashes available as evidence.
 
-**2. Apply and show.** The artifacts live in `<dir>`, the directory that `flow path --folder <folder>` prints; under the
-`local` storage setting Git does not hold it. Before the first edit to an artifact, copy `<dir>/<artifact>` to
-`<scratch>/reconcile-<artifact>` with the file-copy tool. Make each applicable edit, append ` Reconciled: <YYYY-MM-DD>.`
-to its entry, and show the diff of each edited artifact against that copy
-(`git diff --no-index -- <scratch>/reconcile-<artifact> <dir>/<artifact>`). An unattended run applies nothing and
-reports the entries as open, because an edit no one can approve would leave the artifact's approval stale and stop every
-later phase.
+**3. Ask once.** Use one round for a separate choice per document. Approve adopts that wording. Keep restores the
+previous wording and leaves those entries open. Neither authorizes starting work. Honor clear combined answers such as
+“approve both” once. Process clear answers independently. Leave unanswered decisions pending and hold the next step.
 
-**3. Ask once.** The edits are changes to approved text, and only the user approves text. After the diffs, read
-`flow status --folder <folder>` and include each edited artifact's post-edit `text=<hash>` line in that single question
-offering per-artifact answers (approve the reconciled text, or keep the approved text), so a clear affirmative ("approve
-both") writes each `approve` row with `--expect-blob <hash>` immediately without a second confirmation.
+**Check before either action.** Immediately before approval or restoration, compare the entire live file byte for byte
+with the displayed proposal. The approval hash omits divergences and normalizes whitespace. On any drift, unreadable
+file or guard failure, stop that decision. Leave that decision pending. Preserve all intervening edits and both saved
+versions. Explain what changed and compare afresh before a new offer. Never overwrite, mark the decision complete, or
+retry the answer against a new version.
 
-- **Approve.** Write the row with that hash, which
-  [the approval guard](../../../execute/references/flow-approval-and-audit.md#the-approval-guard) requires:
+- **Approve.** Use the displayed version's original `text=` hash immediately through
+  [the approval guard](../../../execute/references/flow-approval-and-audit.md#the-approval-guard):
 
     ```bash
     agx flow log gate approve <artifact> ok "<why>" auto "<next>" --folder <folder> --expect-blob '<hash>'
     ```
 
     The `why` is `<tier>: <signals>; reconciled <N> divergences`, with the tier and signals copied from the artifact's
-    latest earlier `approve` row; for `intent.md` and `brief.md` it is `reconciled <N> divergences`. When the guard
-    refuses, the artifact changed after the `flow status` read: stop and report it, and never write the row with other
-    evidence.
+    latest successful `approve` row. For `intent.md` and `brief.md` use `reconciled <N> divergences`.
 
-- **Keep.** Copy `<scratch>/reconcile-<artifact>` back over `<dir>/<artifact>`, which removes gate's own edit and its
-  `Reconciled:` endings under either storage setting, and write
+- **Keep.** Restore only Gate's changes and endings, conditional on the full byte match. Verify the result still matches
+  the saved original immediately before writing
   `agx flow log gate approve <artifact> declined "<why>" none "<next>" --folder <folder>`. Its entries stay open.
 
-**4. Commit.** Commit the edited artifacts and `state.tsv` by name, as the gated work. The commit is artifact-only.
-Under the `local` storage setting nothing is committed.
+On interruption preserve the originals, proposals and answers. Check for these even when no entry looks open. Before any
+retry, match files and existing rows to these decisions. Reuse completed records, never duplicate a row or treat a
+provisional ending as approval. Hold uncertain or partial writes for comparison.
 
-**5. Report.** One line, `Reconcile: <A> applied, <U> left open`. A `spec.md` entry left open is counted again in Step
-9, where the Spec lane reports it as a gap.
+**4. Commit.** Verify the final bytes again and stop on drift. Commit only approved edits and `state.tsv` by name as an
+artifact-only commit. Under `local` stage and commit nothing. Recheck affected sources, review evidence and plan
+readiness in Step 8. Never transfer an earlier approval over Gate's edit.
+
+**5. Report.** Print `Reconcile: <A> applied, <U> left open`. Count only approved changes as applied. Pass recorded open
+specification entries to Step 9 for comparison.
 
 ## Step 6: Refresh docs
 

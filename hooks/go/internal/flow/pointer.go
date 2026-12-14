@@ -9,33 +9,37 @@ import (
 // files no commit holds, so no revision can be compared.
 const localPointer = "the work folder is local to this clone; no commit holds it"
 
-// stalePointer returns the pointer of a stale approval of artifact in the
-// located flow loc, whose files stored holds: localPointer in the local store,
-// and otherwise the commit approvedPointer finds.
-func stalePointer(stored storedFolder, dir string, loc locatedFlow, artifact, key, want string) string {
-	if stored.store == storageLocal {
-		return localPointer
+// matchesApproval checks a candidate copy under the original hash rule.
+func matchesApproval(dir, folder, artifact, key, want string, body []byte) bool {
+	if want == "" {
+		return false
 	}
-	return approvedPointer(dir, loc, artifact, key, want)
+	if key == "text" {
+		return textHash(artifact, body) == want
+	}
+	return hashApprovedBytes(dir, filepath.Join(folder, artifact), artifact, body) == want
 }
 
-// approvedPointer searches the last 20 commits touching artifact in the
-// located flow's folder for the revision whose hash, by the rule key names
-// ("text" for the second rule, otherwise the first), equals want.
-func approvedPointer(dir string, loc locatedFlow, artifact, key, want string) string {
+// approvedPointer returns the display pointer and the verified bytes from
+// the same search of the last 20 commits touching artifact. A local flow
+// never borrows history from a path in the worktree.
+func approvedPointer(dir string, loc locatedFlow, artifact, key, want string) (string, []byte) {
 	const notFound = "approved content not found in the last 20 commits touching the file"
+	if loc.stored.store == storageLocal {
+		return localPointer, nil
+	}
 	if want == "" {
-		return notFound
+		return notFound, nil
 	}
 	path := loc.dir
 	prefix, err := gitBytes(path, nil, "rev-parse", "--show-prefix")
 	if err != nil {
-		return notFound
+		return notFound, nil
 	}
 	rel := strings.TrimRight(string(prefix), "\n") + artifact
 	shas, err := gitBytes(path, nil, "log", "-n", "20", "--format=%H", "--", ":(top)"+rel)
 	if err != nil {
-		return notFound
+		return notFound, nil
 	}
 	for _, sha := range strings.Fields(string(shas)) {
 		body, err := gitBytes(path, nil, "show", sha+":"+rel)
@@ -43,13 +47,7 @@ func approvedPointer(dir string, loc locatedFlow, artifact, key, want string) st
 			// A deletion has no file revision, but an older commit can match.
 			continue
 		}
-		var hash string
-		if key == "text" {
-			hash = textHash(artifact, body)
-		} else {
-			hash = hashApprovedBytes(dir, filepath.Join(path, artifact), artifact, body)
-		}
-		if hash == "" || hash != want {
+		if !matchesApproval(dir, path, artifact, key, want, body) {
 			continue
 		}
 		short, err := gitBytes(path, nil, "rev-parse", "--short", sha)
@@ -57,9 +55,9 @@ func approvedPointer(dir string, loc locatedFlow, artifact, key, want string) st
 			break
 		}
 		id := strings.TrimRight(string(short), "\n")
-		return "compare with commit " + id + " (from the repository root): git diff " + id + " -- " + quotePointerPath(rel)
+		return "compare with commit " + id + " (from the repository root): git diff " + id + " -- " + quotePointerPath(rel), body
 	}
-	return notFound
+	return notFound, nil
 }
 
 func quotePointerPath(path string) string {

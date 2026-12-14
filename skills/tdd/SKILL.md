@@ -15,6 +15,8 @@ Write the test first. Watch it fail. Write minimal code to pass. If you did not 
 
 ## Don't use when
 
+Before row 1, check [a user's change](../execute/references/fix-entry.md#a-users-change), including on resume. For that change, skip row 1. Follow the delivery path and preflight, then test the requested behavior, such as counting a failed attempt. Report what the test proves and keep the cause unproven. A diagnosis waiver leaves testing and review in place. Carry the report, effect and verified source. Inside a task, return missing consent or uncovered scope to the caller before writing.
+
 Before forwarding, classifying a delivery path, or handling a gate decline, load [forwarding.md](../routing/references/forwarding.md), [chain-phases.md](../routing/references/chain-phases.md), and [gates.md](../routing/references/contracts/gates.md) (and [tdd-phase-checklists.md](references/tdd-phase-checklists.md) before running the cycle). Read the rows in order; the first match wins. Each row is marked with its kind, as [forwarding.md](../routing/references/forwarding.md#explicit-invocation) defines it. A `cannot` row forwards by that protocol. A `better elsewhere` row, under an explicit invocation of this skill, gets one line naming the better route, and then this skill runs.
 
 | Order | Input signal                                                                                                        | Use this instead                                                                                                                                                                                                         | Kind             |

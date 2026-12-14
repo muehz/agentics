@@ -38,6 +38,7 @@ type trail struct {
 	load    func() map[ledgerEntry]string
 	entries map[ledgerEntry]string
 	loaded  bool
+	events  approvalEvents
 }
 
 // newTrail reads rows into a trail of flow. Each row's reason comes from
@@ -49,7 +50,9 @@ func newTrail(flow locatedFlow, header string, rows []stateRow, gitDir, common s
 	for i, r := range rows {
 		t.rows[i] = trailRow{stateRow: r, cell: cellOf(r), reason: reasons[i]}
 	}
-	t.load = func() map[ledgerEntry]string { return readLedger(common) }
+	t.load = func() map[ledgerEntry]string {
+		return readLedger(common, flow.ledgerKey, t.events)
+	}
 	return t
 }
 
@@ -118,10 +121,11 @@ func (p *program) openTrail(folder string) (locatedFlow, *trail, int) {
 	if err != nil {
 		return locatedFlow{}, nil, p.locateFailed(err)
 	}
-	var merged []stateRow
+	var rows []stateRow
+	events := make(approvalEvents)
 	if loc.unassigned {
 		var local string
-		merged, local = p.unassignedRows(loc.dir)
+		rows, local = p.unassignedRows(loc.dir, events.count)
 		loc.stored, loc.gitDir = storedFolder{loc.dir, storageCommitted}, loc.dir
 		if local != "" && holdsFlow(local) {
 			// Git never runs in the local store, where it would answer for the
@@ -134,16 +138,18 @@ func (p *program) openTrail(folder string) (locatedFlow, *trail, int) {
 		fmt.Fprintln(p.stderr, "flow: no state.tsv in "+loc.logical)
 		return locatedFlow{}, nil, 3
 	}
+	countStateRead(file)
 	body, err := os.ReadFile(file)
 	if err != nil {
 		fmt.Fprintf(p.stderr, "flow: cannot read %s/state.tsv: %v\n", loc.logical, err)
 		return locatedFlow{}, nil, 1
 	}
-	rows := rowsOf(file)
-	if loc.unassigned {
-		rows = merged
+	if !loc.unassigned {
+		rows = parseRows(body, events.count)
 	}
-	return loc, newTrail(loc, headerLine(body), rows, loc.gitDir, p.repo.common()), 0
+	t := newTrail(loc, headerLine(body), rows, loc.gitDir, p.repo.common())
+	t.events = events
+	return loc, t, 0
 }
 
 // smallFixTrail reads the unassigned folder's rows from both stores, as the
@@ -152,7 +158,7 @@ func (p *program) openTrail(folder string) (locatedFlow, *trail, int) {
 // fix's audit refuses nothing, and the located flow still gives its ledger key.
 func (p *program) smallFixTrail() *trail {
 	top := p.repo.top()
-	rows, _ := p.unassignedRows(filepath.Join(p.rootPath(top), "unassigned"))
+	rows, _ := p.unassignedRows(filepath.Join(p.rootPath(top), "unassigned"), nil)
 	loc, _ := p.locateFlow(p.unassignedName())
 	return newTrail(loc, "", rows, top, p.repo.common())
 }

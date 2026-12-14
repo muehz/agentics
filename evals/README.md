@@ -1,10 +1,9 @@
 # Agentics evaluations
 
 This directory holds Agentics's eval data: the pinned development scenario banks under [`skills/`](skills/README.md),
-unseen holdout scenario banks under [`holdout/`](holdout/README.md), the eval record `skills.yaml`, and the staged
-artifact sources under `fixtures/`. The eval engine that reads them lives in
-[`muehz/evals`](https://github.com/muehz/evals). Its own documentation, tests and CI are there; Agentics runs none of
-them.
+unseen holdout scenario banks under [`holdout/`](holdout/README.md), and the eval record `skills.yaml`. The eval engine
+and the fixtures it stages live in [`muehz/evals`](https://github.com/muehz/evals). Its own documentation, tests and CI
+are there; Agentics runs none of them.
 
 ## The engine is a sibling clone
 
@@ -19,17 +18,15 @@ git -C ../evals checkout "$(cat evals/engine-commit.txt)"
 npm ci --ignore-scripts --prefix ../evals
 ```
 
-[`engine-commit.txt`](engine-commit.txt) records the `muehz/evals` commit Agentics was last validated against: one line,
-the full commit id. It currently names `a90c14563cfb7dfadb2c4b24da128d4dfab5e3b6` (including the split per-criterion
-passing floor, per-chunk timeout fix, reasoning effort configuration, `[must]`/`[should]` tiers, and disposable
-`Workspace:` execution). Check out that commit to reproduce a recorded result, and update the file in the pull request
-that moves Agentics to a newer engine revision.
+[`engine-commit.txt`](engine-commit.txt) pins the full `muehz/evals` commit ID on one line. Update it in the pull
+request that moves Agentics to a newer engine revision. Changes to the text shown to subjects or the instructions sent
+to graders can change results. Compare fresh runs on matching engine and bank versions. To reproduce an older run, use
+the revision recorded for that run.
 
 Run the CLI from the Agentics root. Without `--repo`, a verb reads the nearest Agentics checkout at or above the working
 directory; `settings` and `dispatch` require `--repo`. In this README, `evals <verb>` means
-`node ../evals/evals/src/cli/main.ts <verb>`, run from the Agentics root, and a path under `evals/src/` names a file in
-the engine clone. The [CLI contract](#cli-contract) below covers packet creation, cycles, dispatch, and baseline
-comparison.
+`node ../evals/src/cli/main.ts <verb>`, run from the Agentics root, and a path under `src/` names a file in the engine
+clone. The [CLI contract](#cli-contract) below covers packet creation, cycles, dispatch, and baseline comparison.
 
 `npm run plugin:validate` runs `evals check` through the clone as part of the conformance `skills` domain. Without a
 clone it prints `skipped: no sibling evals clone` and the eval rules do not run; the rest of the validation is
@@ -46,15 +43,15 @@ or with a coding tool's own eval tooling, then reports the results in the pull r
   file and git checks for tool-heavy skills (`decompose`, `execute`, `gh`, `git`, `scaffold`, `tdd`).
 - `runs/` is ignored local output.
 
-`evals stamps --base <ref> --head <ref>` reports stamp and digest changes for skills. `evals/fixtures/<skill>/` holds
-staged artifact sources and contributes to that skill's digest.
+`evals stamps --base <ref> --head <ref>` reports stamp and digest changes for skills. The engine revision pins the
+staged artifact sources separately from each skill's digest.
 
-`evals check [--repo ROOT] [--json]` runs the eval conformance rules (the record, digest, and bank rules in
-`evals/src/rules`) against a checkout. It exits 0 when no rule fails, 1 when rule failures are found, and 2 when the
-audit cannot run. With `--json` it prints one `{"rule","path","message"}` object per failure, then exactly one closing
-line: `{"done":true,"failures":N}` for a completed audit, or `{"error":"<cause>"}` when it cannot run. A flag error
-prints only a stderr diagnostic and no closing line. The conformance skills domain runs it as a subprocess. The rules
-live in `evals/src/rules`.
+`evals check [--repo ROOT] [--json]` runs the eval conformance rules (the record, digest, and bank rules in `src/rules`)
+against a checkout. It exits 0 when no rule fails, 1 when rule failures are found, and 2 when the audit cannot run. With
+`--json` it prints one `{"rule","path","message"}` object per failure, then exactly one closing line:
+`{"done":true,"failures":N}` for a completed audit, or `{"error":"<cause>"}` when it cannot run. A flag error prints
+only a stderr diagnostic and no closing line. The conformance skills domain runs it as a subprocess. The rules live in
+`src/rules`.
 
 Evaluation digests include input paths. Moving a bank invalidates its previous stamp even when the scenarios are
 unchanged. Mark a previously passing evaluation `not-run` and retain its old digest and date until a new evaluation
@@ -70,15 +67,32 @@ The local paired cycle tests both floor-model families — Claude Haiku and Luna
 through Copilot CLI (`--copilot`). Each lane targets the lowest-intelligence model in its family that is still worth
 using: skills are intentionally detailed so a lower-cost model can stay on track and implement a difficult task to a
 reliable baseline on its own, reaching out to stronger models primarily to check its work. If these lanes follow a
-skill's rules reliably, stronger models should too. A skill passes only when both model families clear the bar. Each
-lane's model is the subject and the grader, so changing a lane model resets comparability for every asset.
+skill's rules reliably, stronger models should too. A skill passes only when both model families clear the bar.
 
-| Lane    | Model              | Note                                                                                           |
-| ------- | ------------------ | ---------------------------------------------------------------------------------------------- |
-| Claude  | `claude-haiku-5-5` | Claude Haiku 5.5, the lowest Claude model still worth using.                                   |
-| Codex   | `gpt-6-luna`       | Luna, the lowest Codex model still worth using.                                                |
-| Copilot | `gpt-6-luna`       | Luna via Copilot CLI (`--copilot gpt-6-luna`; also the `settings.copilot-model` default).      |
-| Copilot | `claude-haiku-5.5` | Claude Haiku 5.5 via Copilot CLI (`--copilot claude-haiku-5.5`; Copilot uses dotted versions). |
+`run` and `cycle` use separate subject and grading calls. By default, Claude uses `claude-sonnet-5-5` to grade
+`claude-haiku-5-5`, Codex uses `gpt-6.1-terra` to grade `gpt-6-luna`, and Antigravity uses `gemini-4-neon` to grade
+`gemini-4-hydrogen`. Use `--<subject>-grader` to select a different model. To grade through a different CLI, also set
+`--<subject>-grader-provider`. The engine requires an explicit grader model when switching providers.
+
+For example, run a Haiku subject with an Antigravity judge or run both roles through Antigravity:
+
+```sh
+node ../evals/src/cli/main.ts cycle --skill handoff --baseline none --claude claude-haiku-5-5 --claude-grader-provider agy --claude-grader gemini-4-neon --out evals/runs/handoff-haiku-neon
+node ../evals/src/cli/main.ts cycle --skill handoff --baseline none --agy gemini-4-hydrogen --agy-grader gemini-4-neon --out evals/runs/handoff-hydrogen-neon
+```
+
+The judge receives the grading key, responses and captured evidence. Choose a provider permitted to receive them. Keep
+both providers, models and efforts fixed within a comparison. Start a fresh cycle for both configurations when changing
+the subject. The subject owns the output filenames. Inspect `grading.subject` and `grading.grader` in each scorecard for
+the actual pairing.
+
+| Lane        | Model               | Note                                                                                           |
+| ----------- | ------------------- | ---------------------------------------------------------------------------------------------- |
+| Claude      | `claude-haiku-5-5`  | Claude Haiku 5.5, the lowest Claude model still worth using.                                   |
+| Antigravity | `gemini-4-hydrogen` | Use `--agy` for an Antigravity subject.                                                        |
+| Codex       | `gpt-6-luna`        | Luna, the lowest Codex model still worth using.                                                |
+| Copilot     | `gpt-6-luna`        | Luna via Copilot CLI (`--copilot gpt-6-luna`; also the `settings.copilot-model` default).      |
+| Copilot     | `claude-haiku-5.5`  | Claude Haiku 5.5 via Copilot CLI (`--copilot claude-haiku-5.5`; Copilot uses dotted versions). |
 
 Pass the Claude CLI's hyphenated API identifier (`claude-haiku-5-5`); the Claude CLI rejects dotted version numbers with
 an API 404, whereas Copilot CLI expects the dotted form (`claude-haiku-5.5`). Copilot lanes run free-form JSON rather
@@ -88,14 +102,14 @@ Luna and Haiku on Copilot as separate cycles or queue entries.
 
 ## CLI contract
 
-The sections below define the `evals` command contract in `evals/src/cli`, from packet creation through cycles,
-evidence, stamps, and cross-provider spot checks.
+The sections below define the `evals` command contract in `src/cli`, from packet creation through cycles, evidence,
+stamps, and cross-provider spot checks.
 
 ## Progress stream
 
-`--progress` is accepted only by the TypeScript CLI (`node ../evals/evals/src/cli/main.ts`). The retired Go binary had
-no such flag, and the comparison never passes it. Without the flag, every verb's output, exit code, and files are
-unchanged. The flag is hidden: it is not in any verb's `-h` output.
+`--progress` is accepted only by the TypeScript CLI (`node ../evals/src/cli/main.ts`). The retired Go binary had no such
+flag, and the comparison never passes it. Without the flag, every verb's output, exit code, and files are unchanged. The
+flag is hidden: it is not in any verb's `-h` output.
 
 Seven verbs accept it: `observe`, `trigger`, `dispatch run`, `cycle`, `queue`, `baseline`, and the verbless packet run
 (`evals --packet ... --output ...`, called `run` below). `corpus` and `dispatch select` reject the flag as undefined, as
@@ -120,9 +134,9 @@ does a line of a queue file. The flag is accepted as `-progress` or `--progress`
       `observe` and `run`, and `DIR` for `baseline`;
     - the `--packet` directory for `run`, whose every launch copies the whole directory, and for `observe`, which reads
       its inputs from it;
-    - for each skill a cycle digests in `cycle`, `dispatch run`, `queue`, and `baseline`, the directories the digest
-      walks: `skills/<skill>/references` and `evals/fixtures/<skill>` in the checkout, and, with a snapshot
-      `--baseline`, the same two in the snapshot.
+    - for each skill a cycle digests in `cycle`, `dispatch run`, `queue`, and `baseline`, the
+      `skills/<skill>/references` directory in the checkout and, with a snapshot `--baseline`, the same directory in the
+      snapshot.
 - These paths are compared after resolving them against the working directory, without regard to case on Windows. A
   symbolic link or junction that leads into one of the run's directories is not detected, and neither is a `FILE` that
   is itself one of the run's input files (such as `SKILL.md` or the scenario bank), which the stream would append to.
@@ -300,13 +314,13 @@ Packet and selection are offline; queue starts providers when its cycle entries 
 **Build one packet:**
 
 ```bash
-node ../evals/evals/src/cli/main.ts packet --skill challenge --scenario happy --configuration with_skill --out /private/tmp/agentics-evals/challenge-happy
+node ../evals/src/cli/main.ts packet --skill challenge --scenario happy --configuration with_skill --out /private/tmp/agentics-evals/challenge-happy
 ```
 
 **Select an explicit fleet without calling providers:**
 
 ```bash
-node ../evals/evals/src/cli/main.ts dispatch select --repo . --skills 'challenge,forge,routing' --model gpt-6-luna
+node ../evals/src/cli/main.ts dispatch select --repo . --skills 'challenge,forge,routing' --model gpt-6-luna
 ```
 
 The JSON lists selected and omitted names. Selection accepts explicit names and caps the selected group at three; it
@@ -325,7 +339,7 @@ EOF
 Then run:
 
 ```bash
-node ../evals/evals/src/cli/main.ts queue --file /private/tmp/agentics-evals/fleet.queue --jobs 2 --retries 1 --out /private/tmp/agentics-evals/queue --repo .
+node ../evals/src/cli/main.ts queue --file /private/tmp/agentics-evals/fleet.queue --jobs 2 --retries 1 --out /private/tmp/agentics-evals/queue --repo .
 ```
 
 Each non-comment line is one cycle; the queue owns its output root and records attempts for resume and review. Queue
@@ -335,7 +349,7 @@ spaces.
 **Report a retained run:**
 
 ```bash
-node ../evals/evals/src/cli/main.ts report --results /private/tmp/agentics-evals/queue/skill-challenge-HASH/attempt-1
+node ../evals/src/cli/main.ts report --results /private/tmp/agentics-evals/queue/skill-challenge-HASH/attempt-1
 ```
 
 Replace `HASH` with the actual eight-character entry suffix printed or recorded by the queue. `report` reads retained
@@ -382,10 +396,10 @@ a portable path, two entries whose paths differ only in case, or `--repo` below 
 preflight. Without `--ref`, packets build from the checkout. `trigger` refuses `--ref`. The engine runs from source with
 no build step, but it still reads files from the checkout after it starts: each verb's module loads when the verb
 starts, and several verbs (`report`, `view`, `aggregate`, `decide`, `stamp`) load more modules later. Every Windows
-provider launch uses `evals/src/process/windows-launcher.ps1` and its pre-adoption recovery helper `windows-cleanup.ps1`
-from the checkout. Windows managed completion waits for every owned Job member or reports incomplete cleanup. The first
-managed launch on Linux reads `evals/src/process/vectors/linux-glibc-x64.json`. An edit to `evals/src` in the same
-engine clone can therefore reach a queued run, so start a long queue from a separate clone.
+provider launch uses `src/process/windows-launcher.ps1` and its pre-adoption recovery helper `windows-cleanup.ps1` from
+the checkout. Windows managed completion waits for every owned Job member or reports incomplete cleanup. The first
+managed launch on Linux reads `src/process/vectors/linux-glibc-x64.json`. An edit to `src` in the same engine clone can
+therefore reach a queued run, so start a long queue from a separate clone.
 
 Every cycle writes `cycle.json` beside its results before the first provider starts: `version`, `kind` (`skill`),
 `name`, `asset`, `digest` (the `evals digest` of the evaluated content), `source` (`kind: ref` with `ref` and `commit`,
@@ -431,7 +445,8 @@ must be 1. Paths must be portable relative paths. Outputs must be under `outputs
 paths, including case variants. Sources cannot be `prompt.md`, `_eval`, `evals`, `.claude/evals`, or any path beneath
 those names, ignoring case. Sources under `outputs/` are also refused. Fenced examples do not declare artifacts.
 
-Source bytes come from `evals/fixtures/<skill>/<source>`. A missing fixture fails before any provider call with
+Source bytes come from `fixtures/<skill>/<source>` in the pinned engine clone. Banks and diagnostics use the logical
+name `evals/fixtures/<skill>/<source>`. A missing fixture fails before any provider call with
 `<bank>: scenario <scenario>: artifact source evals/fixtures/<skill>/<source>: <error>`. A malformed entry reports:
 
 ```text
@@ -447,20 +462,21 @@ You may create files only at these declared output paths: <paths>. Do not modify
 `packet` renders the instruction. Only `cycle` stages these bank fixtures, grants artifact write access, and captures
 the outputs. Standalone `run` does not perform those steps. A scenario without an `Artifacts:` list keeps its existing
 prompt and launch arguments byte for byte. Each provider gets a private workspace with staged sources and no existing
-`outputs/`. Capture verifies that the final staged source bytes still equal the originals.
+`outputs/`. After a successful provider exit, the engine checks every entry under `outputs/` before capture. Only
+regular files at the exact declared paths and directories leading to them are allowed. An undeclared entry, symlink, or
+unexpected file type causes a `process` failure and blocks capture and scorecard publication. Missing declared outputs
+follow the grading rules below. Capture verifies that the final staged source bytes still equal the originals.
 
-Current implementation: Codex receives `--sandbox workspace-write`. That confines writes to its private workspace, not
-to `outputs/` alone. The prompt restricts the requested writes, and the final input check detects retained source
-changes; it cannot prove that no transient changes occurred. Claude receives
-`--setting-sources "" --permission-mode dontAsk --allowedTools Read "Edit(./outputs/**)"`. On Windows, put the native
-WinGet `claude.exe` first on `PATH`. The npm `claude.cmd` shim cannot carry the quoted artifact permission arguments and
-fails closed as `process`.
+Both providers read the packet through the packet reader. Codex uses `--sandbox workspace-write` with the shell tool
+disabled and writes through `apply_patch` inside its private workspace. Claude receives `Edit` and `Write` permissions
+under `outputs/`. Checks of the final files cannot rule out transient changes.
 
-Retained probe: on 2026-10-04, Claude Code 2.1.288 allowed output writes with those flags and denied writes outside
-`outputs/`, traversal attempts, and shell redirection. Without `--setting-sources ""`, inherited user settings allowed
-the tested writes outside `outputs/`. This dated result does not establish confinement for other versions or managed
-policy settings. Copilot artifact lanes fail before launch with
-`evals cycle: copilot cannot confine writes to declared outputs; artifact scenario <scenario> refused`.
+In a probe before the packet reader, Claude Code 2.1.288 ran with
+`--setting-sources "" --permission-mode dontAsk --allowedTools Read "Edit(./outputs/**)"` on 2026-10-04. It allowed
+output writes and denied writes outside `outputs/`, traversal attempts, and shell redirection. Without
+`--setting-sources ""`, inherited user settings allowed the tested writes outside `outputs/`. This dated result does not
+establish confinement for other versions or managed policy settings. Copilot and Antigravity cannot serve as subjects
+for declared-artifact or disposable workspace cases. Both can grade a supported subject's captured evidence read-only.
 
 Each source and each raw output read is limited to 1 MiB. Distinct sources have a 4 MiB total; reused sources count
 once. Each lane's retained outputs have a separate 4 MiB total, measured after redaction. Load also checks the 1 MiB
@@ -503,8 +519,8 @@ case/configuration; it does not certify a pair's comparability or select a snaps
 claiming paired improvement; different case digests require a field-by-field comparison, not an assumption of parity.
 
 ```powershell
-node ../evals/evals/src/cli/main.ts observe --packet C:/captured/packets/happy --case C:/reviewed/happy.json --output C:/new-run/happy --configuration with_skill --codex <supported-model>
-node ../evals/evals/src/cli/main.ts report --results C:/new-run --scenarios happy --providers codex
+node ../evals/src/cli/main.ts observe --packet C:/captured/packets/happy --case C:/reviewed/happy.json --output C:/new-run/happy --configuration with_skill --codex <supported-model>
+node ../evals/src/cli/main.ts report --results C:/new-run --scenarios happy --providers codex
 ```
 
 Create the parent run directory first; the scenario output directory must not exist. One case with T fixed user turns
@@ -627,7 +643,7 @@ Use Node 26 or later and create a fresh temporary output directory, or omit `--o
 node -e "process.exit(Number(process.versions.node.split('.')[0]) >= 26 ? 0 : 1)"
 out="$(mktemp -d -t agentics-eval-cycle.XXXXXX)"
 snapshot="/absolute/path/to/pre-revision-snapshot"
-node ../evals/evals/src/cli/main.ts cycle \
+node ../evals/src/cli/main.ts cycle \
   --skill <skill-name> \
   --baseline "$snapshot" \
   --claude claude-haiku-5-5 \
@@ -643,7 +659,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Node 26 or later is required' }
 $out = Join-Path ([IO.Path]::GetTempPath()) ('agentics-eval-cycle-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $out | Out-Null
 $snapshot = 'C:\absolute\path\to\pre-revision-snapshot'
-node ../evals/evals/src/cli/main.ts cycle `
+node ../evals/src/cli/main.ts cycle `
   --skill <skill-name> `
   --baseline $snapshot `
   --claude claude-haiku-5-5 `
@@ -652,10 +668,10 @@ node ../evals/evals/src/cli/main.ts cycle `
 ```
 
 For a new skill, replace the baseline argument with `--baseline none`. A preflight failure makes zero provider calls.
-The four canonical bank scenarios run against every selected provider in both configurations. Selected providers run
-concurrently within each scenario/configuration; scenarios and configurations run serially. A cycle covers one skill at
-a time. It counts only normalized, complete cards with matching identities. Missing, malformed, or mismatched cards make
-the affected evidence incomplete and cause a nonzero exit.
+The four canonical bank scenarios run against every selected provider in both configurations. Each provider can run up
+to four scenario and configuration pairs concurrently by default. Set `--scenario-concurrency 1` to run them serially. A
+cycle covers one skill at a time. It counts only normalized, complete cards with matching identities. Missing,
+malformed, or mismatched cards make the affected evidence incomplete and cause a nonzero exit.
 
 Every configuration preserves the result leaf `<root>/<scenario>/<provider>.scorecard.json`. Relative to the run
 directory, current uses root `.`, old uses `controls/old_skill`, and absence uses `controls/without_skill`. Paired runs
@@ -693,11 +709,11 @@ lane is schema-constrained. The launcher writes a strict `codex.schema.json` bes
 `--output-schema`. The schema fixes `provider`, `asset`, `scenario`, and `configuration` to the identity the packet
 prompt pinned. A hand-built prompt without the `Scenario heading:` and `asset must be exactly` lines runs free-form. A
 Claude lane gets the same schema inline via `--json-schema` (compact JSON), and the launcher reads its card from the
-result envelope's `structured_output`. A schema'd Claude envelope without that object fails. On Windows, a `claude`
-resolved to a `.cmd`/`.bat` shim (npm's default) runs free-form, because the launcher refuses batch arguments containing
-quotes. Put a `claude.exe` first on PATH to constrain it. Copilot lanes stay free-form JSON checked by the same strict
-parser. `cycle` prints a `sub-scenario coverage` block just before `classification:`, and `aggregate` prints the same
-block right after its lane report. The block shows `<scenario> <covered>/<listed>` per lane, counted from each
+result envelope's `structured_output`. A schema'd Claude envelope without that object fails. On Windows, if `claude`
+resolves to a `.cmd` or `.bat` shim, the engine searches `PATH` for native `claude.exe`. If it cannot find one, it
+refuses the run because the shim cannot carry `--json-schema`. Copilot lanes stay free-form JSON checked by the same
+strict parser. `cycle` prints a `sub-scenario coverage` block just before `classification:`, and `aggregate` prints the
+same block right after its lane report. The block shows `<scenario> <covered>/<listed>` per lane, counted from each
 scenario's `prompt.md`. The block is informational only. It never rejects a card or changes an exit code, so the lane
 report keeps its small, stable `provider/model: verdict` contract.
 
@@ -714,9 +730,9 @@ cycle run, write them with [`evals stamp`](#stamp-from-a-cycle-run).
 
 ### Read the paired comparison
 
-Run `node ../evals/evals/src/cli/main.ts aggregate --results <absolute-paired-run-root>` to read the retained evidence.
-The manifest supplies the selected scenarios and providers. After the current lanes, a complete Codex old-skill
-comparison prints:
+Run `node ../evals/src/cli/main.ts aggregate --results <absolute-paired-run-root>` to read the retained evidence. The
+manifest supplies the selected scenarios and providers. After the current lanes, a complete Codex old-skill comparison
+prints:
 
 ```text
 comparison with_skill vs old_skill (codex): complete (4/4 paired)
@@ -742,8 +758,8 @@ Preserve descriptive scenario names.
 
 ### Decide keep or revert
 
-`node ../evals/evals/src/cli/main.ts decide --results <run> [--confirm <run>] [--floor N]` applies the keep-or-revert
-rule to paired runs from `evals cycle` with an `old_skill` control. It refuses a run without `cycle.json`, a run whose
+`node ../evals/src/cli/main.ts decide --results <run> [--confirm <run>] [--floor N]` applies the keep-or-revert rule to
+paired runs from `evals cycle` with an `old_skill` control. It refuses a run without `cycle.json`, a run whose
 `cycle.json` records no digest (`<run> records no digest; rerun the cycle`) or no control digest
 (`<run> records no control digest; rerun the cycle`), a current-only run, and a `without_skill` control, which the
 improvement rule above judges instead. With `--confirm`, the two runs must be different directories that record the same
@@ -759,7 +775,8 @@ control characters so a model label cannot add terminal lines or terminal escape
 For each run, lane (`<provider>/<requested model>`), and row, `decide` prints the current and control means from the
 paired cards and their delta. Rows are the asset's rubric criteria. A row flags:
 
-- **bar** when the control is at or above the row's bar and current is below it. The bar is 4.00 for skill criteria.
+- **bar** when the control is at or above the row's bar and current is below it. The bar is 3.75 for `output_quality`,
+  `workflow_completeness`, and `reference_utilization`, and 4.00 for other skill criteria.
 - **drop** when current trails the control by more than the floor (`delta < -floor`) and the bar did not flag.
 
 Both tests allow a 1e-9 tolerance, so a mean equal to a bar, or a delta equal to the floor, in exact arithmetic does not
@@ -795,17 +812,17 @@ of those differences you accept as noise, and record the pair count, the maximum
 failures, and resume:
 
 ```bash
-node ../evals/evals/src/cli/main.ts queue --file /abs/path/sweep.queue --jobs 2 --out /abs/path/queue-root [--retries 1] [--probe] [--repo ROOT]
+node ../evals/src/cli/main.ts queue --file /abs/path/sweep.queue --jobs 2 --out /abs/path/queue-root [--retries 1] [--probe] [--repo ROOT]
 ```
 
 `--file`, `--out`, and `--jobs` (at least 1) are required. Pass an absolute `--out` outside the checkout; a relative
 `--file` or `--out` resolves against the repository root, not the working directory.
 
-**Queue file.** Each line holds one cycle as whitespace-separated `cycle` flags: `--skill`, `--baseline`, `--ref`,
-`--claude`, `--codex`, `--copilot`, and `--timeout`. Words are not quoted or expanded, so a path must not contain
-spaces. Blank lines and lines whose first non-blank character is `#` are skipped; a later word starting with `#` is
-refused, so a comment cannot trail a cycle. A UTF-8 byte order mark at the start of the file is ignored. Every line is
-parsed with `cycle`'s flag parser before the first cycle starts. Any error exits 2 with
+**Queue file.** Each line holds one cycle with whitespace-separated `cycle` flags such as `--skill`, `--baseline`,
+`--ref`, `--claude`, `--claude-grader`, `--scenario-concurrency`, and `--timeout`. Words are not quoted or expanded, so
+a path must not contain spaces. Blank lines and lines whose first non-blank character is `#` are skipped; a later word
+starting with `#` is refused, so a comment cannot trail a cycle. A UTF-8 byte order mark at the start of the file is
+ignored. Every line is parsed with `cycle`'s flag parser before the first cycle starts. Any error exits 2 with
 `evals queue: line <N>: <message>`, and no cycle runs:
 
 - A `"` or `'` anywhere: `quotes are not supported; write cycle flags as plain words`.
@@ -822,8 +839,8 @@ starts when this preflight fails.
 
 ```text
 # forge skill against its pre-change snapshot, then a confirmation run of the same content
---skill forge --baseline /abs/path/snapshot --ref 0123abcd --claude claude-haiku-5-5 --codex gpt-6-luna
---skill forge --baseline /abs/path/snapshot --ref 0123abcd --claude claude-haiku-5-5 --codex gpt-6-luna
+--skill forge --baseline evals/runs/forge-snapshot --ref 0123abcd --claude claude-haiku-5-5 --claude-grader claude-sonnet-5-5 --codex gpt-6-luna --scenario-concurrency 4
+--skill forge --baseline evals/runs/forge-snapshot --ref 0123abcd --claude claude-haiku-5-5 --claude-grader claude-sonnet-5-5 --codex gpt-6-luna --scenario-concurrency 4
 ```
 
 **Entries.** Each line is an entry with the ID `<kind>-<name>-<hash>`, where `<kind>` is `skill` and `<hash>` is the
@@ -986,8 +1003,8 @@ The viewer output is a new HTML file, distinct from the captured run directory. 
 ```bash
 run="/absolute/path/to/captured-run"
 viewer="/absolute/path/to/new-review.html"
-node ../evals/evals/src/cli/main.ts report --results "$run"
-node ../evals/evals/src/cli/main.ts view --results "$run" --out "$viewer"
+node ../evals/src/cli/main.ts report --results "$run"
+node ../evals/src/cli/main.ts view --results "$run" --out "$viewer"
 ```
 
 In PowerShell:
@@ -995,8 +1012,8 @@ In PowerShell:
 ```powershell
 $run = 'C:\absolute\path\to\captured-run'
 $viewer = 'C:\absolute\path\to\new-review.html'
-node ../evals/evals/src/cli/main.ts report --results $run
-node ../evals/evals/src/cli/main.ts view --results $run --out $viewer
+node ../evals/src/cli/main.ts report --results $run
+node ../evals/src/cli/main.ts view --results $run --out $viewer
 ```
 
 `report` requires `--results` and writes Markdown to stdout only. Its optional flags are `--previous`, `--scenarios`,
@@ -1057,6 +1074,23 @@ trigger-query, or holdout contents. Bank feedback belongs to a later bank versio
 
 Native runners and CLI packets accept these optional grading fields. Existing cards remain valid.
 
+For each lane or chunk, `run` and `cycle` give the grader the full grading key and a temporary
+`_eval/subject-turns.json` containing the exact bank text staged on each turn, its SHA-256 digest and the corresponding
+reader receipt. A null receipt proves only that the text was staged. A receipt mismatch stops the lane before grading. A
+shared filename alone cannot tell a grader which text the subject saw.
+
+Give each required variant a visible request and provide its setup before the subject needs it. The renderer shares
+generic setup from the first turn and hides recognized test-purpose prose and conditional delivery hints. Check the
+rendered turns for missing facts and disclosed answers. Graders flag assertions compromised by an answer leak, missing
+prerequisites or a variant that appears only in the answer key. They record the ID, turn and reason in
+`bank_feedback.unverifiable_assertions`. Any entry there causes a non-retryable `scorecard` failure pending bank review.
+The engine withholds that grade and any dependent aggregate. Other completed chunks keep their evidence. Missing a
+visible request remains a subject error.
+
+Graders should cite evidence for each criterion. When the rubric lacks middle anchors, score `output_quality` 3 if the
+result needs a substantive repair before use, or 4 if it needs at most minor polish. Passing every assertion alone does
+not establish output quality.
+
 For `cycle`, a bank with `Assertions:` lists requires exactly that assertion-id inventory in each card, including lists
 under each `###` sub-scenario. The launcher reads the bank from the lane's packet, using `_eval/bank.md` or the legacy
 packet bank path. Missing, unexpected, or duplicate ids fail as `grader` with
@@ -1103,7 +1137,7 @@ fail criteria of the scenario name only evidence that its protocol retains.
 
 Response text is what the skill says: the question it asks, the route it names, the refusal, the command it proposes,
 and the artifact text it shows. A criterion asserts file content only through a declared `Artifacts:` entry with its
-fixture under `evals/fixtures/`, in a scenario that `evals cycle` runs.
+fixture bundled in the pinned engine, in a scenario that `evals cycle` runs.
 [Declared output artifacts](#declared-output-artifacts) describes the entry, and
 [Observed subject execution](#observed-subject-execution) describes the replay.
 
@@ -1178,7 +1212,7 @@ Forge's most recent recommendation in the [Forge eval workflow](../skills/forge/
 changed, rerun before claiming `passing`. If no scenarios ran, do not advance `last-evaluated` or refresh `eval-digest`.
 
 ```text
-node ../evals/evals/src/cli/main.ts stamp --results <run-dir> --skill <name>
+node ../evals/src/cli/main.ts stamp --results <run-dir> --skill <name>
 ```
 
 It reads the run's `cycle.json` and cards, requiring each card's `with_skill` configuration and requested model, and
@@ -1231,7 +1265,7 @@ current checkout. The entry records this digest beside `last-evaluated` after an
 read-only command (the same command works in Bash and PowerShell):
 
 ```text
-node ../evals/evals/src/cli/main.ts digest --skill <name>
+node ../evals/src/cli/main.ts digest --skill <name>
 ```
 
 Capture the digest before the run, then compute it again before stamping. A cycle records the digest it evaluated in
@@ -1241,14 +1275,13 @@ content. For a cycle run, [`evals stamp`](#stamp-from-a-cycle-run) makes this co
 Packet/run/cycle continue to gather evidence only.
 
 The digest covers `skills/<name>/SKILL.md`, every file recursively under its `references/`, and the required pinned bank
-`evals/skills/<name>.md`, and every file under `evals/fixtures/<name>/` when that directory exists. Fixtures supply the
-artifact source bytes staged by cycle. `evals stamps` and worktree provenance also read this fixture tree, so fixture
-edits affect their content-change reports. The digest hashes sorted, length-delimited repo-relative slash paths and
-content, normalizing CRLF to LF. It excludes no line of any input. The eval results live in `evals/skills.yaml`, which
-is not an input, so recording a run does not invalidate the digest. Body text, metadata, reference additions, deletions,
-and renames all affect the digest. Symlink inputs are rejected. A paired run whose `--baseline` commit predates the move
-now hashes that commit's stamp lines into its control digest, so its control digest differs from one recorded before the
-move or taken on a later baseline, and `decide` refuses to pair the two runs.
+`evals/skills/<name>.md`. The engine stages its bundled fixtures, so local `evals/fixtures/` files do not affect the
+digest. The digest hashes sorted, length-delimited repo-relative slash paths and content, normalizing CRLF to LF. It
+excludes no line of any input. The eval results live in `evals/skills.yaml`, which is not an input, so recording a run
+does not invalidate the digest. Body text, metadata, reference additions, deletions, and renames all affect the digest.
+Symlink inputs are rejected. A paired run whose `--baseline` commit predates the move now hashes that commit's stamp
+lines into its control digest, so its control digest differs from one recorded before the move or taken on a later
+baseline, and `decide` refuses to pair the two runs.
 
 The `eval-digest` rule, which conformance's skills-domain `eval-check` family runs through `evals check`, fails a
 `passing` claim with a missing or mismatched digest or a missing input; `eval-record-valid` rejects a malformed digest.
@@ -1302,7 +1335,7 @@ replace a structured `forge eval` run and does not earn an `eval-status` stamp.
 1. Build one packet per scenario in a writable workspace artifact directory:
 
     ```bash
-    node ../evals/evals/src/cli/main.ts packet --skill review --scenario happy --out docs/evals/packets/happy
+    node ../evals/src/cli/main.ts packet --skill review --scenario happy --out docs/evals/packets/happy
     ```
 
     The packet holds the target `SKILL.md`, its pinned bank, the rubric, and every file the target references. A
@@ -1330,7 +1363,7 @@ replace a structured `forge eval` run and does not earn an `eval-status` stamp.
 2. Start any selected providers concurrently:
 
     ```bash
-    node ../evals/evals/src/cli/main.ts run \
+    node ../evals/src/cli/main.ts run \
       --packet docs/evals/packets/happy \
       --claude <model> \
       --codex <model> \
@@ -1369,13 +1402,14 @@ replace a structured `forge eval` run and does not earn an `eval-status` stamp.
 3. Aggregate the retained lanes once every scenario has run:
 
     ```bash
-    node ../evals/evals/src/cli/main.ts aggregate --results docs/evals/results
+    node ../evals/src/cli/main.ts aggregate --results docs/evals/results
     ```
 
     It reads `<results>/<scenario>/<provider>.scorecard.json` for the selected scenarios and providers (override with
-    `--scenarios` and `--providers`) and applies the configured per-asset rubric and release bar: mean and spread per
-    criterion, per-scenario overall, and the verdict: overall ≥ 4, every criterion mean ≥ 4, every scenario overall ≥ 3.
-    It exits 1 when a card is missing or a lane is `needs-revision`.
+    `--scenarios` and `--providers`) and reports each criterion's mean and spread, each scenario's overall score, and
+    the verdict. A skill lane needs an overall mean of at least 4, a score of at least 3 on every scenario, and each
+    criterion mean at or above its [individual floor](#decide-keep-or-revert). It exits 1 when a card is missing or a
+    lane is `needs-revision`.
 
 4. Compare providers and scenarios within the retained per-asset evidence. Treat output-shape differences as provider
    observations, not Agentics failures. Review separate asset reports together when assessing a fleet; these commands do

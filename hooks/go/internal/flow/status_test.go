@@ -744,6 +744,31 @@ func assertRecordedStaleLine(t *testing.T, repo, folder, artifact, keptCurrent, 
 	}
 }
 
+// GIT_TRACE is process-wide, so this command test must run serially.
+func TestStalePointerSharedWithPlanReadiness(t *testing.T) {
+	fx := withFiles(map[string]string{"intent.md": "# Intent\n", "spec.md": linkedSpec, "plan.md": linkedPlan})(t)
+	for _, target := range []string{"intent.md", "spec.md", "plan.md"} {
+		approveAuto(t, fx.repo, fx.folder, target)
+	}
+	records := readLines(t, ledgerPathOf(fx.repo))
+	if len(records) != 4 || !strings.Contains(records[3], "\tplan-source\t") {
+		t.Fatalf("missing plan-source in %q", records)
+	}
+	writeFile(t, fx.repo, ".git/agentics/flow/ledger.tsv", strings.Join(records[:3], "\n")+"\n")
+	commitAll(t, fx.repo, "linked plan")
+	writeFile(t, fx.repo, fx.folder+"/plan.md", linkedPlan+"Edit\n")
+	trace := filepath.Join(t.TempDir(), "trace.txt")
+	res := statusCommandRun(t, fx.repo, []string{"GIT_TRACE=" + trace}, "status", "--folder", fx.folder)
+	mustExit(t, res, 0, "status")
+	if !strings.Contains(res.stdout, "readiness: plan.md compare\n") {
+		t.Fatalf("missing comparison: %s", res.stdout)
+	}
+	body, err := os.ReadFile(trace)
+	if err != nil || strings.Count(string(body), "--show-prefix") != 1 {
+		t.Fatalf("expected one history lookup: %v\n%s", err, body)
+	}
+}
+
 func TestStalePointerFoundAtDepthOneCommand(t *testing.T) {
 	t.Parallel()
 	for _, artifact := range []string{"intent.md", "spec.md", "plan.md", "notes.md"} {
@@ -1360,6 +1385,7 @@ func TestStatusParitySummary(t *testing.T) {
 		"stale: " + folderX + "/intent.md differs from the content approved 2026-10-14 (approved blob=aaaa, current blob=unavailable). " + stalePointerText + ". " + phaseNeutralNext,
 		"stale: " + folderX + "/plan.md differs from the content approved 2026-10-14 (approved blob=dddd, current blob=" + planHash + "). " + stalePointerText + ". " + planNext,
 		"unconfirmed: " + folderX + "/spec.md was approved 2026-10-14" + unconfirmedTail,
+		"readiness: plan.md blocked",
 		"orders: none", "divergences: none",
 		"blocks: task-3 blocked since 2026-10-14", "mode: pair (feat/x)", "slice: not bound", "unaccounted: not computed (this branch is not bound to the flow)", "sessions: 1", "last: 2026-10-14T13:30:00Z s1",
 		"mismatch: verify task-1 commit 0000000000000000000000000000000000000009 is not an ancestor of HEAD and patch-id eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee matches no commit on this branch",

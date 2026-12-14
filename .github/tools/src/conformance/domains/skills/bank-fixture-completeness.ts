@@ -44,7 +44,8 @@ const FIXTURE_SLOTS: readonly FixtureSlot[] = [
     token:
       /^(?:<(?:current-hash|that hash|hash(?: [A-Za-z0-9_-]+)?)>|\{(?:current-hash|hash(?: [A-Za-z0-9_-]+)?)\})$/i,
     satisfied: (fx) =>
-      /\btext=[0-9a-f]{7,40}\b/i.test(fx) ||
+      // Flow status prints a full SHA-256 digest. Older fixtures abbreviate it.
+      /\btext=(?:[0-9a-f]{7,40}|[0-9a-f]{64})\b/i.test(fx) ||
       /\bhash\b[^.\n]{0,40}\b[0-9a-f]{7,40}\b/i.test(fx) ||
       /\b[0-9a-f]{12,40}\b/.test(fx),
   },

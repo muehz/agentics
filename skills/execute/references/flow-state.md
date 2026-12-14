@@ -23,8 +23,8 @@ flow.
 The helper keeps two files of its own in `<git-common-dir>/agentics/flow/`. `<git-common-dir>` is the directory that
 `git rev-parse --git-common-dir` prints, which every worktree of the clone shares. Git never commits or lists it.
 
-- `ledger.tsv` records the approvals, standing orders, rule divergences, `commit` rows and finding waivers written in
-  this clone. See [The ledger](flow-approval-and-audit.md#the-ledger).
+- `ledger.tsv` records approvals, `plan-source` links, standing orders, rule divergences, `commit` rows and finding
+  waivers written in this clone. See [The ledger](flow-approval-and-audit.md#the-ledger).
 - `closed.tsv` remembers closed flows so that lookup does not read them again. See
   [Closed flows and lookup cost](flow-commands.md#closed-flows-and-lookup-cost).
 
@@ -154,7 +154,7 @@ counts nothing; the skills count.
 | The user's grant of one more fresh dispatch | `unblock <task>`                                                                                |
 | Fix attempts per defect                     | `verify <task>` rows with status `failed` and `cause=fix-attempt`                               |
 | The arena re-run                            | `pivot arena`                                                                                   |
-| Changes that gate authored                  | `commit housekeeping`                                                                           |
+| Gate changes or Execute lane setup          | `commit housekeeping`                                                                           |
 
 ## Evidence forms
 
@@ -227,10 +227,9 @@ An Agentics gate uses its listed head. Any other rule a user lets you skip uses 
 
 ## What a reader sees
 
-A reader treats the file as a set: identical rows count once. Rows are ordered by `ts`, with file order as the
-tie-break. The current state is the row with the greatest `ts`. File order carries no meaning. A rebase replay that
-repeats a row, or a union merge that interleaves two branches, changes nothing a reader sees. A writer only appends.
-Nothing rewrites or sorts the file, and nothing rewrites the version line of a file that has one.
+Read each identical row once, at its first occurrence. Order the distinct rows by `ts`, breaking ties in file order. The
+last row in that order gives the current state. A writer only appends. Nothing rewrites or sorts the file, and nothing
+rewrites the version line of a file that has one.
 
 ## When to write a row
 
@@ -299,8 +298,9 @@ The phase to run is the first word of the current row's `next`. These take prece
 - `flow where` exit 5 resumes the small fix. Continue with `execute fix`, or hand to `gate` when its `verify fix` row is
   `ok`.
 - A `mismatch:` line selects `recall`.
-- An approval the next phase needs that reads `stale` or `unconfirmed here` stops the run for a new approval.
-    - The intent approval is included: `spec` does not start while `approvals:` lacks a current `intent.md`.
+- For plans and required sources use [plan readiness](plan-readiness.md) before any generic stale response. Check review
+  corrections and source approvals even with unchanged plan text. `compare` alone never starts a phase.
+- Other required stale or unconfirmed approvals need fresh approval. `spec` requires current `intent.md`.
 - Exit 3 gets the response its caller states under [Commands](flow-commands.md#commands).
 
 A `next` whose first word is `gate` is offered, not run, because completion is an explicit request. Selection never

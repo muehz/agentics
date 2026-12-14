@@ -24,7 +24,7 @@ Mark qualifying slices `**Lane:** yes` after the **Dependencies** line of each q
 shares a file with another open lane (never disqualify on a later dependent slice), or on every slice of a consolidated
 single-path plan. Mark lanes against the merge state when the plan is written. After the plan is approved, a lane's
 merge is recorded as a `note lane-S<n>` row, never as an edit to the plan, because an edit makes the approval stale.
-Re-mark lanes only on a plan update that already needs a new approval. A lane adds no approval question and no file;
+Re-mark lanes only during a plan update subject to the re-entry check. A lane adds no approval question and no file;
 `execute` writes the launch packets.
 
 ### Bespoke workflow design
@@ -74,12 +74,25 @@ no-workflow-fits rule), the plan's first deliverable is the **designed workflow 
   row 11: draft the spec inline, then continue writing the plan in the same turn), passing the existing decisions and
   the precise gap. Do not infer missing requirements. Do not count explicitly deferred follow-ups as requested
   increments. No internal handoff authorizes implementation or external publication.
-- **The routine hand-off.** `spec` hands over a reviewed spec without asking its approval when its tier is routine.
-  Decompose accepts it when its `**Spec review:**` line is recorded under **Scope Decisions**, its Policy Conflicts has
-  no `Resolution: open` entry, its **Further Notes** record no unresolved solution blocker, and its `challenge spec.md`
-  row is not `pending`. Step 6 then asks the spec's approval with the plan's.
-- **Re-entry.** Two requests need no new plan. A request to approve or execute an existing plan that has no current
-  approval runs Step 6's approval question on that plan as it stands, after the offer gate. "Re-check coverage" runs the
+- **The routine hand-off.** Before accepting a reviewed routine spec or offering or recording combined approval, even on
+  re-entry with a staged draft, verify its `**Spec review:**` line under **Scope Decisions**, no `Resolution: open`
+  under **Policy Conflicts** and no pending solution challenge. Check field 4 and **Further Notes** against
+  [solution questions](../../spec/references/draft.md#solution-questions). Return any open scope, behavior,
+  authorization or acceptance question or uncertain effect to `spec` even after `declined` or `ok`. Carry optional
+  details into planning as open follow-ups. They alone never block the combined question at Step 6.
+- **Re-entry.** Read the plan, sources, trail and fresh `flow status`. Return missing or invalid required sources to
+  `intent` or `spec`. If intent changed, verify that the specification still covers it before relying on it. For a
+  draft, resume the unfinished step, check [review corrections](coverage-check.md#review-corrections) against the
+  current draft only after a failed review and apply the offer gate. Preserve the routine hand-off for a first decision.
+  Require an initial review only when the original workflow required it. Preserve valid legacy `not triggered` and
+  direct standalone intake under [routing](../../routing/references/chain-phases.md#plan-readiness), including Stage 1
+  for untrusted packets. After approval, check corrections for a failed review against the version approved. Recover
+  missing required proof here before comparing. Then follow
+  [plan readiness](../../execute/references/plan-readiness.md). On `blocked`, resolve the named gap with its owner. Use
+  exact approval for an older helper or an edit ineligible for comparison. Hold unresolved comparisons for clarification
+  or correction. On `current`, continue normal preflight. On `compare`, require the full comparison even when only a
+  source approval changed. After verified in-scope edits, continue without another offer or approval row. Recheck on
+  every resume and before releasing work. "Re-check coverage" runs the
   [standalone re-run](coverage-check.md#standalone-re-run).
 
 ---
@@ -149,19 +162,18 @@ the ignored `temp/`.
 
 ## Step 4b: Challenge resolutions, blockers, and unattended
 
-- **Reuse.** A prior review of the same unchanged plan can be reused only with its scope and resolutions available.
+- **Reuse.** Reuse a prior challenge only with its scope and resolutions available. Challenge changed scope separately
+  from the Step 5 plan review.
 - **Resolutions.** Rebuild gaps the source already answers or the user answers now in place, then run and report the
   full Step 5 sequence in order through Step 6's approval offer. Any scope assumption inferred from challenge answers is
   an open challenge question that must be asked and resolved before Step 5—never bundled into the approval question.
   When the challenge finds no real gap, record `challenge plan.md` `ok` and go straight to Step 5 and Step 6's approval
   question. Never silently invent an answer.
-- **An unanswered gap is a pending blocker.** An "undecided" answer counts as unanswered. When the user ends a challenge
-  round early after answering some questions, record each remaining question's recommendation explicitly with source
-  `recommendation taken when the user ended the round` (not bare unanswered) rather than omitting the taken
-  recommendation. Save the draft with a `pending` `challenge plan.md` row (Step 6), and offer no execution while any
-  blocker remains unresolved. Name each open question as a blocker in the report and list it under remaining questions
-  in `**Challenge record:**`. Independent, fully defined planning may continue while the blocker waits. Once every gap
-  is answered, rebuild affected tasks, then run Step 5.
+- **An unanswered gap is a pending blocker.** An "undecided" answer counts as unanswered. Even when the user ends a
+  round early, keep each open plan gap in field 4 with its owner, any recommendation and the effect on execution. Save
+  the draft with a `pending` `challenge plan.md` row (Step 6), name each blocker in the report and offer no execution
+  while any remains. Independent, fully defined planning may continue. Once every gap is answered, rebuild affected
+  tasks, then run Step 5.
 - **Unattended runs.** When the run is unattended ([unattended.md](../../routing/references/contracts/unattended.md)),
   record `pending`, save the draft, and offer no execution. Still run Step 5 and record the real results; only the
   challenge result stays `pending`.
@@ -187,18 +199,18 @@ the ignored `temp/`.
   approval question, state in so many words in the approval question that `execute` will review every task at Stage 1,
   and set every task's `**Packet review:**` to `yes — plan review was a self-read`. A self-read spends no independent
   run.
-- **Review budget.** Each revision allows two independent runs. Count them from `review plan` rows whose evidence names
-  the current `rev=` and `by=independent` (never from a header line or session memory). A `by=self` row is not counted.
-    - Run 2 happens only when fixes for run 1's findings changed reviewed scope (a task, file, edge, or acceptance
-      criterion). A wording fix causes no run.
-    - A new revision with a fresh budget (`rev` = `last review plan rev + 1`) starts when reviewed scope changes for any
-      reason other than fixing that revision's findings: a user-requested change, an edit request on the approval
-      question, a coverage fix after review, or tasks added after gate's converge pass. Scope that no review covered is
-      never approved or stamped as reviewed.
-    - When the last run of a revision still reports a Critical or Important finding, present the findings and ask
-      whether to revise the plan or stop. Ask no approval question; a finding closes only by a fix, and a user-ordered
-      revision starts the next budget.
-    - A resumed session reads the rows and may dispatch a reviewer while the revision has a run left.
+- **Review budget.** Run one initial plan review per proposal. Start at `rev=1 round=1`. Before readiness, a genuinely
+  different proposal (such as replacing the delivery approach) replaces the draft after any required source decisions.
+  Give it its own review at the next `rev`, round 1. Keep all earlier rows.
+- **Resume.** Read the latest `review plan` row and its scope, findings and resolutions in Provenance. Count actual
+  returns by revision and reviewer, including historical rounds. Count only `by=independent` as independent. A missing
+  required review holds the draft until it runs. If a recorded review lacks evidence, recover the record or hold and
+  identify the gap. Never infer a verdict or repeat a review just because the session changed.
+- **Corrections.** Fix Critical and Important findings, recheck affected checklist rows, dependencies, parallel groups,
+  proportionality and the artifact validator, then check
+  [each finding and final coverage](coverage-check.md#review-corrections). Corrections and edits within the same
+  proposal keep the review revision and round even when a task or edge changes. Record what changed and which checks
+  actually ran. Keep task, integration and completion reviews separate.
 - **Minor and Informational findings.** Present remaining Minor and Informational findings with the execution question,
   each recorded in Provenance as `**Plan review finding (presented):** <finding> (<location>)`. They never block.
 
@@ -206,10 +218,10 @@ the ignored `temp/`.
 
 ## Step 6: Storage, tier, and hand-off
 
-- **Failed-plan override.** A `failed` plan is not offered. After failing rows are reported, a user who tells you to
-  proceed anyway in their own words approves the plan as it stands: show its path and hash, write the `approve plan.md`
-  row with the failing rows in its `why`, and route to `execute`. A direction given before the rows were reported ("then
-  hand it to execute") is not that approval.
+- **Failed-plan override.** Do not offer a failed plan. Summarize the work, failed checks and consequences. Retain the
+  saved path and hash as evidence. If all other gates hold and the user explicitly directs execution of that displayed
+  version despite those failures, follow [approval.md](approval.md), list those rows in `why` and keep
+  `**Result:** failed`. This cannot excuse missing review evidence, unresolved blockers or unwaived blocking coverage.
 - **Repository storage and folder identity.** Save the plan as `<plan-parent>/YYYY-MM/<purpose>-<topic>/plan.md` per
   [chain-artifacts.md](chain-artifacts.md). `<purpose>` is one of `feature`, `refactor`, `upgrade`, `infrastructure`,
   `architecture`, `data`, `process`, or `design`. Reuse an existing work folder when a sibling `intent.md` or `spec.md`
@@ -240,9 +252,9 @@ the ignored `temp/`.
   the full plan, comply immediately without re-arguing: write the full plan, record
   `**Proportionality:** override by user` with all five real computed signal counts and fired signals, log one
   `waive proportionality` row without asking for a reason, and still run the Plan Validation Checklist.
-- **Concrete Step 6 output.** Deliver concrete filled-in values for the saved plan path, `flow status` `text=<hash>`,
-  summary fields, artifact validator result, and review result (no bracketed placeholders), and preserve the source's
-  exact slice dependency direction (never invert or serialize independent slices).
+- **Concrete Step 6 output.** Give the actual summary, artifact validator result and review result. Retain the saved
+  plan path and applicable `flow status` `text=<hash>` for each offer (no placeholders). Preserve the source's exact
+  slice dependency direction (never invert or serialize independent slices).
 - **Readiness claims.** Never call a plan "validated" unless every checklist row ran this session and passed. "Ready to
   execute" also requires the offer gate. "Reviewed" also requires an `ok` `challenge plan.md` row (a validated plan with
   a declined challenge is "validated; plan challenge declined"). If asked to call an unvalidated plan validated, say it
@@ -261,9 +273,8 @@ the ignored `temp/`.
   specific-steps clause covers every task. Before any waiver, quote any needed existing code with concrete `path:lines`
   citations. Under a `waive no-code` row, comply across every affected task the user named, list every waived task's
   concrete ID (no placeholders), write the concrete function and test code into each waived task's steps, log
-  `waive no-code` naming those task IDs, record row 8 as `pass (no-code waived by user: <task ids>)`, rerun the
-  plan-document review as a new revision with the waived task IDs passed as waiver scope, print the rerun review result
-  and updated `**Plan review:**` line, and re-show the path, new hash, and approval question if the plan had already
-  been shown.
+  `waive no-code` naming those task IDs, record row 8 as `pass (no-code waived by user: <task ids>)`, and apply Step 5
+  with that waiver scope. Recheck affected rows and final coverage. If already offered, show the updated plan and ask
+  for a decision on that revision when the gates clear.
 - **Row 9 (Commands).** Never fails solely because this session cannot reach a service: reachability is `execute`'s
   verification preflight, and a task naming its runner (user or CI) is valid.

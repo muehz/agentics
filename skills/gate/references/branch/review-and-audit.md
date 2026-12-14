@@ -100,15 +100,32 @@ line then keeps the tally with its mark and adds `; full depth waived`, and Step
 [What a reader sees](../../../execute/references/flow-state.md#what-a-reader-sees) defines them. Each failure is an
 Important finding:
 
-- **The plan approval.** The `approvals:` line must list `plan.md` (or `brief.md`) as `current`. A `stale` or
-  `unconfirmed here` approval is the user's own approval, a safety gate: gate never writes it for them. When the
-  artifact's text, path, and hash have already been shown and the user replies affirmatively (e.g., "mark it approved"),
-  write `approve <artifact> --expect-blob <hash>` immediately with no second question. Otherwise present the artifact by
-  its path and the hash from its `hashes:` line, and ask once whether the user approves the current text. A yes writes
-  the `approve` row through the guard, as Step 5 shows. A no writes `approve <artifact> declined`, and the gate holds:
-  the finding takes no accept or defer, and Step 11 proposes keeping the branch while the user revises the artifact
-  through `decompose` (for `plan.md`) or `intent` (for `brief.md`) and approves it again. The unattended default is to
-  ask nothing and hold the same way.
+- **Plan readiness (safety gate).** For a plan, apply [plan readiness](../../../execute/references/plan-readiness.md) on
+  entry, on every resume and again before completion. Return missing or invalid required sources to `intent` or `spec`.
+  Recheck specification coverage after intent changes. Require initial review where required at origin. Preserve valid
+  legacy `not triggered` and direct standalone intake under
+  [routing](../../../routing/references/chain-phases.md#plan-readiness). Check Stage 1 evidence for untrusted packets.
+  Only a failed review requires
+  [review corrections](../../../decompose/references/coverage-check.md#review-corrections). Keep the failure and require
+  matching later correction and coverage proof for the approved version with no superseding failure before comparing.
+  Return missing required plan proof, unresolved blockers or unwaived coverage gaps to `decompose`. Waiving branch
+  review changes none of these checks.
+    - On `current`, continue the audit. On `compare`, run the full comparison even for unchanged plan text. Use verified
+      history when available. With an attested original link but no copy, disclose the missing diff and check the whole
+      outline against approved sources and task evidence. After success, keep the original approval and any stale
+      diagnostic. Never ask again, duplicate a divergence or propose a body edit for a reconciled change.
+    - On `blocked` or unresolved differences, name the gap and hold for its owner. A missing required check must be
+      restored or changed through its governing document. Approval of the plan alone cannot clear these gaps.
+- **Exact approval (safety gate).** Require current approval for a brief, for a plan under an older helper without
+  readiness output and wherever the shared rule requires exact approval. Once other prerequisites hold, show the text,
+  retain path and hash as evidence and ask once in plain language for the outstanding decision under
+  [approval](../../../routing/references/contracts/approval.md). Apply an existing answer to that unchanged offer
+  without repeating it. A yes uses `approve <artifact> --expect-blob <hash>` through the guard. A no writes
+  `approve <artifact> declined` and holds for `decompose` (plan) or `intent` (brief). Unattended, hold without asking.
+- **Completion proof.** Independently require task evidence, required task and integration reviews, verification and the
+  controller audit below. Match proof to the current obligations. An old identifier, an obsolete check or a drop that
+  loses a required outcome cannot close a task. Require fresh proof for changed obligations. Keep missing required proof
+  open for `execute` even after successful comparison.
 - **The tasks.** Each in-scope task needs a latest `verify <task>` row with status `ok`, or a `drop <task>` row, which
   closes it. Skip a `verify` row that an `invalid:` line of `flow status` names, matched as
   [Invalid rows](../../../execute/references/flow-commands.md#invalid-rows) says: the latest row is the latest one no
@@ -152,12 +169,12 @@ The audit's last line sets the `Controller audit:` line:
 - A `note: scope not checked (<reason>)` line adds `; scope not checked (<reason>)` to the line. It is no finding.
 - Each `note: exempt` and `note: merge commit` line is listed in the report. The audit does not see an edit made inside
   a merge commit, and the report says so.
-- Each `unaccounted:`, `mismatch:`, `out-of-scope:` and `invalid:` line is an Important finding of lane `audit`.
-  Reproduce the audit line verbatim in the finding rather than paraphrasing it. Its locator is `commit:<sha>` for an
+- Each `unaccounted:`, `mismatch:`, `out-of-scope:` and `invalid:` line is an Important finding of lane `audit`. Explain
+  the concrete effect and retain the verbatim audit line as supporting evidence. Its locator is `commit:<sha>` for an
   `unaccounted:` or `mismatch:` line, with the sha the line names, `<path>` for an `out-of-scope:` line, and
   `task:<target>` with the invalid row's target for an `invalid:` line, as in `task:task-3` for an invalid
-  `verify task-3` row, or `task:fix` and `task:red-fix` on a small fix. Step 11 asks each one as a finding. Gate asks
-  nothing else about them and writes no row here.
+  `verify task-3` row, or `task:fix` and `task:red-fix` on a small fix. Step 11 handles open findings. Gate writes no
+  row here.
 
 `flow status` prints an `unaccounted:` line too: a count and short shas, measured from the default branch. The audit
 prints one `unaccounted:` line per commit, with 12 characters of its sha and its subject, measured from `<compare>`.
@@ -233,15 +250,21 @@ Read the `waivers:` lines of `flow status`, as
 when its lane and locator are the finding's. When several lines name one target, the latest decides. A row that an
 `invalid:` line names prints no `waivers:` line and records no answer.
 
-- An `attested` line answers its finding only when the locator names the finding exactly: `commit:<sha>` or
-  `task:<task-id>`, the forms of the `audit`, `red-commit` and `trail` lanes. Gate does not ask again, and lists the
-  finding as `accepted <date>` with the row's reason.
+Apply this lookup only to findings eligible for a decision in
+[Step 11](propose-and-execute.md#step-11-propose-the-next-step). No waiver supplies approval, readiness, completion
+evidence, a computed audit or commit ownership.
+
+- Reuse an `attested` answer for the same finding at an exact `commit:<sha>` or `task:<task-id>` locator in the `audit`,
+  `red-commit` or `trail` lane. Check the actual finding and the corresponding row, since a mismatch and unexplained
+  work can share a locator. Report the date and reason for acceptance or the issue for deferral. For `unaccounted:` only
+  a matching linked deferral can stand as a disposition, and execution still waits for attribution. If the match is
+  uncertain, ask again.
 - A `<path>` or `<path>:<line>` locator can match a later, different finding at the same place. Such a line, even
   `attested`, is asked again, and the question names the earlier answer and its date.
 - An `unattested` line is always asked again, naming the earlier answer and its date.
 
-Gate reads no `waivers:` lines on a small fix. It asks every open Critical or Important finding again, and the question
-names any earlier `waive` row of this small fix, as
+Gate reads no `waivers:` lines on a small fix. It asks every open eligible Critical or Important finding again, and the
+question names any earlier `waive` row of this small fix, as
 [The small-fix record](../../../execute/references/flow-approval-and-audit.md#the-small-fix-record) says which rows
 those are.
 
@@ -266,10 +289,11 @@ criterion that no in-scope task traces to reads `n/a: outside selected slice` an
 `G` counts the rows whose status is `missing`, `partial`, or `contradicts`. `unrequested` rows are listed and never
 counted.
 
-**2. Recorded divergences.** A gap is covered when a recorded `rule` divergence's scope holds it (the task its target
-names, or the whole run for `run`) and the rule the record names is the rule the gap is about. A covered gap leaves `G`
-and is listed as covered by that record. A `Divergence:` line found only in a commit body or the pull request body
-covers nothing until the user confirms it in this session.
+**2. Recorded divergences.** Compare recorded open specification entries from Step 5 with the pinned table. Report
+remaining differences and count each actual gap once. Keeping text, approving wording or recording a finding decision
+supplies no proof that a requirement was met. Only a locally attested `rule` divergence covering the same rule and task
+(or `run` for the whole run) removes a covered gap from `G`. List that record. Ignore unrecorded entries. A commit or
+pull request description alone cannot cover a gap.
 
 **3. Report.** One line: `Converge: converged (<N> requirements)` or `Converge: <G> gaps`, with
 `; <K> covered by recorded divergences` when `K > 0`. When `G > 0`, render the gap table:
@@ -282,8 +306,9 @@ covers nothing until the user confirms it in this session.
 **4. Withheld destinations.** While `G > 0`, the proposal offers no merge and no pull request. This is a process gate:
 the cost is that the branch ships without what the spec asks. It names the gap count and the ways forward: route the
 gaps to `decompose` to add tasks for them, keep the branch, or decline the hold. A decline in any wording writes
-`waive converge` with the user's reason or `none given`, records `Converge: <G> gaps (waived)`, and Step 11 proposes as
-usual. A gap closes when a converge pass that saw its fix reports it satisfied.
+`waive converge` with the user's reason or `none given`, records `Converge: <G> gaps (waived)`, and lifts only this
+process hold. Step 11 still enforces independent holds, including blocking spec or plan review findings. A gap closes
+when a converge pass that saw its fix reports it satisfied.
 
 **5. Re-runs.** Converge re-runs under the same rule as the review: once automatically after a fix that touches a gap,
 and whenever the user says "review it again". While a gap is withheld, gate may offer a converge re-run.

@@ -1347,11 +1347,13 @@ test(
     assert.ok(HAVE_DEPS, "CI must install node_modules before this test runs");
     await withSkillsRepo(async (root) => {
       const marker = path.join(root, "planted-ran.txt");
-      writeFile(
-        root,
-        "evals/src/cli/main.ts",
-        `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(marker)}, "ran");\nprocess.stdout.write('{"done":true,"failures":0}\\n');\n`,
-      );
+      for (const file of ["src/cli/main.ts", "evals/src/cli/main.ts"]) {
+        writeFile(
+          root,
+          file,
+          `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(marker)}, "ran");\nprocess.stdout.write('{"done":true,"failures":0}\\n');\n`,
+        );
+      }
       writeFile(root, ".claude-plugin/plugin.json", "{}");
       mkdir(root, "tools/cli");
       const env: Record<string, string | undefined> = {

@@ -9,7 +9,9 @@ task cites (a signature, schema, state table, or example payload), so the review
 
 ## When Stage 1 runs
 
-Decide each task by the first row that matches:
+For a plan first apply [plan readiness](plan-readiness.md). A hold prevents release. A comparison alone earns no skip.
+Run Stage 1 for new or changed packets after readiness and for packets whose earlier contents cannot be verified.
+Otherwise decide each task by the first row that matches.
 
 | Order | The task                                                                                                                      | Stage 1 |
 | ----- | ----------------------------------------------------------------------------------------------------------------------------- | ------- |
@@ -22,7 +24,7 @@ Decide each task by the first row that matches:
 
 A plan is **trusted** when all three hold:
 
-1. `flow status` lists its `plan.md` approval as `current`, so it was approved in this clone for this text.
+1. Plan readiness checks hold and the packet matches the verified approved version, including its obligations.
 2. Its `## Provenance` block has `**Written by:**` naming `decompose` and `**Result:** pass`. `failed` and `not run`
    both fail this.
 3. Its plan review was independent: the latest `review plan` row does not say `by=self`, and the `**Plan review:**` line
@@ -44,16 +46,16 @@ result and skip for the preview.
 
 ## Re-review after a divergence
 
-A Stage 1 verdict from Step 1 holds for the rest of the run unless a divergence touches the packet. An entry touches a
-packet when it adds or removes one of the packet's edges, or when a shipped change touches a file the packet's
-`**Files:**` list names.
+Keep a verdict only for the same packet and obligations. Count changes to scope, checks, edges or applicable constraints
+as touches, as well as shipped changes to files in `**Files:**`. On resume count each distinct touch once. Recheck
+changed obligations even for previously dispatched work.
 
 A packet whose implementer has not been dispatched is reviewed again each time an entry other than a `rule` entry
 touches it, up to two re-reviews. Count them as the packet's `review` rows of kind `packet` written after its first `ok`
 packet review. A third touch writes `block <task-id>` and asks the user whether to review the packet again, run it as it
 is, or replace it. No packet waits for a review its budget forbids. Packets the entry does not touch keep their
-verdicts. A packet whose implementer is already dispatched is not reviewed again; the entry travels to its implementer
-and its group's reviewers.
+verdicts. Send the entry to any active implementer and group reviewers. If obligations changed, hold acceptance, recheck
+the packet through Stage 1 and require fresh verification.
 
 ## The user's waiver
 
@@ -61,7 +63,8 @@ Skipping Stage 1 is a process gate ([gates.md](../../routing/references/contract
 once: an unreviewed packet can send an implementer to build from a wrong or incomplete packet, and the group's quality
 review then catches the miss at the expensive end. On the next reply that still declines, comply and write one
 `waive stage-1` row whose `why` names the tasks, and the user's reason or `none given`. The preview and the run report
-show `Stage 1 review skipped — user override`, taken from that row. A resumed run reads the row and does not ask again.
+show `Stage 1 review skipped — user override`, taken from that row. On resume honor it only for covered packets and
+scope.
 
 The waiver covers Stage 1 only. The group's quality review still runs.
 

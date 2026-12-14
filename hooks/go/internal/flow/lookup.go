@@ -121,14 +121,14 @@ func (p *program) pickOne(folders []string) (string, int) {
 // Each store may hold an unassigned/state.tsv, whichever setting wrote it, so
 // the rows of both are read in time order, with the committed file first among
 // rows of the same second: a pivot in one file ends a skip in the other.
-func (p *program) unassignedRows(committed string) ([]stateRow, string) {
-	rows := rowsOf(filepath.Join(committed, "state.tsv"))
+func (p *program) unassignedRows(committed string, observe func(stateRow)) ([]stateRow, string) {
+	rows := readRows(filepath.Join(committed, "state.tsv"), observe)
 	local := p.localDir(p.unassignedName())
 	if local == "" {
 		return rows, ""
 	}
 	// Sorting only a merge leaves a read of the committed file alone as it was.
-	if localRows := rowsOf(filepath.Join(local, "state.tsv")); len(localRows) > 0 {
+	if localRows := readRows(filepath.Join(local, "state.tsv"), observe); len(localRows) > 0 {
 		rows = append(rows, localRows...)
 		sort.SliceStable(rows, func(i, j int) bool { return rows[i][0] < rows[j][0] })
 	}
@@ -138,7 +138,7 @@ func (p *program) unassignedRows(committed string) ([]stateRow, string) {
 // smallFixOpen reports whether a small fix is in progress on branch, by the
 // rows of both unassigned files.
 func (p *program) smallFixOpen(top, branch string) bool {
-	rows, _ := p.unassignedRows(filepath.Join(p.rootPath(top), "unassigned"))
+	rows, _ := p.unassignedRows(filepath.Join(p.rootPath(top), "unassigned"), nil)
 	open := false
 	for _, row := range rows {
 		if row[3] == "skip" && row[4] == "chain "+branch {

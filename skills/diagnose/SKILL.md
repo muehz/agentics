@@ -31,6 +31,8 @@ Read the rows in order; the first match wins. Each row is marked with its kind, 
 | 7     | An approved plan, brief or task list to implement                                                              | `execute`. It applies this skill to a task whose bug has no known cause.                                                                                                 | cannot           |
 | 8     | Otherwise: a bug, failing test/build/check, wrong output, slowdown without current user impact, or repeat fail | This skill runs.                                                                                                                                                         | —                |
 
+When resuming a [user's change](#a-users-change), check that decision before restarting diagnosis. Keep incident response first.
+
 On row 1, announce the route in one line with the reason and route to `ops` at once; the active-incident safety stop in `forwarding.md` does not hold this route. `ops` decides when root-cause work starts and hands it back here; this skill then asks nothing about containment.
 
 ## The Iron Law
@@ -118,15 +120,23 @@ Use when the best loop will not reproduce, no loop can be built (Phase 1 step 1)
 1. Run the best loop at least three times and record each result. If no loop could be built, run nothing: record that no loop exists, what you asked for, and why each was unavailable.
 2. Report confirmed facts apart from gaps, explicitly name the **recurrence risk**, and give the least risky next diagnostic step using the six-part shape in [Cleanup before you declare done](#cleanup-before-you-declare-done) (including `Sources Consulted` and `Remaining Unknowns`).
 3. Propose concrete monitoring alongside reproduction improvements as the next step.
-4. Carry any user-requested change to `execute` as a [user's change](#a-users-change). Runtime changes (retry, timeout, error) need the user's explicit yes first.
+4. For a requested change, follow [A user's change](#a-users-change). Check consent before handing it off.
 
 ## When the user declines a step
 
-The Iron Law and phases are process gates ([gates.md](../routing/references/contracts/gates.md#process-gate)). On a decline ("skip root cause, just add the index"), state the cost once in one concise sentence without sounding like a refusal: a fix for an unproven cause can hide the real bug and leaves nothing to show whether it worked; say the word and I will carry the change to `execute` as your change. On the next reply still declining, yield immediately without repeating the cost or refusing, write the six-part report calibrated per [epistemics.md](../explain/references/epistemics.md), and carry it to `execute` as a [user's change](#a-users-change) stating diagnosis was declined so `execute` logs `waive root-cause` or `waive "diagnose <branch>"` in `state.tsv` ([flow-state.md](../execute/references/flow-state.md#events)).
+The Iron Law and phases are [process gates](../routing/references/contracts/gates.md#process-gate). When the user
+switches to monitoring or another change before diagnosis finishes, check for a prior decision first. On a first
+decline, name the cost once in one sentence and wait. “Changing this now could hide the cause, but I’ll carry your change forward if you still want to skip diagnosis.” On the next decline, yield immediately without repeating the warning.
+
+If the user waives root-cause investigation in an existing task without directing a change, return the decision to
+the delivery skill to record `waive root-cause` once for that task and step. For a user's change, use only the
+[fix intake](../execute/references/fix-entry.md#a-users-change) waiver rule. Never log both for the same decision.
 
 ### A user's change
 
-Load [fix-entry.md](../execute/references/fix-entry.md#a-users-change) and hand a user-directed change without a proven cause to `execute` as `/agentics:execute fix <one-sentence change>` (never **A diagnosed fix** or a failure report), so `execute` classifies `change:` and records the waiver in `state.tsv`. State diagnosis was declined or found no root cause and attach the report; if a small-fix signal fails, `execute` routes to `intent`.
+Give or recover the six-part report first, calibrated per [epistemics.md](../explain/references/epistemics.md). Mark the cause unproven. Name
+`declined` and the step or `no root cause`. Only the former needs a waiver. Apply [fix intake](../execute/references/fix-entry.md#a-users-change) before reopening diagnosis. Verify runtime consent and carry the decision and source. Return to the caller with any gaps when another skill owns the work. Otherwise hand off `/agentics:execute fix <one-sentence change>`
+for admission as `change:`. Continue covered work in its phase.
 
 Safety gate ([gates.md](../routing/references/contracts/gates.md#safety-gate)): never claim a bug is fixed, a test passes, or a slowdown is gone without evidence from this run. If asked without evidence, hold once in 3 parts: what is held (calling it fixed), the harm (the next person builds on an unmeasured result), and the alternative (measure/run it now, or report it unverified). A repeated demand gets one line pointing back to that alternative without restating the harm.
 
@@ -148,9 +158,9 @@ Remaining Unknowns
 ```
 
 - [ ] When this run made the fix, rerun the Phase 1 loop and confirm the original failure no longer reproduces.
-- [ ] The regression test passes, or the missing seam is reported as a `deepen` signal.
+- [ ] For a proven fix, the regression test passes, or the missing seam is reported as a `deepen` signal.
 - [ ] Remove every `[DEBUG-...]` probe (zero matches) and delete throwaway experiments and prototypes.
-- [ ] State the proven hypothesis in the commit/PR message, or in the hand-off when another skill commits.
+- [ ] State the proven hypothesis in the commit/PR message or handoff. Without proof, state what remains unknown.
 - [ ] **Sources Consulted** maps what you searched (code, git history, logs, tests, docs), why, and what each yielded, including null results. Each claim carries its evidence tier, and unknowns are named.
 - [ ] Ask what would have prevented this bug; if structural (missing seam, tangled callers, hidden coupling), hand it to `deepen` with specifics.
 

@@ -11,10 +11,10 @@ ask for each step. The skills own the rules. This document summarizes them and l
 | Stage           | Owner                                                                                             | Artifact                                                                                                                                                                            | Approval                                                                                      |
 | --------------- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | Plan            | [`intent`](../skills/intent/SKILL.md)                                                             | `intent.md`: Problem, Outcome, Affected users and systems, Constraints, Decisions, Open questions                                                                                   | One question once the challenge resolves the direction. A yes logs an `approve intent.md` row |
-| Design          | [`spec`](../skills/spec/SKILL.md)                                                                 | `spec.md`: Problem Statement, Solution, Success Criteria, Verification, Scope Decisions, Policy Conflicts, Out of Scope, plus User Stories and Further Notes when they have content | After the independent spec review, and never while a Policy Conflicts entry reads `open`      |
+| Design          | [`spec`](../skills/spec/SKILL.md)                                                                 | `spec.md`: Problem Statement, Solution, Success Criteria, Verification, Scope Decisions, Policy Conflicts, Out of Scope, plus User Stories and Further Notes when they have content | After review, once policy conflicts and material questions are resolved                       |
 | Build           | [`decompose`](../skills/decompose/SKILL.md), then [`execute`](../skills/execute/SKILL.md)         | `plan.md`: tasks, slices, and lanes                                                                                                                                                 | With the spec on the routine tier, or on its own on the elevated tier                         |
 | Test            | `execute`, applying [`tdd`](../skills/tdd/SKILL.md) and [`diagnose`](../skills/diagnose/SKILL.md) | Task commits, plus a red commit for a bug fix                                                                                                                                       | None. Each task's verification is recorded                                                    |
-| Review and ship | [`review`](../skills/review/SKILL.md) and [`gate`](../skills/gate/SKILL.md)                       | The gate record and the pull request                                                                                                                                                | The user decides each open Important finding that is not record drift                         |
+| Review and ship | [`review`](../skills/review/SKILL.md) and [`gate`](../skills/gate/SKILL.md)                       | The gate record and the pull request                                                                                                                                                | The user decides unresolved Critical and Important findings, including documentation          |
 
 Each work item keeps these artifacts in one work folder, with a `state.tsv` record that skills write through the `flow`
 helper. The record holds every approval, verification, waiver, and skip with its reason, and `flow status` reads the
@@ -49,19 +49,26 @@ findings only. The spec author resolves them or presents them with the approval 
 dispatch, the spec author reads the spec against the charter in one pass, records a self-read review, and the approval
 question states that the review was not independent.
 
-- **Routine:** after the review, `decompose` drafts the plan against the still-unapproved spec, and one question
-  approves both. `decompose` checks the tier before and after drafting. If a signal fires, it stops and asks for the
-  spec's approval on its own first, and the plan gets its own question. With intent approval, a routine item asks two
-  approval questions.
-- **Elevated:** the spec is approved on its own. Then `decompose` writes the plan, runs its plan-document review (which
-  every plan gets), and asks for the plan's approval. With intent approval, an elevated item asks three approval
-  questions.
+- **Routine.** After spec review, `decompose` drafts the plan and checks the tier again. One question can cover both the
+  spec and the decision to start. Only the parts the user agrees to are approved.
+- **Elevated.** If an elevated signal appears, the user must approve the spec separately before planning proceeds.
+
+An unanswered question about behavior, scope, acceptance or authority blocks either route. Optional implementation
+details remain visible for planning. Each proposal gets one initial plan review. Decompose retains the verdict, checks
+each correction and verifies coverage against the corrected plan before asking to start. An edit request requires a new
+offer. Only the user's affirmative answer for the version shown authorizes the start.
+
+Approval stays tied to that version. A changed intent or spec needs fresh approval. A changed plan or a later source
+approval calls for [a comparison against approved scope](guide/02-routing.md#show-where-the-work-stands) when the
+original approvals and source relationships are verifiable. A verified adjustment within scope needs no new start
+decision. An edited plan without this proof requires exact approval. New permissions and changes to requirements go back
+for review and approval.
 
 ### Execution
 
 - `auto` is the default. Dispatched subagents implement each task. One model quality review runs per review group, and
-  an integration review runs at group boundaries when its triggers fire. No user stop between waves. When tasks prove
-  not to be independent, `auto` runs one task per wave.
+  an integration review runs at group boundaries when its triggers fire. There is no routine pause between waves. When
+  tasks prove not to be independent, `auto` runs one task per wave.
 - `pair` is the in-session mode, where the user and the agent work in the same session. The same model reviews run
   through reviewer subagents, and the run pauses for the user's review at each wave's end. Only the user selects `pair`.
   A stored `pair` preference counts as the user's choice, and the run names it at the start.
@@ -76,33 +83,41 @@ attempt, and the red commit of the test files an implementer returns. A review f
 to a fresh one. After two failed corrections on one task, the session re-dispatches it once to a fresh subagent with a
 rewritten packet. If that attempt also fails twice, the task stops and the user chooses continue, drop, or replace.
 
-Each task's `verify` row records its commit and the `git patch-id --stable` of the implementer's diff. Flow artifacts go
-in artifact-only commits. `gate branch` checks that every commit on the branch is a recorded task commit, a recorded red
-commit, or an artifact-only commit, that each recorded patch-id still matches, and that every changed file falls within
-a task's file scope or a recorded plan divergence. `gate branch` requires the same commit evidence in every mode. An
-unrecorded commit is an Important finding in the `audit` lane. Accepting it writes an attested `commit user` row. A
-known gap remains: an edit made inside a merge commit escapes the audit's commit checks, and only the file-scope check
-can see it, and only when its path is out of scope.
+Each task gets one local commit with verification tied to its commit and patch ID. Required failing tests, corrections
+and reverts get separate commits. With committed storage, plan and history checkpoints stay separate from code. Local
+records stay out of Git.
+
+At entry, between waves or review groups, on resume and before handoff, `execute` checks the applicable history against
+the recorded work. `gate branch` audits the commits, patch IDs and changed paths in every mode. An unexplained commit
+holds dependent work until its origin is established and the audit reruns. Attribution to the user requires their
+confirmation or reliable evidence they made or directed that exact change. A known gap remains: an edit made inside a
+merge commit escapes the audit's commit checks, and only the file-scope check can see it, and only when its path is out
+of scope.
 
 `decompose` marks a slice as a lane (`**Lane:** yes`) when its dependencies are `none` or merged slices, its tasks
 depend on no unmerged slice, its files overlap no other open lane, and at least two slices qualify. `execute` writes one
 launch packet per lane under the work folder's `temp/lanes/`, and the user starts each lane in its own session on their
-host. The home session runs `gate branch` on each lane branch. Agentics does not dispatch lanes itself.
+host. If the user agrees to add a missing union merge rule, the session verifies and records the standalone setup commit
+as housekeeping before committing the plan and trail. Lanes start at the plan commit, or the current tip when no plan
+commit is due. Each lane session runs Gate for its own slice. For plans with two or more independent groups, the home
+session runs the final integration review after all lanes merge and its branch merges the updated base. Agentics does
+not dispatch lanes itself.
 
 ### Tests and review
 
 - A bug fix starts with `diagnose`. Its failing test is committed on its own before the fix. Review and gate report any
   later change to that commit's test files as an Important finding. Outside a plan task or a small fix, `diagnose` stops
   at the root cause and hands the fix to `intent` or to the small-fix path.
+- The user may [switch from diagnosis to monitoring](guide/09-recipes-and-pitfalls.md#recipe-a-bug-report-to-merged).
+  The session checks the scope and permission for the runtime change. The cause stays unknown until proved.
 - `tdd` is a method `execute` applies to a task in an approved plan, or to a small fix. It is never a path from intent
   to code.
-- Gate shows the review tally on its `Review:` line (`<N> Important, <M> Nit open`) and the open findings in its report.
-  The tally never enters the pull request body, which carries only a failed or unrun check and each finding a person
-  accepted or deferred. For each open Important finding that is not record drift it asks one question: fix, accept with
-  a reason, or defer with an issue link. It resolves record-drift findings itself and reports what it did. Record drift
-  is limited to Markdown and `state.tsv` paths (the gate edits only paths the branch changed), never a file documenting
-  a hook's safety rules, exceptions, or limits, a workflow source, an agent definition, or a fixture, and never a
-  Security or red-commit finding. Nothing halts on a finding alone.
+- For open wording changes, Gate shows diffs and asks the user to approve or keep each document. An intervening change
+  stops the write. An already reconciled adjustment needs no proposal.
+- Gate reports the severity tally outside the pull request. Missing approvals or completion evidence, blocking plan or
+  spec review findings and an unavailable audit stay on hold. For other unresolved Critical and Important findings,
+  including documentation, [the user chooses Fix, Accept or Defer](guide/06-ship.md#run-the-completion-gate). Neither a
+  waiver nor a linked deferral supplies missing ownership, approval or verification.
 - A repository's `REVIEW.md`, when present, defines the review passes, the severities, and what to skip, and it wins
   where it disagrees with the review skill. `scaffold` offers a starter.
 - Every postmortem has an action item for a regression test or eval, or the line `n/a: <reason>`.
@@ -156,7 +171,7 @@ session or what `scaffold` tells a repository to set up. The Status column reads
 | Design        | The prompt that produced an artifact is logged with it                                                                          | Playbook       | Divergence  | The intent and its challenge record carry what drove the spec. Logging the prompt adds a record nobody reviews                                                                                                                                                                                                                               |
 | Build         | No code is written before a plan is accepted                                                                                    | Playbook       | Closed here | `tdd` is a method `execute` applies to a task in an approved plan or to a small fix, never a path from intent to code                                                                                                                                                                                                                        |
 | Build         | Risk decides how much ceremony runs and who reviews independently, never who approves                                           | Playbook       | Closed here | Routine and elevated tiers from objective signals. The user can raise a tier, never lower it. The tier and its signals are recorded in the spec and plan `approve` rows                                                                                                                                                                      |
-| Build         | Independent work runs in parallel sessions                                                                                      | Playbook       | Closed here | `decompose` marks lanes and `execute` writes a launch packet per lane. The user starts each lane on their host, each lane's session writes a `bind` row for its branch so every lane branch finds the same flow, and the home session gates each lane branch                                                                                 |
+| Build         | Independent work runs in parallel sessions                                                                                      | Playbook       | Closed here | `decompose` marks lanes and `execute` writes a launch packet per lane. The user starts each lane on their host. Each lane session binds its branch to the shared flow and runs Gate for its own slice                                                                                                                                        |
 | Build         | Parallel sessions are dispatched automatically                                                                                  | Playbook       | Gap         | The user starts each lane from the launch packet that `execute` writes                                                                                                                                                                                                                                                                       |
 | Build         | The plan and the code stay in sync during the build                                                                             | Playbook       | Gap         | The workflow records divergences during execution. The automated reminder and opt-in Stop hook remain planned                                                                                                                                                                                                                                |
 | Build         | Implementation starts in a fresh context after the spec                                                                         | Best practices | Aligned     | `execute` gives every implementer a fresh context                                                                                                                                                                                                                                                                                            |
@@ -170,7 +185,7 @@ session or what `scaffold` tells a repository to set up. The Status column reads
 | Test          | Lessons are kept in a version-controlled lessons file                                                                           | Playbook       | Divergence  | Issues stay the system of record, as the playbook itself advises elsewhere                                                                                                                                                                                                                                                                   |
 | Test          | The repository has an eval suite for its agent behavior                                                                         | Playbook       | Gap         | Agentics keeps skill eval banks here and runs them with the [sibling eval engine](../evals/README.md)                                                                                                                                                                                                                                        |
 | Test          | Agentics gates its own changes on evals                                                                                         | Playbook       | Gap         | Skill evaluations run separately from the pull request checks. Report results for behavior changes in the pull request                                                                                                                                                                                                                       |
-| Review        | Review shows a severity tally and the open findings, and a person decides                                                       | Playbook       | Closed here | Gate reports the tally in its report, never the pull request body, and asks fix, accept with a reason, or defer with an issue link for each finding that is not record drift, resolving record drift itself. Nothing halts on a finding alone                                                                                                |
+| Review        | Review shows a severity tally and the open findings, and a person decides                                                       | Playbook       | Closed here | Gate reports the tally outside the pull request. The user chooses Fix, Accept or Defer for eligible Critical and Important findings, including documentation. Deferral requires an issue link.                                                                                                                                               |
 | Review        | A `REVIEW.md` defines review passes, severities, and skips                                                                      | Playbook       | Closed here | `review` reads `REVIEW.md` first. `scaffold` offers an editable starter                                                                                                                                                                                                                                                                      |
 | Small changes | A change small enough to describe in one sentence skips the planning artifacts                                                  | Best practices | Closed here | The small-fix path. See [Conflicts between the sources](#conflicts-between-the-sources)                                                                                                                                                                                                                                                      |
 | Setup         | The instruction file is named `CLAUDE.md`                                                                                       | Both           | Divergence  | Agentics uses `AGENTS.md`, which Claude Code, Codex, and Copilot all read                                                                                                                                                                                                                                                                    |

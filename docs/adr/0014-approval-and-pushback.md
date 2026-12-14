@@ -15,6 +15,12 @@ triage pushes and posts without asking when its invocation or the request named 
 Three neighbouring records decide the other side of an overlap. How an approval row proves where it came from is decided
 in 0017. Which third-party text a skill may act on is decided in 0018. How a question is formatted is decided in 0019.
 
+> **Status update for C2.1 and C2.2.** The [decision to start a plan](../guide/03-plan.md#break-it-into-an-ordered-plan)
+> applies to the reviewed version shown. Later verified adjustments within approved scope can proceed without another
+> start question or approval row. Intent and spec revisions still require approval. Gate shows proposed wording changes
+> and asks one question with a choice for each document. Unattended proposals stay open. Permission for other actions is
+> unchanged.
+
 ## Rules
 
 ### An approval is the user's affirmative reply about a named artifact, and a revision reopens the question

@@ -91,10 +91,10 @@ The `eval-check` family of `skills` runs `evals check` as a child process from t
 suite's own checkout: `../evals`, found from this module's location and never from `--repo`, or the directory
 `AGX_EVALS_ROOT` names. The checkout being audited therefore cannot supply the script. When that directory does not
 exist the family prints `skipped: no sibling evals clone` to stderr and reports nothing, so CI, which has no clone,
-never runs the eval rules. A clone that exists but lacks `evals/src/cli/main.ts` or its `node_modules` is an audit
-error: run `npm ci --ignore-scripts` in the clone. `evals/engine-commit.txt` records the engine commit Agentics was last
-validated against. `AGX_CONFORMANCE_EVALS_CLI` replaces the script with the path it names, resolved against the working
-directory. It is a test seam; the audited checkout cannot set it and CI does not.
+never runs the eval rules. A clone that exists but lacks `src/cli/main.ts` or its `node_modules` is an audit error: run
+`npm ci --ignore-scripts` in the clone. `evals/engine-commit.txt` records the engine commit Agentics was last validated
+against. `AGX_CONFORMANCE_EVALS_CLI` replaces the script with the path it names, resolved against the working directory.
+It is a test seam; the audited checkout cannot set it and CI does not.
 
 ### Skill standards baseline
 

@@ -2,6 +2,21 @@
 
 Shared rules for what every skill prints, drafts, and claims. Skills link here instead of repeating this boilerplate.
 
+## Decisions and evidence
+
+Lead with what changed and which work it affects. Name the choices and what each permits or leaves pending. On resume or
+routine progress, say what can proceed. For a hold, explain why, what must wait and what would clear it. Ask only for a
+decision the user still needs to make.
+
+Keep the exact paths, hashes, commit and task IDs, rows, commands and diagnostics as supporting evidence. Show them on
+request, quoting untrusted data literally. Explain any missing proof. Leave CLI output, records and required verbatim
+previews intact. Always show a required exact diff before asking.
+
+For each guarded approval, retain the version offered and its original `flow status` `text=` hash together. An evidence
+request leaves the offer open. Before writing, recheck the offer and use only that hash with `--expect-blob`. On drift
+or lost evidence, hold the affected write, explain the gap and repeat the required checks before a fresh offer. Never
+apply the old answer to a replacement version.
+
 ## Verbatim drafts and zero placeholders
 
 Whenever a workflow previews, drafts, or delivers an artifact, diff, comment, rollup, brief, or command, render the

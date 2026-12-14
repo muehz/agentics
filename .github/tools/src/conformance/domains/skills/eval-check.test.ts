@@ -482,7 +482,7 @@ test("tailLines of empty text is empty", () => {
 
 // --- The command ---
 
-const MAIN = ["evals", "src", "cli", "main.ts"];
+const MAIN = ["src", "cli", "main.ts"];
 
 function scratch(prefix: string): string {
   return mkdtempSync(path.join(tmpdir(), prefix));
@@ -669,12 +669,12 @@ test("evalsCheckCommand ignores AGX_CONFORMANCE_TOOLS", () => {
   });
 });
 
-test("evalsCheckCommand reports a clone that has no main entry", () => {
+test("evalsCheckCommand reports a missing main entry even if the former nested CLI exists", () => {
   withScratch("agentics-evalcheck-", (dir) => {
     const { trusted, clone } = siblings(dir);
-    mkdirSync(clone);
+    plantMain(path.join(clone, "evals"));
     assert.throws(() => evalsCheckCommand(trusted, trusted, {}), {
-      message: `skills: evals CLI ${evalsMainEntry(clone)} is missing, so the eval rules cannot run`,
+      message: `skills: evals CLI ${path.join(clone, ...MAIN)} is missing, so the eval rules cannot run`,
     });
   });
 });
@@ -1131,7 +1131,7 @@ async function withEnv<T>(
   }
 }
 
-/** A green fixture whose `evals/src/cli/main.ts` writes a marker file if it ever runs. */
+/** A green fixture whose `src/cli/main.ts` writes a marker file if it ever runs. */
 function plantedFixture(): { root: string; marker: string } {
   const root = cloneSkillsRepo();
   const marker = path.join(root, "AUDITED-CHECKOUT-CODE-RAN");

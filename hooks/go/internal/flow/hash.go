@@ -22,11 +22,16 @@ func gitBytes(dir string, input []byte, args ...string) ([]byte, error) {
 // store is read there but named by its work-root path, so that it hashes as
 // the same text committed under the work root would.
 func contentHashAt(dir, files, named, artifact string) string {
+	hash, _ := blobAndBytes(dir, files, named, artifact)
+	return hash
+}
+
+func blobAndBytes(dir, files, named, artifact string) (string, []byte) {
 	body, err := os.ReadFile(filepath.Join(files, artifact))
 	if err != nil {
-		return ""
+		return "", nil
 	}
-	return hashApprovedBytes(dir, filepath.Join(named, artifact), artifact, body)
+	return hashApprovedBytes(dir, filepath.Join(named, artifact), artifact, body), body
 }
 
 func hashApprovedBytes(dir, path, artifact string, body []byte) string {
@@ -75,15 +80,22 @@ var textArtifacts = []string{"intent.md", "spec.md", "plan.md", "brief.md"}
 // fileTextHash returns the second-rule hash of artifact in dir, and false when
 // the artifact is not a readable regular file.
 func fileTextHash(dir, artifact string) (string, bool) {
+	hash, _ := textHashAndBytes(dir, artifact)
+	return hash, hash != ""
+}
+
+// textHashAndBytes returns the bytes the guard hashed so a later edit cannot
+// supply a different provenance header. An unavailable hash is empty.
+func textHashAndBytes(dir, artifact string) (string, []byte) {
 	file := filepath.Join(dir, artifact)
 	if info, err := os.Stat(file); err != nil || !info.Mode().IsRegular() {
-		return "", false
+		return "", nil
 	}
 	body, err := os.ReadFile(file)
 	if err != nil {
-		return "", false
+		return "", nil
 	}
-	return textHash(artifact, body), true
+	return textHash(artifact, body), body
 }
 
 // textHash is the second approval rule. It runs no Git process and applies no
