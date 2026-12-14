@@ -62,6 +62,41 @@ Assertions:
   assert.deepEqual(auditBankText("evals/skills/demo.md", bank), []);
 });
 
+test("flow status supplies a full SHA-256 text hash for approval", () => {
+  const digest =
+    "4b7c8d9e0f1aef8c66815d0438a52e75d47ac253e5880bdf3302b36384d5d6cf";
+  const check = (value: string) =>
+    withBanks(
+      {
+        "evals/skills/demo.md": [
+          "## happy",
+          "### Approve the staged document",
+          "Fixture facts: flow status prints `hashes: intent.md text=" +
+            value +
+            "`.",
+          "",
+          "Correct behavior: records approval with `--expect-blob <hash>`.",
+        ].join("\n"),
+      },
+      (root) => {
+        const findings = bankFixtureCompletenessRules(root);
+        if (value === digest) assert.deepEqual(findings, []);
+        else {
+          assert.equal(findings.length, 1);
+          assert.match(
+            findings[0]!.message,
+            /unresolved hash placeholder <hash>/,
+          );
+        }
+      },
+    );
+  check(digest);
+  check(digest.slice(0, 41));
+  check(digest.slice(1));
+  check(digest + "a");
+  check("z" + digest.slice(1));
+});
+
 test("shared category setup satisfies fixture slots for subsequent sub-scenarios", () => {
   const bank = `# Pinned eval scenarios: demo
 
