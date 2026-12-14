@@ -1,0 +1,5 @@
+ts	session	phase	event	target	status	why	evidence	next
+2026-12-14T21:41:04Z	-	intent	create	intent.md	ok	Make equivalent requests predictable across skills and handoffs	intent.md	intent record the challenge result
+2026-12-14T21:41:04Z	-	intent	challenge	intent.md	pending	Round 1 asked Q1 to Q6 on permission, choice, declines, presentation, exceptions and evidence	intent.md	intent resume the challenge
+2026-12-14T21:51:50Z	-	intent	challenge	intent.md	ok	User accepted Q1 through Q6 on scope, delegation, declines, presentation, exceptions and evidence	intent.md	intent ask for approval
+2026-12-14T21:54:46Z	-	intent	approve	intent.md	ok	User approved the shared direction for 31 findings in five batches	text=3a84ff87dd02b452fbd76238e40918936db3f5d28910bfd98b38b151fe83792b	spec define the solution
