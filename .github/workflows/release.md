@@ -112,7 +112,7 @@ jobs:
                   merge-multiple: true
                   path: release-state
             - name: Set up maintainer Node
-              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: 26.12.1
             - name: Verify bound release identity
@@ -183,7 +183,7 @@ jobs:
                   published: ${{ runner.temp }}/published-tags.txt
             - name: Set up Node
               if: steps.resume.outputs.mode == 'analyze'
-              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: 26.12.1
             - name: Install npm 12
@@ -268,7 +268,7 @@ jobs:
                   fi
             - name: Set up Node
               if: env.MODE == 'analyze'
-              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: 26.12.1
             - name: Install npm 12
@@ -511,7 +511,7 @@ jobs:
                   path: release-assets
 
             - name: Set up maintainer Node
-              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: 26.12.1
 

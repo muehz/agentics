@@ -73,7 +73,7 @@ function parseWorkflow(source: string): WorkflowDocument {
 const ROOT = path.resolve(import.meta.dirname, "../../../..");
 const WORKFLOW = path.join(ROOT, ".github/workflows/validate.yml");
 const CHECKOUT = "actions/checkout@v7.0.1";
-const SETUP_NODE = "actions/setup-node@v7.1.0";
+const SETUP_NODE = "actions/setup-node@v7.2.0";
 const SETUP_GO = "actions/setup-go@v7.1.0";
 const FORMAT_GO_MESSAGE = "format must not set up Go";
 const FORMAT_TESTS_MESSAGE = "format must not run node --test";
