@@ -112,8 +112,22 @@ func appendLedger(common string, entry ledgerEntry, at time.Time) error {
 	return closeErr
 }
 
+// Identical rows keep their first position in the trail, but each guarded
+// write appends a receipt. Count the extra writes so their receipts cannot
+// be used to confirm a distinct, unguarded approval in the same second.
+type planRetries map[planReceiptKey]int
+
+type planReceiptKey struct{ at, hash string }
+
+func (retries planRetries) count(r stateRow) {
+	if r[4] == "plan.md" && r[3] == "approve" && r[5] == "ok" {
+		_, hash := cellOf(r).approved()
+		retries[planReceiptKey{r[0], hash}]++
+	}
+}
+
 // A receipt can distinguish approvals in different seconds. Within the
-// latest second each distinct row for the same hash needs its own receipt.
+// latest second each write for the same hash needs its own receipt.
 // The ledger stores the hash alone for both text and legacy blob approvals.
 type planClaim struct {
 	entry ledgerEntry
@@ -144,6 +158,7 @@ func (t *trail) latestPlanClaim() planClaim {
 			claim.rows++
 		}
 	}
+	claim.rows += t.retries[planReceiptKey{claim.at, claim.entry.hash}]
 	return claim
 }
 

@@ -223,8 +223,10 @@ func (p *program) hasPlanSources(loc locatedFlow, plan []byte, hash string) bool
 	if !ok || source != "spec.md" || !regularSibling(dir, "plan.md") {
 		return false
 	}
-	rows := rowsOf(filepath.Join(dir, "state.tsv"))
+	retries := make(planRetries)
+	rows := readRows(filepath.Join(dir, "state.tsv"), retries.count)
 	t := newTrail(loc, "", rows, loc.gitDir, p.repo.common())
+	t.retries = retries
 	approvals, revoked := t.approvalRows()
 	planIndex, found := approvals["plan.md"]
 	if !found || t.rows[planIndex].stateRow[7] != "text="+hash || t.planReadinessRecord("approve", hash) <= revoked["plan.md"] {
