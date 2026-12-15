@@ -36,7 +36,6 @@ skills:
     last-evaluated: 2026-12-04
     eval-status: not-run
     eval-digest: bfb1f7f287bd5cc90d013bd30500f9273adeccd5ef9c88e1213f0b04af53225f
-    grading-method: separate-provider-v1
   forge:
     last-evaluated: 2026-12-10
     eval-status: needs-revision
