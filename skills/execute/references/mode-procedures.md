@@ -74,6 +74,11 @@ Read the rows in order; the first match wins.
 
 ### Approval decision table
 
+For each plan under [input classification](#input-classification) row 4, including a standalone file or pasted
+`### Task` plan, check [targets before approval](plan-readiness.md#targets-before-approval) before the invocation can
+approve it, even without a folder. Never reclassify an incomplete plan as inline tasks. Briefs and inline tasks keep
+their own rules.
+
 Read `agx flow status --folder <plan folder>`. Use the first matching row. For an in-repo plan outside
 `<work-folder>/plan.md` use its parent or a derived work folder referencing the plan in place. An explicit `--folder`
 with no `state.tsv` starts an empty flow on its first row without a pre-existing `hashes:` line.
@@ -196,7 +201,9 @@ Carry the defect, failed attempts and any warning or waiver through each route. 
     and every later wave shifts after them. The placement loses no parallelism, because a task that depends on another
     group waits for that whole group to clear anyway.
 
-6. **Record the run.** Everything that could refuse the plan has now passed. In order:
+6. **Record the run.** For plans, before any write here recheck
+   [targets before approval](plan-readiness.md#targets-before-approval) against the exact persisted plan. On drift
+   return to Step 0. In order:
     1. Apply [The work-item branch](../../git/references/branch.md#the-work-item-branch): on a detached HEAD or a branch
        on the resolver's `protected` line, create the feature branch with no question and announce its name.
     2. Load [the decision trail](plan-divergence-and-trail.md#decision-trail). For a

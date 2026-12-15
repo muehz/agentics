@@ -63,7 +63,7 @@ Pick first match: (1) explicit `pair`, `arena`, or wave pauses; (2) stored harne
 
 Call `agx flow … --folder <plan folder>` ([flow-commands](references/flow-commands.md#commands), [decision trail](references/plan-divergence-and-trail.md#decision-trail)). Load [mode-procedures.md](references/mode-procedures.md#step-0-preflight) before first `agx flow status`.
 
-- **Examine first:** run read-only refusing checks (**Don't use when**, Step 1 coverage, group cycles, dispatch availability for `auto`/`arena`) before asking approval or logging rows.
+- **Examine first:** check **Don't use when**, Step 1 coverage, group cycles, `auto`/`arena` dispatch availability and plan targets read-only before invocation approval, offers or writes.
 - **Approval:** apply [plan readiness](references/plan-readiness.md) first at intake, on resume and before dispatch, dependent release and completion. Missing review or correction proof holds affected work. `compare` requires scope and packet checks. Keep direct first intake and brief approval per [mode procedures](references/mode-procedures.md#approval-decision-table). Unattended logs `pause` when a decision is missing.
 - **Resume & pushback:** apply [resume reconciliation](references/mode-procedures.md#resume-reconciliation) at intake and resume. Recover proven facts without a question. Hold affected work on unresolved changes or missing proof. Process-gate yield logs one `waive` row.
 
