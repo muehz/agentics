@@ -10,8 +10,10 @@ import {
   type Env,
 } from "../tools/exec.ts";
 import type { Family } from "./index.ts";
+import { checkEvalBanks } from "./eval-bank.ts";
 import { checkEvalDigests } from "./eval-digest.ts";
 import { checkEvalRecord } from "./eval-record.ts";
+import { applyTolerated } from "./eval-tolerated.ts";
 
 // Trust rule: the checkout being audited never supplies the code that audits it. The evals CLI this family runs is
 // the engine in the muehz/evals clone beside the suite's own checkout root (`<root>/../evals`), or in the directory
@@ -497,6 +499,11 @@ export const FAMILY: Family = {
   async run(root, context) {
     const { failures, entries } = checkEvalRecord(root);
     failures.push(...checkEvalDigests(root, entries));
+    failures.push(
+      ...checkEvalBanks(root, (skill, findings) =>
+        applyTolerated(root, skill, findings),
+      ),
+    );
     return failures.concat(await context.evalsCheck(root));
   },
 };

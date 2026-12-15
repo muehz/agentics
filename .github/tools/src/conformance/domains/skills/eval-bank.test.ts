@@ -7,6 +7,7 @@ import { test, type TestContext } from "node:test";
 import { writeFile } from "../../testing/files.ts";
 import { removeTree } from "../../testing/host.ts";
 import { checkEvalBanks, type BankFinding } from "./eval-bank.ts";
+import { FAMILY } from "./eval-check.ts";
 import { seams, withSeams } from "./files.ts";
 
 const bank = "evals/skills/echo.md";
@@ -352,5 +353,129 @@ test("an empty scenario hashes zero bytes and is never called a duplicate", (t) 
   assert.deepEqual(
     captured.map((f) => f.violation?.digest),
     Array(4).fill("e3b0c44298fc1c14"),
+  );
+});
+
+const companion = "evals/skills/echo.tolerated.tsv";
+const header = "rule\tcategory\tscenario\tdigest\tdetail";
+const row = "eval-bank-skill-name\thappy\t(lead)\tf82b7f2ac36c5f1c\t/lost";
+const unknown = {
+  rule: "eval-bank-skill-name",
+  path: bank,
+  message:
+    "category 'happy' sub-scenario '(lead)' names '/lost', which is not a skill",
+};
+
+function offlineCheckout(t: TestContext): string {
+  const root = checkout(t, withHappy(lead + " `/lost`"));
+  writeFile(root, "skills/echo/SKILL.md", "# Echo");
+  writeFile(
+    root,
+    "evals/skills.yaml",
+    "model-ladders-reviewed: 2026-10-07\nsettings:\n  copilot-model: example\n  copilot-version: 1.2.3\nskills:\n  echo:\n    last-evaluated: never\n    eval-status: not-run\n",
+  );
+  return root;
+}
+
+function offline(root: string) {
+  return FAMILY.run(root, { families: [], evalsCheck: () => [] });
+}
+
+test("offline bank checks report an unknown skill until its exact exception is present", async (t) => {
+  const root = offlineCheckout(t);
+  assert.deepEqual(await offline(root), [unknown]);
+  writeFile(root, companion, header + "\r\n" + row + "\r\n");
+  assert.deepEqual(await offline(root), []);
+});
+
+function stale(line: number) {
+  return {
+    rule: "eval-bank-tolerated-stale",
+    path: companion,
+    message: `tolerated entry ${line} matches no violation; delete it`,
+  };
+}
+
+test("only an exact five-field match consumes a row, once and in file order", async (t) => {
+  const root = offlineCheckout(t);
+  for (const [field, replacement] of [
+    ["skill-name", "scenario-request"],
+    ["happy", "edge"],
+    ["(lead)", "(lead) "],
+    ["f82b", "f82a"],
+    ["/lost", "/gone"],
+  ] as const) {
+    writeFile(root, companion, header + "\n" + row.replace(field, replacement));
+    assert.deepEqual(await offline(root), [unknown, stale(2)], field);
+  }
+  writeFile(root, companion, [header, row, row].join("\n"));
+  assert.deepEqual(await offline(root), [stale(3)]);
+  writeFile(root, bank, valid);
+  assert.deepEqual(await offline(root), [stale(2), stale(3)]);
+});
+
+test("a malformed companion reports every format error and applies no rows or stale checks", async (t) => {
+  const root = offlineCheckout(t);
+  const format = (message: string) => ({
+    rule: "eval-bank-tolerated-format",
+    path: companion,
+    message,
+  });
+  const badHeader = format(
+    "tolerated line 1 is not the header; expected rule, category, scenario, digest, detail separated by tabs",
+  );
+  writeFile(root, companion, header.toUpperCase() + "\n" + row);
+  assert.deepEqual(await offline(root), [unknown, badHeader]);
+  const lines = [
+    header,
+    row,
+    row.replace("/lost", "/gone"),
+    row + "\textra",
+    row.replace("skill-name", "heading"),
+    "",
+    "",
+  ];
+  writeFile(root, companion, lines.join("\r\n"));
+  assert.deepEqual(await offline(root), [
+    unknown,
+    format("tolerated line 4 has 6 fields; expected 5"),
+    format("tolerated line 5 names unknown rule 'eval-bank-heading'"),
+    format("tolerated line 6 has 1 fields; expected 5"),
+  ]);
+});
+
+test("one row excuses only one occurrence of a repeated scenario violation", async (t) => {
+  const root = offlineCheckout(t);
+  const repeated = "\n### Next\n`/lost`";
+  writeFile(
+    root,
+    bank,
+    withHappy("### Start\n" + request + "\n" + inventory + repeated.repeat(2)),
+  );
+  const keys = [
+    "scenario-request",
+    "scenario-criterion",
+    "skill-name",
+    "inventory-partial",
+  ];
+  const entries = keys
+    .concat("scenario-duplicate")
+    .map(
+      (rule) =>
+        `eval-bank-${rule}\thappy\tNext\tbdc1b9cebd1de539\t${rule === "skill-name" ? "/lost" : "-"}`,
+    );
+  writeFile(root, companion, [header, ...entries].join("\n"));
+  assert.deepEqual(
+    (await offline(root)).map((f) => f.rule),
+    keys.map((key) => "eval-bank-" + key),
+  );
+});
+
+test("an unreadable companion stops the audit", async (t) => {
+  const root = offlineCheckout(t);
+  mkdirSync(path.join(root, companion));
+  await assert.rejects(
+    async () => offline(root),
+    /skills: reading evals\/skills\/echo\.tolerated\.tsv: .*is not a regular file/,
   );
 });
