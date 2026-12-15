@@ -91,21 +91,17 @@ Run these from the repository root. Each row shows the one line a healthy run pr
 ### Recording why a change was made
 
 Open with `intent` for work that could alter behavior, interfaces or contracts. Exempt behavior-neutral formatting,
-typos, comments, dead links and renames. A small fix skips `intent` only if all five signals hold. One sentence
-describes the diff. It addresses one concern. No public interface, contract, trust boundary or data handling changes.
-Name and run an existing covering test or add a regression test. With no suite, or if the user declines a new test and
-none covers the change, name the closest executable check already in the repo that covers the change. Observe failure
-before and success after. If unavailable, use `intent`. Limit size to 3 non-test files and 50 changed lines total. Sum
-the larger of additions and deletions per file against the base. Apply the half-file ceiling only above 10 base lines.
-New or binary non-test files fail. Exclude tests (collected files, fixtures read, files under `test`, `tests`,
-`__tests__` or `testdata`), lockfiles and generated files (Git `linguist-generated` or generator named in headers or
-repo instructions) from both counts. Omit ignored files, work root and pre-existing untracked files. Forecast and
-recheck the whole diff. The first classifier gives the evidence for each signal and the full-chain option once. Reuse
-until facts change, then reassess. Put reason and signals in the PR description.
-
-Two things satisfy the rule. An approved plan that already covers the change satisfies it, and there is nothing new to
-record. A decision to skip it satisfies it once someone has said what skipping costs, and that decision is recorded
-where the work is discussed.
+typos, comments, dead links and renames. Small fixes skip `intent` only with all five signals. One sentence describes
+the diff. It addresses one concern. No public interface, contract, trust boundary or data handling changes. Name and run
+a covering test or add a regression test. With no suite, or if no test covers the change and the user declines a new
+test, name the closest executable check already in the repo that covers it. Observe failure before and success after or
+use `intent`. Forecast and recheck the whole diff against the base. Limit to 3 non-test files and 50 changed lines
+total. Count max(additions, deletions) per file. Cap at half per file above 10 base lines. New or binary non-test files
+fail. Exclude lockfiles, generated files (Git `linguist-generated` or generator named in headers or repo instructions)
+and tests (collected, fixtures read, files under `test`, `tests`, `__tests__` or `testdata`) from both counts. Omit
+ignored files, work root and pre-existing untracked files. The first classifier gives evidence for all five signals and
+the full-chain option once. Reuse until facts change, then reassess. Put reason and signals in the PR description. An
+approved plan covering the work suffices. To skip `intent`, state the cost, then log the decision where discussed.
 
 ### Compaction
 
