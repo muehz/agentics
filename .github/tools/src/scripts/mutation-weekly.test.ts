@@ -7,6 +7,7 @@ import path from "node:path";
 import test, { type TestContext } from "node:test";
 import { collectWeekly, weeklyTargets } from "./mutation-weekly.ts";
 import { strykerArgs } from "./mutation-stryker.ts";
+import { gremlinsResult, strykerReport } from "./testing/mutation-reports.ts";
 
 function temp(t: TestContext) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mutation-weekly-"));
@@ -72,34 +73,29 @@ function goPackage(pkg: string) {
   return {
     pkg,
     baseline: { pkg, ok: true },
-    result: {
-      go_module: goModule,
-      files: [
+    result: gremlinsResult([
+      {
+        file_name: "code.go",
+        mutations: [
+          { line: 2, column: 3, type: "ARITHMETIC_BASE", status: "LIVED" },
+        ],
+      },
+    ]),
+  };
+}
+function stryker(file: string, target = "tools-rest") {
+  return strykerReport(target, {
+    [file]: {
+      source: "// note\n  x++  ",
+      mutants: [
         {
-          file_name: "code.go",
-          mutations: [
-            { line: 2, column: 3, type: "ARITHMETIC_BASE", status: "LIVED" },
-          ],
+          mutatorName: "UpdateOperator",
+          status: "Survived",
+          location: { start: { line: 2, column: 3 } },
         },
       ],
     },
-  };
-}
-function stryker(file: string) {
-  return {
-    files: {
-      [file]: {
-        source: "// note\n  x++  ",
-        mutants: [
-          {
-            mutatorName: "UpdateOperator",
-            status: "Survived",
-            location: { start: { line: 2, column: 3 } },
-          },
-        ],
-      },
-    },
-  };
+  });
 }
 function write(dir: string, id: string, report: unknown) {
   const { tool, target } = weeklyTargets.find((t) => t.id === id)!;
@@ -126,7 +122,7 @@ function matrix(t: TestContext) {
       dir,
       id,
       tool === "stryker"
-        ? stryker(areas[id] + "/code.ts")
+        ? stryker(areas[id] + "/code.ts", target)
         : {
             packages: (id === "rest"
               ? ["./internal/alpha", "./cmd/beta"]
@@ -180,15 +176,12 @@ function writeStatuses(
       packages: [
         {
           ...row,
-          result: {
-            ...row.result,
-            files: [
-              {
-                ...file,
-                mutations: statuses.map((status) => ({ ...template, status })),
-              },
-            ],
-          },
+          result: gremlinsResult([
+            {
+              ...file,
+              mutations: statuses.map((status) => ({ ...template, status })),
+            },
+          ]),
         },
       ],
     });
@@ -196,14 +189,16 @@ function writeStatuses(
   const file = tools + "/scripts/code.ts";
   const entry = stryker(file).files[file]!;
   const template = entry.mutants[0]!;
-  return write(dir, "tools-rest", {
-    files: {
+  return write(
+    dir,
+    "tools-rest",
+    strykerReport("tools-rest", {
       [file]: {
         ...entry,
         mutants: statuses.map((status) => ({ ...template, status })),
       },
-    },
-  });
+    }),
+  );
 }
 
 for (const [tool, terminal, target] of [
@@ -431,10 +426,97 @@ test("a baseline must pass for its own package and produce a result without erro
     write(dir, "hook", { packages: [{ ...row, ...override }] });
     problem(dir, pattern);
   }
-  write(dir, "hook", {
-    packages: [{ ...row, result: { ...row.result, files: [] } }],
-  });
+});
+
+test("a successful gremlins package must identify its module and contain observed mutations", (t) => {
+  const dir = matrix(t);
+  const row = goPackage("./cmd/hook");
+  for (const [result, pattern] of [
+    [gremlinsResult([]), /hook: .\/cmd\/hook: invalid result/],
+    [
+      gremlinsResult([{ file_name: "code.go", mutations: [] }]),
+      /hook: .\/cmd\/hook: invalid file/,
+    ],
+    [
+      { ...row.result, go_module: undefined },
+      /hook: .\/cmd\/hook: invalid result/,
+    ],
+    [
+      { ...row.result, go_module: "wrong" },
+      /hook: .\/cmd\/hook: invalid result/,
+    ],
+  ] as const) {
+    write(dir, "hook", { packages: [{ ...row, result }] });
+    problem(dir, pattern);
+  }
+});
+
+test("gremlins reconciles every status count and mutator statistic with its package rows", (t) => {
+  const dir = matrix(t);
+  const row = goPackage("./cmd/hook");
+  const result = gremlinsResult([
+    {
+      file_name: "first.go",
+      mutations: [
+        { type: "INVERT_LOOPCTRL", line: 2, column: 4, status: "KILLED" },
+        { type: "INVERT_BWASSIGN", line: 3, column: 4, status: "LIVED" },
+        {
+          type: "CONDITIONALS_BOUNDARY",
+          line: 5,
+          column: 4,
+          status: "NOT VIABLE",
+        },
+      ],
+    },
+    {
+      file_name: "second.go",
+      mutations: [
+        { type: "INVERT_BWASSIGN", line: 5, column: 4, status: "NOT COVERED" },
+        { type: "INVERT_LOGICAL", line: 7, column: 4, status: "SKIPPED" },
+        { type: "INVERT_LOOPCTRL", line: 9, column: 4, status: "TIMED OUT" },
+      ],
+    },
+  ]);
+  const save = (patch: Record<string, unknown>) =>
+    write(dir, "hook", {
+      packages: [{ ...row, result: { ...result, ...patch } }],
+    });
+  save({});
   assert.deepEqual(collect(dir).issues, []);
+  assert.equal(result.mutants_total, 3);
+  assert.deepEqual(result.mutator_statistics, {
+    invert_loop_ctrl: 2,
+    invert_bitwise_assignments: 2,
+    conditionals_boundary: 1,
+    invert_logical: 1,
+  });
+  for (const key of [
+    "mutants_total",
+    "mutants_killed",
+    "mutants_lived",
+    "mutants_not_viable",
+    "mutants_not_covered",
+    "mutator_statistics",
+  ]) {
+    for (const value of [undefined, 0, "1"]) {
+      save({ [key]: value });
+      const partial = problem(
+        dir,
+        new RegExp("hook: ./cmd/hook: inconsistent " + key),
+      );
+      assert.ok(partial.survivors.some((m) => m.target === row.pkg));
+    }
+  }
+  save({
+    mutator_statistics: {
+      ...result.mutator_statistics,
+      invert_loop_ctrl: 1,
+      invert_logical: 2,
+    },
+  });
+  problem(dir, /hook: .\/cmd\/hook: inconsistent mutator_statistics/);
+  save({ files: [result.files[0]] });
+  problem(dir, /hook: .\/cmd\/hook: inconsistent mutants_not_covered/);
 });
 
 test("gremlins preserves package-relative locations and rejects malformed rows", (t) => {
@@ -487,8 +569,8 @@ for (const [id, area] of [
   test(`${id} rejects ${area} even with a fresh matching receipt`, (t) => {
     const dir = matrix(t);
     const file = areas[area] + "/code.ts";
-    write(dir, id, stryker(file));
     const target = weeklyTargets.find((e) => e.id === id)!.target;
+    write(dir, id, stryker(file, target));
     assert.ok(
       collect(dir).issues.includes(
         "stryker " + target + ": out-of-scope file " + file,
@@ -548,10 +630,14 @@ test("Stryker validates file sources and mutant locations before exposing raw ob
       /tools-rest: invalid mutant in .*code.ts/,
     ],
   ] as const) {
-    write(dir, "tools-rest", report);
+    write(dir, "tools-rest", { config: stryker(file).config, ...report });
     problem(dir, pattern);
   }
-  write(dir, "tools-rest", { files: { [file]: { source: "", mutants: [] } } });
+  write(
+    dir,
+    "tools-rest",
+    strykerReport("tools-rest", { [file]: { source: "", mutants: [] } }),
+  );
   assert.deepEqual(collect(dir).issues, []);
   write(dir, "tools-rest", stryker(file));
   fs.unlinkSync(path.join(dir, "mutation-417-2-tools-rest", "receipt.json"));
@@ -618,6 +704,28 @@ test("a Stryker report with no files needs the full selection for its own area",
     write(dir, id, { files: {}, config: { mutate } });
     assert.deepEqual(collect(dir).issues, []);
   }
+});
+
+test("nonempty Stryker results need exact area selection and expose actual producer metadata", (t) => {
+  const dir = matrix(t);
+  const report = stryker(tools + "/scripts/code.ts");
+  write(dir, "tools-rest", { files: report.files });
+  const partial = problem(dir, /tools-rest: missing area selection/);
+  assert.ok(partial.survivors.some((m) => m.target === "tools-rest"));
+  write(dir, "tools-rest", {
+    ...report,
+    config: { ...report.config, mutate: [tools + "/scripts/code.ts"] },
+  });
+  problem(dir, /tools-rest: wrong area selection/);
+  write(dir, "tools-rest", report);
+  const { issues, strykerReports } = collect(dir);
+  assert.deepEqual(issues, []);
+  assert.equal(strykerReports.length, 4);
+  assert.deepEqual(strykerReports.at(-1), {
+    target: "tools-rest",
+    framework: report.framework,
+    config: report.config,
+  });
 });
 
 test("an incremental Stryker run must explicitly force fresh results", (t) => {

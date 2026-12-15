@@ -233,6 +233,11 @@ export function collectWeekly(
   const issues: string[] = [];
   const receipts: WeeklyReceipt[] = [];
   const mutations: WeeklyMutation[] = [];
+  const strykerReports: {
+    target: string;
+    framework: unknown;
+    config: unknown;
+  }[] = [];
   let names: Set<string>;
   try {
     names = new Set(fs.readdirSync(dir));
@@ -258,7 +263,15 @@ export function collectWeekly(
         entry.target === "rest" ? restPackages(runGo, problem) : [entry.target];
       if (typeof packages === "number") problem("go list failed");
       else readGo(report, entry.target, packages, problem, mutations);
-    } else readStryker(report, entry.target, problem, mutations);
+    } else {
+      if (object(report))
+        strykerReports.push({
+          target: entry.target,
+          framework: report.framework,
+          config: report.config,
+        });
+      readStryker(report, entry.target, problem, mutations);
+    }
   }
   for (const name of names) issues.push("unexpected artifact " + name);
 
@@ -284,7 +297,7 @@ export function collectWeekly(
     counts[outcome]++;
     if (outcome === "survived") survivors.push(mutation);
   }
-  return { issues, receipts, mutations, counts, survivors };
+  return { issues, receipts, mutations, counts, survivors, strykerReports };
 }
 
 function object(value: unknown): value is Record<string, unknown> {
@@ -326,21 +339,14 @@ function readStryker(
     problem("invalid files");
     return;
   }
-  // Stryker groups by observed mutant, so zero mutants can leave no paths to identify the area.
-  if ("config" in report) {
-    if (
-      !object(report.config) ||
-      !isDeepStrictEqual(report.config.mutate, selection(target))
-    ) {
-      problem("wrong area selection");
-      return;
-    }
-    if (report.config.incremental && report.config.force !== true) {
-      problem("incremental run without force");
-      return;
-    }
-  } else if (!Object.keys(report.files).length)
+  // A narrower run can have valid paths while omitting most of the area.
+  if (!object(report.config) || !("mutate" in report.config)) {
     problem("missing area selection");
+  } else if (!isDeepStrictEqual(report.config.mutate, selection(target))) {
+    problem("wrong area selection");
+  } else if (report.config.incremental && report.config.force !== true) {
+    problem("incremental run without force");
+  }
   for (const [file, entry] of Object.entries(report.files)) {
     if (area(file) !== target) {
       problem("out-of-scope file " + file);
@@ -389,6 +395,46 @@ function text(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0;
 }
 
+function checkGoTotals(
+  result: Record<string, unknown>,
+  pkg: string,
+  rows: WeeklyMutation[],
+  problem: Report,
+) {
+  const statistics = new Map<string, number>();
+  let killed = 0,
+    lived = 0,
+    nonviable = 0,
+    uncovered = 0;
+  for (const { status, mutator } of rows) {
+    if (status === "KILLED") killed++;
+    if (status === "LIVED") lived++;
+    if (status === "NOT VIABLE") nonviable++;
+    if (status === "NOT COVERED") uncovered++;
+    const key =
+      mutator === "INVERT_LOOPCTRL"
+        ? "invert_loop_ctrl"
+        : mutator === "INVERT_BWASSIGN"
+          ? "invert_bitwise_assignments"
+          : mutator.toLowerCase();
+    statistics.set(key, (statistics.get(key) ?? 0) + 1);
+  }
+  // gremlins v0.6.0 includes every row in the per-mutator statistics, but its
+  // total omits uncovered, skipped and timed-out mutants.
+  const expected = {
+    mutants_total: killed + lived + nonviable,
+    mutants_killed: killed,
+    mutants_lived: lived,
+    mutants_not_viable: nonviable,
+    mutants_not_covered: uncovered,
+    mutator_statistics: Object.fromEntries(statistics),
+  };
+  for (const [key, value] of Object.entries(expected)) {
+    if (!isDeepStrictEqual(result[key], value))
+      problem(pkg + ": inconsistent " + key);
+  }
+}
+
 function readGo(
   report: unknown,
   target: string,
@@ -427,11 +473,13 @@ function readGo(
     if (
       !object(result) ||
       !Array.isArray(result.files) ||
-      ("go_module" in result && result.go_module !== MODULE_PREFIX)
+      result.files.length === 0 ||
+      result.go_module !== MODULE_PREFIX
     ) {
       problem(pkg + ": invalid result");
       continue;
     }
+    const start = mutations.length;
     const seen = new Set<string>();
     for (const f of result.files) {
       if (
@@ -439,7 +487,8 @@ function readGo(
         !text(f.file_name) ||
         /[\\/\0]/.test(f.file_name) ||
         !isGremlinsSource(GO_MODULE + f.file_name) ||
-        !Array.isArray(f.mutations)
+        !Array.isArray(f.mutations) ||
+        f.mutations.length === 0
       ) {
         problem(pkg + ": invalid file");
         continue;
@@ -465,6 +514,7 @@ function readGo(
         });
       }
     }
+    checkGoTotals(result, pkg, mutations.slice(start), problem);
   }
   for (const pkg of missing) problem("missing package " + pkg);
 }
