@@ -1,0 +1,857 @@
+[
+  {
+    "request": {
+      "version": 1,
+      "id": "gocompat/windows-stat-lstat",
+      "platform": "win32",
+      "roots": [
+        "case"
+      ],
+      "argv": [
+        {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              }
+            ]
+          }
+        }
+      ],
+      "cwd": {
+        "$path": {
+          "root": "case",
+          "encoding": "bytes",
+          "relative": ""
+        }
+      },
+      "environment": {},
+      "inputs": {
+        "cwd": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              },
+              {
+                "literal": "XGN3ZC3wn5iA"
+              }
+            ]
+          }
+        },
+        "names": [
+          {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "TlVM"
+                }
+              ]
+            }
+          },
+          {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "ZmlsZQ=="
+                }
+              ]
+            }
+          },
+          {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "ZGlyZWN0b3J5"
+                }
+              ]
+            }
+          },
+          {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "anVuY3Rpb24="
+                }
+              ]
+            }
+          },
+          {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "anVuY3Rpb24v"
+                }
+              ]
+            }
+          },
+          {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "bWlzc2luZw=="
+                }
+              ]
+            }
+          },
+          {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "YmFkAG5hbWU="
+                }
+              ]
+            }
+          },
+          {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": []
+            }
+          },
+          {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "Li9kaXJlY3Rvcnkv"
+                }
+              ]
+            }
+          },
+          {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "w6kt8J+YgA=="
+                }
+              ]
+            }
+          },
+          {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "d+2ggA=="
+                }
+              ]
+            }
+          },
+          {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "bG9uZy9hYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYS9iYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg=="
+                }
+              ]
+            }
+          },
+          {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "ZGlyLWxpbms="
+                }
+              ]
+            }
+          },
+          {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "ZGlyLWxpbmsv"
+                }
+              ]
+            }
+          },
+          {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "ZmlsZS1saW5r"
+                }
+              ]
+            }
+          },
+          {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "ZmlsZS1saW5rLw=="
+                }
+              ]
+            }
+          },
+          {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "ZGFuZ2xpbmc="
+                }
+              ]
+            }
+          },
+          {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "ZGFuZ2xpbmcv"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "trees": {
+        "cwd": [
+          {
+            "name": "",
+            "kind": "directory",
+            "mode": 438
+          },
+          {
+            "name": "ZGFuZ2xpbmc=",
+            "kind": "symlink",
+            "mode": 438,
+            "target": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "literal": "YWJzZW50"
+                  }
+                ]
+              }
+            },
+            "reparseTag": 2684354572
+          },
+          {
+            "name": "ZGlyLWxpbms=",
+            "kind": "symlink",
+            "mode": 438,
+            "target": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "literal": "ZGlyZWN0b3J5"
+                  }
+                ]
+              }
+            },
+            "reparseTag": 2684354572
+          },
+          {
+            "name": "ZGlyZWN0b3J5",
+            "kind": "directory",
+            "mode": 438
+          },
+          {
+            "name": "ZmlsZQ==",
+            "kind": "file",
+            "mode": 438,
+            "data": "c2VudGluZWw="
+          },
+          {
+            "name": "ZmlsZS1saW5r",
+            "kind": "symlink",
+            "mode": 438,
+            "target": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "literal": "ZmlsZQ=="
+                  }
+                ]
+              }
+            },
+            "reparseTag": 2684354572
+          },
+          {
+            "name": "anVuY3Rpb24=",
+            "kind": "symlink",
+            "mode": 438,
+            "target": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "XGN3ZC3wn5iAXGRpcmVjdG9yeQ=="
+                  }
+                ]
+              }
+            },
+            "reparseTag": 2684354563
+          },
+          {
+            "name": "bG9uZw==",
+            "kind": "directory",
+            "mode": 438
+          },
+          {
+            "name": "bG9uZy9hYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYQ==",
+            "kind": "directory",
+            "mode": 438
+          },
+          {
+            "name": "bG9uZy9hYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYS9iYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==",
+            "kind": "directory",
+            "mode": 438
+          },
+          {
+            "name": "d+2ggA==",
+            "kind": "directory",
+            "mode": 438
+          },
+          {
+            "name": "w6kt8J+YgA==",
+            "kind": "directory",
+            "mode": 438
+          }
+        ]
+      },
+      "controls": {
+        "driveEnvironment": {
+          "=A:": "A:\\",
+          "=B:": "B:\\",
+          "=C:": "C:\\",
+          "=D:": "D:\\",
+          "=E:": "E:\\",
+          "=F:": "F:\\",
+          "=G:": "G:\\",
+          "=H:": "H:\\",
+          "=I:": "I:\\",
+          "=J:": "J:\\",
+          "=K:": "K:\\",
+          "=L:": "L:\\",
+          "=M:": "M:\\",
+          "=N:": "N:\\",
+          "=O:": "O:\\",
+          "=P:": "P:\\",
+          "=Q:": "Q:\\",
+          "=R:": "R:\\",
+          "=S:": "S:\\",
+          "=T:": "T:\\",
+          "=U:": "U:\\",
+          "=V:": "V:\\",
+          "=W:": "W:\\",
+          "=X:": "X:\\",
+          "=Y:": "Y:\\",
+          "=Z:": "Z:\\"
+        },
+        "fixtureDrive": "C:"
+      },
+      "codec": "gocompat/windows-stat-lstat-v1",
+      "exits": [
+        {
+          "code": 0,
+          "signal": null
+        }
+      ]
+    },
+    "expected": [
+      {
+        "code": 0,
+        "directory": false,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "op": "Stat",
+        "symlink": false
+      },
+      {
+        "code": 0,
+        "directory": false,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "op": "Lstat",
+        "symlink": false
+      },
+      {
+        "code": 0,
+        "directory": false,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "op": "Stat",
+        "symlink": false
+      },
+      {
+        "code": 0,
+        "directory": false,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "op": "Lstat",
+        "symlink": false
+      },
+      {
+        "code": 0,
+        "directory": true,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "op": "Stat",
+        "symlink": false
+      },
+      {
+        "code": 0,
+        "directory": true,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "op": "Lstat",
+        "symlink": false
+      },
+      {
+        "code": 0,
+        "directory": true,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "op": "Stat",
+        "symlink": false
+      },
+      {
+        "code": 0,
+        "directory": false,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "op": "Lstat",
+        "symlink": false
+      },
+      {
+        "code": 0,
+        "directory": true,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "op": "Stat",
+        "symlink": false
+      },
+      {
+        "code": 0,
+        "directory": true,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "op": "Lstat",
+        "symlink": false
+      },
+      {
+        "code": 2,
+        "directory": false,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "R2V0RmlsZUF0dHJpYnV0ZXNFeCBtaXNzaW5nOiBUaGUgc3lzdGVtIGNhbm5vdCBmaW5kIHRoZSBmaWxlIHNwZWNpZmllZC4="
+              }
+            ]
+          }
+        },
+        "op": "Stat",
+        "symlink": false
+      },
+      {
+        "code": 2,
+        "directory": false,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "R2V0RmlsZUF0dHJpYnV0ZXNFeCBtaXNzaW5nOiBUaGUgc3lzdGVtIGNhbm5vdCBmaW5kIHRoZSBmaWxlIHNwZWNpZmllZC4="
+              }
+            ]
+          }
+        },
+        "op": "Lstat",
+        "symlink": false
+      },
+      {
+        "code": 536870951,
+        "directory": false,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "U3RhdCBiYWQAbmFtZTogaW52YWxpZCBhcmd1bWVudA=="
+              }
+            ]
+          }
+        },
+        "op": "Stat",
+        "symlink": false
+      },
+      {
+        "code": 536870951,
+        "directory": false,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "THN0YXQgYmFkAG5hbWU6IGludmFsaWQgYXJndW1lbnQ="
+              }
+            ]
+          }
+        },
+        "op": "Lstat",
+        "symlink": false
+      },
+      {
+        "code": 3,
+        "directory": false,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "U3RhdCA6IFRoZSBzeXN0ZW0gY2Fubm90IGZpbmQgdGhlIHBhdGggc3BlY2lmaWVkLg=="
+              }
+            ]
+          }
+        },
+        "op": "Stat",
+        "symlink": false
+      },
+      {
+        "code": 3,
+        "directory": false,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "THN0YXQgOiBUaGUgc3lzdGVtIGNhbm5vdCBmaW5kIHRoZSBwYXRoIHNwZWNpZmllZC4="
+              }
+            ]
+          }
+        },
+        "op": "Lstat",
+        "symlink": false
+      },
+      {
+        "code": 0,
+        "directory": true,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "op": "Stat",
+        "symlink": false
+      },
+      {
+        "code": 0,
+        "directory": true,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "op": "Lstat",
+        "symlink": false
+      },
+      {
+        "code": 0,
+        "directory": true,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "op": "Stat",
+        "symlink": false
+      },
+      {
+        "code": 0,
+        "directory": true,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "op": "Lstat",
+        "symlink": false
+      },
+      {
+        "code": 0,
+        "directory": true,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "op": "Stat",
+        "symlink": false
+      },
+      {
+        "code": 0,
+        "directory": true,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "op": "Lstat",
+        "symlink": false
+      },
+      {
+        "code": 0,
+        "directory": true,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "op": "Stat",
+        "symlink": false
+      },
+      {
+        "code": 0,
+        "directory": true,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "op": "Lstat",
+        "symlink": false
+      },
+      {
+        "code": 0,
+        "directory": true,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "op": "Stat",
+        "symlink": false
+      },
+      {
+        "code": 0,
+        "directory": false,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "op": "Lstat",
+        "symlink": true
+      },
+      {
+        "code": 0,
+        "directory": true,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "op": "Stat",
+        "symlink": false
+      },
+      {
+        "code": 0,
+        "directory": true,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "op": "Lstat",
+        "symlink": false
+      },
+      {
+        "code": 0,
+        "directory": false,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "op": "Stat",
+        "symlink": false
+      },
+      {
+        "code": 0,
+        "directory": false,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "op": "Lstat",
+        "symlink": true
+      },
+      {
+        "code": 267,
+        "directory": false,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "Q3JlYXRlRmlsZSBmaWxlLWxpbmsvOiBUaGUgZGlyZWN0b3J5IG5hbWUgaXMgaW52YWxpZC4="
+              }
+            ]
+          }
+        },
+        "op": "Stat",
+        "symlink": false
+      },
+      {
+        "code": 267,
+        "directory": false,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "Q3JlYXRlRmlsZSBmaWxlLWxpbmsvOiBUaGUgZGlyZWN0b3J5IG5hbWUgaXMgaW52YWxpZC4="
+              }
+            ]
+          }
+        },
+        "op": "Lstat",
+        "symlink": false
+      },
+      {
+        "code": 2,
+        "directory": false,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "Q3JlYXRlRmlsZSBkYW5nbGluZzogVGhlIHN5c3RlbSBjYW5ub3QgZmluZCB0aGUgZmlsZSBzcGVjaWZpZWQu"
+              }
+            ]
+          }
+        },
+        "op": "Stat",
+        "symlink": false
+      },
+      {
+        "code": 0,
+        "directory": false,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "op": "Lstat",
+        "symlink": true
+      },
+      {
+        "code": 2,
+        "directory": false,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "Q3JlYXRlRmlsZSBkYW5nbGluZy86IFRoZSBzeXN0ZW0gY2Fubm90IGZpbmQgdGhlIGZpbGUgc3BlY2lmaWVkLg=="
+              }
+            ]
+          }
+        },
+        "op": "Stat",
+        "symlink": false
+      },
+      {
+        "code": 2,
+        "directory": false,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "Q3JlYXRlRmlsZSBkYW5nbGluZy86IFRoZSBzeXN0ZW0gY2Fubm90IGZpbmQgdGhlIGZpbGUgc3BlY2lmaWVkLg=="
+              }
+            ]
+          }
+        },
+        "op": "Lstat",
+        "symlink": false
+      }
+    ],
+    "exit": {
+      "code": 0,
+      "signal": null
+    }
+  }
+]

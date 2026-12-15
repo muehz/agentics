@@ -1,0 +1,2196 @@
+[
+  {
+    "request": {
+      "version": 1,
+      "id": "packet/identity-raw-path",
+      "platform": "linux",
+      "roots": [
+        "case"
+      ],
+      "argv": [
+        {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              },
+              {
+                "literal": "L29yYWNsZQ=="
+              }
+            ]
+          }
+        }
+      ],
+      "cwd": {
+        "$path": {
+          "root": "case",
+          "encoding": "bytes",
+          "relative": ""
+        }
+      },
+      "environment": {},
+      "inputs": {
+        "Cases": [
+          {
+            "Name": "FE file direct",
+            "Path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "L2ZpbGUt/g=="
+                  }
+                ]
+              }
+            },
+            "Role": ""
+          },
+          {
+            "Name": "FE file repo",
+            "Path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "L2ZpbGUt/g=="
+                  }
+                ]
+              }
+            },
+            "Role": "repo"
+          },
+          {
+            "Name": "FE file output",
+            "Path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "L2ZpbGUt/g=="
+                  }
+                ]
+              }
+            },
+            "Role": "output"
+          },
+          {
+            "Name": "FE file snapshot",
+            "Path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "L2ZpbGUt/g=="
+                  }
+                ]
+              }
+            },
+            "Role": "snapshot"
+          },
+          {
+            "Name": "FF file direct",
+            "Path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "L2ZpbGUt/w=="
+                  }
+                ]
+              }
+            },
+            "Role": ""
+          },
+          {
+            "Name": "FF file repo",
+            "Path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "L2ZpbGUt/w=="
+                  }
+                ]
+              }
+            },
+            "Role": "repo"
+          },
+          {
+            "Name": "FF file output",
+            "Path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "L2ZpbGUt/w=="
+                  }
+                ]
+              }
+            },
+            "Role": "output"
+          },
+          {
+            "Name": "FF file snapshot",
+            "Path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "L2ZpbGUt/w=="
+                  }
+                ]
+              }
+            },
+            "Role": "snapshot"
+          },
+          {
+            "Name": "truncated UTF8 file direct",
+            "Path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "L2ZpbGUt4oI="
+                  }
+                ]
+              }
+            },
+            "Role": ""
+          },
+          {
+            "Name": "truncated UTF8 file repo",
+            "Path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "L2ZpbGUt4oI="
+                  }
+                ]
+              }
+            },
+            "Role": "repo"
+          },
+          {
+            "Name": "truncated UTF8 file output",
+            "Path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "L2ZpbGUt4oI="
+                  }
+                ]
+              }
+            },
+            "Role": "output"
+          },
+          {
+            "Name": "truncated UTF8 file snapshot",
+            "Path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "L2ZpbGUt4oI="
+                  }
+                ]
+              }
+            },
+            "Role": "snapshot"
+          },
+          {
+            "Name": "portable UTF8 file direct",
+            "Path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "L3BvcnRhYmxlLWZpbGUtwqM="
+                  }
+                ]
+              }
+            },
+            "Role": ""
+          },
+          {
+            "Name": "portable UTF8 file repo",
+            "Path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "L3BvcnRhYmxlLWZpbGUtwqM="
+                  }
+                ]
+              }
+            },
+            "Role": "repo"
+          },
+          {
+            "Name": "portable UTF8 file output",
+            "Path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "L3BvcnRhYmxlLWZpbGUtwqM="
+                  }
+                ]
+              }
+            },
+            "Role": "output"
+          },
+          {
+            "Name": "portable UTF8 file snapshot",
+            "Path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "L3BvcnRhYmxlLWZpbGUtwqM="
+                  }
+                ]
+              }
+            },
+            "Role": "snapshot"
+          },
+          {
+            "Name": "portable file ancestor preserves ENOTDIR direct",
+            "Path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "L3BvcnRhYmxlLWZpbGUtwqMvY2hpbGQ="
+                  }
+                ]
+              }
+            },
+            "Role": ""
+          },
+          {
+            "Name": "portable file ancestor preserves ENOTDIR repo",
+            "Path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "L3BvcnRhYmxlLWZpbGUtwqMvY2hpbGQ="
+                  }
+                ]
+              }
+            },
+            "Role": "repo"
+          },
+          {
+            "Name": "portable file ancestor preserves ENOTDIR output",
+            "Path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "L3BvcnRhYmxlLWZpbGUtwqMvY2hpbGQ="
+                  }
+                ]
+              }
+            },
+            "Role": "output"
+          },
+          {
+            "Name": "portable file ancestor preserves ENOTDIR snapshot",
+            "Path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "L3BvcnRhYmxlLWZpbGUtwqMvY2hpbGQ="
+                  }
+                ]
+              }
+            },
+            "Role": "snapshot"
+          },
+          {
+            "Name": "portable symlink ancestor direct",
+            "Path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "L3BvcnRhYmxlLWxpbmstwqMvY2hpbGQ="
+                  }
+                ]
+              }
+            },
+            "Role": ""
+          },
+          {
+            "Name": "portable symlink ancestor repo",
+            "Path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "L3BvcnRhYmxlLWxpbmstwqMvY2hpbGQ="
+                  }
+                ]
+              }
+            },
+            "Role": "repo"
+          },
+          {
+            "Name": "portable symlink ancestor output",
+            "Path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "L3BvcnRhYmxlLWxpbmstwqMvY2hpbGQ="
+                  }
+                ]
+              }
+            },
+            "Role": "output"
+          },
+          {
+            "Name": "portable symlink ancestor snapshot",
+            "Path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "L3BvcnRhYmxlLWxpbmstwqMvY2hpbGQ="
+                  }
+                ]
+              }
+            },
+            "Role": "snapshot"
+          },
+          {
+            "Name": "FE symlink ancestor direct",
+            "Path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "L2xpbmst/i9jaGlsZA=="
+                  }
+                ]
+              }
+            },
+            "Role": ""
+          },
+          {
+            "Name": "FE symlink ancestor repo",
+            "Path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "L2xpbmst/i9jaGlsZA=="
+                  }
+                ]
+              }
+            },
+            "Role": "repo"
+          },
+          {
+            "Name": "FE symlink ancestor output",
+            "Path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "L2xpbmst/i9jaGlsZA=="
+                  }
+                ]
+              }
+            },
+            "Role": "output"
+          },
+          {
+            "Name": "FE symlink ancestor snapshot",
+            "Path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "L2xpbmst/i9jaGlsZA=="
+                  }
+                ]
+              }
+            },
+            "Role": "snapshot"
+          },
+          {
+            "Name": "FE file ancestor preserves ENOTDIR direct",
+            "Path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "L2ZpbGUt/i9jaGlsZA=="
+                  }
+                ]
+              }
+            },
+            "Role": ""
+          },
+          {
+            "Name": "FE file ancestor preserves ENOTDIR repo",
+            "Path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "L2ZpbGUt/i9jaGlsZA=="
+                  }
+                ]
+              }
+            },
+            "Role": "repo"
+          },
+          {
+            "Name": "FE file ancestor preserves ENOTDIR output",
+            "Path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "L2ZpbGUt/i9jaGlsZA=="
+                  }
+                ]
+              }
+            },
+            "Role": "output"
+          },
+          {
+            "Name": "FE file ancestor preserves ENOTDIR snapshot",
+            "Path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "L2ZpbGUt/i9jaGlsZA=="
+                  }
+                ]
+              }
+            },
+            "Role": "snapshot"
+          },
+          {
+            "Name": "ordinary directory",
+            "Path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "L29yZGluYXJ5"
+                  }
+                ]
+              }
+            },
+            "Role": ""
+          },
+          {
+            "Name": "raw directory",
+            "Path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "L2RpcmVjdG9yeS3/"
+                  }
+                ]
+              }
+            },
+            "Role": ""
+          },
+          {
+            "Name": "genuine UFFFD decoy directory",
+            "Path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "L2ZpbGUt77+9"
+                  }
+                ]
+              }
+            },
+            "Role": ""
+          },
+          {
+            "Name": "missing raw directory",
+            "Path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "L21pc3Npbmct/g=="
+                  }
+                ]
+              }
+            },
+            "Role": ""
+          }
+        ],
+        "Repo": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              },
+              {
+                "literal": "L3JlcG8="
+              }
+            ]
+          }
+        },
+        "Output": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              },
+              {
+                "literal": "L291dHB1dA=="
+              }
+            ]
+          }
+        },
+        "Snapshot": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              },
+              {
+                "literal": "L3NuYXBzaG90"
+              }
+            ]
+          }
+        },
+        "Capability": [
+          {
+            "name": "/g==",
+            "file": "preserved",
+            "directory": "preserved",
+            "symlink": "preserved"
+          },
+          {
+            "name": "/w==",
+            "file": "preserved",
+            "directory": "preserved",
+            "symlink": "preserved"
+          },
+          {
+            "name": "4oI=",
+            "file": "preserved",
+            "directory": "preserved",
+            "symlink": "preserved"
+          }
+        ]
+      },
+      "trees": {
+        "case": [
+          {
+            "name": "",
+            "kind": "directory",
+            "mode": 448
+          },
+          {
+            "name": "YWN0dWFs",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "YWN0dWFsL2NoaWxk",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "ZGlyZWN0b3J5Lf8=",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "ZmlsZS3igg==",
+            "kind": "file",
+            "mode": 420,
+            "data": "AP7/DQo="
+          },
+          {
+            "name": "ZmlsZS3vv70=",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "ZmlsZS3vv73vv70=",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "ZmlsZS3+",
+            "kind": "file",
+            "mode": 420,
+            "data": "AP7/DQo="
+          },
+          {
+            "name": "ZmlsZS3/",
+            "kind": "file",
+            "mode": 420,
+            "data": "AP7/DQo="
+          },
+          {
+            "name": "bGluay3vv70=",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "bGluay3vv70vY2hpbGQ=",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "bGluay3+",
+            "kind": "symlink",
+            "mode": 511,
+            "target": "YWN0dWFs"
+          },
+          {
+            "name": "b3JkaW5hcnk=",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "cG9ydGFibGUtZmlsZS3Cow==",
+            "kind": "file",
+            "mode": 420,
+            "data": "AP7/DQo="
+          },
+          {
+            "name": "cG9ydGFibGUtbGluay3Cow==",
+            "kind": "symlink",
+            "mode": 511,
+            "target": "YWN0dWFs"
+          },
+          {
+            "name": "cmVwbw==",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "c25hcHNob3Q=",
+            "kind": "directory",
+            "mode": 493
+          }
+        ],
+        "output": [
+          {
+            "name": "",
+            "kind": "absent"
+          }
+        ]
+      },
+      "controls": {},
+      "codec": "packet/identity-raw-path-v1",
+      "exits": [
+        {
+          "code": 0,
+          "signal": null
+        }
+      ]
+    },
+    "expected": {
+      "Version": "go1.27.4",
+      "Cases": [
+        {
+          "Name": "FE file direct",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2ZpbGUt/g=="
+                }
+              ]
+            }
+          },
+          "Role": "",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "dW5zYWZlIGNvbmZpZ3VyYXRpb24gcm9vdCA="
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2ZpbGUt/g=="
+                }
+              ]
+            }
+          },
+          "Op": "",
+          "ErrorPath": null,
+          "Detail": "",
+          "Missing": false
+        },
+        {
+          "Name": "FE file repo",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2ZpbGUt/g=="
+                }
+              ]
+            }
+          },
+          "Role": "repo",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "dW5zYWZlIGNvbmZpZ3VyYXRpb24gcm9vdCA="
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2ZpbGUt/g=="
+                }
+              ]
+            }
+          },
+          "Op": "",
+          "ErrorPath": null,
+          "Detail": "",
+          "Missing": false
+        },
+        {
+          "Name": "FE file output",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2ZpbGUt/g=="
+                }
+              ]
+            }
+          },
+          "Role": "output",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "dW5zYWZlIGNvbmZpZ3VyYXRpb24gcm9vdCA="
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2ZpbGUt/g=="
+                }
+              ]
+            }
+          },
+          "Op": "",
+          "ErrorPath": null,
+          "Detail": "",
+          "Missing": false
+        },
+        {
+          "Name": "FE file snapshot",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2ZpbGUt/g=="
+                }
+              ]
+            }
+          },
+          "Role": "snapshot",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "dW5zYWZlIGNvbmZpZ3VyYXRpb24gcm9vdCA="
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2ZpbGUt/g=="
+                }
+              ]
+            }
+          },
+          "Op": "",
+          "ErrorPath": null,
+          "Detail": "",
+          "Missing": false
+        },
+        {
+          "Name": "FF file direct",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2ZpbGUt/w=="
+                }
+              ]
+            }
+          },
+          "Role": "",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "dW5zYWZlIGNvbmZpZ3VyYXRpb24gcm9vdCA="
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2ZpbGUt/w=="
+                }
+              ]
+            }
+          },
+          "Op": "",
+          "ErrorPath": null,
+          "Detail": "",
+          "Missing": false
+        },
+        {
+          "Name": "FF file repo",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2ZpbGUt/w=="
+                }
+              ]
+            }
+          },
+          "Role": "repo",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "dW5zYWZlIGNvbmZpZ3VyYXRpb24gcm9vdCA="
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2ZpbGUt/w=="
+                }
+              ]
+            }
+          },
+          "Op": "",
+          "ErrorPath": null,
+          "Detail": "",
+          "Missing": false
+        },
+        {
+          "Name": "FF file output",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2ZpbGUt/w=="
+                }
+              ]
+            }
+          },
+          "Role": "output",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "dW5zYWZlIGNvbmZpZ3VyYXRpb24gcm9vdCA="
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2ZpbGUt/w=="
+                }
+              ]
+            }
+          },
+          "Op": "",
+          "ErrorPath": null,
+          "Detail": "",
+          "Missing": false
+        },
+        {
+          "Name": "FF file snapshot",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2ZpbGUt/w=="
+                }
+              ]
+            }
+          },
+          "Role": "snapshot",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "dW5zYWZlIGNvbmZpZ3VyYXRpb24gcm9vdCA="
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2ZpbGUt/w=="
+                }
+              ]
+            }
+          },
+          "Op": "",
+          "ErrorPath": null,
+          "Detail": "",
+          "Missing": false
+        },
+        {
+          "Name": "truncated UTF8 file direct",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2ZpbGUt4oI="
+                }
+              ]
+            }
+          },
+          "Role": "",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "dW5zYWZlIGNvbmZpZ3VyYXRpb24gcm9vdCA="
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2ZpbGUt4oI="
+                }
+              ]
+            }
+          },
+          "Op": "",
+          "ErrorPath": null,
+          "Detail": "",
+          "Missing": false
+        },
+        {
+          "Name": "truncated UTF8 file repo",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2ZpbGUt4oI="
+                }
+              ]
+            }
+          },
+          "Role": "repo",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "dW5zYWZlIGNvbmZpZ3VyYXRpb24gcm9vdCA="
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2ZpbGUt4oI="
+                }
+              ]
+            }
+          },
+          "Op": "",
+          "ErrorPath": null,
+          "Detail": "",
+          "Missing": false
+        },
+        {
+          "Name": "truncated UTF8 file output",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2ZpbGUt4oI="
+                }
+              ]
+            }
+          },
+          "Role": "output",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "dW5zYWZlIGNvbmZpZ3VyYXRpb24gcm9vdCA="
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2ZpbGUt4oI="
+                }
+              ]
+            }
+          },
+          "Op": "",
+          "ErrorPath": null,
+          "Detail": "",
+          "Missing": false
+        },
+        {
+          "Name": "truncated UTF8 file snapshot",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2ZpbGUt4oI="
+                }
+              ]
+            }
+          },
+          "Role": "snapshot",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "dW5zYWZlIGNvbmZpZ3VyYXRpb24gcm9vdCA="
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2ZpbGUt4oI="
+                }
+              ]
+            }
+          },
+          "Op": "",
+          "ErrorPath": null,
+          "Detail": "",
+          "Missing": false
+        },
+        {
+          "Name": "portable UTF8 file direct",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L3BvcnRhYmxlLWZpbGUtwqM="
+                }
+              ]
+            }
+          },
+          "Role": "",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "dW5zYWZlIGNvbmZpZ3VyYXRpb24gcm9vdCA="
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L3BvcnRhYmxlLWZpbGUtwqM="
+                }
+              ]
+            }
+          },
+          "Op": "",
+          "ErrorPath": null,
+          "Detail": "",
+          "Missing": false
+        },
+        {
+          "Name": "portable UTF8 file repo",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L3BvcnRhYmxlLWZpbGUtwqM="
+                }
+              ]
+            }
+          },
+          "Role": "repo",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "dW5zYWZlIGNvbmZpZ3VyYXRpb24gcm9vdCA="
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L3BvcnRhYmxlLWZpbGUtwqM="
+                }
+              ]
+            }
+          },
+          "Op": "",
+          "ErrorPath": null,
+          "Detail": "",
+          "Missing": false
+        },
+        {
+          "Name": "portable UTF8 file output",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L3BvcnRhYmxlLWZpbGUtwqM="
+                }
+              ]
+            }
+          },
+          "Role": "output",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "dW5zYWZlIGNvbmZpZ3VyYXRpb24gcm9vdCA="
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L3BvcnRhYmxlLWZpbGUtwqM="
+                }
+              ]
+            }
+          },
+          "Op": "",
+          "ErrorPath": null,
+          "Detail": "",
+          "Missing": false
+        },
+        {
+          "Name": "portable UTF8 file snapshot",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L3BvcnRhYmxlLWZpbGUtwqM="
+                }
+              ]
+            }
+          },
+          "Role": "snapshot",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "dW5zYWZlIGNvbmZpZ3VyYXRpb24gcm9vdCA="
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L3BvcnRhYmxlLWZpbGUtwqM="
+                }
+              ]
+            }
+          },
+          "Op": "",
+          "ErrorPath": null,
+          "Detail": "",
+          "Missing": false
+        },
+        {
+          "Name": "portable file ancestor preserves ENOTDIR direct",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L3BvcnRhYmxlLWZpbGUtwqMvY2hpbGQ="
+                }
+              ]
+            }
+          },
+          "Role": "",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "bHN0YXQg"
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L3BvcnRhYmxlLWZpbGUtwqMvY2hpbGQ6IG5vdCBhIGRpcmVjdG9yeQ=="
+                }
+              ]
+            }
+          },
+          "Op": "lstat",
+          "ErrorPath": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L3BvcnRhYmxlLWZpbGUtwqMvY2hpbGQ="
+                }
+              ]
+            }
+          },
+          "Detail": "not a directory",
+          "Missing": false
+        },
+        {
+          "Name": "portable file ancestor preserves ENOTDIR repo",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L3BvcnRhYmxlLWZpbGUtwqMvY2hpbGQ="
+                }
+              ]
+            }
+          },
+          "Role": "repo",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "bHN0YXQg"
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L3BvcnRhYmxlLWZpbGUtwqMvY2hpbGQ6IG5vdCBhIGRpcmVjdG9yeQ=="
+                }
+              ]
+            }
+          },
+          "Op": "lstat",
+          "ErrorPath": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L3BvcnRhYmxlLWZpbGUtwqMvY2hpbGQ="
+                }
+              ]
+            }
+          },
+          "Detail": "not a directory",
+          "Missing": false
+        },
+        {
+          "Name": "portable file ancestor preserves ENOTDIR output",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L3BvcnRhYmxlLWZpbGUtwqMvY2hpbGQ="
+                }
+              ]
+            }
+          },
+          "Role": "output",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "bHN0YXQg"
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L3BvcnRhYmxlLWZpbGUtwqMvY2hpbGQ6IG5vdCBhIGRpcmVjdG9yeQ=="
+                }
+              ]
+            }
+          },
+          "Op": "lstat",
+          "ErrorPath": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L3BvcnRhYmxlLWZpbGUtwqMvY2hpbGQ="
+                }
+              ]
+            }
+          },
+          "Detail": "not a directory",
+          "Missing": false
+        },
+        {
+          "Name": "portable file ancestor preserves ENOTDIR snapshot",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L3BvcnRhYmxlLWZpbGUtwqMvY2hpbGQ="
+                }
+              ]
+            }
+          },
+          "Role": "snapshot",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "bHN0YXQg"
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L3BvcnRhYmxlLWZpbGUtwqMvY2hpbGQ6IG5vdCBhIGRpcmVjdG9yeQ=="
+                }
+              ]
+            }
+          },
+          "Op": "lstat",
+          "ErrorPath": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L3BvcnRhYmxlLWZpbGUtwqMvY2hpbGQ="
+                }
+              ]
+            }
+          },
+          "Detail": "not a directory",
+          "Missing": false
+        },
+        {
+          "Name": "portable symlink ancestor direct",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L3BvcnRhYmxlLWxpbmstwqMvY2hpbGQ="
+                }
+              ]
+            }
+          },
+          "Role": "",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "dW5zYWZlIGNvbmZpZ3VyYXRpb24gcm9vdCA="
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L3BvcnRhYmxlLWxpbmstwqMvY2hpbGQ="
+                }
+              ]
+            }
+          },
+          "Op": "",
+          "ErrorPath": null,
+          "Detail": "",
+          "Missing": false
+        },
+        {
+          "Name": "portable symlink ancestor repo",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L3BvcnRhYmxlLWxpbmstwqMvY2hpbGQ="
+                }
+              ]
+            }
+          },
+          "Role": "repo",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "dW5zYWZlIGNvbmZpZ3VyYXRpb24gcm9vdCA="
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L3BvcnRhYmxlLWxpbmstwqMvY2hpbGQ="
+                }
+              ]
+            }
+          },
+          "Op": "",
+          "ErrorPath": null,
+          "Detail": "",
+          "Missing": false
+        },
+        {
+          "Name": "portable symlink ancestor output",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L3BvcnRhYmxlLWxpbmstwqMvY2hpbGQ="
+                }
+              ]
+            }
+          },
+          "Role": "output",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "dW5zYWZlIGNvbmZpZ3VyYXRpb24gcm9vdCA="
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L3BvcnRhYmxlLWxpbmstwqMvY2hpbGQ="
+                }
+              ]
+            }
+          },
+          "Op": "",
+          "ErrorPath": null,
+          "Detail": "",
+          "Missing": false
+        },
+        {
+          "Name": "portable symlink ancestor snapshot",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L3BvcnRhYmxlLWxpbmstwqMvY2hpbGQ="
+                }
+              ]
+            }
+          },
+          "Role": "snapshot",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "dW5zYWZlIGNvbmZpZ3VyYXRpb24gcm9vdCA="
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L3BvcnRhYmxlLWxpbmstwqMvY2hpbGQ="
+                }
+              ]
+            }
+          },
+          "Op": "",
+          "ErrorPath": null,
+          "Detail": "",
+          "Missing": false
+        },
+        {
+          "Name": "FE symlink ancestor direct",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2xpbmst/i9jaGlsZA=="
+                }
+              ]
+            }
+          },
+          "Role": "",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "dW5zYWZlIGNvbmZpZ3VyYXRpb24gcm9vdCA="
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2xpbmst/i9jaGlsZA=="
+                }
+              ]
+            }
+          },
+          "Op": "",
+          "ErrorPath": null,
+          "Detail": "",
+          "Missing": false
+        },
+        {
+          "Name": "FE symlink ancestor repo",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2xpbmst/i9jaGlsZA=="
+                }
+              ]
+            }
+          },
+          "Role": "repo",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "dW5zYWZlIGNvbmZpZ3VyYXRpb24gcm9vdCA="
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2xpbmst/i9jaGlsZA=="
+                }
+              ]
+            }
+          },
+          "Op": "",
+          "ErrorPath": null,
+          "Detail": "",
+          "Missing": false
+        },
+        {
+          "Name": "FE symlink ancestor output",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2xpbmst/i9jaGlsZA=="
+                }
+              ]
+            }
+          },
+          "Role": "output",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "dW5zYWZlIGNvbmZpZ3VyYXRpb24gcm9vdCA="
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2xpbmst/i9jaGlsZA=="
+                }
+              ]
+            }
+          },
+          "Op": "",
+          "ErrorPath": null,
+          "Detail": "",
+          "Missing": false
+        },
+        {
+          "Name": "FE symlink ancestor snapshot",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2xpbmst/i9jaGlsZA=="
+                }
+              ]
+            }
+          },
+          "Role": "snapshot",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "dW5zYWZlIGNvbmZpZ3VyYXRpb24gcm9vdCA="
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2xpbmst/i9jaGlsZA=="
+                }
+              ]
+            }
+          },
+          "Op": "",
+          "ErrorPath": null,
+          "Detail": "",
+          "Missing": false
+        },
+        {
+          "Name": "FE file ancestor preserves ENOTDIR direct",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2ZpbGUt/i9jaGlsZA=="
+                }
+              ]
+            }
+          },
+          "Role": "",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "bHN0YXQg"
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2ZpbGUt/i9jaGlsZDogbm90IGEgZGlyZWN0b3J5"
+                }
+              ]
+            }
+          },
+          "Op": "lstat",
+          "ErrorPath": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2ZpbGUt/i9jaGlsZA=="
+                }
+              ]
+            }
+          },
+          "Detail": "not a directory",
+          "Missing": false
+        },
+        {
+          "Name": "FE file ancestor preserves ENOTDIR repo",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2ZpbGUt/i9jaGlsZA=="
+                }
+              ]
+            }
+          },
+          "Role": "repo",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "bHN0YXQg"
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2ZpbGUt/i9jaGlsZDogbm90IGEgZGlyZWN0b3J5"
+                }
+              ]
+            }
+          },
+          "Op": "lstat",
+          "ErrorPath": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2ZpbGUt/i9jaGlsZA=="
+                }
+              ]
+            }
+          },
+          "Detail": "not a directory",
+          "Missing": false
+        },
+        {
+          "Name": "FE file ancestor preserves ENOTDIR output",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2ZpbGUt/i9jaGlsZA=="
+                }
+              ]
+            }
+          },
+          "Role": "output",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "bHN0YXQg"
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2ZpbGUt/i9jaGlsZDogbm90IGEgZGlyZWN0b3J5"
+                }
+              ]
+            }
+          },
+          "Op": "lstat",
+          "ErrorPath": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2ZpbGUt/i9jaGlsZA=="
+                }
+              ]
+            }
+          },
+          "Detail": "not a directory",
+          "Missing": false
+        },
+        {
+          "Name": "FE file ancestor preserves ENOTDIR snapshot",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2ZpbGUt/i9jaGlsZA=="
+                }
+              ]
+            }
+          },
+          "Role": "snapshot",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "bHN0YXQg"
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2ZpbGUt/i9jaGlsZDogbm90IGEgZGlyZWN0b3J5"
+                }
+              ]
+            }
+          },
+          "Op": "lstat",
+          "ErrorPath": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2ZpbGUt/i9jaGlsZA=="
+                }
+              ]
+            }
+          },
+          "Detail": "not a directory",
+          "Missing": false
+        },
+        {
+          "Name": "ordinary directory",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L29yZGluYXJ5"
+                }
+              ]
+            }
+          },
+          "Role": "",
+          "Error": null,
+          "Op": "",
+          "ErrorPath": null,
+          "Detail": "",
+          "Missing": false
+        },
+        {
+          "Name": "raw directory",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2RpcmVjdG9yeS3/"
+                }
+              ]
+            }
+          },
+          "Role": "",
+          "Error": null,
+          "Op": "",
+          "ErrorPath": null,
+          "Detail": "",
+          "Missing": false
+        },
+        {
+          "Name": "genuine UFFFD decoy directory",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2ZpbGUt77+9"
+                }
+              ]
+            }
+          },
+          "Role": "",
+          "Error": null,
+          "Op": "",
+          "ErrorPath": null,
+          "Detail": "",
+          "Missing": false
+        },
+        {
+          "Name": "missing raw directory",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L21pc3Npbmct/g=="
+                }
+              ]
+            }
+          },
+          "Role": "",
+          "Error": null,
+          "Op": "",
+          "ErrorPath": null,
+          "Detail": "",
+          "Missing": false
+        }
+      ]
+    },
+    "exit": {
+      "code": 0,
+      "signal": null
+    }
+  }
+]

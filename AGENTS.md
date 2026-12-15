@@ -39,15 +39,15 @@ Run `npm ci --ignore-scripts` from the repository root.
 - Run `npm run plugin:validate:fast` during development. It runs conformance, type checking, and area checks and skips
   the Go and TypeScript test suites.
 
-Both commands print a timing summary. They run eval rules when an
-[evals checkout](evals/README.md#the-engine-is-a-sibling-clone) is available at `../evals` or through `AGX_EVALS_ROOT`.
-See [host-specific failures](CONTRIBUTING.md#known-host-traps) and [healthy output](CONTRIBUTING.md#healthy-output) for
+Both commands print a timing summary and run the in-repo eval conformance rules through
+[`.github/tools/evals/`](evals/README.md#the-in-repo-eval-engine). See
+[host-specific failures](CONTRIBUTING.md#known-host-traps) and [healthy output](CONTRIBUTING.md#healthy-output) for
 troubleshooting.
 
 ### Skill changes need evaluation
 
-Evaluate new skills and behavior changes with the [eval engine](https://github.com/muehz/evals), the coding tool's eval
-runner, or both. Report the results in the pull request's `## Verification`.
+Evaluate new skills and behavior changes with the [in-repo eval engine](.github/tools/evals/README.md), the coding
+tool's eval runner, or both. Report the results in the pull request's `## Verification`.
 [Evaluate a proposed skill change](CONTRIBUTING.md#evaluate-a-proposed-skill-change) defines what counts.
 
 - Respect `skill-file-size` (`24,000` B `SKILL.md`, `30,000` B references, shrink-only allowlist; re-check after
@@ -76,7 +76,7 @@ Run commands from the repository root.
 | Install this checkout into local CLIs               | `npm run plugin:setup`                                                                                           |
 | List installed plugins and marketplaces             | `npm run plugin:status`                                                                                          |
 | Remove local plugins and restore remote ones        | `npm run plugin:teardown`                                                                                        |
-| Run the eval engine from a sibling clone            | `node ../evals/src/cli/main.ts <verb>`                                                                           |
+| Run the in-repo eval engine                         | `node .github/tools/evals/src/cli/main.ts <verb>`                                                                |
 | Test hooks                                          | `npm run test:hooks`                                                                                             |
 | Test the TypeScript tools                           | `npm run test:tools`                                                                                             |
 | Check TypeScript types                              | `npm run test:typecheck`                                                                                         |

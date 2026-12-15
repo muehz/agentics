@@ -1,0 +1,5 @@
+Usage of evals digest:
+  -repo string
+    	agentics checkout root
+  -skill string
+    	skill name

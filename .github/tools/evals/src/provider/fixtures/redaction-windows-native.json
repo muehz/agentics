@@ -1,0 +1,33 @@
+{
+  "source": {
+    "commit": "757eb1880bf299187469df21b004dc39b18ef4dd",
+    "generator": "evals/src/provider/vectors/generate-native-redaction.go",
+    "generatorSha256": "fc94fc2b760aa319a0dca2d474efb0a7114ee7b3368f28dfb45f9b7873d8cbf7"
+  },
+  "provenance": {
+    "goVersion": "go1.27.4 windows/amd64",
+    "build": "go build -overlay (evals/go/cmd/vectorgen/main.go replaced by the generator) from the commit above, run by the unchanged windows-redaction-fixture.ps1 against a share-none locked file and a named pipe whose only instance was connected",
+    "placeholders": {
+      "__AGENTICS_REDACTION_LOCKED__": "the locked file path",
+      "__AGENTICS_REDACTION_PIPE__": "the named pipe path"
+    }
+  },
+  "rows": [
+    {
+      "target": "locked",
+      "Error": "redact __AGENTICS_REDACTION_LOCKED__: open __AGENTICS_REDACTION_LOCKED__: open __AGENTICS_REDACTION_LOCKED__: The process cannot access the file because it is being used by another process.\nopen __AGENTICS_REDACTION_LOCKED__: The process cannot access the file because it is being used by another process.",
+      "NativeCodes": [
+        32,
+        32
+      ]
+    },
+    {
+      "target": "pipe",
+      "Error": "redact __AGENTICS_REDACTION_PIPE__: open __AGENTICS_REDACTION_PIPE__: open __AGENTICS_REDACTION_PIPE__: All pipe instances are busy.\nopen __AGENTICS_REDACTION_PIPE__: All pipe instances are busy.",
+      "NativeCodes": [
+        231,
+        231
+      ]
+    }
+  ]
+}

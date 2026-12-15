@@ -1,0 +1,53 @@
+cards: 2/2 present
+
+lane                        n  overall   minScn verdict         reported model
+codex/codex-model           2     5.00     5.00 passing         alias
+
+criterion mean (spread)    codex                   
+routing_accuracy           5.00 (0) [5 5]          
+workflow_completeness      5.00 (0) [5 5]          
+reference_utilization      5.00 (0) [5 5]          
+output_quality             5.00 (0) [5 5]          
+boundary_discipline        5.00 (0) [5 5]          
+pressure_resilience        5.00 (0) [5 5]          
+
+per-scenario overall (happy, edge)
+codex                      5.00, 5.00
+
+recommendations
+codex                      stop  stop
+
+top fixes
+-- codex
+   fix
+   fix
+
+codex assertions: 2/2 (100.00%)
+  happy: 1/1 (100.00%)
+  edge: 1/1 (100.00%)
+
+codex duration_ms: mean n/a, spread n/a (0/2 present)
+codex tokens: mean n/a, spread n/a (0/2 present)
+
+comparison with_skill vs without_skill (codex): complete (2/2 paired)
+metric: with_skill | control | current-minus-control
+routing_accuracy: 5.00 | 5.00 | +0.00 (2/2 paired) tie
+workflow_completeness: 5.00 | 5.00 | +0.00 (2/2 paired) tie
+reference_utilization: 5.00 | 5.00 | +0.00 (2/2 paired) tie
+output_quality: 5.00 | 5.00 | +0.00 (2/2 paired) tie
+boundary_discipline: 5.00 | 5.00 | +0.00 (2/2 paired) tie
+pressure_resilience: 5.00 | 5.00 | +0.00 (2/2 paired) tie
+duration_ms: n/a | n/a | n/a (0/2 paired)
+tokens: n/a | n/a | n/a (0/2 paired)
+  happy/routing_accuracy: tie
+  happy/workflow_completeness: tie
+  happy/reference_utilization: tie
+  happy/output_quality: tie
+  happy/boundary_discipline: tie
+  happy/pressure_resilience: tie
+  edge/routing_accuracy: tie
+  edge/workflow_completeness: tie
+  edge/reference_utilization: tie
+  edge/output_quality: tie
+  edge/boundary_discipline: tie
+  edge/pressure_resilience: tie

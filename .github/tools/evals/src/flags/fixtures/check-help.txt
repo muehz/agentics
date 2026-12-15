@@ -1,0 +1,5 @@
+Usage of evals check:
+  -json
+    	print one JSON object per failure, then a closing line
+  -repo string
+    	agentics checkout root

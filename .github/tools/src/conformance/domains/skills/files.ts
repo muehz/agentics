@@ -133,7 +133,7 @@ export function skillsTrackedLookup(
 /**
  * The skills tree walk: visits the entries below `root`, the checkout, depth first in default sort order of their
  * names, with slash paths relative to the root. A symlink is neither delivered nor entered, whatever its name. The
- * top-level `evals` directory and a directory named in `SKIPPED_DIRS` at any depth are neither
+ * top-level `evals` directory, `.github/tools/evals`, and a directory named in `SKIPPED_DIRS` at any depth are neither
  * delivered nor entered; a file with such a name is delivered. The root is never delivered, so a root that is a regular
  * file or a symlink delivers nothing. A root that cannot be inspected and a directory that cannot be read each throw a
  * `RepoFileError` naming it, the root as `.`. A visitor may return `"skip"` for a directory to keep it from being

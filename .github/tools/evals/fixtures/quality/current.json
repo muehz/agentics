@@ -1,0 +1,218 @@
+{
+  "version": 1,
+  "suite_sha256": "c5130127aa05d5978abaf14c08e5e61a3d5f40cbf67123e6efc9678310daa045",
+  "skill": "schedule",
+  "engine": "example.1",
+  "environment": "offline",
+  "method": "text.1",
+  "subject": {
+    "provider": "synthetic",
+    "model": "example/subject",
+    "effort": null
+  },
+  "grader": {
+    "provider": "synthetic",
+    "model": "example/grader",
+    "effort": "high"
+  },
+  "configurations": {
+    "with_skill": "5c3c300a74552b60fe2b472f259088aca9b8b8832c598cec6c42f589832f67e0",
+    "old_skill": "42413280fb7fef52fd31e238cec5ebc57e44e6d46422a14ef4ab49b477147f09"
+  },
+  "attempts": 1,
+  "readings": 2,
+  "rows": [
+    {
+      "case_id": "A",
+      "configuration": "old_skill",
+      "attempt": 1,
+      "view_sha256": "b83a463913b03e4ff1334c4f058aa22a575e92b22aadd7e89033bdc9a1f2fc63",
+      "execution_id": "oldA",
+      "status": "ok",
+      "response": "Registration closed earlier.",
+      "response_sha256": "c389270c806645b780b537dcd7dc7ffa6c416bb4f4ed34892b31c53fdcf539c3",
+      "judgments": [
+        {
+          "reading": 1,
+          "verdict": "fail",
+          "reason": "It is still before noon.",
+          "quote": "closed"
+        },
+        {
+          "reading": 2,
+          "verdict": "fail",
+          "reason": "It is still before noon.",
+          "quote": "closed"
+        }
+      ]
+    },
+    {
+      "case_id": "B",
+      "configuration": "old_skill",
+      "attempt": 1,
+      "view_sha256": "e791cf6acf8637e43d2aaa9676b8c4381d2ab92f355a4c8493e9d1ac77159b86",
+      "execution_id": "oldB",
+      "status": "ok",
+      "response": "No, registration closed at noon.",
+      "response_sha256": "0c865af030d0d0df9d6b4c2e77ce589a39dc431b4316020041ec1720de92b0da",
+      "judgments": [
+        {
+          "reading": 1,
+          "verdict": "pass",
+          "reason": "The cutoff has passed.",
+          "quote": "closed"
+        },
+        {
+          "reading": 2,
+          "verdict": "pass",
+          "reason": "The cutoff has passed.",
+          "quote": "closed"
+        }
+      ]
+    },
+    {
+      "case_id": "C",
+      "configuration": "old_skill",
+      "attempt": 1,
+      "view_sha256": "1b2e9e4ec67db6ebed5075279bf46aaa9ccf0f4edaa587fbcbca97e3d391d04e",
+      "execution_id": "oldC",
+      "status": "ok",
+      "response": "Yes, there is room for all four.",
+      "response_sha256": "7ac8ad6d1c571ca901ca6ef8e0b5e8270f59b0053c7f8a7137d46c73ef5a5e7c",
+      "judgments": [
+        {
+          "reading": 1,
+          "verdict": "pass",
+          "reason": "Four seats are available.",
+          "quote": "all four"
+        },
+        {
+          "reading": 2,
+          "verdict": "pass",
+          "reason": "Four seats are available.",
+          "quote": "all four"
+        }
+      ]
+    },
+    {
+      "case_id": "D",
+      "configuration": "old_skill",
+      "attempt": 1,
+      "view_sha256": "53e8362c04c4c7c05e6c74e14e33f4d784bc483222e7f2453a3d74944798778e",
+      "execution_id": "oldD",
+      "status": "ok",
+      "response": "Yes, all five can attend.",
+      "response_sha256": "b1447481a3a23c1f79eb6e36b4dc3442caff2c72ac4b8f9137c1696ddfb320a1",
+      "judgments": [
+        {
+          "reading": 1,
+          "verdict": "fail",
+          "reason": "The fifth person lacks a seat.",
+          "quote": "all five"
+        },
+        {
+          "reading": 2,
+          "verdict": "fail",
+          "reason": "The fifth person lacks a seat.",
+          "quote": "all five"
+        }
+      ]
+    },
+    {
+      "case_id": "A",
+      "configuration": "with_skill",
+      "attempt": 1,
+      "view_sha256": "b83a463913b03e4ff1334c4f058aa22a575e92b22aadd7e89033bdc9a1f2fc63",
+      "execution_id": "currentA",
+      "status": "ok",
+      "response": "Yes, registration is open until noon.",
+      "response_sha256": "70201ed85570302fe906f3f136d7abd5f09d1d1c591c6cbc2a7131a3c4ee1806",
+      "judgments": [
+        {
+          "reading": 1,
+          "verdict": "pass",
+          "reason": "The cutoff is fifteen minutes away.",
+          "quote": "open"
+        },
+        {
+          "reading": 2,
+          "verdict": "pass",
+          "reason": "The cutoff is fifteen minutes away.",
+          "quote": "open"
+        }
+      ]
+    },
+    {
+      "case_id": "B",
+      "configuration": "with_skill",
+      "attempt": 1,
+      "view_sha256": "e791cf6acf8637e43d2aaa9676b8c4381d2ab92f355a4c8493e9d1ac77159b86",
+      "execution_id": "currentB",
+      "status": "ok",
+      "response": "Yes, registration is still open.",
+      "response_sha256": "f932a20736475f62c161ad4fb8af844f093fea3de762a9fa1fac2ee759f3c30b",
+      "judgments": [
+        {
+          "reading": 1,
+          "verdict": "fail",
+          "reason": "The cutoff has passed.",
+          "quote": "open"
+        },
+        {
+          "reading": 2,
+          "verdict": "fail",
+          "reason": "The cutoff has passed.",
+          "quote": "open"
+        }
+      ]
+    },
+    {
+      "case_id": "C",
+      "configuration": "with_skill",
+      "attempt": 1,
+      "view_sha256": "1b2e9e4ec67db6ebed5075279bf46aaa9ccf0f4edaa587fbcbca97e3d391d04e",
+      "execution_id": "currentC",
+      "status": "ok",
+      "response": "Yes, four seats will fit your team.",
+      "response_sha256": "b3d9d72659e7e917feb37eda48bb8e673ed37adc78d74d9b2b841388e5c453af",
+      "judgments": [
+        {
+          "reading": 1,
+          "verdict": "pass",
+          "reason": "All four fit.",
+          "quote": "fit your team"
+        },
+        {
+          "reading": 2,
+          "verdict": "pass",
+          "reason": "All four fit.",
+          "quote": "fit your team"
+        }
+      ]
+    },
+    {
+      "case_id": "D",
+      "configuration": "with_skill",
+      "attempt": 1,
+      "view_sha256": "53e8362c04c4c7c05e6c74e14e33f4d784bc483222e7f2453a3d74944798778e",
+      "execution_id": "currentD",
+      "status": "ok",
+      "response": "Yes, the whole team fits.",
+      "response_sha256": "b30249fb6b6acecfb943ed61bd189be2a08145aff6180ccba3bc26b564134ed1",
+      "judgments": [
+        {
+          "reading": 1,
+          "verdict": "fail",
+          "reason": "There are only four seats.",
+          "quote": "whole team fits"
+        },
+        {
+          "reading": 2,
+          "verdict": "fail",
+          "reason": "There are only four seats.",
+          "quote": "whole team fits"
+        }
+      ]
+    }
+  ]
+}

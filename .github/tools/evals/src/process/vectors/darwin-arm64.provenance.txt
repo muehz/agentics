@@ -1,0 +1,15 @@
+runner_label=macos-15
+architecture=arm64
+compiler_path=/Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang
+sdk_path=/Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.5.sdk
+ProductName:		macOS
+ProductVersion:		15.8.2
+BuildVersion:		24H232
+Darwin 24.6.0
+Apple clang version 17.0.0 (clang-1700.0.13.5)
+Target: arm64-apple-darwin24.6.0
+Thread model: posix
+InstalledDir: /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin
+15.5
+compiler_flags=-std=c11 -Wall -Wextra -Werror -isysroot <recorded-sdk>
+probe_environment=PATH=/usr/bin:/bin;LC_ALL=C;LANG=C;TZ=UTC

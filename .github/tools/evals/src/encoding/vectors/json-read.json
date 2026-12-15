@@ -1,0 +1,6183 @@
+[
+    {
+        "base64": "e30=",
+        "expected": null,
+        "name": "case-000",
+        "value": {}
+    },
+    {
+        "base64": "W10=",
+        "expected": null,
+        "name": "case-001",
+        "value": []
+    },
+    {
+        "base64": "bnVsbA==",
+        "expected": null,
+        "name": "case-002",
+        "value": null
+    },
+    {
+        "base64": "dHJ1ZQ==",
+        "expected": null,
+        "name": "case-003",
+        "value": true
+    },
+    {
+        "base64": "ZmFsc2U=",
+        "expected": null,
+        "name": "case-004",
+        "value": false
+    },
+    {
+        "base64": "MA==",
+        "expected": null,
+        "name": "case-005",
+        "value": {
+            "text": "0"
+        }
+    },
+    {
+        "base64": "LTA=",
+        "expected": null,
+        "name": "case-006",
+        "value": {
+            "text": "-0"
+        }
+    },
+    {
+        "base64": "NC4w",
+        "expected": null,
+        "name": "case-007",
+        "value": {
+            "text": "4.0"
+        }
+    },
+    {
+        "base64": "MWUrMDI=",
+        "expected": null,
+        "name": "case-008",
+        "value": {
+            "text": "1e+02"
+        }
+    },
+    {
+        "base64": "OTAwNzE5OTI1NDc0MDk5Mw==",
+        "expected": null,
+        "name": "case-009",
+        "value": {
+            "text": "9007199254740993"
+        }
+    },
+    {
+        "base64": "OTIyMzM3MjAzNjg1NDc3NTgwNw==",
+        "expected": null,
+        "name": "case-010",
+        "value": {
+            "text": "9223372036854775807"
+        }
+    },
+    {
+        "base64": "LTkyMjMzNzIwMzY4NTQ3NzU4MDg=",
+        "expected": null,
+        "name": "case-011",
+        "value": {
+            "text": "-9223372036854775808"
+        }
+    },
+    {
+        "base64": "eyJ0ZXh0IjoiMSIsIl9fcHJvdG9fXyI6MH0=",
+        "expected": null,
+        "name": "case-012",
+        "value": {
+            "__proto__": {
+                "text": "0"
+            },
+            "text": "1"
+        }
+    },
+    {
+        "base64": "eyIyIjowLCIxIjoxfQ==",
+        "expected": null,
+        "name": "case-013",
+        "value": {
+            "1": {
+                "text": "1"
+            },
+            "2": {
+                "text": "0"
+            }
+        }
+    },
+    {
+        "base64": "eyJhIjoxLCJhIjoyfQ==",
+        "expected": "duplicate JSON property \"a\"",
+        "name": "case-014"
+    },
+    {
+        "base64": "eyJhIjp7ImIiOjEsImIiOjJ9fQ==",
+        "expected": "duplicate JSON property \"b\"",
+        "name": "case-015"
+    },
+    {
+        "base64": "W3siYSI6MSwiYSI6Mn1d",
+        "expected": "duplicate JSON property \"a\"",
+        "name": "case-016"
+    },
+    {
+        "base64": "eyJBc3NldCI6MSwiYXNzZXQiOjJ9",
+        "expected": "duplicate JSON property \"asset\"",
+        "name": "case-017"
+    },
+    {
+        "base64": "eyJLIjoxLCLihKoiOjJ9",
+        "expected": "duplicate JSON property \"K\"",
+        "name": "case-018"
+    },
+    {
+        "base64": "eyJjbGFpbXMiOlt7ImV2aWRlbmNlIjpbeyJBIjoxLCJhIjoyfV19XX0=",
+        "expected": "duplicate JSON property \"a\"",
+        "name": "case-019"
+    },
+    {
+        "base64": "eyJhc3NlcnRpb25zIjp7ImV2aWRlbmNlIjp7IkEiOjEsImEiOjJ9fX0=",
+        "expected": "duplicate JSON property \"a\"",
+        "name": "case-020"
+    },
+    {
+        "base64": "eyJtYXAiOnsiQSI6MSwiYSI6Mn19",
+        "expected": null,
+        "name": "case-021",
+        "value": {
+            "map": {
+                "A": {
+                    "text": "1"
+                },
+                "a": {
+                    "text": "2"
+                }
+            }
+        }
+    },
+    {
+        "base64": "eyJtYXAiOnsiY2xhaW1zIjp7IkEiOjEsImEiOjJ9fX0=",
+        "expected": null,
+        "name": "case-022",
+        "value": {
+            "map": {
+                "claims": {
+                    "A": {
+                        "text": "1"
+                    },
+                    "a": {
+                        "text": "2"
+                    }
+                }
+            }
+        }
+    },
+    {
+        "base64": "eyJldmlkZW5jZSI6eyJBIjoxLCJhIjoyfX0=",
+        "expected": null,
+        "name": "case-023",
+        "value": {
+            "evidence": {
+                "A": {
+                    "text": "1"
+                },
+                "a": {
+                    "text": "2"
+                }
+            }
+        }
+    },
+    {
+        "base64": "eyJjbGFpbXMiOnsib3RoZXIiOnsiQSI6MSwiYSI6Mn19fQ==",
+        "expected": null,
+        "name": "case-024",
+        "value": {
+            "claims": {
+                "other": {
+                    "A": {
+                        "text": "1"
+                    },
+                    "a": {
+                        "text": "2"
+                    }
+                }
+            }
+        }
+    },
+    {
+        "base64": "eyJ4IjowLCJ4IjpJTlZBTElEfQ==",
+        "expected": "duplicate JSON property \"x\"",
+        "name": "case-025"
+    },
+    {
+        "base64": "eyJBc3NldCI6MCwiYXNzZXQi",
+        "expected": "duplicate JSON property \"asset\"",
+        "name": "case-026"
+    },
+    {
+        "base64": "eyJ4IjowLCJ4Ijp9",
+        "expected": "duplicate JSON property \"x\"",
+        "name": "case-027"
+    },
+    {
+        "base64": "eyJ4IjowLCJ4IiAxfQ==",
+        "expected": "duplicate JSON property \"x\"",
+        "name": "case-028"
+    },
+    {
+        "base64": "eyJ4IjowLCJ4Ig==",
+        "expected": "duplicate JSON property \"x\"",
+        "name": "case-029"
+    },
+    {
+        "base64": "Ilx1ZDgwMCI=",
+        "expected": null,
+        "name": "case-030",
+        "value": "�"
+    },
+    {
+        "base64": "Ilx1ZGMwMCI=",
+        "expected": null,
+        "name": "case-031",
+        "value": "�"
+    },
+    {
+        "base64": "Ilx1ZDgwMHhcdWRjMDAi",
+        "expected": null,
+        "name": "case-032",
+        "value": "�x�"
+    },
+    {
+        "base64": "Ilx1ZDgzZFx1ZGUwMCI=",
+        "expected": null,
+        "name": "case-033",
+        "value": "😀"
+    },
+    {
+        "base64": "Ilx1ZDgwMFx1ZDgwMFx1ZGMwMCI=",
+        "expected": null,
+        "name": "case-034",
+        "value": "�𐀀"
+    },
+    {
+        "base64": "Ilx177+9Ig==",
+        "expected": "invalid escape sequence \"\\\\u�\\\"\" in string",
+        "name": "case-035"
+    },
+    {
+        "base64": "Ilx1woUi",
+        "expected": "invalid escape sequence \"\\\\u\\u0085\\\"\" in string",
+        "name": "case-036"
+    },
+    {
+        "base64": "Ilx14oSqIg==",
+        "expected": "invalid escape sequence `\\uK\"` in string",
+        "name": "case-037"
+    },
+    {
+        "base64": "Ilx18J+YgCI=",
+        "expected": "invalid escape sequence `\\u😀` in string",
+        "name": "case-038"
+    },
+    {
+        "base64": "Ilx1YCI=",
+        "expected": "invalid escape sequence \"\\\\u`\\\"\" in string",
+        "name": "case-039"
+    },
+    {
+        "base64": "Ilx1ICI=",
+        "expected": "invalid escape sequence \"\\\\u \\\"\" in string",
+        "name": "case-040"
+    },
+    {
+        "base64": "",
+        "expected": "EOF",
+        "name": "case-041"
+    },
+    {
+        "base64": "IA==",
+        "expected": "EOF",
+        "name": "case-042"
+    },
+    {
+        "base64": "ew==",
+        "expected": "unexpected end of JSON input",
+        "name": "case-043"
+    },
+    {
+        "base64": "Ww==",
+        "expected": "unexpected end of JSON input",
+        "name": "case-044"
+    },
+    {
+        "base64": "WzEs",
+        "expected": "unexpected end of JSON input",
+        "name": "case-045"
+    },
+    {
+        "base64": "eyJhIjo=",
+        "expected": "EOF",
+        "name": "case-046"
+    },
+    {
+        "base64": "eyJhIg==",
+        "expected": "EOF",
+        "name": "case-047"
+    },
+    {
+        "base64": "eyJhIjp9",
+        "expected": "missing value after object key",
+        "name": "case-048"
+    },
+    {
+        "base64": "eyJhIjpd",
+        "expected": "invalid character ']' after object key:value pair",
+        "name": "case-049"
+    },
+    {
+        "base64": "eyJhIiAxfQ==",
+        "expected": "invalid character '1' after object key",
+        "name": "case-050"
+    },
+    {
+        "base64": "InVudGVybWluYXRlZA==",
+        "expected": "unexpected EOF",
+        "name": "case-051"
+    },
+    {
+        "base64": "W30=",
+        "expected": "invalid character '}' looking for beginning of value",
+        "name": "case-052"
+    },
+    {
+        "base64": "e10=",
+        "expected": "invalid character ']' looking for beginning of value",
+        "name": "case-053"
+    },
+    {
+        "base64": "eyJhIjoxXQ==",
+        "expected": "invalid character ']' after object key:value pair",
+        "name": "case-054"
+    },
+    {
+        "base64": "WzF9",
+        "expected": "invalid character '}' after array element",
+        "name": "case-055"
+    },
+    {
+        "base64": "Wyxd",
+        "expected": "invalid character ',' looking for beginning of value",
+        "name": "case-056"
+    },
+    {
+        "base64": "eyx9",
+        "expected": "invalid character ',' looking for beginning of value",
+        "name": "case-057"
+    },
+    {
+        "base64": "eyJhIjoxLH0=",
+        "expected": "invalid character ',' looking for beginning of value",
+        "name": "case-058"
+    },
+    {
+        "base64": "WzEsXQ==",
+        "expected": "invalid character ',' looking for beginning of value",
+        "name": "case-059"
+    },
+    {
+        "base64": "e3RydWU6MX0=",
+        "expected": "object member name must be a string",
+        "name": "case-060"
+    },
+    {
+        "base64": "ezE6MX0=",
+        "expected": "object member name must be a string",
+        "name": "case-061"
+    },
+    {
+        "base64": "e3t9fQ==",
+        "expected": "object member name must be a string",
+        "name": "case-062"
+    },
+    {
+        "base64": "WzEgMl0=",
+        "expected": "invalid character '2' after array element",
+        "name": "case-063"
+    },
+    {
+        "base64": "eyJhIjoxICJiIjoyfQ==",
+        "expected": "invalid character '\"' after object key:value pair",
+        "name": "case-064"
+    },
+    {
+        "base64": "eyJhIiwxfQ==",
+        "expected": "invalid character ',' after object key",
+        "name": "case-065"
+    },
+    {
+        "base64": "eyJhIjo6MX0=",
+        "expected": "invalid character ':' looking for beginning of value",
+        "name": "case-066"
+    },
+    {
+        "base64": "eyJhIjosfQ==",
+        "expected": "invalid character ',' looking for beginning of value",
+        "name": "case-067"
+    },
+    {
+        "base64": "Ilx4Ig==",
+        "expected": "invalid escape sequence `\\x` in string",
+        "name": "case-068"
+    },
+    {
+        "base64": "Ilx1MDB4eiI=",
+        "expected": "invalid escape sequence `\\u00xz` in string",
+        "name": "case-069"
+    },
+    {
+        "base64": "LQ==",
+        "expected": "unexpected EOF",
+        "name": "case-070"
+    },
+    {
+        "base64": "LXg=",
+        "expected": "invalid character 'x' in numeric literal",
+        "name": "case-071"
+    },
+    {
+        "base64": "MDE=",
+        "expected": "expected exactly one JSON value",
+        "name": "case-072"
+    },
+    {
+        "base64": "MS4=",
+        "expected": "unexpected EOF",
+        "name": "case-073"
+    },
+    {
+        "base64": "MS54",
+        "expected": "invalid character 'x' in numeric literal",
+        "name": "case-074"
+    },
+    {
+        "base64": "MWU=",
+        "expected": "unexpected EOF",
+        "name": "case-075"
+    },
+    {
+        "base64": "MWUr",
+        "expected": "unexpected EOF",
+        "name": "case-076"
+    },
+    {
+        "base64": "MWUteA==",
+        "expected": "invalid character 'x' in numeric literal",
+        "name": "case-077"
+    },
+    {
+        "base64": "dHJ1",
+        "expected": "unexpected EOF",
+        "name": "case-078"
+    },
+    {
+        "base64": "dHJ1eA==",
+        "expected": "invalid character 'x' in literal true (expecting 'e')",
+        "name": "case-079"
+    },
+    {
+        "base64": "ZmFscw==",
+        "expected": "unexpected EOF",
+        "name": "case-080"
+    },
+    {
+        "base64": "bnVseA==",
+        "expected": "invalid character 'x' in literal null (expecting 'l')",
+        "name": "case-081"
+    },
+    {
+        "base64": "dHJ1ZXg=",
+        "expected": "invalid character 'x' looking for beginning of value",
+        "name": "case-082"
+    },
+    {
+        "base64": "MXg=",
+        "expected": "invalid character 'x' looking for beginning of value",
+        "name": "case-083"
+    },
+    {
+        "base64": "ImEieA==",
+        "expected": "invalid character 'x' looking for beginning of value",
+        "name": "case-084"
+    },
+    {
+        "base64": "e30gew==",
+        "expected": "expected exactly one JSON value",
+        "name": "case-085"
+    },
+    {
+        "base64": "e30gWw==",
+        "expected": "expected exactly one JSON value",
+        "name": "case-086"
+    },
+    {
+        "base64": "e30geyJ4Ijo=",
+        "expected": "expected exactly one JSON value",
+        "name": "case-087"
+    },
+    {
+        "base64": "e30gW0lOVkFMSUQ=",
+        "expected": "expected exactly one JSON value",
+        "name": "case-088"
+    },
+    {
+        "base64": "e30gdHJ1ZQ==",
+        "expected": "expected exactly one JSON value",
+        "name": "case-089"
+    },
+    {
+        "base64": "e30gLTQuMA==",
+        "expected": "expected exactly one JSON value",
+        "name": "case-090"
+    },
+    {
+        "base64": "e30gInN0ciI=",
+        "expected": "expected exactly one JSON value",
+        "name": "case-091"
+    },
+    {
+        "base64": "e30gdHJ1eA==",
+        "expected": "invalid character 'x' in literal true (expecting 'e')",
+        "name": "case-092"
+    },
+    {
+        "base64": "e30gInVudGVybWluYXRlZA==",
+        "expected": "unexpected EOF",
+        "name": "case-093"
+    },
+    {
+        "base64": "e30gXQ==",
+        "expected": "invalid character ']' looking for beginning of value",
+        "name": "case-094"
+    },
+    {
+        "base64": "e30gfQ==",
+        "expected": "invalid character '}' looking for beginning of value",
+        "name": "case-095"
+    },
+    {
+        "base64": "e30gLA==",
+        "expected": "invalid character ',' looking for beginning of value",
+        "name": "case-096"
+    },
+    {
+        "base64": "e30gOg==",
+        "expected": "invalid character ':' looking for beginning of value",
+        "name": "case-097"
+    },
+    {
+        "base64": "eyJhc3NlcnRpb25zIjpbW3siSyI6MSwiXHUyMTJhIjoyfV1dfQ==",
+        "expected": "duplicate JSON property \"K\"",
+        "name": "context-assertions"
+    },
+    {
+        "base64": "eyJjbGFpbXMiOltbeyJLIjoxLCJcdTIxMmEiOjJ9XV19",
+        "expected": "duplicate JSON property \"K\"",
+        "name": "context-claims"
+    },
+    {
+        "base64": "eyJvYnNlcnZhdGlvbiI6W1t7IksiOjEsIlx1MjEyYSI6Mn1dXX0=",
+        "expected": "duplicate JSON property \"K\"",
+        "name": "context-observation"
+    },
+    {
+        "base64": "eyJiYW5rX2ZlZWRiYWNrIjpbW3siSyI6MSwiXHUyMTJhIjoyfV1dfQ==",
+        "expected": "duplicate JSON property \"K\"",
+        "name": "context-bank_feedback"
+    },
+    {
+        "base64": "eyJhY3Rpb25zIjpbW3siSyI6MSwiXHUyMTJhIjoyfV1dfQ==",
+        "expected": "duplicate JSON property \"K\"",
+        "name": "context-actions"
+    },
+    {
+        "base64": "eyJhcnRpZmFjdHMiOltbeyJLIjoxLCJcdTIxMmEiOjJ9XV19",
+        "expected": "duplicate JSON property \"K\"",
+        "name": "context-artifacts"
+    },
+    {
+        "base64": "eyJ0dXJucyI6W1t7IksiOjEsIlx1MjEyYSI6Mn1dXX0=",
+        "expected": "duplicate JSON property \"K\"",
+        "name": "context-turns"
+    },
+    {
+        "base64": "eyJBU1NFUlRJT05TIjpbW3siSyI6MSwiXHUyMTJhIjoyfV1dfQ==",
+        "expected": "duplicate JSON property \"K\"",
+        "name": "context-ASSERTIONS"
+    },
+    {
+        "base64": "",
+        "expected": "EOF",
+        "name": "prefix-40-0"
+    },
+    {
+        "base64": "ew==",
+        "expected": "unexpected end of JSON input",
+        "name": "prefix-40-1"
+    },
+    {
+        "base64": "eyI=",
+        "expected": "unexpected EOF",
+        "name": "prefix-40-2"
+    },
+    {
+        "base64": "eyJh",
+        "expected": "unexpected EOF",
+        "name": "prefix-40-3"
+    },
+    {
+        "base64": "eyJhIg==",
+        "expected": "EOF",
+        "name": "prefix-40-4"
+    },
+    {
+        "base64": "eyJhIjo=",
+        "expected": "EOF",
+        "name": "prefix-40-5"
+    },
+    {
+        "base64": "eyJhIjpb",
+        "expected": "unexpected end of JSON input",
+        "name": "prefix-40-6"
+    },
+    {
+        "base64": "eyJhIjpbdA==",
+        "expected": "unexpected EOF",
+        "name": "prefix-40-7"
+    },
+    {
+        "base64": "eyJhIjpbdHI=",
+        "expected": "unexpected EOF",
+        "name": "prefix-40-8"
+    },
+    {
+        "base64": "eyJhIjpbdHJ1",
+        "expected": "unexpected EOF",
+        "name": "prefix-40-9"
+    },
+    {
+        "base64": "eyJhIjpbdHJ1ZQ==",
+        "expected": "unexpected end of JSON input",
+        "name": "prefix-40-10"
+    },
+    {
+        "base64": "eyJhIjpbdHJ1ZSw=",
+        "expected": "unexpected end of JSON input",
+        "name": "prefix-40-11"
+    },
+    {
+        "base64": "eyJhIjpbdHJ1ZSxm",
+        "expected": "unexpected EOF",
+        "name": "prefix-40-12"
+    },
+    {
+        "base64": "eyJhIjpbdHJ1ZSxmYQ==",
+        "expected": "unexpected EOF",
+        "name": "prefix-40-13"
+    },
+    {
+        "base64": "eyJhIjpbdHJ1ZSxmYWw=",
+        "expected": "unexpected EOF",
+        "name": "prefix-40-14"
+    },
+    {
+        "base64": "eyJhIjpbdHJ1ZSxmYWxz",
+        "expected": "unexpected EOF",
+        "name": "prefix-40-15"
+    },
+    {
+        "base64": "eyJhIjpbdHJ1ZSxmYWxzZQ==",
+        "expected": "unexpected end of JSON input",
+        "name": "prefix-40-16"
+    },
+    {
+        "base64": "eyJhIjpbdHJ1ZSxmYWxzZSw=",
+        "expected": "unexpected end of JSON input",
+        "name": "prefix-40-17"
+    },
+    {
+        "base64": "eyJhIjpbdHJ1ZSxmYWxzZSxu",
+        "expected": "unexpected EOF",
+        "name": "prefix-40-18"
+    },
+    {
+        "base64": "eyJhIjpbdHJ1ZSxmYWxzZSxudQ==",
+        "expected": "unexpected EOF",
+        "name": "prefix-40-19"
+    },
+    {
+        "base64": "eyJhIjpbdHJ1ZSxmYWxzZSxudWw=",
+        "expected": "unexpected EOF",
+        "name": "prefix-40-20"
+    },
+    {
+        "base64": "eyJhIjpbdHJ1ZSxmYWxzZSxudWxs",
+        "expected": "unexpected end of JSON input",
+        "name": "prefix-40-21"
+    },
+    {
+        "base64": "eyJhIjpbdHJ1ZSxmYWxzZSxudWxsLA==",
+        "expected": "unexpected end of JSON input",
+        "name": "prefix-40-22"
+    },
+    {
+        "base64": "eyJhIjpbdHJ1ZSxmYWxzZSxudWxsLC0=",
+        "expected": "unexpected EOF",
+        "name": "prefix-40-23"
+    },
+    {
+        "base64": "eyJhIjpbdHJ1ZSxmYWxzZSxudWxsLC0x",
+        "expected": "unexpected end of JSON input",
+        "name": "prefix-40-24"
+    },
+    {
+        "base64": "eyJhIjpbdHJ1ZSxmYWxzZSxudWxsLC0xLg==",
+        "expected": "unexpected EOF",
+        "name": "prefix-40-25"
+    },
+    {
+        "base64": "eyJhIjpbdHJ1ZSxmYWxzZSxudWxsLC0xLjU=",
+        "expected": "unexpected end of JSON input",
+        "name": "prefix-40-26"
+    },
+    {
+        "base64": "eyJhIjpbdHJ1ZSxmYWxzZSxudWxsLC0xLjVl",
+        "expected": "unexpected EOF",
+        "name": "prefix-40-27"
+    },
+    {
+        "base64": "eyJhIjpbdHJ1ZSxmYWxzZSxudWxsLC0xLjVlKw==",
+        "expected": "unexpected EOF",
+        "name": "prefix-40-28"
+    },
+    {
+        "base64": "eyJhIjpbdHJ1ZSxmYWxzZSxudWxsLC0xLjVlKzI=",
+        "expected": "unexpected end of JSON input",
+        "name": "prefix-40-29"
+    },
+    {
+        "base64": "eyJhIjpbdHJ1ZSxmYWxzZSxudWxsLC0xLjVlKzIs",
+        "expected": "unexpected end of JSON input",
+        "name": "prefix-40-30"
+    },
+    {
+        "base64": "eyJhIjpbdHJ1ZSxmYWxzZSxudWxsLC0xLjVlKzIsIg==",
+        "expected": "unexpected EOF",
+        "name": "prefix-40-31"
+    },
+    {
+        "base64": "eyJhIjpbdHJ1ZSxmYWxzZSxudWxsLC0xLjVlKzIsIlw=",
+        "expected": "unexpected EOF",
+        "name": "prefix-40-32"
+    },
+    {
+        "base64": "eyJhIjpbdHJ1ZSxmYWxzZSxudWxsLC0xLjVlKzIsIlx1",
+        "expected": "unexpected EOF",
+        "name": "prefix-40-33"
+    },
+    {
+        "base64": "eyJhIjpbdHJ1ZSxmYWxzZSxudWxsLC0xLjVlKzIsIlx1MA==",
+        "expected": "unexpected EOF",
+        "name": "prefix-40-34"
+    },
+    {
+        "base64": "eyJhIjpbdHJ1ZSxmYWxzZSxudWxsLC0xLjVlKzIsIlx1MDA=",
+        "expected": "unexpected EOF",
+        "name": "prefix-40-35"
+    },
+    {
+        "base64": "eyJhIjpbdHJ1ZSxmYWxzZSxudWxsLC0xLjVlKzIsIlx1MDA0",
+        "expected": "unexpected EOF",
+        "name": "prefix-40-36"
+    },
+    {
+        "base64": "eyJhIjpbdHJ1ZSxmYWxzZSxudWxsLC0xLjVlKzIsIlx1MDA0MQ==",
+        "expected": "unexpected EOF",
+        "name": "prefix-40-37"
+    },
+    {
+        "base64": "eyJhIjpbdHJ1ZSxmYWxzZSxudWxsLC0xLjVlKzIsIlx1MDA0MSI=",
+        "expected": "unexpected end of JSON input",
+        "name": "prefix-40-38"
+    },
+    {
+        "base64": "eyJhIjpbdHJ1ZSxmYWxzZSxudWxsLC0xLjVlKzIsIlx1MDA0MSJd",
+        "expected": "unexpected end of JSON input",
+        "name": "prefix-40-39"
+    },
+    {
+        "base64": "",
+        "expected": "EOF",
+        "name": "prefix-13-0"
+    },
+    {
+        "base64": "ew==",
+        "expected": "unexpected end of JSON input",
+        "name": "prefix-13-1"
+    },
+    {
+        "base64": "eyI=",
+        "expected": "unexpected EOF",
+        "name": "prefix-13-2"
+    },
+    {
+        "base64": "eyJ4",
+        "expected": "unexpected EOF",
+        "name": "prefix-13-3"
+    },
+    {
+        "base64": "eyJ4Ig==",
+        "expected": "EOF",
+        "name": "prefix-13-4"
+    },
+    {
+        "base64": "eyJ4Ijo=",
+        "expected": "EOF",
+        "name": "prefix-13-5"
+    },
+    {
+        "base64": "eyJ4Ijow",
+        "expected": "unexpected end of JSON input",
+        "name": "prefix-13-6"
+    },
+    {
+        "base64": "eyJ4IjowLA==",
+        "expected": "unexpected end of JSON input",
+        "name": "prefix-13-7"
+    },
+    {
+        "base64": "eyJ4IjowLCI=",
+        "expected": "unexpected EOF",
+        "name": "prefix-13-8"
+    },
+    {
+        "base64": "eyJ4IjowLCJ4",
+        "expected": "unexpected EOF",
+        "name": "prefix-13-9"
+    },
+    {
+        "base64": "eyJ4IjowLCJ4Ig==",
+        "expected": "duplicate JSON property \"x\"",
+        "name": "prefix-13-10"
+    },
+    {
+        "base64": "eyJ4IjowLCJ4Ijo=",
+        "expected": "duplicate JSON property \"x\"",
+        "name": "prefix-13-11"
+    },
+    {
+        "base64": "eyJ4IjowLCJ4Ijox",
+        "expected": "duplicate JSON property \"x\"",
+        "name": "prefix-13-12"
+    },
+    {
+        "base64": "AA==",
+        "expected": "invalid character '\\x00' looking for beginning of value",
+        "name": "byte-00"
+    },
+    {
+        "base64": "IgAi",
+        "expected": "invalid character '\\x00' in string",
+        "name": "string-byte-00"
+    },
+    {
+        "base64": "IlwAIg==",
+        "expected": "invalid escape sequence \"\\\\\\x00\" in string",
+        "name": "escape-byte-00"
+    },
+    {
+        "base64": "AQ==",
+        "expected": "invalid character '\\x01' looking for beginning of value",
+        "name": "byte-01"
+    },
+    {
+        "base64": "IgEi",
+        "expected": "invalid character '\\x01' in string",
+        "name": "string-byte-01"
+    },
+    {
+        "base64": "IlwBIg==",
+        "expected": "invalid escape sequence \"\\\\\\x01\" in string",
+        "name": "escape-byte-01"
+    },
+    {
+        "base64": "Ag==",
+        "expected": "invalid character '\\x02' looking for beginning of value",
+        "name": "byte-02"
+    },
+    {
+        "base64": "IgIi",
+        "expected": "invalid character '\\x02' in string",
+        "name": "string-byte-02"
+    },
+    {
+        "base64": "IlwCIg==",
+        "expected": "invalid escape sequence \"\\\\\\x02\" in string",
+        "name": "escape-byte-02"
+    },
+    {
+        "base64": "Aw==",
+        "expected": "invalid character '\\x03' looking for beginning of value",
+        "name": "byte-03"
+    },
+    {
+        "base64": "IgMi",
+        "expected": "invalid character '\\x03' in string",
+        "name": "string-byte-03"
+    },
+    {
+        "base64": "IlwDIg==",
+        "expected": "invalid escape sequence \"\\\\\\x03\" in string",
+        "name": "escape-byte-03"
+    },
+    {
+        "base64": "BA==",
+        "expected": "invalid character '\\x04' looking for beginning of value",
+        "name": "byte-04"
+    },
+    {
+        "base64": "IgQi",
+        "expected": "invalid character '\\x04' in string",
+        "name": "string-byte-04"
+    },
+    {
+        "base64": "IlwEIg==",
+        "expected": "invalid escape sequence \"\\\\\\x04\" in string",
+        "name": "escape-byte-04"
+    },
+    {
+        "base64": "BQ==",
+        "expected": "invalid character '\\x05' looking for beginning of value",
+        "name": "byte-05"
+    },
+    {
+        "base64": "IgUi",
+        "expected": "invalid character '\\x05' in string",
+        "name": "string-byte-05"
+    },
+    {
+        "base64": "IlwFIg==",
+        "expected": "invalid escape sequence \"\\\\\\x05\" in string",
+        "name": "escape-byte-05"
+    },
+    {
+        "base64": "Bg==",
+        "expected": "invalid character '\\x06' looking for beginning of value",
+        "name": "byte-06"
+    },
+    {
+        "base64": "IgYi",
+        "expected": "invalid character '\\x06' in string",
+        "name": "string-byte-06"
+    },
+    {
+        "base64": "IlwGIg==",
+        "expected": "invalid escape sequence \"\\\\\\x06\" in string",
+        "name": "escape-byte-06"
+    },
+    {
+        "base64": "Bw==",
+        "expected": "invalid character '\\a' looking for beginning of value",
+        "name": "byte-07"
+    },
+    {
+        "base64": "Igci",
+        "expected": "invalid character '\\a' in string",
+        "name": "string-byte-07"
+    },
+    {
+        "base64": "IlwHIg==",
+        "expected": "invalid escape sequence \"\\\\\\a\" in string",
+        "name": "escape-byte-07"
+    },
+    {
+        "base64": "CA==",
+        "expected": "invalid character '\\b' looking for beginning of value",
+        "name": "byte-08"
+    },
+    {
+        "base64": "Iggi",
+        "expected": "invalid character '\\b' in string",
+        "name": "string-byte-08"
+    },
+    {
+        "base64": "IlwIIg==",
+        "expected": "invalid escape sequence \"\\\\\\b\" in string",
+        "name": "escape-byte-08"
+    },
+    {
+        "base64": "CQ==",
+        "expected": "EOF",
+        "name": "byte-09"
+    },
+    {
+        "base64": "Igki",
+        "expected": "invalid character '\\t' in string",
+        "name": "string-byte-09"
+    },
+    {
+        "base64": "IlwJIg==",
+        "expected": "invalid escape sequence \"\\\\\\t\" in string",
+        "name": "escape-byte-09"
+    },
+    {
+        "base64": "Cg==",
+        "expected": "EOF",
+        "name": "byte-0a"
+    },
+    {
+        "base64": "Igoi",
+        "expected": "invalid character '\\n' in string",
+        "name": "string-byte-0a"
+    },
+    {
+        "base64": "IlwKIg==",
+        "expected": "invalid escape sequence \"\\\\\\n\" in string",
+        "name": "escape-byte-0a"
+    },
+    {
+        "base64": "Cw==",
+        "expected": "invalid character '\\v' looking for beginning of value",
+        "name": "byte-0b"
+    },
+    {
+        "base64": "Igsi",
+        "expected": "invalid character '\\v' in string",
+        "name": "string-byte-0b"
+    },
+    {
+        "base64": "IlwLIg==",
+        "expected": "invalid escape sequence \"\\\\\\v\" in string",
+        "name": "escape-byte-0b"
+    },
+    {
+        "base64": "DA==",
+        "expected": "invalid character '\\f' looking for beginning of value",
+        "name": "byte-0c"
+    },
+    {
+        "base64": "Igwi",
+        "expected": "invalid character '\\f' in string",
+        "name": "string-byte-0c"
+    },
+    {
+        "base64": "IlwMIg==",
+        "expected": "invalid escape sequence \"\\\\\\f\" in string",
+        "name": "escape-byte-0c"
+    },
+    {
+        "base64": "DQ==",
+        "expected": "EOF",
+        "name": "byte-0d"
+    },
+    {
+        "base64": "Ig0i",
+        "expected": "invalid character '\\r' in string",
+        "name": "string-byte-0d"
+    },
+    {
+        "base64": "IlwNIg==",
+        "expected": "invalid escape sequence \"\\\\\\r\" in string",
+        "name": "escape-byte-0d"
+    },
+    {
+        "base64": "Dg==",
+        "expected": "invalid character '\\x0e' looking for beginning of value",
+        "name": "byte-0e"
+    },
+    {
+        "base64": "Ig4i",
+        "expected": "invalid character '\\x0e' in string",
+        "name": "string-byte-0e"
+    },
+    {
+        "base64": "IlwOIg==",
+        "expected": "invalid escape sequence \"\\\\\\x0e\" in string",
+        "name": "escape-byte-0e"
+    },
+    {
+        "base64": "Dw==",
+        "expected": "invalid character '\\x0f' looking for beginning of value",
+        "name": "byte-0f"
+    },
+    {
+        "base64": "Ig8i",
+        "expected": "invalid character '\\x0f' in string",
+        "name": "string-byte-0f"
+    },
+    {
+        "base64": "IlwPIg==",
+        "expected": "invalid escape sequence \"\\\\\\x0f\" in string",
+        "name": "escape-byte-0f"
+    },
+    {
+        "base64": "EA==",
+        "expected": "invalid character '\\x10' looking for beginning of value",
+        "name": "byte-10"
+    },
+    {
+        "base64": "IhAi",
+        "expected": "invalid character '\\x10' in string",
+        "name": "string-byte-10"
+    },
+    {
+        "base64": "IlwQIg==",
+        "expected": "invalid escape sequence \"\\\\\\x10\" in string",
+        "name": "escape-byte-10"
+    },
+    {
+        "base64": "EQ==",
+        "expected": "invalid character '\\x11' looking for beginning of value",
+        "name": "byte-11"
+    },
+    {
+        "base64": "IhEi",
+        "expected": "invalid character '\\x11' in string",
+        "name": "string-byte-11"
+    },
+    {
+        "base64": "IlwRIg==",
+        "expected": "invalid escape sequence \"\\\\\\x11\" in string",
+        "name": "escape-byte-11"
+    },
+    {
+        "base64": "Eg==",
+        "expected": "invalid character '\\x12' looking for beginning of value",
+        "name": "byte-12"
+    },
+    {
+        "base64": "IhIi",
+        "expected": "invalid character '\\x12' in string",
+        "name": "string-byte-12"
+    },
+    {
+        "base64": "IlwSIg==",
+        "expected": "invalid escape sequence \"\\\\\\x12\" in string",
+        "name": "escape-byte-12"
+    },
+    {
+        "base64": "Ew==",
+        "expected": "invalid character '\\x13' looking for beginning of value",
+        "name": "byte-13"
+    },
+    {
+        "base64": "IhMi",
+        "expected": "invalid character '\\x13' in string",
+        "name": "string-byte-13"
+    },
+    {
+        "base64": "IlwTIg==",
+        "expected": "invalid escape sequence \"\\\\\\x13\" in string",
+        "name": "escape-byte-13"
+    },
+    {
+        "base64": "FA==",
+        "expected": "invalid character '\\x14' looking for beginning of value",
+        "name": "byte-14"
+    },
+    {
+        "base64": "IhQi",
+        "expected": "invalid character '\\x14' in string",
+        "name": "string-byte-14"
+    },
+    {
+        "base64": "IlwUIg==",
+        "expected": "invalid escape sequence \"\\\\\\x14\" in string",
+        "name": "escape-byte-14"
+    },
+    {
+        "base64": "FQ==",
+        "expected": "invalid character '\\x15' looking for beginning of value",
+        "name": "byte-15"
+    },
+    {
+        "base64": "IhUi",
+        "expected": "invalid character '\\x15' in string",
+        "name": "string-byte-15"
+    },
+    {
+        "base64": "IlwVIg==",
+        "expected": "invalid escape sequence \"\\\\\\x15\" in string",
+        "name": "escape-byte-15"
+    },
+    {
+        "base64": "Fg==",
+        "expected": "invalid character '\\x16' looking for beginning of value",
+        "name": "byte-16"
+    },
+    {
+        "base64": "IhYi",
+        "expected": "invalid character '\\x16' in string",
+        "name": "string-byte-16"
+    },
+    {
+        "base64": "IlwWIg==",
+        "expected": "invalid escape sequence \"\\\\\\x16\" in string",
+        "name": "escape-byte-16"
+    },
+    {
+        "base64": "Fw==",
+        "expected": "invalid character '\\x17' looking for beginning of value",
+        "name": "byte-17"
+    },
+    {
+        "base64": "Ihci",
+        "expected": "invalid character '\\x17' in string",
+        "name": "string-byte-17"
+    },
+    {
+        "base64": "IlwXIg==",
+        "expected": "invalid escape sequence \"\\\\\\x17\" in string",
+        "name": "escape-byte-17"
+    },
+    {
+        "base64": "GA==",
+        "expected": "invalid character '\\x18' looking for beginning of value",
+        "name": "byte-18"
+    },
+    {
+        "base64": "Ihgi",
+        "expected": "invalid character '\\x18' in string",
+        "name": "string-byte-18"
+    },
+    {
+        "base64": "IlwYIg==",
+        "expected": "invalid escape sequence \"\\\\\\x18\" in string",
+        "name": "escape-byte-18"
+    },
+    {
+        "base64": "GQ==",
+        "expected": "invalid character '\\x19' looking for beginning of value",
+        "name": "byte-19"
+    },
+    {
+        "base64": "Ihki",
+        "expected": "invalid character '\\x19' in string",
+        "name": "string-byte-19"
+    },
+    {
+        "base64": "IlwZIg==",
+        "expected": "invalid escape sequence \"\\\\\\x19\" in string",
+        "name": "escape-byte-19"
+    },
+    {
+        "base64": "Gg==",
+        "expected": "invalid character '\\x1a' looking for beginning of value",
+        "name": "byte-1a"
+    },
+    {
+        "base64": "Ihoi",
+        "expected": "invalid character '\\x1a' in string",
+        "name": "string-byte-1a"
+    },
+    {
+        "base64": "IlwaIg==",
+        "expected": "invalid escape sequence \"\\\\\\x1a\" in string",
+        "name": "escape-byte-1a"
+    },
+    {
+        "base64": "Gw==",
+        "expected": "invalid character '\\x1b' looking for beginning of value",
+        "name": "byte-1b"
+    },
+    {
+        "base64": "Ihsi",
+        "expected": "invalid character '\\x1b' in string",
+        "name": "string-byte-1b"
+    },
+    {
+        "base64": "IlwbIg==",
+        "expected": "invalid escape sequence \"\\\\\\x1b\" in string",
+        "name": "escape-byte-1b"
+    },
+    {
+        "base64": "HA==",
+        "expected": "invalid character '\\x1c' looking for beginning of value",
+        "name": "byte-1c"
+    },
+    {
+        "base64": "Ihwi",
+        "expected": "invalid character '\\x1c' in string",
+        "name": "string-byte-1c"
+    },
+    {
+        "base64": "IlwcIg==",
+        "expected": "invalid escape sequence \"\\\\\\x1c\" in string",
+        "name": "escape-byte-1c"
+    },
+    {
+        "base64": "HQ==",
+        "expected": "invalid character '\\x1d' looking for beginning of value",
+        "name": "byte-1d"
+    },
+    {
+        "base64": "Ih0i",
+        "expected": "invalid character '\\x1d' in string",
+        "name": "string-byte-1d"
+    },
+    {
+        "base64": "IlwdIg==",
+        "expected": "invalid escape sequence \"\\\\\\x1d\" in string",
+        "name": "escape-byte-1d"
+    },
+    {
+        "base64": "Hg==",
+        "expected": "invalid character '\\x1e' looking for beginning of value",
+        "name": "byte-1e"
+    },
+    {
+        "base64": "Ih4i",
+        "expected": "invalid character '\\x1e' in string",
+        "name": "string-byte-1e"
+    },
+    {
+        "base64": "IlweIg==",
+        "expected": "invalid escape sequence \"\\\\\\x1e\" in string",
+        "name": "escape-byte-1e"
+    },
+    {
+        "base64": "Hw==",
+        "expected": "invalid character '\\x1f' looking for beginning of value",
+        "name": "byte-1f"
+    },
+    {
+        "base64": "Ih8i",
+        "expected": "invalid character '\\x1f' in string",
+        "name": "string-byte-1f"
+    },
+    {
+        "base64": "IlwfIg==",
+        "expected": "invalid escape sequence \"\\\\\\x1f\" in string",
+        "name": "escape-byte-1f"
+    },
+    {
+        "base64": "IA==",
+        "expected": "EOF",
+        "name": "byte-20"
+    },
+    {
+        "base64": "IiAi",
+        "expected": null,
+        "name": "string-byte-20",
+        "value": " "
+    },
+    {
+        "base64": "IlwgIg==",
+        "expected": "invalid escape sequence \"\\\\ \" in string",
+        "name": "escape-byte-20"
+    },
+    {
+        "base64": "IQ==",
+        "expected": "invalid character '!' looking for beginning of value",
+        "name": "byte-21"
+    },
+    {
+        "base64": "IiEi",
+        "expected": null,
+        "name": "string-byte-21",
+        "value": "!"
+    },
+    {
+        "base64": "IlwhIg==",
+        "expected": "invalid escape sequence `\\!` in string",
+        "name": "escape-byte-21"
+    },
+    {
+        "base64": "Ig==",
+        "expected": "unexpected EOF",
+        "name": "byte-22"
+    },
+    {
+        "base64": "IiIi",
+        "expected": "unexpected EOF",
+        "name": "string-byte-22"
+    },
+    {
+        "base64": "IlwiIg==",
+        "expected": null,
+        "name": "escape-byte-22",
+        "value": "\""
+    },
+    {
+        "base64": "Iw==",
+        "expected": "invalid character '#' looking for beginning of value",
+        "name": "byte-23"
+    },
+    {
+        "base64": "IiMi",
+        "expected": null,
+        "name": "string-byte-23",
+        "value": "#"
+    },
+    {
+        "base64": "IlwjIg==",
+        "expected": "invalid escape sequence `\\#` in string",
+        "name": "escape-byte-23"
+    },
+    {
+        "base64": "JA==",
+        "expected": "invalid character '$' looking for beginning of value",
+        "name": "byte-24"
+    },
+    {
+        "base64": "IiQi",
+        "expected": null,
+        "name": "string-byte-24",
+        "value": "$"
+    },
+    {
+        "base64": "IlwkIg==",
+        "expected": "invalid escape sequence `\\$` in string",
+        "name": "escape-byte-24"
+    },
+    {
+        "base64": "JQ==",
+        "expected": "invalid character '%' looking for beginning of value",
+        "name": "byte-25"
+    },
+    {
+        "base64": "IiUi",
+        "expected": null,
+        "name": "string-byte-25",
+        "value": "%"
+    },
+    {
+        "base64": "IlwlIg==",
+        "expected": "invalid escape sequence `\\%` in string",
+        "name": "escape-byte-25"
+    },
+    {
+        "base64": "Jg==",
+        "expected": "invalid character '\u0026' looking for beginning of value",
+        "name": "byte-26"
+    },
+    {
+        "base64": "IiYi",
+        "expected": null,
+        "name": "string-byte-26",
+        "value": "\u0026"
+    },
+    {
+        "base64": "IlwmIg==",
+        "expected": "invalid escape sequence `\\\u0026` in string",
+        "name": "escape-byte-26"
+    },
+    {
+        "base64": "Jw==",
+        "expected": "invalid character '\\'' looking for beginning of value",
+        "name": "byte-27"
+    },
+    {
+        "base64": "Iici",
+        "expected": null,
+        "name": "string-byte-27",
+        "value": "'"
+    },
+    {
+        "base64": "IlwnIg==",
+        "expected": "invalid escape sequence `\\'` in string",
+        "name": "escape-byte-27"
+    },
+    {
+        "base64": "KA==",
+        "expected": "invalid character '(' looking for beginning of value",
+        "name": "byte-28"
+    },
+    {
+        "base64": "Iigi",
+        "expected": null,
+        "name": "string-byte-28",
+        "value": "("
+    },
+    {
+        "base64": "IlwoIg==",
+        "expected": "invalid escape sequence `\\(` in string",
+        "name": "escape-byte-28"
+    },
+    {
+        "base64": "KQ==",
+        "expected": "invalid character ')' looking for beginning of value",
+        "name": "byte-29"
+    },
+    {
+        "base64": "Iiki",
+        "expected": null,
+        "name": "string-byte-29",
+        "value": ")"
+    },
+    {
+        "base64": "IlwpIg==",
+        "expected": "invalid escape sequence `\\)` in string",
+        "name": "escape-byte-29"
+    },
+    {
+        "base64": "Kg==",
+        "expected": "invalid character '*' looking for beginning of value",
+        "name": "byte-2a"
+    },
+    {
+        "base64": "Iioi",
+        "expected": null,
+        "name": "string-byte-2a",
+        "value": "*"
+    },
+    {
+        "base64": "IlwqIg==",
+        "expected": "invalid escape sequence `\\*` in string",
+        "name": "escape-byte-2a"
+    },
+    {
+        "base64": "Kw==",
+        "expected": "invalid character '+' looking for beginning of value",
+        "name": "byte-2b"
+    },
+    {
+        "base64": "Iisi",
+        "expected": null,
+        "name": "string-byte-2b",
+        "value": "+"
+    },
+    {
+        "base64": "IlwrIg==",
+        "expected": "invalid escape sequence `\\+` in string",
+        "name": "escape-byte-2b"
+    },
+    {
+        "base64": "LA==",
+        "expected": "invalid character ',' looking for beginning of value",
+        "name": "byte-2c"
+    },
+    {
+        "base64": "Iiwi",
+        "expected": null,
+        "name": "string-byte-2c",
+        "value": ","
+    },
+    {
+        "base64": "IlwsIg==",
+        "expected": "invalid escape sequence `\\,` in string",
+        "name": "escape-byte-2c"
+    },
+    {
+        "base64": "LQ==",
+        "expected": "unexpected EOF",
+        "name": "byte-2d"
+    },
+    {
+        "base64": "Ii0i",
+        "expected": null,
+        "name": "string-byte-2d",
+        "value": "-"
+    },
+    {
+        "base64": "IlwtIg==",
+        "expected": "invalid escape sequence `\\-` in string",
+        "name": "escape-byte-2d"
+    },
+    {
+        "base64": "Lg==",
+        "expected": "invalid character '.' looking for beginning of value",
+        "name": "byte-2e"
+    },
+    {
+        "base64": "Ii4i",
+        "expected": null,
+        "name": "string-byte-2e",
+        "value": "."
+    },
+    {
+        "base64": "IlwuIg==",
+        "expected": "invalid escape sequence `\\.` in string",
+        "name": "escape-byte-2e"
+    },
+    {
+        "base64": "Lw==",
+        "expected": "invalid character '/' looking for beginning of value",
+        "name": "byte-2f"
+    },
+    {
+        "base64": "Ii8i",
+        "expected": null,
+        "name": "string-byte-2f",
+        "value": "/"
+    },
+    {
+        "base64": "IlwvIg==",
+        "expected": null,
+        "name": "escape-byte-2f",
+        "value": "/"
+    },
+    {
+        "base64": "MA==",
+        "expected": null,
+        "name": "byte-30",
+        "value": {
+            "text": "0"
+        }
+    },
+    {
+        "base64": "IjAi",
+        "expected": null,
+        "name": "string-byte-30",
+        "value": "0"
+    },
+    {
+        "base64": "IlwwIg==",
+        "expected": "invalid escape sequence `\\0` in string",
+        "name": "escape-byte-30"
+    },
+    {
+        "base64": "MQ==",
+        "expected": null,
+        "name": "byte-31",
+        "value": {
+            "text": "1"
+        }
+    },
+    {
+        "base64": "IjEi",
+        "expected": null,
+        "name": "string-byte-31",
+        "value": "1"
+    },
+    {
+        "base64": "IlwxIg==",
+        "expected": "invalid escape sequence `\\1` in string",
+        "name": "escape-byte-31"
+    },
+    {
+        "base64": "Mg==",
+        "expected": null,
+        "name": "byte-32",
+        "value": {
+            "text": "2"
+        }
+    },
+    {
+        "base64": "IjIi",
+        "expected": null,
+        "name": "string-byte-32",
+        "value": "2"
+    },
+    {
+        "base64": "IlwyIg==",
+        "expected": "invalid escape sequence `\\2` in string",
+        "name": "escape-byte-32"
+    },
+    {
+        "base64": "Mw==",
+        "expected": null,
+        "name": "byte-33",
+        "value": {
+            "text": "3"
+        }
+    },
+    {
+        "base64": "IjMi",
+        "expected": null,
+        "name": "string-byte-33",
+        "value": "3"
+    },
+    {
+        "base64": "IlwzIg==",
+        "expected": "invalid escape sequence `\\3` in string",
+        "name": "escape-byte-33"
+    },
+    {
+        "base64": "NA==",
+        "expected": null,
+        "name": "byte-34",
+        "value": {
+            "text": "4"
+        }
+    },
+    {
+        "base64": "IjQi",
+        "expected": null,
+        "name": "string-byte-34",
+        "value": "4"
+    },
+    {
+        "base64": "Ilw0Ig==",
+        "expected": "invalid escape sequence `\\4` in string",
+        "name": "escape-byte-34"
+    },
+    {
+        "base64": "NQ==",
+        "expected": null,
+        "name": "byte-35",
+        "value": {
+            "text": "5"
+        }
+    },
+    {
+        "base64": "IjUi",
+        "expected": null,
+        "name": "string-byte-35",
+        "value": "5"
+    },
+    {
+        "base64": "Ilw1Ig==",
+        "expected": "invalid escape sequence `\\5` in string",
+        "name": "escape-byte-35"
+    },
+    {
+        "base64": "Ng==",
+        "expected": null,
+        "name": "byte-36",
+        "value": {
+            "text": "6"
+        }
+    },
+    {
+        "base64": "IjYi",
+        "expected": null,
+        "name": "string-byte-36",
+        "value": "6"
+    },
+    {
+        "base64": "Ilw2Ig==",
+        "expected": "invalid escape sequence `\\6` in string",
+        "name": "escape-byte-36"
+    },
+    {
+        "base64": "Nw==",
+        "expected": null,
+        "name": "byte-37",
+        "value": {
+            "text": "7"
+        }
+    },
+    {
+        "base64": "Ijci",
+        "expected": null,
+        "name": "string-byte-37",
+        "value": "7"
+    },
+    {
+        "base64": "Ilw3Ig==",
+        "expected": "invalid escape sequence `\\7` in string",
+        "name": "escape-byte-37"
+    },
+    {
+        "base64": "OA==",
+        "expected": null,
+        "name": "byte-38",
+        "value": {
+            "text": "8"
+        }
+    },
+    {
+        "base64": "Ijgi",
+        "expected": null,
+        "name": "string-byte-38",
+        "value": "8"
+    },
+    {
+        "base64": "Ilw4Ig==",
+        "expected": "invalid escape sequence `\\8` in string",
+        "name": "escape-byte-38"
+    },
+    {
+        "base64": "OQ==",
+        "expected": null,
+        "name": "byte-39",
+        "value": {
+            "text": "9"
+        }
+    },
+    {
+        "base64": "Ijki",
+        "expected": null,
+        "name": "string-byte-39",
+        "value": "9"
+    },
+    {
+        "base64": "Ilw5Ig==",
+        "expected": "invalid escape sequence `\\9` in string",
+        "name": "escape-byte-39"
+    },
+    {
+        "base64": "Og==",
+        "expected": "invalid character ':' looking for beginning of value",
+        "name": "byte-3a"
+    },
+    {
+        "base64": "Ijoi",
+        "expected": null,
+        "name": "string-byte-3a",
+        "value": ":"
+    },
+    {
+        "base64": "Ilw6Ig==",
+        "expected": "invalid escape sequence `\\:` in string",
+        "name": "escape-byte-3a"
+    },
+    {
+        "base64": "Ow==",
+        "expected": "invalid character ';' looking for beginning of value",
+        "name": "byte-3b"
+    },
+    {
+        "base64": "Ijsi",
+        "expected": null,
+        "name": "string-byte-3b",
+        "value": ";"
+    },
+    {
+        "base64": "Ilw7Ig==",
+        "expected": "invalid escape sequence `\\;` in string",
+        "name": "escape-byte-3b"
+    },
+    {
+        "base64": "PA==",
+        "expected": "invalid character '\u003c' looking for beginning of value",
+        "name": "byte-3c"
+    },
+    {
+        "base64": "Ijwi",
+        "expected": null,
+        "name": "string-byte-3c",
+        "value": "\u003c"
+    },
+    {
+        "base64": "Ilw8Ig==",
+        "expected": "invalid escape sequence `\\\u003c` in string",
+        "name": "escape-byte-3c"
+    },
+    {
+        "base64": "PQ==",
+        "expected": "invalid character '=' looking for beginning of value",
+        "name": "byte-3d"
+    },
+    {
+        "base64": "Ij0i",
+        "expected": null,
+        "name": "string-byte-3d",
+        "value": "="
+    },
+    {
+        "base64": "Ilw9Ig==",
+        "expected": "invalid escape sequence `\\=` in string",
+        "name": "escape-byte-3d"
+    },
+    {
+        "base64": "Pg==",
+        "expected": "invalid character '\u003e' looking for beginning of value",
+        "name": "byte-3e"
+    },
+    {
+        "base64": "Ij4i",
+        "expected": null,
+        "name": "string-byte-3e",
+        "value": "\u003e"
+    },
+    {
+        "base64": "Ilw+Ig==",
+        "expected": "invalid escape sequence `\\\u003e` in string",
+        "name": "escape-byte-3e"
+    },
+    {
+        "base64": "Pw==",
+        "expected": "invalid character '?' looking for beginning of value",
+        "name": "byte-3f"
+    },
+    {
+        "base64": "Ij8i",
+        "expected": null,
+        "name": "string-byte-3f",
+        "value": "?"
+    },
+    {
+        "base64": "Ilw/Ig==",
+        "expected": "invalid escape sequence `\\?` in string",
+        "name": "escape-byte-3f"
+    },
+    {
+        "base64": "QA==",
+        "expected": "invalid character '@' looking for beginning of value",
+        "name": "byte-40"
+    },
+    {
+        "base64": "IkAi",
+        "expected": null,
+        "name": "string-byte-40",
+        "value": "@"
+    },
+    {
+        "base64": "IlxAIg==",
+        "expected": "invalid escape sequence `\\@` in string",
+        "name": "escape-byte-40"
+    },
+    {
+        "base64": "QQ==",
+        "expected": "invalid character 'A' looking for beginning of value",
+        "name": "byte-41"
+    },
+    {
+        "base64": "IkEi",
+        "expected": null,
+        "name": "string-byte-41",
+        "value": "A"
+    },
+    {
+        "base64": "IlxBIg==",
+        "expected": "invalid escape sequence `\\A` in string",
+        "name": "escape-byte-41"
+    },
+    {
+        "base64": "Qg==",
+        "expected": "invalid character 'B' looking for beginning of value",
+        "name": "byte-42"
+    },
+    {
+        "base64": "IkIi",
+        "expected": null,
+        "name": "string-byte-42",
+        "value": "B"
+    },
+    {
+        "base64": "IlxCIg==",
+        "expected": "invalid escape sequence `\\B` in string",
+        "name": "escape-byte-42"
+    },
+    {
+        "base64": "Qw==",
+        "expected": "invalid character 'C' looking for beginning of value",
+        "name": "byte-43"
+    },
+    {
+        "base64": "IkMi",
+        "expected": null,
+        "name": "string-byte-43",
+        "value": "C"
+    },
+    {
+        "base64": "IlxDIg==",
+        "expected": "invalid escape sequence `\\C` in string",
+        "name": "escape-byte-43"
+    },
+    {
+        "base64": "RA==",
+        "expected": "invalid character 'D' looking for beginning of value",
+        "name": "byte-44"
+    },
+    {
+        "base64": "IkQi",
+        "expected": null,
+        "name": "string-byte-44",
+        "value": "D"
+    },
+    {
+        "base64": "IlxEIg==",
+        "expected": "invalid escape sequence `\\D` in string",
+        "name": "escape-byte-44"
+    },
+    {
+        "base64": "RQ==",
+        "expected": "invalid character 'E' looking for beginning of value",
+        "name": "byte-45"
+    },
+    {
+        "base64": "IkUi",
+        "expected": null,
+        "name": "string-byte-45",
+        "value": "E"
+    },
+    {
+        "base64": "IlxFIg==",
+        "expected": "invalid escape sequence `\\E` in string",
+        "name": "escape-byte-45"
+    },
+    {
+        "base64": "Rg==",
+        "expected": "invalid character 'F' looking for beginning of value",
+        "name": "byte-46"
+    },
+    {
+        "base64": "IkYi",
+        "expected": null,
+        "name": "string-byte-46",
+        "value": "F"
+    },
+    {
+        "base64": "IlxGIg==",
+        "expected": "invalid escape sequence `\\F` in string",
+        "name": "escape-byte-46"
+    },
+    {
+        "base64": "Rw==",
+        "expected": "invalid character 'G' looking for beginning of value",
+        "name": "byte-47"
+    },
+    {
+        "base64": "Ikci",
+        "expected": null,
+        "name": "string-byte-47",
+        "value": "G"
+    },
+    {
+        "base64": "IlxHIg==",
+        "expected": "invalid escape sequence `\\G` in string",
+        "name": "escape-byte-47"
+    },
+    {
+        "base64": "SA==",
+        "expected": "invalid character 'H' looking for beginning of value",
+        "name": "byte-48"
+    },
+    {
+        "base64": "Ikgi",
+        "expected": null,
+        "name": "string-byte-48",
+        "value": "H"
+    },
+    {
+        "base64": "IlxIIg==",
+        "expected": "invalid escape sequence `\\H` in string",
+        "name": "escape-byte-48"
+    },
+    {
+        "base64": "SQ==",
+        "expected": "invalid character 'I' looking for beginning of value",
+        "name": "byte-49"
+    },
+    {
+        "base64": "Ikki",
+        "expected": null,
+        "name": "string-byte-49",
+        "value": "I"
+    },
+    {
+        "base64": "IlxJIg==",
+        "expected": "invalid escape sequence `\\I` in string",
+        "name": "escape-byte-49"
+    },
+    {
+        "base64": "Sg==",
+        "expected": "invalid character 'J' looking for beginning of value",
+        "name": "byte-4a"
+    },
+    {
+        "base64": "Ikoi",
+        "expected": null,
+        "name": "string-byte-4a",
+        "value": "J"
+    },
+    {
+        "base64": "IlxKIg==",
+        "expected": "invalid escape sequence `\\J` in string",
+        "name": "escape-byte-4a"
+    },
+    {
+        "base64": "Sw==",
+        "expected": "invalid character 'K' looking for beginning of value",
+        "name": "byte-4b"
+    },
+    {
+        "base64": "Iksi",
+        "expected": null,
+        "name": "string-byte-4b",
+        "value": "K"
+    },
+    {
+        "base64": "IlxLIg==",
+        "expected": "invalid escape sequence `\\K` in string",
+        "name": "escape-byte-4b"
+    },
+    {
+        "base64": "TA==",
+        "expected": "invalid character 'L' looking for beginning of value",
+        "name": "byte-4c"
+    },
+    {
+        "base64": "Ikwi",
+        "expected": null,
+        "name": "string-byte-4c",
+        "value": "L"
+    },
+    {
+        "base64": "IlxMIg==",
+        "expected": "invalid escape sequence `\\L` in string",
+        "name": "escape-byte-4c"
+    },
+    {
+        "base64": "TQ==",
+        "expected": "invalid character 'M' looking for beginning of value",
+        "name": "byte-4d"
+    },
+    {
+        "base64": "Ik0i",
+        "expected": null,
+        "name": "string-byte-4d",
+        "value": "M"
+    },
+    {
+        "base64": "IlxNIg==",
+        "expected": "invalid escape sequence `\\M` in string",
+        "name": "escape-byte-4d"
+    },
+    {
+        "base64": "Tg==",
+        "expected": "invalid character 'N' looking for beginning of value",
+        "name": "byte-4e"
+    },
+    {
+        "base64": "Ik4i",
+        "expected": null,
+        "name": "string-byte-4e",
+        "value": "N"
+    },
+    {
+        "base64": "IlxOIg==",
+        "expected": "invalid escape sequence `\\N` in string",
+        "name": "escape-byte-4e"
+    },
+    {
+        "base64": "Tw==",
+        "expected": "invalid character 'O' looking for beginning of value",
+        "name": "byte-4f"
+    },
+    {
+        "base64": "Ik8i",
+        "expected": null,
+        "name": "string-byte-4f",
+        "value": "O"
+    },
+    {
+        "base64": "IlxPIg==",
+        "expected": "invalid escape sequence `\\O` in string",
+        "name": "escape-byte-4f"
+    },
+    {
+        "base64": "UA==",
+        "expected": "invalid character 'P' looking for beginning of value",
+        "name": "byte-50"
+    },
+    {
+        "base64": "IlAi",
+        "expected": null,
+        "name": "string-byte-50",
+        "value": "P"
+    },
+    {
+        "base64": "IlxQIg==",
+        "expected": "invalid escape sequence `\\P` in string",
+        "name": "escape-byte-50"
+    },
+    {
+        "base64": "UQ==",
+        "expected": "invalid character 'Q' looking for beginning of value",
+        "name": "byte-51"
+    },
+    {
+        "base64": "IlEi",
+        "expected": null,
+        "name": "string-byte-51",
+        "value": "Q"
+    },
+    {
+        "base64": "IlxRIg==",
+        "expected": "invalid escape sequence `\\Q` in string",
+        "name": "escape-byte-51"
+    },
+    {
+        "base64": "Ug==",
+        "expected": "invalid character 'R' looking for beginning of value",
+        "name": "byte-52"
+    },
+    {
+        "base64": "IlIi",
+        "expected": null,
+        "name": "string-byte-52",
+        "value": "R"
+    },
+    {
+        "base64": "IlxSIg==",
+        "expected": "invalid escape sequence `\\R` in string",
+        "name": "escape-byte-52"
+    },
+    {
+        "base64": "Uw==",
+        "expected": "invalid character 'S' looking for beginning of value",
+        "name": "byte-53"
+    },
+    {
+        "base64": "IlMi",
+        "expected": null,
+        "name": "string-byte-53",
+        "value": "S"
+    },
+    {
+        "base64": "IlxTIg==",
+        "expected": "invalid escape sequence `\\S` in string",
+        "name": "escape-byte-53"
+    },
+    {
+        "base64": "VA==",
+        "expected": "invalid character 'T' looking for beginning of value",
+        "name": "byte-54"
+    },
+    {
+        "base64": "IlQi",
+        "expected": null,
+        "name": "string-byte-54",
+        "value": "T"
+    },
+    {
+        "base64": "IlxUIg==",
+        "expected": "invalid escape sequence `\\T` in string",
+        "name": "escape-byte-54"
+    },
+    {
+        "base64": "VQ==",
+        "expected": "invalid character 'U' looking for beginning of value",
+        "name": "byte-55"
+    },
+    {
+        "base64": "IlUi",
+        "expected": null,
+        "name": "string-byte-55",
+        "value": "U"
+    },
+    {
+        "base64": "IlxVIg==",
+        "expected": "invalid escape sequence `\\U` in string",
+        "name": "escape-byte-55"
+    },
+    {
+        "base64": "Vg==",
+        "expected": "invalid character 'V' looking for beginning of value",
+        "name": "byte-56"
+    },
+    {
+        "base64": "IlYi",
+        "expected": null,
+        "name": "string-byte-56",
+        "value": "V"
+    },
+    {
+        "base64": "IlxWIg==",
+        "expected": "invalid escape sequence `\\V` in string",
+        "name": "escape-byte-56"
+    },
+    {
+        "base64": "Vw==",
+        "expected": "invalid character 'W' looking for beginning of value",
+        "name": "byte-57"
+    },
+    {
+        "base64": "Ilci",
+        "expected": null,
+        "name": "string-byte-57",
+        "value": "W"
+    },
+    {
+        "base64": "IlxXIg==",
+        "expected": "invalid escape sequence `\\W` in string",
+        "name": "escape-byte-57"
+    },
+    {
+        "base64": "WA==",
+        "expected": "invalid character 'X' looking for beginning of value",
+        "name": "byte-58"
+    },
+    {
+        "base64": "Ilgi",
+        "expected": null,
+        "name": "string-byte-58",
+        "value": "X"
+    },
+    {
+        "base64": "IlxYIg==",
+        "expected": "invalid escape sequence `\\X` in string",
+        "name": "escape-byte-58"
+    },
+    {
+        "base64": "WQ==",
+        "expected": "invalid character 'Y' looking for beginning of value",
+        "name": "byte-59"
+    },
+    {
+        "base64": "Ilki",
+        "expected": null,
+        "name": "string-byte-59",
+        "value": "Y"
+    },
+    {
+        "base64": "IlxZIg==",
+        "expected": "invalid escape sequence `\\Y` in string",
+        "name": "escape-byte-59"
+    },
+    {
+        "base64": "Wg==",
+        "expected": "invalid character 'Z' looking for beginning of value",
+        "name": "byte-5a"
+    },
+    {
+        "base64": "Iloi",
+        "expected": null,
+        "name": "string-byte-5a",
+        "value": "Z"
+    },
+    {
+        "base64": "IlxaIg==",
+        "expected": "invalid escape sequence `\\Z` in string",
+        "name": "escape-byte-5a"
+    },
+    {
+        "base64": "Ww==",
+        "expected": "unexpected end of JSON input",
+        "name": "byte-5b"
+    },
+    {
+        "base64": "Ilsi",
+        "expected": null,
+        "name": "string-byte-5b",
+        "value": "["
+    },
+    {
+        "base64": "IlxbIg==",
+        "expected": "invalid escape sequence `\\[` in string",
+        "name": "escape-byte-5b"
+    },
+    {
+        "base64": "XA==",
+        "expected": "invalid character '\\\\' looking for beginning of value",
+        "name": "byte-5c"
+    },
+    {
+        "base64": "Ilwi",
+        "expected": "unexpected EOF",
+        "name": "string-byte-5c"
+    },
+    {
+        "base64": "IlxcIg==",
+        "expected": null,
+        "name": "escape-byte-5c",
+        "value": "\\"
+    },
+    {
+        "base64": "XQ==",
+        "expected": "invalid character ']' looking for beginning of value",
+        "name": "byte-5d"
+    },
+    {
+        "base64": "Il0i",
+        "expected": null,
+        "name": "string-byte-5d",
+        "value": "]"
+    },
+    {
+        "base64": "IlxdIg==",
+        "expected": "invalid escape sequence `\\]` in string",
+        "name": "escape-byte-5d"
+    },
+    {
+        "base64": "Xg==",
+        "expected": "invalid character '^' looking for beginning of value",
+        "name": "byte-5e"
+    },
+    {
+        "base64": "Il4i",
+        "expected": null,
+        "name": "string-byte-5e",
+        "value": "^"
+    },
+    {
+        "base64": "IlxeIg==",
+        "expected": "invalid escape sequence `\\^` in string",
+        "name": "escape-byte-5e"
+    },
+    {
+        "base64": "Xw==",
+        "expected": "invalid character '_' looking for beginning of value",
+        "name": "byte-5f"
+    },
+    {
+        "base64": "Il8i",
+        "expected": null,
+        "name": "string-byte-5f",
+        "value": "_"
+    },
+    {
+        "base64": "IlxfIg==",
+        "expected": "invalid escape sequence `\\_` in string",
+        "name": "escape-byte-5f"
+    },
+    {
+        "base64": "YA==",
+        "expected": "invalid character '`' looking for beginning of value",
+        "name": "byte-60"
+    },
+    {
+        "base64": "ImAi",
+        "expected": null,
+        "name": "string-byte-60",
+        "value": "`"
+    },
+    {
+        "base64": "IlxgIg==",
+        "expected": "invalid escape sequence \"\\\\`\" in string",
+        "name": "escape-byte-60"
+    },
+    {
+        "base64": "YQ==",
+        "expected": "invalid character 'a' looking for beginning of value",
+        "name": "byte-61"
+    },
+    {
+        "base64": "ImEi",
+        "expected": null,
+        "name": "string-byte-61",
+        "value": "a"
+    },
+    {
+        "base64": "IlxhIg==",
+        "expected": "invalid escape sequence `\\a` in string",
+        "name": "escape-byte-61"
+    },
+    {
+        "base64": "Yg==",
+        "expected": "invalid character 'b' looking for beginning of value",
+        "name": "byte-62"
+    },
+    {
+        "base64": "ImIi",
+        "expected": null,
+        "name": "string-byte-62",
+        "value": "b"
+    },
+    {
+        "base64": "IlxiIg==",
+        "expected": null,
+        "name": "escape-byte-62",
+        "value": "\b"
+    },
+    {
+        "base64": "Yw==",
+        "expected": "invalid character 'c' looking for beginning of value",
+        "name": "byte-63"
+    },
+    {
+        "base64": "ImMi",
+        "expected": null,
+        "name": "string-byte-63",
+        "value": "c"
+    },
+    {
+        "base64": "IlxjIg==",
+        "expected": "invalid escape sequence `\\c` in string",
+        "name": "escape-byte-63"
+    },
+    {
+        "base64": "ZA==",
+        "expected": "invalid character 'd' looking for beginning of value",
+        "name": "byte-64"
+    },
+    {
+        "base64": "ImQi",
+        "expected": null,
+        "name": "string-byte-64",
+        "value": "d"
+    },
+    {
+        "base64": "IlxkIg==",
+        "expected": "invalid escape sequence `\\d` in string",
+        "name": "escape-byte-64"
+    },
+    {
+        "base64": "ZQ==",
+        "expected": "invalid character 'e' looking for beginning of value",
+        "name": "byte-65"
+    },
+    {
+        "base64": "ImUi",
+        "expected": null,
+        "name": "string-byte-65",
+        "value": "e"
+    },
+    {
+        "base64": "IlxlIg==",
+        "expected": "invalid escape sequence `\\e` in string",
+        "name": "escape-byte-65"
+    },
+    {
+        "base64": "Zg==",
+        "expected": "unexpected EOF",
+        "name": "byte-66"
+    },
+    {
+        "base64": "ImYi",
+        "expected": null,
+        "name": "string-byte-66",
+        "value": "f"
+    },
+    {
+        "base64": "IlxmIg==",
+        "expected": null,
+        "name": "escape-byte-66",
+        "value": "\f"
+    },
+    {
+        "base64": "Zw==",
+        "expected": "invalid character 'g' looking for beginning of value",
+        "name": "byte-67"
+    },
+    {
+        "base64": "Imci",
+        "expected": null,
+        "name": "string-byte-67",
+        "value": "g"
+    },
+    {
+        "base64": "IlxnIg==",
+        "expected": "invalid escape sequence `\\g` in string",
+        "name": "escape-byte-67"
+    },
+    {
+        "base64": "aA==",
+        "expected": "invalid character 'h' looking for beginning of value",
+        "name": "byte-68"
+    },
+    {
+        "base64": "Imgi",
+        "expected": null,
+        "name": "string-byte-68",
+        "value": "h"
+    },
+    {
+        "base64": "IlxoIg==",
+        "expected": "invalid escape sequence `\\h` in string",
+        "name": "escape-byte-68"
+    },
+    {
+        "base64": "aQ==",
+        "expected": "invalid character 'i' looking for beginning of value",
+        "name": "byte-69"
+    },
+    {
+        "base64": "Imki",
+        "expected": null,
+        "name": "string-byte-69",
+        "value": "i"
+    },
+    {
+        "base64": "IlxpIg==",
+        "expected": "invalid escape sequence `\\i` in string",
+        "name": "escape-byte-69"
+    },
+    {
+        "base64": "ag==",
+        "expected": "invalid character 'j' looking for beginning of value",
+        "name": "byte-6a"
+    },
+    {
+        "base64": "Imoi",
+        "expected": null,
+        "name": "string-byte-6a",
+        "value": "j"
+    },
+    {
+        "base64": "IlxqIg==",
+        "expected": "invalid escape sequence `\\j` in string",
+        "name": "escape-byte-6a"
+    },
+    {
+        "base64": "aw==",
+        "expected": "invalid character 'k' looking for beginning of value",
+        "name": "byte-6b"
+    },
+    {
+        "base64": "Imsi",
+        "expected": null,
+        "name": "string-byte-6b",
+        "value": "k"
+    },
+    {
+        "base64": "IlxrIg==",
+        "expected": "invalid escape sequence `\\k` in string",
+        "name": "escape-byte-6b"
+    },
+    {
+        "base64": "bA==",
+        "expected": "invalid character 'l' looking for beginning of value",
+        "name": "byte-6c"
+    },
+    {
+        "base64": "Imwi",
+        "expected": null,
+        "name": "string-byte-6c",
+        "value": "l"
+    },
+    {
+        "base64": "IlxsIg==",
+        "expected": "invalid escape sequence `\\l` in string",
+        "name": "escape-byte-6c"
+    },
+    {
+        "base64": "bQ==",
+        "expected": "invalid character 'm' looking for beginning of value",
+        "name": "byte-6d"
+    },
+    {
+        "base64": "Im0i",
+        "expected": null,
+        "name": "string-byte-6d",
+        "value": "m"
+    },
+    {
+        "base64": "IlxtIg==",
+        "expected": "invalid escape sequence `\\m` in string",
+        "name": "escape-byte-6d"
+    },
+    {
+        "base64": "bg==",
+        "expected": "unexpected EOF",
+        "name": "byte-6e"
+    },
+    {
+        "base64": "Im4i",
+        "expected": null,
+        "name": "string-byte-6e",
+        "value": "n"
+    },
+    {
+        "base64": "IlxuIg==",
+        "expected": null,
+        "name": "escape-byte-6e",
+        "value": "\n"
+    },
+    {
+        "base64": "bw==",
+        "expected": "invalid character 'o' looking for beginning of value",
+        "name": "byte-6f"
+    },
+    {
+        "base64": "Im8i",
+        "expected": null,
+        "name": "string-byte-6f",
+        "value": "o"
+    },
+    {
+        "base64": "IlxvIg==",
+        "expected": "invalid escape sequence `\\o` in string",
+        "name": "escape-byte-6f"
+    },
+    {
+        "base64": "cA==",
+        "expected": "invalid character 'p' looking for beginning of value",
+        "name": "byte-70"
+    },
+    {
+        "base64": "InAi",
+        "expected": null,
+        "name": "string-byte-70",
+        "value": "p"
+    },
+    {
+        "base64": "IlxwIg==",
+        "expected": "invalid escape sequence `\\p` in string",
+        "name": "escape-byte-70"
+    },
+    {
+        "base64": "cQ==",
+        "expected": "invalid character 'q' looking for beginning of value",
+        "name": "byte-71"
+    },
+    {
+        "base64": "InEi",
+        "expected": null,
+        "name": "string-byte-71",
+        "value": "q"
+    },
+    {
+        "base64": "IlxxIg==",
+        "expected": "invalid escape sequence `\\q` in string",
+        "name": "escape-byte-71"
+    },
+    {
+        "base64": "cg==",
+        "expected": "invalid character 'r' looking for beginning of value",
+        "name": "byte-72"
+    },
+    {
+        "base64": "InIi",
+        "expected": null,
+        "name": "string-byte-72",
+        "value": "r"
+    },
+    {
+        "base64": "IlxyIg==",
+        "expected": null,
+        "name": "escape-byte-72",
+        "value": "\r"
+    },
+    {
+        "base64": "cw==",
+        "expected": "invalid character 's' looking for beginning of value",
+        "name": "byte-73"
+    },
+    {
+        "base64": "InMi",
+        "expected": null,
+        "name": "string-byte-73",
+        "value": "s"
+    },
+    {
+        "base64": "IlxzIg==",
+        "expected": "invalid escape sequence `\\s` in string",
+        "name": "escape-byte-73"
+    },
+    {
+        "base64": "dA==",
+        "expected": "unexpected EOF",
+        "name": "byte-74"
+    },
+    {
+        "base64": "InQi",
+        "expected": null,
+        "name": "string-byte-74",
+        "value": "t"
+    },
+    {
+        "base64": "Ilx0Ig==",
+        "expected": null,
+        "name": "escape-byte-74",
+        "value": "\t"
+    },
+    {
+        "base64": "dQ==",
+        "expected": "invalid character 'u' looking for beginning of value",
+        "name": "byte-75"
+    },
+    {
+        "base64": "InUi",
+        "expected": null,
+        "name": "string-byte-75",
+        "value": "u"
+    },
+    {
+        "base64": "Ilx1Ig==",
+        "expected": "invalid escape sequence `\\u\"` in string",
+        "name": "escape-byte-75"
+    },
+    {
+        "base64": "dg==",
+        "expected": "invalid character 'v' looking for beginning of value",
+        "name": "byte-76"
+    },
+    {
+        "base64": "InYi",
+        "expected": null,
+        "name": "string-byte-76",
+        "value": "v"
+    },
+    {
+        "base64": "Ilx2Ig==",
+        "expected": "invalid escape sequence `\\v` in string",
+        "name": "escape-byte-76"
+    },
+    {
+        "base64": "dw==",
+        "expected": "invalid character 'w' looking for beginning of value",
+        "name": "byte-77"
+    },
+    {
+        "base64": "Inci",
+        "expected": null,
+        "name": "string-byte-77",
+        "value": "w"
+    },
+    {
+        "base64": "Ilx3Ig==",
+        "expected": "invalid escape sequence `\\w` in string",
+        "name": "escape-byte-77"
+    },
+    {
+        "base64": "eA==",
+        "expected": "invalid character 'x' looking for beginning of value",
+        "name": "byte-78"
+    },
+    {
+        "base64": "Ingi",
+        "expected": null,
+        "name": "string-byte-78",
+        "value": "x"
+    },
+    {
+        "base64": "Ilx4Ig==",
+        "expected": "invalid escape sequence `\\x` in string",
+        "name": "escape-byte-78"
+    },
+    {
+        "base64": "eQ==",
+        "expected": "invalid character 'y' looking for beginning of value",
+        "name": "byte-79"
+    },
+    {
+        "base64": "Inki",
+        "expected": null,
+        "name": "string-byte-79",
+        "value": "y"
+    },
+    {
+        "base64": "Ilx5Ig==",
+        "expected": "invalid escape sequence `\\y` in string",
+        "name": "escape-byte-79"
+    },
+    {
+        "base64": "eg==",
+        "expected": "invalid character 'z' looking for beginning of value",
+        "name": "byte-7a"
+    },
+    {
+        "base64": "Inoi",
+        "expected": null,
+        "name": "string-byte-7a",
+        "value": "z"
+    },
+    {
+        "base64": "Ilx6Ig==",
+        "expected": "invalid escape sequence `\\z` in string",
+        "name": "escape-byte-7a"
+    },
+    {
+        "base64": "ew==",
+        "expected": "unexpected end of JSON input",
+        "name": "byte-7b"
+    },
+    {
+        "base64": "Insi",
+        "expected": null,
+        "name": "string-byte-7b",
+        "value": "{"
+    },
+    {
+        "base64": "Ilx7Ig==",
+        "expected": "invalid escape sequence `\\{` in string",
+        "name": "escape-byte-7b"
+    },
+    {
+        "base64": "fA==",
+        "expected": "invalid character '|' looking for beginning of value",
+        "name": "byte-7c"
+    },
+    {
+        "base64": "Inwi",
+        "expected": null,
+        "name": "string-byte-7c",
+        "value": "|"
+    },
+    {
+        "base64": "Ilx8Ig==",
+        "expected": "invalid escape sequence `\\|` in string",
+        "name": "escape-byte-7c"
+    },
+    {
+        "base64": "fQ==",
+        "expected": "invalid character '}' looking for beginning of value",
+        "name": "byte-7d"
+    },
+    {
+        "base64": "In0i",
+        "expected": null,
+        "name": "string-byte-7d",
+        "value": "}"
+    },
+    {
+        "base64": "Ilx9Ig==",
+        "expected": "invalid escape sequence `\\}` in string",
+        "name": "escape-byte-7d"
+    },
+    {
+        "base64": "fg==",
+        "expected": "invalid character '~' looking for beginning of value",
+        "name": "byte-7e"
+    },
+    {
+        "base64": "In4i",
+        "expected": null,
+        "name": "string-byte-7e",
+        "value": "~"
+    },
+    {
+        "base64": "Ilx+Ig==",
+        "expected": "invalid escape sequence `\\~` in string",
+        "name": "escape-byte-7e"
+    },
+    {
+        "base64": "fw==",
+        "expected": "invalid character '\\x7f' looking for beginning of value",
+        "name": "byte-7f"
+    },
+    {
+        "base64": "In8i",
+        "expected": null,
+        "name": "string-byte-7f",
+        "value": ""
+    },
+    {
+        "base64": "Ilx/Ig==",
+        "expected": "invalid escape sequence \"\\\\\\x7f\" in string",
+        "name": "escape-byte-7f"
+    },
+    {
+        "base64": "gA==",
+        "expected": "invalid character '\\x80' looking for beginning of value",
+        "name": "byte-80"
+    },
+    {
+        "base64": "IoAi",
+        "expected": null,
+        "name": "string-byte-80",
+        "value": "�"
+    },
+    {
+        "base64": "IlyAIg==",
+        "expected": "invalid escape sequence \"\\\\\\x80\" in string",
+        "name": "escape-byte-80"
+    },
+    {
+        "base64": "gQ==",
+        "expected": "invalid character '\\x81' looking for beginning of value",
+        "name": "byte-81"
+    },
+    {
+        "base64": "IoEi",
+        "expected": null,
+        "name": "string-byte-81",
+        "value": "�"
+    },
+    {
+        "base64": "IlyBIg==",
+        "expected": "invalid escape sequence \"\\\\\\x81\" in string",
+        "name": "escape-byte-81"
+    },
+    {
+        "base64": "gg==",
+        "expected": "invalid character '\\x82' looking for beginning of value",
+        "name": "byte-82"
+    },
+    {
+        "base64": "IoIi",
+        "expected": null,
+        "name": "string-byte-82",
+        "value": "�"
+    },
+    {
+        "base64": "IlyCIg==",
+        "expected": "invalid escape sequence \"\\\\\\x82\" in string",
+        "name": "escape-byte-82"
+    },
+    {
+        "base64": "gw==",
+        "expected": "invalid character '\\x83' looking for beginning of value",
+        "name": "byte-83"
+    },
+    {
+        "base64": "IoMi",
+        "expected": null,
+        "name": "string-byte-83",
+        "value": "�"
+    },
+    {
+        "base64": "IlyDIg==",
+        "expected": "invalid escape sequence \"\\\\\\x83\" in string",
+        "name": "escape-byte-83"
+    },
+    {
+        "base64": "hA==",
+        "expected": "invalid character '\\x84' looking for beginning of value",
+        "name": "byte-84"
+    },
+    {
+        "base64": "IoQi",
+        "expected": null,
+        "name": "string-byte-84",
+        "value": "�"
+    },
+    {
+        "base64": "IlyEIg==",
+        "expected": "invalid escape sequence \"\\\\\\x84\" in string",
+        "name": "escape-byte-84"
+    },
+    {
+        "base64": "hQ==",
+        "expected": "invalid character '\\x85' looking for beginning of value",
+        "name": "byte-85"
+    },
+    {
+        "base64": "IoUi",
+        "expected": null,
+        "name": "string-byte-85",
+        "value": "�"
+    },
+    {
+        "base64": "IlyFIg==",
+        "expected": "invalid escape sequence \"\\\\\\x85\" in string",
+        "name": "escape-byte-85"
+    },
+    {
+        "base64": "hg==",
+        "expected": "invalid character '\\x86' looking for beginning of value",
+        "name": "byte-86"
+    },
+    {
+        "base64": "IoYi",
+        "expected": null,
+        "name": "string-byte-86",
+        "value": "�"
+    },
+    {
+        "base64": "IlyGIg==",
+        "expected": "invalid escape sequence \"\\\\\\x86\" in string",
+        "name": "escape-byte-86"
+    },
+    {
+        "base64": "hw==",
+        "expected": "invalid character '\\x87' looking for beginning of value",
+        "name": "byte-87"
+    },
+    {
+        "base64": "Ioci",
+        "expected": null,
+        "name": "string-byte-87",
+        "value": "�"
+    },
+    {
+        "base64": "IlyHIg==",
+        "expected": "invalid escape sequence \"\\\\\\x87\" in string",
+        "name": "escape-byte-87"
+    },
+    {
+        "base64": "iA==",
+        "expected": "invalid character '\\x88' looking for beginning of value",
+        "name": "byte-88"
+    },
+    {
+        "base64": "Iogi",
+        "expected": null,
+        "name": "string-byte-88",
+        "value": "�"
+    },
+    {
+        "base64": "IlyIIg==",
+        "expected": "invalid escape sequence \"\\\\\\x88\" in string",
+        "name": "escape-byte-88"
+    },
+    {
+        "base64": "iQ==",
+        "expected": "invalid character '\\x89' looking for beginning of value",
+        "name": "byte-89"
+    },
+    {
+        "base64": "Ioki",
+        "expected": null,
+        "name": "string-byte-89",
+        "value": "�"
+    },
+    {
+        "base64": "IlyJIg==",
+        "expected": "invalid escape sequence \"\\\\\\x89\" in string",
+        "name": "escape-byte-89"
+    },
+    {
+        "base64": "ig==",
+        "expected": "invalid character '\\x8a' looking for beginning of value",
+        "name": "byte-8a"
+    },
+    {
+        "base64": "Iooi",
+        "expected": null,
+        "name": "string-byte-8a",
+        "value": "�"
+    },
+    {
+        "base64": "IlyKIg==",
+        "expected": "invalid escape sequence \"\\\\\\x8a\" in string",
+        "name": "escape-byte-8a"
+    },
+    {
+        "base64": "iw==",
+        "expected": "invalid character '\\x8b' looking for beginning of value",
+        "name": "byte-8b"
+    },
+    {
+        "base64": "Iosi",
+        "expected": null,
+        "name": "string-byte-8b",
+        "value": "�"
+    },
+    {
+        "base64": "IlyLIg==",
+        "expected": "invalid escape sequence \"\\\\\\x8b\" in string",
+        "name": "escape-byte-8b"
+    },
+    {
+        "base64": "jA==",
+        "expected": "invalid character '\\x8c' looking for beginning of value",
+        "name": "byte-8c"
+    },
+    {
+        "base64": "Iowi",
+        "expected": null,
+        "name": "string-byte-8c",
+        "value": "�"
+    },
+    {
+        "base64": "IlyMIg==",
+        "expected": "invalid escape sequence \"\\\\\\x8c\" in string",
+        "name": "escape-byte-8c"
+    },
+    {
+        "base64": "jQ==",
+        "expected": "invalid character '\\x8d' looking for beginning of value",
+        "name": "byte-8d"
+    },
+    {
+        "base64": "Io0i",
+        "expected": null,
+        "name": "string-byte-8d",
+        "value": "�"
+    },
+    {
+        "base64": "IlyNIg==",
+        "expected": "invalid escape sequence \"\\\\\\x8d\" in string",
+        "name": "escape-byte-8d"
+    },
+    {
+        "base64": "jg==",
+        "expected": "invalid character '\\x8e' looking for beginning of value",
+        "name": "byte-8e"
+    },
+    {
+        "base64": "Io4i",
+        "expected": null,
+        "name": "string-byte-8e",
+        "value": "�"
+    },
+    {
+        "base64": "IlyOIg==",
+        "expected": "invalid escape sequence \"\\\\\\x8e\" in string",
+        "name": "escape-byte-8e"
+    },
+    {
+        "base64": "jw==",
+        "expected": "invalid character '\\x8f' looking for beginning of value",
+        "name": "byte-8f"
+    },
+    {
+        "base64": "Io8i",
+        "expected": null,
+        "name": "string-byte-8f",
+        "value": "�"
+    },
+    {
+        "base64": "IlyPIg==",
+        "expected": "invalid escape sequence \"\\\\\\x8f\" in string",
+        "name": "escape-byte-8f"
+    },
+    {
+        "base64": "kA==",
+        "expected": "invalid character '\\x90' looking for beginning of value",
+        "name": "byte-90"
+    },
+    {
+        "base64": "IpAi",
+        "expected": null,
+        "name": "string-byte-90",
+        "value": "�"
+    },
+    {
+        "base64": "IlyQIg==",
+        "expected": "invalid escape sequence \"\\\\\\x90\" in string",
+        "name": "escape-byte-90"
+    },
+    {
+        "base64": "kQ==",
+        "expected": "invalid character '\\x91' looking for beginning of value",
+        "name": "byte-91"
+    },
+    {
+        "base64": "IpEi",
+        "expected": null,
+        "name": "string-byte-91",
+        "value": "�"
+    },
+    {
+        "base64": "IlyRIg==",
+        "expected": "invalid escape sequence \"\\\\\\x91\" in string",
+        "name": "escape-byte-91"
+    },
+    {
+        "base64": "kg==",
+        "expected": "invalid character '\\x92' looking for beginning of value",
+        "name": "byte-92"
+    },
+    {
+        "base64": "IpIi",
+        "expected": null,
+        "name": "string-byte-92",
+        "value": "�"
+    },
+    {
+        "base64": "IlySIg==",
+        "expected": "invalid escape sequence \"\\\\\\x92\" in string",
+        "name": "escape-byte-92"
+    },
+    {
+        "base64": "kw==",
+        "expected": "invalid character '\\x93' looking for beginning of value",
+        "name": "byte-93"
+    },
+    {
+        "base64": "IpMi",
+        "expected": null,
+        "name": "string-byte-93",
+        "value": "�"
+    },
+    {
+        "base64": "IlyTIg==",
+        "expected": "invalid escape sequence \"\\\\\\x93\" in string",
+        "name": "escape-byte-93"
+    },
+    {
+        "base64": "lA==",
+        "expected": "invalid character '\\x94' looking for beginning of value",
+        "name": "byte-94"
+    },
+    {
+        "base64": "IpQi",
+        "expected": null,
+        "name": "string-byte-94",
+        "value": "�"
+    },
+    {
+        "base64": "IlyUIg==",
+        "expected": "invalid escape sequence \"\\\\\\x94\" in string",
+        "name": "escape-byte-94"
+    },
+    {
+        "base64": "lQ==",
+        "expected": "invalid character '\\x95' looking for beginning of value",
+        "name": "byte-95"
+    },
+    {
+        "base64": "IpUi",
+        "expected": null,
+        "name": "string-byte-95",
+        "value": "�"
+    },
+    {
+        "base64": "IlyVIg==",
+        "expected": "invalid escape sequence \"\\\\\\x95\" in string",
+        "name": "escape-byte-95"
+    },
+    {
+        "base64": "lg==",
+        "expected": "invalid character '\\x96' looking for beginning of value",
+        "name": "byte-96"
+    },
+    {
+        "base64": "IpYi",
+        "expected": null,
+        "name": "string-byte-96",
+        "value": "�"
+    },
+    {
+        "base64": "IlyWIg==",
+        "expected": "invalid escape sequence \"\\\\\\x96\" in string",
+        "name": "escape-byte-96"
+    },
+    {
+        "base64": "lw==",
+        "expected": "invalid character '\\x97' looking for beginning of value",
+        "name": "byte-97"
+    },
+    {
+        "base64": "Ipci",
+        "expected": null,
+        "name": "string-byte-97",
+        "value": "�"
+    },
+    {
+        "base64": "IlyXIg==",
+        "expected": "invalid escape sequence \"\\\\\\x97\" in string",
+        "name": "escape-byte-97"
+    },
+    {
+        "base64": "mA==",
+        "expected": "invalid character '\\x98' looking for beginning of value",
+        "name": "byte-98"
+    },
+    {
+        "base64": "Ipgi",
+        "expected": null,
+        "name": "string-byte-98",
+        "value": "�"
+    },
+    {
+        "base64": "IlyYIg==",
+        "expected": "invalid escape sequence \"\\\\\\x98\" in string",
+        "name": "escape-byte-98"
+    },
+    {
+        "base64": "mQ==",
+        "expected": "invalid character '\\x99' looking for beginning of value",
+        "name": "byte-99"
+    },
+    {
+        "base64": "Ipki",
+        "expected": null,
+        "name": "string-byte-99",
+        "value": "�"
+    },
+    {
+        "base64": "IlyZIg==",
+        "expected": "invalid escape sequence \"\\\\\\x99\" in string",
+        "name": "escape-byte-99"
+    },
+    {
+        "base64": "mg==",
+        "expected": "invalid character '\\x9a' looking for beginning of value",
+        "name": "byte-9a"
+    },
+    {
+        "base64": "Ipoi",
+        "expected": null,
+        "name": "string-byte-9a",
+        "value": "�"
+    },
+    {
+        "base64": "IlyaIg==",
+        "expected": "invalid escape sequence \"\\\\\\x9a\" in string",
+        "name": "escape-byte-9a"
+    },
+    {
+        "base64": "mw==",
+        "expected": "invalid character '\\x9b' looking for beginning of value",
+        "name": "byte-9b"
+    },
+    {
+        "base64": "Ipsi",
+        "expected": null,
+        "name": "string-byte-9b",
+        "value": "�"
+    },
+    {
+        "base64": "IlybIg==",
+        "expected": "invalid escape sequence \"\\\\\\x9b\" in string",
+        "name": "escape-byte-9b"
+    },
+    {
+        "base64": "nA==",
+        "expected": "invalid character '\\x9c' looking for beginning of value",
+        "name": "byte-9c"
+    },
+    {
+        "base64": "Ipwi",
+        "expected": null,
+        "name": "string-byte-9c",
+        "value": "�"
+    },
+    {
+        "base64": "IlycIg==",
+        "expected": "invalid escape sequence \"\\\\\\x9c\" in string",
+        "name": "escape-byte-9c"
+    },
+    {
+        "base64": "nQ==",
+        "expected": "invalid character '\\x9d' looking for beginning of value",
+        "name": "byte-9d"
+    },
+    {
+        "base64": "Ip0i",
+        "expected": null,
+        "name": "string-byte-9d",
+        "value": "�"
+    },
+    {
+        "base64": "IlydIg==",
+        "expected": "invalid escape sequence \"\\\\\\x9d\" in string",
+        "name": "escape-byte-9d"
+    },
+    {
+        "base64": "ng==",
+        "expected": "invalid character '\\x9e' looking for beginning of value",
+        "name": "byte-9e"
+    },
+    {
+        "base64": "Ip4i",
+        "expected": null,
+        "name": "string-byte-9e",
+        "value": "�"
+    },
+    {
+        "base64": "IlyeIg==",
+        "expected": "invalid escape sequence \"\\\\\\x9e\" in string",
+        "name": "escape-byte-9e"
+    },
+    {
+        "base64": "nw==",
+        "expected": "invalid character '\\x9f' looking for beginning of value",
+        "name": "byte-9f"
+    },
+    {
+        "base64": "Ip8i",
+        "expected": null,
+        "name": "string-byte-9f",
+        "value": "�"
+    },
+    {
+        "base64": "IlyfIg==",
+        "expected": "invalid escape sequence \"\\\\\\x9f\" in string",
+        "name": "escape-byte-9f"
+    },
+    {
+        "base64": "oA==",
+        "expected": "invalid character '\\xa0' looking for beginning of value",
+        "name": "byte-a0"
+    },
+    {
+        "base64": "IqAi",
+        "expected": null,
+        "name": "string-byte-a0",
+        "value": "�"
+    },
+    {
+        "base64": "IlygIg==",
+        "expected": "invalid escape sequence \"\\\\\\xa0\" in string",
+        "name": "escape-byte-a0"
+    },
+    {
+        "base64": "oQ==",
+        "expected": "invalid character '\\xa1' looking for beginning of value",
+        "name": "byte-a1"
+    },
+    {
+        "base64": "IqEi",
+        "expected": null,
+        "name": "string-byte-a1",
+        "value": "�"
+    },
+    {
+        "base64": "IlyhIg==",
+        "expected": "invalid escape sequence \"\\\\\\xa1\" in string",
+        "name": "escape-byte-a1"
+    },
+    {
+        "base64": "og==",
+        "expected": "invalid character '\\xa2' looking for beginning of value",
+        "name": "byte-a2"
+    },
+    {
+        "base64": "IqIi",
+        "expected": null,
+        "name": "string-byte-a2",
+        "value": "�"
+    },
+    {
+        "base64": "IlyiIg==",
+        "expected": "invalid escape sequence \"\\\\\\xa2\" in string",
+        "name": "escape-byte-a2"
+    },
+    {
+        "base64": "ow==",
+        "expected": "invalid character '\\xa3' looking for beginning of value",
+        "name": "byte-a3"
+    },
+    {
+        "base64": "IqMi",
+        "expected": null,
+        "name": "string-byte-a3",
+        "value": "�"
+    },
+    {
+        "base64": "IlyjIg==",
+        "expected": "invalid escape sequence \"\\\\\\xa3\" in string",
+        "name": "escape-byte-a3"
+    },
+    {
+        "base64": "pA==",
+        "expected": "invalid character '\\xa4' looking for beginning of value",
+        "name": "byte-a4"
+    },
+    {
+        "base64": "IqQi",
+        "expected": null,
+        "name": "string-byte-a4",
+        "value": "�"
+    },
+    {
+        "base64": "IlykIg==",
+        "expected": "invalid escape sequence \"\\\\\\xa4\" in string",
+        "name": "escape-byte-a4"
+    },
+    {
+        "base64": "pQ==",
+        "expected": "invalid character '\\xa5' looking for beginning of value",
+        "name": "byte-a5"
+    },
+    {
+        "base64": "IqUi",
+        "expected": null,
+        "name": "string-byte-a5",
+        "value": "�"
+    },
+    {
+        "base64": "IlylIg==",
+        "expected": "invalid escape sequence \"\\\\\\xa5\" in string",
+        "name": "escape-byte-a5"
+    },
+    {
+        "base64": "pg==",
+        "expected": "invalid character '\\xa6' looking for beginning of value",
+        "name": "byte-a6"
+    },
+    {
+        "base64": "IqYi",
+        "expected": null,
+        "name": "string-byte-a6",
+        "value": "�"
+    },
+    {
+        "base64": "IlymIg==",
+        "expected": "invalid escape sequence \"\\\\\\xa6\" in string",
+        "name": "escape-byte-a6"
+    },
+    {
+        "base64": "pw==",
+        "expected": "invalid character '\\xa7' looking for beginning of value",
+        "name": "byte-a7"
+    },
+    {
+        "base64": "Iqci",
+        "expected": null,
+        "name": "string-byte-a7",
+        "value": "�"
+    },
+    {
+        "base64": "IlynIg==",
+        "expected": "invalid escape sequence \"\\\\\\xa7\" in string",
+        "name": "escape-byte-a7"
+    },
+    {
+        "base64": "qA==",
+        "expected": "invalid character '\\xa8' looking for beginning of value",
+        "name": "byte-a8"
+    },
+    {
+        "base64": "Iqgi",
+        "expected": null,
+        "name": "string-byte-a8",
+        "value": "�"
+    },
+    {
+        "base64": "IlyoIg==",
+        "expected": "invalid escape sequence \"\\\\\\xa8\" in string",
+        "name": "escape-byte-a8"
+    },
+    {
+        "base64": "qQ==",
+        "expected": "invalid character '\\xa9' looking for beginning of value",
+        "name": "byte-a9"
+    },
+    {
+        "base64": "Iqki",
+        "expected": null,
+        "name": "string-byte-a9",
+        "value": "�"
+    },
+    {
+        "base64": "IlypIg==",
+        "expected": "invalid escape sequence \"\\\\\\xa9\" in string",
+        "name": "escape-byte-a9"
+    },
+    {
+        "base64": "qg==",
+        "expected": "invalid character '\\xaa' looking for beginning of value",
+        "name": "byte-aa"
+    },
+    {
+        "base64": "Iqoi",
+        "expected": null,
+        "name": "string-byte-aa",
+        "value": "�"
+    },
+    {
+        "base64": "IlyqIg==",
+        "expected": "invalid escape sequence \"\\\\\\xaa\" in string",
+        "name": "escape-byte-aa"
+    },
+    {
+        "base64": "qw==",
+        "expected": "invalid character '\\xab' looking for beginning of value",
+        "name": "byte-ab"
+    },
+    {
+        "base64": "Iqsi",
+        "expected": null,
+        "name": "string-byte-ab",
+        "value": "�"
+    },
+    {
+        "base64": "IlyrIg==",
+        "expected": "invalid escape sequence \"\\\\\\xab\" in string",
+        "name": "escape-byte-ab"
+    },
+    {
+        "base64": "rA==",
+        "expected": "invalid character '\\xac' looking for beginning of value",
+        "name": "byte-ac"
+    },
+    {
+        "base64": "Iqwi",
+        "expected": null,
+        "name": "string-byte-ac",
+        "value": "�"
+    },
+    {
+        "base64": "IlysIg==",
+        "expected": "invalid escape sequence \"\\\\\\xac\" in string",
+        "name": "escape-byte-ac"
+    },
+    {
+        "base64": "rQ==",
+        "expected": "invalid character '\\xad' looking for beginning of value",
+        "name": "byte-ad"
+    },
+    {
+        "base64": "Iq0i",
+        "expected": null,
+        "name": "string-byte-ad",
+        "value": "�"
+    },
+    {
+        "base64": "IlytIg==",
+        "expected": "invalid escape sequence \"\\\\\\xad\" in string",
+        "name": "escape-byte-ad"
+    },
+    {
+        "base64": "rg==",
+        "expected": "invalid character '\\xae' looking for beginning of value",
+        "name": "byte-ae"
+    },
+    {
+        "base64": "Iq4i",
+        "expected": null,
+        "name": "string-byte-ae",
+        "value": "�"
+    },
+    {
+        "base64": "IlyuIg==",
+        "expected": "invalid escape sequence \"\\\\\\xae\" in string",
+        "name": "escape-byte-ae"
+    },
+    {
+        "base64": "rw==",
+        "expected": "invalid character '\\xaf' looking for beginning of value",
+        "name": "byte-af"
+    },
+    {
+        "base64": "Iq8i",
+        "expected": null,
+        "name": "string-byte-af",
+        "value": "�"
+    },
+    {
+        "base64": "IlyvIg==",
+        "expected": "invalid escape sequence \"\\\\\\xaf\" in string",
+        "name": "escape-byte-af"
+    },
+    {
+        "base64": "sA==",
+        "expected": "invalid character '\\xb0' looking for beginning of value",
+        "name": "byte-b0"
+    },
+    {
+        "base64": "IrAi",
+        "expected": null,
+        "name": "string-byte-b0",
+        "value": "�"
+    },
+    {
+        "base64": "IlywIg==",
+        "expected": "invalid escape sequence \"\\\\\\xb0\" in string",
+        "name": "escape-byte-b0"
+    },
+    {
+        "base64": "sQ==",
+        "expected": "invalid character '\\xb1' looking for beginning of value",
+        "name": "byte-b1"
+    },
+    {
+        "base64": "IrEi",
+        "expected": null,
+        "name": "string-byte-b1",
+        "value": "�"
+    },
+    {
+        "base64": "IlyxIg==",
+        "expected": "invalid escape sequence \"\\\\\\xb1\" in string",
+        "name": "escape-byte-b1"
+    },
+    {
+        "base64": "sg==",
+        "expected": "invalid character '\\xb2' looking for beginning of value",
+        "name": "byte-b2"
+    },
+    {
+        "base64": "IrIi",
+        "expected": null,
+        "name": "string-byte-b2",
+        "value": "�"
+    },
+    {
+        "base64": "IlyyIg==",
+        "expected": "invalid escape sequence \"\\\\\\xb2\" in string",
+        "name": "escape-byte-b2"
+    },
+    {
+        "base64": "sw==",
+        "expected": "invalid character '\\xb3' looking for beginning of value",
+        "name": "byte-b3"
+    },
+    {
+        "base64": "IrMi",
+        "expected": null,
+        "name": "string-byte-b3",
+        "value": "�"
+    },
+    {
+        "base64": "IlyzIg==",
+        "expected": "invalid escape sequence \"\\\\\\xb3\" in string",
+        "name": "escape-byte-b3"
+    },
+    {
+        "base64": "tA==",
+        "expected": "invalid character '\\xb4' looking for beginning of value",
+        "name": "byte-b4"
+    },
+    {
+        "base64": "IrQi",
+        "expected": null,
+        "name": "string-byte-b4",
+        "value": "�"
+    },
+    {
+        "base64": "Ily0Ig==",
+        "expected": "invalid escape sequence \"\\\\\\xb4\" in string",
+        "name": "escape-byte-b4"
+    },
+    {
+        "base64": "tQ==",
+        "expected": "invalid character '\\xb5' looking for beginning of value",
+        "name": "byte-b5"
+    },
+    {
+        "base64": "IrUi",
+        "expected": null,
+        "name": "string-byte-b5",
+        "value": "�"
+    },
+    {
+        "base64": "Ily1Ig==",
+        "expected": "invalid escape sequence \"\\\\\\xb5\" in string",
+        "name": "escape-byte-b5"
+    },
+    {
+        "base64": "tg==",
+        "expected": "invalid character '\\xb6' looking for beginning of value",
+        "name": "byte-b6"
+    },
+    {
+        "base64": "IrYi",
+        "expected": null,
+        "name": "string-byte-b6",
+        "value": "�"
+    },
+    {
+        "base64": "Ily2Ig==",
+        "expected": "invalid escape sequence \"\\\\\\xb6\" in string",
+        "name": "escape-byte-b6"
+    },
+    {
+        "base64": "tw==",
+        "expected": "invalid character '\\xb7' looking for beginning of value",
+        "name": "byte-b7"
+    },
+    {
+        "base64": "Irci",
+        "expected": null,
+        "name": "string-byte-b7",
+        "value": "�"
+    },
+    {
+        "base64": "Ily3Ig==",
+        "expected": "invalid escape sequence \"\\\\\\xb7\" in string",
+        "name": "escape-byte-b7"
+    },
+    {
+        "base64": "uA==",
+        "expected": "invalid character '\\xb8' looking for beginning of value",
+        "name": "byte-b8"
+    },
+    {
+        "base64": "Irgi",
+        "expected": null,
+        "name": "string-byte-b8",
+        "value": "�"
+    },
+    {
+        "base64": "Ily4Ig==",
+        "expected": "invalid escape sequence \"\\\\\\xb8\" in string",
+        "name": "escape-byte-b8"
+    },
+    {
+        "base64": "uQ==",
+        "expected": "invalid character '\\xb9' looking for beginning of value",
+        "name": "byte-b9"
+    },
+    {
+        "base64": "Irki",
+        "expected": null,
+        "name": "string-byte-b9",
+        "value": "�"
+    },
+    {
+        "base64": "Ily5Ig==",
+        "expected": "invalid escape sequence \"\\\\\\xb9\" in string",
+        "name": "escape-byte-b9"
+    },
+    {
+        "base64": "ug==",
+        "expected": "invalid character '\\xba' looking for beginning of value",
+        "name": "byte-ba"
+    },
+    {
+        "base64": "Iroi",
+        "expected": null,
+        "name": "string-byte-ba",
+        "value": "�"
+    },
+    {
+        "base64": "Ily6Ig==",
+        "expected": "invalid escape sequence \"\\\\\\xba\" in string",
+        "name": "escape-byte-ba"
+    },
+    {
+        "base64": "uw==",
+        "expected": "invalid character '\\xbb' looking for beginning of value",
+        "name": "byte-bb"
+    },
+    {
+        "base64": "Irsi",
+        "expected": null,
+        "name": "string-byte-bb",
+        "value": "�"
+    },
+    {
+        "base64": "Ily7Ig==",
+        "expected": "invalid escape sequence \"\\\\\\xbb\" in string",
+        "name": "escape-byte-bb"
+    },
+    {
+        "base64": "vA==",
+        "expected": "invalid character '\\xbc' looking for beginning of value",
+        "name": "byte-bc"
+    },
+    {
+        "base64": "Irwi",
+        "expected": null,
+        "name": "string-byte-bc",
+        "value": "�"
+    },
+    {
+        "base64": "Ily8Ig==",
+        "expected": "invalid escape sequence \"\\\\\\xbc\" in string",
+        "name": "escape-byte-bc"
+    },
+    {
+        "base64": "vQ==",
+        "expected": "invalid character '\\xbd' looking for beginning of value",
+        "name": "byte-bd"
+    },
+    {
+        "base64": "Ir0i",
+        "expected": null,
+        "name": "string-byte-bd",
+        "value": "�"
+    },
+    {
+        "base64": "Ily9Ig==",
+        "expected": "invalid escape sequence \"\\\\\\xbd\" in string",
+        "name": "escape-byte-bd"
+    },
+    {
+        "base64": "vg==",
+        "expected": "invalid character '\\xbe' looking for beginning of value",
+        "name": "byte-be"
+    },
+    {
+        "base64": "Ir4i",
+        "expected": null,
+        "name": "string-byte-be",
+        "value": "�"
+    },
+    {
+        "base64": "Ily+Ig==",
+        "expected": "invalid escape sequence \"\\\\\\xbe\" in string",
+        "name": "escape-byte-be"
+    },
+    {
+        "base64": "vw==",
+        "expected": "invalid character '\\xbf' looking for beginning of value",
+        "name": "byte-bf"
+    },
+    {
+        "base64": "Ir8i",
+        "expected": null,
+        "name": "string-byte-bf",
+        "value": "�"
+    },
+    {
+        "base64": "Ily/Ig==",
+        "expected": "invalid escape sequence \"\\\\\\xbf\" in string",
+        "name": "escape-byte-bf"
+    },
+    {
+        "base64": "wA==",
+        "expected": "invalid character '\\xc0' looking for beginning of value",
+        "name": "byte-c0"
+    },
+    {
+        "base64": "IsAi",
+        "expected": null,
+        "name": "string-byte-c0",
+        "value": "�"
+    },
+    {
+        "base64": "IlzAIg==",
+        "expected": "invalid escape sequence \"\\\\\\xc0\" in string",
+        "name": "escape-byte-c0"
+    },
+    {
+        "base64": "wQ==",
+        "expected": "invalid character '\\xc1' looking for beginning of value",
+        "name": "byte-c1"
+    },
+    {
+        "base64": "IsEi",
+        "expected": null,
+        "name": "string-byte-c1",
+        "value": "�"
+    },
+    {
+        "base64": "IlzBIg==",
+        "expected": "invalid escape sequence \"\\\\\\xc1\" in string",
+        "name": "escape-byte-c1"
+    },
+    {
+        "base64": "wg==",
+        "expected": "invalid character '\\xc2' looking for beginning of value",
+        "name": "byte-c2"
+    },
+    {
+        "base64": "IsIi",
+        "expected": null,
+        "name": "string-byte-c2",
+        "value": "�"
+    },
+    {
+        "base64": "IlzCIg==",
+        "expected": "invalid escape sequence \"\\\\\\xc2\" in string",
+        "name": "escape-byte-c2"
+    },
+    {
+        "base64": "ww==",
+        "expected": "invalid character '\\xc3' looking for beginning of value",
+        "name": "byte-c3"
+    },
+    {
+        "base64": "IsMi",
+        "expected": null,
+        "name": "string-byte-c3",
+        "value": "�"
+    },
+    {
+        "base64": "IlzDIg==",
+        "expected": "invalid escape sequence \"\\\\\\xc3\" in string",
+        "name": "escape-byte-c3"
+    },
+    {
+        "base64": "xA==",
+        "expected": "invalid character '\\xc4' looking for beginning of value",
+        "name": "byte-c4"
+    },
+    {
+        "base64": "IsQi",
+        "expected": null,
+        "name": "string-byte-c4",
+        "value": "�"
+    },
+    {
+        "base64": "IlzEIg==",
+        "expected": "invalid escape sequence \"\\\\\\xc4\" in string",
+        "name": "escape-byte-c4"
+    },
+    {
+        "base64": "xQ==",
+        "expected": "invalid character '\\xc5' looking for beginning of value",
+        "name": "byte-c5"
+    },
+    {
+        "base64": "IsUi",
+        "expected": null,
+        "name": "string-byte-c5",
+        "value": "�"
+    },
+    {
+        "base64": "IlzFIg==",
+        "expected": "invalid escape sequence \"\\\\\\xc5\" in string",
+        "name": "escape-byte-c5"
+    },
+    {
+        "base64": "xg==",
+        "expected": "invalid character '\\xc6' looking for beginning of value",
+        "name": "byte-c6"
+    },
+    {
+        "base64": "IsYi",
+        "expected": null,
+        "name": "string-byte-c6",
+        "value": "�"
+    },
+    {
+        "base64": "IlzGIg==",
+        "expected": "invalid escape sequence \"\\\\\\xc6\" in string",
+        "name": "escape-byte-c6"
+    },
+    {
+        "base64": "xw==",
+        "expected": "invalid character '\\xc7' looking for beginning of value",
+        "name": "byte-c7"
+    },
+    {
+        "base64": "Isci",
+        "expected": null,
+        "name": "string-byte-c7",
+        "value": "�"
+    },
+    {
+        "base64": "IlzHIg==",
+        "expected": "invalid escape sequence \"\\\\\\xc7\" in string",
+        "name": "escape-byte-c7"
+    },
+    {
+        "base64": "yA==",
+        "expected": "invalid character '\\xc8' looking for beginning of value",
+        "name": "byte-c8"
+    },
+    {
+        "base64": "Isgi",
+        "expected": null,
+        "name": "string-byte-c8",
+        "value": "�"
+    },
+    {
+        "base64": "IlzIIg==",
+        "expected": "invalid escape sequence \"\\\\\\xc8\" in string",
+        "name": "escape-byte-c8"
+    },
+    {
+        "base64": "yQ==",
+        "expected": "invalid character '\\xc9' looking for beginning of value",
+        "name": "byte-c9"
+    },
+    {
+        "base64": "Iski",
+        "expected": null,
+        "name": "string-byte-c9",
+        "value": "�"
+    },
+    {
+        "base64": "IlzJIg==",
+        "expected": "invalid escape sequence \"\\\\\\xc9\" in string",
+        "name": "escape-byte-c9"
+    },
+    {
+        "base64": "yg==",
+        "expected": "invalid character '\\xca' looking for beginning of value",
+        "name": "byte-ca"
+    },
+    {
+        "base64": "Isoi",
+        "expected": null,
+        "name": "string-byte-ca",
+        "value": "�"
+    },
+    {
+        "base64": "IlzKIg==",
+        "expected": "invalid escape sequence \"\\\\\\xca\" in string",
+        "name": "escape-byte-ca"
+    },
+    {
+        "base64": "yw==",
+        "expected": "invalid character '\\xcb' looking for beginning of value",
+        "name": "byte-cb"
+    },
+    {
+        "base64": "Issi",
+        "expected": null,
+        "name": "string-byte-cb",
+        "value": "�"
+    },
+    {
+        "base64": "IlzLIg==",
+        "expected": "invalid escape sequence \"\\\\\\xcb\" in string",
+        "name": "escape-byte-cb"
+    },
+    {
+        "base64": "zA==",
+        "expected": "invalid character '\\xcc' looking for beginning of value",
+        "name": "byte-cc"
+    },
+    {
+        "base64": "Iswi",
+        "expected": null,
+        "name": "string-byte-cc",
+        "value": "�"
+    },
+    {
+        "base64": "IlzMIg==",
+        "expected": "invalid escape sequence \"\\\\\\xcc\" in string",
+        "name": "escape-byte-cc"
+    },
+    {
+        "base64": "zQ==",
+        "expected": "invalid character '\\xcd' looking for beginning of value",
+        "name": "byte-cd"
+    },
+    {
+        "base64": "Is0i",
+        "expected": null,
+        "name": "string-byte-cd",
+        "value": "�"
+    },
+    {
+        "base64": "IlzNIg==",
+        "expected": "invalid escape sequence \"\\\\\\xcd\" in string",
+        "name": "escape-byte-cd"
+    },
+    {
+        "base64": "zg==",
+        "expected": "invalid character '\\xce' looking for beginning of value",
+        "name": "byte-ce"
+    },
+    {
+        "base64": "Is4i",
+        "expected": null,
+        "name": "string-byte-ce",
+        "value": "�"
+    },
+    {
+        "base64": "IlzOIg==",
+        "expected": "invalid escape sequence \"\\\\\\xce\" in string",
+        "name": "escape-byte-ce"
+    },
+    {
+        "base64": "zw==",
+        "expected": "invalid character '\\xcf' looking for beginning of value",
+        "name": "byte-cf"
+    },
+    {
+        "base64": "Is8i",
+        "expected": null,
+        "name": "string-byte-cf",
+        "value": "�"
+    },
+    {
+        "base64": "IlzPIg==",
+        "expected": "invalid escape sequence \"\\\\\\xcf\" in string",
+        "name": "escape-byte-cf"
+    },
+    {
+        "base64": "0A==",
+        "expected": "invalid character '\\xd0' looking for beginning of value",
+        "name": "byte-d0"
+    },
+    {
+        "base64": "ItAi",
+        "expected": null,
+        "name": "string-byte-d0",
+        "value": "�"
+    },
+    {
+        "base64": "IlzQIg==",
+        "expected": "invalid escape sequence \"\\\\\\xd0\" in string",
+        "name": "escape-byte-d0"
+    },
+    {
+        "base64": "0Q==",
+        "expected": "invalid character '\\xd1' looking for beginning of value",
+        "name": "byte-d1"
+    },
+    {
+        "base64": "ItEi",
+        "expected": null,
+        "name": "string-byte-d1",
+        "value": "�"
+    },
+    {
+        "base64": "IlzRIg==",
+        "expected": "invalid escape sequence \"\\\\\\xd1\" in string",
+        "name": "escape-byte-d1"
+    },
+    {
+        "base64": "0g==",
+        "expected": "invalid character '\\xd2' looking for beginning of value",
+        "name": "byte-d2"
+    },
+    {
+        "base64": "ItIi",
+        "expected": null,
+        "name": "string-byte-d2",
+        "value": "�"
+    },
+    {
+        "base64": "IlzSIg==",
+        "expected": "invalid escape sequence \"\\\\\\xd2\" in string",
+        "name": "escape-byte-d2"
+    },
+    {
+        "base64": "0w==",
+        "expected": "invalid character '\\xd3' looking for beginning of value",
+        "name": "byte-d3"
+    },
+    {
+        "base64": "ItMi",
+        "expected": null,
+        "name": "string-byte-d3",
+        "value": "�"
+    },
+    {
+        "base64": "IlzTIg==",
+        "expected": "invalid escape sequence \"\\\\\\xd3\" in string",
+        "name": "escape-byte-d3"
+    },
+    {
+        "base64": "1A==",
+        "expected": "invalid character '\\xd4' looking for beginning of value",
+        "name": "byte-d4"
+    },
+    {
+        "base64": "ItQi",
+        "expected": null,
+        "name": "string-byte-d4",
+        "value": "�"
+    },
+    {
+        "base64": "IlzUIg==",
+        "expected": "invalid escape sequence \"\\\\\\xd4\" in string",
+        "name": "escape-byte-d4"
+    },
+    {
+        "base64": "1Q==",
+        "expected": "invalid character '\\xd5' looking for beginning of value",
+        "name": "byte-d5"
+    },
+    {
+        "base64": "ItUi",
+        "expected": null,
+        "name": "string-byte-d5",
+        "value": "�"
+    },
+    {
+        "base64": "IlzVIg==",
+        "expected": "invalid escape sequence \"\\\\\\xd5\" in string",
+        "name": "escape-byte-d5"
+    },
+    {
+        "base64": "1g==",
+        "expected": "invalid character '\\xd6' looking for beginning of value",
+        "name": "byte-d6"
+    },
+    {
+        "base64": "ItYi",
+        "expected": null,
+        "name": "string-byte-d6",
+        "value": "�"
+    },
+    {
+        "base64": "IlzWIg==",
+        "expected": "invalid escape sequence \"\\\\\\xd6\" in string",
+        "name": "escape-byte-d6"
+    },
+    {
+        "base64": "1w==",
+        "expected": "invalid character '\\xd7' looking for beginning of value",
+        "name": "byte-d7"
+    },
+    {
+        "base64": "Itci",
+        "expected": null,
+        "name": "string-byte-d7",
+        "value": "�"
+    },
+    {
+        "base64": "IlzXIg==",
+        "expected": "invalid escape sequence \"\\\\\\xd7\" in string",
+        "name": "escape-byte-d7"
+    },
+    {
+        "base64": "2A==",
+        "expected": "invalid character '\\xd8' looking for beginning of value",
+        "name": "byte-d8"
+    },
+    {
+        "base64": "Itgi",
+        "expected": null,
+        "name": "string-byte-d8",
+        "value": "�"
+    },
+    {
+        "base64": "IlzYIg==",
+        "expected": "invalid escape sequence \"\\\\\\xd8\" in string",
+        "name": "escape-byte-d8"
+    },
+    {
+        "base64": "2Q==",
+        "expected": "invalid character '\\xd9' looking for beginning of value",
+        "name": "byte-d9"
+    },
+    {
+        "base64": "Itki",
+        "expected": null,
+        "name": "string-byte-d9",
+        "value": "�"
+    },
+    {
+        "base64": "IlzZIg==",
+        "expected": "invalid escape sequence \"\\\\\\xd9\" in string",
+        "name": "escape-byte-d9"
+    },
+    {
+        "base64": "2g==",
+        "expected": "invalid character '\\xda' looking for beginning of value",
+        "name": "byte-da"
+    },
+    {
+        "base64": "Itoi",
+        "expected": null,
+        "name": "string-byte-da",
+        "value": "�"
+    },
+    {
+        "base64": "IlzaIg==",
+        "expected": "invalid escape sequence \"\\\\\\xda\" in string",
+        "name": "escape-byte-da"
+    },
+    {
+        "base64": "2w==",
+        "expected": "invalid character '\\xdb' looking for beginning of value",
+        "name": "byte-db"
+    },
+    {
+        "base64": "Itsi",
+        "expected": null,
+        "name": "string-byte-db",
+        "value": "�"
+    },
+    {
+        "base64": "IlzbIg==",
+        "expected": "invalid escape sequence \"\\\\\\xdb\" in string",
+        "name": "escape-byte-db"
+    },
+    {
+        "base64": "3A==",
+        "expected": "invalid character '\\xdc' looking for beginning of value",
+        "name": "byte-dc"
+    },
+    {
+        "base64": "Itwi",
+        "expected": null,
+        "name": "string-byte-dc",
+        "value": "�"
+    },
+    {
+        "base64": "IlzcIg==",
+        "expected": "invalid escape sequence \"\\\\\\xdc\" in string",
+        "name": "escape-byte-dc"
+    },
+    {
+        "base64": "3Q==",
+        "expected": "invalid character '\\xdd' looking for beginning of value",
+        "name": "byte-dd"
+    },
+    {
+        "base64": "It0i",
+        "expected": null,
+        "name": "string-byte-dd",
+        "value": "�"
+    },
+    {
+        "base64": "IlzdIg==",
+        "expected": "invalid escape sequence \"\\\\\\xdd\" in string",
+        "name": "escape-byte-dd"
+    },
+    {
+        "base64": "3g==",
+        "expected": "invalid character '\\xde' looking for beginning of value",
+        "name": "byte-de"
+    },
+    {
+        "base64": "It4i",
+        "expected": null,
+        "name": "string-byte-de",
+        "value": "�"
+    },
+    {
+        "base64": "IlzeIg==",
+        "expected": "invalid escape sequence \"\\\\\\xde\" in string",
+        "name": "escape-byte-de"
+    },
+    {
+        "base64": "3w==",
+        "expected": "invalid character '\\xdf' looking for beginning of value",
+        "name": "byte-df"
+    },
+    {
+        "base64": "It8i",
+        "expected": null,
+        "name": "string-byte-df",
+        "value": "�"
+    },
+    {
+        "base64": "IlzfIg==",
+        "expected": "invalid escape sequence \"\\\\\\xdf\" in string",
+        "name": "escape-byte-df"
+    },
+    {
+        "base64": "4A==",
+        "expected": "invalid character '\\xe0' looking for beginning of value",
+        "name": "byte-e0"
+    },
+    {
+        "base64": "IuAi",
+        "expected": null,
+        "name": "string-byte-e0",
+        "value": "�"
+    },
+    {
+        "base64": "IlzgIg==",
+        "expected": "invalid escape sequence \"\\\\\\xe0\" in string",
+        "name": "escape-byte-e0"
+    },
+    {
+        "base64": "4Q==",
+        "expected": "invalid character '\\xe1' looking for beginning of value",
+        "name": "byte-e1"
+    },
+    {
+        "base64": "IuEi",
+        "expected": null,
+        "name": "string-byte-e1",
+        "value": "�"
+    },
+    {
+        "base64": "IlzhIg==",
+        "expected": "invalid escape sequence \"\\\\\\xe1\" in string",
+        "name": "escape-byte-e1"
+    },
+    {
+        "base64": "4g==",
+        "expected": "invalid character '\\xe2' looking for beginning of value",
+        "name": "byte-e2"
+    },
+    {
+        "base64": "IuIi",
+        "expected": null,
+        "name": "string-byte-e2",
+        "value": "�"
+    },
+    {
+        "base64": "IlziIg==",
+        "expected": "invalid escape sequence \"\\\\\\xe2\" in string",
+        "name": "escape-byte-e2"
+    },
+    {
+        "base64": "4w==",
+        "expected": "invalid character '\\xe3' looking for beginning of value",
+        "name": "byte-e3"
+    },
+    {
+        "base64": "IuMi",
+        "expected": null,
+        "name": "string-byte-e3",
+        "value": "�"
+    },
+    {
+        "base64": "IlzjIg==",
+        "expected": "invalid escape sequence \"\\\\\\xe3\" in string",
+        "name": "escape-byte-e3"
+    },
+    {
+        "base64": "5A==",
+        "expected": "invalid character '\\xe4' looking for beginning of value",
+        "name": "byte-e4"
+    },
+    {
+        "base64": "IuQi",
+        "expected": null,
+        "name": "string-byte-e4",
+        "value": "�"
+    },
+    {
+        "base64": "IlzkIg==",
+        "expected": "invalid escape sequence \"\\\\\\xe4\" in string",
+        "name": "escape-byte-e4"
+    },
+    {
+        "base64": "5Q==",
+        "expected": "invalid character '\\xe5' looking for beginning of value",
+        "name": "byte-e5"
+    },
+    {
+        "base64": "IuUi",
+        "expected": null,
+        "name": "string-byte-e5",
+        "value": "�"
+    },
+    {
+        "base64": "IlzlIg==",
+        "expected": "invalid escape sequence \"\\\\\\xe5\" in string",
+        "name": "escape-byte-e5"
+    },
+    {
+        "base64": "5g==",
+        "expected": "invalid character '\\xe6' looking for beginning of value",
+        "name": "byte-e6"
+    },
+    {
+        "base64": "IuYi",
+        "expected": null,
+        "name": "string-byte-e6",
+        "value": "�"
+    },
+    {
+        "base64": "IlzmIg==",
+        "expected": "invalid escape sequence \"\\\\\\xe6\" in string",
+        "name": "escape-byte-e6"
+    },
+    {
+        "base64": "5w==",
+        "expected": "invalid character '\\xe7' looking for beginning of value",
+        "name": "byte-e7"
+    },
+    {
+        "base64": "Iuci",
+        "expected": null,
+        "name": "string-byte-e7",
+        "value": "�"
+    },
+    {
+        "base64": "IlznIg==",
+        "expected": "invalid escape sequence \"\\\\\\xe7\" in string",
+        "name": "escape-byte-e7"
+    },
+    {
+        "base64": "6A==",
+        "expected": "invalid character '\\xe8' looking for beginning of value",
+        "name": "byte-e8"
+    },
+    {
+        "base64": "Iugi",
+        "expected": null,
+        "name": "string-byte-e8",
+        "value": "�"
+    },
+    {
+        "base64": "IlzoIg==",
+        "expected": "invalid escape sequence \"\\\\\\xe8\" in string",
+        "name": "escape-byte-e8"
+    },
+    {
+        "base64": "6Q==",
+        "expected": "invalid character '\\xe9' looking for beginning of value",
+        "name": "byte-e9"
+    },
+    {
+        "base64": "Iuki",
+        "expected": null,
+        "name": "string-byte-e9",
+        "value": "�"
+    },
+    {
+        "base64": "IlzpIg==",
+        "expected": "invalid escape sequence \"\\\\\\xe9\" in string",
+        "name": "escape-byte-e9"
+    },
+    {
+        "base64": "6g==",
+        "expected": "invalid character '\\xea' looking for beginning of value",
+        "name": "byte-ea"
+    },
+    {
+        "base64": "Iuoi",
+        "expected": null,
+        "name": "string-byte-ea",
+        "value": "�"
+    },
+    {
+        "base64": "IlzqIg==",
+        "expected": "invalid escape sequence \"\\\\\\xea\" in string",
+        "name": "escape-byte-ea"
+    },
+    {
+        "base64": "6w==",
+        "expected": "invalid character '\\xeb' looking for beginning of value",
+        "name": "byte-eb"
+    },
+    {
+        "base64": "Iusi",
+        "expected": null,
+        "name": "string-byte-eb",
+        "value": "�"
+    },
+    {
+        "base64": "IlzrIg==",
+        "expected": "invalid escape sequence \"\\\\\\xeb\" in string",
+        "name": "escape-byte-eb"
+    },
+    {
+        "base64": "7A==",
+        "expected": "invalid character '\\xec' looking for beginning of value",
+        "name": "byte-ec"
+    },
+    {
+        "base64": "Iuwi",
+        "expected": null,
+        "name": "string-byte-ec",
+        "value": "�"
+    },
+    {
+        "base64": "IlzsIg==",
+        "expected": "invalid escape sequence \"\\\\\\xec\" in string",
+        "name": "escape-byte-ec"
+    },
+    {
+        "base64": "7Q==",
+        "expected": "invalid character '\\xed' looking for beginning of value",
+        "name": "byte-ed"
+    },
+    {
+        "base64": "Iu0i",
+        "expected": null,
+        "name": "string-byte-ed",
+        "value": "�"
+    },
+    {
+        "base64": "IlztIg==",
+        "expected": "invalid escape sequence \"\\\\\\xed\" in string",
+        "name": "escape-byte-ed"
+    },
+    {
+        "base64": "7g==",
+        "expected": "invalid character '\\xee' looking for beginning of value",
+        "name": "byte-ee"
+    },
+    {
+        "base64": "Iu4i",
+        "expected": null,
+        "name": "string-byte-ee",
+        "value": "�"
+    },
+    {
+        "base64": "IlzuIg==",
+        "expected": "invalid escape sequence \"\\\\\\xee\" in string",
+        "name": "escape-byte-ee"
+    },
+    {
+        "base64": "7w==",
+        "expected": "invalid character '\\xef' looking for beginning of value",
+        "name": "byte-ef"
+    },
+    {
+        "base64": "Iu8i",
+        "expected": null,
+        "name": "string-byte-ef",
+        "value": "�"
+    },
+    {
+        "base64": "IlzvIg==",
+        "expected": "invalid escape sequence \"\\\\\\xef\" in string",
+        "name": "escape-byte-ef"
+    },
+    {
+        "base64": "8A==",
+        "expected": "invalid character '\\xf0' looking for beginning of value",
+        "name": "byte-f0"
+    },
+    {
+        "base64": "IvAi",
+        "expected": null,
+        "name": "string-byte-f0",
+        "value": "�"
+    },
+    {
+        "base64": "IlzwIg==",
+        "expected": "invalid escape sequence \"\\\\\\xf0\" in string",
+        "name": "escape-byte-f0"
+    },
+    {
+        "base64": "8Q==",
+        "expected": "invalid character '\\xf1' looking for beginning of value",
+        "name": "byte-f1"
+    },
+    {
+        "base64": "IvEi",
+        "expected": null,
+        "name": "string-byte-f1",
+        "value": "�"
+    },
+    {
+        "base64": "IlzxIg==",
+        "expected": "invalid escape sequence \"\\\\\\xf1\" in string",
+        "name": "escape-byte-f1"
+    },
+    {
+        "base64": "8g==",
+        "expected": "invalid character '\\xf2' looking for beginning of value",
+        "name": "byte-f2"
+    },
+    {
+        "base64": "IvIi",
+        "expected": null,
+        "name": "string-byte-f2",
+        "value": "�"
+    },
+    {
+        "base64": "IlzyIg==",
+        "expected": "invalid escape sequence \"\\\\\\xf2\" in string",
+        "name": "escape-byte-f2"
+    },
+    {
+        "base64": "8w==",
+        "expected": "invalid character '\\xf3' looking for beginning of value",
+        "name": "byte-f3"
+    },
+    {
+        "base64": "IvMi",
+        "expected": null,
+        "name": "string-byte-f3",
+        "value": "�"
+    },
+    {
+        "base64": "IlzzIg==",
+        "expected": "invalid escape sequence \"\\\\\\xf3\" in string",
+        "name": "escape-byte-f3"
+    },
+    {
+        "base64": "9A==",
+        "expected": "invalid character '\\xf4' looking for beginning of value",
+        "name": "byte-f4"
+    },
+    {
+        "base64": "IvQi",
+        "expected": null,
+        "name": "string-byte-f4",
+        "value": "�"
+    },
+    {
+        "base64": "Ilz0Ig==",
+        "expected": "invalid escape sequence \"\\\\\\xf4\" in string",
+        "name": "escape-byte-f4"
+    },
+    {
+        "base64": "9Q==",
+        "expected": "invalid character '\\xf5' looking for beginning of value",
+        "name": "byte-f5"
+    },
+    {
+        "base64": "IvUi",
+        "expected": null,
+        "name": "string-byte-f5",
+        "value": "�"
+    },
+    {
+        "base64": "Ilz1Ig==",
+        "expected": "invalid escape sequence \"\\\\\\xf5\" in string",
+        "name": "escape-byte-f5"
+    },
+    {
+        "base64": "9g==",
+        "expected": "invalid character '\\xf6' looking for beginning of value",
+        "name": "byte-f6"
+    },
+    {
+        "base64": "IvYi",
+        "expected": null,
+        "name": "string-byte-f6",
+        "value": "�"
+    },
+    {
+        "base64": "Ilz2Ig==",
+        "expected": "invalid escape sequence \"\\\\\\xf6\" in string",
+        "name": "escape-byte-f6"
+    },
+    {
+        "base64": "9w==",
+        "expected": "invalid character '\\xf7' looking for beginning of value",
+        "name": "byte-f7"
+    },
+    {
+        "base64": "Ivci",
+        "expected": null,
+        "name": "string-byte-f7",
+        "value": "�"
+    },
+    {
+        "base64": "Ilz3Ig==",
+        "expected": "invalid escape sequence \"\\\\\\xf7\" in string",
+        "name": "escape-byte-f7"
+    },
+    {
+        "base64": "+A==",
+        "expected": "invalid character '\\xf8' looking for beginning of value",
+        "name": "byte-f8"
+    },
+    {
+        "base64": "Ivgi",
+        "expected": null,
+        "name": "string-byte-f8",
+        "value": "�"
+    },
+    {
+        "base64": "Ilz4Ig==",
+        "expected": "invalid escape sequence \"\\\\\\xf8\" in string",
+        "name": "escape-byte-f8"
+    },
+    {
+        "base64": "+Q==",
+        "expected": "invalid character '\\xf9' looking for beginning of value",
+        "name": "byte-f9"
+    },
+    {
+        "base64": "Ivki",
+        "expected": null,
+        "name": "string-byte-f9",
+        "value": "�"
+    },
+    {
+        "base64": "Ilz5Ig==",
+        "expected": "invalid escape sequence \"\\\\\\xf9\" in string",
+        "name": "escape-byte-f9"
+    },
+    {
+        "base64": "+g==",
+        "expected": "invalid character '\\xfa' looking for beginning of value",
+        "name": "byte-fa"
+    },
+    {
+        "base64": "Ivoi",
+        "expected": null,
+        "name": "string-byte-fa",
+        "value": "�"
+    },
+    {
+        "base64": "Ilz6Ig==",
+        "expected": "invalid escape sequence \"\\\\\\xfa\" in string",
+        "name": "escape-byte-fa"
+    },
+    {
+        "base64": "+w==",
+        "expected": "invalid character '\\xfb' looking for beginning of value",
+        "name": "byte-fb"
+    },
+    {
+        "base64": "Ivsi",
+        "expected": null,
+        "name": "string-byte-fb",
+        "value": "�"
+    },
+    {
+        "base64": "Ilz7Ig==",
+        "expected": "invalid escape sequence \"\\\\\\xfb\" in string",
+        "name": "escape-byte-fb"
+    },
+    {
+        "base64": "/A==",
+        "expected": "invalid character '\\xfc' looking for beginning of value",
+        "name": "byte-fc"
+    },
+    {
+        "base64": "Ivwi",
+        "expected": null,
+        "name": "string-byte-fc",
+        "value": "�"
+    },
+    {
+        "base64": "Ilz8Ig==",
+        "expected": "invalid escape sequence \"\\\\\\xfc\" in string",
+        "name": "escape-byte-fc"
+    },
+    {
+        "base64": "/Q==",
+        "expected": "invalid character '\\xfd' looking for beginning of value",
+        "name": "byte-fd"
+    },
+    {
+        "base64": "Iv0i",
+        "expected": null,
+        "name": "string-byte-fd",
+        "value": "�"
+    },
+    {
+        "base64": "Ilz9Ig==",
+        "expected": "invalid escape sequence \"\\\\\\xfd\" in string",
+        "name": "escape-byte-fd"
+    },
+    {
+        "base64": "/g==",
+        "expected": "invalid character '\\xfe' looking for beginning of value",
+        "name": "byte-fe"
+    },
+    {
+        "base64": "Iv4i",
+        "expected": null,
+        "name": "string-byte-fe",
+        "value": "�"
+    },
+    {
+        "base64": "Ilz+Ig==",
+        "expected": "invalid escape sequence \"\\\\\\xfe\" in string",
+        "name": "escape-byte-fe"
+    },
+    {
+        "base64": "/w==",
+        "expected": "invalid character '\\xff' looking for beginning of value",
+        "name": "byte-ff"
+    },
+    {
+        "base64": "Iv8i",
+        "expected": null,
+        "name": "string-byte-ff",
+        "value": "�"
+    },
+    {
+        "base64": "Ilz/Ig==",
+        "expected": "invalid escape sequence \"\\\\\\xff\" in string",
+        "name": "escape-byte-ff"
+    },
+    {
+        "base64": "",
+        "expected": "EOF",
+        "name": "structure-0-0"
+    },
+    {
+        "base64": "IA==",
+        "expected": "EOF",
+        "name": "structure-0-1"
+    },
+    {
+        "base64": "ew==",
+        "expected": "unexpected end of JSON input",
+        "name": "structure-0-2"
+    },
+    {
+        "base64": "fQ==",
+        "expected": "invalid character '}' looking for beginning of value",
+        "name": "structure-0-3"
+    },
+    {
+        "base64": "Ww==",
+        "expected": "unexpected end of JSON input",
+        "name": "structure-0-4"
+    },
+    {
+        "base64": "XQ==",
+        "expected": "invalid character ']' looking for beginning of value",
+        "name": "structure-0-5"
+    },
+    {
+        "base64": "LA==",
+        "expected": "invalid character ',' looking for beginning of value",
+        "name": "structure-0-6"
+    },
+    {
+        "base64": "Og==",
+        "expected": "invalid character ':' looking for beginning of value",
+        "name": "structure-0-7"
+    },
+    {
+        "base64": "ImEi",
+        "expected": null,
+        "name": "structure-0-8",
+        "value": "a"
+    },
+    {
+        "base64": "Ilx1MHgi",
+        "expected": "invalid escape sequence `\\u0x\"` in string",
+        "name": "structure-0-9"
+    },
+    {
+        "base64": "Ilx1MHg=",
+        "expected": "invalid escape sequence `\\u0x` in string",
+        "name": "structure-0-10"
+    },
+    {
+        "base64": "Ilx1",
+        "expected": "unexpected EOF",
+        "name": "structure-0-11"
+    },
+    {
+        "base64": "Ilx1MA==",
+        "expected": "unexpected EOF",
+        "name": "structure-0-12"
+    },
+    {
+        "base64": "Ilx1MDAw",
+        "expected": "unexpected EOF",
+        "name": "structure-0-13"
+    },
+    {
+        "base64": "Ilx1MDAwMA==",
+        "expected": "unexpected EOF",
+        "name": "structure-0-14"
+    },
+    {
+        "base64": "bnVsbA==",
+        "expected": null,
+        "name": "structure-0-15",
+        "value": null
+    },
+    {
+        "base64": "bnVseA==",
+        "expected": "invalid character 'x' in literal null (expecting 'l')",
+        "name": "structure-0-16"
+    },
+    {
+        "base64": "dHJ1ZQ==",
+        "expected": null,
+        "name": "structure-0-17",
+        "value": true
+    },
+    {
+        "base64": "MA==",
+        "expected": null,
+        "name": "structure-0-18",
+        "value": {
+            "text": "0"
+        }
+    },
+    {
+        "base64": "MC4=",
+        "expected": "unexpected EOF",
+        "name": "structure-0-19"
+    },
+    {
+        "base64": "MC54",
+        "expected": "invalid character 'x' in numeric literal",
+        "name": "structure-0-20"
+    },
+    {
+        "base64": "eA==",
+        "expected": "invalid character 'x' looking for beginning of value",
+        "name": "structure-0-21"
+    },
+    {
+        "base64": "e30g",
+        "expected": null,
+        "name": "structure-1-0",
+        "value": {}
+    },
+    {
+        "base64": "e30gIA==",
+        "expected": null,
+        "name": "structure-1-1",
+        "value": {}
+    },
+    {
+        "base64": "e30gew==",
+        "expected": "expected exactly one JSON value",
+        "name": "structure-1-2"
+    },
+    {
+        "base64": "e30gfQ==",
+        "expected": "invalid character '}' looking for beginning of value",
+        "name": "structure-1-3"
+    },
+    {
+        "base64": "e30gWw==",
+        "expected": "expected exactly one JSON value",
+        "name": "structure-1-4"
+    },
+    {
+        "base64": "e30gXQ==",
+        "expected": "invalid character ']' looking for beginning of value",
+        "name": "structure-1-5"
+    },
+    {
+        "base64": "e30gLA==",
+        "expected": "invalid character ',' looking for beginning of value",
+        "name": "structure-1-6"
+    },
+    {
+        "base64": "e30gOg==",
+        "expected": "invalid character ':' looking for beginning of value",
+        "name": "structure-1-7"
+    },
+    {
+        "base64": "e30gImEi",
+        "expected": "expected exactly one JSON value",
+        "name": "structure-1-8"
+    },
+    {
+        "base64": "e30gIlx1MHgi",
+        "expected": "invalid escape sequence `\\u0x\"` in string",
+        "name": "structure-1-9"
+    },
+    {
+        "base64": "e30gIlx1MHg=",
+        "expected": "invalid escape sequence `\\u0x` in string",
+        "name": "structure-1-10"
+    },
+    {
+        "base64": "e30gIlx1",
+        "expected": "unexpected EOF",
+        "name": "structure-1-11"
+    },
+    {
+        "base64": "e30gIlx1MA==",
+        "expected": "unexpected EOF",
+        "name": "structure-1-12"
+    },
+    {
+        "base64": "e30gIlx1MDAw",
+        "expected": "unexpected EOF",
+        "name": "structure-1-13"
+    },
+    {
+        "base64": "e30gIlx1MDAwMA==",
+        "expected": "unexpected EOF",
+        "name": "structure-1-14"
+    },
+    {
+        "base64": "e30gbnVsbA==",
+        "expected": "expected exactly one JSON value",
+        "name": "structure-1-15"
+    },
+    {
+        "base64": "e30gbnVseA==",
+        "expected": "invalid character 'x' in literal null (expecting 'l')",
+        "name": "structure-1-16"
+    },
+    {
+        "base64": "e30gdHJ1ZQ==",
+        "expected": "expected exactly one JSON value",
+        "name": "structure-1-17"
+    },
+    {
+        "base64": "e30gMA==",
+        "expected": "expected exactly one JSON value",
+        "name": "structure-1-18"
+    },
+    {
+        "base64": "e30gMC4=",
+        "expected": "unexpected EOF",
+        "name": "structure-1-19"
+    },
+    {
+        "base64": "e30gMC54",
+        "expected": "invalid character 'x' in numeric literal",
+        "name": "structure-1-20"
+    },
+    {
+        "base64": "e30geA==",
+        "expected": "invalid character 'x' looking for beginning of value",
+        "name": "structure-1-21"
+    },
+    {
+        "base64": "Ww==",
+        "expected": "unexpected end of JSON input",
+        "name": "structure-2-0"
+    },
+    {
+        "base64": "WyA=",
+        "expected": "unexpected end of JSON input",
+        "name": "structure-2-1"
+    },
+    {
+        "base64": "W3s=",
+        "expected": "unexpected end of JSON input",
+        "name": "structure-2-2"
+    },
+    {
+        "base64": "W30=",
+        "expected": "invalid character '}' looking for beginning of value",
+        "name": "structure-2-3"
+    },
+    {
+        "base64": "W1s=",
+        "expected": "unexpected end of JSON input",
+        "name": "structure-2-4"
+    },
+    {
+        "base64": "W10=",
+        "expected": null,
+        "name": "structure-2-5",
+        "value": []
+    },
+    {
+        "base64": "Wyw=",
+        "expected": "invalid character ',' looking for beginning of value",
+        "name": "structure-2-6"
+    },
+    {
+        "base64": "Wzo=",
+        "expected": "invalid character ':' looking for beginning of value",
+        "name": "structure-2-7"
+    },
+    {
+        "base64": "WyJhIg==",
+        "expected": "unexpected end of JSON input",
+        "name": "structure-2-8"
+    },
+    {
+        "base64": "WyJcdTB4Ig==",
+        "expected": "invalid escape sequence `\\u0x\"` in string",
+        "name": "structure-2-9"
+    },
+    {
+        "base64": "WyJcdTB4",
+        "expected": "invalid escape sequence `\\u0x` in string",
+        "name": "structure-2-10"
+    },
+    {
+        "base64": "WyJcdQ==",
+        "expected": "unexpected EOF",
+        "name": "structure-2-11"
+    },
+    {
+        "base64": "WyJcdTA=",
+        "expected": "unexpected EOF",
+        "name": "structure-2-12"
+    },
+    {
+        "base64": "WyJcdTAwMA==",
+        "expected": "unexpected EOF",
+        "name": "structure-2-13"
+    },
+    {
+        "base64": "WyJcdTAwMDA=",
+        "expected": "unexpected EOF",
+        "name": "structure-2-14"
+    },
+    {
+        "base64": "W251bGw=",
+        "expected": "unexpected end of JSON input",
+        "name": "structure-2-15"
+    },
+    {
+        "base64": "W251bHg=",
+        "expected": "invalid character 'x' in literal null (expecting 'l')",
+        "name": "structure-2-16"
+    },
+    {
+        "base64": "W3RydWU=",
+        "expected": "unexpected end of JSON input",
+        "name": "structure-2-17"
+    },
+    {
+        "base64": "WzA=",
+        "expected": "unexpected end of JSON input",
+        "name": "structure-2-18"
+    },
+    {
+        "base64": "WzAu",
+        "expected": "unexpected EOF",
+        "name": "structure-2-19"
+    },
+    {
+        "base64": "WzAueA==",
+        "expected": "invalid character 'x' in numeric literal",
+        "name": "structure-2-20"
+    },
+    {
+        "base64": "W3g=",
+        "expected": "invalid character 'x' looking for beginning of value",
+        "name": "structure-2-21"
+    },
+    {
+        "base64": "WzA=",
+        "expected": "unexpected end of JSON input",
+        "name": "structure-3-0"
+    },
+    {
+        "base64": "WzAg",
+        "expected": "unexpected end of JSON input",
+        "name": "structure-3-1"
+    },
+    {
+        "base64": "WzB7",
+        "expected": "invalid character '{' after array element",
+        "name": "structure-3-2"
+    },
+    {
+        "base64": "WzB9",
+        "expected": "invalid character '}' after array element",
+        "name": "structure-3-3"
+    },
+    {
+        "base64": "WzBb",
+        "expected": "invalid character '[' after array element",
+        "name": "structure-3-4"
+    },
+    {
+        "base64": "WzBd",
+        "expected": null,
+        "name": "structure-3-5",
+        "value": [
+            {
+                "text": "0"
+            }
+        ]
+    },
+    {
+        "base64": "WzAs",
+        "expected": "unexpected end of JSON input",
+        "name": "structure-3-6"
+    },
+    {
+        "base64": "WzA6",
+        "expected": "invalid character ':' after array element",
+        "name": "structure-3-7"
+    },
+    {
+        "base64": "WzAiYSI=",
+        "expected": "invalid character '\"' after array element",
+        "name": "structure-3-8"
+    },
+    {
+        "base64": "WzAiXHUweCI=",
+        "expected": "invalid character '\"' after array element",
+        "name": "structure-3-9"
+    },
+    {
+        "base64": "WzAiXHUweA==",
+        "expected": "invalid character '\"' after array element",
+        "name": "structure-3-10"
+    },
+    {
+        "base64": "WzAiXHU=",
+        "expected": "invalid character '\"' after array element",
+        "name": "structure-3-11"
+    },
+    {
+        "base64": "WzAiXHUw",
+        "expected": "invalid character '\"' after array element",
+        "name": "structure-3-12"
+    },
+    {
+        "base64": "WzAiXHUwMDA=",
+        "expected": "invalid character '\"' after array element",
+        "name": "structure-3-13"
+    },
+    {
+        "base64": "WzAiXHUwMDAw",
+        "expected": "invalid character '\"' after array element",
+        "name": "structure-3-14"
+    },
+    {
+        "base64": "WzBudWxs",
+        "expected": "invalid character 'n' after array element",
+        "name": "structure-3-15"
+    },
+    {
+        "base64": "WzBudWx4",
+        "expected": "invalid character 'n' after array element",
+        "name": "structure-3-16"
+    },
+    {
+        "base64": "WzB0cnVl",
+        "expected": "invalid character 't' after array element",
+        "name": "structure-3-17"
+    },
+    {
+        "base64": "WzAw",
+        "expected": "invalid character '0' after array element",
+        "name": "structure-3-18"
+    },
+    {
+        "base64": "WzAwLg==",
+        "expected": "invalid character '0' after array element",
+        "name": "structure-3-19"
+    },
+    {
+        "base64": "WzAwLng=",
+        "expected": "invalid character '0' after array element",
+        "name": "structure-3-20"
+    },
+    {
+        "base64": "WzB4",
+        "expected": "invalid character 'x' after array element",
+        "name": "structure-3-21"
+    },
+    {
+        "base64": "WzAs",
+        "expected": "unexpected end of JSON input",
+        "name": "structure-4-0"
+    },
+    {
+        "base64": "WzAsIA==",
+        "expected": "unexpected end of JSON input",
+        "name": "structure-4-1"
+    },
+    {
+        "base64": "WzAsew==",
+        "expected": "unexpected end of JSON input",
+        "name": "structure-4-2"
+    },
+    {
+        "base64": "WzAsfQ==",
+        "expected": "invalid character ',' looking for beginning of value",
+        "name": "structure-4-3"
+    },
+    {
+        "base64": "WzAsWw==",
+        "expected": "unexpected end of JSON input",
+        "name": "structure-4-4"
+    },
+    {
+        "base64": "WzAsXQ==",
+        "expected": "invalid character ',' looking for beginning of value",
+        "name": "structure-4-5"
+    },
+    {
+        "base64": "WzAsLA==",
+        "expected": "invalid character ',' looking for beginning of value",
+        "name": "structure-4-6"
+    },
+    {
+        "base64": "WzAsOg==",
+        "expected": "invalid character ':' looking for beginning of value",
+        "name": "structure-4-7"
+    },
+    {
+        "base64": "WzAsImEi",
+        "expected": "unexpected end of JSON input",
+        "name": "structure-4-8"
+    },
+    {
+        "base64": "WzAsIlx1MHgi",
+        "expected": "invalid escape sequence `\\u0x\"` in string",
+        "name": "structure-4-9"
+    },
+    {
+        "base64": "WzAsIlx1MHg=",
+        "expected": "invalid escape sequence `\\u0x` in string",
+        "name": "structure-4-10"
+    },
+    {
+        "base64": "WzAsIlx1",
+        "expected": "unexpected EOF",
+        "name": "structure-4-11"
+    },
+    {
+        "base64": "WzAsIlx1MA==",
+        "expected": "unexpected EOF",
+        "name": "structure-4-12"
+    },
+    {
+        "base64": "WzAsIlx1MDAw",
+        "expected": "unexpected EOF",
+        "name": "structure-4-13"
+    },
+    {
+        "base64": "WzAsIlx1MDAwMA==",
+        "expected": "unexpected EOF",
+        "name": "structure-4-14"
+    },
+    {
+        "base64": "WzAsbnVsbA==",
+        "expected": "unexpected end of JSON input",
+        "name": "structure-4-15"
+    },
+    {
+        "base64": "WzAsbnVseA==",
+        "expected": "invalid character 'x' in literal null (expecting 'l')",
+        "name": "structure-4-16"
+    },
+    {
+        "base64": "WzAsdHJ1ZQ==",
+        "expected": "unexpected end of JSON input",
+        "name": "structure-4-17"
+    },
+    {
+        "base64": "WzAsMA==",
+        "expected": "unexpected end of JSON input",
+        "name": "structure-4-18"
+    },
+    {
+        "base64": "WzAsMC4=",
+        "expected": "unexpected EOF",
+        "name": "structure-4-19"
+    },
+    {
+        "base64": "WzAsMC54",
+        "expected": "invalid character 'x' in numeric literal",
+        "name": "structure-4-20"
+    },
+    {
+        "base64": "WzAseA==",
+        "expected": "invalid character 'x' looking for beginning of value",
+        "name": "structure-4-21"
+    },
+    {
+        "base64": "ew==",
+        "expected": "unexpected end of JSON input",
+        "name": "structure-5-0"
+    },
+    {
+        "base64": "eyA=",
+        "expected": "unexpected end of JSON input",
+        "name": "structure-5-1"
+    },
+    {
+        "base64": "e3s=",
+        "expected": "object member name must be a string",
+        "name": "structure-5-2"
+    },
+    {
+        "base64": "e30=",
+        "expected": null,
+        "name": "structure-5-3",
+        "value": {}
+    },
+    {
+        "base64": "e1s=",
+        "expected": "object member name must be a string",
+        "name": "structure-5-4"
+    },
+    {
+        "base64": "e10=",
+        "expected": "invalid character ']' looking for beginning of value",
+        "name": "structure-5-5"
+    },
+    {
+        "base64": "eyw=",
+        "expected": "invalid character ',' looking for beginning of value",
+        "name": "structure-5-6"
+    },
+    {
+        "base64": "ezo=",
+        "expected": "invalid character ':' looking for beginning of value",
+        "name": "structure-5-7"
+    },
+    {
+        "base64": "eyJhIg==",
+        "expected": "EOF",
+        "name": "structure-5-8"
+    },
+    {
+        "base64": "eyJcdTB4Ig==",
+        "expected": "invalid escape sequence `\\u0x\"` in string",
+        "name": "structure-5-9"
+    },
+    {
+        "base64": "eyJcdTB4",
+        "expected": "invalid escape sequence `\\u0x` in string",
+        "name": "structure-5-10"
+    },
+    {
+        "base64": "eyJcdQ==",
+        "expected": "unexpected EOF",
+        "name": "structure-5-11"
+    },
+    {
+        "base64": "eyJcdTA=",
+        "expected": "unexpected EOF",
+        "name": "structure-5-12"
+    },
+    {
+        "base64": "eyJcdTAwMA==",
+        "expected": "unexpected EOF",
+        "name": "structure-5-13"
+    },
+    {
+        "base64": "eyJcdTAwMDA=",
+        "expected": "unexpected EOF",
+        "name": "structure-5-14"
+    },
+    {
+        "base64": "e251bGw=",
+        "expected": "object member name must be a string",
+        "name": "structure-5-15"
+    },
+    {
+        "base64": "e251bHg=",
+        "expected": "invalid character 'x' in literal null (expecting 'l')",
+        "name": "structure-5-16"
+    },
+    {
+        "base64": "e3RydWU=",
+        "expected": "object member name must be a string",
+        "name": "structure-5-17"
+    },
+    {
+        "base64": "ezA=",
+        "expected": "object member name must be a string",
+        "name": "structure-5-18"
+    },
+    {
+        "base64": "ezAu",
+        "expected": "unexpected EOF",
+        "name": "structure-5-19"
+    },
+    {
+        "base64": "ezAueA==",
+        "expected": "invalid character 'x' in numeric literal",
+        "name": "structure-5-20"
+    },
+    {
+        "base64": "e3g=",
+        "expected": "invalid character 'x' looking for beginning of value",
+        "name": "structure-5-21"
+    },
+    {
+        "base64": "eyJhIg==",
+        "expected": "EOF",
+        "name": "structure-6-0"
+    },
+    {
+        "base64": "eyJhIiA=",
+        "expected": "EOF",
+        "name": "structure-6-1"
+    },
+    {
+        "base64": "eyJhIns=",
+        "expected": "invalid character '{' after object key",
+        "name": "structure-6-2"
+    },
+    {
+        "base64": "eyJhIn0=",
+        "expected": "invalid character '}' after object key",
+        "name": "structure-6-3"
+    },
+    {
+        "base64": "eyJhIls=",
+        "expected": "invalid character '[' after object key",
+        "name": "structure-6-4"
+    },
+    {
+        "base64": "eyJhIl0=",
+        "expected": "invalid character ']' after object key",
+        "name": "structure-6-5"
+    },
+    {
+        "base64": "eyJhIiw=",
+        "expected": "invalid character ',' after object key",
+        "name": "structure-6-6"
+    },
+    {
+        "base64": "eyJhIjo=",
+        "expected": "EOF",
+        "name": "structure-6-7"
+    },
+    {
+        "base64": "eyJhIiJhIg==",
+        "expected": "invalid character '\"' after object key",
+        "name": "structure-6-8"
+    },
+    {
+        "base64": "eyJhIiJcdTB4Ig==",
+        "expected": "invalid character '\"' after object key",
+        "name": "structure-6-9"
+    },
+    {
+        "base64": "eyJhIiJcdTB4",
+        "expected": "invalid character '\"' after object key",
+        "name": "structure-6-10"
+    },
+    {
+        "base64": "eyJhIiJcdQ==",
+        "expected": "invalid character '\"' after object key",
+        "name": "structure-6-11"
+    },
+    {
+        "base64": "eyJhIiJcdTA=",
+        "expected": "invalid character '\"' after object key",
+        "name": "structure-6-12"
+    },
+    {
+        "base64": "eyJhIiJcdTAwMA==",
+        "expected": "invalid character '\"' after object key",
+        "name": "structure-6-13"
+    },
+    {
+        "base64": "eyJhIiJcdTAwMDA=",
+        "expected": "invalid character '\"' after object key",
+        "name": "structure-6-14"
+    },
+    {
+        "base64": "eyJhIm51bGw=",
+        "expected": "invalid character 'n' after object key",
+        "name": "structure-6-15"
+    },
+    {
+        "base64": "eyJhIm51bHg=",
+        "expected": "invalid character 'n' after object key",
+        "name": "structure-6-16"
+    },
+    {
+        "base64": "eyJhInRydWU=",
+        "expected": "invalid character 't' after object key",
+        "name": "structure-6-17"
+    },
+    {
+        "base64": "eyJhIjA=",
+        "expected": "invalid character '0' after object key",
+        "name": "structure-6-18"
+    },
+    {
+        "base64": "eyJhIjAu",
+        "expected": "invalid character '0' after object key",
+        "name": "structure-6-19"
+    },
+    {
+        "base64": "eyJhIjAueA==",
+        "expected": "invalid character '0' after object key",
+        "name": "structure-6-20"
+    },
+    {
+        "base64": "eyJhIng=",
+        "expected": "invalid character 'x' after object key",
+        "name": "structure-6-21"
+    },
+    {
+        "base64": "eyJhIjo=",
+        "expected": "EOF",
+        "name": "structure-7-0"
+    },
+    {
+        "base64": "eyJhIjog",
+        "expected": "EOF",
+        "name": "structure-7-1"
+    },
+    {
+        "base64": "eyJhIjp7",
+        "expected": "unexpected end of JSON input",
+        "name": "structure-7-2"
+    },
+    {
+        "base64": "eyJhIjp9",
+        "expected": "missing value after object key",
+        "name": "structure-7-3"
+    },
+    {
+        "base64": "eyJhIjpb",
+        "expected": "unexpected end of JSON input",
+        "name": "structure-7-4"
+    },
+    {
+        "base64": "eyJhIjpd",
+        "expected": "invalid character ']' after object key:value pair",
+        "name": "structure-7-5"
+    },
+    {
+        "base64": "eyJhIjos",
+        "expected": "invalid character ',' looking for beginning of value",
+        "name": "structure-7-6"
+    },
+    {
+        "base64": "eyJhIjo6",
+        "expected": "invalid character ':' looking for beginning of value",
+        "name": "structure-7-7"
+    },
+    {
+        "base64": "eyJhIjoiYSI=",
+        "expected": "unexpected end of JSON input",
+        "name": "structure-7-8"
+    },
+    {
+        "base64": "eyJhIjoiXHUweCI=",
+        "expected": "invalid escape sequence `\\u0x\"` in string",
+        "name": "structure-7-9"
+    },
+    {
+        "base64": "eyJhIjoiXHUweA==",
+        "expected": "invalid escape sequence `\\u0x` in string",
+        "name": "structure-7-10"
+    },
+    {
+        "base64": "eyJhIjoiXHU=",
+        "expected": "unexpected EOF",
+        "name": "structure-7-11"
+    },
+    {
+        "base64": "eyJhIjoiXHUw",
+        "expected": "unexpected EOF",
+        "name": "structure-7-12"
+    },
+    {
+        "base64": "eyJhIjoiXHUwMDA=",
+        "expected": "unexpected EOF",
+        "name": "structure-7-13"
+    },
+    {
+        "base64": "eyJhIjoiXHUwMDAw",
+        "expected": "unexpected EOF",
+        "name": "structure-7-14"
+    },
+    {
+        "base64": "eyJhIjpudWxs",
+        "expected": "unexpected end of JSON input",
+        "name": "structure-7-15"
+    },
+    {
+        "base64": "eyJhIjpudWx4",
+        "expected": "invalid character 'x' in literal null (expecting 'l')",
+        "name": "structure-7-16"
+    },
+    {
+        "base64": "eyJhIjp0cnVl",
+        "expected": "unexpected end of JSON input",
+        "name": "structure-7-17"
+    },
+    {
+        "base64": "eyJhIjow",
+        "expected": "unexpected end of JSON input",
+        "name": "structure-7-18"
+    },
+    {
+        "base64": "eyJhIjowLg==",
+        "expected": "unexpected EOF",
+        "name": "structure-7-19"
+    },
+    {
+        "base64": "eyJhIjowLng=",
+        "expected": "invalid character 'x' in numeric literal",
+        "name": "structure-7-20"
+    },
+    {
+        "base64": "eyJhIjp4",
+        "expected": "invalid character 'x' looking for beginning of value",
+        "name": "structure-7-21"
+    },
+    {
+        "base64": "eyJhIjow",
+        "expected": "unexpected end of JSON input",
+        "name": "structure-8-0"
+    },
+    {
+        "base64": "eyJhIjowIA==",
+        "expected": "unexpected end of JSON input",
+        "name": "structure-8-1"
+    },
+    {
+        "base64": "eyJhIjowew==",
+        "expected": "invalid character '{' after object key:value pair",
+        "name": "structure-8-2"
+    },
+    {
+        "base64": "eyJhIjowfQ==",
+        "expected": null,
+        "name": "structure-8-3",
+        "value": {
+            "a": {
+                "text": "0"
+            }
+        }
+    },
+    {
+        "base64": "eyJhIjowWw==",
+        "expected": "invalid character '[' after object key:value pair",
+        "name": "structure-8-4"
+    },
+    {
+        "base64": "eyJhIjowXQ==",
+        "expected": "invalid character ']' after object key:value pair",
+        "name": "structure-8-5"
+    },
+    {
+        "base64": "eyJhIjowLA==",
+        "expected": "unexpected end of JSON input",
+        "name": "structure-8-6"
+    },
+    {
+        "base64": "eyJhIjowOg==",
+        "expected": "invalid character ':' after object key:value pair",
+        "name": "structure-8-7"
+    },
+    {
+        "base64": "eyJhIjowImEi",
+        "expected": "invalid character '\"' after object key:value pair",
+        "name": "structure-8-8"
+    },
+    {
+        "base64": "eyJhIjowIlx1MHgi",
+        "expected": "invalid character '\"' after object key:value pair",
+        "name": "structure-8-9"
+    },
+    {
+        "base64": "eyJhIjowIlx1MHg=",
+        "expected": "invalid character '\"' after object key:value pair",
+        "name": "structure-8-10"
+    },
+    {
+        "base64": "eyJhIjowIlx1",
+        "expected": "invalid character '\"' after object key:value pair",
+        "name": "structure-8-11"
+    },
+    {
+        "base64": "eyJhIjowIlx1MA==",
+        "expected": "invalid character '\"' after object key:value pair",
+        "name": "structure-8-12"
+    },
+    {
+        "base64": "eyJhIjowIlx1MDAw",
+        "expected": "invalid character '\"' after object key:value pair",
+        "name": "structure-8-13"
+    },
+    {
+        "base64": "eyJhIjowIlx1MDAwMA==",
+        "expected": "invalid character '\"' after object key:value pair",
+        "name": "structure-8-14"
+    },
+    {
+        "base64": "eyJhIjowbnVsbA==",
+        "expected": "invalid character 'n' after object key:value pair",
+        "name": "structure-8-15"
+    },
+    {
+        "base64": "eyJhIjowbnVseA==",
+        "expected": "invalid character 'n' after object key:value pair",
+        "name": "structure-8-16"
+    },
+    {
+        "base64": "eyJhIjowdHJ1ZQ==",
+        "expected": "invalid character 't' after object key:value pair",
+        "name": "structure-8-17"
+    },
+    {
+        "base64": "eyJhIjowMA==",
+        "expected": "invalid character '0' after object key:value pair",
+        "name": "structure-8-18"
+    },
+    {
+        "base64": "eyJhIjowMC4=",
+        "expected": "invalid character '0' after object key:value pair",
+        "name": "structure-8-19"
+    },
+    {
+        "base64": "eyJhIjowMC54",
+        "expected": "invalid character '0' after object key:value pair",
+        "name": "structure-8-20"
+    },
+    {
+        "base64": "eyJhIjoweA==",
+        "expected": "invalid character 'x' after object key:value pair",
+        "name": "structure-8-21"
+    },
+    {
+        "base64": "eyJhIjowLA==",
+        "expected": "unexpected end of JSON input",
+        "name": "structure-9-0"
+    },
+    {
+        "base64": "eyJhIjowLCA=",
+        "expected": "unexpected end of JSON input",
+        "name": "structure-9-1"
+    },
+    {
+        "base64": "eyJhIjowLHs=",
+        "expected": "object member name must be a string",
+        "name": "structure-9-2"
+    },
+    {
+        "base64": "eyJhIjowLH0=",
+        "expected": "invalid character ',' looking for beginning of value",
+        "name": "structure-9-3"
+    },
+    {
+        "base64": "eyJhIjowLFs=",
+        "expected": "object member name must be a string",
+        "name": "structure-9-4"
+    },
+    {
+        "base64": "eyJhIjowLF0=",
+        "expected": "invalid character ',' looking for beginning of value",
+        "name": "structure-9-5"
+    },
+    {
+        "base64": "eyJhIjowLCw=",
+        "expected": "invalid character ',' looking for beginning of value",
+        "name": "structure-9-6"
+    },
+    {
+        "base64": "eyJhIjowLDo=",
+        "expected": "invalid character ':' looking for beginning of value",
+        "name": "structure-9-7"
+    },
+    {
+        "base64": "eyJhIjowLCJhIg==",
+        "expected": "duplicate JSON property \"a\"",
+        "name": "structure-9-8"
+    },
+    {
+        "base64": "eyJhIjowLCJcdTB4Ig==",
+        "expected": "invalid escape sequence `\\u0x\"` in string",
+        "name": "structure-9-9"
+    },
+    {
+        "base64": "eyJhIjowLCJcdTB4",
+        "expected": "invalid escape sequence `\\u0x` in string",
+        "name": "structure-9-10"
+    },
+    {
+        "base64": "eyJhIjowLCJcdQ==",
+        "expected": "unexpected EOF",
+        "name": "structure-9-11"
+    },
+    {
+        "base64": "eyJhIjowLCJcdTA=",
+        "expected": "unexpected EOF",
+        "name": "structure-9-12"
+    },
+    {
+        "base64": "eyJhIjowLCJcdTAwMA==",
+        "expected": "unexpected EOF",
+        "name": "structure-9-13"
+    },
+    {
+        "base64": "eyJhIjowLCJcdTAwMDA=",
+        "expected": "unexpected EOF",
+        "name": "structure-9-14"
+    },
+    {
+        "base64": "eyJhIjowLG51bGw=",
+        "expected": "object member name must be a string",
+        "name": "structure-9-15"
+    },
+    {
+        "base64": "eyJhIjowLG51bHg=",
+        "expected": "invalid character 'x' in literal null (expecting 'l')",
+        "name": "structure-9-16"
+    },
+    {
+        "base64": "eyJhIjowLHRydWU=",
+        "expected": "object member name must be a string",
+        "name": "structure-9-17"
+    },
+    {
+        "base64": "eyJhIjowLDA=",
+        "expected": "object member name must be a string",
+        "name": "structure-9-18"
+    },
+    {
+        "base64": "eyJhIjowLDAu",
+        "expected": "unexpected EOF",
+        "name": "structure-9-19"
+    },
+    {
+        "base64": "eyJhIjowLDAueA==",
+        "expected": "invalid character 'x' in numeric literal",
+        "name": "structure-9-20"
+    },
+    {
+        "base64": "eyJhIjowLHg=",
+        "expected": "invalid character 'x' looking for beginning of value",
+        "name": "structure-9-21"
+    },
+    {
+        "base64": "IuKCQSI=",
+        "expected": null,
+        "name": "utf8-0",
+        "value": "��A"
+    },
+    {
+        "base64": "Iv8i",
+        "expected": null,
+        "name": "utf8-1",
+        "value": "�"
+    },
+    {
+        "base64": "IsCAIg==",
+        "expected": null,
+        "name": "utf8-2",
+        "value": "��"
+    },
+    {
+        "base64": "Iu2ggCI=",
+        "expected": null,
+        "name": "utf8-3",
+        "value": "���"
+    },
+    {
+        "base64": "IvCfmIAi",
+        "expected": null,
+        "name": "utf8-4",
+        "value": "😀"
+    },
+    {
+        "base64": "Iu+7vyI=",
+        "expected": null,
+        "name": "utf8-5",
+        "value": "\ufeff"
+    },
+    {
+        "base64": "77u/e30=",
+        "expected": "invalid character '\\ufeff' looking for beginning of value",
+        "name": "utf8-6"
+    },
+    {
+        "expected": null,
+        "name": "depth-[-10000",
+        "repeat": {
+            "close": "]",
+            "depth": 10000,
+            "open": "["
+        }
+    },
+    {
+        "expected": "exceeded max depth",
+        "name": "depth-[-10001",
+        "repeat": {
+            "close": "]",
+            "depth": 10001,
+            "open": "["
+        }
+    },
+    {
+        "expected": null,
+        "name": "depth-{\"a\":-10000",
+        "repeat": {
+            "close": "}",
+            "depth": 10000,
+            "open": "{\"a\":"
+        }
+    },
+    {
+        "expected": "exceeded max depth",
+        "name": "depth-{\"a\":-10001",
+        "repeat": {
+            "close": "}",
+            "depth": 10001,
+            "open": "{\"a\":"
+        }
+    }
+]

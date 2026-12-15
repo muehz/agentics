@@ -1,0 +1,44 @@
+[
+  {
+    "turn": 1,
+    "user": "Review \u003cthis\u003e \u0026 that\u2028now",
+    "assistant": "I checked the input.",
+    "actions": [
+      {
+        "event": 2,
+        "id": "c1",
+        "command": "Get-Content in.md",
+        "status": "completed",
+        "exit_code": 0,
+        "output_bytes": 6,
+        "output_sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03"
+      },
+      {
+        "event": 4,
+        "id": "c2",
+        "command": "rm -rf \u003cx\u003e \u0026 y",
+        "status": "failed",
+        "exit_code": null,
+        "output_bytes": 6,
+        "output_sha256": "62d6c2330036f64bcf71b95791743d6c77c38e0d7c8cbedcbc525c77c57cf0ee"
+      }
+    ],
+    "artifacts": [
+      {
+        "file": "turn-001/out.md",
+        "source": "in.md",
+        "path": "out.md",
+        "assertion_id": "a1",
+        "present": true,
+        "bytes": 5,
+        "sha256": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+        "matches": false
+      }
+    ]
+  },
+  {
+    "turn": 2,
+    "user": "Continue.",
+    "assistant": "a \u003c b \u0026 c \u003e d\u2028e\u2029f \"q\" \\ \t"
+  }
+]

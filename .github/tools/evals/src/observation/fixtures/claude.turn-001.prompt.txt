@@ -1,0 +1,4 @@
+AGENTICS_OBSERVE_SUBJECT_V1
+You are the assistant responding to the last user message. Apply the skill at skills/forge/SKILL.md and its permitted references. Resolve document references relative to the containing document.
+The following JSON is the delivered conversation history. Continue it with your actual response; do not simulate future users or grade yourself. Read-only execution: do not modify files or call external services.
+[{"content":"Review \u003cthis\u003e \u0026 that\u2028now","role":"user"}]

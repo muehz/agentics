@@ -99,13 +99,7 @@ import {
 } from "../../testing/skills-repo.ts";
 import { writeStandardsBaseline } from "../../testing/standards-baseline.ts";
 import { definedEnv } from "../tools/exec.ts";
-import {
-  EVALS_ROOT_ENV,
-  evalsRoot,
-  isDirectory,
-  runEvalsCheck,
-  SKIP_LINE,
-} from "./eval-check.ts";
+import { runEvalsCheck } from "./eval-check.ts";
 import { INLINE_FAMILY } from "./frontmatter.ts";
 import {
   FAMILIES,
@@ -1280,12 +1274,6 @@ const DEPS_SKIP =
   HAVE_DEPS || process.env["CI"] === "true"
     ? false
     : "this checkout has no node_modules/yaml; run npm ci --ignore-scripts";
-/** The evals clone the suite runs the eval rules from. CI has none, so there the eval rules are skipped. */
-const CLONE = evalsRoot(CHECKOUT, process.env);
-const HAVE_CLONE = isDirectory(CLONE);
-const CLONE_SKIP = HAVE_CLONE
-  ? DEPS_SKIP
-  : `${SKIP_LINE} at ${CLONE}; set ${EVALS_ROOT_ENV} to a muehz/evals clone to run this test`;
 
 /** Runs the registered skills domain on `repo` from `cwd` with `env`, as the CLI does. */
 function runSkillsCli(
@@ -1301,9 +1289,10 @@ function runSkillsCli(
 }
 
 test(
-  "the registered skills domain passes this checkout through every family with the evals clone: PASS on stdout, nothing on stderr, exit 0",
-  { skip: CLONE_SKIP },
+  "the registered skills domain passes this checkout through every family with the in-repo eval engine: PASS on stdout, nothing on stderr, exit 0",
+  { skip: DEPS_SKIP },
   () => {
+    assert.ok(HAVE_DEPS, "CI must install node_modules before this test runs");
     const env: Record<string, string | undefined> = { ...process.env };
     delete env["AGX_CONFORMANCE_EVALS_CLI"];
     delete env[ENV_SHORT];
@@ -1315,39 +1304,17 @@ test(
 );
 
 test(
-  "the registered skills domain passes this checkout with no evals clone: PASS on stdout, only the skip line on stderr, exit 0",
-  { skip: DEPS_SKIP },
-  () => {
-    assert.ok(HAVE_DEPS, "CI must install node_modules before this test runs");
-    const missing = path.join(
-      mkdtempSync(path.join(tmpdir(), "agentics-no-evals-")),
-      "evals",
-    );
-    try {
-      const env: Record<string, string | undefined> = {
-        ...process.env,
-        [EVALS_ROOT_ENV]: missing,
-      };
-      delete env["AGX_CONFORMANCE_EVALS_CLI"];
-      delete env[ENV_SHORT];
-      const child = runSkillsCli(CHECKOUT, CHECKOUT, env);
-      assert.equal(child.stdout, "PASS skills\n");
-      assert.equal(child.stderr, "skipped: no sibling evals clone\n");
-      assert.equal(child.status, 0);
-    } finally {
-      rmSync(path.dirname(missing), { recursive: true, force: true });
-    }
-  },
-);
-
-test(
   "the registered skills domain never runs an evals CLI planted in the audited checkout, its working directory or the retired AGX_CONFORMANCE_TOOLS variable",
   { skip: DEPS_SKIP },
   async () => {
     assert.ok(HAVE_DEPS, "CI must install node_modules before this test runs");
     await withSkillsRepo(async (root) => {
       const marker = path.join(root, "planted-ran.txt");
-      for (const file of ["src/cli/main.ts", "evals/src/cli/main.ts"]) {
+      for (const file of [
+        "src/cli/main.ts",
+        "evals/src/cli/main.ts",
+        ".github/tools/evals/src/cli/main.ts",
+      ]) {
         writeFile(
           root,
           file,
@@ -1364,10 +1331,8 @@ test(
       const child = runSkillsCli(root, root, env);
       const output = `${child.stdout}${child.stderr}`;
       assert.match(output, /^(PASS|FAIL|ERROR) skills/m, output);
-      // With the clone, its evals CLI audited the fixture, which holds no eval record, so eval-check reports eval
-      // rules. Without it, the eval rules are skipped.
-      if (HAVE_CLONE) assert.match(output, /^FAIL skills \[eval-/m, output);
-      else assert.match(child.stderr, /^skipped: no sibling evals clone$/m);
+      // The trusted in-repo evals CLI audited the fixture, which holds no eval record, so eval-check reports eval rules.
+      assert.match(output, /^FAIL skills \[eval-/m, output);
       assert.equal(existsSync(marker), false, "the planted evals CLI ran");
     });
   },

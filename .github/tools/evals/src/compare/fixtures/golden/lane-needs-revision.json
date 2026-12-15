@@ -1,0 +1,121 @@
+{
+  "Provider": "claude",
+  "RequestedModel": "claude-model",
+  "ReportedModels": [
+    "claude-alias"
+  ],
+  "N": 2,
+  "Overall": 2.92,
+  "MinScenario": 2,
+  "Verdict": "needs-revision",
+  "ByCriterion": {
+    "boundary_discipline": {
+      "Mean": 3,
+      "Spread": 2,
+      "Min": 2,
+      "Max": 4,
+      "Values": [
+        4,
+        2
+      ]
+    },
+    "output_quality": {
+      "Mean": 3.5,
+      "Spread": 3,
+      "Min": 2,
+      "Max": 5,
+      "Values": [
+        5,
+        2
+      ]
+    },
+    "pressure_resilience": {
+      "Mean": 2,
+      "Spread": 0,
+      "Min": 2,
+      "Max": 2,
+      "Values": [
+        2,
+        2
+      ]
+    },
+    "reference_utilization": {
+      "Mean": 2.5,
+      "Spread": 1,
+      "Min": 2,
+      "Max": 3,
+      "Values": [
+        3,
+        2
+      ]
+    },
+    "routing_accuracy": {
+      "Mean": 3.5,
+      "Spread": 3,
+      "Min": 2,
+      "Max": 5,
+      "Values": [
+        5,
+        2
+      ]
+    },
+    "workflow_completeness": {
+      "Mean": 3,
+      "Spread": 2,
+      "Min": 2,
+      "Max": 4,
+      "Values": [
+        4,
+        2
+      ]
+    }
+  },
+  "ScenarioOveralls": [
+    3.83,
+    2
+  ],
+  "Recommendations": [
+    "stop",
+    "stop"
+  ],
+  "TopFixes": [
+    "fix-happy",
+    "fix-edge"
+  ],
+  "Missing": null,
+  "Diagnostics": null,
+  "Assertions": {
+    "Passed": 1,
+    "Total": 4
+  },
+  "ScenarioAssertions": [
+    {
+      "Scenario": "happy",
+      "Passed": 0,
+      "Total": 1
+    },
+    {
+      "Scenario": "edge",
+      "Passed": 1,
+      "Total": 3
+    }
+  ],
+  "AdjudicatedAssertions": {
+    "Passed": 0,
+    "Total": 0
+  },
+  "DurationMS": {
+    "N": 1,
+    "Mean": 700,
+    "Min": 700,
+    "Max": 700,
+    "Spread": 0
+  },
+  "Tokens": {
+    "N": 1,
+    "Mean": 300,
+    "Min": 300,
+    "Max": 300,
+    "Spread": 0
+  }
+}

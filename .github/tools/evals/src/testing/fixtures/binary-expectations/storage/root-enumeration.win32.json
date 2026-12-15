@@ -1,0 +1,367 @@
+[
+  {
+    "request": {
+      "version": 1,
+      "id": "storage/root-enumeration",
+      "platform": "win32",
+      "roots": [
+        "case"
+      ],
+      "argv": [
+        {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              }
+            ]
+          }
+        }
+      ],
+      "cwd": {
+        "$path": {
+          "root": "case",
+          "encoding": "bytes",
+          "relative": ""
+        }
+      },
+      "environment": {},
+      "inputs": {
+        "names": [
+          ".",
+          "empty",
+          "input",
+          "missing",
+          "input/child",
+          "a/../z",
+          "a/",
+          "./a",
+          "a//b",
+          "",
+          "a\\b",
+          "alias"
+        ]
+      },
+      "trees": {
+        "root": [
+          {
+            "name": "",
+            "kind": "directory",
+            "mode": 438
+          },
+          {
+            "name": "YQ==",
+            "kind": "directory",
+            "mode": 438
+          },
+          {
+            "name": "YWxpYXM=",
+            "kind": "symlink",
+            "mode": 438,
+            "target": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "literal": "YQ=="
+                  }
+                ]
+              }
+            },
+            "reparseTag": 2684354572
+          },
+          {
+            "name": "ZW1wdHk=",
+            "kind": "directory",
+            "mode": 438
+          },
+          {
+            "name": "aW5wdXQ=",
+            "kind": "file",
+            "mode": 438,
+            "data": "aW5zaWRl"
+          },
+          {
+            "name": "anVuY3Rpb24=",
+            "kind": "symlink",
+            "mode": 438,
+            "target": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "XHJvb3RcYQ=="
+                  }
+                ]
+              }
+            },
+            "reparseTag": 2684354563
+          },
+          {
+            "name": "eg==",
+            "kind": "directory",
+            "mode": 438
+          }
+        ]
+      },
+      "controls": {},
+      "codec": "storage/root-enumeration-v1",
+      "exits": [
+        {
+          "code": 0,
+          "signal": null
+        }
+      ]
+    },
+    "expected": [
+      {
+        "entries": [
+          {
+            "isDirectory": true,
+            "name": "a"
+          },
+          {
+            "isDirectory": false,
+            "name": "alias"
+          },
+          {
+            "isDirectory": true,
+            "name": "empty"
+          },
+          {
+            "isDirectory": false,
+            "name": "input"
+          },
+          {
+            "isDirectory": false,
+            "name": "junction"
+          },
+          {
+            "isDirectory": true,
+            "name": "z"
+          }
+        ],
+        "info": [
+          false,
+          true,
+          false,
+          false
+        ]
+      },
+      {
+        "entries": [],
+        "info": [
+          false,
+          true,
+          false,
+          false
+        ]
+      },
+      {
+        "info": [
+          true,
+          false,
+          false,
+          false
+        ],
+        "readError": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "cmVhZGRpciA="
+              },
+              {
+                "root": "case"
+              },
+              {
+                "literal": "XHJvb3RcaW5wdXQ6IFRoZSBzeXN0ZW0gY2Fubm90IGZpbmQgdGhlIHBhdGggc3BlY2lmaWVkLg=="
+              }
+            ]
+          }
+        }
+      },
+      {
+        "readError": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "b3BlbmF0IG1pc3Npbmc6IFRoZSBzeXN0ZW0gY2Fubm90IGZpbmQgdGhlIGZpbGUgc3BlY2lmaWVkLg=="
+              }
+            ]
+          }
+        },
+        "statError": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "c3RhdGF0IG1pc3Npbmc6IFRoZSBzeXN0ZW0gY2Fubm90IGZpbmQgdGhlIGZpbGUgc3BlY2lmaWVkLg=="
+              }
+            ]
+          }
+        }
+      },
+      {
+        "readError": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "b3BlbmF0IGlucHV0L2NoaWxkOiBUaGUgc3lzdGVtIGNhbm5vdCBmaW5kIHRoZSBwYXRoIHNwZWNpZmllZC4="
+              }
+            ]
+          }
+        },
+        "statError": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "c3RhdGF0IGlucHV0L2NoaWxkOiBUaGUgc3lzdGVtIGNhbm5vdCBmaW5kIHRoZSBwYXRoIHNwZWNpZmllZC4="
+              }
+            ]
+          }
+        }
+      },
+      {
+        "info": [
+          false,
+          true,
+          false,
+          false
+        ],
+        "readError": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "cmVhZGRpciBhLy4uL3o6IGludmFsaWQgYXJndW1lbnQ="
+              }
+            ]
+          }
+        }
+      },
+      {
+        "info": [
+          false,
+          true,
+          false,
+          false
+        ],
+        "readError": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "cmVhZGRpciBhLzogaW52YWxpZCBhcmd1bWVudA=="
+              }
+            ]
+          }
+        }
+      },
+      {
+        "info": [
+          false,
+          true,
+          false,
+          false
+        ],
+        "readError": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "cmVhZGRpciAuL2E6IGludmFsaWQgYXJndW1lbnQ="
+              }
+            ]
+          }
+        }
+      },
+      {
+        "readError": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "cmVhZGRpciBhLy9iOiBpbnZhbGlkIGFyZ3VtZW50"
+              }
+            ]
+          }
+        },
+        "statError": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "c3RhdGF0IGEvL2I6IFRoZSBzeXN0ZW0gY2Fubm90IGZpbmQgdGhlIGZpbGUgc3BlY2lmaWVkLg=="
+              }
+            ]
+          }
+        }
+      },
+      {
+        "readError": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "cmVhZGRpciA6IGludmFsaWQgYXJndW1lbnQ="
+              }
+            ]
+          }
+        },
+        "statError": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "c3RhdGF0IDogZW1wdHkgcGF0aA=="
+              }
+            ]
+          }
+        }
+      },
+      {
+        "readError": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "cmVhZGRpciBhXGI6IGludmFsaWQgYXJndW1lbnQ="
+              }
+            ]
+          }
+        },
+        "statError": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "c3RhdGF0IGFcYjogVGhlIHN5c3RlbSBjYW5ub3QgZmluZCB0aGUgZmlsZSBzcGVjaWZpZWQu"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "entries": [],
+        "info": [
+          false,
+          true,
+          false,
+          false
+        ]
+      }
+    ],
+    "exit": {
+      "code": 0,
+      "signal": null
+    }
+  }
+]

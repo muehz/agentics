@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "kind": "skill",
+  "name": "x",
+  "asset": "skills/x/SKILL.md",
+  "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "source": {
+    "commit": "cccccccccccccccccccccccccccccccccccccccc",
+    "kind": "ref",
+    "ref": "main"
+  },
+  "control": {
+    "configuration": "old_skill",
+    "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "providers": [
+    {
+      "name": "claude",
+      "requested_model": "claude-model"
+    },
+    {
+      "name": "codex",
+      "requested_model": "codex-model"
+    }
+  ],
+  "scenarios": [
+    "happy",
+    "edge",
+    "routing_boundary",
+    "adversarial"
+  ],
+  "started_at": "2026-01-02T03:04:05Z"
+}

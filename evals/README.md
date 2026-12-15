@@ -1,36 +1,28 @@
 # Agentics evaluations
 
 This directory holds Agentics's eval data: the pinned development scenario banks under [`skills/`](skills/README.md),
-unseen holdout scenario banks under [`holdout/`](holdout/README.md), and the eval record `skills.yaml`. The eval engine
-and the fixtures it stages live in [`muehz/evals`](https://github.com/muehz/evals). Its own documentation, tests and CI
-are there; Agentics runs none of them.
+unseen holdout scenario banks under [`holdout/`](holdout/README.md), workspace smoke banks under
+[`workspace/`](workspace/README.md), and the eval record `skills.yaml`. The eval engine and the fixtures it stages live
+in-repo under [`.github/tools/evals/`](../.github/tools/evals/README.md).
 
-## The engine is a sibling clone
+## The in-repo eval engine
 
-Agentics runs the engine from a clone of `muehz/evals` next to the Agentics checkout, `../evals` relative to the
-Agentics root. Set `AGX_EVALS_ROOT` to an absolute path to use a clone somewhere else, for example from a worktree whose
-parent directory holds no `evals` clone. Node will not strip TypeScript types under `node_modules`, so the engine cannot
-be installed as an npm or git dependency. The engine needs Node 26 or later and npm 12.2.1 or later.
+Agentics runs the eval engine directly from `.github/tools/evals/` at the current commit. Node will not strip TypeScript
+types under `node_modules`, so the engine is kept as a standalone package under `.github/tools/evals/` rather than
+installed as an npm dependency. The engine needs Node 26 or later and npm 12.2.2 or later.
 
 ```sh
-git clone https://github.com/muehz/evals ../evals
-git -C ../evals checkout "$(cat evals/engine-commit.txt)"
-npm ci --ignore-scripts --prefix ../evals
+npm ci --ignore-scripts --prefix .github/tools/evals
 ```
-
-[`engine-commit.txt`](engine-commit.txt) pins the full `muehz/evals` commit ID on one line. Update it in the pull
-request that moves Agentics to a newer engine revision. Changes to the text shown to subjects or the instructions sent
-to graders can change results. Compare fresh runs on matching engine and bank versions. To reproduce an older run, use
-the revision recorded for that run.
 
 Run the CLI from the Agentics root. Without `--repo`, a verb reads the nearest Agentics checkout at or above the working
 directory; `settings` and `dispatch` require `--repo`. In this README, `evals <verb>` means
-`node ../evals/src/cli/main.ts <verb>`, run from the Agentics root, and a path under `src/` names a file in the engine
-clone. The [CLI contract](#cli-contract) below covers packet creation, cycles, dispatch, and baseline comparison.
+`node .github/tools/evals/src/cli/main.ts <verb>`, run from the Agentics root, and a path under `src/` names a file in
+`.github/tools/evals/`. The [CLI contract](#cli-contract) below covers packet creation, cycles, dispatch, and baseline
+comparison.
 
-`npm run plugin:validate` runs `evals check` through the clone as part of the conformance `skills` domain. Without a
-clone it prints `skipped: no sibling evals clone` and the eval rules do not run; the rest of the validation is
-unaffected. CI has no clone, so CI never runs the eval rules.
+`npm run plugin:validate` runs `evals check` through `.github/tools/evals/src/cli/main.ts` as part of the conformance
+`skills` domain on every run, including CI.
 
 No CI job runs these evaluations. The author of a pull request that adds or changes a skill runs them with this engine
 or with a coding tool's own eval tooling, then reports the results in the pull request, as
@@ -77,8 +69,8 @@ skill's rules reliably, stronger models should too. A skill passes only when bot
 For example, run a Haiku subject with an Antigravity judge or run both roles through Antigravity:
 
 ```sh
-node ../evals/src/cli/main.ts cycle --skill handoff --baseline none --claude claude-haiku-5-5 --claude-grader-provider agy --claude-grader gemini-4-neon --out evals/runs/handoff-haiku-neon
-node ../evals/src/cli/main.ts cycle --skill handoff --baseline none --agy gemini-4-hydrogen --agy-grader gemini-4-neon --out evals/runs/handoff-hydrogen-neon
+node .github/tools/evals/src/cli/main.ts cycle --skill handoff --baseline none --claude claude-haiku-5-5 --claude-grader-provider agy --claude-grader gemini-4-neon --out evals/runs/handoff-haiku-neon
+node .github/tools/evals/src/cli/main.ts cycle --skill handoff --baseline none --agy gemini-4-hydrogen --agy-grader gemini-4-neon --out evals/runs/handoff-hydrogen-neon
 ```
 
 The judge receives the grading key, responses and captured evidence. Choose a provider permitted to receive them. Keep
@@ -107,9 +99,9 @@ stamps, and cross-provider spot checks.
 
 ## Progress stream
 
-`--progress` is accepted only by the TypeScript CLI (`node ../evals/src/cli/main.ts`). The retired Go binary had no such
-flag, and the comparison never passes it. Without the flag, every verb's output, exit code, and files are unchanged. The
-flag is hidden: it is not in any verb's `-h` output.
+`--progress` is accepted only by the TypeScript CLI (`node .github/tools/evals/src/cli/main.ts`). The retired Go binary
+had no such flag, and the comparison never passes it. Without the flag, every verb's output, exit code, and files are
+unchanged. The flag is hidden: it is not in any verb's `-h` output.
 
 Seven verbs accept it: `observe`, `trigger`, `dispatch run`, `cycle`, `queue`, `baseline`, and the verbless packet run
 (`evals --packet ... --output ...`, called `run` below). `corpus` and `dispatch select` reject the flag as undefined, as
@@ -314,13 +306,13 @@ Packet and selection are offline; queue starts providers when its cycle entries 
 **Build one packet:**
 
 ```bash
-node ../evals/src/cli/main.ts packet --skill challenge --scenario happy --configuration with_skill --out /private/tmp/agentics-evals/challenge-happy
+node .github/tools/evals/src/cli/main.ts packet --skill challenge --scenario happy --configuration with_skill --out /private/tmp/agentics-evals/challenge-happy
 ```
 
 **Select an explicit fleet without calling providers:**
 
 ```bash
-node ../evals/src/cli/main.ts dispatch select --repo . --skills 'challenge,forge,routing' --model gpt-6-luna
+node .github/tools/evals/src/cli/main.ts dispatch select --repo . --skills 'challenge,forge,routing' --model gpt-6-luna
 ```
 
 The JSON lists selected and omitted names. Selection accepts explicit names and caps the selected group at three; it
@@ -339,7 +331,7 @@ EOF
 Then run:
 
 ```bash
-node ../evals/src/cli/main.ts queue --file /private/tmp/agentics-evals/fleet.queue --jobs 2 --retries 1 --out /private/tmp/agentics-evals/queue --repo .
+node .github/tools/evals/src/cli/main.ts queue --file /private/tmp/agentics-evals/fleet.queue --jobs 2 --retries 1 --out /private/tmp/agentics-evals/queue --repo .
 ```
 
 Each non-comment line is one cycle; the queue owns its output root and records attempts for resume and review. Queue
@@ -349,7 +341,7 @@ spaces.
 **Report a retained run:**
 
 ```bash
-node ../evals/src/cli/main.ts report --results /private/tmp/agentics-evals/queue/skill-challenge-HASH/attempt-1
+node .github/tools/evals/src/cli/main.ts report --results /private/tmp/agentics-evals/queue/skill-challenge-HASH/attempt-1
 ```
 
 Replace `HASH` with the actual eight-character entry suffix printed or recorded by the queue. `report` reads retained
@@ -398,8 +390,9 @@ no build step, but it still reads files from the checkout after it starts: each 
 starts, and several verbs (`report`, `view`, `aggregate`, `decide`, `stamp`) load more modules later. Every Windows
 provider launch uses `src/process/windows-launcher.ps1` and its pre-adoption recovery helper `windows-cleanup.ps1` from
 the checkout. Windows managed completion waits for every owned Job member or reports incomplete cleanup. The first
-managed launch on Linux reads `src/process/vectors/linux-glibc-x64.json`. An edit to `src` in the same engine clone can
-therefore reach a queued run, so start a long queue from a separate clone.
+managed launch on Linux reads `src/process/vectors/linux-glibc-x64.json`. An edit to `.github/tools/evals/src` in the
+same checkout can therefore reach a queued run, so run a long queue from a separate worktree if you plan to edit engine
+source concurrently.
 
 Every cycle writes `cycle.json` beside its results before the first provider starts: `version`, `kind` (`skill`),
 `name`, `asset`, `digest` (the `evals digest` of the evaluated content), `source` (`kind: ref` with `ref` and `commit`,
@@ -477,8 +470,8 @@ must be 1. Paths must be portable relative paths. Outputs must be under `outputs
 paths, including case variants. Sources cannot be `prompt.md`, `_eval`, `evals`, `.claude/evals`, or any path beneath
 those names, ignoring case. Sources under `outputs/` are also refused. Fenced examples do not declare artifacts.
 
-Source bytes come from `fixtures/<skill>/<source>` in the pinned engine clone. Banks and diagnostics use the logical
-name `evals/fixtures/<skill>/<source>`. A missing fixture fails before any provider call with
+Source bytes come from `.github/tools/evals/fixtures/<skill>/<source>`. Banks and diagnostics use the logical name
+`evals/fixtures/<skill>/<source>`. A missing fixture fails before any provider call with
 `<bank>: scenario <scenario>: artifact source evals/fixtures/<skill>/<source>: <error>`. A malformed entry reports:
 
 ```text
@@ -551,8 +544,8 @@ case/configuration; it does not certify a pair's comparability or select a snaps
 claiming paired improvement; different case digests require a field-by-field comparison, not an assumption of parity.
 
 ```powershell
-node ../evals/src/cli/main.ts observe --packet C:/captured/packets/happy --case C:/reviewed/happy.json --output C:/new-run/happy --configuration with_skill --codex <supported-model>
-node ../evals/src/cli/main.ts report --results C:/new-run --scenarios happy --providers codex
+node .github/tools/evals/src/cli/main.ts observe --packet C:/captured/packets/happy --case C:/reviewed/happy.json --output C:/new-run/happy --configuration with_skill --codex <supported-model>
+node .github/tools/evals/src/cli/main.ts report --results C:/new-run --scenarios happy --providers codex
 ```
 
 Create the parent run directory first; the scenario output directory must not exist. One case with T fixed user turns
@@ -675,7 +668,7 @@ Use Node 26 or later and create a fresh temporary output directory, or omit `--o
 node -e "process.exit(Number(process.versions.node.split('.')[0]) >= 26 ? 0 : 1)"
 out="$(mktemp -d -t agentics-eval-cycle.XXXXXX)"
 snapshot="/absolute/path/to/pre-revision-snapshot"
-node ../evals/src/cli/main.ts cycle \
+node .github/tools/evals/src/cli/main.ts cycle \
   --skill <skill-name> \
   --baseline "$snapshot" \
   --claude claude-haiku-5-5 \
@@ -691,7 +684,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Node 26 or later is required' }
 $out = Join-Path ([IO.Path]::GetTempPath()) ('agentics-eval-cycle-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $out | Out-Null
 $snapshot = 'C:\absolute\path\to\pre-revision-snapshot'
-node ../evals/src/cli/main.ts cycle `
+node .github/tools/evals/src/cli/main.ts cycle `
   --skill <skill-name> `
   --baseline $snapshot `
   --claude claude-haiku-5-5 `
@@ -762,9 +755,9 @@ cycle run, write them with [`evals stamp`](#stamp-from-a-cycle-run).
 
 ### Read the paired comparison
 
-Run `node ../evals/src/cli/main.ts aggregate --results <absolute-paired-run-root>` to read the retained evidence. The
-manifest supplies the selected scenarios and providers. After the current lanes, a complete Codex old-skill comparison
-prints:
+Run `node .github/tools/evals/src/cli/main.ts aggregate --results <absolute-paired-run-root>` to read the retained
+evidence. The manifest supplies the selected scenarios and providers. After the current lanes, a complete Codex
+old-skill comparison prints:
 
 ```text
 comparison with_skill vs old_skill (codex): complete (4/4 paired)
@@ -790,15 +783,15 @@ Preserve descriptive scenario names.
 
 ### Decide keep or revert
 
-`node ../evals/src/cli/main.ts decide --results <run> [--confirm <run>] [--floor N]` applies the keep-or-revert rule to
-paired runs from `evals cycle` with an `old_skill` control. It refuses a run without `cycle.json`, a run whose
-`cycle.json` records no digest (`<run> records no digest; rerun the cycle`) or no control digest
-(`<run> records no control digest; rerun the cycle`), a current-only run, and a `without_skill` control, which the
-improvement rule above judges instead. With `--confirm`, the two runs must be different directories that record the same
-`kind`, `name`, `digest`, control `digest`, scenarios, and provider/requested-model lanes; otherwise `decide` refuses
-them. Each refusal prints `evals decide: <message>` to stderr and names the run it concerns. `decide` reads retained
-evidence only. It never edits, reverts, or commits, and it exits 0 for every verdict, 1 for a refusal, and 2 for an
-argument error.
+`node .github/tools/evals/src/cli/main.ts decide --results <run> [--confirm <run>] [--floor N]` applies the
+keep-or-revert rule to paired runs from `evals cycle` with an `old_skill` control. It refuses a run without
+`cycle.json`, a run whose `cycle.json` records no digest (`<run> records no digest; rerun the cycle`) or no control
+digest (`<run> records no control digest; rerun the cycle`), a current-only run, and a `without_skill` control, which
+the improvement rule above judges instead. With `--confirm`, the two runs must be different directories that record the
+same `kind`, `name`, `digest`, control `digest`, scenarios, and provider/requested-model lanes; otherwise `decide`
+refuses them. Each refusal prints `evals decide: <message>` to stderr and names the run it concerns. `decide` reads
+retained evidence only. It never edits, reverts, or commits, and it exits 0 for every verdict, 1 for a refusal, and 2
+for an argument error.
 
 A scenario mismatch reports
 `runs evaluated different content: scenarios <scenarios> in <run>, <scenarios> in <confirm>`. Printed lane labels escape
@@ -844,7 +837,7 @@ of those differences you accept as noise, and record the pair count, the maximum
 failures, and resume:
 
 ```bash
-node ../evals/src/cli/main.ts queue --file /abs/path/sweep.queue --jobs 2 --out /abs/path/queue-root [--retries 1] [--probe] [--repo ROOT]
+node .github/tools/evals/src/cli/main.ts queue --file /abs/path/sweep.queue --jobs 2 --out /abs/path/queue-root [--retries 1] [--probe] [--repo ROOT]
 ```
 
 `--file`, `--out`, and `--jobs` (at least 1) are required. Pass an absolute `--out` outside the checkout; a relative
@@ -1035,8 +1028,8 @@ The viewer output is a new HTML file, distinct from the captured run directory. 
 ```bash
 run="/absolute/path/to/captured-run"
 viewer="/absolute/path/to/new-review.html"
-node ../evals/src/cli/main.ts report --results "$run"
-node ../evals/src/cli/main.ts view --results "$run" --out "$viewer"
+node .github/tools/evals/src/cli/main.ts report --results "$run"
+node .github/tools/evals/src/cli/main.ts view --results "$run" --out "$viewer"
 ```
 
 In PowerShell:
@@ -1044,8 +1037,8 @@ In PowerShell:
 ```powershell
 $run = 'C:\absolute\path\to\captured-run'
 $viewer = 'C:\absolute\path\to\new-review.html'
-node ../evals/src/cli/main.ts report --results $run
-node ../evals/src/cli/main.ts view --results $run --out $viewer
+node .github/tools/evals/src/cli/main.ts report --results $run
+node .github/tools/evals/src/cli/main.ts view --results $run --out $viewer
 ```
 
 `report` requires `--results` and writes Markdown to stdout only. Its optional flags are `--previous`, `--scenarios`,
@@ -1244,7 +1237,7 @@ Forge's most recent recommendation in the [Forge eval workflow](../skills/forge/
 changed, rerun before claiming `passing`. If no scenarios ran, do not advance `last-evaluated` or refresh `eval-digest`.
 
 ```text
-node ../evals/src/cli/main.ts stamp --results <run-dir> --skill <name>
+node .github/tools/evals/src/cli/main.ts stamp --results <run-dir> --skill <name>
 ```
 
 It reads the run's `cycle.json` and cards, requiring each card's `with_skill` configuration and requested model, and
@@ -1297,7 +1290,7 @@ current checkout. The entry records this digest beside `last-evaluated` after an
 read-only command (the same command works in Bash and PowerShell):
 
 ```text
-node ../evals/src/cli/main.ts digest --skill <name>
+node .github/tools/evals/src/cli/main.ts digest --skill <name>
 ```
 
 Capture the digest before the run, then compute it again before stamping. A cycle records the digest it evaluated in
@@ -1367,7 +1360,7 @@ replace a structured `forge eval` run and does not earn an `eval-status` stamp.
 1. Build one packet per scenario in a writable workspace artifact directory:
 
     ```bash
-    node ../evals/src/cli/main.ts packet --skill review --scenario happy --out docs/evals/packets/happy
+    node .github/tools/evals/src/cli/main.ts packet --skill review --scenario happy --out docs/evals/packets/happy
     ```
 
     The packet holds the target `SKILL.md`, its pinned bank, the rubric, and every file the target references. A
@@ -1395,7 +1388,7 @@ replace a structured `forge eval` run and does not earn an `eval-status` stamp.
 2. Start any selected providers concurrently:
 
     ```bash
-    node ../evals/src/cli/main.ts run \
+    node .github/tools/evals/src/cli/main.ts run \
       --packet docs/evals/packets/happy \
       --claude <model> \
       --codex <model> \
@@ -1434,7 +1427,7 @@ replace a structured `forge eval` run and does not earn an `eval-status` stamp.
 3. Aggregate the retained lanes once every scenario has run:
 
     ```bash
-    node ../evals/src/cli/main.ts aggregate --results docs/evals/results
+    node .github/tools/evals/src/cli/main.ts aggregate --results docs/evals/results
     ```
 
     It reads `<results>/<scenario>/<provider>.scorecard.json` for the selected scenarios and providers (override with

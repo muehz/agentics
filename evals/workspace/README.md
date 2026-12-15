@@ -2,9 +2,9 @@
 
 Dedicated disposable temp-repo `Workspace:` evaluation banks for tool-heavy Agentics skills (`decompose`, `execute`,
 `gh`, `git`, `scaffold`, `tdd`). Each bank pairs a realistic single-task prompt with either one of the zero-dependency
-smoke fixtures bundled in [`muehz/evals`](https://github.com/muehz/evals) (`evals/fixtures/<skill>/<case>`) or `empty`,
-plus deterministic post-run file/git checks (`file-exists`, `file-absent`, `file-unchanged`, `file-matches`,
-`commit-count`, `git-clean`, `branch-name`).
+smoke fixtures bundled in `.github/tools/evals/fixtures/` (`evals/fixtures/<skill>/<case>`) or `empty`, plus
+deterministic post-run file/git checks (`file-exists`, `file-absent`, `file-unchanged`, `file-matches`, `commit-count`,
+`git-clean`, `branch-name`).
 
 ## Why these banks live outside `evals/skills/`
 
@@ -12,11 +12,11 @@ Canonical scenario banks under [`evals/skills/`](../skills/README.md) must stay 
 OS (`claude`, `codex`, and `copilot` on Linux, macOS, and Windows). Disposable `Workspace:` execution fails closed where
 no verified OS filesystem/network sandbox is active:
 
-| Provider | Linux / macOS                     | Windows (`win32`)                                                            |
-| -------- | --------------------------------- | ---------------------------------------------------------------------------- |
-| Codex    | Supported                         | Opt-in via `ATLAS_EVAL_ALLOW_WINDOWS_CODEX_WORKSPACE=1` (refused by default) |
-| Claude   | Supported (bubblewrap / Seatbelt) | Refused fail-closed                                                          |
-| Copilot  | Refused fail-closed               | Refused fail-closed                                                          |
+| Provider | Linux / macOS                     | Windows (`win32`)                                                               |
+| -------- | --------------------------------- | ------------------------------------------------------------------------------- |
+| Codex    | Supported                         | Opt-in via `AGENTICS_EVAL_ALLOW_WINDOWS_CODEX_WORKSPACE=1` (refused by default) |
+| Claude   | Supported (bubblewrap / Seatbelt) | Refused fail-closed                                                             |
+| Copilot  | Refused fail-closed               | Refused fail-closed                                                             |
 
 Keeping `Workspace:` banks under `evals/workspace/` preserves full cross-provider portability for `evals cycle` while
 giving maintainers deterministic repo-level checks for skills that edit files, run tests, and manipulate Git state.
@@ -36,12 +36,11 @@ giving maintainers deterministic repo-level checks for skills that edit files, r
 
 Build a standalone packet targeting the skill, copy the desired `evals/workspace/<skill>.md` over `_eval/bank.md`,
 refresh the `Sub-scenarios under this heading:` block in `prompt.md` so it matches the workspace bank's single
-sub-scenario rather than the canonical bank's sub-scenarios, and invoke `evals` (`muehz/evals@62334fb` or later) on the
-packet:
+sub-scenario rather than the canonical bank's sub-scenarios, and invoke the in-repo `evals` CLI on the packet:
 
 ```bash
 # Example on Linux / macOS (both Claude and Codex supported):
-node ../evals/src/cli/main.ts packet --repo . --skill tdd --scenario happy --configuration with_skill --out /tmp/ws-tdd-packet
+node .github/tools/evals/src/cli/main.ts packet --repo . --skill tdd --scenario happy --configuration with_skill --out /tmp/ws-tdd-packet
 cp evals/workspace/tdd.md /tmp/ws-tdd-packet/_eval/bank.md
 node -e '
 const fs = require("node:fs");
@@ -54,15 +53,15 @@ const text = fs.readFileSync(p, "utf8").replace(
 );
 fs.writeFileSync(p, text);
 '
-node ../evals/src/cli/main.ts --packet /tmp/ws-tdd-packet --output /tmp/ws-tdd-out \
+node .github/tools/evals/src/cli/main.ts --packet /tmp/ws-tdd-packet --output /tmp/ws-tdd-out \
   --claude claude-haiku-5-5 --claude-grader claude-sonnet-5-5 \
   --codex gpt-6-luna --codex-grader gpt-6.1-terra --effort high
 ```
 
 ```powershell
 # Example on Windows (Codex opt-in only):
-$env:ATLAS_EVAL_ALLOW_WINDOWS_CODEX_WORKSPACE = "1"
-node ..\evals\src\cli\main.ts packet --repo . --skill tdd --scenario happy --configuration with_skill --out "$env:TEMP\ws-tdd-packet"
+$env:AGENTICS_EVAL_ALLOW_WINDOWS_CODEX_WORKSPACE = "1"
+node .github\tools\evals\src\cli\main.ts packet --repo . --skill tdd --scenario happy --configuration with_skill --out "$env:TEMP\ws-tdd-packet"
 Copy-Item evals\workspace\tdd.md "$env:TEMP\ws-tdd-packet\_eval\bank.md" -Force
 node -e '
 const fs = require("node:fs");
@@ -76,6 +75,6 @@ const text = fs.readFileSync(p, "utf8").replace(
 );
 fs.writeFileSync(p, text);
 '
-node ..\evals\src\cli\main.ts --packet "$env:TEMP\ws-tdd-packet" --output "$env:TEMP\ws-tdd-out" `
+node .github\tools\evals\src\cli\main.ts --packet "$env:TEMP\ws-tdd-packet" --output "$env:TEMP\ws-tdd-out" `
   --codex gpt-6-luna --codex-grader gpt-6.1-terra --effort high
 ```

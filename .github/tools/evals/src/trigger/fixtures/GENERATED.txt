@@ -1,0 +1,52 @@
+Go-generated trigger query bank parsing vectors.
+
+Date: 2026-11-11
+Go: go1.27.4 windows/amd64 (generated on Windows; the file is written byte for
+byte, and .gitattributes keeps it untranslated)
+
+The generator was
+
+   evals/src/trigger/vectors/decoder-errors.go
+
+It imported packages from the evals/go module, which was deleted (#1400), so it
+can no longer build, and nothing ran it afterwards. It was deleted and the files
+below are the only copy of its output. Find its source with
+
+   git log --diff-filter=D -- evals/src/trigger/vectors/decoder-errors.go
+
+and read the file at that commit's parent.
+It called trigger.ParseQueries directly on fixed inputs.
+
+Files:
+
+   decoder-errors.json   one row per input document: name, the input text, and
+                         the error text Go returned ("" when the document is
+                         accepted). An accepted row also holds the parsed
+                         version (decimal text) and queries. Every non-ASCII
+                         character is written as a \u escape, so invisible
+                         characters in an input stay reviewable.
+
+The rows cover Go's decoder decisions (unknown fields, key folding, duplicate
+and merged keys, type-error wording, number acceptance, syntax-error wording,
+document framing and error precedence) and every validation message. The cases
+were built by evals/src/trigger/vectors/decoder-errors.go and are read by
+evals/src/trigger/queries.test.ts.
+
+trigger-results.golden.json
+
+Date: 2026-11-11
+Go: go1.27.4 windows/amd64, built at commit 848f1fcc7 (evals/go unchanged)
+
+The Go evals binary was built with buildGoCli (evals/src/compare/spawn.ts) into
+a scratch directory and run once, directly, on the default routing fixture
+(writeRoutingFixture(root) with no options, evals/src/compare/routing/fixture.ts):
+
+   evals trigger --skill gate --claude m --out <scratch>/trig --repo <fixture repo>
+
+The environment was shimServices({lanes: ["claude"], responder: <absolute path
+of evals/src/compare/routing/responder.ts>}) with no shim mode, so every
+attempt answered its query's ROUTE marker and none failed. The JSON-escaped
+form of <scratch>/trig was replaced with <out> (zero occurrences: a document
+with no failed attempt holds only relative paths) and the file saved as is.
+evals/src/trigger/execute.test.ts compares it byte for byte with the document
+execute writes for the same fixture.

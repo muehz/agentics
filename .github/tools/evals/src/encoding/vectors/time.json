@@ -1,0 +1,149 @@
+[
+    {
+        "error": null,
+        "input": "300s",
+        "kind": "parse",
+        "nanoseconds": "300000000000"
+    },
+    {
+        "error": null,
+        "input": "1h30m",
+        "kind": "parse",
+        "nanoseconds": "5400000000000"
+    },
+    {
+        "error": null,
+        "input": "1.5s",
+        "kind": "parse",
+        "nanoseconds": "1500000000"
+    },
+    {
+        "error": null,
+        "input": "5m",
+        "kind": "parse",
+        "nanoseconds": "300000000000"
+    },
+    {
+        "error": null,
+        "input": "1µs",
+        "kind": "parse",
+        "nanoseconds": "1000"
+    },
+    {
+        "error": null,
+        "input": "1μs",
+        "kind": "parse",
+        "nanoseconds": "1000"
+    },
+    {
+        "error": null,
+        "input": "0",
+        "kind": "parse",
+        "nanoseconds": "0"
+    },
+    {
+        "error": null,
+        "input": "-2.5s",
+        "kind": "parse",
+        "nanoseconds": "-2500000000"
+    },
+    {
+        "error": "time: invalid duration \"x\"",
+        "input": "x",
+        "kind": "parse",
+        "nanoseconds": null
+    },
+    {
+        "error": "time: missing unit in duration \"5\"",
+        "input": "5",
+        "kind": "parse",
+        "nanoseconds": null
+    },
+    {
+        "error": "time: unknown unit \"x\" in duration \"5x\"",
+        "input": "5x",
+        "kind": "parse",
+        "nanoseconds": null
+    },
+    {
+        "error": "time: invalid duration \"9223372036854775808ns\"",
+        "input": "9223372036854775808ns",
+        "kind": "parse",
+        "nanoseconds": null
+    },
+    {
+        "expected": "0s",
+        "kind": "format",
+        "nanoseconds": "0"
+    },
+    {
+        "expected": "15m0s",
+        "kind": "format",
+        "nanoseconds": "900000000000"
+    },
+    {
+        "expected": "1h0m0s",
+        "kind": "format",
+        "nanoseconds": "3600000000000"
+    },
+    {
+        "expected": "1.5s",
+        "kind": "format",
+        "nanoseconds": "1500000000"
+    },
+    {
+        "expected": "100ms",
+        "kind": "format",
+        "nanoseconds": "100000000"
+    },
+    {
+        "expected": "-1s",
+        "kind": "format",
+        "nanoseconds": "-1000000000"
+    },
+    {
+        "expected": "-1.5s",
+        "kind": "format",
+        "nanoseconds": "-1500000000"
+    },
+    {
+        "input": "2026-01-01",
+        "kind": "date",
+        "valid": true
+    },
+    {
+        "input": "2028-02-29",
+        "kind": "date",
+        "valid": true
+    },
+    {
+        "input": "2026-02-29",
+        "kind": "date",
+        "valid": false
+    },
+    {
+        "input": "2026-13-01",
+        "kind": "date",
+        "valid": false
+    },
+    {
+        "input": "2026-00-01",
+        "kind": "date",
+        "valid": false
+    },
+    {
+        "input": "2026-2-3",
+        "kind": "date",
+        "valid": false
+    },
+    {
+        "input": "2026-04-31",
+        "kind": "date",
+        "valid": false
+    },
+    {
+        "input": "0000-01-01",
+        "kind": "date",
+        "valid": true
+    }
+]

@@ -1,0 +1,70 @@
+# Evals
+
+This glossary records the domain terms of the eval engine, so a pull request, a test name and a document use each word
+for one thing. Agentics owns the skills and the data the engine reads; the terms below describe what the engine builds,
+runs and records from them.
+
+## Language
+
+**Skill**: An Agentics unit of agent behavior, under `skills/<name>/`, that the engine evaluates. The engine reads a
+skill and never changes it.
+
+**Scenario bank**: The pinned Markdown file `evals/skills/<name>.md` in Agentics that lists a skill's scenarios and the
+assertions that grade them.
+
+**Scenario**: One situation in a bank, with the turns a subject receives and the assertions that decide the result.
+
+**Configuration**: The condition a scenario runs under, such as with or without the skill.
+
+**Packet**: The staged files for one scenario and configuration: `prompt.md`, `_eval/bank.md`, `_eval/rubric.md` and the
+sources the skill needs. The engine freezes a packet before launch.
+
+**Packet reader**: The MCP server a reader lane's provider starts to serve a packet in pages, plus the check that every
+required file was read in full.
+
+**Lane**: One provider and model pair that runs a scenario. A model-scored lane makes one subject call and one grading
+call.
+
+**Subject**: The provider run that is evaluated. **Grader** is the separate provider run that scores what the subject
+did.
+
+**Cycle**: The full eval flow for one skill: preflight, source, packets, inventory and digest.
+
+**Scorecard**: The graded result of one lane, with its scores and its grading method.
+
+**Grading method**: How a scorecard was graded: `self-graded-v1` for results from before the separate grader, and
+`separate-provider-v1` for the subject and grader as separate calls. Scores compare only within one method.
+
+**Digest**: A 64-character SHA-256 hash of input paths and content. [V2](docs/engine.md#content-digest-contract)
+includes a skill's `SKILL.md`, all its `references/`, its bank and the guidance its packet selects within the depth
+limit, including linked scripts, templates and shared files.
+
+**Eval record**: Agentics's `evals/skills.yaml`, the one place for eval results and settings.
+
+**Stamp**: A skill's entry in the eval record. An evaluation records its status, date, digest and grading method. A
+reset to `not-run` keeps the historical date and digest and drops the grading method.
+
+**Bundled fixture**: An artifact source the engine ships under `fixtures/` and stages for a scenario. A bank names it as
+`evals/fixtures/<skill>/<source>`.
+
+**Contract**: [`docs/contract.md`](docs/contract.md), the parts of the engine Agentics relies on and the rule for what
+is a breaking change.
+
+## Relationships
+
+- A **Scenario bank** holds many **Scenarios**, and a **Skill** has exactly one bank.
+- A **Cycle** builds one **Packet** per **Scenario** and **Configuration**, and runs each on every **Lane**.
+- A **Scorecard** belongs to one **Lane**, and a **Stamp** is written from the scorecards of one **Cycle**.
+- A `passing` **Stamp** requires a matching V2 **Digest**. A V1 pass needs a new evaluation.
+- A change to a **Bundled fixture** changes the inputs of every **Scenario** that stages it, so it is judged against the
+  **Contract**.
+
+## Example dialogue
+
+> **Developer:** I reworded one assertion in the forge bank. Do I restamp? **Maintainer:** The bank is part of the
+> **Digest**, so the old **Stamp** no longer matches. Set `not-run`, keep the date and digest, and remove
+> `grading-method` until a new **Cycle** supplies fresh evidence.
+
+## Flagged ambiguities
+
+None currently recorded.

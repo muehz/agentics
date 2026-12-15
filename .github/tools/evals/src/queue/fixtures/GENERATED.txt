@@ -1,0 +1,37 @@
+Go-generated queue file parsing vectors.
+
+Date: 2026-11-11
+Go: go1.27.4 windows/amd64 (generated on Windows; the file is written byte for
+byte, and .gitattributes keeps it untranslated)
+
+The generator was
+
+   evals/src/queue/vectors/entry-ids.go
+
+It imported packages from the evals/go module, which was deleted (#1400), so it
+can no longer build, and nothing ran it afterwards. It was deleted and the files
+below are the only copy of its output. Find its source with
+
+   git log --diff-filter=D -- evals/src/queue/vectors/entry-ids.go
+
+and read the file at that commit's parent.
+It called queue.ParseFile directly on fixed inputs, with cli.ParseCycleFlags
+or a parser that accepts every line.
+
+Files:
+
+   entry-ids.json   one row per queue file: name, parser ("cycle" for
+                    cli.ParseCycleFlags, "permissive" for a parser that returns
+                    skill "x" for every line), the input bytes (base64), and
+                    either the entry ids and line numbers Go assigned or the
+                    error text Go returned ("" on success; ids and lines are
+                    null on error). The repository and output root are absolute
+                    paths under the temporary directory, and no recorded error
+                    names a path, so the rows hold on every host.
+
+The rows cover the inputs of evals/go/internal/evals/cli/queue_file_test.go,
+byte order marks, CRLF line endings, Go's whitespace set (U+0085, U+3000 and
+U+FEFF), the refusal order, every spelling of the queue-owned flags, the
+canonical flag text, the duplicate suffix, byte-order sorting and invalid
+UTF-8. The cases were built by evals/src/queue/vectors/entry-ids.go and are read by
+evals/src/queue/file.test.ts.

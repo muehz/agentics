@@ -1,0 +1,346 @@
+{
+    "digests": [
+        {
+            "name": "invalid FE path",
+            "entries": [{ "path": "/g==", "data": "eA==" }],
+            "digest": "sha256:42f576c6bb18c18919aa8d5b0e38ea36e7efd579e59f5ec4219950fbf552d3e9"
+        },
+        {
+            "name": "invalid FF path",
+            "entries": [{ "path": "/w==", "data": "eA==" }],
+            "digest": "sha256:40ac5f9c9fd9c6c0732856dc93cace9c0e982775c36d733ec7caccef5715951c"
+        },
+        {
+            "name": "genuine replacement path",
+            "entries": [{ "path": "77+9", "data": "eA==" }],
+            "digest": "sha256:8a6ac10ccfa077fdb0e2401eb15e60457f60d0cefb1f46e34c7455ccdf66e666"
+        },
+        {
+            "name": "mixed raw path ordering",
+            "entries": [
+                { "path": "/w==", "data": "RkY=" },
+                { "path": "77+9", "data": "cmVwbGFjZW1lbnQ=" },
+                { "path": "/g==", "data": "RkU=" },
+                { "path": "8J+YgA==", "data": "YXN0cmFs" },
+                { "path": "4oI=", "data": "dHJ1bmNhdGVk" }
+            ],
+            "digest": "sha256:86775713c70f9372db6ac9ffb80061a46165793914221c0a84c1634aaf4256b6"
+        }
+    ],
+    "identities": [
+        {
+            "name": "context truncated three-byte sequence",
+            "context": "eyJDYXRhbG9nIjoiZ28tZmxlZXQtdjEiLCJDYXRhbG9nRGlnZXN0Ijoi4oIifQ==",
+            "scenario": "aGFwcHk=",
+            "identity": {
+                "skill": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "shared": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "harness": "sha256:822a4eb64a00419e12d4a62b30fd95fb6e25383ca14e5c4a2a2218780b82cc74",
+                "bank": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "rubric": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "scenario": "sha256:c546d859a66b19c3e11fbbb316be53fd1b9a565dd7862efabe3c01262cab746d",
+                "fixture": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b"
+            }
+        },
+        {
+            "name": "scenario truncated three-byte sequence",
+            "context": null,
+            "scenario": "4oI=",
+            "identity": {
+                "skill": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "shared": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "harness": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "bank": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "rubric": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "scenario": "sha256:cdc5375d8b2165480387427ac5c6e15875271520ae1978c5d69dde65d1d1b1e1",
+                "fixture": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b"
+            }
+        },
+        {
+            "name": "context truncated four-byte sequence",
+            "context": "eyJDYXRhbG9nIjoiZ28tZmxlZXQtdjEiLCJDYXRhbG9nRGlnZXN0Ijoi8JCAIn0=",
+            "scenario": "aGFwcHk=",
+            "identity": {
+                "skill": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "shared": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "harness": "sha256:650b6c567efb495fb18ffa6ff0012f305426dbcd0db6974d0a9cf4678fc0df79",
+                "bank": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "rubric": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "scenario": "sha256:c546d859a66b19c3e11fbbb316be53fd1b9a565dd7862efabe3c01262cab746d",
+                "fixture": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b"
+            }
+        },
+        {
+            "name": "scenario truncated four-byte sequence",
+            "context": null,
+            "scenario": "8JCA",
+            "identity": {
+                "skill": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "shared": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "harness": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "bank": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "rubric": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "scenario": "sha256:0e074a7f2a5cb00fcdfafb38c1640f45dd75117d8ab2402b3441f04523146549",
+                "fixture": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b"
+            }
+        },
+        {
+            "name": "context invalid FE",
+            "context": "eyJDYXRhbG9nIjoiZ28tZmxlZXQtdjEiLCJDYXRhbG9nRGlnZXN0Ijoi/iJ9",
+            "scenario": "aGFwcHk=",
+            "identity": {
+                "skill": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "shared": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "harness": "sha256:05867b82e93b6ce3937d796d12d123d14175cd23816c0a2ae6cea8edbcc20620",
+                "bank": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "rubric": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "scenario": "sha256:c546d859a66b19c3e11fbbb316be53fd1b9a565dd7862efabe3c01262cab746d",
+                "fixture": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b"
+            }
+        },
+        {
+            "name": "scenario invalid FE",
+            "context": null,
+            "scenario": "/g==",
+            "identity": {
+                "skill": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "shared": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "harness": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "bank": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "rubric": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "scenario": "sha256:87cf082f9bd88105da8ebaed0581ed066a818a6d981c8e789b8fdcf0c807da9d",
+                "fixture": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b"
+            }
+        },
+        {
+            "name": "context invalid FF",
+            "context": "eyJDYXRhbG9nIjoiZ28tZmxlZXQtdjEiLCJDYXRhbG9nRGlnZXN0Ijoi/yJ9",
+            "scenario": "aGFwcHk=",
+            "identity": {
+                "skill": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "shared": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "harness": "sha256:05867b82e93b6ce3937d796d12d123d14175cd23816c0a2ae6cea8edbcc20620",
+                "bank": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "rubric": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "scenario": "sha256:c546d859a66b19c3e11fbbb316be53fd1b9a565dd7862efabe3c01262cab746d",
+                "fixture": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b"
+            }
+        },
+        {
+            "name": "scenario invalid FF",
+            "context": null,
+            "scenario": "/w==",
+            "identity": {
+                "skill": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "shared": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "harness": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "bank": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "rubric": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "scenario": "sha256:505972fba7c6429c2ab228f184362f4e3a4f045a9e89d5ea35818127f6646018",
+                "fixture": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b"
+            }
+        },
+        {
+            "name": "context genuine replacement",
+            "context": "eyJDYXRhbG9nIjoiZ28tZmxlZXQtdjEiLCJDYXRhbG9nRGlnZXN0Ijoi77+9In0=",
+            "scenario": "aGFwcHk=",
+            "identity": {
+                "skill": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "shared": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "harness": "sha256:05867b82e93b6ce3937d796d12d123d14175cd23816c0a2ae6cea8edbcc20620",
+                "bank": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "rubric": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "scenario": "sha256:c546d859a66b19c3e11fbbb316be53fd1b9a565dd7862efabe3c01262cab746d",
+                "fixture": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b"
+            }
+        },
+        {
+            "name": "scenario genuine replacement",
+            "context": null,
+            "scenario": "77+9",
+            "identity": {
+                "skill": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "shared": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "harness": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "bank": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "rubric": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "scenario": "sha256:9583f6e0cbab87a9c6e0a4ccb9dc5da87ec0fe60f9933355f1743009d1430456",
+                "fixture": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b"
+            }
+        },
+        {
+            "name": "context valid supplementary",
+            "context": "eyJDYXRhbG9nIjoiZ28tZmxlZXQtdjEiLCJDYXRhbG9nRGlnZXN0Ijoi8J+YgCJ9",
+            "scenario": "aGFwcHk=",
+            "identity": {
+                "skill": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "shared": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "harness": "sha256:0ff26edd6d2d5e5da4d6ba9858a7a9906bf05021d3c7a7164df734f44b219426",
+                "bank": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "rubric": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "scenario": "sha256:c546d859a66b19c3e11fbbb316be53fd1b9a565dd7862efabe3c01262cab746d",
+                "fixture": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b"
+            }
+        },
+        {
+            "name": "scenario valid supplementary",
+            "context": null,
+            "scenario": "8J+YgA==",
+            "identity": {
+                "skill": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "shared": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "harness": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "bank": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "rubric": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "scenario": "sha256:e5533caa425416f651d5d26d081bfe6dbb5840fd9198fb3473cd81af46ad0c5e",
+                "fixture": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b"
+            }
+        },
+        {
+            "name": "invalid JSON invalid value",
+            "context": "eyJza2lsbHMiOuKCfQ==",
+            "scenario": "aGFwcHk=",
+            "identity": {
+                "skill": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "shared": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "harness": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "bank": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "rubric": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "scenario": "sha256:c546d859a66b19c3e11fbbb316be53fd1b9a565dd7862efabe3c01262cab746d",
+                "fixture": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b"
+            }
+        },
+        {
+            "name": "invalid JSON invalid object key",
+            "context": "e/CQgDpbXX0=",
+            "scenario": "aGFwcHk=",
+            "identity": {
+                "skill": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "shared": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "harness": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "bank": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "rubric": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "scenario": "sha256:c546d859a66b19c3e11fbbb316be53fd1b9a565dd7862efabe3c01262cab746d",
+                "fixture": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b"
+            }
+        },
+        {
+            "name": "invalid JSON invalid array value",
+            "context": "eyJza2lsbHMiOlv/XX0=",
+            "scenario": "aGFwcHk=",
+            "identity": {
+                "skill": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "shared": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "harness": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "bank": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "rubric": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "scenario": "sha256:c546d859a66b19c3e11fbbb316be53fd1b9a565dd7862efabe3c01262cab746d",
+                "fixture": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b"
+            }
+        },
+        {
+            "name": "invalid JSON invalid trailing bytes",
+            "context": "eyJza2lsbHMiOlsiZG9jcyJdfSDigg==",
+            "scenario": "aGFwcHk=",
+            "identity": {
+                "skill": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "shared": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "harness": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "bank": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "rubric": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "scenario": "sha256:c546d859a66b19c3e11fbbb316be53fd1b9a565dd7862efabe3c01262cab746d",
+                "fixture": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b"
+            }
+        },
+        {
+            "name": "invalid JSON invalid escape",
+            "context": "eyJza2lsbHMiOlsiXP8iXX0=",
+            "scenario": "aGFwcHk=",
+            "identity": {
+                "skill": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "shared": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "harness": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "bank": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "rubric": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "scenario": "sha256:c546d859a66b19c3e11fbbb316be53fd1b9a565dd7862efabe3c01262cab746d",
+                "fixture": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b"
+            }
+        },
+        {
+            "name": "invalid JSON invalid colon separator",
+            "context": "eyJza2lsbHMi/ltdfQ==",
+            "scenario": "aGFwcHk=",
+            "identity": {
+                "skill": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "shared": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "harness": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "bank": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "rubric": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+                "scenario": "sha256:c546d859a66b19c3e11fbbb316be53fd1b9a565dd7862efabe3c01262cab746d",
+                "fixture": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b"
+            }
+        }
+    ],
+    "catalogs": [
+        {
+            "name": "string truncated three-byte sequence",
+            "manifest": "eyJza2lsbHMiOlsi4oIiXX0=",
+            "error": "missing packet catalog description for \"��\""
+        },
+        {
+            "name": "string truncated four-byte sequence",
+            "manifest": "eyJza2lsbHMiOlsi8JCAIl19",
+            "error": "missing packet catalog description for \"���\""
+        },
+        {
+            "name": "string invalid FE",
+            "manifest": "eyJza2lsbHMiOlsi/iJdfQ==",
+            "error": "missing packet catalog description for \"�\""
+        },
+        {
+            "name": "string invalid FF",
+            "manifest": "eyJza2lsbHMiOlsi/yJdfQ==",
+            "error": "missing packet catalog description for \"�\""
+        },
+        {
+            "name": "string genuine replacement",
+            "manifest": "eyJza2lsbHMiOlsi77+9Il19",
+            "error": "missing packet catalog description for \"�\""
+        },
+        {
+            "name": "string valid supplementary",
+            "manifest": "eyJza2lsbHMiOlsi8J+YgCJdfQ==",
+            "error": "missing packet catalog description for \"😀\""
+        },
+        {
+            "name": "invalid value",
+            "manifest": "eyJza2lsbHMiOuKCfQ==",
+            "error": "packet inventory: invalid character '\\xe2' looking for beginning of value"
+        },
+        {
+            "name": "invalid object key",
+            "manifest": "e/CQgDpbXX0=",
+            "error": "packet inventory: invalid character '\\xf0' looking for beginning of object key string"
+        },
+        {
+            "name": "invalid array value",
+            "manifest": "eyJza2lsbHMiOlv/XX0=",
+            "error": "packet inventory: invalid character '\\xff' looking for beginning of value"
+        },
+        {
+            "name": "invalid trailing bytes",
+            "manifest": "eyJza2lsbHMiOlsiZG9jcyJdfSDigg==",
+            "error": "packet inventory: invalid character '\\xe2' after top-level value"
+        },
+        {
+            "name": "invalid escape",
+            "manifest": "eyJza2lsbHMiOlsiXP8iXX0=",
+            "error": "packet inventory: invalid escape sequence \"\\\\\\xff\" in string"
+        },
+        {
+            "name": "invalid colon separator",
+            "manifest": "eyJza2lsbHMi/ltdfQ==",
+            "error": "packet inventory: invalid character '\\xfe' after object key"
+        }
+    ]
+}

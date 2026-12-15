@@ -1,0 +1,482 @@
+{
+  "Cases": [
+    {
+      "ID": "claude-valid",
+      "Lane": "claude",
+      "Executable": "claude.exe",
+      "SchemaHex": "207b20226122203a20312e302c20226222203a20227820207922207d200a",
+      "JSONSchema": "",
+      "OutputSchema": "",
+      "NoStdout": false,
+      "Existing": false,
+      "MissingParent": false,
+      "Relative": false,
+      "DirectoryCollision": false,
+      "PathMode": "",
+      "Result": {
+        "InlineHex": "7b2261223a312e302c2262223a2278202079227d",
+        "Output": "",
+        "Error": "",
+        "FileHex": "",
+        "Exists": false,
+        "Mode": 0,
+        "OriginalInline": "",
+        "OriginalOutput": ""
+      }
+    },
+    {
+      "ID": "claude-raw",
+      "Lane": "claude",
+      "Executable": "claude.exe",
+      "SchemaHex": "7b2278223a22feff227d",
+      "JSONSchema": "",
+      "OutputSchema": "",
+      "NoStdout": false,
+      "Existing": false,
+      "MissingParent": false,
+      "Relative": false,
+      "DirectoryCollision": false,
+      "PathMode": "",
+      "Result": {
+        "InlineHex": "7b2278223a22feff227d",
+        "Output": "",
+        "Error": "",
+        "FileHex": "",
+        "Exists": false,
+        "Mode": 0,
+        "OriginalInline": "",
+        "OriginalOutput": ""
+      }
+    },
+    {
+      "ID": "claude-eof",
+      "Lane": "claude",
+      "Executable": "claude.exe",
+      "SchemaHex": "7b",
+      "JSONSchema": "",
+      "OutputSchema": "",
+      "NoStdout": false,
+      "Existing": false,
+      "MissingParent": false,
+      "Relative": false,
+      "DirectoryCollision": false,
+      "PathMode": "",
+      "Result": {
+        "InlineHex": "",
+        "Output": "",
+        "Error": "compact claude scorecard schema: unexpected end of JSON input",
+        "FileHex": "",
+        "Exists": false,
+        "Mode": 0,
+        "OriginalInline": "",
+        "OriginalOutput": ""
+      }
+    },
+    {
+      "ID": "claude-trailing",
+      "Lane": "claude",
+      "Executable": "claude.exe",
+      "SchemaHex": "7b7d205b5d",
+      "JSONSchema": "",
+      "OutputSchema": "",
+      "NoStdout": false,
+      "Existing": false,
+      "MissingParent": false,
+      "Relative": false,
+      "DirectoryCollision": false,
+      "PathMode": "",
+      "Result": {
+        "InlineHex": "",
+        "Output": "",
+        "Error": "compact claude scorecard schema: invalid character '[' after top-level value",
+        "FileHex": "",
+        "Exists": false,
+        "Mode": 0,
+        "OriginalInline": "",
+        "OriginalOutput": ""
+      }
+    },
+    {
+      "ID": "claude-escape",
+      "Lane": "claude",
+      "Executable": "claude.exe",
+      "SchemaHex": "7b2278223a225c71227d",
+      "JSONSchema": "",
+      "OutputSchema": "",
+      "NoStdout": false,
+      "Existing": false,
+      "MissingParent": false,
+      "Relative": false,
+      "DirectoryCollision": false,
+      "PathMode": "",
+      "Result": {
+        "InlineHex": "",
+        "Output": "",
+        "Error": "compact claude scorecard schema: invalid escape sequence `\\q` in string",
+        "FileHex": "",
+        "Exists": false,
+        "Mode": 0,
+        "OriginalInline": "",
+        "OriginalOutput": ""
+      }
+    },
+    {
+      "ID": "claude-batch",
+      "Lane": "claude",
+      "Executable": "claude.CMD",
+      "SchemaHex": "207b20226122203a20312e302c20226222203a20227820207922207d200a",
+      "JSONSchema": "",
+      "OutputSchema": "",
+      "NoStdout": false,
+      "Existing": false,
+      "MissingParent": false,
+      "Relative": false,
+      "DirectoryCollision": false,
+      "PathMode": "",
+      "Result": {
+        "InlineHex": "7b2261223a312e302c2262223a2278202079227d",
+        "Output": "",
+        "Error": "",
+        "FileHex": "",
+        "Exists": false,
+        "Mode": 0,
+        "OriginalInline": "",
+        "OriginalOutput": ""
+      }
+    },
+    {
+      "ID": "claude-dot-batch",
+      "Lane": "claude",
+      "Executable": ".cmd",
+      "SchemaHex": "207b20226122203a20312e302c20226222203a20227820207922207d200a",
+      "JSONSchema": "",
+      "OutputSchema": "",
+      "NoStdout": false,
+      "Existing": false,
+      "MissingParent": false,
+      "Relative": false,
+      "DirectoryCollision": false,
+      "PathMode": "",
+      "Result": {
+        "InlineHex": "7b2261223a312e302c2262223a2278202079227d",
+        "Output": "",
+        "Error": "",
+        "FileHex": "",
+        "Exists": false,
+        "Mode": 0,
+        "OriginalInline": "",
+        "OriginalOutput": ""
+      }
+    },
+    {
+      "ID": "codex-raw",
+      "Lane": "codex",
+      "Executable": "codex",
+      "SchemaHex": "ff007b78",
+      "JSONSchema": "",
+      "OutputSchema": "",
+      "NoStdout": false,
+      "Existing": false,
+      "MissingParent": false,
+      "Relative": false,
+      "DirectoryCollision": false,
+      "PathMode": "",
+      "Result": {
+        "InlineHex": "",
+        "Output": "\u003cCASE\u003e/codex.schema.json",
+        "Error": "",
+        "FileHex": "ff007b78",
+        "Exists": true,
+        "Mode": 420,
+        "OriginalInline": "",
+        "OriginalOutput": ""
+      }
+    },
+    {
+      "ID": "codex-existing",
+      "Lane": "codex",
+      "Executable": "codex",
+      "SchemaHex": "207b20226122203a20312e302c20226222203a20227820207922207d200a",
+      "JSONSchema": "",
+      "OutputSchema": "",
+      "NoStdout": false,
+      "Existing": true,
+      "MissingParent": false,
+      "Relative": false,
+      "DirectoryCollision": false,
+      "PathMode": "",
+      "Result": {
+        "InlineHex": "",
+        "Output": "\u003cCASE\u003e/codex.schema.json",
+        "Error": "",
+        "FileHex": "207b20226122203a20312e302c20226222203a20227820207922207d200a",
+        "Exists": true,
+        "Mode": 384,
+        "OriginalInline": "",
+        "OriginalOutput": ""
+      }
+    },
+    {
+      "ID": "codex-relative",
+      "Lane": "codex",
+      "Executable": "codex",
+      "SchemaHex": "207b20226122203a20312e302c20226222203a20227820207922207d200a",
+      "JSONSchema": "",
+      "OutputSchema": "",
+      "NoStdout": false,
+      "Existing": false,
+      "MissingParent": false,
+      "Relative": true,
+      "DirectoryCollision": false,
+      "PathMode": "",
+      "Result": {
+        "InlineHex": "",
+        "Output": "\u003cCASE\u003e/codex.schema.json",
+        "Error": "",
+        "FileHex": "207b20226122203a20312e302c20226222203a20227820207922207d200a",
+        "Exists": true,
+        "Mode": 420,
+        "OriginalInline": "",
+        "OriginalOutput": ""
+      }
+    },
+    {
+      "ID": "codex-missing-parent",
+      "Lane": "codex",
+      "Executable": "codex",
+      "SchemaHex": "207b20226122203a20312e302c20226222203a20227820207922207d200a",
+      "JSONSchema": "",
+      "OutputSchema": "",
+      "NoStdout": false,
+      "Existing": false,
+      "MissingParent": true,
+      "Relative": false,
+      "DirectoryCollision": false,
+      "PathMode": "",
+      "Result": {
+        "InlineHex": "",
+        "Output": "",
+        "Error": "write codex scorecard schema: open \u003cCASE\u003e/codex.schema.json: no such file or directory",
+        "FileHex": "",
+        "Exists": false,
+        "Mode": 0,
+        "OriginalInline": "",
+        "OriginalOutput": ""
+      }
+    },
+    {
+      "ID": "codex-directory-collision",
+      "Lane": "codex",
+      "Executable": "codex",
+      "SchemaHex": "207b20226122203a20312e302c20226222203a20227820207922207d200a",
+      "JSONSchema": "",
+      "OutputSchema": "",
+      "NoStdout": false,
+      "Existing": false,
+      "MissingParent": false,
+      "Relative": false,
+      "DirectoryCollision": true,
+      "PathMode": "",
+      "Result": {
+        "InlineHex": "",
+        "Output": "",
+        "Error": "write codex scorecard schema: open \u003cCASE\u003e/codex.schema.json: is a directory",
+        "FileHex": "",
+        "Exists": false,
+        "Mode": 0,
+        "OriginalInline": "",
+        "OriginalOutput": ""
+      }
+    },
+    {
+      "ID": "copilot-invalid",
+      "Lane": "copilot",
+      "Executable": "copilot",
+      "SchemaHex": "7b",
+      "JSONSchema": "",
+      "OutputSchema": "",
+      "NoStdout": false,
+      "Existing": false,
+      "MissingParent": false,
+      "Relative": false,
+      "DirectoryCollision": false,
+      "PathMode": "",
+      "Result": {
+        "InlineHex": "",
+        "Output": "",
+        "Error": "",
+        "FileHex": "",
+        "Exists": false,
+        "Mode": 0,
+        "OriginalInline": "",
+        "OriginalOutput": ""
+      }
+    },
+    {
+      "ID": "unknown-invalid",
+      "Lane": "unknown",
+      "Executable": "",
+      "SchemaHex": "7b",
+      "JSONSchema": "",
+      "OutputSchema": "",
+      "NoStdout": false,
+      "Existing": false,
+      "MissingParent": false,
+      "Relative": false,
+      "DirectoryCollision": false,
+      "PathMode": "",
+      "Result": {
+        "InlineHex": "",
+        "Output": "",
+        "Error": "",
+        "FileHex": "",
+        "Exists": false,
+        "Mode": 0,
+        "OriginalInline": "",
+        "OriginalOutput": ""
+      }
+    },
+    {
+      "ID": "empty",
+      "Lane": "claude",
+      "Executable": "claude",
+      "SchemaHex": "",
+      "JSONSchema": "",
+      "OutputSchema": "",
+      "NoStdout": false,
+      "Existing": false,
+      "MissingParent": false,
+      "Relative": false,
+      "DirectoryCollision": false,
+      "PathMode": "",
+      "Result": {
+        "InlineHex": "",
+        "Output": "",
+        "Error": "",
+        "FileHex": "",
+        "Exists": false,
+        "Mode": 0,
+        "OriginalInline": "",
+        "OriginalOutput": ""
+      }
+    },
+    {
+      "ID": "no-stdout-invalid",
+      "Lane": "claude",
+      "Executable": "claude",
+      "SchemaHex": "7b",
+      "JSONSchema": "",
+      "OutputSchema": "",
+      "NoStdout": true,
+      "Existing": false,
+      "MissingParent": false,
+      "Relative": false,
+      "DirectoryCollision": false,
+      "PathMode": "",
+      "Result": {
+        "InlineHex": "",
+        "Output": "",
+        "Error": "",
+        "FileHex": "",
+        "Exists": false,
+        "Mode": 0,
+        "OriginalInline": "",
+        "OriginalOutput": ""
+      }
+    },
+    {
+      "ID": "inline-blocks-codex",
+      "Lane": "codex",
+      "Executable": "codex",
+      "SchemaHex": "207b20226122203a20312e302c20226222203a20227820207922207d200a",
+      "JSONSchema": "already inline",
+      "OutputSchema": "",
+      "NoStdout": false,
+      "Existing": false,
+      "MissingParent": false,
+      "Relative": false,
+      "DirectoryCollision": false,
+      "PathMode": "",
+      "Result": {
+        "InlineHex": "616c726561647920696e6c696e65",
+        "Output": "",
+        "Error": "",
+        "FileHex": "",
+        "Exists": false,
+        "Mode": 0,
+        "OriginalInline": "already inline",
+        "OriginalOutput": ""
+      }
+    },
+    {
+      "ID": "output-blocks-claude",
+      "Lane": "claude",
+      "Executable": "claude",
+      "SchemaHex": "7b",
+      "JSONSchema": "",
+      "OutputSchema": "already output",
+      "NoStdout": false,
+      "Existing": false,
+      "MissingParent": false,
+      "Relative": false,
+      "DirectoryCollision": false,
+      "PathMode": "",
+      "Result": {
+        "InlineHex": "",
+        "Output": "already output",
+        "Error": "",
+        "FileHex": "",
+        "Exists": false,
+        "Mode": 0,
+        "OriginalInline": "",
+        "OriginalOutput": "already output"
+      }
+    }
+  ],
+  "Batches": [
+    {
+      "Executable": ".cmd",
+      "Result": false
+    },
+    {
+      "Executable": ".BAT",
+      "Result": false
+    },
+    {
+      "Executable": "claude.CmD",
+      "Result": false
+    },
+    {
+      "Executable": "claude.bat",
+      "Result": false
+    },
+    {
+      "Executable": "claude.exe",
+      "Result": false
+    },
+    {
+      "Executable": "claude.cmd.txt",
+      "Result": false
+    },
+    {
+      "Executable": "a/b.cmd",
+      "Result": false
+    },
+    {
+      "Executable": "a\\b.BAT",
+      "Result": false
+    },
+    {
+      "Executable": "dir.cmd/file",
+      "Result": false
+    },
+    {
+      "Executable": "cmd",
+      "Result": false
+    },
+    {
+      "Executable": "",
+      "Result": false
+    }
+  ]
+}

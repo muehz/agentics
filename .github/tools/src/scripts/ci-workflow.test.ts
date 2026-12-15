@@ -4327,6 +4327,13 @@ test("negative: the shellcheck guard rejects the old scripts, a wrong subcommand
 const INLINE_BLOCKS = [
   [".github/actions/conformance/action.yml", ACTION_JOB, "Check the auditor"],
   [".github/actions/release/action.yml", ACTION_JOB, "Build the hook verifier"],
+  [".github/workflows/evals-ci.yml", "test", "Verify without Go"],
+  [
+    ".github/workflows/evals-native.yml",
+    "test",
+    "Exclude workspace and temp from Windows Defender",
+  ],
+  [".github/workflows/evals-native.yml", "test", "Verify without Go"],
   [
     ".github/workflows/validate-coverage.yml",
     "coverage-report",
@@ -4622,8 +4629,8 @@ function assertRunInventory(steps: RunStep[]): void {
   if (problems.length > 0) throw new Error(problems.join("\n"));
 }
 
-test("exactly the 20 inline run: blocks stay multi-line and the 23 moved steps call their modules", () => {
-  assert.equal(INLINE_BLOCKS.length, 20);
+test("exactly the 23 inline run: blocks stay multi-line and the 23 moved steps call their modules", () => {
+  assert.equal(INLINE_BLOCKS.length, 23);
   assert.equal(MOVED_STEPS.length, 23);
   const modules = new Set(
     MOVED_STEPS.map(([, , , command]) => /ci-[a-z-]+\.ts/.exec(command)![0]),
@@ -4641,6 +4648,8 @@ test("exactly the 20 inline run: blocks stay multi-line and the 23 moved steps c
   assert.deepEqual(counts, {
     ".github/actions/conformance/action.yml": 1,
     ".github/actions/release/action.yml": 1,
+    ".github/workflows/evals-ci.yml": 1,
+    ".github/workflows/evals-native.yml": 2,
     ".github/workflows/validate-coverage.yml": 3,
     ".github/workflows/validate-manual.yml": 9,
     ".github/workflows/validate.yml": 6,

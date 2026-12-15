@@ -1,0 +1,64 @@
+[
+  {
+    "request": {
+      "version": 1,
+      "id": "storage/windows-read-dir-denied-child",
+      "platform": "win32",
+      "roots": [
+        "case"
+      ],
+      "argv": [
+        {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              }
+            ]
+          }
+        }
+      ],
+      "cwd": {
+        "$path": {
+          "root": "case",
+          "encoding": "bytes",
+          "relative": ""
+        }
+      },
+      "environment": {},
+      "inputs": {
+        "child": "private"
+      },
+      "trees": [
+        {
+          "name": "",
+          "kind": "directory",
+          "mode": 438
+        },
+        {
+          "name": "Y2hpbGQ=",
+          "kind": "file",
+          "mode": 438,
+          "data": "cHJpdmF0ZQ=="
+        }
+      ],
+      "controls": {
+        "deny": "ReadData",
+        "principal": "current"
+      },
+      "codec": "storage/windows-read-dir-denied-child-v1",
+      "exits": [
+        {
+          "code": 0,
+          "signal": null
+        }
+      ]
+    },
+    "expected": true,
+    "exit": {
+      "code": 0,
+      "signal": null
+    }
+  }
+]

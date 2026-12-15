@@ -1,0 +1,6 @@
+prompt.md
+evals/skills/git.md
+skills/forge/references/evals/skill-eval-criteria.md
+skills/forge/references/evals/skill-eval-runner-prompt.md
+skills/git/SKILL.md
+packet: <OUT> (5 files)

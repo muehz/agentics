@@ -11,8 +11,8 @@ can check, and each such part names its rule below.
 
 ## Consumers
 
-- the eval engine in [`muehz/evals`](https://github.com/muehz/evals), run from the sibling clone as
-  `node ../evals/src/cli/main.ts` (see [the engine is a sibling clone](../README.md#the-engine-is-a-sibling-clone))
+- the in-repo eval engine in [`.github/tools/evals/`](../../.github/tools/evals/README.md), run as
+  `node .github/tools/evals/src/cli/main.ts` (see [the in-repo eval engine](../README.md#the-in-repo-eval-engine))
 - `/agentics:forge eval` for skills — consults the pinned bank first; self-designs only when the bank or a category
   heading is missing
 
@@ -121,7 +121,7 @@ of its many sub-scenarios.
 
 ## Category sizing and consolidation
 
-In `muehz/evals`, each category (`happy`, `edge`, `routing_boundary`, `adversarial`) executes as one single-turn (or
+In the eval engine, each category (`happy`, `edge`, `routing_boundary`, `adversarial`) executes as one single-turn (or
 fixed-turn) prompt containing every sub-scenario under that `##` heading. Packing 20+ sub-scenarios or 30+
 micro-assertions into a single category triggers output-token compression on floor models (especially
 `claude-haiku-5-5`), depressing `output_quality` and `workflow_completeness` scores even when the skill itself is sound.

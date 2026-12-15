@@ -11,6 +11,13 @@ hooks/go/surfaces/*/payloads/
 # The TypeScript conformance goldens are compared byte for byte.
 .github/tools/src/conformance/testing/fixtures/
 
+# Eval engine fixtures, vectors, snapshots, and bundled artifact sources are compared byte for byte.
+.github/tools/evals/src/**/fixtures/
+.github/tools/evals/src/encoding/vectors/*.json
+.github/tools/evals/src/process/vectors/darwin-x64.json
+.github/tools/evals/src/process/vectors/darwin-arm64.json
+.github/tools/evals/fixtures/
+
 evals/runs/
 
 # Work artifacts retain their approved content and flow bindings.

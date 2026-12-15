@@ -1,0 +1,4 @@
+timestamp	action	artifact	actor	notes
+2026-10-01T10:00:00Z	create	spec.md	author	Initial retry budget specification
+2026-10-01T10:15:00Z	challenge	spec.md	reviewer	Confirmed injected clock requirement and out-of-scope bounds
+2026-10-01T10:30:00Z	approve	spec.md	maintainer	Approved for decomposition into plan.md

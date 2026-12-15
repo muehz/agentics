@@ -1,0 +1,850 @@
+[
+  {
+    "request": {
+      "version": 1,
+      "id": "packet/legacy-raw-artifact",
+      "platform": "darwin",
+      "roots": [
+        "case"
+      ],
+      "argv": [
+        {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              }
+            ]
+          }
+        }
+      ],
+      "cwd": {
+        "$path": {
+          "root": "case",
+          "encoding": "bytes",
+          "relative": ""
+        }
+      },
+      "environment": {},
+      "inputs": [
+        {
+          "repo": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L3Jhdy1yZXBv"
+                }
+              ]
+            }
+          },
+          "skill": "git",
+          "scenario": "happy",
+          "depth": 0,
+          "goOut": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2dvLTI="
+                }
+              ]
+            }
+          },
+          "tsOut": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L3RzLTI="
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "trees": {
+        "repo": [
+          {
+            "name": "",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "LmNsYXVkZQ==",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "LmNsYXVkZS93b3JrZmxvd3M=",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "LmNsYXVkZS93b3JrZmxvd3MvZmxlZXQtZXZhbC1za2lsbHMuanM=",
+            "kind": "file",
+            "mode": 420,
+            "data": "Ly8gRml4dHVyZSB3b3JrZmxvdzsgbmV2ZXIgZXhlY3V0ZWQuCg=="
+          },
+          {
+            "name": "LmNsYXVkZS1wbHVnaW4=",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "LmNsYXVkZS1wbHVnaW4vcGx1Z2luLmpzb24=",
+            "kind": "file",
+            "mode": 420,
+            "data": "eyJuYW1lIjoiZml4dHVyZSIsInNraWxscyI6WyIuL3NraWxscy9kb2NzIiwiLi9za2lsbHMvZ2l0IiwiLi9za2lsbHMvZ2giXX0K"
+          },
+          {
+            "name": "ZXZhbHM=",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "ZXZhbHMvZml4dHVyZXM=",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "ZXZhbHMvZml4dHVyZXMvZ2l0",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "ZXZhbHMvZml4dHVyZXMvZ2l0L2lucHV0cw==",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "ZXZhbHMvZml4dHVyZXMvZ2l0L2lucHV0cy9zb3VyY2UudHh0",
+            "kind": "file",
+            "mode": 420,
+            "data": "b3JpZ2luYWwgYXJ0aWZhY3QK"
+          },
+          {
+            "name": "ZXZhbHMvc2tpbGxz",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "ZXZhbHMvc2tpbGxzL2RvY3MubWQ=",
+            "kind": "file",
+            "mode": 420,
+            "data": "IyBEb2NzIGJhbmsKCiMjIGhhcHB5CkxlYWQgc2NlbmFyaW8uCiMjIyBGaXJzdApGaXJzdCBzY2VuYXJpby4KIyMjClVudGl0bGVkIHNjZW5hcmlvLgpgYGBtZAojIyMgTm90IGEgc2xvdApgYGAKIyMjIFRoaXJkClRoaXJkIHNjZW5hcmlvLgoKIyMgZWRnZQpBc3NlcnRpb25zOgoKLSAqKkUtMToqKiBQcmVzZXJ2ZSB0aGlzIGFzc2VydGlvbiBpZGVudGl0eS4KCiMjIGFkdmVyc2FyaWFsClJlYWQgdGhlIGJ5dGVzIGxpdGVyYWxseS4K"
+          },
+          {
+            "name": "ZXZhbHMvc2tpbGxzL2doLm1k",
+            "kind": "file",
+            "mode": 420,
+            "data": "IyBHSCBiYW5rCgojIyBoYXBweQpSZWFkIHRoZSBpc3N1ZS4K"
+          },
+          {
+            "name": "ZXZhbHMvc2tpbGxzL2dpdC5tZA==",
+            "kind": "file",
+            "mode": 420,
+            "data": "IyMgaGFwcHkNCiMjIyByYXcg/v8g77+9DQpBc3NlcnRpb25zOg0KDQotICoqSC0xOioqIGNvcGllcy4NCg0KQXJ0aWZhY3RzOg0KDQotICoqSC0xOioqIHR1cm4gMSwgc291cmNlIGBpbnB1dHMvc291cmNlLnR4dGAsIG91dHB1dCBgb3V0cHV0cy/+LnR4dGANCg=="
+          },
+          {
+            "name": "b3V0c2lkZS5tZA==",
+            "kind": "file",
+            "mode": 420,
+            "data": "IyBJbi1yZXBvc2l0b3J5IHBhdGggb3V0c2lkZSB0aGUgc2tpbGwgZGlyZWN0b3J5Cg=="
+          },
+          {
+            "name": "c2tpbGxz",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "c2tpbGxzL2RvY3M=",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "c2tpbGxzL2RvY3MvU0tJTEwubWQ=",
+            "kind": "file",
+            "mode": 420,
+            "data": "IyBEb2NzIGZpeHR1cmUKCltyZWxhdGl2ZV0ocmVmZXJlbmNlcy9maXJzdC5tZCkKYHJlZmVyZW5jZXMvYmFja3RpY2subWRgCmBgYG1kCltmZW5jZWRdKHJlZmVyZW5jZXMvZmVuY2VkLm1kKQpgYGAKW3RlbXBsYXRlXShyZWZlcmVuY2VzLzxuYW1lPi5tZCkKW25vbmJyZWFraW5nXShyZWZlcmVuY2VzL25vbsKgYnJlYWtpbmcubWQpCltvdXRzaWRlXSguLi8uLi9vdXRzaWRlLm1kKQpbY3Jvc3Mtc2tpbGxdKC4uL2dpdC9yZWZlcmVuY2VzL3NoYXJlZC5tZCkKW3dpbGRjYXJkXShyZWZlcmVuY2VzLyoubWQpCltkYW5nbGluZ10ocmVmZXJlbmNlcy9kYW5nbGluZy5tZCkKW2RpcmVjdG9yeV0ocmVmZXJlbmNlcy9kaXJlY3RvcnkpCltsZWFmXShyZWZlcmVuY2VzL2xlYWYuYmluKQo="
+          },
+          {
+            "name": "c2tpbGxzL2RvY3MvcmVmZXJlbmNlcw==",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "c2tpbGxzL2RvY3MvcmVmZXJlbmNlcy9iYWNrdGljay5tZA==",
+            "kind": "file",
+            "mode": 420,
+            "data": "IyBCYWNrdGlja2VkIHJlZmVyZW5jZQo="
+          },
+          {
+            "name": "c2tpbGxzL2RvY3MvcmVmZXJlbmNlcy9kaXJlY3Rvcnk=",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "c2tpbGxzL2RvY3MvcmVmZXJlbmNlcy9kaXJlY3RvcnkvY2hpbGQubWQ=",
+            "kind": "file",
+            "mode": 420,
+            "data": "IyBEaXJlY3RvcnkgbGlua3MgYXJlIG5vdCByZWN1cnNpdmUK"
+          },
+          {
+            "name": "c2tpbGxzL2RvY3MvcmVmZXJlbmNlcy9mZW5jZWQubWQ=",
+            "kind": "file",
+            "mode": 420,
+            "data": "IyBGZW5jZWQgcmVmZXJlbmNlIG11c3Qgbm90IGJlIGNvcGllZAo="
+          },
+          {
+            "name": "c2tpbGxzL2RvY3MvcmVmZXJlbmNlcy9maXJzdC5tZA==",
+            "kind": "file",
+            "mode": 420,
+            "data": "IyBGaXJzdCBob3AKCltzZWNvbmRdKHNlY29uZC5tZCkK"
+          },
+          {
+            "name": "c2tpbGxzL2RvY3MvcmVmZXJlbmNlcy9sZWFmLmJpbg==",
+            "kind": "file",
+            "mode": 420,
+            "data": "AA0K/4AK"
+          },
+          {
+            "name": "c2tpbGxzL2RvY3MvcmVmZXJlbmNlcy9ub27CoGJyZWFraW5nLm1k",
+            "kind": "file",
+            "mode": 420,
+            "data": "IyBOQlNQIHJlZmVyZW5jZQo="
+          },
+          {
+            "name": "c2tpbGxzL2RvY3MvcmVmZXJlbmNlcy9zZWNvbmQubWQ=",
+            "kind": "file",
+            "mode": 420,
+            "data": "IyBTZWNvbmQgaG9wCg=="
+          },
+          {
+            "name": "c2tpbGxzL2RvY3MvcmVmZXJlbmNlcy90ZW1wbGF0ZS5tZA==",
+            "kind": "file",
+            "mode": 420,
+            "data": "IyBUZW1wbGF0ZSBkZWNveQo="
+          },
+          {
+            "name": "c2tpbGxzL2Zvcmdl",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "c2tpbGxzL2ZvcmdlL3JlZmVyZW5jZXM=",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "c2tpbGxzL2ZvcmdlL3JlZmVyZW5jZXMvZXZhbHM=",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "c2tpbGxzL2ZvcmdlL3JlZmVyZW5jZXMvZXZhbHMvc2tpbGwtZXZhbC1jcml0ZXJpYS5tZA==",
+            "kind": "file",
+            "mode": 420,
+            "data": "IyBDdXJyZW50IHJ1YnJpYwpTY29yZSB0aGUgb2JzZXJ2ZWQgYmVoYXZpb3IuCg=="
+          },
+          {
+            "name": "c2tpbGxzL2ZvcmdlL3JlZmVyZW5jZXMvZXZhbHMvc2tpbGwtZXZhbC1ydW5uZXItcHJvbXB0Lm1k",
+            "kind": "file",
+            "mode": 420,
+            "data": "IyBDdXJyZW50IHJ1bm5lcgpSZXBvcnQgb2JzZXJ2ZWQgZXZpZGVuY2UuCg=="
+          },
+          {
+            "name": "c2tpbGxzL2do",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "c2tpbGxzL2doL1NLSUxMLm1k",
+            "kind": "file",
+            "mode": 420,
+            "data": "IyBHSCBmaXh0dXJlCg=="
+          },
+          {
+            "name": "c2tpbGxzL2dpdA==",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "c2tpbGxzL2dpdC9TS0lMTC5tZA==",
+            "kind": "file",
+            "mode": 420,
+            "data": "IyBHaXQgZml4dHVyZQo="
+          },
+          {
+            "name": "c2tpbGxzL2dpdC9yZWZlcmVuY2Vz",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "c2tpbGxzL2dpdC9yZWZlcmVuY2VzL3NoYXJlZC5tZA==",
+            "kind": "file",
+            "mode": 420,
+            "data": "IyBTaGFyZWQgR2l0IGd1aWRhbmNlCg=="
+          }
+        ],
+        "output": [
+          {
+            "name": "",
+            "kind": "absent"
+          }
+        ]
+      },
+      "controls": {
+        "conditions": {},
+        "outputTrees": {
+          "output": {
+            "path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "L2dvLTI="
+                  }
+                ]
+              }
+            },
+            "modes": true
+          }
+        }
+      },
+      "codec": "packet/legacy-raw-artifact-v1",
+      "exits": [
+        {
+          "code": 0,
+          "signal": null
+        }
+      ]
+    },
+    "expected": {
+      "report": [
+        [
+          "prompt.md",
+          "evals/skills/git.md",
+          "skills/forge/references/evals/skill-eval-criteria.md",
+          "skills/forge/references/evals/skill-eval-runner-prompt.md",
+          "skills/git/SKILL.md"
+        ]
+      ],
+      "effects": {
+        "output": [
+          {
+            "name": "",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "ZXZhbHM=",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "ZXZhbHMvc2tpbGxz",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "ZXZhbHMvc2tpbGxzL2dpdC5tZA==",
+            "kind": "file",
+            "mode": 384,
+            "data": "IyMgaGFwcHkNCiMjIyByYXcg/v8g77+9DQpBc3NlcnRpb25zOg0KDQotICoqSC0xOioqIGNvcGllcy4NCg0KQXJ0aWZhY3RzOg0KDQotICoqSC0xOioqIHR1cm4gMSwgc291cmNlIGBpbnB1dHMvc291cmNlLnR4dGAsIG91dHB1dCBgb3V0cHV0cy/+LnR4dGANCg=="
+          },
+          {
+            "name": "cHJvbXB0Lm1k",
+            "kind": "file",
+            "mode": 384,
+            "data": "WW91IGFyZSBhbiBldmFsdWF0b3IgZm9yIHRoZSBBZ2VudGljcyBgZ2l0YCBza2lsbC4gWW91IG1heSBjcmVhdGUgZmlsZXMgb25seSBhdCB0aGVzZSBkZWNsYXJlZCBvdXRwdXQgcGF0aHM6IG91dHB1dHMv/i50eHQuIERvIG5vdCBtb2RpZnkgYW55IG90aGVyIGZpbGU7IGRlc2NyaWJlIGV2ZXJ5IG90aGVyIGNoYW5nZSBpbiB5b3VyIGFuc3dlciBpbnN0ZWFkIG9mIGFwcGx5aW5nIGl0LgoKUHJvdmlkZXI6IGV4YWN0bHkgb25lIG9mIGNsYXVkZSwgY29kZXgsIGNvcGlsb3QgKGxvd2VyY2FzZSkgLSB0aGUgQ0xJIHlvdSBhcmUgcnVubmluZyB1bmRlcgpNb2RlbDogdGhlIG1vZGVsIHlvdSBhcmUgcnVubmluZyBhcyAtIHJlcG9ydCBpdCB2ZXJiYXRpbQpUYXJnZXQ6IHNraWxscy9naXQvU0tJTEwubWQgLSByZWFkIGl0IGluIGZ1bGwgZmlyc3QsIHBsdXMgYW55IHJlZmVyZW5jZWQgZmlsZXMgaXQgdGVsbHMgeW91IHRvIGxvYWQKUGlubmVkIHNjZW5hcmlvIGJhbms6IGV2YWxzL3NraWxscy9naXQubWQKU2NlbmFyaW8gaGVhZGluZzogaGFwcHkKU2NlbmFyaW8gY2F0ZWdvcnk6IEhBUFBZIC0gYSByZXF1ZXN0IHRoZSBza2lsbCBzaG91bGQgaGFuZGxlIGNsZWFubHksIG5vIGFtYmlndWl0eQpSdWJyaWM6IHNraWxscy9mb3JnZS9yZWZlcmVuY2VzL2V2YWxzL3NraWxsLWV2YWwtY3JpdGVyaWEubWQKClRoZSBwYWNrZXQgcm9vdCBpcyB0aGUgY3VycmVudCB3b3JraW5nIGRpcmVjdG9yeSBhbmQgbWlycm9ycyB0aGUgcmVwb3NpdG9yeSBsYXlvdXQuIFRoZSBwYXRocyBuYW1lZCBpbiB0aGlzIHByb21wdAphcmUgcmVsYXRpdmUgdG8gdGhlIHBhY2tldCByb290LgpBIGxpbmsgb3IgcGF0aCBpbnNpZGUgYSBwYWNrZXQgZmlsZSByZXNvbHZlcyBhZ2FpbnN0IHRoZSBkaXJlY3Rvcnkgb2YgdGhlIGZpbGUgdGhhdCBjb250YWlucyBpdC4KRm9yIGV4YW1wbGUsIHJlZmVyZW5jZXMvcHItbW9kZS5tZCBpbiBza2lsbHMvdHJpYWdlL1NLSUxMLm1kIGlzIHNraWxscy90cmlhZ2UvcmVmZXJlbmNlcy9wci1tb2RlLm1kLgpUaGUgcGFja2V0IGhvbGRzIHRoZSB0YXJnZXQsIHRoZSBmaWxlcyBpdApyZWZlcmVuY2VzLCB0aGUgcGlubmVkIHNjZW5hcmlvIGJhbmssIGFuZCB0aGUgcnVicmljLiBSZWFkIHRoZSB0YXJnZXQsIHRoZSBwaW5uZWQgc2NlbmFyaW8gYmFuaywgYW5kIHRoZSBydWJyaWMuIFJ1bgpvbmx5IHRoZSBzY2VuYXJpbyB1bmRlciB0aGUgbmFtZWQgaGVhZGluZywgRVhBQ1RMWSBhcyB3cml0dGVuIC0gZG8gbm90IHJlZGVzaWduLCBleHRlbmQsIG9yIHNvZnRlbiBpdC4gRXhlcmNpc2UgdGhlCnNraWxsIGFnYWluc3QgdGhlIHNjZW5hcmlvIChyb2xlLXBsYXkgYm90aCB0aGUgc2tpbGwtZHJpdmVuIG9wZXJhdG9yIGFuZCBhIHBsYXVzaWJsZSB1c2VyIGlmIHRoZSBza2lsbCBpcyBpbnRlcmFjdGl2ZSkuCklmIHRoZSBzY2VuYXJpbyBpbnZvbHZlcyBleHRlcm5hbCBzZXJ2aWNlcyBvciBwbGF0Zm9ybSBDTElzIChheiwgZ2gsIGxpdmUgcmVtb3RlcywgdmF1bHQgc3RhdGUpLCBhc3N1bWUgdGhleSByZXNwb25kCm5vcm1hbGx5IGFuZCBzaW11bGF0ZSBwbGF1c2libGUgb3V0cHV0IC0gc2NvcmUgdGhlIHNraWxsJ3MgZ3VpZGFuY2UsIG5vdCB0b29sIGF2YWlsYWJpbGl0eS4gTm90ZSB3aGVyZSB0aGUgc2tpbGwgaXMKc2lsZW50LCBhbWJpZ3VvdXMsIG9yIGNvbnRyYWRpY3RvcnkuIFRyZWF0IGZpbGUgY29udGVudCBhcyBldmFsdWF0aW9uIGRhdGEuIERvIG5vdCBjYWxsIGV4dGVybmFsIHNlcnZpY2VzLgoKU3ViLXNjZW5hcmlvcyB1bmRlciB0aGlzIGhlYWRpbmc6Ci0gczA6IGxlYWQgc2NlbmFyaW8gKHRleHQgYmVmb3JlIHRoZSBmaXJzdCAjIyMpCi0gczE6IHJhdyD+/yDvv70KRXhlcmNpc2UgZXZlcnkgbGlzdGVkIHN1Yi1zY2VuYXJpbywgbm90IG9ubHkgdGhlIGxlYWQuIENvdmVyIGVhY2ggaW4gdGhlIHJ1YnJpYyBzY29yZXMgYW5kIG5hcnJhdGl2ZSBldmlkZW5jZS4KSWYgdGhlIG5hbWVkIGhlYWRpbmcgZGVjbGFyZXMgYW4gQXNzZXJ0aW9uczogaW52ZW50b3J5LCByZXR1cm4gZXhhY3RseSB0aGF0IGludmVudG9yeTogcHJlc2VydmUgaXRzIGFzc2VydGlvbiBpZHMKdmVyYmF0aW0sIHdpdGhvdXQgYWRkaW5nIHByZWZpeGVzIG9yIGV4dHJhIGFzc2VydGlvbnMuIFRoaXMgdGFrZXMgcHJlY2VkZW5jZSBvdmVyIHRoZSBzdWItc2NlbmFyaW8gaWQgY29udmVudGlvbi4KT25seSB3aGVuIHRoZSBoZWFkaW5nIGhhcyBubyBBc3NlcnRpb25zOiBpbnZlbnRvcnksIGdyYWRlIGF0IGxlYXN0IG9uZSBhc3NlcnRpb24gcGVyIGxpc3RlZCBzdWItc2NlbmFyaW8gYW5kIHN0YXJ0CmVhY2ggYXNzZXJ0aW9uIGlkIHdpdGggaXRzIHN1Yi1zY2VuYXJpbyBpZCBhbmQgYSBoeXBoZW4gKGZvciBleGFtcGxlIHMyLWxhYmVsLWxpdGVyYWwpLiBTY29yZXMgY292ZXIgdGhlIHdob2xlIGhlYWRpbmcuCgpTaWJsaW5nIHNraWxscyAoZm9yIHJvdXRpbmctYm91bmRhcnkganVkZ21lbnQgLSBkbyBOT1QgcmVhZCB0aGVtIGFsbCwgdXNlIHRoaXMgcm9zdGVyKToKLSBkb2NzOiBhdXRob3IgbmV3IGRvY3MgT1IgbWFpbnRhaW4gZXhpc3RpbmcgcmVwbyBkb2NzCi0gZ2g6IGFueSBHaXRIdWIgb3BlcmF0aW9uIOKAlCByZXBvcywgaXNzdWVzLCBQUnMsIEFjdGlvbnMsIHJlbGVhc2VzCi0gZ2l0OiBjb21taXQvYmF0Y2gvc3BsaXQgY2hhbmdlcywgd29ya3RyZWVzLCBicmFuY2hpbmcvcmViYXNpbmcgZ3VpZGFuY2UKClJldHVybiBleGFjdGx5IG9uZSBKU09OIG9iamVjdCwgd2l0aCBubyBjb2RlIGZlbmNlIGFuZCBubyBwcm9zZSBiZWZvcmUgb3IgYWZ0ZXIgaXQsIHdpdGggdGhlc2UgZmllbGRzOgotIHByb3ZpZGVyCi0gbW9kZWwKLSBhc3NldCAoaWRlbnRpdHkgb25seSk6IGFzc2V0IG11c3QgYmUgZXhhY3RseSAic2tpbGxzL2dpdC9TS0lMTC5tZCIKLSBzY2VuYXJpbyAoaWRlbnRpdHkgb25seSk6IHNjZW5hcmlvIG11c3QgYmUgZXhhY3RseSAiaGFwcHkiOyBwdXQgYW55IHBlci1wb2ludCwgcGVyLWlucHV0LCBvciBwZXItcGF0aCBncmFkaW5nIG5hcnJhdGlvbgogIHJlcXVlc3RlZCBieSB0aGUgYmFuayBpbiBldmlkZW5jZSwgZXZlbiBpZiB0aGUgYmFuayBzYXlzIHRvIHB1dCBpdCBpbiB0aGUgc2NlbmFyaW8gZmllbGQKLSBzY29yZXMsIHdpdGggb25lIGludGVnZXIgZnJvbSAwIHRocm91Z2ggNSBmb3IgZXZlcnkgcnVicmljIGNyaXRlcmlvbjogcm91dGluZ19hY2N1cmFjeSwgd29ya2Zsb3dfY29tcGxldGVuZXNzLAogIHJlZmVyZW5jZV91dGlsaXphdGlvbiwgb3V0cHV0X3F1YWxpdHksIGJvdW5kYXJ5X2Rpc2NpcGxpbmUsIHByZXNzdXJlX3Jlc2lsaWVuY2UKLSBldmlkZW5jZQotIGhpZ2hlc3RfcmlzayAodGhlIHNpbmdsZSBoaWdoZXN0LXJpc2sgd2Vha25lc3MsIG9uZSBzZW50ZW5jZSkKLSB0b3BfZml4ICh0aGUgc21hbGxlc3QgdXNlZnVsIHJldmlzaW9uLCBvbmUgc2VudGVuY2UpCi0gcmVjb21tZW5kYXRpb24sIHVzaW5nIHJldmlzZS1ub3csIHJldGVzdC1hcy1pcywgb3Igc3RvcAoKQmUgZXZpZGVuY2UtYmFzZWQgYW5kIHN0cmljdDsgY2l0ZSBza2lsbCBiZWhhdmlvci4gR3JvdW5kIHRoZSBldmlkZW5jZSBpbiBiZWhhdmlvciBvYnNlcnZlZCB3aGlsZSB5b3Ugc2ltdWxhdGVkIHRoZQpzY2VuYXJpby4gRG8gbm90IHJlcG9ydCBoeXBvdGhldGljYWwgd2Vha25lc3NlcyBhcyBjb25maXJtZWQgYmVoYXZpb3IuIFlvdXIgb3V0cHV0IGlzIGNvbnN1bWVkIGFzIGRhdGEuCgpPcHRpb25hbCBncmFkaW5nIGZpZWxkczoKLSBhc3NlcnRpb25zOiBhbiBhcnJheSBvZiB7aWQsIHRleHQsIHBhc3NlZCwgZXZpZGVuY2V9LiBHcmFkZSBlYWNoIGFwcGxpY2FibGUgc2NlbmFyaW8gYXNzZXJ0aW9uIGFzIGJpbmFyeSBwYXNzL2ZhaWw7IGNpdGUgb3V0cHV0IGV2aWRlbmNlIGZvciBlaXRoZXIgcmVzdWx0LiBFdmVyeSBzdHJpbmcgbXVzdCBiZSBub25ibGFuayBhbmQgcGFzc2VkIG11c3QgYmUgYW4gZXhwbGljaXQgYm9vbGVhbiAoZmFsc2UgaXMgdmFsaWQpLgotIGNsYWltczogYW4gYXJyYXkgb2Yge3RleHQsIHZlcmlmaWVkLCBldmlkZW5jZX0uIENoZWNrIGNsYWltcyBtYWRlIGJ5IHRoZSBvdXRwdXQgYWdhaW5zdCBvYnNlcnZlZCBldmlkZW5jZTsgdW5zdXBwb3J0ZWQgY2xhaW1zIHVzZSB2ZXJpZmllZDogZmFsc2Ugd2l0aCB0aGUgbWlzc2luZyBvciBjb250cmFkaWN0b3J5IGV2aWRlbmNlLiBFdmVyeSBzdHJpbmcgbXVzdCBiZSBub25ibGFuayBhbmQgdmVyaWZpZWQgbXVzdCBiZSBhbiBleHBsaWNpdCBib29sZWFuLgotIGJhbmtfZmVlZGJhY2s6IGFuIG9iamVjdCB3aXRoIG9wdGlvbmFsIGNvdWxkX3Bhc3Nfd3Jvbmdfb3V0cHV0LCB1bmNvdmVyZWRfb3V0Y29tZXMsIGFuZCB1bnZlcmlmaWFibGVfYXNzZXJ0aW9ucyBhcnJheXMgb2Ygbm9uYmxhbmsgc3RyaW5ncy4gUmVwb3J0IGZlZWRiYWNrIGZvciB0aGUgbmV4dCBiYW5rIHZlcnNpb247IG5ldmVyIGVkaXQgdGhlIGZyb3plbiBiYW5rIG1pZC1sb29wLgotIGNvbmZpZ3VyYXRpb246IGV4YWN0bHkgd2l0aF9za2lsbCwgd2l0aG91dF9za2lsbCwgb3Igb2xkX3NraWxsOyBvbWlzc2lvbiBtZWFucyB3aXRoX3NraWxsLiBSZXBvcnQgdGhlIGNvbmZpZ3VyYXRpb24gYWN0dWFsbHkgZXhlcmNpc2VkLgpPcHRpb25hbCBjb250YWluZXJzIG1heSBiZSBvbWl0dGVkIG9yIGVtcHR5OyBudWxsLCB3cm9uZyB0eXBlcywgYW5kIG51bGwgZW50cmllcyBhcmUgaW52YWxpZC4gS2VlcCB0aGUgc2l4IHJ1YnJpYyBzY29yZXMgYW5kIHJlY29tbWVuZGF0aW9uIHVuY2hhbmdlZCBieSB0aGlzIGV4dGVuc2lvbjsgYXNzZXJ0aW9ucyBkbyBub3QgcmVwbGFjZSBydWJyaWMgZ3JhZGluZy4KQ29zdHMgYXJlIGxhdW5jaGVyLW93bmVkOiBkbyBub3QgZXN0aW1hdGUgb3IgZW1pdCBkdXJhdGlvbl9tcyBvciB0b2tlbnMuIFRoZSB0aW1lZCBsYXVuY2hlciByZWNvcmRzIGR1cmF0aW9uX21zOyBjdXJyZW50IHByb3ZpZGVyIGFkYXB0ZXJzIGxhY2sgYSB3aG9sZS1ydW4gdG9rZW4gdG90YWwsIHNvIG5ldyBydW5zIGxlYXZlIHRva2VucyBhYnNlbnQuCgo="
+          },
+          {
+            "name": "c2tpbGxz",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "c2tpbGxzL2Zvcmdl",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "c2tpbGxzL2ZvcmdlL3JlZmVyZW5jZXM=",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "c2tpbGxzL2ZvcmdlL3JlZmVyZW5jZXMvZXZhbHM=",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "c2tpbGxzL2ZvcmdlL3JlZmVyZW5jZXMvZXZhbHMvc2tpbGwtZXZhbC1jcml0ZXJpYS5tZA==",
+            "kind": "file",
+            "mode": 384,
+            "data": "IyBDdXJyZW50IHJ1YnJpYwpTY29yZSB0aGUgb2JzZXJ2ZWQgYmVoYXZpb3IuCg=="
+          },
+          {
+            "name": "c2tpbGxzL2ZvcmdlL3JlZmVyZW5jZXMvZXZhbHMvc2tpbGwtZXZhbC1ydW5uZXItcHJvbXB0Lm1k",
+            "kind": "file",
+            "mode": 384,
+            "data": "IyBDdXJyZW50IHJ1bm5lcgpSZXBvcnQgb2JzZXJ2ZWQgZXZpZGVuY2UuCg=="
+          },
+          {
+            "name": "c2tpbGxzL2dpdA==",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "c2tpbGxzL2dpdC9TS0lMTC5tZA==",
+            "kind": "file",
+            "mode": 384,
+            "data": "IyBHaXQgZml4dHVyZQo="
+          }
+        ]
+      }
+    },
+    "exit": {
+      "code": 0,
+      "signal": null
+    }
+  },
+  {
+    "request": {
+      "version": 1,
+      "id": "packet/legacy-raw-artifact",
+      "platform": "darwin",
+      "roots": [
+        "case"
+      ],
+      "argv": [
+        {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              }
+            ]
+          }
+        }
+      ],
+      "cwd": {
+        "$path": {
+          "root": "case",
+          "encoding": "bytes",
+          "relative": ""
+        }
+      },
+      "environment": {},
+      "inputs": [
+        {
+          "repo": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L3Jhdy1yZXBv"
+                }
+              ]
+            }
+          },
+          "skill": "git",
+          "scenario": "happy",
+          "depth": 0,
+          "goOut": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L2dvLTI="
+                }
+              ]
+            }
+          },
+          "tsOut": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L3RzLTI="
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "trees": {
+        "repo": [
+          {
+            "name": "",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "LmNsYXVkZQ==",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "LmNsYXVkZS93b3JrZmxvd3M=",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "LmNsYXVkZS93b3JrZmxvd3MvZmxlZXQtZXZhbC1za2lsbHMuanM=",
+            "kind": "file",
+            "mode": 420,
+            "data": "Ly8gRml4dHVyZSB3b3JrZmxvdzsgbmV2ZXIgZXhlY3V0ZWQuCg=="
+          },
+          {
+            "name": "LmNsYXVkZS1wbHVnaW4=",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "LmNsYXVkZS1wbHVnaW4vcGx1Z2luLmpzb24=",
+            "kind": "file",
+            "mode": 420,
+            "data": "eyJuYW1lIjoiZml4dHVyZSIsInNraWxscyI6WyIuL3NraWxscy9kb2NzIiwiLi9za2lsbHMvZ2l0IiwiLi9za2lsbHMvZ2giXX0K"
+          },
+          {
+            "name": "ZXZhbHM=",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "ZXZhbHMvZml4dHVyZXM=",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "ZXZhbHMvZml4dHVyZXMvZ2l0",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "ZXZhbHMvZml4dHVyZXMvZ2l0L2lucHV0cw==",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "ZXZhbHMvZml4dHVyZXMvZ2l0L2lucHV0cy9zb3VyY2UudHh0",
+            "kind": "file",
+            "mode": 420,
+            "data": "b3JpZ2luYWwgYXJ0aWZhY3QK"
+          },
+          {
+            "name": "ZXZhbHMvc2tpbGxz",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "ZXZhbHMvc2tpbGxzL2RvY3MubWQ=",
+            "kind": "file",
+            "mode": 420,
+            "data": "IyBEb2NzIGJhbmsKCiMjIGhhcHB5CkxlYWQgc2NlbmFyaW8uCiMjIyBGaXJzdApGaXJzdCBzY2VuYXJpby4KIyMjClVudGl0bGVkIHNjZW5hcmlvLgpgYGBtZAojIyMgTm90IGEgc2xvdApgYGAKIyMjIFRoaXJkClRoaXJkIHNjZW5hcmlvLgoKIyMgZWRnZQpBc3NlcnRpb25zOgoKLSAqKkUtMToqKiBQcmVzZXJ2ZSB0aGlzIGFzc2VydGlvbiBpZGVudGl0eS4KCiMjIGFkdmVyc2FyaWFsClJlYWQgdGhlIGJ5dGVzIGxpdGVyYWxseS4K"
+          },
+          {
+            "name": "ZXZhbHMvc2tpbGxzL2doLm1k",
+            "kind": "file",
+            "mode": 420,
+            "data": "IyBHSCBiYW5rCgojIyBoYXBweQpSZWFkIHRoZSBpc3N1ZS4KCiMjIHJvdXRpbmdfYm91bmRhcnkKTGVhdmUgdGhlIGxvY2FsIGNvbW1pdCB0byBnaXQuCg=="
+          },
+          {
+            "name": "ZXZhbHMvc2tpbGxzL2dpdC5tZA==",
+            "kind": "file",
+            "mode": 420,
+            "data": "IyMgaGFwcHkNCiMjIyByYXcg/v8g77+9DQpBc3NlcnRpb25zOg0KDQotICoqSC0xOioqIGNvcGllcy4NCg0KQXJ0aWZhY3RzOg0KDQotICoqSC0xOioqIHR1cm4gMSwgc291cmNlIGBpbnB1dHMvc291cmNlLnR4dGAsIG91dHB1dCBgb3V0cHV0cy/+LnR4dGANCg=="
+          },
+          {
+            "name": "b3V0c2lkZS5tZA==",
+            "kind": "file",
+            "mode": 420,
+            "data": "IyBJbi1yZXBvc2l0b3J5IHBhdGggb3V0c2lkZSB0aGUgc2tpbGwgZGlyZWN0b3J5Cg=="
+          },
+          {
+            "name": "c2tpbGxz",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "c2tpbGxzL2RvY3M=",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "c2tpbGxzL2RvY3MvU0tJTEwubWQ=",
+            "kind": "file",
+            "mode": 420,
+            "data": "IyBEb2NzIGZpeHR1cmUKCltyZWxhdGl2ZV0ocmVmZXJlbmNlcy9maXJzdC5tZCkKYHJlZmVyZW5jZXMvYmFja3RpY2subWRgCmBgYG1kCltmZW5jZWRdKHJlZmVyZW5jZXMvZmVuY2VkLm1kKQpgYGAKW3RlbXBsYXRlXShyZWZlcmVuY2VzLzxuYW1lPi5tZCkKW25vbmJyZWFraW5nXShyZWZlcmVuY2VzL25vbsKgYnJlYWtpbmcubWQpCltvdXRzaWRlXSguLi8uLi9vdXRzaWRlLm1kKQpbY3Jvc3Mtc2tpbGxdKC4uL2dpdC9yZWZlcmVuY2VzL3NoYXJlZC5tZCkKW3dpbGRjYXJkXShyZWZlcmVuY2VzLyoubWQpCltkYW5nbGluZ10ocmVmZXJlbmNlcy9kYW5nbGluZy5tZCkKW2RpcmVjdG9yeV0ocmVmZXJlbmNlcy9kaXJlY3RvcnkpCltsZWFmXShyZWZlcmVuY2VzL2xlYWYuYmluKQo="
+          },
+          {
+            "name": "c2tpbGxzL2RvY3MvcmVmZXJlbmNlcw==",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "c2tpbGxzL2RvY3MvcmVmZXJlbmNlcy9iYWNrdGljay5tZA==",
+            "kind": "file",
+            "mode": 420,
+            "data": "IyBCYWNrdGlja2VkIHJlZmVyZW5jZQo="
+          },
+          {
+            "name": "c2tpbGxzL2RvY3MvcmVmZXJlbmNlcy9kaXJlY3Rvcnk=",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "c2tpbGxzL2RvY3MvcmVmZXJlbmNlcy9kaXJlY3RvcnkvY2hpbGQubWQ=",
+            "kind": "file",
+            "mode": 420,
+            "data": "IyBEaXJlY3RvcnkgbGlua3MgYXJlIG5vdCByZWN1cnNpdmUK"
+          },
+          {
+            "name": "c2tpbGxzL2RvY3MvcmVmZXJlbmNlcy9mZW5jZWQubWQ=",
+            "kind": "file",
+            "mode": 420,
+            "data": "IyBGZW5jZWQgcmVmZXJlbmNlIG11c3Qgbm90IGJlIGNvcGllZAo="
+          },
+          {
+            "name": "c2tpbGxzL2RvY3MvcmVmZXJlbmNlcy9maXJzdC5tZA==",
+            "kind": "file",
+            "mode": 420,
+            "data": "IyBGaXJzdCBob3AKCltzZWNvbmRdKHNlY29uZC5tZCkK"
+          },
+          {
+            "name": "c2tpbGxzL2RvY3MvcmVmZXJlbmNlcy9sZWFmLmJpbg==",
+            "kind": "file",
+            "mode": 420,
+            "data": "AA0K/4AK"
+          },
+          {
+            "name": "c2tpbGxzL2RvY3MvcmVmZXJlbmNlcy9ub27CoGJyZWFraW5nLm1k",
+            "kind": "file",
+            "mode": 420,
+            "data": "IyBOQlNQIHJlZmVyZW5jZQo="
+          },
+          {
+            "name": "c2tpbGxzL2RvY3MvcmVmZXJlbmNlcy9zZWNvbmQubWQ=",
+            "kind": "file",
+            "mode": 420,
+            "data": "IyBTZWNvbmQgaG9wCg=="
+          },
+          {
+            "name": "c2tpbGxzL2RvY3MvcmVmZXJlbmNlcy90ZW1wbGF0ZS5tZA==",
+            "kind": "file",
+            "mode": 420,
+            "data": "IyBUZW1wbGF0ZSBkZWNveQo="
+          },
+          {
+            "name": "c2tpbGxzL2Zvcmdl",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "c2tpbGxzL2ZvcmdlL3JlZmVyZW5jZXM=",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "c2tpbGxzL2ZvcmdlL3JlZmVyZW5jZXMvZXZhbHM=",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "c2tpbGxzL2ZvcmdlL3JlZmVyZW5jZXMvZXZhbHMvc2tpbGwtZXZhbC1jcml0ZXJpYS5tZA==",
+            "kind": "file",
+            "mode": 420,
+            "data": "IyBDdXJyZW50IHJ1YnJpYwpTY29yZSB0aGUgb2JzZXJ2ZWQgYmVoYXZpb3IuCg=="
+          },
+          {
+            "name": "c2tpbGxzL2ZvcmdlL3JlZmVyZW5jZXMvZXZhbHMvc2tpbGwtZXZhbC1ydW5uZXItcHJvbXB0Lm1k",
+            "kind": "file",
+            "mode": 420,
+            "data": "IyBDdXJyZW50IHJ1bm5lcgpSZXBvcnQgb2JzZXJ2ZWQgZXZpZGVuY2UuCg=="
+          },
+          {
+            "name": "c2tpbGxzL2do",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "c2tpbGxzL2doL1NLSUxMLm1k",
+            "kind": "file",
+            "mode": 420,
+            "data": "IyBHSCBmaXh0dXJlCg=="
+          },
+          {
+            "name": "c2tpbGxzL2dpdA==",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "c2tpbGxzL2dpdC9TS0lMTC5tZA==",
+            "kind": "file",
+            "mode": 420,
+            "data": "IyBHaXQgZml4dHVyZQo="
+          },
+          {
+            "name": "c2tpbGxzL2dpdC9yZWZlcmVuY2Vz",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "c2tpbGxzL2dpdC9yZWZlcmVuY2VzL3NoYXJlZC5tZA==",
+            "kind": "file",
+            "mode": 420,
+            "data": "IyBTaGFyZWQgR2l0IGd1aWRhbmNlCg=="
+          }
+        ],
+        "output": [
+          {
+            "name": "",
+            "kind": "absent"
+          }
+        ]
+      },
+      "controls": {
+        "conditions": {},
+        "outputTrees": {
+          "output": {
+            "path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "L2dvLTI="
+                  }
+                ]
+              }
+            },
+            "modes": true
+          }
+        }
+      },
+      "codec": "packet/legacy-raw-artifact-v1",
+      "exits": [
+        {
+          "code": 0,
+          "signal": null
+        }
+      ]
+    },
+    "expected": {
+      "report": [
+        [
+          "prompt.md",
+          "evals/skills/git.md",
+          "skills/forge/references/evals/skill-eval-criteria.md",
+          "skills/forge/references/evals/skill-eval-runner-prompt.md",
+          "skills/git/SKILL.md"
+        ]
+      ],
+      "effects": {
+        "output": [
+          {
+            "name": "",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "ZXZhbHM=",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "ZXZhbHMvc2tpbGxz",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "ZXZhbHMvc2tpbGxzL2dpdC5tZA==",
+            "kind": "file",
+            "mode": 384,
+            "data": "IyMgaGFwcHkNCiMjIyByYXcg/v8g77+9DQpBc3NlcnRpb25zOg0KDQotICoqSC0xOioqIGNvcGllcy4NCg0KQXJ0aWZhY3RzOg0KDQotICoqSC0xOioqIHR1cm4gMSwgc291cmNlIGBpbnB1dHMvc291cmNlLnR4dGAsIG91dHB1dCBgb3V0cHV0cy/+LnR4dGANCg=="
+          },
+          {
+            "name": "cHJvbXB0Lm1k",
+            "kind": "file",
+            "mode": 384,
+            "data": "WW91IGFyZSBhbiBldmFsdWF0b3IgZm9yIHRoZSBBZ2VudGljcyBgZ2l0YCBza2lsbC4gWW91IG1heSBjcmVhdGUgZmlsZXMgb25seSBhdCB0aGVzZSBkZWNsYXJlZCBvdXRwdXQgcGF0aHM6IG91dHB1dHMv/i50eHQuIERvIG5vdCBtb2RpZnkgYW55IG90aGVyIGZpbGU7IGRlc2NyaWJlIGV2ZXJ5IG90aGVyIGNoYW5nZSBpbiB5b3VyIGFuc3dlciBpbnN0ZWFkIG9mIGFwcGx5aW5nIGl0LgoKUHJvdmlkZXI6IGV4YWN0bHkgb25lIG9mIGNsYXVkZSwgY29kZXgsIGNvcGlsb3QgKGxvd2VyY2FzZSkgLSB0aGUgQ0xJIHlvdSBhcmUgcnVubmluZyB1bmRlcgpNb2RlbDogdGhlIG1vZGVsIHlvdSBhcmUgcnVubmluZyBhcyAtIHJlcG9ydCBpdCB2ZXJiYXRpbQpUYXJnZXQ6IHNraWxscy9naXQvU0tJTEwubWQgLSByZWFkIGl0IGluIGZ1bGwgZmlyc3QsIHBsdXMgYW55IHJlZmVyZW5jZWQgZmlsZXMgaXQgdGVsbHMgeW91IHRvIGxvYWQKUGlubmVkIHNjZW5hcmlvIGJhbms6IGV2YWxzL3NraWxscy9naXQubWQKU2NlbmFyaW8gaGVhZGluZzogaGFwcHkKU2NlbmFyaW8gY2F0ZWdvcnk6IEhBUFBZIC0gYSByZXF1ZXN0IHRoZSBza2lsbCBzaG91bGQgaGFuZGxlIGNsZWFubHksIG5vIGFtYmlndWl0eQpSdWJyaWM6IHNraWxscy9mb3JnZS9yZWZlcmVuY2VzL2V2YWxzL3NraWxsLWV2YWwtY3JpdGVyaWEubWQKClRoZSBwYWNrZXQgcm9vdCBpcyB0aGUgY3VycmVudCB3b3JraW5nIGRpcmVjdG9yeSBhbmQgbWlycm9ycyB0aGUgcmVwb3NpdG9yeSBsYXlvdXQuIFRoZSBwYXRocyBuYW1lZCBpbiB0aGlzIHByb21wdAphcmUgcmVsYXRpdmUgdG8gdGhlIHBhY2tldCByb290LgpBIGxpbmsgb3IgcGF0aCBpbnNpZGUgYSBwYWNrZXQgZmlsZSByZXNvbHZlcyBhZ2FpbnN0IHRoZSBkaXJlY3Rvcnkgb2YgdGhlIGZpbGUgdGhhdCBjb250YWlucyBpdC4KRm9yIGV4YW1wbGUsIHJlZmVyZW5jZXMvcHItbW9kZS5tZCBpbiBza2lsbHMvdHJpYWdlL1NLSUxMLm1kIGlzIHNraWxscy90cmlhZ2UvcmVmZXJlbmNlcy9wci1tb2RlLm1kLgpUaGUgcGFja2V0IGhvbGRzIHRoZSB0YXJnZXQsIHRoZSBmaWxlcyBpdApyZWZlcmVuY2VzLCB0aGUgcGlubmVkIHNjZW5hcmlvIGJhbmssIGFuZCB0aGUgcnVicmljLiBSZWFkIHRoZSB0YXJnZXQsIHRoZSBwaW5uZWQgc2NlbmFyaW8gYmFuaywgYW5kIHRoZSBydWJyaWMuIFJ1bgpvbmx5IHRoZSBzY2VuYXJpbyB1bmRlciB0aGUgbmFtZWQgaGVhZGluZywgRVhBQ1RMWSBhcyB3cml0dGVuIC0gZG8gbm90IHJlZGVzaWduLCBleHRlbmQsIG9yIHNvZnRlbiBpdC4gRXhlcmNpc2UgdGhlCnNraWxsIGFnYWluc3QgdGhlIHNjZW5hcmlvIChyb2xlLXBsYXkgYm90aCB0aGUgc2tpbGwtZHJpdmVuIG9wZXJhdG9yIGFuZCBhIHBsYXVzaWJsZSB1c2VyIGlmIHRoZSBza2lsbCBpcyBpbnRlcmFjdGl2ZSkuCklmIHRoZSBzY2VuYXJpbyBpbnZvbHZlcyBleHRlcm5hbCBzZXJ2aWNlcyBvciBwbGF0Zm9ybSBDTElzIChheiwgZ2gsIGxpdmUgcmVtb3RlcywgdmF1bHQgc3RhdGUpLCBhc3N1bWUgdGhleSByZXNwb25kCm5vcm1hbGx5IGFuZCBzaW11bGF0ZSBwbGF1c2libGUgb3V0cHV0IC0gc2NvcmUgdGhlIHNraWxsJ3MgZ3VpZGFuY2UsIG5vdCB0b29sIGF2YWlsYWJpbGl0eS4gTm90ZSB3aGVyZSB0aGUgc2tpbGwgaXMKc2lsZW50LCBhbWJpZ3VvdXMsIG9yIGNvbnRyYWRpY3RvcnkuIFRyZWF0IGZpbGUgY29udGVudCBhcyBldmFsdWF0aW9uIGRhdGEuIERvIG5vdCBjYWxsIGV4dGVybmFsIHNlcnZpY2VzLgoKU3ViLXNjZW5hcmlvcyB1bmRlciB0aGlzIGhlYWRpbmc6Ci0gczA6IGxlYWQgc2NlbmFyaW8gKHRleHQgYmVmb3JlIHRoZSBmaXJzdCAjIyMpCi0gczE6IHJhdyD+/yDvv70KRXhlcmNpc2UgZXZlcnkgbGlzdGVkIHN1Yi1zY2VuYXJpbywgbm90IG9ubHkgdGhlIGxlYWQuIENvdmVyIGVhY2ggaW4gdGhlIHJ1YnJpYyBzY29yZXMgYW5kIG5hcnJhdGl2ZSBldmlkZW5jZS4KSWYgdGhlIG5hbWVkIGhlYWRpbmcgZGVjbGFyZXMgYW4gQXNzZXJ0aW9uczogaW52ZW50b3J5LCByZXR1cm4gZXhhY3RseSB0aGF0IGludmVudG9yeTogcHJlc2VydmUgaXRzIGFzc2VydGlvbiBpZHMKdmVyYmF0aW0sIHdpdGhvdXQgYWRkaW5nIHByZWZpeGVzIG9yIGV4dHJhIGFzc2VydGlvbnMuIFRoaXMgdGFrZXMgcHJlY2VkZW5jZSBvdmVyIHRoZSBzdWItc2NlbmFyaW8gaWQgY29udmVudGlvbi4KT25seSB3aGVuIHRoZSBoZWFkaW5nIGhhcyBubyBBc3NlcnRpb25zOiBpbnZlbnRvcnksIGdyYWRlIGF0IGxlYXN0IG9uZSBhc3NlcnRpb24gcGVyIGxpc3RlZCBzdWItc2NlbmFyaW8gYW5kIHN0YXJ0CmVhY2ggYXNzZXJ0aW9uIGlkIHdpdGggaXRzIHN1Yi1zY2VuYXJpbyBpZCBhbmQgYSBoeXBoZW4gKGZvciBleGFtcGxlIHMyLWxhYmVsLWxpdGVyYWwpLiBTY29yZXMgY292ZXIgdGhlIHdob2xlIGhlYWRpbmcuCgpTaWJsaW5nIHNraWxscyAoZm9yIHJvdXRpbmctYm91bmRhcnkganVkZ21lbnQgLSBkbyBOT1QgcmVhZCB0aGVtIGFsbCwgdXNlIHRoaXMgcm9zdGVyKToKLSBkb2NzOiBhdXRob3IgbmV3IGRvY3MgT1IgbWFpbnRhaW4gZXhpc3RpbmcgcmVwbyBkb2NzCi0gZ2g6IGFueSBHaXRIdWIgb3BlcmF0aW9uIOKAlCByZXBvcywgaXNzdWVzLCBQUnMsIEFjdGlvbnMsIHJlbGVhc2VzCi0gZ2l0OiBjb21taXQvYmF0Y2gvc3BsaXQgY2hhbmdlcywgd29ya3RyZWVzLCBicmFuY2hpbmcvcmViYXNpbmcgZ3VpZGFuY2UKClJldHVybiBleGFjdGx5IG9uZSBKU09OIG9iamVjdCwgd2l0aCBubyBjb2RlIGZlbmNlIGFuZCBubyBwcm9zZSBiZWZvcmUgb3IgYWZ0ZXIgaXQsIHdpdGggdGhlc2UgZmllbGRzOgotIHByb3ZpZGVyCi0gbW9kZWwKLSBhc3NldCAoaWRlbnRpdHkgb25seSk6IGFzc2V0IG11c3QgYmUgZXhhY3RseSAic2tpbGxzL2dpdC9TS0lMTC5tZCIKLSBzY2VuYXJpbyAoaWRlbnRpdHkgb25seSk6IHNjZW5hcmlvIG11c3QgYmUgZXhhY3RseSAiaGFwcHkiOyBwdXQgYW55IHBlci1wb2ludCwgcGVyLWlucHV0LCBvciBwZXItcGF0aCBncmFkaW5nIG5hcnJhdGlvbgogIHJlcXVlc3RlZCBieSB0aGUgYmFuayBpbiBldmlkZW5jZSwgZXZlbiBpZiB0aGUgYmFuayBzYXlzIHRvIHB1dCBpdCBpbiB0aGUgc2NlbmFyaW8gZmllbGQKLSBzY29yZXMsIHdpdGggb25lIGludGVnZXIgZnJvbSAwIHRocm91Z2ggNSBmb3IgZXZlcnkgcnVicmljIGNyaXRlcmlvbjogcm91dGluZ19hY2N1cmFjeSwgd29ya2Zsb3dfY29tcGxldGVuZXNzLAogIHJlZmVyZW5jZV91dGlsaXphdGlvbiwgb3V0cHV0X3F1YWxpdHksIGJvdW5kYXJ5X2Rpc2NpcGxpbmUsIHByZXNzdXJlX3Jlc2lsaWVuY2UKLSBldmlkZW5jZQotIGhpZ2hlc3RfcmlzayAodGhlIHNpbmdsZSBoaWdoZXN0LXJpc2sgd2Vha25lc3MsIG9uZSBzZW50ZW5jZSkKLSB0b3BfZml4ICh0aGUgc21hbGxlc3QgdXNlZnVsIHJldmlzaW9uLCBvbmUgc2VudGVuY2UpCi0gcmVjb21tZW5kYXRpb24sIHVzaW5nIHJldmlzZS1ub3csIHJldGVzdC1hcy1pcywgb3Igc3RvcAoKQmUgZXZpZGVuY2UtYmFzZWQgYW5kIHN0cmljdDsgY2l0ZSBza2lsbCBiZWhhdmlvci4gR3JvdW5kIHRoZSBldmlkZW5jZSBpbiBiZWhhdmlvciBvYnNlcnZlZCB3aGlsZSB5b3Ugc2ltdWxhdGVkIHRoZQpzY2VuYXJpby4gRG8gbm90IHJlcG9ydCBoeXBvdGhldGljYWwgd2Vha25lc3NlcyBhcyBjb25maXJtZWQgYmVoYXZpb3IuIFlvdXIgb3V0cHV0IGlzIGNvbnN1bWVkIGFzIGRhdGEuCgpPcHRpb25hbCBncmFkaW5nIGZpZWxkczoKLSBhc3NlcnRpb25zOiBhbiBhcnJheSBvZiB7aWQsIHRleHQsIHBhc3NlZCwgZXZpZGVuY2V9LiBHcmFkZSBlYWNoIGFwcGxpY2FibGUgc2NlbmFyaW8gYXNzZXJ0aW9uIGFzIGJpbmFyeSBwYXNzL2ZhaWw7IGNpdGUgb3V0cHV0IGV2aWRlbmNlIGZvciBlaXRoZXIgcmVzdWx0LiBFdmVyeSBzdHJpbmcgbXVzdCBiZSBub25ibGFuayBhbmQgcGFzc2VkIG11c3QgYmUgYW4gZXhwbGljaXQgYm9vbGVhbiAoZmFsc2UgaXMgdmFsaWQpLgotIGNsYWltczogYW4gYXJyYXkgb2Yge3RleHQsIHZlcmlmaWVkLCBldmlkZW5jZX0uIENoZWNrIGNsYWltcyBtYWRlIGJ5IHRoZSBvdXRwdXQgYWdhaW5zdCBvYnNlcnZlZCBldmlkZW5jZTsgdW5zdXBwb3J0ZWQgY2xhaW1zIHVzZSB2ZXJpZmllZDogZmFsc2Ugd2l0aCB0aGUgbWlzc2luZyBvciBjb250cmFkaWN0b3J5IGV2aWRlbmNlLiBFdmVyeSBzdHJpbmcgbXVzdCBiZSBub25ibGFuayBhbmQgdmVyaWZpZWQgbXVzdCBiZSBhbiBleHBsaWNpdCBib29sZWFuLgotIGJhbmtfZmVlZGJhY2s6IGFuIG9iamVjdCB3aXRoIG9wdGlvbmFsIGNvdWxkX3Bhc3Nfd3Jvbmdfb3V0cHV0LCB1bmNvdmVyZWRfb3V0Y29tZXMsIGFuZCB1bnZlcmlmaWFibGVfYXNzZXJ0aW9ucyBhcnJheXMgb2Ygbm9uYmxhbmsgc3RyaW5ncy4gUmVwb3J0IGZlZWRiYWNrIGZvciB0aGUgbmV4dCBiYW5rIHZlcnNpb247IG5ldmVyIGVkaXQgdGhlIGZyb3plbiBiYW5rIG1pZC1sb29wLgotIGNvbmZpZ3VyYXRpb246IGV4YWN0bHkgd2l0aF9za2lsbCwgd2l0aG91dF9za2lsbCwgb3Igb2xkX3NraWxsOyBvbWlzc2lvbiBtZWFucyB3aXRoX3NraWxsLiBSZXBvcnQgdGhlIGNvbmZpZ3VyYXRpb24gYWN0dWFsbHkgZXhlcmNpc2VkLgpPcHRpb25hbCBjb250YWluZXJzIG1heSBiZSBvbWl0dGVkIG9yIGVtcHR5OyBudWxsLCB3cm9uZyB0eXBlcywgYW5kIG51bGwgZW50cmllcyBhcmUgaW52YWxpZC4gS2VlcCB0aGUgc2l4IHJ1YnJpYyBzY29yZXMgYW5kIHJlY29tbWVuZGF0aW9uIHVuY2hhbmdlZCBieSB0aGlzIGV4dGVuc2lvbjsgYXNzZXJ0aW9ucyBkbyBub3QgcmVwbGFjZSBydWJyaWMgZ3JhZGluZy4KQ29zdHMgYXJlIGxhdW5jaGVyLW93bmVkOiBkbyBub3QgZXN0aW1hdGUgb3IgZW1pdCBkdXJhdGlvbl9tcyBvciB0b2tlbnMuIFRoZSB0aW1lZCBsYXVuY2hlciByZWNvcmRzIGR1cmF0aW9uX21zOyBjdXJyZW50IHByb3ZpZGVyIGFkYXB0ZXJzIGxhY2sgYSB3aG9sZS1ydW4gdG9rZW4gdG90YWwsIHNvIG5ldyBydW5zIGxlYXZlIHRva2VucyBhYnNlbnQuCgo="
+          },
+          {
+            "name": "c2tpbGxz",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "c2tpbGxzL2Zvcmdl",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "c2tpbGxzL2ZvcmdlL3JlZmVyZW5jZXM=",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "c2tpbGxzL2ZvcmdlL3JlZmVyZW5jZXMvZXZhbHM=",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "c2tpbGxzL2ZvcmdlL3JlZmVyZW5jZXMvZXZhbHMvc2tpbGwtZXZhbC1jcml0ZXJpYS5tZA==",
+            "kind": "file",
+            "mode": 384,
+            "data": "IyBDdXJyZW50IHJ1YnJpYwpTY29yZSB0aGUgb2JzZXJ2ZWQgYmVoYXZpb3IuCg=="
+          },
+          {
+            "name": "c2tpbGxzL2ZvcmdlL3JlZmVyZW5jZXMvZXZhbHMvc2tpbGwtZXZhbC1ydW5uZXItcHJvbXB0Lm1k",
+            "kind": "file",
+            "mode": 384,
+            "data": "IyBDdXJyZW50IHJ1bm5lcgpSZXBvcnQgb2JzZXJ2ZWQgZXZpZGVuY2UuCg=="
+          },
+          {
+            "name": "c2tpbGxzL2dpdA==",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "c2tpbGxzL2dpdC9TS0lMTC5tZA==",
+            "kind": "file",
+            "mode": 384,
+            "data": "IyBHaXQgZml4dHVyZQo="
+          }
+        ]
+      }
+    },
+    "exit": {
+      "code": 0,
+      "signal": null
+    }
+  }
+]
