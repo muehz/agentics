@@ -261,7 +261,7 @@ Optional: include only when distinct actors or flows warrant independent tests (
 
 ```
 <N>. As a <actor>, I want a <feature>, so that <benefit>
-    - **Priority:** P1 (must ship) | P2 (ships degraded) | P3 (follow-up)
+    - **Priority:** must ship | ships degraded | follow-up
     - **Independent test:** <one line — verified on its own>
 ```
 

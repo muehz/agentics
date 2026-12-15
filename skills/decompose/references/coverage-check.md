@@ -20,6 +20,8 @@ With a spec present:
 
 - Each `## Success Criteria` item.
 - Each `## User Stories` story, every priority, together with its **Independent test** line.
+    - Read existing story priorities `P1`, `P2` and `P3` as `must ship`, `ships degraded` and `follow-up` respectively.
+      Leave the source unchanged.
     - User Stories is an optional section. Its absence means none, never a gap, and Success Criteria carry the
       inventory.
 - `## Scope Decisions` entries, checked for contradiction against the plan, never for coverage. A decision is a
@@ -66,7 +68,7 @@ Read the rows in order. The first match wins.
 | --- | ------------------------------------------------------------------------------------------------------------- | ---------- |
 | 1   | An `uncovered` or `partial` item whose text carries align's `(policy: <skill>: <id>)` suffix, for a `must` id | `blocking` |
 | 2   | A contradiction                                                                                               | `blocking` |
-| 3   | An `uncovered` user story whose priority is P3, a follow-up nobody blocks on                                  | `warning`  |
+| 3   | An `uncovered` user story with priority `follow-up`                                                           | `warning`  |
 | 4   | Any other `uncovered` item                                                                                    | `blocking` |
 | 5   | Otherwise: a `partial` item or an orphan task                                                                 | `warning`  |
 

@@ -35,7 +35,9 @@ For the last row, the skill that records the finding assigns the severity from t
   stay in the report.
 - A blocking finding of a spec or plan review is the exception to "accepted, deferred" in the Important row: it is
   closed only by a fix or a revision of the artifact.
-- `P1` to `P4` name only an `ops` incident priority. No other skill uses those labels.
+- Reserve `P1` to `P4` for [incident priority](../../../ops/references/shared-principles.md#severity-p1-to-p4) in new
+  text. Preserve attributed external labels and interpret
+  [existing story priorities](../../../decompose/references/coverage-check.md#inventory-units) in place.
 - A consumer reads the open tally, never a verdict word. Verdicts are derived from it.
 
 ## Verdicts
