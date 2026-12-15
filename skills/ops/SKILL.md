@@ -28,7 +28,7 @@ metadata:
 
 This skill responds to incidents, learns from them, rehearses for them, and keeps the runbooks current. Reliability incidents (outages, performance regressions, data integrity) and security incidents (suspected breach, exploited vulnerability, leaked credential) branch at declaration time.
 
-Use the [host's qualified invocation](../routing/references/contracts/output-discipline.md#skill-command-syntax) for handoffs. Render `/agentics:<skill>` on slash-command hosts and `$agentics:<skill>` on Codex. Keep the mode and flags.
+Use the [host's command syntax](../routing/references/contracts/output-discipline.md#skill-command-syntax) for handoffs. Render `/agentics:<skill>` on Claude Code, Copilot CLI and VS Code Chat, `$agentics:<skill>` on Codex and `/<skill>` on Antigravity. Keep the mode and flags.
 
 ## Don't use when
 

@@ -59,7 +59,8 @@ confirmations and approval questions keep their fixed wording.
 
 ## Skill command syntax
 
-Skill commands use `/agentics:<skill>` on Claude Code, Copilot CLI, and VS Code Chat, and `$agentics:<skill>` on Codex.
+Use `/agentics:<skill>` on Claude Code, Copilot CLI and VS Code Chat and `$agentics:<skill>` on Codex. Only Antigravity
+uses `/<skill>` without the plugin prefix. Keep the mode and flags on every host.
 
 ## Gate response shape
 

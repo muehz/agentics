@@ -194,9 +194,9 @@ carry only authorized actions. Naming the skill grants no push or post.
 
 Name what runs and what does or does not post. A phase-boundary question reads as natural English. Describe the step in
 plain English first. Put the invocation in parentheses at the end. Use the
-[host's qualified command](contracts/output-discipline.md#skill-command-syntax) with only the skill and mode. Omit
-argument placeholders. For example, ask “Ready to close this out (via `$agentics:gate branch`)?” on Codex. On
-slash-command hosts use `/agentics:gate branch`.
+[host's command syntax](contracts/output-discipline.md#skill-command-syntax) with only the skill and mode. Omit argument
+placeholders. For example, ask “Ready to close this out (via `$agentics:gate branch`)?” on Codex. Use
+`/agentics:gate branch` on Claude Code, Copilot CLI and VS Code Chat. On Antigravity, prefix `gate branch` with `/`.
 
 **On "no", stay where you are.** A declined forward does not become permission to do the target's work under another
 heading. Stay inside the forwarding skill's own read-only scope. Report what it already fetched. Ask what the user wants

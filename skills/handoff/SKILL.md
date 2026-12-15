@@ -14,8 +14,8 @@ metadata:
 
 Compact the current conversation into one handoff document. A fresh agent can read it and does not need the session history. Only the user starts this skill, so every run is an explicit invocation.
 
-Skill commands here use the `/agentics:<skill>` form that Claude Code, Copilot CLI, and VS Code Chat accept. On Codex,
-type `$agentics:<skill>` instead.
+Skill commands here use `/agentics:<skill>` on Claude Code, Copilot CLI and VS Code Chat, `$agentics:<skill>` on Codex
+and `/<skill>` on Antigravity.
 
 ## Don't use when
 
@@ -132,7 +132,7 @@ Leave out any section or evidence bucket that has nothing in it (never keep an e
     <constraints, decisions still in flight, gotchas not captured above>
     ```
 
-    For each suggestion use the active host's [qualified invocation](../routing/references/contracts/output-discipline.md#skill-command-syntax), for example `$agentics:gate branch` on Codex or `/agentics:gate branch` on slash-command hosts.
+    Use the active host's [command syntax](../routing/references/contracts/output-discipline.md#skill-command-syntax) for each suggestion. For example, write `$agentics:gate branch` on Codex or `/agentics:gate branch` on Claude Code, Copilot CLI and VS Code Chat. On Antigravity, prefix `gate branch` with `/`.
 
     A field the user names that the structure lacks goes under the closest heading. When you do not know whether tests ran, record them under `Unknown:` (not `Not run:`). When the session had almost nothing to transfer, write the short document that results and state in one explicit line that the session had little to transfer.
 
