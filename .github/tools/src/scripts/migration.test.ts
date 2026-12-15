@@ -50,6 +50,18 @@ const COLD_ENTRIES: ColdEntry[] = [
     sites: [{ file: VALIDATE, job: "go-analysis", step: "Analyze Go" }],
   },
   {
+    // Qualification starts a separate node --test process before any npm ci.
+    module: "scripts/analysis-go.test.ts",
+    sites: [
+      {
+        file: VALIDATE,
+        job: "go-analysis",
+        step: "Analyze Go",
+        via: "scripts/analysis-go.ts",
+      },
+    ],
+  },
+  {
     module: "scripts/advisory-report.ts",
     sites: [
       {
@@ -822,6 +834,20 @@ test("every cold-start module's import closure is built-ins and relative files",
   );
 });
 
+test("the cold-start inventory rejects a package import in the Go qualification subprocess", () => {
+  const helper = "scripts/analysis-go.test.ts";
+  const read = (file: string) =>
+    (file === helper ? 'import "yaml";\n' : "") + readSource(file);
+  assert.deepEqual(
+    COLD_ENTRIES.flatMap(
+      ({ module }) => importClosure(module, read).violations,
+    ),
+    [
+      `${helper} reaches ${helper}, which imports "yaml"; a module that runs before npm ci may import only node: built-ins and relative files`,
+    ],
+  );
+});
+
 test("negative: a package import in a shared file is rejected naming each entry that reaches it", () => {
   const read = (file: string) =>
     file === "plugin/common.ts"
@@ -879,6 +905,11 @@ test("early CI helpers and the test launcher load without installed dependencies
     path.join(cold, ".github/tools/package.json"),
     '{"type":"module"}',
   );
+  // The offline Go qualification tests read the check:go command from the manifest.
+  fs.copyFileSync(
+    path.join(root, "package.json"),
+    path.join(cold, "package.json"),
+  );
   const scripts = path.join(cold, SRC, "scripts");
   // A tripwire gh first on PATH, and no token: nothing here may reach GitHub.
   const fakeBin = path.join(cold, "fake-bin");
@@ -918,6 +949,7 @@ test("early CI helpers and the test launcher load without installed dependencies
     "AGX_ORIGINAL_PATH",
     "AGX_ADVISORY_REPORT",
     "AGX_ADVISORY_DATA_REVISION",
+    "AGX_GO_ANALYSIS_BIN",
   ])
     delete env[name];
 
