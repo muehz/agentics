@@ -357,6 +357,7 @@ function assertTriggersAndConcurrency(source: string): void {
 function assertCacheContract(source: string): void {
   const setupJobs = {
     "go-suite": ["hooks/go/go.mod"],
+    "go-analysis": ["hooks/go/go.mod"],
     "validate-windows-dispatch": ["hooks/go/go.mod"],
     "native-hook-smoke": ["hooks/go/go.mod"],
   };
@@ -1927,6 +1928,67 @@ test("damaged Manifests workflows cannot remove native reporting or erase a fail
   }
 });
 
+test("analysis uses the suite proofs and only the scheduled job reads advisory evidence", () => {
+  const source = readFile("validate.yml");
+  const { jobs, permissions } = parseWorkflow(source);
+  assert.deepEqual(permissions, { contents: "read" });
+  const pin = "npm install --global --ignore-scripts npm@12.2.2";
+  for (const [id, runs] of [
+    ["go-analysis", [pin, "npm run check:go"]],
+    ["tools-analysis", [pin, "npm ci --ignore-scripts", "npm run check:tools"]],
+    ["weekly-advisories", [pin, "npm run check:advisories"]],
+  ] as const) {
+    const job = jobs[id];
+    assert.ok(job, id);
+    assert.equal(job.permissions, undefined, id);
+    assert.equal(job["continue-on-error"], undefined, id);
+    assert.equal(job.steps[0]?.uses, CHECKOUT);
+    assert.equal(job.steps[0]?.with["persist-credentials"], false);
+    assert.deepEqual(
+      job.steps.filter((s) => s.run).map((s) => s.run),
+      runs,
+      id,
+    );
+    for (const step of job.steps) {
+      assert.equal(step.if, undefined, id);
+      assert.equal(step["continue-on-error"], undefined, id);
+    }
+    if (id !== "weekly-advisories") {
+      assert.deepEqual(job.needs, ["scope"]);
+      assert.equal(
+        job.if,
+        id === "go-analysis" ? GO_SUITE_CONDITION : TS_SUITE_CONDITION,
+      );
+    }
+  }
+  const go = jobs["go-analysis"]!;
+  assert.equal(go.env.GOTOOLCHAIN, "local");
+  assert.equal(
+    go.steps.find((s) => s.uses === SETUP_GO)?.with["go-version-file"],
+    "hooks/go/go.mod",
+  );
+  const weekly = jobs["weekly-advisories"]!;
+  for (const event_name of [
+    "pull_request",
+    "push",
+    "schedule",
+    "workflow_dispatch",
+  ]) {
+    assert.equal(
+      actionsExpression(weekly.if, ["github"], [{ event_name }]),
+      event_name === "schedule",
+    );
+  }
+  assert.deepEqual(weekly.steps.at(-1)?.env, {
+    AGX_ADVISORY_REPORT: "${{ vars.AGX_ADVISORY_REPORT }}",
+    AGX_ADVISORY_DATA_REVISION: "${{ vars.AGX_ADVISORY_DATA_REVISION }}",
+  });
+  assert.doesNotMatch(
+    source.replace(jobBlock(source, "weekly-advisories"), ""),
+    /AGX_ADVISORY_|check:advisories|advisory-report\.ts/,
+  );
+});
+
 function scheduleFor(
   jobs: Record<string, WorkflowJob>,
   scope: { result: string; outputs: Record<string, unknown> },
@@ -1938,6 +2000,9 @@ function scheduleFor(
     );
   const go = jobs["go-suite"]!;
   const ts = jobs["ts-suite"]!;
+  const goAnalysis = jobs["go-analysis"];
+  const toolsAnalysis = jobs["tools-analysis"];
+  assert.ok(goAnalysis && toolsAnalysis, "both analysis jobs are required");
   const coverage = jobs.coverage!.with as { shards: string };
   const enabled = (job: WorkflowJob) =>
     actionsExpression<boolean>(
@@ -1953,6 +2018,8 @@ function scheduleFor(
     );
   return {
     go: enabled(go),
+    goAnalysis: enabled(goAnalysis),
+    toolsAnalysis: enabled(toolsAnalysis),
     checks: matrix(go.strategy.matrix.check as string),
     ts: enabled(ts),
     workspaces: matrix(ts.strategy.matrix.workspace),
@@ -2006,6 +2073,8 @@ function publishSelection(
 
 const FULL_SCHEDULE = {
   go: true,
+  goAnalysis: true,
+  toolsAnalysis: true,
   checks: GO_CHECKS,
   ts: true,
   workspaces: TS_SHARDS,
@@ -2188,6 +2257,8 @@ test("the deployed publication step supplies the actual job conditions and matri
       }),
       {
         go: goShards.length > 0,
+        goAnalysis: goShards.length > 0,
+        toolsAnalysis: tsShards.length > 0,
         checks: race ? GO_CHECKS : ["tests"],
         ts: tsShards.length > 0,
         workspaces: tsShards,
@@ -4934,6 +5005,9 @@ const MODULE_NODE_JOBS = [
   "pr-version-fields",
   "validate-antigravity-native",
   "go-suite",
+  "go-analysis",
+  "tools-analysis",
+  "weekly-advisories",
   "shellcheck",
   "gh-aw-lock-drift",
   "validate-windows-dispatch",

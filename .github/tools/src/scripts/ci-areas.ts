@@ -211,6 +211,9 @@ export const SUMMARY_JOBS = {
   conformance: ["Check / Skills, Manifests, Docs, Repo, Hooks", "required"],
   "go-suite": ["Test / Go", "native"],
   "ts-suite": ["Test / TypeScript", "native"],
+  "go-analysis": ["Check / Go analysis", "analysis"],
+  "tools-analysis": ["Check / Tools analysis", "analysis"],
+  "weekly-advisories": ["Check / Weekly advisories", "weekly"],
   format: ["Check / Format", "required"],
   shellcheck: ["Check / Shellcheck", "required"],
   "gh-aw-lock-drift": ["Check / gh-aw lock drift", "required"],
@@ -235,12 +238,16 @@ export function expectedJobResult(
       return event === "schedule" || event === "workflow_dispatch"
         ? "success"
         : "skipped";
+    case "weekly":
+      return event === "schedule" ? "success" : "skipped";
     case "native":
-      if (
-        selection &&
-        !(id === "go-suite" ? selection.shards : selection.tsShards).length
-      )
-        return "skipped";
+    case "analysis": {
+      const shards =
+        id === "go-suite" || id === "go-analysis"
+          ? selection?.shards
+          : selection?.tsShards;
+      return shards?.length === 0 ? "skipped" : "success";
+    }
   }
   return "success";
 }
@@ -381,7 +388,7 @@ function matchesSchedule(rawOutputs: unknown, selection: Selection): boolean {
 }
 
 // The scope diagnostic comes first, then job violations in the summary CLI's
-// established order. An invalid selector gives every native suite a full run.
+// established order. An invalid selector requires both suites and analyses.
 export function assessJobs(needs: Record<JobId, Job>, event: string) {
   const errors = [];
   if (needs.scope.result !== "success") errors.push("selector-failed");
@@ -395,7 +402,14 @@ export function assessJobs(needs: Record<JobId, Job>, event: string) {
     errors.push("selector-invalid-schedule");
     selection = null;
   }
-  for (const group of ["required", "native", "post-merge", "pr-only"]) {
+  for (const group of [
+    "required",
+    "native",
+    "analysis",
+    "weekly",
+    "post-merge",
+    "pr-only",
+  ]) {
     for (const id of JOB_ORDER) {
       if (
         SUMMARY_JOBS[id][1] === group &&

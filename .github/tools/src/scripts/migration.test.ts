@@ -46,6 +46,20 @@ const RELEASE_ACTION = ".github/actions/release/action.yml";
 // relative to .github/tools/src.
 const COLD_ENTRIES: ColdEntry[] = [
   {
+    module: "scripts/analysis-go.ts",
+    sites: [{ file: VALIDATE, job: "go-analysis", step: "Analyze Go" }],
+  },
+  {
+    module: "scripts/advisory-report.ts",
+    sites: [
+      {
+        file: VALIDATE,
+        job: "weekly-advisories",
+        step: "Check advisory report",
+      },
+    ],
+  },
+  {
     module: "scripts/ci-actions-lock.ts",
     sites: [
       {
@@ -469,6 +483,19 @@ function exclusive(a: string | undefined, b: string | undefined): boolean {
   return false;
 }
 
+// A root npm script can start a workspace module before the workspace is installed.
+const rootScripts: Record<string, string> = JSON.parse(
+  readRepoText("package.json"),
+).scripts;
+function stepCommands(step: ColdStep): string {
+  const run = step.run ?? "";
+  const commands = Array.from(
+    run.matchAll(/\bnpm run ([\w:-]+)/g),
+    ([, name]) => rootScripts[name!] ?? "",
+  );
+  return [run, ...commands].join("\n");
+}
+
 function assertColdSites(docs: ColdDocs, text: (file: string) => string): void {
   const problems: string[] = [];
   for (const { module, sites } of COLD_ENTRIES) {
@@ -496,7 +523,7 @@ function assertColdSites(docs: ColdDocs, text: (file: string) => string): void {
       }
       const step = steps[index]!;
       const started = site.via === undefined ? command : `${SRC}/${site.via}`;
-      if (!(step.run ?? "").includes(started))
+      if (!stepCommands(step).includes(started))
         problems.push(`${module}: ${where} no longer starts ${started}`);
       for (const earlier of steps.slice(0, index))
         if (installs(earlier.run) && !exclusive(earlier.if, step.if))
@@ -525,7 +552,7 @@ function assertColdListComplete(docs: ColdDocs): void {
           (earlier) => installs(earlier.run) && !exclusive(earlier.if, step.if),
         );
       if (warm) return;
-      for (const [, module] of (step.run ?? "").matchAll(MODULE_RUN)) {
+      for (const [, module] of stepCommands(step).matchAll(MODULE_RUN)) {
         const listed = COLD_ENTRIES.some((entry) =>
           entry.sites.some(
             (site) =>
@@ -598,6 +625,25 @@ function readRepoText(file: string): string {
 
 test("every cold-start module runs before npm ci on its leg", () => {
   assertColdSites(readColdDocs(), readRepoText);
+});
+
+test("unregistered npm check steps fail the pre-install inventory", () => {
+  for (const [script, module] of [
+    ["go", "analysis-go"],
+    ["advisories", "advisory-report"],
+  ] as const) {
+    const docs = readColdDocs();
+    docs[VALIDATE]!.jobs!.scope!.steps.unshift({
+      name: "Unregistered check",
+      run: `npm run check:${script}`,
+    });
+    assert.throws(
+      () => assertColdListComplete(docs),
+      new RegExp(
+        `scripts/${module}\\.ts runs before npm ci .* job scope step "Unregistered check"`,
+      ),
+    );
+  }
 });
 
 test("the native manifest report is registered at its exact cold-start step", () => {
@@ -870,12 +916,18 @@ test("early CI helpers and the test launcher load without installed dependencies
     "AGX_TOOLS_DIR",
     "AGX_BIN_DIR",
     "AGX_ORIGINAL_PATH",
+    "AGX_ADVISORY_REPORT",
+    "AGX_ADVISORY_DATA_REVISION",
   ])
     delete env[name];
 
   // Importing loads the whole static closure without running a gated CLI.
   for (const { module } of COLD_ENTRIES) {
-    if (module === "scripts/cloud-setup.ts") continue;
+    if (
+      module === "scripts/cloud-setup.ts" ||
+      module === "scripts/advisory-report.ts"
+    )
+      continue;
     const loaded = spawnSync(
       process.execPath,
       [
@@ -900,7 +952,11 @@ test("early CI helpers and the test launcher load without installed dependencies
       encoding: "utf8",
       timeout: 10_000,
     });
-  // cloud-setup.ts has no CLI gate; an unknown option stops it before any step.
+  // These two scripts run on import. Exercise their failure paths without external inputs.
+  const advisory = run("advisory-report.ts");
+  assert.ifError(advisory.error);
+  assert.equal(advisory.status, 2, advisory.stderr);
+  assert.match(advisory.stderr, /^advisories: evidence unavailable\./);
   const setup = run("cloud-setup.ts", ["--cold-start-probe"]);
   assert.ifError(setup.error);
   assert.notEqual(setup.status, 0);

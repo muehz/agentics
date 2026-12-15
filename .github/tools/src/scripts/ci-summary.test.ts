@@ -50,9 +50,19 @@ const CHEAP = [
   "gh-aw-lock-drift",
 ] as const;
 const NATIVE = ["go-suite", "ts-suite"] as const;
+const ANALYSIS = ["go-analysis", "tools-analysis"] as const;
+const WEEKLY = ["weekly-advisories"] as const;
 const POST_MERGE = ["manual"] as const;
 const PR_ONLY = ["pr-metadata", "pr-version-fields"] as const;
-const ALL = ["scope", ...CHEAP, ...NATIVE, ...POST_MERGE, ...PR_ONLY] as const;
+const ALL = [
+  "scope",
+  ...CHEAP,
+  ...NATIVE,
+  ...ANALYSIS,
+  ...WEEKLY,
+  ...POST_MERGE,
+  ...PR_ONLY,
+] as const;
 const IDS = {
   base: "a".repeat(40),
   head: "b".repeat(40),
@@ -116,7 +126,10 @@ function makeNeeds({
     }),
   };
   for (const id of CHEAP) needs[id] = job("success");
-  for (const id of NATIVE) needs[id] = job(nativeResult || "success");
+  for (const id of [...NATIVE, ...ANALYSIS])
+    needs[id] = job(nativeResult || "success");
+  for (const id of WEEKLY)
+    needs[id] = job(event === "schedule" ? "success" : "skipped");
   for (const id of POST_MERGE)
     needs[id] = job(
       postMergeResult ||
@@ -456,6 +469,8 @@ function areaNeeds({
   needs.scope.outputs.race = String(planFor(areas.split(",")).race);
   needs["go-suite"] = job(goSuite);
   needs["ts-suite"] = job(tsSuite);
+  needs["go-analysis"] = job(goSuite);
+  needs["tools-analysis"] = job(tsSuite);
   return withSchedule(needs);
 }
 
@@ -634,6 +649,8 @@ function pushNeeds({
   }
   needs["go-suite"] = job(plan.shards.length > 0 ? "success" : "skipped");
   needs["ts-suite"] = job(plan.tsShards.length > 0 ? "success" : "skipped");
+  needs["go-analysis"] = job(needs["go-suite"].result);
+  needs["tools-analysis"] = job(needs["ts-suite"].result);
   for (const id of POST_MERGE) needs[id] = job("skipped");
   return withSchedule(needs);
 }
@@ -782,12 +799,15 @@ test("missing or contradictory reduced evidence requires every native suite", ()
       ...NATIVE.filter((id) => needs[id].result !== "success").map(
         (id) => `native-job:${id}`,
       ),
+      ...ANALYSIS.filter((id) => needs[id].result !== "success").map(
+        (id) => `analysis-job:${id}`,
+      ),
     ];
     const result = invoke(needs);
     assert.equal(result.status, 1);
     assert.equal(result.stdout, "");
     assert.equal(result.stderr, `ci-summary: ${errors.join(",")}\n`);
-    for (const id of NATIVE)
+    for (const id of [...NATIVE, ...ANALYSIS])
       assert.match(result.summary, row(id, "success", needs[id].result));
   }
 });
@@ -806,11 +826,12 @@ test("absent or disagreeing job publication requires full coverage after raw val
     assert.equal(result.status, 1);
     assert.equal(
       result.stderr,
-      "ci-summary: selector-invalid-schedule,native-job:go-suite\n",
+      "ci-summary: selector-invalid-schedule,native-job:go-suite,analysis-job:go-analysis\n",
     );
     assert.match(result.summary, row("go-suite", "success", "skipped"));
     assert.match(result.summary, row("ts-suite", "success", "success"));
     needs["go-suite"].result = "success";
+    needs["go-analysis"].result = "success";
     const full = invoke(needs);
     assert.equal(full.stderr, "ci-summary: selector-invalid-schedule\n");
     assert.match(full.summary, row("go-suite", "success", "success"));
@@ -825,7 +846,7 @@ test("raw diagnostics precede complete proof comparison", () => {
   assert.equal(result.stdout, "");
   assert.equal(
     result.stderr,
-    "ci-summary: selector-invalid-identity,native-job:go-suite\n",
+    "ci-summary: selector-invalid-identity,native-job:go-suite,analysis-job:go-analysis\n",
   );
   assert.match(result.summary, row("go-suite", "success", "skipped"));
   assert.match(result.summary, row("ts-suite", "success", "success"));
@@ -845,7 +866,7 @@ test("proof matching follows Actions case folding after strict raw validation", 
   assert.equal(invalid.status, 1);
   assert.equal(
     invalid.stderr,
-    "ci-summary: selector-invalid-identity,native-job:go-suite\n",
+    "ci-summary: selector-invalid-identity,native-job:go-suite,analysis-job:go-analysis\n",
   );
 });
 
@@ -869,7 +890,10 @@ test("existing rejection diagnostics precede full-coverage job violations", () =
     const result = invoke(needs);
     assert.equal(result.status, 1);
     assert.equal(result.stdout, "");
-    assert.equal(result.stderr, `ci-summary: ${reason},native-job:go-suite\n`);
+    assert.equal(
+      result.stderr,
+      `ci-summary: ${reason},native-job:go-suite,analysis-job:go-analysis\n`,
+    );
     for (const id of NATIVE)
       assert.match(result.summary, row(id, "success", needs[id].result));
   }
@@ -1037,14 +1061,51 @@ test("post-merge families skip on pull requests and pushes, and run on schedule 
   }
 });
 
-test("every event requires the suite and manual job results even when skipped", () => {
+test("every event requires both analyses on full runs and advisory success only on schedule", () => {
   for (const event of [
     "pull_request",
     "push",
     "schedule",
     "workflow_dispatch",
   ]) {
-    for (const id of [...NATIVE, ...POST_MERGE]) {
+    for (const id of [...ANALYSIS, ...WEEKLY]) {
+      const weekly = id === "weekly-advisories";
+      const expected = weekly && event !== "schedule" ? "skipped" : "success";
+      for (const status of ["success", "failure", "cancelled", "skipped"]) {
+        if (status === expected) continue;
+        const needs = makeNeeds({ event });
+        needs[id].result = status;
+        const result = invoke(needs, event);
+        assert.equal(result.status, 1, `${event} ${id} ${status}`);
+        assert.equal(
+          result.stderr,
+          `ci-summary: ${weekly ? "weekly" : "analysis"}-job:${id}\n`,
+        );
+        assert.match(result.summary, row(id, expected, status));
+      }
+    }
+  }
+});
+
+test("Summary rejects an analysis skip even when the selected suite passed", () => {
+  for (const [areas, id] of [
+    ["skills", "go-analysis"],
+    ["tools", "tools-analysis"],
+  ] as const) {
+    const needs = areaNeeds({ areas });
+    needs[id].result = "skipped";
+    assertRed(invoke(needs), new RegExp(`analysis-job:${id}`));
+  }
+});
+
+test("every event requires the suite, analysis, advisory and manual job results even when skipped", () => {
+  for (const event of [
+    "pull_request",
+    "push",
+    "schedule",
+    "workflow_dispatch",
+  ]) {
+    for (const id of [...NATIVE, ...ANALYSIS, ...WEEKLY, ...POST_MERGE]) {
       const needs = makeNeeds({ event });
       Reflect.deleteProperty(needs, id);
       assertRed(invoke(needs, event), new RegExp(`missing-job:${id}`));

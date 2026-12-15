@@ -735,6 +735,96 @@ jobs:
           path: ${{ runner.temp }}/ci-platform/receipt.json
           if-no-files-found: error
 
+  # Each analysis uses the same selection proof as its suite and runs independently of its result.
+  go-analysis:
+    name: Check / Go analysis
+    runs-on: ubuntu-latest
+    needs: [scope]
+    if: >-
+      ${{ !cancelled() && !(needs.scope.result == 'success'
+      && needs.scope.outputs.effective_selection == format('{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}|{9}',
+      needs.scope.outputs.mode, needs.scope.outputs.complete,
+      needs.scope.outputs.base || '', needs.scope.outputs.head || '',
+      needs.scope.outputs.merge || '', needs.scope.outputs.reason,
+      needs.scope.outputs.areas || '', needs.scope.outputs.shards,
+      needs.scope.outputs.ts_shards, needs.scope.outputs.race)
+      && needs.scope.outputs.shards == '[]') }}
+    env:
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26.12.1
+
+      - name: Install npm 12
+        run: npm install --global --ignore-scripts npm@12.2.2
+
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: hooks/go/go.mod
+          cache: ${{ inputs.cache != 'cold' }}
+          cache-dependency-path: hooks/go/go.mod
+
+      - name: Analyze Go
+        run: npm run check:go
+
+  tools-analysis:
+    name: Check / Tools analysis
+    runs-on: ubuntu-latest
+    needs: [scope]
+    if: >-
+      ${{ !cancelled() && !(needs.scope.result == 'success'
+      && needs.scope.outputs.effective_selection == format('{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}|{9}',
+      needs.scope.outputs.mode, needs.scope.outputs.complete,
+      needs.scope.outputs.base || '', needs.scope.outputs.head || '',
+      needs.scope.outputs.merge || '', needs.scope.outputs.reason,
+      needs.scope.outputs.areas || '', needs.scope.outputs.shards,
+      needs.scope.outputs.ts_shards, needs.scope.outputs.race)
+      && needs.scope.outputs.ts_shards == '[]') }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26.12.1
+
+      - name: Install npm 12
+        run: npm install --global --ignore-scripts npm@12.2.2
+
+      - name: Install pinned toolchain
+        run: npm ci --ignore-scripts
+
+      - name: Analyze tools
+        run: npm run check:tools
+
+  weekly-advisories:
+    name: Check / Weekly advisories
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26.12.1
+
+      - name: Install npm 12
+        run: npm install --global --ignore-scripts npm@12.2.2
+
+      - name: Check advisory report
+        env:
+          AGX_ADVISORY_REPORT: ${{ vars.AGX_ADVISORY_REPORT }}
+          AGX_ADVISORY_DATA_REVISION: ${{ vars.AGX_ADVISORY_DATA_REVISION }}
+        run: npm run check:advisories
+
   # Coverage reporting, never on a pull request: the jobs live in validate-coverage.yml so a pull request shows one
   # skipped entry. They gate nothing, so validation-summary does not wait on them. The caller's token caps the called
   # jobs' tokens, so it holds code-quality: write for the two upload jobs; every called job narrows its own token.
@@ -976,6 +1066,9 @@ jobs:
         conformance,
         go-suite,
         ts-suite,
+        go-analysis,
+        tools-analysis,
+        weekly-advisories,
         format,
         shellcheck,
         gh-aw-lock-drift,

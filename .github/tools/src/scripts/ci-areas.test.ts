@@ -12,7 +12,34 @@ import {
   expectedJobResult,
   fullSelection,
   planFor,
+  selectPaths,
+  SUMMARY_JOBS,
 } from "./ci-areas.ts";
+
+test("analysis follows each selected suite and requires both on uncertainty", () => {
+  const identity = {
+    base: "a".repeat(40),
+    head: "b".repeat(40),
+    merge: "c".repeat(40),
+  };
+  for (const id of ["go-analysis", "tools-analysis"] as const) {
+    assert.ok(Object.hasOwn(SUMMARY_JOBS, id), id);
+    for (const [file, go, tools] of [
+      ["skills/diagnose/references/find-polluter.sh", "success", "skipped"],
+      [".github/tools/src/plugin/args.ts", "skipped", "success"],
+      [".github/tools/src/scripts/ci-areas.ts", "success", "success"],
+      ["docs/README.md", "skipped", "skipped"],
+    ] as const) {
+      const selection = selectPaths(identity, [file]);
+      assert.equal(
+        expectedJobResult(id, "pull_request", selection),
+        id === "go-analysis" ? go : tools,
+        file,
+      );
+    }
+    assert.equal(expectedJobResult(id, "pull_request", null), "success");
+  }
+});
 
 test("the reusable platform job is required on schedule and dispatch, even if scope fails", () => {
   for (const [event, expected] of [

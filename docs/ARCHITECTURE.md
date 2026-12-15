@@ -409,6 +409,13 @@ The Go coverage report on `main` updates only on a push that runs every shard.
   boundaries. Weekly and manual runs add macOS and Windows. Windows uses three tools shards. Each Windows shard runs two
   test files at once by default. A manual dispatch can select four for a timing comparison. The pinned Go toolchain
   builds the tools fixtures. No job runs the eval engine or its tests.
+- `go-analysis` and `tools-analysis` run [static analysis](../CONTRIBUTING.md#static-analysis) independently on Ubuntu.
+  Each uses the same published selection proof as its suite. Only a proven empty Go shard list or tools workspace list
+  skips the corresponding analysis on a pull request or push. Missing or inconsistent evidence runs both analyses and
+  Summary reports the selection error. Weekly and manual runs require both.
+- `weekly-advisories` runs only on schedule. Its final step reads the
+  [trusted maintainer report](../CONTRIBUTING.md#weekly-advisory-report) and expected data revision from Actions
+  variables. The reader makes no provider request. Only a valid clean report for the scheduled checkout passes.
 - `coverage-report`: converts the hooks coverage profile to Cobertura with
   `.github/tools/src/coverage/cli.ts goprofile`. It holds a read-only token, fails on a missing profile, reports
   coverage and gates nothing.
@@ -440,8 +447,8 @@ The Go coverage report on `main` updates only on a push that runs every shard.
   test every mutant.
 - `validation-summary`: compares outcomes with the selected job inventory. Missing jobs and unexpected skips fail the
   summary. PRs and pushes can skip suites only with a validated selection and must skip `manual`. Weekly and manual runs
-  require both suites and `manual`. Summary excludes coverage and mutation. The run page shows the verdict, the release
-  level on PRs and each check under its display name.
+  require both suites and `manual`. Summary also enforces the selected analyses and weekly report. It excludes coverage
+  and mutation. The run page shows the verdict, the release level on PRs and each check under its display name.
 - `weekly-verdict` runs only on schedule. It requires `validation-summary` and `weekly-mutation` to succeed and checks
   the publication step's actual outcome. A skip or failure in any of the three fails the verdict.
 
