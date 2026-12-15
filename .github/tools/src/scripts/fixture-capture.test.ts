@@ -125,6 +125,109 @@ test("capture rejects unexpected build output and removes a partial binary", (t)
   }
 });
 
+function expectRefusal(t: test.TestContext, input: unknown, reason: string) {
+  const result = runCapture(t, input);
+  assert.equal(result.stderr, reason + "\n");
+  assert.equal(result.stdout, "");
+  assert.equal(result.status, 1);
+}
+
+test("npm capture requires a native Codex tool even for a replayable Bash command", (t) => {
+  expectRefusal(
+    t,
+    { ...request, payload: { ...request.payload, tool_name: "Bash" } },
+    "match the native provider call, tool and initial dialect",
+  );
+});
+
+test("documented payload and completed log replay identically within each dialect", (t) => {
+  const guide = fs.readFileSync(path.join(root, "hooks/README.md"), "utf8");
+  const section = guide
+    .split("### Capture a guard regression")[1]
+    ?.split("\n## ")[0];
+  assert.ok(section, "missing capture instructions");
+  const examples = [...section.matchAll(/```json\r?\n([\s\S]*?)\r?\n```/g)];
+  assert.equal(examples.length, 2);
+  const [payload, log] = examples.map((match) => JSON.parse(match[1]!));
+  const sentinelDir = fs.mkdtempSync(path.join(os.tmpdir(), "capture-inert-"));
+  t.after(() => fs.rmSync(sentinelDir, { recursive: true, force: true }));
+  const sentinel = path
+    .join(sentinelDir, "PRIVATE_SENTINEL")
+    .replaceAll("\\", "/");
+  const command = `git clean -f; echo executed > '${sentinel}'`;
+  const completed = {
+    ...payload,
+    payload: undefined,
+    synthetic_command: "git clean -f",
+    log: {
+      ...log.log,
+      tool: "Bash",
+      threats: [
+        {
+          ...log.log.threats[0],
+          match: "PRIVATE_MATCH",
+          suggestion: "PRIVATE_FIX",
+        },
+      ],
+    },
+  };
+  const native = {
+    ...log,
+    log: undefined,
+    payload: {
+      toolName: "powershell",
+      toolArgs: { cmd: command, env: { MARK: "PRIVATE_ENV" } },
+    },
+  };
+  for (const [example, other] of [
+    [payload, completed],
+    [log, native],
+  ]) {
+    const first = runCapture(t, example);
+    assert.equal(first.status, 0, first.stderr);
+    assert.equal(first.stderr, "");
+    const tc = JSON.parse(first.stdout);
+    assert.match(tc.id, /^capture-[0-9a-f]{24}$/);
+    assert.deepEqual(tc, {
+      id: tc.id,
+      provenance: "redacted",
+      origins: ["synthetic"],
+      tool: example.tool,
+      dialect: example.dialect,
+      command: "git clean -f",
+      capabilities: ["current-pretool-guards"],
+      expected: request.expected,
+    });
+    const second = runCapture(t, other);
+    assert.equal(second.status, 0, second.stderr);
+    assert.equal(second.stderr, "");
+    assert.equal(second.stdout, first.stdout);
+    assert.deepEqual(fs.readdirSync(sentinelDir), []);
+    expectRefusal(
+      t,
+      {
+        ...other,
+        expected: {
+          ...request.expected,
+          "secrets-guardian": { decision: "deny", reason: "dotenv" },
+        },
+      },
+      "check the synthetic command and all three guard decisions",
+    );
+    assert.deepEqual(fs.readdirSync(sentinelDir), []);
+  }
+  expectRefusal(
+    t,
+    { ...completed, synthetic_command: undefined },
+    "supply a synthetic command for the detection log",
+  );
+  expectRefusal(
+    t,
+    { ...log, provider: "codex" },
+    "match the native provider call, tool and initial dialect",
+  );
+});
+
 test("npm capture withholds a lost trigger and rejects private input without echo", (t) => {
   for (const [input, reason] of [
     [
@@ -141,9 +244,6 @@ test("npm capture withholds a lost trigger and rejects private input without ech
       "provide one capture request up to 1 MiB",
     ],
   ] as const) {
-    const result = runCapture(t, input);
-    assert.equal(result.status, 1);
-    assert.equal(result.stdout, "");
-    assert.equal(result.stderr, reason + "\n");
+    expectRefusal(t, input, reason);
   }
 });

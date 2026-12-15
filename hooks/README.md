@@ -2149,6 +2149,76 @@ Future guard rules must run these cases through their own checks before enabling
 response from another handler is not acceptance. Extend the table and handler invocation together when that capability
 exists. Keep raw session histories and private values out of the fixture.
 
+### Capture a guard regression
+
+From the repository root, pipe **one sanitized JSON object** (up to 1 MiB) to `npm run --silent fixture:capture`. With
+the [maintainer tools](../CONTRIBUTING.md#prerequisites) installed, save either synthetic example below as
+`request.json` outside the checkout. In Bash use `npm run --silent fixture:capture < ../request.json`. In PowerShell use
+`Get-Content -Raw ../request.json | npm run --silent fixture:capture`. The helper treats commands as data. Never execute
+the example commands or submit a raw transcript, credential, private path or environment value.
+
+For a sanitized Codex payload, keep the native `exec_command` tool. Its initial parser is Bash/POSIX even if the command
+launches PowerShell. Changing `tool_name` to `Bash` or `PowerShell` loses the native evidence and fails.
+
+```json
+{
+    "provider": "codex",
+    "tool": "Bash",
+    "dialect": "posix",
+    "guard": "command-guardian",
+    "category": "destructive_git_ops",
+    "expected": {
+        "command-guardian": { "decision": "deny", "reason": "destructive_git_ops" },
+        "secrets-guardian": { "decision": "pass" },
+        "release-guardian": { "decision": "pass" }
+    },
+    "payload": {
+        "hook_event_name": "PreToolUse",
+        "tool_name": "exec_command",
+        "cwd": "/synthetic",
+        "tool_input": { "command": "git clean -f" }
+    }
+}
+```
+
+For a command-guardian block in `guard.log`, keep the recorded normalized tool and supply the missing command yourself.
+This example reconstructs Copilot's native `powershell` call. Removing `synthetic_command`, changing the provider to
+Codex or supplying an authorization record instead of a detection fails.
+
+```json
+{
+    "provider": "copilot",
+    "tool": "PowerShell",
+    "dialect": "powershell",
+    "guard": "command-guardian",
+    "category": "destructive_git_ops",
+    "expected": {
+        "command-guardian": { "decision": "deny", "reason": "destructive_git_ops" },
+        "secrets-guardian": { "decision": "pass" },
+        "release-guardian": { "decision": "pass" }
+    },
+    "synthetic_command": "git clean -f",
+    "log": {
+        "event": "threats_detected",
+        "mode": "block",
+        "tool": "PowerShell",
+        "threat_count": 1,
+        "threats": [{ "category": "destructive_git_ops", "severity": "high", "match": "git clean" }]
+    }
+}
+```
+
+Give the observed decision for each guard. Each denial needs a recognized reason, and the reported guard's reason must
+match `category`. The helper checks the original payload or reconstructed call against that guard. It builds a new case
+from a small [set of command forms and reasons](go/cmd/hook/guard_capture_test.go), replaces variable operands with
+synthetic values and drops paths, environment and free text. For a payload you can provide a simpler `synthetic_command`
+alongside it. Both the original block and the candidate must reproduce.
+
+The candidate must pass individual and grouped checks on all four surfaces. Success prints one case to stdout without
+editing the corpus. A mismatch or unsupported input exits nonzero with empty stdout and guidance on stderr. Review the
+case for private details, a unique ID and the intended trigger before adding it to the fixture. Record any desired
+policy change separately from the observed behavior. Rerun the shared regression command above.
+
 ## Tests that read the checkout
 
 Tests that read a file outside `hooks/go` find the checkout through `hosttest.Checkout`. It returns `AGX_REPO_ROOT` when
