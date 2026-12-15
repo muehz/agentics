@@ -94,7 +94,7 @@ Chooses the path; never does the work. Read in order; first match wins:
 3. Has no artifact, no symptom, and no domain content ("help", "look at this") -> one starter question naming what is missing; re-enter Step 0 with the answer.
 4. Leaves its requested outcome unclear -> one clarifying line per [Commission, not grammar](#commission-not-grammar).
 5. Reports a failure with current user impact -> Step 1, item 1.
-6. Holds more than one sub-request -> Step 2.
+6. Multiple requests -> Step 2. Reviewing a PR diff or settling posted signals (including failed checks) -> Step 1, item 5.
 7. Reports something already broken with no current user impact, and is not a [user's change](../execute/references/fix-entry.md#a-users-change) -> `diagnose` (**A failure report is not a chain entry**).
 8. Asks to implement a change test-first, or add tests -> Step 1, item 11 (small-fix classification for delivery path).
 9. Mutating commission naming no phase -> [The start-or-continue path](#the-start-or-continue-path).
@@ -110,7 +110,7 @@ Keep ownership on Agentics. Match by condition, not wording; first match wins:
 2. Retrospective/postmortem of a resolved incident -> `/agentics:ops postmortem`.
 3. Runbook workflows (`/agentics:ops author|audit|drill`), chain-produced runbooks, or product operational/on-call runbooks (`/agentics:ops author`) -> `ops`.
 4. Failure with no current user impact that is not a [user's change](../execute/references/fix-entry.md#a-users-change) -> `diagnose`.
-5. Pull request with bot findings, check failures, or several human signals -> `triage`, before `review`.
+5. Assess a diff -> `review` (local by default) even with posted signals. Settle them -> [classify signals](../triage/SKILL.md#feedback-classification). Pass only authorized actions for that PR.
 6. Readiness question ("Is this ready to merge?") -> `gate`, before `review`, forwarded per [Commission, not grammar](#commission-not-grammar).
 7. Remote GitHub state (issues, PRs, Actions, releases) -> `gh`.
 8. Local repository state (commits, branches, worktrees, conflicts, history) -> `git`.

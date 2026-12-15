@@ -23,9 +23,9 @@ Follow [output-discipline.md](../routing/references/contracts/output-discipline.
 
 | Input signal                                               | Use this instead              | Kind             | Why                                                  |
 | ---------------------------------------------------------- | ----------------------------- | ---------------- | ---------------------------------------------------- |
+| Assess a PR diff, even with posted signals                 | `/agentics:review`            | cannot           | A diff assessment alone stays local                  |
 | 1 unresolved human thread on a PR, no bot/check signal     | `/agentics:review feedback`   | cannot           | Human-feedback adapter starts at two threads         |
 | Only `dependabot[bot]` or `renovate[bot]` signal           | `/agentics:review`            | cannot           | Excluded in bot routing table                        |
-| Code-review concerns on a PR with no posted signal         | `/agentics:review`            | cannot           | Triage answers posted signals; review is proactive   |
 | Top-level PR conversation comments (not line-anchored)     | `/agentics:review feedback`   | cannot           | Human-feedback adapter handles line-anchored threads |
 | Code review feedback to write and post on a PR             | `/agentics:review`            | cannot           | Review writes feedback; triage answers posted signal |
 | Local in-progress merge/rebase conflict (not a PR)         | `/agentics:git resolve`       | cannot           | Base sync handles PR-vs-base                         |
@@ -52,7 +52,7 @@ Single-thread PR forward line: _"This PR has 1 unresolved human thread and no bo
 | `<number>`       | auto  | PR mode, issue mode, or stop                               | [Auto-detection rule](#auto-detection-rule)     |
 | _(none)_         | ask   | one mode question                                          | [Bare invocation](#bare-invocation)             |
 
-A natural-language request for posted PR bot findings or failed checks starts PR mode directly: announce the workflow, ask only for missing PR context, and never ask the user to retype a slash command. Pushing/posting follow [Authorization](#authorization). Decision questions follow [question-format.md](../routing/references/contracts/question-format.md).
+A natural-language request to settle PR bot findings or failed checks starts PR mode directly. Announce the workflow, ask only for missing PR context, and never ask the user to retype a slash command. Pushing/posting follow [Authorization](#authorization). Decision questions follow [question-format.md](../routing/references/contracts/question-format.md).
 
 ### Bare invocation
 
@@ -78,7 +78,7 @@ When someone is present, a lone human thread alongside bot/check signal forwards
 
 ## Step 0 — Preflight (run before any mode)
 
-1. **Match input** against [Don't use when](#dont-use-when) and [Feedback classification](#feedback-classification). For `/agentics:triage pr <N>`, check open state **first** (`gh pr view <N> --json state`) and stop immediately on `MERGED`/`CLOSED` before any other fetch or worktree. Once open, fetch `gh pr view <N> --json author,headRefName,comments,reviews,statusCheckRollup` and unresolved review threads ([source-detection.md](references/source-detection.md)) so branch/author are known before any approval question (or state they could not be read). Dependabot/renovate-only or single-human-thread PRs route here and end. For issue continuation, see [Continuing from a displayed issue](#continuing-from-a-displayed-issue).
+1. **Match input** against [Don't use when](#dont-use-when). Forward plain diff review to `/agentics:review interactive` before signal lookup. Preserve explicit modes. For settlement, apply [Feedback classification](#feedback-classification). For `/agentics:triage pr <N>`, check open state **first** (`gh pr view <N> --json state`) and stop immediately on `MERGED`/`CLOSED` before any other fetch or worktree. Once open, fetch `gh pr view <N> --json author,headRefName,comments,reviews,statusCheckRollup` and unresolved review threads ([source-detection.md](references/source-detection.md)) so branch/author are known before any approval question (or state they could not be read). Dependabot/renovate-only or single-human-thread PRs route here and end. For issue continuation, see [Continuing from a displayed issue](#continuing-from-a-displayed-issue).
 2. **Check host:** github.com and GHES via `gh`. Elsewhere, say `host not supported: <host>` once and stop.
 3. **Hold the gates below** ([gates.md](../routing/references/contracts/gates.md), [output-discipline.md](../routing/references/contracts/output-discipline.md#gate-response-shape)).
 
@@ -103,11 +103,11 @@ When someone is present, a lone human thread alongside bot/check signal forwards
 Pushing fixes and posting replies/rollup follow [approval.md](../routing/references/contracts/approval.md#steps-named-up-front):
 
 - `/agentics:triage pr <N>` (typed or scheduled) authorizes push and posts—apply and push confirmed automatic-lane fixes once code inspection verifies the finding is real (never downgrade verified automatic-lane fixes to drafts).
-- A natural-language request naming push, replies, or PR comments authorizes what it names.
-- Naming neither ("can you get it cleaned up?") prepares local fixes, shows the **complete** proposed rollup verbatim (header, table, full sections, replies with concrete values and literal attestation footer) before the first push/post, and asks: "This pushes the fixes to `<branch>` and posts replies and one summary comment on #N. Go ahead?"
+- In natural language, including handoffs, carry only actions the user authorized for this PR. Permission to push, reply or post a rollup covers that action alone. A skill naming the command grants none of these.
+- Honor explicit limits. For local-only work, report locally and stop. Otherwise an attended request naming no push or post ("can you get it cleaned up?") prepares local fixes, shows the **complete** proposed rollup verbatim (header, table, full sections, replies with concrete values and literal attestation footer) before the first push/post, and asks: "This pushes the fixes to `<branch>` and posts replies and one summary comment on #N. Go ahead?"
 - Unattended runs naming neither do local work, report it, and push/post nothing.
 
-State what the run will do (including push/post status) in the opening line. Before the first post, load [outbound checks](../gh/references/posting-envelope.md#outbound-checks) and [lifecycle-verify.md](references/lifecycle-verify.md) and report each check's actual result (never "assumed to pass"). Authorized actions remain bounded by the gates, draft lane, [paths triage never pushes](references/subagent-contract.md#paths-triage-never-pushes), and outbound checks (never post unfixed security findings on a public repo; honor declared embargoes).
+Apply this scope to every phase and reference, including replies after push and blocked rollups. State what the run will do (including push/post status) in the opening line. Before the first post, load [outbound checks](../gh/references/posting-envelope.md#outbound-checks) and [lifecycle-verify.md](references/lifecycle-verify.md) and report each check's actual result (never "assumed to pass"). Authorized actions remain bounded by the gates, draft lane, [paths triage never pushes](references/subagent-contract.md#paths-triage-never-pushes), and outbound checks (never post unfixed security findings on a public repo; honor declared embargoes).
 
 ## Attestation footer
 

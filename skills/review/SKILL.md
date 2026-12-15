@@ -61,16 +61,15 @@ and the first match wins.
 | Signals across several repositories                                                                 | `/agentics:triage pr`    | cannot | Triage coordinates several pull requests.                                                              |
 | Settling a PR's posted signals (fix, push, post bot replies, or answer 2+ unresolved human threads) | `/agentics:triage pr`    | cannot | Triage fixes, pushes, and posts bot replies (human replies stay drafts); review never fixes or pushes. |
 
-**Cannot.** Carry the input to the owner per [forwarding.md](../routing/references/forwarding.md): announce and run a
-local-only target, ask one yes/no question before a target that writes, pushes, or posts (for `/agentics:triage pr`,
-state its side-effect scope: `fixes, pushes, posts bot-finding replies; human replies stay drafts`), and forward once.
+**Cannot.** Forward once per [forwarding.md](../routing/references/forwarding.md). Announce and run a local-only target
+or settled route. Otherwise ask one yes/no handoff question naming the actual scope. Pass the original request and
+restrictions to [triage](../triage/SKILL.md#authorization). A handoff grants no push or post.
 The CI and `/agentics:threat-model` rows forward nowhere: name the row and target in one line, then stop. A target that
 routes the input back here ends with an explanation, never a loop.
 
-**Plain diff review with open signals.** Reviewing a PR's diff stays in review even when the PR also has bot/scanner
-findings, red checks, 2+ unresolved human threads, or a `dependabot[bot]` / `renovate[bot]` author
-([feedback classification](../triage/SKILL.md#feedback-classification)): read the diff, treat bot comments as context,
-and add a one-line note (never a forwarding offer or stop) that `/agentics:triage pr` settles those signals.
+**Plain diff review.** Assess the diff locally even with red checks, bot findings or multiple human threads. Mention
+[actionable signals](../triage/SKILL.md#feedback-classification) once as context, only when present. Never fix, push,
+reply, post a review or publish a rollup on that basis. Finish the assessment without offering a handoff.
 
 ## Which mode?
 
@@ -92,7 +91,7 @@ The first word of the argument selects the mode. The rest names a PR number, a f
 3. A request that names posting ("post a review on #12") → `post`.
 4. A security ask in plain words ("do a security pass", "check this for vulnerabilities", "look at the auth changes")
    → `axes --security`, against the fixed point the request names.
-5. A PR number or a file path → `interactive`.
+5. A PR number, file path or supplied diff → `interactive`.
 6. A commit SHA, branch name, or tag with no PR number → `axes`.
 7. Nothing reviewable named → the [bare-invocation question](#step-0-preflight).
 
@@ -110,7 +109,8 @@ it or names posting.
    [What every dispatch carries](../routing/SKILL.md#what-every-dispatch-carries): every review subagent is read-only
    and returns the mode reference's finding shape. A mode that dispatches more than once states its dispatch count before
    starting.
-3. **Read the PR's signals.** With a PR in context, run `gh pr view <n> --json author,comments,reviews,statusCheckRollup`
+3. **Read the PR's signals.** For a supplied diff with no PR identifier, use the supplied context only and skip live
+   counts. With a PR identifier, run `gh pr view <n> --json author,comments,reviews,statusCheckRollup`
    and fetch unresolved review threads with their first comment's author:
    `gh api graphql -F owner='{owner}' -F name='{repo}' -F number=<n> -f query='query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { reviewThreads(first: 100) { nodes { isResolved comments(first: 1) { nodes { author { login } } } } } } } }'`.
    Classify each thread by its first comment's author per
@@ -122,16 +122,19 @@ it or names posting.
    recommendation (`interactive` for a PR or file; `axes` for a branch or ref). "You decide" takes that recommendation;
    with nothing in context still ask for a target. Never pick `post` on the user's behalf. A reply re-enters
    [Which mode?](#which-mode) as a fresh request.
-6. **Mode precondition.** `post` needs a PR number and authenticated `gh`. `interactive` and `axes` need a non-empty
+6. **Mode precondition.** `post` needs a PR number and authenticated `gh`. For a supplied diff alone, `interactive`
+   reviews that non-empty diff directly. Other `interactive` and `axes` reviews need a non-empty
    `git diff <fixed-point>...HEAD` (a local branch compares against its base from `git`'s
    [base resolver](../git/references/base-and-remote.md), never itself); for a PR number, `interactive` resolves base
    and head from `gh pr view <n>` (using `gh pr diff <n>` or supplied PR diff/facts when commits are not local; see
    [interactive-review.md](references/interactive/interactive-review.md#git-range-to-review)). `feedback`
    needs a reviewer comment or thread. `impact` needs a concrete change (diff, PR, commit, or described change readable
    in the repo). On failure, name the missing precondition in one line, ask one question naming a working target, and
-   stop—never emit empty mode output. Without `gh`, `interactive`, `axes`, and `impact` run against `git diff`; `post`
-   and `feedback` do not run.
-7. **Diff size.** Measure with `git diff --shortstat <base>...<head>` (or `gh pr view <n> --json additions,deletions,changedFiles` when PR commits are not local). Above 3,000 changed lines or 80 files, report the
+   stop—never emit empty mode output. Without `gh`, `post` and `feedback` do not run. For `interactive`, use the
+   supplied diff when it is the target. Otherwise `interactive`, `axes` and `impact` use `git diff` for local targets.
+7. **Diff size.** For a supplied diff alone, count changed files, additions and deletions in the diff itself.
+   Otherwise use `git diff --shortstat <base>...<head>` or, for PR commits unavailable locally,
+   `gh pr view <n> --json additions,deletions,changedFiles`. Above 3,000 changed lines or 80 files, report the
    size and ask whether to review the whole range, narrow it, or slice it (process gate: cost is multiplied token and
    time spend—especially in multi-agent modes—and thinner reading on large ranges; in an attended run, end the turn
    after asking without dispatching or posting; the next reply still requesting the whole range gets it). An

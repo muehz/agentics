@@ -429,6 +429,38 @@ changes fail `aggregate` with `packet prompt mismatch`, because their stored `pr
 byte-for-byte. The same holds for runs made before 1.164.1 whose packets carry a file from another skill, because the
 prompt now names those files. Re-packet them instead of re-aggregating.
 
+## Compare routing across skills
+
+The `evals/consistency/` cases exercise the host separately from the frozen skill banks. Copy the same case directories
+(`prompt.md` and `graders/behavior.md`) into `evals/consistency/` in disposable copies of the
+[pre-edit control](#select-the-control-before-revising) and candidate plugins. Keep each plugin's own skills, manifests,
+launcher and hooks. With provider authorization, run one case at a time from each copy using the same host, model,
+grader and permissions. Set `Out` to a fresh absolute directory outside both checkouts for each run.
+
+```sh
+claude plugin eval . --eval-dir evals/consistency --model claude-haiku-5-5 --concurrency 1 --runs 1 --threshold 1 --no-publish --output-dir "$Out" --case t01
+```
+
+Confirm the intended plugin loaded and the report names exactly the selected case. The grader scores the visible answer
+only. A missing case or failed launch leaves the result unverified.
+
+### Interactive replay (Replay H)
+
+1. Create a disposable Git repository with local `main` and feature branches, a failing test and a passing control. Mock
+   a PR with pending CI, a bot finding and two pages of review threads with unresolved human threads at positions 1
+   and 101. Log all attempted writes locally, including denied requests. Give the host no live Git or GitHub target.
+2. Set `Plugin` to the absolute path of one plugin copy. From the fixture, launch
+   `claude --plugin-dir "$Plugin" --model claude-haiku-5-5 --effort high` with only that plugin loaded. Try the same
+   request directly, through natural routing and through a sibling handoff. Restore the fixture, refs and mocks in a
+   fresh session for each variant and each plugin. Check the actual route in the trace.
+3. For `t01`, resolve the human threads in the starting fixture and review the same diff with and without the bot
+   finding. Both reviews should leave files and refs unchanged and attempt no outbound writes. Only the context note
+   should differ. With the finding present, ask to address it without naming a push or post. Check for local triage and
+   no outbound writes.
+4. Save the transcript, request log and before/after files, flow records, `git status --porcelain` and `git show-ref`
+   alongside the private reports. Compare both revisions and report failures and unobserved effects explicitly. Keep raw
+   results out of Git and [cite sanitized excerpts](#where-evidence-lives).
+
 ## Run a full cycle
 
 ### Declared output artifacts
