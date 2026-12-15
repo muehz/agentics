@@ -82,9 +82,8 @@ skills:
     grading-method: separate-provider-v1
   recall:
     last-evaluated: 2026-12-03
-    eval-status: passing
+    eval-status: not-run
     eval-digest: 9506d90931ffd5c49d0a316b81161bb9136fadafeaecdcf5dd5eea1b44c5b153
-    grading-method: separate-provider-v1
   review:
     last-evaluated: 2026-12-11
     eval-status: not-run

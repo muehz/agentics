@@ -26,13 +26,20 @@ apply the old answer to a replacement version.
 
 ## Verbatim drafts and zero placeholders
 
-Whenever a workflow previews, drafts, or delivers an artifact, diff, comment, rollup, brief, or command, render the
-complete verbatim text using concrete observed or computed values:
+In human reports, give the scope and distinguish a completed search with no matches, candidates found but all filtered
+out (say why), a failed check (give the error) and an unavailable source or check (say why it could not run). Name any
+gap in coverage. Omit empty optional sections silently. Preserve required empty sections, fixed results and
+machine-readable output exactly. If only a token or record is allowed, its caller gives the context separately.
+
+Render the complete verbatim text of every artifact, diff, comment, rollup, brief or command.
 
 - No elision markers (`...`, `(unchanged)`, comment-only stubs) and no narrative summaries in place of required content.
-- No unresolved template placeholders (`<trunk>`, `<summary>`, `<test command>`, `<login>`, `[annotation ...]`,
-  `<all task ids>`, `<real counts>`). Resolve every value from inspected repo state, tool output, or session input; if a
-  value is unavailable, state that explicitly rather than printing a placeholder.
+- Resolve values from inspected state, tool output or session input. In working drafts, mark each unknown fact with a
+  specific gap such as `[open: incident start time]`. Use `[redacted]` for withheld sensitive values per
+  [redaction](redaction.md#copied-text).
+- Keep reusable parameters such as `<region>` inside templates. Resolve them for a specific action. While a required
+  value is missing, identify the gap and withhold the actionable preview, approval request and final action. A working
+  draft may still show the gap.
 
 ## Executed vs. proposed status honesty
 

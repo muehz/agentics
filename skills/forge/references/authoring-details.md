@@ -127,9 +127,11 @@ scenario bank.
 
 ## Reflect mode details
 
-When reflection finds nothing to change, the entire reflection output is **only** the single line `No findings` — with
-no commentary, no `---` separator, and no trailing run-facts or evidence block (even under evaluation or a read-only
-run).
+Keep the synthesizer's `No findings` line intact. Return it alone when a consumer requires that exact result. For human
+readers, name the sessions covered and distinguish no candidates from all candidates rejected using the reviewer lists
+and reasons. Disclose any failed read, unavailable session or missing review and the limit on coverage, even if the
+available subset yielded nothing. Never infer an empty search from a missing result. Follow
+[output discipline](../../routing/references/contracts/output-discipline.md#verbatim-drafts-and-zero-placeholders).
 
 ### Earlier sessions (Step 1)
 
@@ -161,11 +163,11 @@ Selecting `"all Accepted rows"` (or `"every Accepted row"`, or naming every row)
 without handing them to `scaffold init`. Any selected row whose exact text was not shown in step 5 is shown now and
 written only after the user's yes. Backlog items and `consumer substantive` rows are filed as issues only when the user
 asks; a named `gh issue create` runs directly in the **current repository** without `--repo <owner>/<repo>` placeholders
-or asking the user for a repository slug, using placeholders only for anything secret.
+or asking the user for a repository slug. Replace sensitive values with `[redacted]`.
 
 ### Closing summary lists (Step 7)
 
-Report each category as its own list:
+Report each nonempty category as its own list:
 
 - Asset edits (path and one line each)
 - New assets

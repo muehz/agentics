@@ -98,7 +98,7 @@ Session transcripts live at `~/.claude/projects/<slug>/<session-uuid>.jsonl`. Th
 
 ## Output contract
 
-Lead with the capsule, then the threads, then the problems, then the next move. Leave out a section that has nothing to report, and say so in one line rather than pad it.
+Lead with the capsule, then the threads, then the problems, then the next move. Omit empty optional sections silently. In the preamble, account for each source per [output discipline](../routing/references/contracts/output-discipline.md#verbatim-drafts-and-zero-placeholders). Distinguish no matches from filtered candidates, failed reads and unavailable sources. Preserve required null results, status tags and local checks.
 
 - **Capsule.** At most 5 bullets: what this work is and where it stands.
 - **Threads.** One line each, with one definite status tag from the table below (never untagged and never an either/or tag).
@@ -109,7 +109,7 @@ Lead with the capsule, then the threads, then the problems, then the next move. 
 
 | Order | Live state                                                                          | Tag                            |
 | ----- | ----------------------------------------------------------------------------------- | ------------------------------ |
-| 1     | Step 4 did not check it: the user declined the check, or the source was unavailable | `[per transcript, unverified]` |
+| 1     | Step 4 did not verify it: check was declined, failed, or the source was unavailable | `[per transcript, unverified]` |
 | 2     | Its pull request merged, and a later commit on the default branch reverts it        | `[reverted #N]`                |
 | 3     | Its pull request merged                                                             | `[merged #N]`                  |
 | 4     | Its pull request is open                                                            | `[open PR #N]`                 |
