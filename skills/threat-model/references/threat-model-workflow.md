@@ -158,10 +158,11 @@ Give each threat one disposition, and name its owner:
 Order mitigations by rating, then by the priority hierarchy in review's security principles, then by implementation
 cost.
 
-**Owners.** Every Critical and High threat needs a named owner before `Status` may read `Approved`. Ask once, in one
-question, for the owners the input does not name. When the user declines, or the run is
-[unattended](../../routing/references/contracts/unattended.md), write `unassigned` in those owner cells, keep `Status`
-at `Draft`, and list each unassigned Critical and High threat in the report by its threat ID (such as `TM-01`, `TM-02`).
+**Owners.** Every Critical and High threat needs a named owner before `Status` may read `Approved`. Ask one optional
+question for missing owners only if still open. If the user declines, leaves the question unanswered at exit or the run
+is [unattended](../../routing/references/contracts/unattended.md), write `unassigned` in those owner cells, keep
+`Status` at `Draft`, and list each unassigned Critical and High threat in the report by its threat ID (such as `TM-01`,
+`TM-02`).
 
 ## Output
 

@@ -56,8 +56,8 @@ Such a run asks nothing. Where a step names an unattended default, the run takes
 other question, the run stops as [Stops](#stops) says, with the question in its report.
 
 **Gates.** Each gate in this workflow is classed once where it is stated, as
-[Gates have classes](../../SKILL.md#cross-cutting-rules-all-four-modes) says. Declining a process gate writes one
-`waive` row, at that moment.
+[Gates have classes](../../SKILL.md#cross-cutting-rules-all-four-modes) says. Apply
+[waiver timing](../emission.md#the-waive-row) before writing any process waiver.
 
 **Re-run budget.** A change that gate authored (Steps 3 to 6, and its row commits) spends no re-run budget and triggers
 no re-run. Each check re-runs automatically once per change set that gate did not author, such as a fix the user or
@@ -188,8 +188,9 @@ sections and the line reads `all` or `not bound`, ask which slice the branch car
 
 ## Step 3: Commit uncommitted work
 
-Before staging, check for interrupted Step 5 proposals. Exclude those files from this commit for recovery in Step 5. Run
-and retain `git status --porcelain`, `git diff --stat` and `git diff --cached --stat`. Sort every changed path:
+Before staging, exclude interrupted Step 5 proposals and pending Step 6 refresh files from this commit for recovery in
+their own steps. Run and retain `git status --porcelain`, `git diff --stat` and `git diff --cached --stat`. Sort every
+changed path:
 
 - **In scope:** a path in the `**Files:**` list of an in-scope plan task, a canonical artifact under the work folder
   (leave untracked extras in the session folder root for Step 4 to move into `temp/`—never commit them in Step 3), or,
@@ -275,13 +276,24 @@ specification entries to Step 9 for comparison.
 
 ## Step 6: Refresh docs
 
-The refresh is a process gate. `--no-docs`, or a plain-language skip said at any point before or during the step,
-declines it. Say once what goes unverified ("the refresh will not check this diff against the docs"), write
-`waive docs-refresh` with the user's reason or `none given`, and never raise it again in the run. A decline mid-step
-discards the refresh's uncommitted edits and keeps a refresh commit that already landed. For each tracked file the
-refresh edited, take its repository-relative name from the refresh's edit list as `refresh_path` and run
-`git restore --staged --worktree -- ":(top,literal)$refresh_path"`. Remove each file the refresh created by passing its
-exact path as data to the file tool.
+The refresh is a process gate. Before or during refresh, a plain request to skip it while continuing gets one warning
+that the docs may no longer match the diff. Pause under [waiver timing](../emission.md#the-waive-row). Keep all edits. A
+second decline for that refresh, including after resume, writes `waive docs-refresh` once with the user's reason or
+`none given`. Explicit `--no-docs` preselects that waiver after the same warning without waiting. Never repeat the
+warning or waiver for the same decision.
+
+Track refresh edits as made, including each path, its initial clean or absent state and its expected index and worktree
+content hashes and modes after each edit. Preserve that list in the pause record and check it before staging on resume.
+If the list cannot be recovered, hold uncertain paths. After a mid-step waiver, keep every commit and preserve all user
+changes. Only clean up uncommitted edits proved to be solely the refresh's. Show the exact targets and loss and require
+[destructive confirmation](../../../routing/references/contracts/approval.md#the-two-exceptions) separately from the
+waiver. Immediately before acting recheck ownership, path, base file, index and worktree against the retained list.
+Leave changed, ambiguous or unconfirmed paths untouched and report them.
+
+For each confirmed unchanged file tracked at the start of refresh use its repository-relative name as `refresh_path` and
+run `git restore --staged --worktree -- ":(top,literal)$refresh_path"`. Remove a confirmed unchanged file the refresh
+created by passing its exact path as data to the file tool. Hold staged additions if removal would leave the index
+inconsistent.
 
 Run `docs` maintain mode with the plan's `## Documentation impact` section as the work list, or a scan of the diff for
 doc-relevant changes when there is no such section. A section that reads "none" runs nothing. A file that `docs` routes

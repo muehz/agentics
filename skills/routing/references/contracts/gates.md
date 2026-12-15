@@ -51,13 +51,18 @@ rule in [approval.md](approval.md).
 
 ## Process gate
 
-Every other gate is a process gate: a gate is a process gate unless it is on the safety list or a settings file switches
-it.
+Honor a declined optional question or next step immediately without a waiver. A request to stop also takes effect
+immediately and leaves unfinished work pending. A request to skip a required check while proceeding is different. Unless
+the safety list or repository policy applies, use a process gate.
 
-A process gate names its cost once in one concise sentence and yields on the next reply that still declines, in any
-wording—complying without repeating the cost or arguing again. The waiver has one record, in the first of these homes
-that applies: a `waive` row in homes 1 to 3, whose head comes from
-[Operands](../../../execute/references/flow-state.md#operands), or the artifact or report line in home 4.
+On the first plain-language decline, state the cost in one sentence and wait. Preserve pending work. Carry the warning
+and its scope in the existing handoff or pause record. On the next reply that still declines that check for the same
+work, even after resume, yield without repeating the warning. Only an explicit skip flag the workflow defines as
+preselected takes effect after stating the cost once without waiting. Keep all remaining checks.
+
+Record each waiver once, reusing a valid decision on resume. Use the first applicable home below. Use a `waive` row in
+homes 1 to 3 with its head from [Operands](../../../execute/references/flow-state.md#operands), or the artifact or
+report line in home 4.
 
 1. the work folder's `state.tsv`, when a work folder covers the item and the skill has a flow phase;
 2. otherwise `<work-root>/unassigned/state.tsv`, for a skill with a flow phase, as part of the branch's fix record (the
@@ -66,4 +71,4 @@ that applies: a `waive` row in homes 1 to 3, whose head comes from
 4. otherwise the artifact or the closing report, for a skill that writes neither, such as docs' draft marker or the
    `Waived by the user: <gate>` report line of deepen and zealot.
 
-The session's report names the waiver in every case.
+Report “Waived by the user” with the check and what remains unverified. Preserve required status lines.

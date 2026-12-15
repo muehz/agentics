@@ -11,7 +11,7 @@ launcher-path fallback [flow-state.md](../../execute/references/flow-commands.md
 | Row                                        | Written when                                                                      | Mode            |
 | ------------------------------------------ | --------------------------------------------------------------------------------- | --------------- |
 | the verdict: `branch`, `release`, `change` | once per run, after the mode's artifact exists, or at a stop                      | all three       |
-| `waive <what>`                             | on a process decline or finding disposition requiring a waiver                    | branch, release |
+| `waive <what>`                             | once a process gate yields or a finding disposition requires a waiver             | branch, release |
 | `commit <kind>`                            | after a non-artifact commit or confirmed attribution in Step 11                   | branch          |
 | `approve <artifact>`                       | on the user's answer to Step 5's question, or to Step 8's approval question       | branch          |
 | `escape`                                   | when Step 8 finds a Critical or Important defect that an earlier review cleared   | branch          |
@@ -53,12 +53,19 @@ status records an unverified check as passed. Release and change use the same fi
 [release-workflow.md](release/release-workflow.md#write-the-rows) and
 [change-workflow.md](change/change-workflow.md#write-the-rows).
 
-A `next` that starts with `gate` is offered by `routing`, never run, because completion is an explicit request.
+For a `next` starting with `gate`, apply [routing Step 4](../../routing/SKILL.md#step-4--post-delegation-verification).
+The row alone never requests completion.
 
 On a slice or lane branch bound with a slice, the helper appends the branch's `slice=` pair to the verdict row, so the
 verdict covers that slice only ([Slice scope](../../execute/references/flow-commands.md#slice-scope)).
 
 ## The `waive` row
+
+Use [process gate timing](../../routing/references/contracts/gates.md#process-gate). A stop or first plain decline
+writes no waiver. When pausing a branch check for that decision, follow [Stops](branch/branch-workflow.md#stops) for a
+pending verdict and pause. Preserve the check, scope, any warning already given and pending work in the pause row's
+reason. On resume read those records first. Yield once on a second decline for that same check or on its explicit
+preselected flag. Reuse a valid waiver for that decision without another row. Report what remains unverified.
 
 | Cell       | Value                                                                                               |
 | ---------- | --------------------------------------------------------------------------------------------------- |

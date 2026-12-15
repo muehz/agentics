@@ -119,9 +119,7 @@ declines without repeating the cost.
   `Draft`. It writes `Reviewed` or `Approved` only when the user tells it to, and `Approved` only when every Critical
   and High threat has a named owner and every accepted risk cites a source other than `Unverified`. Otherwise it keeps
   the lower status and names what is missing.
-- **Owners for Critical and High threats (process gate).** Phase 5 asks once for the owners it cannot read from the
-  input. A user who declines is not asked again: those threats read `unassigned`, the status stays `Draft`, and the
-  report names them. The cost, said once, is that a High threat with no owner is how a known risk ships.
+- **Owners for Critical and High threats (optional question).** In Phase 5 ask once for missing owners. Accept a refusal immediately, without a waiver. Mark missing owners `unassigned`, keep `Draft` and list the affected threats.
 - **The skill never posts, commits or pushes the model.** The file stays in the working tree for the user to place. The
   workflow's [Output](references/threat-model-workflow.md#output) section says what the report adds on a public
   repository or under an embargo.
