@@ -139,11 +139,11 @@ works for readers.
 [surface-dispatch.md](../../routing/references/surface-dispatch.md)). Pass only the document content, the Step 1
 questions, and the Step 3 checklist in the task prompt. A re-test after fixes is one more dispatch of the same shape.
 
-**Fallback when no isolated dispatch is available.** Do not skip Stage 3. Do not answer the questions in the authoring
-conversation as if a fresh reader had answered them. Run a **simulated fresh-read**. Answer each Step 1 question and
-each Step 3 check from the document text alone. Label the result `Simulated fresh-read: no isolated subagent available`
-in the Stage 3 report and wherever you cite the result. State that a simulated read is weaker, because the author cannot
-fully forget their context. Never report it as testing by a fresh subagent.
+**Fallback when isolated dispatch is unavailable or refused.** Do not skip Stage 3. Answer each Step 1 question and each
+Step 3 check from the document text alone. In the report and wherever you cite this result, including approval prompts,
+give the [fallback label](../../routing/references/surface-dispatch.md#any-other-surface-generic-fallback)
+`self-read (not independent)` and the reason. Explain that the author cannot fully forget their context. Treat an
+existing `Simulated fresh-read` the same way. Neither counts as testing by a fresh subagent.
 
 ### Step 1: predict reader questions
 
@@ -153,8 +153,8 @@ Generate 5–10 questions that real readers would ask when they first find this 
 
 The subagent answers every question from the document content alone. It has no context from the authoring conversation.
 
-In the Stage 3 report (whether from a fresh subagent or a `Simulated fresh-read`), explicitly summarize **both** what
-the reader got **right** and what it got **wrong** (or could not answer) across the predicted questions.
+In the Stage 3 report (whether from a fresh subagent or a self-read), explicitly summarize **both** what the reader got
+**right** and what it got **wrong** (or could not answer) across the predicted questions.
 
 ### Step 3: additional checks
 

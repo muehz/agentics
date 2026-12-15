@@ -81,9 +81,10 @@ table padded, as Prettier formats it. Plan Validation Checklist row 4 checks eac
 >   instead, so the line never reads as a pass. Otherwise list the rows that ran and those still pending. `not run` for
 >   an untouched draft.
 > - **Plan review:** the last run's verdict, its tally by severity, its revision, and its run number. Add
->   `, self-read (not independent)` for a self-read. Keep an existing `not triggered` line on a plan written before
->   every plan was reviewed. Keep `REVISE` and its counts after fixes. Record each resolution separately and
->   [check the final plan](coverage-check.md#review-corrections). Keep its hash in the note, outside the plan.
+>   `, self-read (not independent) — <reason>` for a self-read, giving the actual reason dispatch could not run. Keep an
+>   existing `not triggered` line on a plan written before every plan was reviewed. Keep `REVISE` and its counts after
+>   fixes. Record each resolution separately and [check the final plan](coverage-check.md#review-corrections). Keep its
+>   hash in the note, outside the plan.
 > - **Proportionality:** the check's disposition, then the real counts.
 >
 > A slicing-only plan reads `**Result:** not run — slicing only, no tasks`, `**Validated:** not run — slicing only`,

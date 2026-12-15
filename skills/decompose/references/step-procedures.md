@@ -194,11 +194,12 @@ the ignored `temp/`.
   time before dispatch (`date -u +%Y-%m-%dT%H:%M:%SZ`, or in PowerShell
   `(Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')`) and again on return. Step 6 writes one `review plan`
   row per return from these values.
-- **Self-read fallback.** When the host cannot dispatch a subagent, read the finished plan against the reviewer prompt's
-  criteria yourself in one pass, label the result `self-read (not independent)` in `**Plan review:**` and in the
-  approval question, state in so many words in the approval question that `execute` will review every task at Stage 1,
-  and set every task's `**Packet review:**` to `yes — plan review was a self-read`. A self-read spends no independent
-  run.
+- **Self-read fallback.** When dispatch is unavailable or refused, follow the
+  [fallback](../../routing/references/surface-dispatch.md#any-other-surface-generic-fallback). Read the finished plan
+  against the reviewer prompt's criteria yourself in one pass. Include `self-read (not independent)` and the reason in
+  `**Plan review:**` and the approval question. Use `by=self` in the review row. Tell the user at approval that
+  `execute` will review every task at Stage 1. Set every task's `**Packet review:**` to
+  `yes — plan review was a self-read`. A self-read spends no independent run.
 - **Review budget.** Run one initial plan review per proposal. Start at `rev=1 round=1`. Before readiness, a genuinely
   different proposal (such as replacing the delivery approach) replaces the draft after any required source decisions.
   Give it its own review at the next `rev`, round 1. Keep all earlier rows.

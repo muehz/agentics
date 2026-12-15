@@ -97,8 +97,9 @@ reviewer runs at the Deep tier, and at Max only when the user selects Max for th
 [model ladder](../../routing/references/model-ladders.md#reviewer-selection) resolves the tier, and
 [surface-dispatch.md](../../routing/references/surface-dispatch.md) gives the host's dispatch mechanism.
 
-Resolve each finding in the brief, or keep it open; the budget below says which open findings may go with the approval
-question. Record the review under **Decisions** as
+Check the verdict against [open counts](../../routing/references/contracts/severity.md#verdicts). Any open Critical or
+Important finding means `REVISE`. A completed review with neither is `READY`. Neither verdict approves the brief.
+Resolve findings or keep them open under the budget below. Record the review under **Decisions** as
 `- **Brief review:** <YYYY-MM-DD>, <N> findings, <R> resolved, <O> presented, run <k>`, and each presented finding as
 `- Brief review finding (presented, <severity>): <finding> (<location>)`, with the reviewer's severity. Re-stage the
 brief after the last edit.
@@ -114,10 +115,11 @@ run goes to the user with the approval question only when it is Minor or Informa
 left after the last run blocks the question: present it and ask the user to revise the brief or stop. A revision the
 user asks for, such as an edit request at the approval question, starts a new budget.
 
-**No subagent.** Only when the host environment genuinely cannot dispatch a subagent (never in response to a user asking
-to skip the review), say so once, read the brief against the charter yourself in one pass, record
-`- **Brief review:** <YYYY-MM-DD>, self-read: no subagent available, <N> findings, run <k>`, and say in the approval
-question that the review was not independent. `execute` reads that line and reviews the task's packet itself.
+**No subagent.** Only when dispatch is unavailable or refused, follow the
+[fallback](../../routing/references/surface-dispatch.md#any-other-surface-generic-fallback). A request to skip review
+does not qualify. Say why once, read the brief against the charter yourself in one pass and add
+`self-read (not independent)` and the reason after the date in **Brief review**. `execute` reads that line and reviews
+the task's packet itself.
 
 **The review is a safety gate**, one of the reviews before an approval question in
 [gates.md](../../routing/references/contracts/gates.md#safety-gate). A request to skip it is held, said once: the review
@@ -133,7 +135,8 @@ Run [Step 4](../SKILL.md#step-4-route-to-spec-and-ask-for-approval)'s approval p
 `intent.md`: no question while an open question remains, the status line, the noted `hashes: brief.md text=<hash>`, the
 answer table, the approval guard, and asking again by content. For a stale brief, use
 [reapproval](../../execute/references/flow-approval-and-audit.md#stale-approvals-and-reapproval) with the review rules
-above. Summarize the behavior, task, decisions and review outcome, including any open findings, then ask once:
+above. Summarize the behavior, task, decisions and review outcome, including any open findings. For a self-read, even on
+re-entry, include `self-read (not independent)` and the recorded reason in the approval prompt. Then ask once:
 
 > "Approve this change? Your yes lets `execute` make this one change. Commits, the pull request and the merge keep their
 > own gates."

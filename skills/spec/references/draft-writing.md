@@ -96,19 +96,20 @@ reviewer runs at the Deep tier, and at Max only when the user selects Max for th
 section of the [model ladder](../../routing/references/model-ladders.md) resolves the tier for the host. Write one
 `review spec.md` row per return.
 
-Each finding carries a severity from [severity.md](../../routing/references/contracts/severity.md). A Critical or
-Important finding blocks: fix it in the spec, or ask the user the decision it names. A Minor finding is fixed or
-presented with the approval question. Record each presented finding under **Further Notes**, one line each, as
+Use the [shared tally](../../routing/references/contracts/severity.md#verdicts) for each completed review. The exact
+reply `No findings` means zero. Derive `READY` when no Critical or Important finding is open and `REVISE` otherwise.
+Neither grants approval. For a blocker, fix it in the spec or ask the user the decision it names. A Minor finding is
+fixed or presented with the approval question. Record each presented finding under **Further Notes**, one line each, as
 `- Spec review finding (presented): <finding> (<location>)`. A finding that would change a settled intent decision goes
 back to `/agentics:intent`, never into the spec. Record the review under **Scope Decisions**, after **Written by**, as
 `- **Spec review:** <YYYY-MM-DD>, <N> findings, <R> resolved, <O> presented, run <k>`, with the counts of the latest
 run.
 
-When the host cannot dispatch a subagent—or in any simulated/self-applied review with no real dispatch—say so once, load
-and read the spec against the charter yourself in one pass, record
-`- **Spec review:** <YYYY-MM-DD>, self-read: no subagent available, <N> findings, run <k>` and a `review` row with
-`by=self` (never `by=independent` without a real dispatch), and say in the approval question that it was not
-independent.
+When dispatch is unavailable or refused, follow the
+[fallback](../../routing/references/surface-dispatch.md#any-other-surface-generic-fallback). Say why once and read the
+spec against the charter yourself in one pass. In the **Spec review** line add `self-read (not independent)` and the
+reason after the date. Use `by=self` in the review row for any self-applied or simulated review. Reserve
+`by=independent` for a real independent return.
 
 **The review holds.** Safety gate: always load [spec-reviewer-charter.md](spec-reviewer-charter.md) and show reviewer
 dispatch/return or a labeled self-read before any approval question. Never skip review or write `approve` without a
@@ -152,8 +153,9 @@ Check [solution questions](draft.md#solution-questions) before each offer, hando
 resume. A pending challenge or open blocker stops both routes. Show the consequence and who can resolve it, keeping
 optional follow-ups visible. Otherwise use the approval table in [SKILL.md](../SKILL.md#approval). When it asks:
 
-1. Show each presented finding and the part it affects, or `spec review: no findings`. Disclose any self-read and name
-   every element labeled "assumed, pending author confirmation".
+1. Show each presented finding and the part it affects, or `spec review: no findings`. Name every element labeled
+   "assumed, pending author confirmation". For any self-read, including on resume, preface the fixed approval question
+   with `self-read (not independent)` and the recorded reason.
 2. Run `agx flow status --folder <work-folder>`. Retain the path and `text=<hash>` for the version summarized. If
    unavailable, explain why approval must wait. Never ask or write an approval with a placeholder.
 3. Ask once: "Approve this spec? Your yes records the decision and permits a handoff to planning." For a spec-only

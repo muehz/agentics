@@ -48,10 +48,12 @@ still takes every step and its own rows.
    revert commits when needed. In committed storage save plan and trail separately from code at wave and run boundaries
    and before handoff. Local storage never stages them. Identify standing orders covered by the decision. Give full text
    on request.
-5. Show what the reviews left open. For the plan: each presented plan review finding, each coverage warning, and
-   `self-read (not independent)` when the plan review was a self-read. For a spec: each finding the spec records under
-   **Further Notes** as `Spec review finding (presented)`, the `**Spec review:**` line's counts, and
-   `self-read (not independent)` when that line records a self-read.
+5. Show each presented plan review finding and coverage warning. For a spec show each `Spec review finding (presented)`
+   in **Further Notes** and the **Spec review** counts. A review verdict never grants approval.
+6. On each offer, including on resume, read each artifact's review line and the corresponding review row when present.
+   For each [self-read](../../routing/references/surface-dispatch.md#any-other-surface-generic-fallback), preface the
+   fixed question with the artifact, `self-read (not independent)` and its recorded reason. For a plan self-read, say
+   that `execute` will review every task at Stage 1.
 
 On Copilot, when the combined question goes through the question tool, show the summary and the findings in a chat
 message first. The load writes the first lines of the Copilot plan file, so it runs after the tier check, and those

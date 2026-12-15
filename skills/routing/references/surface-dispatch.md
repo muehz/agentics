@@ -120,10 +120,12 @@ refusal. It follows **Concurrency and overlap**.
 - **One declared fallback.** Every dispatching skill declares exactly one fallback: a labelled in-session pass, or a
   stop that names what can still run. `execute` declares a stop: it tells the user `pair` is the only mode that runs
   here. It never selects `pair` on the user's behalf.
-- **Label a self-read.** When a required independent review runs as a self-read, the record and the approval question
-  both say `self-read (not independent)`.
-- **A self-read does not earn a skip.** A later step that skips a check because an independent review ran does not skip
-  it after a self-read.
+- **Label a self-read.** When the author substitutes for a required independent reader, include
+  `self-read (not independent)` and the actual reason in both the saved review and the approval prompt. Keep `by=self`
+  where the flow records the reviewer. A self-read never lets you skip a check that requires independent review. When
+  the queue is full, wait for a slot.
+- **On resume** recognize `by=self`, older `self-read` and simulated-reader labels such as `Simulated fresh-read`. Treat
+  each as a self-read. Carry the reason forward or say it was not recorded.
 
 ## Tool names
 
