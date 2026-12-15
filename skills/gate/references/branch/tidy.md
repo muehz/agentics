@@ -127,32 +127,13 @@ $T = Get-Item -LiteralPath (Join-Path $F 'temp') -Force -ErrorAction SilentlyCon
 if ($T -and ($T.LinkType -or ($T.Attributes -band [IO.FileAttributes]::ReparsePoint) -or -not $T.PSIsContainer)) { 'not a real directory' } else { 'safe' }
 ```
 
-Second, `temp/` must be ignored. When it is not, add the rule `/<work-root>/**/temp/` to the repository's local exclude
-file, once: the command appends only when the exact line is absent, so a second run adds nothing. The rule goes to the
-exclude file and never to `.gitignore`, as
-[session-storage.md](../../../routing/references/session-storage.md#worktrees-and-ignore-rules) requires.
-
-```bash
-git check-ignore -q --no-index -- "$F/temp/.probe" && echo covered || echo 'not covered'
-X=$(git rev-parse --git-path info/exclude)
-mkdir -p -- "$(dirname -- "$X")"
-grep -q -x -F -e '/<work-root>/**/temp/' -- "$X" 2>/dev/null || printf '%s\n' '/<work-root>/**/temp/' >> "$X"
-git check-ignore -q --no-index -- "$F/temp/.probe" && echo covered || echo 'not covered'
-```
-
-```powershell
-git check-ignore -q --no-index -- "$F/temp/.probe"; if ($LASTEXITCODE -eq 0) { 'covered' } else { 'not covered' }
-$X = git rev-parse --git-path info/exclude
-New-Item -ItemType Directory -Force -Path (Split-Path -Parent $X) | Out-Null
-if (@(Get-Content -LiteralPath $X -ErrorAction SilentlyContinue) -cnotcontains '/<work-root>/**/temp/') { Add-Content -LiteralPath $X -Value '/<work-root>/**/temp/' }
-git check-ignore -q --no-index -- "$F/temp/.probe"; if ($LASTEXITCODE -eq 0) { 'covered' } else { 'not covered' }
-```
-
-Run the first line on its own first, and the rest only when it prints `not covered`. A `.gitignore` rule that negates
-the path outranks the exclude file. When the last check still prints `not covered`, the reason is
-`temp/ cannot be ignored: <rule source>`, where the rule source is the file and line that
-`git check-ignore -v -n --no-index -- "$F/temp/.probe"` prints. When the exclude file cannot be written, the reason is
-`temp/ cannot be ignored: the exclude file is not writable`.
+Second, `temp/` must be ignored. Follow
+[session storage](../../../routing/references/session-storage.md#worktrees-and-ignore-rules) with `$F` as the work
+folder. Keep any covering rule. If coverage is missing, use only the local exclude file and recheck before proceeding.
+On failure report the gap, leave scratch untracked and skip parts 5 to 9. For an unwritable file use
+`temp/ cannot be ignored: the exclude file is not writable`. A negated `.gitignore` rule can override the local
+exclusion. If coverage still fails, use `temp/ cannot be ignored: <rule source>` with the file and line from
+`git check-ignore -v -n --no-index -- "$F/temp/agentics-ignore-probe"` when available.
 
 **Before any change, ask about tracked paths.** Once both checks pass, collect every path the tidy would take out of the
 index: each tracked or force-added path inside an extra that part 6 would move, and each path under `temp/` that part 7

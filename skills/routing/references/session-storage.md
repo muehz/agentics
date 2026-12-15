@@ -157,6 +157,16 @@ a work folder's `temp/`, and a decision log are such paths. No skill appends to 
 commits one. `scaffold` edits `.gitignore` with its preview and confirmation; otherwise only the user's explicit request
 allows the edit. When the exclude file cannot be written, the skill reports it and leaves the path untracked.
 
+For a committed work folder, run `git check-ignore -q --no-index -- "<work-folder>/temp/agentics-ignore-probe"` from the
+worktree root before setup or tidy. Use the actual repository-relative folder. The probe path can be absent. Exit 0
+means an existing rule covers the probe. Leave the rules alone. Only exit 1 calls for a local rule.
+
+On exit 1, resolve `git rev-parse --path-format=absolute --git-path info/exclude` from that root. Create the parent and
+file if absent. Preserve existing entries and append `/<work-root>/**/temp/` on its own line only if absent, using the
+configured work root. Recheck coverage even if the line already existed. On a probe error, a failure to resolve, read or
+write the file, or an uncovered path after rechecking, report the gap and keep scratch untracked. Never fall back to a
+tracked edit.
+
 ### Handoffs and resume capsules
 
 Leave each handoff document or resume capsule unstaged. When `handoff` creates the repository's default `docs/handoffs/`
