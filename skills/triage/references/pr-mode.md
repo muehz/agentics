@@ -1,8 +1,8 @@
 # `/agentics:triage pr`: PR triage orchestrator
 
 This mode detects every automated review source on a PR. It dispatches subagents in isolated git worktrees to assess and
-remediate each source. It integrates the results, pushes once, and posts the PR responses with correct commit
-references.
+remediate each source. [Authorization](../SKILL.md#authorization) governs each push, reply and summary below. Verify
+remote commit references before posting.
 
 ## When to use
 
@@ -122,7 +122,7 @@ Detection patterns for all sources are in [source-detection.md](source-detection
 
 ## Response routing
 
-After the push, the orchestrator posts responses in the format appropriate to each source:
+For each authorized response, use the source's format.
 
 | Source               | Response Type                                                                                                                                      | Method                                                                                                                                             | Idempotency Marker                                                                  |
 | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
@@ -143,10 +143,9 @@ The orchestrator leaves untouched the comments that earlier versions posted unde
 the rollup says it supersedes them. The details, including the one exception for a deleted rollup, are in
 [orchestration-lifecycle.md](lifecycle-publish.md#phase-6--post-pr-responses).
 
-**Posting the replies is part of the job.** After a successful push, every automatic-lane reply and every accepted draft
-is posted, and the Base sync, Checkmarx, and Checks content goes in the rollup. Only the three cases in
-[Phase 6.2](lifecycle-publish.md#62--post-the-thread-replies) withhold a reply: a push that did not land, the outbound
-checks, and a posting failure that survives the fallback. Each is reported.
+**Post all eligible replies when authorized.** Follow [Phase 6.2](lifecycle-publish.md#62--post-the-thread-replies) for
+automatic-lane and accepted draft replies, including when no commit is needed. Report withheld replies. Base sync,
+Checkmarx and Checks sections appear only in an authorized summary.
 
 Thread **resolution** stays with the developer, because resolving a thread hides the reply and is
 [repository policy](../../gh/SKILL.md#repository-policy). Drafts never reach the PR until the developer accepts them in
@@ -167,7 +166,7 @@ data, never through a double-quoted shell string. See [Phase 6.2](lifecycle-publ
 - Cherry-pick one commit at a time. Record the SHA mapping (old to new).
 - Verify the combined result and inspect every commit before the push.
 - When the PR branch moved during the run, push nothing and keep every branch; never merge the new tip.
-- Post all PR responses after the push, so the SHAs exist on the remote.
+- Post authorized responses only with verified remote SHAs.
 - Verify posted responses after Phase 6. Fetch them back. Check them for markdown/rendering hazards.
 - If one source fails, continue with the remaining sources.
 - Present the full unified diff for every Phase 4.2 draft commit and end each draft-lane presentation with a direct
@@ -178,7 +177,7 @@ data, never through a double-quoted shell string. See [Phase 6.2](lifecycle-publ
 - Keep push and posting status strictly consistent throughout the report; never claim tests or checks passed without
   observed command output.
 - Record an undeclared Checkmarx scanner comment with detection state `unverified` (acted on none of it).
-- Under typed `/agentics:triage pr <N>`, a blocked `base-sync` rollup is authorized to post directly.
+- Post a blocked `base-sync` rollup directly when the command or request authorizes the summary.
 - On a fork PR or draft-lane workflow thread, provide a reading-based finding assessment and concrete proposed diff when
   target code is available while stating clearly that nothing was executed or verified.
 

@@ -76,10 +76,14 @@ The pushed tree is the combination, not any one source's tree, so check it once:
   failed, continue, and say in the session report that the command failed before and after.
 - **`{FORK}` is `yes`.** Run nothing.
 
-**Record the flow rows.** When the push is authorized and the PR's work item has a flow, write its rows now, in
-`{MERGE_WT}`, and commit them there, so they travel with the push: a `commit triage` row for each integrated commit and
-an `escape` row for each fixed Critical or Important finding, as [SKILL.md](../SKILL.md#logging-escapes) describes. A
-push that then fails leaves them unpushed with the rest.
+When [an offer](lifecycle-preflight.md#03--read-the-pr-and-decide-what-the-run-may-do) is due, finish the 5.5 inspection
+and outbound checks on the candidate first. Make the offer once. After approval, record eligible rows and repeat 5.5 on
+any changed commit set without another question.
+
+**Record the flow rows.** Only for an authorized, eligible push, write any applicable flow rows now in `{MERGE_WT}`, and
+commit them there, so they travel with the push: a `commit triage` row for each integrated commit and an `escape` row
+for each fixed Critical or Important finding, as [SKILL.md](../SKILL.md#logging-escapes) describes. A push that then
+fails leaves them unpushed with the rest.
 
 ### 5.5 — Pre-push inspection
 
@@ -103,12 +107,12 @@ listed file:
 On a failure, set `PUSH_STATUS` to `push_blocked` with the reason, name the commit and the path in the session report,
 and keep every branch. Run the posting envelope's
 [outbound checks](../../gh/references/posting-envelope.md#outbound-checks) on every reply body and every rollup section
-here too, so a withheld finding is known before anything posts.
+here too, so a withheld finding is known before anything posts. For a sync-only run, make any offer due under 0.3 now.
 
 ### 5.6 — The PR branch moved
 
-Skip this step and 5.7 for fork code (`PUSH_STATUS` is `fork_skipped`) and when the push is not authorized (Phase 0.3).
-Otherwise read the PR branch as the remote holds it now:
+Skip this step and 5.7 on `push_blocked`, for fork code (`PUSH_STATUS` is `fork_skipped`) and when the push is not
+authorized (Phase 0.3). Otherwise read the PR branch as the remote holds it now:
 
 ```bash
 git ls-remote "{BASE_REMOTE}" "refs/heads/{PR_BRANCH}" | cut -f1 | sed 's/^/remote-head: /'
@@ -167,13 +171,12 @@ every kept branch and worktree in the session report.
 
 ## Phase 6 — Post PR Responses
 
-The orchestrator owns all PR interaction. Subagents never post comments. Nothing in this phase runs when posting is not
-authorized (Phase 0.3); the session report then holds the reply drafts and the rollup body.
+The orchestrator alone posts. Apply [Phase 0.3](lifecycle-preflight.md#03--read-the-pr-and-decide-what-the-run-may-do)
+separately to replies and the summary, including edits, retries and blocked outcomes. A push alone authorizes neither.
+Keep unapproved drafts in the session. Verify only actual posts in Phase 7.
 
-**Post cap.** A run makes at most N + 1 posts, where N is the number of existing review threads that it replies to. An
-execution (`rollup-template.md`, "Execution") creates exactly one top-level PR comment, its rollup, and afterwards only
-edits that comment in place (see "Follow-ups within an execution"). The post order is the thread replies, then the
-single rollup create (6.4). A response with no thread to reply in is a `rollup_section`. It is never posted on its own.
+**Post cap.** At most N + 1 posts for N existing threads. Send the replies first, then at most one top-level rollup per
+execution. Follow-ups edit that rollup in place. A `rollup_section` never posts separately.
 
 **Every body passes the outbound checks.** Before any post, run the posting envelope's
 [outbound checks](../../gh/references/posting-envelope.md#outbound-checks) with `{VISIBILITY}`. For a withheld reply,
@@ -187,9 +190,9 @@ whose author is `{LOGIN}`. If one exists, update it in place. A reply with the m
 edited and never counted; post triage's own reply beside it and name the foreign one in the session report. Sections
 keep their marker search inside the rollup body.
 
-The rollup has no marker search here. Each command creates its own rollup under its execution key and never updates an
-earlier rollup that a marker finds (`rollup-template.md`, "Idempotency"). 6.4 searches for the earlier rollup only to
-link it.
+The rollup has no marker search here. With summary permission, each command creates its own rollup under its execution
+key and never updates an earlier rollup that a marker finds (`rollup-template.md`, "Idempotency"). 6.4 searches for the
+earlier rollup only to link it.
 
 **Marker conventions for new content** avoid the substring collision between the legacy `<!-- triage -->` and
 `<!-- triage-summary -->` markers:
@@ -215,8 +218,8 @@ The per-source markers `<!-- agentics:triage:rollup:checkmarx -->`,
 their older forms in both families above, are **retired**. Search for them only to decide whether the rollup renders its
 supersedes line. Never update, delete, or post under them.
 
-**SHA mapping.** For each source, walk the `proposed_responses` array. Replace worktree-branch SHAs with the pushed SHAs
-from the Phase 5.2 mapping.
+**SHA mapping.** Only after a verified push, walk the `proposed_responses` array. Replace worktree-branch SHAs with the
+pushed SHAs from Phase 5.2. Otherwise omit local SHAs and verify any “already applied” claim against the remote head.
 
 | Mapping state          | Action                                                      |
 | ---------------------- | ----------------------------------------------------------- |
@@ -227,19 +230,17 @@ from the Phase 5.2 mapping.
 
 ### 6.2 — Post the thread replies
 
-**When `PUSH_STATUS=ok`, posting the replies is required.** Every automatic-lane response, and every draft-lane response
-the developer accepted, reaches the PR: a `thread_reply` as a reply on its thread, a `rollup_section` inside the rollup
-per 6.4. These replies are the developer-facing record of what the agent changed and why it fixed or did not fix each
-finding. Three things withhold a reply, and nothing else does:
+**Only with reply permission**, post every eligible automatic-lane and accepted draft `thread_reply`. A summary-only run
+posts none. Replies-only scope permits replies needing no commit if valid on the verified remote head. It never permits
+a push or summary. Withhold a reply when any of these applies:
 
-- a push that did not land (`push_blocked`, `fork_skipped`): the SHAs the replies cite do not exist on the remote, so
-  only the rollup goes out;
-- the outbound checks (above); and
-- a technical posting failure that survives the fallback below.
+- The PR is a fork, the push failed or was blocked, or the reply depends on a skipped push. A fix requires
+  `PUSH_STATUS=ok` and the landed mapping in 6.1. Never cite local SHAs or claim an unpublished fix.
+- The outbound checks withhold it.
+- A technical posting failure survives the fallback below.
 
-Report each withheld reply in the session, and a posting failure also in the rollup's `<sub>` line for its source. On
-the thread-reply path, the forbidden act is to _resolve_ the thread, which is
-[repository policy](../../gh/SKILL.md#repository-policy). A reply is never forbidden.
+Report each withheld reply in the session. Include posting failures in the source's `<sub>` line when posting a summary.
+Never [resolve the thread](../../gh/SKILL.md#repository-policy).
 
 Post each reply to the thread's root comment, with the method the source's Triage Workflow file defines. The subagent's
 `body` already contains the idempotency marker and the footer. Do not resolve the thread.
@@ -268,14 +269,15 @@ Leave the file in session storage; the session's cleanup removes it.
 
 ### 6.3 — Replies on the draft lane
 
-A draft-lane response posts only when the developer accepted it in 4.2 and the push carried its commit, or when it has
-no commit. A skipped draft is never posted. Drafts never reach the PR in any other form: not in the rollup, not as a
-comment of their own.
+Phase 6.2 still applies. A draft also requires the developer's acceptance in 4.2, even without a commit. Acceptance does
+not grant posting permission. Never post skipped drafts or copy draft bodies into the rollup.
 
 ### 6.4 — Post the unified rollup comment
 
-Load `rollup-template.md` to construct the unified rollup comment. Each command creates a new rollup under its execution
-key (`rollup-template.md`, "Execution"). Do these steps:
+Only summary permission allows creation or updates, including blocked syncs. A summary alone authorizes neither push nor
+replies. Load `rollup-template.md` and report the actual remote head and push outcome. Mark local-only changes,
+including sync merges, as unpushed. Omit their SHAs and count no landed fixes for them. Use the compact blocked variant
+for a blocked sync. For a new execution, follow these steps.
 
 1. Find the earlier rollup, per `rollup-template.md`, "Earlier pass link":
     - List the PR's top-level comments with `perPage: 100` until every page is exhausted.

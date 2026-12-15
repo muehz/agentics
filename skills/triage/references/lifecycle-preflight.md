@@ -127,17 +127,17 @@ holds for both `yes` and `run-approved` unless it names one value.
 [source-detection.md](source-detection.md) shows, once, and record its `footer` and `checkmarx_accounts` values. The
 PR's head never supplies them.
 
-**Decide what the run may do.** Pushing the fixes and posting the replies and the rollup are outward effects. They are
-authorized when the invocation or the request named them, as
-[approval.md](../../routing/references/contracts/approval.md#steps-named-up-front) says. The first row that matches
-decides.
+**Record scope now, without pausing.** Apply [Authorization](../SKILL.md#authorization) to the push, thread replies and
+summary separately. Direct or scheduled Triage PR commands cover all three unless restricted. Carry only the user's
+actual grants through a handoff. Do the permitted local work even when publication is undecided.
 
-| The run was started by                                                           | Push and post                                                                                                                      |
-| -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `/agentics:triage pr <N>`, typed or in a scheduled run's invocation              | Authorized. Both are named.                                                                                                        |
-| A request in words that names the push, the replies, or the PR's comments        | Authorized, for what it named.                                                                                                     |
-| A request in words that names neither (for example "can you get it cleaned up?") | Ask one question first: "This pushes the fixes to `{PR_BRANCH}` and posts replies and one summary comment on #{PR_NUM}. Go ahead?" |
-| An unattended run whose invocation named neither                                 | Not authorized. The run does its local work and reports in the session.                                                            |
+**One offer for unspecified publication.** Only for the attended cleanup case in Authorization, after local checks and
+before the first outward action, show the complete proposed rollup and replies verbatim with concrete values, markers,
+header, table, full sections and applicable footer. Use the blocked variant when required. Label projected outcomes as
+conditional on a verified push. Name only eligible actions and their targets, for example “This pushes the fixes to
+`{BASE_REMOTE}/{PR_BRANCH}` and posts replies and one summary comment on #{PR_NUM}. Go ahead?” Ask once for the bundle.
+Use the answer throughout, including in the git push workflow. Skip the question if nothing can go out. Never ask again
+for a settled action.
 
 **No one in a triage run re-runs a check**, in any form and under any authorization: no `gh run rerun`, no
 `gh workflow run`, no re-run or re-request call to the Actions or Checks API, and no empty commit or push made to start
@@ -145,11 +145,9 @@ CI again. The Checks adapter states the same rule as [No re-runs](checks/checks-
 looks transient is its `intervention`, as the [tier policy](checks/checks-tier-policy.md) says; the developer decides
 whether to re-run it.
 
-On a no, or with no authorization, the run still detects, fixes and integrates locally, and it reports the result and
-the reply drafts in the session. It pushes nothing and posts nothing, and Phases 5.6 to 7 do not run.
-
-**The opening line.** Say in one line what the run will do, before Phase 0.4: the PR, whether it will push and post,
-and, for fork code, that nothing from the fork will run on this machine.
+**The opening line.** Before Phase 0.4 name the PR and say which actions will run, wait for the offer or stay local. For
+fork code, state whether execution is permitted. With no publication permission after any offer, keep the local results
+and drafts in the session, skip push and posting, and follow the applicable cleanup or abort rules.
 
 **Fetch the PR head.** Resolve the base remote with the git skill's [resolver](../../git/references/base-and-remote.md)
 and take its `base-remote` line as `{BASE_REMOTE}`. The pull request's head ref lives on the base repository for
@@ -221,7 +219,7 @@ later; an older git stops the run with its error. One that touches a path in
 2. Push nothing.
 3. Dispatch no source.
 4. Keep the sync worktree and branch intact per the abort contract below, and name both in the session report.
-5. When posting is authorized, post the blocked rollup (`## Triage summary`,
+5. Apply 0.3 to the summary alone. Only with summary permission post the blocked rollup (`## Triage summary`,
    `**Verdict:** Blocked on base sync · **1 needs you** | **Run:** {RUN_DATE}`, and the open `> [!CAUTION]` block inside
    `<!-- agentics:triage:section:base-sync -->` mentioning `@{PR_AUTHOR}`; see `rollup-template.md`, "Blocked base sync
    variant").
@@ -235,9 +233,9 @@ treat line numbers as possibly stale. Thread replies target thread IDs, not line
 **Re-runs** after a successful push find the PR `up to date`, since the pushed head already contains the prior sync.
 
 **`--source merge-conflicts`.** Merge Conflicts is not a Phase 1 detection source, so this step handles this invocation
-shape entirely. Run Phase 0 and 0.4 only: no source detection, no per-source worktree, no subagent. The orchestrator
-pushes a merged sync (5.1, 5.5–5.8). The rollup renders the table header with no rows and the Base sync block. A fresh
-command holds no earlier rows to list (see 6.4). A `blocked` sync posts that block open under the header. On
+shape entirely. Skip source detection, source worktrees and source dispatch. For a merged sync, run 5.1 and 5.5–5.8
+under the same permissions and offer as any push. The authorized summary renders the table header with no rows and the
+Base sync block. A fresh command has no earlier rows to list (6.4). Follow the blocked rule above on `blocked`. On
 `up to date` or `skipped — fork PR` there is nothing to push, so do these steps:
 
 1. Say so in the session.

@@ -178,8 +178,8 @@ reduce the total before launching the others.
 - If `detected_sources` is **empty** and Phase 0.4's `SYNC_OUTCOME` is `merged cleanly` or
   `merged — N conflicts resolved`, do not stop. The sync merge is itself a change that the PR branch needs. Do these
   steps:
-    1. Go straight to the push (Phase 5.1, 5.5–5.8). There is nothing to cherry-pick, so Phase 5.2 is a no-op.
-    2. Post the rollup that holds only the Base sync section.
+    1. Apply Phase 0.3 to the sync push and summary independently. Run 5.1 and 5.5–5.8. No cherry-pick is needed.
+    2. Only with summary permission, post the rollup with the Base sync section and actual push outcome.
 - If `detected_sources` is **empty** and Phase 0.4 recorded no merge (`skipped — --no-sync`, `skipped — fork PR`, or
   `up to date`), stop with this message template. Set `{HUMAN_STATUS}` conditionally: use
   `no unresolved human review threads remain in triage scope` when none were observed,
@@ -344,8 +344,8 @@ a defect that a Bot Review thread repeats. Bot Review made no fix for it.
 ### 4.2 — The developer decides each draft
 
 Draft-lane responses are never posted and their commits never integrated until the developer accepts them. This loop
-runs before integration, so every accepted fix goes out in the run's one push. It runs only when someone is present; in
-an unattended run, no draft-lane source was dispatched (3.2), and a held shown-first commit stays held.
+runs before integration, so accepted fixes can join an authorized push. It runs only when someone is present; in an
+unattended run, no draft-lane source was dispatched (3.2), and a held shown-first commit stays held.
 
 Name the "accept all" option once when the loop starts, for example "3 drafts to review — accept / edit / skip each, or
 'accept all'". Honor it at any per-response prompt.
