@@ -210,6 +210,15 @@ test("Forge accepts leading Order and equivalent ordered lists with local owners
   }
 });
 
+test("Forge ignores a later section's unrelated table after valid routes", () => {
+  const copy = guide.replace(
+    routes,
+    "$&\n## Steps\n\n| Step | Result |\n| --- | --- |\n| Check | Ready |\n",
+  );
+  assert.notEqual(copy, guide);
+  assert.deepEqual(guideFindings(copy), []);
+});
+
 test("Forge ignores historical examples and custom names outside the declarations", () => {
   const historical = guide
     .replace(/^/gm, "> ")
@@ -260,6 +269,19 @@ for (const item of [
 }
 
 for (const [name, copy, reason] of [
+  [
+    "routes only in a later section",
+    guide.replace(routes, "## Examples\n\n$&"),
+    "no routing table or ordered list",
+  ],
+  [
+    "an incomplete list before a later section's routing table",
+    guide.replace(
+      routes,
+      "1. Review → review → cannot →\n\n  # Examples\n\n$&",
+    ),
+    "incomplete ordered list item",
+  ],
   [
     "missing Kind column",
     guide.replace(/\| Kind +\|/, "|"),

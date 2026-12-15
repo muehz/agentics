@@ -110,7 +110,9 @@ function routingItem(item: string): boolean {
 }
 
 function routingProblem(example: string): string | undefined {
-  const body = example.split(/^## Don't use when[ \t]*$/m)[1] ?? "";
+  const afterHeading = example.split(/^## Don't use when[ \t]*$/m)[1] ?? "";
+  // A peer or higher heading ends the routes, even inside the same example fence.
+  const body = afterHeading.split(/^ {0,3}#{1,2}(?:[ \t]|$)/m, 1)[0] ?? "";
   const rows = body
     .split("\n")
     .filter((line) => /^ *\|/.test(line))
