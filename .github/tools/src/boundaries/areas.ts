@@ -1,4 +1,4 @@
-export { AREAS, AREA_ROOTS, type Area } from "../repository-areas.ts";
+export { AREAS, AREA_ROOTS } from "../repository-areas.ts";
 
 /** The areas that are npm workspaces and have a TypeScript `src/`. */
 export const TS_AREAS = ["tools"] as const;

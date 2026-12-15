@@ -441,11 +441,10 @@ export function verifyStage(
   return ok;
 }
 
-export const LOCKED =
+const LOCKED =
   "ERROR: marketplace stage is locked or its lock cannot be created";
-export const NOT_A_CHECKOUT = "ERROR: marketplace source is not a Git checkout";
-export const LEAF_CHANGED =
-  "ERROR: marketplace stage leaf changed during refresh";
+const NOT_A_CHECKOUT = "ERROR: marketplace source is not a Git checkout";
+const LEAF_CHANGED = "ERROR: marketplace stage leaf changed during refresh";
 
 export type StageOutput = (stream: "stdout" | "stderr", text: string) => void;
 
@@ -493,7 +492,7 @@ const processSignals: SignalSource = {
  * after which Windows ends it within seconds. Each status is 128 plus the signal number, as a shell reports it, except
  * that Ctrl+Break ends with the status of Ctrl+C.
  */
-export function signalCodes(
+function signalCodes(
   platform: NodeJS.Platform,
 ): ReadonlyMap<NodeJS.Signals, number> {
   return platform === "win32"
