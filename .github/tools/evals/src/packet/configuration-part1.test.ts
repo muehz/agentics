@@ -14,23 +14,10 @@ import { buildLegacy } from "./legacy.ts";
 import { buildConfiguration } from "./configuration.ts";
 import { decodeByteString, encodeByteString } from "../encoding/byte-string.ts";
 import { RUBRIC_FILE, SKILL_RUNNER_FILE } from "./target.ts";
-import {
-  here,
-  expectedConfiguration,
-  compareResult,
-  setup,
-  tree,
-  put,
-  minimal,
-} from "./testing/configuration.ts";
-import { expectedJson } from "../testing/binary-expectations.ts";
-import { inputTree, jsonPaths } from "../encoding/vectors/fixture-inputs.ts";
+import { here, setup, tree, put, minimal } from "./testing/configuration.ts";
 import { probeRawNames } from "../platform/testing/fs-fixtures.ts";
 import { catalog } from "./catalog.ts";
-import {
-  legacyRecordedInputTree,
-  withAgenticsPrompt,
-} from "./testing/recorded-prompt.ts";
+import { withAgenticsPrompt } from "./testing/recorded-prompt.ts";
 
 if (process.platform !== "win32") {
   const originalUmask = process.umask(0o022);
@@ -85,7 +72,7 @@ test(
         );
       const decoy = Buffer.from(decodeByteString(output));
       if (!decoy.equals(output)) mkdirSync(decoy);
-      for (const mode of ["legacy", "controlled"])
+      for (const mode of ["legacy", "controlled"] as const)
         cases.push({
           Name: `${mode} ${label}${existing ? "" : " invalid-name refusal"}`,
           Mode: mode,
@@ -93,36 +80,6 @@ test(
           Existing: existing,
         });
     }
-    const oracle = join(scratch, "raw-output-oracle");
-    const roots = { case: scratch };
-    const expected = await expectedJson<{
-      Version: string;
-      Cases: {
-        Name: string;
-        Mode: string;
-        Output: string;
-        Error: string | null;
-        Existing: boolean;
-      }[];
-    }>({
-      id: "packet/configuration-raw-output",
-      base: scratch,
-      roots,
-      args: [oracle],
-      input: jsonPaths({ base64: ["Repo", "Cases.*.Output"] }).encode(
-        {
-          Repo: Buffer.from(repo).toString("base64"),
-          Cases: cases,
-          Capability: capability,
-        },
-        roots,
-      ),
-      trees: legacyRecordedInputTree(
-        inputTree(scratch, { exclude: ["raw-output-oracle"] }),
-      ),
-      paths: { base64: ["Cases.*.Output", "Cases.*.Error"] },
-    });
-    assert.equal(expected.Version, "go1.27.4");
     const snapshot = () => {
       const result: [string, string][] = [];
       const walk = (directory: Buffer, relative = Buffer.alloc(0)) => {
@@ -148,19 +105,23 @@ test(
       return Object.fromEntries(result.sort(([a], [b]) => a.localeCompare(b)));
     };
     const before = snapshot();
-    for (const row of expected.Cases)
+    for (const row of cases)
       await t.test(row.Name, async () => {
-        const outputDir = decodeByteString(Buffer.from(row.Output, "base64"));
-        const message =
-          row.Mode === "legacy"
-            ? `${outputDir} already has content; choose an empty or new directory`
-            : "packet output already has content";
-        assert.ok(row.Error !== null);
-        if (row.Existing)
-          assert.deepEqual(
-            Buffer.from(row.Error, "base64"),
-            Buffer.from(encodeByteString(message)),
-          );
+        const outputBytes = Buffer.from(row.Output, "base64");
+        const outputDir = decodeByteString(outputBytes);
+        const expectedError = row.Existing
+          ? Buffer.from(
+              encodeByteString(
+                row.Mode === "legacy"
+                  ? `${outputDir} already has content; choose an empty or new directory`
+                  : "packet output already has content",
+              ),
+            )
+          : Buffer.concat([
+              Buffer.from("mkdir "),
+              outputBytes,
+              Buffer.from(": illegal byte sequence"),
+            ]);
         let calls = 0;
         const tripwire = async () => {
           calls++;
@@ -197,7 +158,7 @@ test(
         assert.ok(failure instanceof Error);
         assert.deepEqual(
           Buffer.from(encodeByteString(failure.message)),
-          Buffer.from(row.Error, "base64"),
+          expectedError,
         );
         if (row.Existing)
           assert.equal(
@@ -209,12 +170,114 @@ test(
   },
 );
 
-for (const configuration of ["with_skill", "without_skill", "old_skill"]) {
+const controlledSafeIdentities: Record<
+  "with_skill" | "without_skill" | "old_skill",
+  {
+    identity: Record<string, string>;
+    inputs: { path: string; role: string }[];
+    sharedKeys: string[];
+  }
+> = {
+  with_skill: {
+    identity: {
+      skill:
+        "sha256:b79d5610d07313bac78c34d5853d61f4fd62ec16b142f856b90f9b2b4b74de31",
+      shared:
+        "sha256:a4713703776446100818de2f519dfa47afd7c6d70b56c0df786304c7df3510c2",
+      harness:
+        "sha256:148585e89f522efa08d7a03b3df367c320bc64e54368dd124565b98a6688f13f",
+      bank: "sha256:b6b5c78035cc3dabe5cb95a37aca2d0937c6c7c3a41df1620cabb3debff28974",
+      rubric:
+        "sha256:5937e0271022c68951e6f8440592b5e18be0312008c6ffb999ed3bdd1907d806",
+      scenario:
+        "sha256:c546d859a66b19c3e11fbbb316be53fd1b9a565dd7862efabe3c01262cab746d",
+      fixture:
+        "sha256:118ec853b5e581fd2f9b0bce3105f63b48f9d98232b78b6bfada6dd6016eb06d",
+    },
+    inputs: [
+      { path: "_eval/bank.md", role: "bank" },
+      { path: "_eval/context.json", role: "fixture" },
+      { path: "_eval/rubric.md", role: "rubric" },
+      { path: "_eval/runner.md", role: "harness" },
+      { path: "outside.md", role: "shared" },
+      { path: "skills/docs/SKILL.md", role: "skill" },
+      { path: "skills/docs/references/backtick.md", role: "skill" },
+      { path: "skills/docs/references/first.md", role: "skill" },
+      { path: "skills/docs/references/leaf.bin", role: "skill" },
+      { path: "skills/docs/references/non\u00a0breaking.md", role: "skill" },
+      { path: "skills/docs/references/second.md", role: "skill" },
+      { path: "skills/git/references/shared.md", role: "shared" },
+    ],
+    sharedKeys: ["outside.md", "skills/git/references/shared.md"],
+  },
+  without_skill: {
+    identity: {
+      skill:
+        "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+      shared:
+        "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b",
+      harness:
+        "sha256:148585e89f522efa08d7a03b3df367c320bc64e54368dd124565b98a6688f13f",
+      bank: "sha256:b6b5c78035cc3dabe5cb95a37aca2d0937c6c7c3a41df1620cabb3debff28974",
+      rubric:
+        "sha256:5937e0271022c68951e6f8440592b5e18be0312008c6ffb999ed3bdd1907d806",
+      scenario:
+        "sha256:c546d859a66b19c3e11fbbb316be53fd1b9a565dd7862efabe3c01262cab746d",
+      fixture:
+        "sha256:118ec853b5e581fd2f9b0bce3105f63b48f9d98232b78b6bfada6dd6016eb06d",
+    },
+    inputs: [
+      { path: "_eval/bank.md", role: "bank" },
+      { path: "_eval/context.json", role: "fixture" },
+      { path: "_eval/rubric.md", role: "rubric" },
+      { path: "_eval/runner.md", role: "harness" },
+    ],
+    sharedKeys: [],
+  },
+  old_skill: {
+    identity: {
+      skill:
+        "sha256:c95cdb2ad13b41151c79b1547c151177fd997be26af29bef1a84283f0faec242",
+      shared:
+        "sha256:a4713703776446100818de2f519dfa47afd7c6d70b56c0df786304c7df3510c2",
+      harness:
+        "sha256:148585e89f522efa08d7a03b3df367c320bc64e54368dd124565b98a6688f13f",
+      bank: "sha256:b6b5c78035cc3dabe5cb95a37aca2d0937c6c7c3a41df1620cabb3debff28974",
+      rubric:
+        "sha256:5937e0271022c68951e6f8440592b5e18be0312008c6ffb999ed3bdd1907d806",
+      scenario:
+        "sha256:c546d859a66b19c3e11fbbb316be53fd1b9a565dd7862efabe3c01262cab746d",
+      fixture:
+        "sha256:118ec853b5e581fd2f9b0bce3105f63b48f9d98232b78b6bfada6dd6016eb06d",
+    },
+    inputs: [
+      { path: "_eval/bank.md", role: "bank" },
+      { path: "_eval/context.json", role: "fixture" },
+      { path: "_eval/rubric.md", role: "rubric" },
+      { path: "_eval/runner.md", role: "harness" },
+      { path: "outside.md", role: "shared" },
+      { path: "skills/docs/SKILL.md", role: "skill" },
+      { path: "skills/docs/references/backtick.md", role: "skill" },
+      { path: "skills/docs/references/first.md", role: "skill" },
+      { path: "skills/docs/references/leaf.bin", role: "skill" },
+      { path: "skills/docs/references/non\u00a0breaking.md", role: "skill" },
+      { path: "skills/docs/references/second.md", role: "skill" },
+      { path: "skills/git/references/shared.md", role: "shared" },
+    ],
+    sharedKeys: ["outside.md", "skills/git/references/shared.md"],
+  },
+};
+
+for (const configuration of [
+  "with_skill",
+  "without_skill",
+  "old_skill",
+] as const) {
   test(
-    `controlled-safe ${configuration} equals actual Go golden tree and file inventory`,
+    `controlled-safe ${configuration} equals golden tree, identity and file inventory`,
     { timeout: 120_000 },
     async (t) => {
-      const { options, scratch } = setup(t);
+      const { options, repo } = setup(t);
       options.configuration = configuration;
       const result = await buildConfiguration(options);
       const golden = join(
@@ -237,11 +300,18 @@ for (const configuration of ["with_skill", "without_skill", "old_skill"]) {
         result.files.slice(1),
       );
       assert.ok(!result.inputs.some((input) => input.path === "prompt.md"));
-      const oracle = await expectedConfiguration(scratch, {
-        ...options,
-        outputDir: join(scratch, "go-out"),
-      });
-      compareResult(result, options.outputDir, oracle);
+      const expected = controlledSafeIdentities[configuration];
+      assert.deepEqual(result.identity, expected.identity);
+      assert.deepEqual(result.inputs, expected.inputs);
+      assert.deepEqual(
+        [...result.sharedInputs.keys()].sort(),
+        expected.sharedKeys,
+      );
+      for (const key of expected.sharedKeys)
+        assert.deepEqual(
+          result.sharedInputs.get(key),
+          readFileSync(join(repo, key)),
+        );
     },
   );
 }

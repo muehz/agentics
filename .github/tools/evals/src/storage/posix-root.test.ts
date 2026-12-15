@@ -9,10 +9,8 @@ import assert from "node:assert/strict";
 import fs, { type FileHandle } from "node:fs/promises";
 import { constants } from "node:fs";
 import { spawn } from "node:child_process";
-import { expectedJson } from "../testing/binary-expectations.ts";
 import {
   createPosixFixtureTree,
-  inspectPosixFixtureTree,
   readPosixFixtureFile,
   removePosixFixtureTree,
   runWithFdLimit,
@@ -141,7 +139,6 @@ test(
     );
     await fs.chmod(base, 0o777);
     const roots: string[] = [];
-    const summaries = new Map<string, unknown>();
     t.after(async () => {
       for (const root of roots) await removePosixFixtureTree(root);
       await fs.rm(base, { recursive: true, force: true });
@@ -198,95 +195,146 @@ test(
         })),
       ),
     );
-    const summaryCache = new Map<number | undefined, unknown>();
     const makeRoot = async (label: string, identity?: number) => {
       const root = path.join(base, label);
-      const cached = summaryCache.get(identity);
       if (identity === undefined) {
         await createPosixFixtureTree(root, recipe);
-        if (cached !== undefined) {
-          roots.push(root);
-          summaries.set(root, cached);
-          return root;
-        }
-        await fs.chmod(path.join(root, "locked"), 0o700);
-        let rows;
-        try {
-          rows = await inspectPosixFixtureTree(root);
-        } finally {
-          await fs.chmod(path.join(root, "locked"), 0o111);
-        }
-        const lockedRow = rows.find(
-          (row) => row.name === Buffer.from("locked").toString("base64"),
-        );
-        assert.ok(lockedRow);
-        lockedRow.mode =
-          (await fs.stat(path.join(root, "locked"))).mode & 0o777;
-        summaryCache.set(identity, rows);
         roots.push(root);
-        summaries.set(root, rows);
         return root;
       }
-      const script =
-        cached !== undefined
-          ? `import fs from 'node:fs/promises';import {createPosixFixtureTree} from ${JSON.stringify(new URL("../platform/testing/fs-fixtures.ts", import.meta.url).href)};const [root,recipePath]=process.argv.slice(1);const recipe=JSON.parse(await fs.readFile(recipePath,'utf8')).map(entry=>({...entry,name:Buffer.from(entry.name,'base64'),...(entry.data!==undefined?{data:Buffer.from(entry.data,'base64')}:{}),...(entry.target!==undefined?{target:Buffer.from(entry.target,'base64')}:{})}));await createPosixFixtureTree(root,recipe);`
-          : `import fs from 'node:fs/promises';import {createPosixFixtureTree,inspectPosixFixtureTree} from ${JSON.stringify(new URL("../platform/testing/fs-fixtures.ts", import.meta.url).href)};const [root,recipePath]=process.argv.slice(1);const recipe=JSON.parse(await fs.readFile(recipePath,'utf8')).map(entry=>({...entry,name:Buffer.from(entry.name,'base64'),...(entry.data!==undefined?{data:Buffer.from(entry.data,'base64')}:{}),...(entry.target!==undefined?{target:Buffer.from(entry.target,'base64')}:{})}));await createPosixFixtureTree(root,recipe);await fs.chmod(root+'/locked',0o700);let rows;try{rows=await inspectPosixFixtureTree(root)}finally{await fs.chmod(root+'/locked',0o111)}rows.find(row=>row.name===Buffer.from('locked').toString('base64')).mode=(await fs.stat(root+'/locked')).mode&0o777;console.log(JSON.stringify(rows));`;
-      const output = await child(
+      const script = `import fs from 'node:fs/promises';import {createPosixFixtureTree} from ${JSON.stringify(new URL("../platform/testing/fs-fixtures.ts", import.meta.url).href)};const [root,recipePath]=process.argv.slice(1);const recipe=JSON.parse(await fs.readFile(recipePath,'utf8')).map(entry=>({...entry,name:Buffer.from(entry.name,'base64'),...(entry.data!==undefined?{data:Buffer.from(entry.data,'base64')}:{}),...(entry.target!==undefined?{target:Buffer.from(entry.target,'base64')}:{})}));await createPosixFixtureTree(root,recipe);`;
+      await child(
         t,
         process.execPath,
         ["--input-type=module", "-e", script, root, recipePath],
         identity,
       );
-      const summary = cached !== undefined ? cached : JSON.parse(output);
-      summaryCache.set(identity, summary);
       roots.push(root);
-      summaries.set(root, summary);
       return root;
     };
     const rootDir = await makeRoot("operations");
     const root = await openRoot(rootDir);
     t.after(() => root.close());
-    const requests = [
-      ...["open", "stat", "lstat"].map((Op) => ({ Op, name: deep + "/leaf" })),
-      { Op: "open", name: deep + "/" + raw },
-      { Op: "readlink", name: deep + "/alias" },
-      { Op: "readDir", name: deep },
-      { Op: "stat", name: "locked" },
-      { Op: "open", name: "link8" },
-      { Op: "open", name: "link9" },
-      { Op: "open", name: "../leaf" },
-      ...[8, 9, 127, 128, 130].map((count) => ({
-        Op: "open",
-        name: "d/../".repeat(count) + "leaf",
-      })),
-      { Op: "open", name: fdDeep + "/leaf" },
-      { Op: "open", name: stepsDeep + "/leaf" },
-      { Op: "open", name: stepsDeep + "/" + "../".repeat(260) + "leaf" },
-    ];
-    const requestPath = path.join(base, "requests.json");
-    const oracle = await expectedJson<{ Rows: Row[] }>({
-      id: "storage/posix-root-operations",
-      base,
-      args: ["observe", rootDir, requestPath],
-      input: requests.map((q) => ({
-        Op: q.Op,
-        Name: Buffer.from(encodeByteString(q.name)).toString("base64"),
-      })),
-      trees: summaries.get(rootDir),
-      controls: { umask: 0o022 },
-      paths: { text: ["Rows.*.Error"] },
+    const rowOf = (
+      Op: string,
+      name: string,
+      override: Partial<Omit<Row, "Op" | "Name">> = {},
+    ): Row => ({
+      Op,
+      Name: Buffer.from(encodeByteString(name)).toString("base64"),
+      Error: "",
+      Data: null,
+      Directory: false,
+      Link: false,
+      Names: null,
+      ...override,
     });
+    const b64 = (value: string | Buffer) =>
+      (typeof value === "string" ? Buffer.from(value) : value).toString(
+        "base64",
+      );
+    const operations: { Op: string; name: string; expected: Row }[] = [
+      {
+        Op: "open",
+        name: deep + "/leaf",
+        expected: rowOf("open", deep + "/leaf", { Data: b64("deep-data") }),
+      },
+      {
+        Op: "stat",
+        name: deep + "/leaf",
+        expected: rowOf("stat", deep + "/leaf"),
+      },
+      {
+        Op: "lstat",
+        name: deep + "/leaf",
+        expected: rowOf("lstat", deep + "/leaf"),
+      },
+      {
+        Op: "open",
+        name: deep + "/" + raw,
+        expected: rowOf("open", deep + "/" + raw, { Data: b64("raw-data") }),
+      },
+      {
+        Op: "readlink",
+        name: deep + "/alias",
+        expected: rowOf("readlink", deep + "/alias", {
+          Data: b64(Buffer.from([0xfe])),
+        }),
+      },
+      {
+        Op: "readDir",
+        name: deep,
+        expected: rowOf("readDir", deep, {
+          Names: [b64("alias"), b64("leaf"), b64(Buffer.from([0xfe]))],
+        }),
+      },
+      {
+        Op: "stat",
+        name: "locked",
+        expected: rowOf("stat", "locked", { Directory: true }),
+      },
+      {
+        Op: "open",
+        name: "link8",
+        expected: rowOf("open", "link8", { Data: b64("leaf-data") }),
+      },
+      {
+        Op: "open",
+        name: "link9",
+        expected: rowOf("open", "link9", {
+          Error: "openat link9: too many levels of symbolic links",
+        }),
+      },
+      {
+        Op: "open",
+        name: "../leaf",
+        expected: rowOf("open", "../leaf", {
+          Error: "openat ../leaf: path escapes from parent",
+        }),
+      },
+      ...([8, 9, 127, 128, 130] as const).map((count) => {
+        const name = "d/../".repeat(count) + "leaf";
+        return {
+          Op: "open",
+          name,
+          expected:
+            count <= 127
+              ? rowOf("open", name, { Data: b64("leaf-data") })
+              : rowOf("open", name, {
+                  Error: `openat ${name}: file name too long`,
+                }),
+        };
+      }),
+      {
+        Op: "open",
+        name: fdDeep + "/leaf",
+        expected: rowOf("open", fdDeep + "/leaf", { Data: b64("fd-data") }),
+      },
+      {
+        Op: "open",
+        name: stepsDeep + "/leaf",
+        expected: rowOf("open", stepsDeep + "/leaf", {
+          Data: b64("steps-data"),
+        }),
+      },
+      {
+        Op: "open",
+        name: stepsDeep + "/" + "../".repeat(260) + "leaf",
+        expected: rowOf("open", stepsDeep + "/" + "../".repeat(260) + "leaf", {
+          Data: b64("leaf-data"),
+        }),
+      },
+    ];
     assert.equal(Buffer.byteLength(deep + "/leaf"), 4426);
-    for (let i = 0; i < requests.length; i++) {
-      const q = requests[i]!,
-        expected = oracle.Rows[i]!;
+    for (let i = 0; i < operations.length; i++) {
+      const { Op, name, expected } = operations[i]!;
       await t.test(
-        `${q.Op} ${i}: ${q.name.length > 90 ? q.name.length + " chars" : q.name}`,
+        `${Op} ${i}: ${name.length > 90 ? name.length + " chars" : name}`,
         async () => {
-          assert.deepEqual(await observe(root, q.Op, q.name), expected);
+          assert.deepEqual(await observe(root, Op, name), expected);
           assert.equal(
             (await observe(root, "open", "leaf")).Data,
-            Buffer.from("leaf-data").toString("base64"),
+            b64("leaf-data"),
             "borrowed root remains reusable",
           );
         },
@@ -297,38 +345,17 @@ test(
       "nonroot mode-0111 ancestor refuses traversal but final Stat succeeds",
       async (p) => {
         const permissionRoot = await makeRoot("permission", uid);
-        const permissionPath = path.join(base, "permission.json");
-        const permissionRequests = [
-          "open",
-          "stat",
-          "lstat",
-          "readlink",
-          "readDir",
-        ]
-          .map((Op) => ({
-            Op,
-            Name: Buffer.from(
-              Op === "readDir" ? "locked" : "locked/leaf",
-            ).toString("base64"),
-          }))
-          .concat([
-            { Op: "stat", Name: Buffer.from("locked").toString("base64") },
-          ]);
-        const expected = (
-          await expectedJson<{ Rows: Row[] }>({
-            id: "storage/posix-root-permission",
-            base,
-            args: ["observe", permissionRoot, permissionPath],
-            input: permissionRequests,
-            trees: summaries.get(permissionRoot),
-            controls: {
-              owner: "unprivileged",
-              ancestorMode: 0o111,
-              umask: 0o022,
-            },
-            paths: { text: ["Rows.*.Error"] },
-          })
-        ).Rows;
+        const expected = [
+          { Error: "openat locked/leaf: permission denied", Directory: false },
+          { Error: "statat locked/leaf: permission denied", Directory: false },
+          { Error: "statat locked/leaf: permission denied", Directory: false },
+          {
+            Error: "readlinkat locked/leaf: permission denied",
+            Directory: false,
+          },
+          { Error: "openat locked: permission denied", Directory: false },
+          { Error: "", Directory: true },
+        ];
         const script = `import {openRoot} from ${JSON.stringify(new URL("./root.ts", import.meta.url).href)};const root=await openRoot(${JSON.stringify(permissionRoot)});const rows=[];for(const [op,name]of ${JSON.stringify(["open", "stat", "lstat", "readlink", "readDir"].map((op) => [op, op === "readDir" ? "locked" : "locked/leaf"]).concat([["stat", "locked"]]))}){let error="",directory=false;try{if(op==="open"){const f=await root.open(name);await f.close()}else if(op==="readDir")await root.readDir(name);else if(op==="readlink")await root.readlink(name);else directory=(await root[op](name)).isDirectory()}catch(e){error=e.message}rows.push({Error:error,Directory:directory})}await root.close();console.log(JSON.stringify(rows));`;
         const actual = JSON.parse(
           await child(
@@ -340,10 +367,7 @@ test(
         );
         for (let i = 0; i < expected.length; i++)
           await p.test(`permission operation ${i}`, () =>
-            assert.deepEqual(actual[i], {
-              Error: expected[i]!.Error,
-              Directory: expected[i]!.Directory,
-            }),
+            assert.deepEqual(actual[i], expected[i]),
           );
       },
     );
@@ -415,16 +439,6 @@ test(
     await t.test(
       "low FD limit accepts deep paths and repeated calls leave no handles",
       async () => {
-        const expected = await expectedJson<{ Balanced: boolean }>({
-          id: "storage/posix-root-fd",
-          base,
-          args: ["fd", rootDir],
-          input: { iterations: 64, depth: 96 },
-          trees: summaries.get(rootDir),
-          controls: { fdLimit: 40, umask: 0o022 },
-          codec: "posix-fd-balance-v1",
-        });
-        assert.equal(expected.Balanced, true);
         const script = `import fs from 'node:fs/promises';import {openRoot} from ${JSON.stringify(new URL("./root.ts", import.meta.url).href)};const root=await openRoot(${JSON.stringify(rootDir)});const warm=await root.open('leaf');await warm.close();const before=(await fs.readdir('/proc/self/fd')).length;for(let i=0;i<64;i++){const f=await root.open(${JSON.stringify(fdDeep + "/leaf")});await f.close();await root.stat("d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/leaf");await root.lstat("d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/leaf");await root.readlink('link1');await root.readDir("d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d")}const after=(await fs.readdir('/proc/self/fd')).length;await root.close();console.log(JSON.stringify({before,after}));`;
         const limited = await runWithFdLimit({
           command: process.execPath,
@@ -440,40 +454,106 @@ test(
       },
     );
 
-    for (const scenario of [
-      "deep",
-      "deep-source",
-      "deep-cleanup",
-      "deep-retained",
-      "locked",
-      "precedence",
-      "retained",
-      "close-success",
-      "close-failure",
-      "cleanup-failure",
-    ])
+    const fileRow = (name: string, data: string | null) =>
+      data === null
+        ? rowOf("open", name, {
+            Error: `openat ${name}: no such file or directory`,
+          })
+        : rowOf("open", name, { Data: b64(data) });
+    const publicationExpectations: Record<
+      string,
+      { Error: string; Published: boolean; CloseCalls: number; Files: Row[] }
+    > = {
+      deep: {
+        Error: "",
+        Published: false,
+        CloseCalls: 1,
+        Files: [
+          fileRow(deep + "/final", "new-data"),
+          fileRow(".candidate", null),
+        ],
+      },
+      "deep-source": {
+        Error: "",
+        Published: false,
+        CloseCalls: 1,
+        Files: [
+          fileRow(deep + "/final", "new-data"),
+          fileRow(deep + "/.candidate", null),
+        ],
+      },
+      "deep-cleanup": {
+        Error: "publication failed: short write",
+        Published: false,
+        CloseCalls: 1,
+        Files: [
+          fileRow(deep + "/final", null),
+          fileRow(deep + "/.candidate", null),
+        ],
+      },
+      "deep-retained": {
+        Error: `publish missing/final: complete candidate retained at <ROOT>/${deep}/.candidate: renameat ${deep}/.candidate missing/final: no such file or directory`,
+        Published: false,
+        CloseCalls: 1,
+        Files: [
+          fileRow("missing/final", null),
+          fileRow(deep + "/.candidate", "new-data"),
+        ],
+      },
+      locked: {
+        Error:
+          "publish locked/final: complete candidate retained at <ROOT>/.candidate: renameat .candidate locked/final: permission denied",
+        Published: false,
+        CloseCalls: 1,
+        Files: [
+          fileRow("locked/final", null),
+          fileRow(".candidate", "new-data"),
+        ],
+      },
+      precedence: {
+        Error:
+          "publish missing/final: complete candidate retained at <ROOT>/source/item: renameat source/item missing/final: permission denied",
+        Published: false,
+        CloseCalls: 1,
+        Files: [
+          fileRow("missing/final", null),
+          fileRow("source/item", "new-data"),
+        ],
+      },
+      retained: {
+        Error:
+          "publish missing/final: complete candidate retained at <ROOT>/.candidate: renameat .candidate missing/final: no such file or directory",
+        Published: false,
+        CloseCalls: 1,
+        Files: [
+          fileRow("missing/final", null),
+          fileRow(".candidate", "new-data"),
+        ],
+      },
+      "close-success": {
+        Error:
+          "publish final: publication succeeded; close output root: root close failed",
+        Published: true,
+        CloseCalls: 1,
+        Files: [fileRow("final", "new-data"), fileRow(".candidate", null)],
+      },
+      "close-failure": {
+        Error: "candidate failed\nclose output root: root close failed",
+        Published: false,
+        CloseCalls: 1,
+        Files: [fileRow("final", null), fileRow(".candidate", null)],
+      },
+      "cleanup-failure": {
+        Error:
+          "publication failed: incomplete candidate retained at <ROOT>/.candidate: short write\nremove failed\nclose output root: root close failed",
+        Published: false,
+        CloseCalls: 1,
+        Files: [fileRow("final", null), fileRow(".candidate", "n")],
+      },
+    };
+    for (const [scenario, expected] of Object.entries(publicationExpectations))
       await t.test(`replacement publication ${scenario}`, async (p) => {
         const tsRoot = await makeRoot("ts-" + scenario, uid);
-        const expected = (
-          await expectedJson<{
-            Result: {
-              Error: string;
-              Published: boolean;
-              CloseCalls: number;
-              Files: Row[];
-            };
-          }>({
-            id: "storage/posix-root-publication",
-            base,
-            args: ["publish", tsRoot, scenario],
-            roots: { case: base, fixture: tsRoot },
-            resultRoots: { fixture: tsRoot },
-            input: { scenario },
-            trees: summaries.get(tsRoot),
-            controls: { owner: "unprivileged", umask: 0o022 },
-            paths: { text: ["Result.Error", "Result.Files.*.Error"] },
-          })
-        ).Result;
         const script = `import assert from 'node:assert/strict';import fs from 'node:fs/promises';import * as publication from ${JSON.stringify(new URL("./publication.ts", import.meta.url).href)};import {openRoot} from ${JSON.stringify(new URL("./root.ts", import.meta.url).href)};const root=${JSON.stringify(tsRoot)},scenario=${JSON.stringify(scenario)},deep=${JSON.stringify(deep)};let final='final',candidate='.candidate';if(scenario==='deep')final=deep+'/final';if(scenario==='deep-source'||scenario==='deep-cleanup'){final=deep+'/final';candidate=deep+'/.candidate'}if(scenario==='deep-retained'){final='missing/final';candidate=deep+'/.candidate'}if(scenario==='locked')final='locked/final';if(scenario==='precedence'){final='missing/final';candidate='source/item'}if(scenario==='retained')final='missing/final';let calls=0;const rootFailure=new Error('root close failed');const deps={candidate:()=>{if(scenario==='close-failure')throw new Error('candidate failed');return candidate},closeRoot:async root=>{calls++;await root.close();if(scenario.startsWith('close-')||scenario==='cleanup-failure')throw rootFailure}};if(scenario==='precedence')deps.chmod=async(name,mode)=>{await fs.chmod(name,mode);await fs.chmod(root+'/source',0o111)};if(scenario==='deep-cleanup')deps.write=async(f,b)=>({bytesWritten:(await f.write(b.subarray(0,1))).bytesWritten});if(scenario==='cleanup-failure'){deps.write=async(f,b)=>({bytesWritten:(await f.write(b.subarray(0,1))).bytesWritten});deps.remove=()=>{throw new Error('remove failed')}}let error='',published=false,cause=false;try{await publication.publishFile(root,final,Buffer.from('new-data'),0o600,deps)}catch(e){error=e.message;const visit=(e,p)=>!!e&&(p(e)||e instanceof AggregateError&&e.errors.some(x=>visit(x,p))||e instanceof Error&&visit(e.cause,p));published=visit(e,x=>typeof publication.PublishedCloseError==='function'&&x instanceof publication.PublishedCloseError);cause=visit(e,x=>x===rootFailure)}await fs.chmod(root+'/source',0o700);await fs.chmod(root+'/locked',0o700);console.log(JSON.stringify({Error:error,Published:published,CloseCalls:calls,Cause:cause}));`;
         const actual = JSON.parse(
           await child(

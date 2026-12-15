@@ -10,12 +10,11 @@ import fs from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import { fixtureTempDir as tmpdir } from "../platform/testing/fs-fixtures.ts";
 import path from "node:path";
-import { expectedJson } from "../testing/binary-expectations.ts";
-import { inputTree } from "../encoding/vectors/fixture-inputs.ts";
 import { createWindowsSymlinkUnits } from "../platform/testing/fs-fixtures.ts";
 import { test, type TestContext } from "node:test";
 import { openRoot, type Root, type RootedFile } from "../storage/root.ts";
 import {
+  DIRECTORY_READ_OP,
   ErrNotExist,
   FilesystemError,
   isNotExist,
@@ -526,11 +525,12 @@ test(
       Legacy: string;
       LegacyError: string;
     };
+    const win = process.platform === "win32";
     const targets = [
       "input",
       "../outside",
       "CON.md",
-      ...(process.platform === "win32"
+      ...(win
         ? [
             "/input",
             "\\input",
@@ -541,22 +541,6 @@ test(
           ]
         : ["/input", "C:input", "\\input"]),
     ];
-    const goDirectory = path.join(directory, "reference");
-    await fs.mkdir(goDirectory);
-    await fs.writeFile(
-      path.join(goDirectory, "input"),
-      Buffer.from([0, 255, 10, 4]),
-    );
-    const rows = await expectedJson<Row[]>({
-      id: "packet/controlled-links",
-      base: directory,
-      args: [goDirectory],
-      roots: { case: directory, fixture: goDirectory },
-      resultRoots: { fixture: directory },
-      input: { targets, chainLength: 41, input: "AP8KBA==" },
-      trees: { reference: inputTree(goDirectory) },
-      paths: { text: ["*.NextError", "*.WalkError", "*.LegacyError"] },
-    });
     await fs.mkdir(path.join(directory, "a/b"), { recursive: true });
     await fs.writeFile(path.join(directory, "a/b/file"), "file");
     for (let i = 1; i <= 41; i++)
@@ -565,7 +549,7 @@ test(
         path.join(directory, "n" + i),
       );
     for (const [i, target] of targets.entries()) {
-      if (process.platform === "win32") {
+      if (win) {
         const native = target.replaceAll("/", "\\");
         await createWindowsSymlinkUnits({
           link: path.join(directory, "target" + i),
@@ -576,6 +560,156 @@ test(
         });
       } else await fs.symlink(target, path.join(directory, "target" + i));
     }
+    const nonDirError = win
+      ? `readdir ${path.join(directory, "a", "b", "file")}: The system cannot find the path specified.`
+      : `${DIRECTORY_READ_OP} ${path.join(directory, "a", "b", "file")}: not a directory`;
+    const rows: Row[] = [
+      ...Array.from({ length: 40 }, (_, idx) => {
+        const n = idx + 1;
+        return {
+          Rel: `n${n}`,
+          Next: n === 1 ? "input" : `n${n - 1}`,
+          NextError: "",
+          Walk: "input",
+          WalkError: "",
+          Missing: false,
+          Legacy: "",
+          LegacyError: "",
+        };
+      }),
+      {
+        Rel: "n41",
+        Next: "n40",
+        NextError: "",
+        Walk: "",
+        WalkError: "controlled input alias n41: symlink loop",
+        Missing: false,
+        Legacy: "",
+        LegacyError: "",
+      },
+      {
+        Rel: "a/b/file/child",
+        Next: "",
+        NextError: nonDirError,
+        Walk: "a/b/file/child",
+        WalkError: nonDirError,
+        Missing: win,
+        Legacy: "",
+        LegacyError: "",
+      },
+      {
+        Rel: "a/b/missing",
+        Next: "",
+        NextError: "a/b/missing: file does not exist",
+        Walk: "a/b/missing",
+        WalkError: "a/b/missing: file does not exist",
+        Missing: true,
+        Legacy: "",
+        LegacyError: "",
+      },
+      {
+        Rel: "missing",
+        Next: "",
+        NextError: "missing: file does not exist",
+        Walk: "missing",
+        WalkError: "missing: file does not exist",
+        Missing: true,
+        Legacy: "",
+        LegacyError: "",
+      },
+      {
+        Rel: "target0",
+        Next: "input",
+        NextError: "",
+        Walk: "input",
+        WalkError: "",
+        Missing: false,
+        Legacy: "",
+        LegacyError: "",
+      },
+      {
+        Rel: "target1",
+        Next: "",
+        NextError:
+          "controlled input alias target1: symlink target leaves the repository",
+        Walk: "target1",
+        WalkError:
+          "controlled input alias target1: symlink target leaves the repository",
+        Missing: false,
+        Legacy: "",
+        LegacyError: "",
+      },
+      {
+        Rel: "target2",
+        Next: "CON.md",
+        NextError: "",
+        Walk: "",
+        WalkError:
+          'controlled input alias target2: unsafe portable path "CON.md"',
+        Missing: false,
+        Legacy: "",
+        LegacyError: "",
+      },
+      {
+        Rel: "target3",
+        Next: "",
+        NextError: "controlled input alias target3: absolute symlink target",
+        Walk: "target3",
+        WalkError: "controlled input alias target3: absolute symlink target",
+        Missing: false,
+        Legacy: win ? Buffer.from([0, 255, 10, 4]).toString() : "",
+        LegacyError: win ? "" : "target3: path escapes from parent",
+      },
+      ...(win
+        ? [
+            {
+              Rel: "target4",
+              Next: "",
+              NextError:
+                "controlled input alias target4: absolute symlink target",
+              Walk: "target4",
+              WalkError:
+                "controlled input alias target4: absolute symlink target",
+              Missing: false,
+              Legacy: Buffer.from([0, 255, 10, 4]).toString(),
+              LegacyError: "",
+            },
+            ...([5, 6, 7, 8] as const).map((i) => ({
+              Rel: `target${i}`,
+              Next: "",
+              NextError: `controlled input alias target${i}: absolute symlink target`,
+              Walk: `target${i}`,
+              WalkError: `controlled input alias target${i}: absolute symlink target`,
+              Missing: false,
+              Legacy: "",
+              LegacyError: "",
+            })),
+          ]
+        : [
+            {
+              Rel: "target4",
+              Next: "C:input",
+              NextError: "",
+              Walk: "",
+              WalkError:
+                'controlled input alias target4: unsafe portable path "C:input"',
+              Missing: false,
+              Legacy: "",
+              LegacyError: "target4: statat C:input: no such file or directory",
+            },
+            {
+              Rel: "target5",
+              Next: "\\input",
+              NextError: "",
+              Walk: "",
+              WalkError:
+                'controlled input alias target5: unsafe portable path "\\\\input"',
+              Missing: false,
+              Legacy: "",
+              LegacyError: "",
+            },
+          ]),
+    ];
     assert.equal(rows.find((row) => row.Rel === "n40")?.Walk, "input");
     assert.equal(
       rows.find((row) => row.Rel === "n41")?.WalkError,

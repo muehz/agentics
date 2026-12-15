@@ -1,26 +1,17 @@
-import { after } from "node:test";
-if (process.platform !== "win32") {
-  const originalUmask = process.umask(0o022);
-  after(() => {
-    process.umask(originalUmask);
-  });
-}
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { fixtureTempDir as tmpdir } from "../platform/testing/fs-fixtures.ts";
-import { expectedJson } from "../testing/binary-expectations.ts";
-import { inputTree, jsonPaths } from "../encoding/vectors/fixture-inputs.ts";
 import {
+  fixtureTempDir as tmpdir,
   windowsDriveEnvironment,
   withWindowsDriveEnvironment,
 } from "../platform/testing/fs-fixtures.ts";
 import test from "node:test";
 import { resolveRepoPath, resolveRepoPaths } from "./paths.ts";
 import { canonicalTmpdir } from "../compare/testing/tmp.ts";
-import { decodeByteString, encodeByteString } from "../encoding/byte-string.ts";
+import { decodeByteString } from "../encoding/byte-string.ts";
 
-test("native repository paths match the direct Go CLI owner", async (t) => {
+test("native repository paths resolve relative targets and reject escapes and invalid roots", async (t) => {
   const base = fs.mkdtempSync(
     path.join(canonicalTmpdir(), "agentics-cli-paths-"),
   );
@@ -30,6 +21,15 @@ test("native repository paths match the direct Go CLI owner", async (t) => {
   fs.writeFileSync(path.join(root, ".claude-plugin/plugin.json"), "{}");
   const cwd = path.join(root, "nested");
   fs.mkdirSync(cwd);
+  const drive =
+    process.platform === "win32" ? path.win32.parse(root).root.slice(0, 2) : "";
+  const invalidDriveValues =
+    process.platform === "win32"
+      ? ([0x80, 0xfe, 0xff] as const).map((byte) => ({
+          value: decodeByteString(Buffer.from([byte])) + ":out",
+          quoted: `\\x${byte.toString(16)}:out`,
+        }))
+      : [];
   const values = [
     "",
     ".",
@@ -55,52 +55,180 @@ test("native repository paths match the direct Go CLI owner", async (t) => {
     "é:out",
     "\\??",
     "\\\\?\\UNC",
-    ...(process.platform === "win32"
-      ? [0x80, 0xfe, 0xff].map(
-          (byte) => decodeByteString(Buffer.from([byte])) + ":out",
-        )
-      : []),
+    ...invalidDriveValues.map((item) => item.value),
     "\\\\日本\\share\\out",
     "\\\\𐂀\\share\\out",
   ];
-  const rows = [
+  const repos = [
     root,
     "..",
     "../repo.",
     "",
     "bad\0root",
     ...(process.platform === "win32"
-      ? ["\\\\?\\" + root, "C:", "\\\\server"]
+      ? ["\\\\?\\" + root, drive, "\\\\server"]
       : []),
-  ].flatMap((repo) => values.map((value) => ({ repo, value })));
+  ];
+  const expectedFor = (
+    repo: string,
+    value: string,
+  ): { value: string; error?: undefined } | { error: string } => {
+    if (value === "") return { value: "" };
+    if (process.platform !== "win32") {
+      if (value.startsWith("/")) return { value };
+      const resolvedRoot =
+        repo === "" || repo === ".." || repo === root
+          ? root
+          : repo === "../repo."
+            ? path.posix.join(root, "repo.")
+            : path.posix.join(cwd, repo);
+      const escapeBase =
+        repo === "../repo."
+          ? root
+          : repo === "bad\0root"
+            ? cwd
+            : path.posix.dirname(root);
+      if (value === ".") return { value: resolvedRoot };
+      if (value === "..")
+        return {
+          error: `--out ".." resolves outside the repository root ${resolvedRoot}: ${escapeBase}`,
+        };
+      if (value === "../outside")
+        return {
+          error: `--out "../outside" resolves outside the repository root ${resolvedRoot}: ${escapeBase}/outside`,
+        };
+      if (value === "a/../../out")
+        return {
+          error: `--out "a/../../out" resolves outside the repository root ${resolvedRoot}: ${escapeBase}/out`,
+        };
+      if (value === "a/../../out\n")
+        return {
+          error: `--out "a/../../out\\n" resolves outside the repository root ${resolvedRoot}: ${escapeBase}/out\n`,
+        };
+      if (value === "a/../out" || value === "日本/../out")
+        return { value: `${resolvedRoot}/out` };
+      return { value: `${resolvedRoot}/${value}` };
+    }
+    // Windows absolute paths pass through before root resolution.
+    if (
+      value === "//server/share" ||
+      value === "\\\\server" ||
+      value === "\\\\server\\share\\..\\out" ||
+      value === "\\??\\C:\\out" ||
+      value === "\\\\?\\C:\\out" ||
+      value === "\\\\?\\UNC" ||
+      value === "\\\\日本\\share\\out" ||
+      value === "\\\\𐂀\\share\\out"
+    )
+      return { value };
+    // Drive-relative and rooted-without-drive values are refused before root resolution.
+    if (value === "\\out")
+      return {
+        error:
+          '--out "\\\\out" is rooted but names no drive; pass an absolute path',
+      };
+    if (value === "/out")
+      return {
+        error:
+          '--out "/out" is rooted but names no drive; pass an absolute path',
+      };
+    if (value === "C:out" || value === "x:y")
+      return {
+        error: `--out "${value}" names a drive but is not absolute; pass an absolute path`,
+      };
+    if (value === "\\??")
+      return {
+        error:
+          '--out "\\\\??" names a drive but is not absolute; pass an absolute path',
+      };
+    const invalidDrive = invalidDriveValues.find(
+      (item) => item.value === value,
+    );
+    if (invalidDrive)
+      return {
+        error: `--out "${invalidDrive.quoted}" names a drive but is not absolute; pass an absolute path`,
+      };
+    if (repo === "bad\0root")
+      return { error: "resolve repository root for --out: invalid argument" };
+    if (repo === "\\\\server") {
+      if (value === ".")
+        return {
+          error:
+            '--out "." resolves outside the repository root \\\\server: \\\\server\\.',
+        };
+      if (value === "..")
+        return {
+          error:
+            '--out ".." resolves outside the repository root \\\\server: \\',
+        };
+      if (value === "../outside")
+        return {
+          error:
+            '--out "../outside" resolves outside the repository root \\\\server: \\outside',
+        };
+      if (value === "a/../../out\n")
+        return {
+          error:
+            '--out "a/../../out\\n" resolves outside the repository root \\\\server: \\\\server\\a\\out\n',
+        };
+      if (value === "a\\..\\out")
+        return {
+          error:
+            '--out "a\\\\..\\\\out" resolves outside the repository root \\\\server: \\\\server\\a\\out',
+        };
+      const cleaned =
+        value === "a/../out" || value === "a/../../out"
+          ? "\\\\server\\a\\out"
+          : value === "日本/../out"
+            ? "\\\\server\\日本\\out"
+            : `\\\\server\\${value}`;
+      return {
+        error: `--out ${JSON.stringify(value)} resolves outside the repository root \\\\server: ${cleaned}`,
+      };
+    }
+    const resolvedRoot =
+      repo === "" || repo === ".." || repo === root
+        ? root
+        : repo === "../repo."
+          ? `${root}\\repo`
+          : repo === "\\\\?\\" + root
+            ? `\\\\?\\${root}`
+            : cwd;
+    const parent = path.win32.dirname(resolvedRoot);
+    if (value === ".") return { value: resolvedRoot };
+    if (value === "..")
+      return {
+        error: `--out ".." resolves outside the repository root ${resolvedRoot}: ${parent}`,
+      };
+    if (value === "../outside")
+      return {
+        error: `--out "../outside" resolves outside the repository root ${resolvedRoot}: ${parent}\\outside`,
+      };
+    if (value === "a/../../out")
+      return {
+        error: `--out "a/../../out" resolves outside the repository root ${resolvedRoot}: ${parent}\\out`,
+      };
+    if (value === "a/../../out\n")
+      return {
+        error: `--out "a/../../out\\n" resolves outside the repository root ${resolvedRoot}: ${parent}\\out\n`,
+      };
+    if (
+      value === "a/../out" ||
+      value === "a\\..\\out" ||
+      value === "日本/../out"
+    )
+      return { value: `${resolvedRoot}\\out` };
+    return { value: `${resolvedRoot}\\${value}` };
+  };
+  const rows = repos.flatMap((repo) =>
+    values.map((value) => ({ repo, value })),
+  );
   const driveEnvironment =
-      process.platform === "win32" ? windowsDriveEnvironment() : {},
-    roots = { case: base };
-  const inputRows = rows.map((row) => ({
-    ...row,
-    value: Buffer.from(encodeByteString(row.value)).toString("base64"),
-  }));
-  const environment = { PATH_CWD: cwd, PATH_ROWS: inputRows };
-  const expected = await expectedJson<{ value: string; error: string }[]>({
-    id: "repo/paths",
-    base,
-    roots,
-    input: jsonPaths({
-      text: ["cwd", "rows.*.repo"],
-      base64: ["rows.*.value"],
-    }).encode({ cwd, rows: inputRows }, roots),
-    trees: { repo: inputTree(root) },
-    environment: jsonPaths({
-      text: ["PATH_CWD", "PATH_ROWS.*.repo"],
-      base64: ["PATH_ROWS.*.value"],
-    }).encode(environment, roots) as Record<string, unknown>,
-    controls: { driveEnvironment, fixtureDrive: path.parse(base).root },
-    paths: { text: ["*.value", "*.error"] },
-  });
+    process.platform === "win32" ? windowsDriveEnvironment() : {};
   const compare = async () => {
-    rows.forEach((row, i) => {
-      const want = expected[i]!;
-      if (want.error)
+    for (const row of rows) {
+      const want = expectedFor(row.repo, row.value);
+      if ("error" in want && want.error !== undefined)
         assert.throws(
           () => resolveRepoPath("out", row.value, row.repo, cwd),
           { message: want.error },
@@ -112,7 +240,7 @@ test("native repository paths match the direct Go CLI owner", async (t) => {
           want.value,
           JSON.stringify(row),
         );
-    });
+    }
   };
   if (process.platform === "win32")
     await withWindowsDriveEnvironment(driveEnvironment, compare);

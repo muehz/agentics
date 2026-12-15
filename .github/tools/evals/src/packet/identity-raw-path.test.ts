@@ -7,8 +7,6 @@ if (process.platform !== "win32") {
 }
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { expectedJson } from "../testing/binary-expectations.ts";
-import { inputTree, jsonPaths } from "../encoding/vectors/fixture-inputs.ts";
 import {
   fixtureTempDir as tmpdir,
   probeRawNames,
@@ -22,38 +20,15 @@ import { decodeByteString, encodeByteString } from "../encoding/byte-string.ts";
 import { FilesystemError, isNotExist } from "../platform/fs-error.ts";
 
 type Role = "" | "repo" | "output" | "snapshot";
-interface Request {
+interface Result {
   Name: string;
-  Path: string;
+  Path: Buffer;
   Role: Role;
-}
-interface Result extends Request {
-  Error: string | null;
+  Error: Buffer | null;
   Op: string;
-  ErrorPath: string | null;
+  ErrorPath: Buffer | null;
   Detail: string;
   Missing: boolean;
-}
-
-async function oracle(directory: string, input: object): Promise<Result[]> {
-  const base = path.dirname(directory),
-    roots = { case: base };
-  const output = await expectedJson<{ Version: string; Cases: Result[] }>({
-    id: "packet/identity-raw-path",
-    base,
-    roots,
-    args: [directory],
-    input: jsonPaths({
-      base64: ["Cases.*.Path", "Repo", "Output", "Snapshot"],
-    }).encode(input, roots),
-    trees: {
-      case: inputTree(base, { exclude: [path.basename(directory)] }),
-      output: inputTree(path.join(base, "output")),
-    },
-    paths: { base64: ["Cases.*.Path", "Cases.*.Error", "Cases.*.ErrorPath"] },
-  });
-  assert.equal(output.Version, "go1.27.4");
-  return output.Cases;
 }
 
 function inventory(directory: Buffer): Record<string, string> {
@@ -82,15 +57,19 @@ function inventory(directory: Buffer): Record<string, string> {
 }
 
 test(
-  "negative: POSIX raw path configuration roots retain Go metadata and early role refusal",
+  "negative: POSIX raw path configuration roots retain metadata and early role refusal",
   { skip: process.platform === "win32" ? "POSIX byte filenames" : false },
   async (t) => {
     const scratch = fs.mkdtempSync(path.join(tmpdir(), "agentics-raw-root-"));
     t.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
     const full = (prefix: string, bytes: Buffer) =>
       Buffer.concat([Buffer.from(scratch + "/" + prefix), bytes]);
-    const cases: Request[] = [];
-    const unsafe: { name: string; pathname: Buffer }[] = [];
+    const cases: Result[] = [];
+    const unsafe: {
+      name: string;
+      pathname: Buffer;
+      kind: "unsafe" | "enotdir" | "absent";
+    }[] = [];
     const capability = await probeRawNames(scratch, [
       Buffer.from([0xfe]),
       Buffer.from([0xff]),
@@ -120,14 +99,20 @@ test(
       unsafe.push({
         name: supported ? name : `${name} invalid-path refusal`,
         pathname,
+        kind: supported ? "unsafe" : "absent",
       });
     }
     const portableFile = full("portable-file-", Buffer.from("£"));
     fs.writeFileSync(portableFile, Buffer.from([0, 254, 255, 13, 10]));
-    unsafe.push({ name: "portable UTF8 file", pathname: portableFile });
+    unsafe.push({
+      name: "portable UTF8 file",
+      pathname: portableFile,
+      kind: "unsafe",
+    });
     unsafe.push({
       name: "portable file ancestor preserves ENOTDIR",
       pathname: Buffer.concat([portableFile, Buffer.from("/child")]),
+      kind: "enotdir",
     });
     const rawLink = full("link-", Buffer.from([0xfe]));
     fs.mkdirSync(path.join(scratch, "actual", "child"), { recursive: true });
@@ -145,6 +130,7 @@ test(
     unsafe.push({
       name: "portable symlink ancestor",
       pathname: Buffer.from(path.join(scratch, "portable-link-£", "child")),
+      kind: "unsafe",
     });
     fs.mkdirSync(
       Buffer.concat([
@@ -158,21 +144,65 @@ test(
         ? "FE symlink ancestor"
         : "FE absent link path refusal",
       pathname: Buffer.concat([rawLink, Buffer.from("/child")]),
+      kind: rawLinkSupported ? "unsafe" : "absent",
     });
+    const rawFileSupported = capability[0]!.file === "preserved";
     unsafe.push({
-      name:
-        capability[0]!.file === "preserved"
-          ? "FE file ancestor preserves ENOTDIR"
-          : "FE absent file ancestor refusal",
+      name: rawFileSupported
+        ? "FE file ancestor preserves ENOTDIR"
+        : "FE absent file ancestor refusal",
       pathname: Buffer.concat([unsafe[0]!.pathname, Buffer.from("/child")]),
+      kind: rawFileSupported ? "enotdir" : "absent",
     });
     for (const item of unsafe) {
-      for (const role of ["", "repo", "output", "snapshot"] as const)
+      for (const role of ["", "repo", "output", "snapshot"] as const) {
+        let error: Buffer | null = null,
+          op = "",
+          errorPath: Buffer | null = null,
+          detail = "",
+          missing = false;
+        if (item.kind === "unsafe") {
+          error = Buffer.concat([
+            Buffer.from("unsafe configuration root "),
+            item.pathname,
+          ]);
+        } else if (item.kind === "enotdir") {
+          op = "lstat";
+          errorPath = item.pathname;
+          detail = "not a directory";
+          error = Buffer.concat([
+            Buffer.from("lstat "),
+            item.pathname,
+            Buffer.from(": not a directory"),
+          ]);
+        } else if (role === "repo" || role === "snapshot") {
+          op = "open";
+          errorPath = item.pathname;
+          detail = "no such file or directory";
+          missing = true;
+          error = Buffer.concat([
+            Buffer.from("open "),
+            item.pathname,
+            Buffer.from(": no such file or directory"),
+          ]);
+        } else if (role === "output") {
+          op = "openat";
+          errorPath = Buffer.from("skills");
+          detail = "no such file or directory";
+          missing = true;
+          error = Buffer.from("openat skills: no such file or directory");
+        }
         cases.push({
           Name: `${item.name} ${role || "direct"}`,
-          Path: item.pathname.toString("base64"),
+          Path: item.pathname,
           Role: role,
+          Error: error,
+          Op: op,
+          ErrorPath: errorPath,
+          Detail: detail,
+          Missing: missing,
         });
+      }
     }
     const ordinary = path.join(scratch, "ordinary");
     const rawDirectory = full("directory-", Buffer.from([0xff]));
@@ -194,26 +224,28 @@ test(
           : "raw directory path refusal",
         rawDirectory,
       ],
-      ["genuine UFFFD decoy directory", full("file-", Buffer.from("�"))],
+      ["genuine UFFFD decoy directory", full("file-", Buffer.from("\ufffd"))],
       ["missing raw directory", full("missing-", Buffer.from([0xfe]))],
     ] as const)
-      cases.push({ Name: name, Path: pathname.toString("base64"), Role: "" });
+      cases.push({
+        Name: name,
+        Path: pathname,
+        Role: "",
+        Error: null,
+        Op: "",
+        ErrorPath: null,
+        Detail: "",
+        Missing: false,
+      });
     const repo = path.join(scratch, "repo");
     const snapshot = path.join(scratch, "snapshot");
     fs.mkdirSync(repo);
     fs.mkdirSync(snapshot);
     const output = path.join(scratch, "output");
-    const expected = await oracle(path.join(scratch, "oracle"), {
-      Cases: cases,
-      Repo: Buffer.from(repo).toString("base64"),
-      Output: Buffer.from(output).toString("base64"),
-      Snapshot: Buffer.from(snapshot).toString("base64"),
-      Capability: capability,
-    });
     const before = inventory(Buffer.from(scratch));
-    for (const row of expected)
+    for (const row of cases)
       await t.test(row.Name, async () => {
-        const pathname = decodeByteString(Buffer.from(row.Path, "base64"));
+        const pathname = decodeByteString(row.Path);
         let failure: unknown;
         try {
           if (row.Role === "") configurationRoot(pathname);
@@ -248,10 +280,10 @@ test(
         }
         if (row.Error === null) assert.equal(failure, undefined);
         else {
-          assert.ok(failure instanceof Error, "Go refused the raw root");
+          assert.ok(failure instanceof Error, "expected raw root refusal");
           assert.deepEqual(
             Buffer.from(encodeByteString(failure.message)),
-            Buffer.from(row.Error, "base64"),
+            row.Error,
           );
           assert.equal(isNotExist(failure), row.Missing);
           if (row.Op !== "") {
@@ -259,7 +291,7 @@ test(
             assert.equal(failure.op, row.Op);
             assert.deepEqual(
               Buffer.from(encodeByteString(failure.path)),
-              Buffer.from(row.ErrorPath!, "base64"),
+              row.ErrorPath!,
             );
             assert.equal(failure.detail, row.Detail);
           }

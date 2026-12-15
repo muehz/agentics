@@ -10,8 +10,6 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { fixtureTempDir as tmpdir } from "./testing/fs-fixtures.ts";
 import { join, win32 } from "node:path";
-import { expectedJson } from "../testing/binary-expectations.ts";
-import { inputTree, jsonPaths } from "../encoding/vectors/fixture-inputs.ts";
 import {
   windowsDriveEnvironment,
   withWindowsDriveEnvironment,
@@ -145,85 +143,95 @@ test(
     const cwd = join(temporary, "日本 cwd");
     fs.mkdirSync(cwd);
     const drive = win32.parse(cwd).root.slice(0, 2);
-    const names = [
-      "",
-      ".",
-      "..",
-      "child",
-      "child.",
-      "child ",
-      "child/../leaf",
-      "child/.. /leaf",
-      "child/./leaf",
-      "...",
-      "a?b",
-      "日本<&>",
-      drive,
-      drive + ".",
-      drive + "leaf",
-      drive + "\\",
-      cwd,
-      cwd + "\\",
-      cwd + "\\NUL",
-      "\\\\?\\" + cwd,
-      "\\\\?\\" + cwd + ".",
-      "\\\\?\\" + cwd + "\\..",
-      "\\\\?\\" + drive + "\\",
-      "\\\\server\\share\\",
-      "\\\\server\\share\\child",
-      "\\\\?\\UNC\\server\\share\\child",
-      "\\\\?\\UNC",
-      "\\??\\" + drive + "\\child",
-    ];
-    const driveEnvironment = windowsDriveEnvironment(),
-      roots = { case: temporary };
-    const expected = await expectedJson<
-      { name: string; absolute: string; error: string; parent: string }[]
-    >({
-      id: "gocompat/windows-full-path",
-      base: temporary,
-      roots,
-      input: jsonPaths({ text: ["cwd", "names.*"] }).encode(
-        { cwd, names },
-        roots,
-      ),
-      trees: { cwd: inputTree(cwd) },
-      environment: jsonPaths({
-        text: ["AGENTICS_FULL_PATH_CWD", "AGENTICS_FULL_PATH_NAMES.*"],
-      }).encode(
-        { AGENTICS_FULL_PATH_CWD: cwd, AGENTICS_FULL_PATH_NAMES: names },
-        roots,
-      ) as Record<string, unknown>,
-      controls: { driveEnvironment, fixtureDrive: drive },
-      paths: { text: ["*.name", "*.absolute", "*.error", "*.parent"] },
-    });
-    // These two parents are above the bound fixture root. Their recorded
-    // values contain the original host's temp path, so use this host's path.
     const tempParent = win32.dirname(temporary);
-    const parentsOutsideFixture = new Map([
-      ["..", tempParent],
-      ["\\\\?\\" + cwd + "\\..", "\\\\?\\" + tempParent],
-    ]);
+    const expected: readonly {
+      name: string;
+      absolute: string;
+      parent: string;
+    }[] = [
+      { name: "", absolute: cwd, parent: temporary },
+      { name: ".", absolute: cwd, parent: temporary },
+      { name: "..", absolute: temporary, parent: tempParent },
+      { name: "child", absolute: `${cwd}\\child`, parent: cwd },
+      { name: "child.", absolute: `${cwd}\\child`, parent: cwd },
+      { name: "child ", absolute: `${cwd}\\child`, parent: cwd },
+      { name: "child/../leaf", absolute: `${cwd}\\leaf`, parent: cwd },
+      {
+        name: "child/.. /leaf",
+        absolute: `${cwd}\\child\\.. \\leaf`,
+        parent: `${cwd}\\child\\.. `,
+      },
+      {
+        name: "child/./leaf",
+        absolute: `${cwd}\\child\\leaf`,
+        parent: `${cwd}\\child`,
+      },
+      { name: "...", absolute: cwd, parent: temporary },
+      { name: "a?b", absolute: `${cwd}\\a?b`, parent: cwd },
+      { name: "日本<&>", absolute: `${cwd}\\日本<&>`, parent: cwd },
+      { name: drive, absolute: cwd, parent: temporary },
+      { name: drive + ".", absolute: cwd, parent: temporary },
+      { name: drive + "leaf", absolute: `${cwd}\\leaf`, parent: cwd },
+      { name: drive + "\\", absolute: `${drive}\\`, parent: `${drive}\\` },
+      { name: cwd, absolute: cwd, parent: temporary },
+      { name: cwd + "\\", absolute: cwd, parent: temporary },
+      { name: cwd + "\\NUL", absolute: "\\\\.\\NUL", parent: "\\\\.\\NUL" },
+      {
+        name: "\\\\?\\" + cwd,
+        absolute: `\\\\?\\${cwd}`,
+        parent: `\\\\?\\${temporary}`,
+      },
+      {
+        name: "\\\\?\\" + cwd + ".",
+        absolute: `\\\\?\\${cwd}`,
+        parent: `\\\\?\\${temporary}`,
+      },
+      {
+        name: "\\\\?\\" + cwd + "\\..",
+        absolute: `\\\\?\\${temporary}`,
+        parent: `\\\\?\\${tempParent}`,
+      },
+      {
+        name: "\\\\?\\" + drive + "\\",
+        absolute: `\\\\?\\${drive}\\`,
+        parent: `\\\\?\\${drive}\\`,
+      },
+      {
+        name: "\\\\server\\share\\",
+        absolute: "\\\\server\\share\\",
+        parent: "\\\\server\\share\\",
+      },
+      {
+        name: "\\\\server\\share\\child",
+        absolute: "\\\\server\\share\\child",
+        parent: "\\\\server\\share\\",
+      },
+      {
+        name: "\\\\?\\UNC\\server\\share\\child",
+        absolute: "\\\\?\\UNC\\server\\share\\child",
+        parent: "\\\\?\\UNC\\server\\share\\",
+      },
+      {
+        name: "\\\\?\\UNC",
+        absolute: "\\\\?\\UNC",
+        parent: "\\\\?\\UNC",
+      },
+      {
+        name: "\\??\\" + drive + "\\child",
+        absolute: `${drive}\\??\\${drive}\\child`,
+        parent: `${drive}\\??\\${drive}\\`,
+      },
+    ];
+    const names = expected.map((row) => row.name);
+    const driveEnvironment = windowsDriveEnvironment();
     await withWindowsDriveEnvironment(driveEnvironment, async () => {
       const native = queryWindowsFullPaths(names, { cwd });
       const resolve = createWindowsFullPathResolver((requests) =>
         requests.map((name) => native[names.indexOf(name)]!),
       );
       for (const row of expected) {
-        if (row.error)
-          assert.throws(
-            () => resolve(row.name, cwd),
-            { message: row.error },
-            row.name,
-          );
-        else {
-          assert.equal(resolve(row.name, cwd), row.absolute, row.name);
-          assert.equal(
-            windowsPathDir(row.absolute),
-            parentsOutsideFixture.get(row.name) ?? row.parent,
-            row.name,
-          );
-        }
+        assert.equal(resolve(row.name, cwd), row.absolute, row.name);
+        assert.equal(windowsPathDir(row.absolute), row.parent, row.name);
       }
     });
   },

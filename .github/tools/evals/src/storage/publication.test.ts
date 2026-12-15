@@ -24,8 +24,6 @@ import type {
   NoReplacePublicationDeps,
 } from "./publication.ts";
 import { FilesystemError, isNotExist } from "../platform/fs-error.ts";
-import { expectedJson } from "../testing/binary-expectations.ts";
-import { inputTree } from "../encoding/vectors/fixture-inputs.ts";
 import { decodeByteString, encodeByteString } from "../encoding/byte-string.ts";
 import { WindowsPublicationCapabilityError } from "./windows-publication.ts";
 
@@ -51,34 +49,6 @@ test(
       ...names,
       Buffer.from([0xfe]),
     ]);
-    const oracle = await expectedJson<{
-      Rows: {
-        Index: number;
-        Operation: string;
-        Name: string;
-        Failure: boolean;
-        Existing: boolean;
-        Missing: boolean;
-        Code: number;
-        Tree: { Name: string; Data: string; Mode: number }[];
-      }[];
-      RawRoot: {
-        Failure: boolean;
-        Missing: boolean;
-        Code: number;
-        Tree: { Name: string; Data: string; Mode: number }[];
-      };
-    }>({
-      id: "storage/publication-raw",
-      base,
-      input: {
-        names: names.map((name) => name.toString("base64")),
-        mode: 0o600,
-        capability,
-      },
-      trees: inputTree(base, { exclude: ["names.json", "raw-publication.go"] }),
-      controls: { umask: process.umask() },
-    });
     const byteTree = async (directory: string) => {
       const result: { Name: string; Data: string; Mode: number }[] = [];
       for (const name of (
@@ -98,22 +68,24 @@ test(
       }
       return result;
     };
-    for (const row of oracle.Rows)
-      await t.test(
-        `${row.Operation} ${Buffer.from(row.Name, "base64").toString("hex")}`,
-        async () => {
-          const directory = path.join(base, `ts-${row.Operation}-${row.Index}`);
+    const replacementBin = Buffer.from("\ufffd.bin");
+    const treeEntry = (name: Buffer, data: string) => ({
+      Name: name.toString("base64"),
+      Data: Buffer.from(data).toString("base64"),
+      Mode: 0o600,
+    });
+    for (const [index, bytes] of names.entries())
+      for (const operation of ["metadata", "link", "cleanup"] as const)
+        await t.test(`${operation} ${bytes.toString("hex")}`, async () => {
+          const directory = path.join(base, `ts-${operation}-${index}`);
           await fs.mkdir(directory);
-          const bytes = Buffer.from(row.Name, "base64");
           const target = Buffer.concat([Buffer.from(directory + "/"), bytes]);
-          const supported =
-            capability.find((item) => item.name === row.Name)!.file ===
-            "preserved";
-          assert.equal(row.Existing, row.Operation !== "link" && supported);
-          assert.equal(row.Failure, !supported || row.Operation === "cleanup");
-          if (row.Existing)
+          const supported = capability[index]!.file === "preserved";
+          const existing = operation !== "link" && supported;
+          const expectsFailure = !supported || operation === "cleanup";
+          if (existing)
             await fs.writeFile(target, "old raw target", { mode: 0o600 });
-          else if (row.Operation !== "link") {
+          else if (operation !== "link") {
             await assert.rejects(
               fs.writeFile(target, "old raw target", { mode: 0o600 }),
               { code: "EILSEQ" },
@@ -131,13 +103,13 @@ test(
           const name = decodeByteString(bytes);
           let failure: unknown;
           try {
-            if (row.Operation === "metadata")
+            if (operation === "metadata")
               await publishMetadata(
                 directory,
                 name,
                 Buffer.from("new raw target"),
               );
-            else if (row.Operation === "link")
+            else if (operation === "link")
               await publishNoReplace(
                 directory + "/" + name,
                 Buffer.from("exclusive raw target"),
@@ -169,25 +141,46 @@ test(
           }
           assert.equal(
             failure !== undefined,
-            row.Failure,
+            expectsFailure,
             failure instanceof Error ? failure.message : String(failure),
           );
-          assert.equal(isNotExist(failure), row.Missing);
-          if (row.Code !== 0)
+          assert.equal(isNotExist(failure), false);
+          if (!supported)
             assert.ok(
               causes(failure).some(
                 (error) =>
                   error instanceof Error &&
-                  Math.abs((error as NodeJS.ErrnoException).errno ?? 0) ===
-                    row.Code,
+                  (error as NodeJS.ErrnoException).code === "EILSEQ",
               ),
-              "native refusal retains Go errno",
+              "native refusal retains EILSEQ",
             );
-          else if (row.Failure)
+          else if (expectsFailure)
             assert.match((failure as Error).message, /short write/);
-          assert.deepEqual(await byteTree(directory), row.Tree);
-        },
-      );
+          const expectedTree: { Name: string; Data: string; Mode: number }[] =
+            [];
+          if (!bytes.equals(replacementBin))
+            expectedTree.push(
+              treeEntry(replacementBin, "replacement sentinel"),
+            );
+          if (supported)
+            expectedTree.push(
+              treeEntry(
+                bytes,
+                operation === "metadata"
+                  ? "new raw target"
+                  : operation === "link"
+                    ? "exclusive raw target"
+                    : "old raw target",
+              ),
+            );
+          expectedTree.sort((a, b) =>
+            Buffer.compare(
+              Buffer.from(a.Name, "base64"),
+              Buffer.from(b.Name, "base64"),
+            ),
+          );
+          assert.deepEqual(await byteTree(directory), expectedTree);
+        });
     await t.test("raw output root", async () => {
       const native = Buffer.concat([
         Buffer.from(base + "/ts-raw-root-"),
@@ -207,20 +200,21 @@ test(
       } catch (error) {
         failure = error;
       }
-      assert.equal(failure !== undefined, oracle.RawRoot.Failure);
-      assert.equal(isNotExist(failure), oracle.RawRoot.Missing);
-      if (oracle.RawRoot.Code !== 0)
+      assert.equal(failure !== undefined, !supported);
+      assert.equal(isNotExist(failure), !supported);
+      if (!supported)
         assert.ok(
           causes(failure).some(
             (error) =>
               error instanceof Error &&
-              Math.abs((error as NodeJS.ErrnoException).errno ?? 0) ===
-                oracle.RawRoot.Code,
+              (error as NodeJS.ErrnoException).code === "ENOENT",
           ),
         );
       assert.deepEqual(
         supported ? await byteTree(directory) : [],
-        oracle.RawRoot.Tree,
+        supported
+          ? [treeEntry(Buffer.from("final"), "native raw output root")]
+          : [],
       );
     });
   },
@@ -1009,40 +1003,84 @@ test("negative: invalid output roots fail before candidate generation", async (t
   assert.equal(await fs.readFile(path.join(dir, "final"), "utf8"), "old");
 });
 
-test("replacement lifecycle matches Go messages, candidate bytes and operation counts", async (t) => {
+test("replacement lifecycle preserves messages, candidate bytes and operation counts", async (t) => {
   const base = await fixture(t);
-  const report = await expectedJson<{
-    Rows: {
-      Case: string;
-      Error: string;
-      Candidate: string;
-      Final: string;
-      Closes: number;
-      Removes: number;
-    }[];
-  }>({
-    id: "storage/publication-lifecycle",
-    base,
-    input: {
-      cases: [
-        "short",
-        "write",
-        "write-close-remove",
-        "close",
-        "close-remove",
-        "chmod",
-        "chmod-remove",
-        "rename",
-        "candidate",
-      ],
-      initial: "old",
-      replacement: "new",
-      mode: 0o600,
+  const candidatePath = `<dir>${path.sep}candidate`;
+  const rows = [
+    {
+      Case: "short",
+      Error: "publication failed: short write",
+      Candidate: "ABSENT",
+      Final: "old",
+      Closes: 1,
+      Removes: 1,
     },
-    trees: inputTree(base, { exclude: ["probe.go"] }),
-    paths: { text: ["Rows.*.Error"] },
-  });
-  for (const row of report.Rows) {
+    {
+      Case: "write",
+      Error: "publication failed: write",
+      Candidate: "ABSENT",
+      Final: "old",
+      Closes: 1,
+      Removes: 1,
+    },
+    {
+      Case: "write-close-remove",
+      Error: `publication failed: incomplete candidate retained at ${candidatePath}: write\nclose\nremove`,
+      Candidate: "n",
+      Final: "old",
+      Closes: 1,
+      Removes: 1,
+    },
+    {
+      Case: "close",
+      Error: "publication failed: close",
+      Candidate: "ABSENT",
+      Final: "old",
+      Closes: 1,
+      Removes: 1,
+    },
+    {
+      Case: "close-remove",
+      Error: `publication failed: incomplete candidate retained at ${candidatePath}: close\nremove`,
+      Candidate: "new",
+      Final: "old",
+      Closes: 1,
+      Removes: 1,
+    },
+    {
+      Case: "chmod",
+      Error: "publication failed: chmod",
+      Candidate: "ABSENT",
+      Final: "old",
+      Closes: 1,
+      Removes: 1,
+    },
+    {
+      Case: "chmod-remove",
+      Error: `publication failed: incomplete candidate retained at ${candidatePath}: chmod\nremove`,
+      Candidate: "new",
+      Final: "old",
+      Closes: 1,
+      Removes: 1,
+    },
+    {
+      Case: "rename",
+      Error: `publish final: complete candidate retained at ${candidatePath}: rename`,
+      Candidate: "new",
+      Final: "old",
+      Closes: 1,
+      Removes: 0,
+    },
+    {
+      Case: "candidate",
+      Error: "candidate",
+      Candidate: "ABSENT",
+      Final: "old",
+      Closes: 0,
+      Removes: 0,
+    },
+  ];
+  for (const row of rows) {
     const dir = path.join(base, `typescript-${row.Case}`);
     await fs.mkdir(dir);
     await fs.writeFile(path.join(dir, "final"), "old");
@@ -1105,50 +1143,38 @@ test("replacement lifecycle matches Go messages, candidate bytes and operation c
 });
 
 test(
-  "negative: POSIX directory destination retains the completed candidate with Go EEXIST",
+  "negative: POSIX directory destination retains the completed candidate with EEXIST",
   { skip: process.platform === "win32" && "Native POSIX Root.Rename contract" },
   async (t) => {
     const base = await fixture(t);
-    const report = await expectedJson<{
-      Rows: {
-        Case: string;
-        Error: string;
-        Exists: boolean;
-        Missing: boolean;
-        Code: number;
-        Candidate: string;
-        Mode: number;
-        Final: string;
-        Sentinel: string;
-        Calls: string[];
-      }[];
-    }>({
-      id: "storage/publication-directory",
-      base,
-      input: {
-        cases: ["directory-link", "directory"],
-        sentinel: "untouched",
-        mode: 0o600,
+    const rows = [
+      {
+        Case: "directory-link",
+        Error: "",
+        Exists: false,
+        Missing: false,
+        Code: 0,
+        Candidate: "ABSENT",
+        Mode: 0,
+        Final: "new",
+        Sentinel: "untouched",
+        Calls: ["candidate", "write", "close", "chmod"],
       },
-      trees: inputTree(base, { exclude: ["directory-probe.go"] }),
-      paths: { text: ["Rows.*.Error"] },
-      controls: { umask: process.umask() },
-    });
-    assert.equal(report.Rows.length, 2);
-    assert.deepEqual(report.Rows[1], {
-      Case: "directory",
-      Error:
-        "publish final: complete candidate retained at <dir>/candidate: renameat candidate final: file exists",
-      Exists: true,
-      Missing: false,
-      Code: 17,
-      Candidate: "new",
-      Mode: 0o600,
-      Final: "directory:unchanged",
-      Sentinel: "untouched",
-      Calls: ["candidate", "write", "close", "chmod"],
-    });
-    for (const row of report.Rows) {
+      {
+        Case: "directory",
+        Error:
+          "publish final: complete candidate retained at <dir>/candidate: renameat candidate final: file exists",
+        Exists: true,
+        Missing: false,
+        Code: 17,
+        Candidate: "new",
+        Mode: 0o600,
+        Final: "directory:unchanged",
+        Sentinel: "untouched",
+        Calls: ["candidate", "write", "close", "chmod"],
+      },
+    ];
+    for (const row of rows) {
       const dir = path.join(base, `typescript-${row.Case}`);
       await fs.mkdir(dir);
       await fs.mkdir(path.join(dir, "target"));

@@ -1,4 +1,3 @@
-import assert from "node:assert/strict";
 import {
   mkdtempSync,
   mkdirSync,
@@ -13,96 +12,10 @@ import { dirname, join } from "node:path";
 import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { artifactPrompt } from "../artifact-prompt.ts";
-import {
-  buildConfiguration,
-  type ConfigurationPacketOptions,
-} from "../configuration.ts";
+import type { ConfigurationPacketOptions } from "../configuration.ts";
 import { writeFixture } from "../fixtures/fixture-repo.ts";
-import { expectedJson } from "../../testing/binary-expectations.ts";
-import { inputTree, jsonPaths } from "../../encoding/vectors/fixture-inputs.ts";
-import { legacyRecordedInputTree, withPagingFiles } from "./recorded-prompt.ts";
 
 export const here = dirname(dirname(fileURLToPath(import.meta.url)));
-export async function expectedConfiguration(
-  scratch: string,
-  options: ConfigurationPacketOptions,
-  fixture: "synthetic" | "renderer-collision" = "synthetic",
-) {
-  const roots = { case: scratch };
-  const output = await expectedJson<{
-    Version: string;
-    Result: { identity: unknown; inputs: unknown };
-    Files: string[];
-    Shared: Record<string, string>;
-    Tree: Record<string, string>;
-    Error: string;
-  }>({
-    id: `packet/configuration-${fixture}`,
-    base: scratch,
-    roots,
-    args: [join(scratch, "oracle")],
-    input: jsonPaths({
-      text: ["RepoRoot", "SnapshotRoot", "OutputDir"],
-    }).encode(
-      {
-        RepoRoot: options.repoRoot,
-        SnapshotRoot: options.snapshotRoot,
-        Skill: options.skill,
-        Scenario: options.scenario,
-        Configuration: options.configuration,
-        OutputDir: options.outputDir,
-        Depth: options.depth,
-        SharedInputs: Object.fromEntries(
-          [...(options.sharedInputs ?? [])].map(([key, bytes]) => [
-            key,
-            Buffer.from(bytes).toString("base64"),
-          ]),
-        ),
-      },
-      roots,
-    ),
-    trees: jsonPaths({
-      base64: ["repo.*.target", "snapshot.*.target", "output.*.target"],
-    }).encode(
-      {
-        repo: legacyRecordedInputTree(inputTree(options.repoRoot)),
-        snapshot: options.snapshotRoot
-          ? legacyRecordedInputTree(inputTree(options.snapshotRoot))
-          : [],
-        output: inputTree(options.outputDir),
-      },
-      roots,
-    ),
-    paths: {
-      text: ["Error", "Path"],
-      omit: fixture === "renderer-collision" ? ["Tree"] : [],
-    },
-  });
-  assert.equal(output.Version, "go1.27.4");
-  return output;
-}
-export function compareResult(
-  result: Awaited<ReturnType<typeof buildConfiguration>>,
-  outputDir: string,
-  oracle: Awaited<ReturnType<typeof expectedConfiguration>>,
-) {
-  assert.equal(oracle.Error, "");
-  assert.deepEqual(tree(outputDir), withPagingFiles(oracle.Tree));
-  assert.deepEqual(
-    { identity: result.identity, inputs: result.inputs },
-    oracle.Result,
-  );
-  assert.deepEqual(result.files, oracle.Files);
-  assert.deepEqual(
-    Object.fromEntries(
-      [...result.sharedInputs].map(([key, bytes]) => [
-        key,
-        bytes.toString("base64"),
-      ]),
-    ),
-    oracle.Shared,
-  );
-}
 export function setup(t: TestContext) {
   const scratch = mkdtempSync(
     join(canonicalTmpdir(), "agentics-configuration-"),

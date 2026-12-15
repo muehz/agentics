@@ -17,15 +17,8 @@ import {
 } from "./testing/legacy.ts";
 import { probeRawNames } from "../platform/testing/fs-fixtures.ts";
 import { decodeByteString, encodeByteString } from "../encoding/byte-string.ts";
-import { expectedCli, expectedJson } from "../testing/binary-expectations.ts";
 import { runOwnedProcess } from "../testing/owned-process.ts";
-import { inputTree, jsonPaths } from "../encoding/vectors/fixture-inputs.ts";
-import {
-  legacyRecordedInputTree,
-  withAgenticsPrompt,
-  withMovedEvalTree,
-  withPagingTree,
-} from "./testing/recorded-prompt.ts";
+import { withAgenticsPrompt } from "./testing/recorded-prompt.ts";
 
 if (process.platform !== "win32") {
   const originalUmask = process.umask(0o022);
@@ -144,94 +137,51 @@ test(
         timedOut: false,
       };
     }
-    const byteTree = async (directory: string) => inputTree(directory);
-    const reference = await expectedCli({
-      id: "packet/legacy-raw-cli",
-      base,
-      args: argv,
-      input: { skill: "docs", scenario: "happy", depth: 1, capability },
-      trees: {
-        repo: legacyRecordedInputTree(inputTree(repo)),
-        output: inputTree(out),
-      },
-      outputTrees: { output: out },
-      exits: [0],
-      streamPaths: { stdout: true, stderr: true },
-    });
-    const expected = reference.result;
-
-    assert.equal(expected.exitCode, 0, expected.stderr.toString());
-    assert.deepEqual(expected.stderr, Buffer.alloc(0));
-    const rawLine = Buffer.concat([
-      Buffer.from("skills/docs/references/"),
-      names[0]!,
-      Buffer.from("\n"),
+    async function byteFiles(directory: string): Promise<Map<string, Buffer>> {
+      const files = new Map<string, Buffer>();
+      const walk = async (current: Buffer, relative = Buffer.alloc(0)) => {
+        for (const entry of (
+          await fs.readdir(current, { encoding: "buffer", withFileTypes: true })
+        ).sort((a, b) => Buffer.compare(a.name, b.name))) {
+          const full = Buffer.concat([current, Buffer.from("/"), entry.name]);
+          const rel = relative.length
+            ? Buffer.concat([relative, Buffer.from("/"), entry.name])
+            : entry.name;
+          if (entry.isDirectory()) await walk(full, rel);
+          else files.set(rel.toString("hex"), await fs.readFile(full));
+        }
+      };
+      await walk(Buffer.from(directory));
+      return files;
+    }
+    const nestedDirs = [
+      Buffer.from("£-dir"),
+      ...(capability.at(-1)!.directory === "preserved" ? [rawNested] : []),
+    ];
+    const bodyPaths: Buffer[] = [
+      Buffer.from(".github/evals/skills/docs.md"),
+      Buffer.from("_eval/bank.md"),
+      Buffer.from("_eval/rubric.md"),
+      Buffer.from("skills/docs/SKILL.md"),
+      Buffer.from("skills/docs/references/raw-alias.md"),
+      ...names.map((name) =>
+        Buffer.concat([Buffer.from("skills/docs/references/"), name]),
+      ),
+      ...nestedDirs.map((nested) =>
+        Buffer.concat([
+          Buffer.from("skills/docs/references/"),
+          nested,
+          Buffer.from("/leaf.md"),
+        ]),
+      ),
+      Buffer.from(RUBRIC_FILE),
+      Buffer.from("skills/forge/references/evals/skill-eval-runner-prompt.md"),
+    ].sort(Buffer.compare);
+    const expectedStdout = Buffer.concat([
+      Buffer.from("prompt.md\n"),
+      ...bodyPaths.map((item) => Buffer.concat([item, Buffer.from("\n")])),
+      Buffer.from(`packet: ${out} (${bodyPaths.length + 1} files)\n`),
     ]);
-    assert.equal(
-      expected.stdout.includes(rawLine),
-      true,
-      "Go must copy the exact first supported filename",
-    );
-    // The recorded Go tree predates the paging paragraph and .github/evals/.
-    const expectedTree = withMovedEvalTree(
-      withPagingTree(reference.effects.output!),
-    );
-    for (const name of names)
-      assert.equal(
-        expectedTree.some((entry) =>
-          Buffer.from(entry.name, "base64").equals(
-            Buffer.concat([Buffer.from("skills/docs/references/"), name]),
-          ),
-        ),
-        true,
-      );
-    const base64Name = (name: string) => Buffer.from(name).toString("base64");
-    const graderInputs = Object.entries({
-      "_eval/bank.md": ".github/evals/skills/docs.md",
-      "_eval/rubric.md": RUBRIC_FILE,
-    }).map(([alias, original]) => {
-      const entry = expectedTree.find(
-        (file) => file.name === base64Name(original),
-      );
-      assert.ok(entry?.kind === "file", original);
-      return { ...entry, name: base64Name(alias) };
-    });
-    const evalInsertAt = expectedTree.findIndex(
-      (entry) =>
-        entry.name !== "" &&
-        Buffer.compare(
-          Buffer.from(entry.name, "base64"),
-          Buffer.from("_eval"),
-        ) > 0,
-    );
-    expectedTree.splice(
-      evalInsertAt < 0 ? expectedTree.length : evalInsertAt,
-      0,
-      { ...expectedTree[0]!, name: base64Name("_eval") },
-      ...graderInputs,
-    );
-    const stdoutLines = expected.stdout.toString("latin1").split("\n");
-    const trailing = stdoutLines.at(-1) === "" ? stdoutLines.pop() : undefined;
-    const summaryLine = stdoutLines.pop()!;
-    const [promptLine, ...bodyLines] = stdoutLines;
-    const stdout = Buffer.from(
-      [
-        promptLine,
-        ...[
-          "_eval/bank.md",
-          "_eval/rubric.md",
-          ...bodyLines.map((line) =>
-            line.replaceAll("evals/skills/", ".github/evals/skills/"),
-          ),
-        ].sort(compareBytes),
-        summaryLine.replace(
-          /\((\d+) files\)$/,
-          (_, count) => `(${Number(count) + 2} files)`,
-        ),
-        ...(trailing !== undefined ? [""] : []),
-      ].join("\n"),
-      "latin1",
-    );
     await fs.rm(out, { recursive: true, force: true });
     const actual = await observed(process.execPath, [
       path.join(repoRoot, "src/cli/main.ts"),
@@ -239,13 +189,56 @@ test(
     ]);
     assert.deepEqual(
       actual,
-      { ...expected, stdout },
-      "raw stdout and CLI result must match Go with the grader input aliases",
+      {
+        exitCode: 0,
+        signal: null,
+        stdout: expectedStdout,
+        stderr: Buffer.alloc(0),
+        timedOut: false,
+      },
+      "raw stdout and CLI result must preserve physical filename bytes and grader input aliases",
+    );
+    const outFiles = await byteFiles(out);
+    assert.deepEqual(
+      [...outFiles.keys()].sort(),
+      [Buffer.from("prompt.md"), ...bodyPaths]
+        .map((item) => item.toString("hex"))
+        .sort(),
+    );
+    for (const name of names)
+      assert.deepEqual(
+        outFiles.get(
+          Buffer.concat([
+            Buffer.from("skills/docs/references/"),
+            name,
+          ]).toString("hex"),
+        ),
+        Buffer.from(`RAW-${name.toString("hex")}\n`),
+      );
+    for (const nested of nestedDirs)
+      assert.deepEqual(
+        outFiles.get(
+          Buffer.concat([
+            Buffer.from("skills/docs/references/"),
+            nested,
+            Buffer.from("/leaf.md"),
+          ]).toString("hex"),
+        ),
+        Buffer.from("RAW-NESTED\n"),
+      );
+    assert.deepEqual(
+      outFiles.get(
+        Buffer.from("skills/docs/references/raw-alias.md").toString("hex"),
+      ),
+      Buffer.from(`RAW-${names[0]!.toString("hex")}\n`),
     );
     assert.deepEqual(
-      await byteTree(out),
-      expectedTree,
-      "packet tree must preserve physical filename bytes and each distinct payload",
+      outFiles.get(Buffer.from("_eval/bank.md").toString("hex")),
+      outFiles.get(Buffer.from(".github/evals/skills/docs.md").toString("hex")),
+    );
+    assert.deepEqual(
+      outFiles.get(Buffer.from("_eval/rubric.md").toString("hex")),
+      outFiles.get(Buffer.from(RUBRIC_FILE).toString("hex")),
     );
     const refused = capability.filter((row) => row.file === "EILSEQ");
     if (refused.length) {
@@ -253,41 +246,34 @@ test(
         Buffer.concat([
           Buffer.from(base + "/refused-output-"),
           Buffer.from(row.name, "base64"),
-        ]).toString("base64"),
+        ]),
       );
-      const input = { Repo: repo, Outputs: outputs };
-      const expected = await expectedJson<string[]>({
-        id: "packet/legacy-raw-output-refusal",
-        base,
-        input: jsonPaths({ text: ["Repo"], base64: ["Outputs.*"] }).encode(
-          input,
-          { case: base },
-        ),
-        trees: { repo: legacyRecordedInputTree(inputTree(repo)) },
-        controls: { capability },
-        paths: { base64: ["*"] },
-      });
-      const before = inputTree(base);
+      const before = await byteFiles(base);
       for (let i = 0; i < outputs.length; i++)
         await t.test(
           `native invalid-output refusal ${refused[i]!.name}`,
           async () => {
+            const expectedError = Buffer.concat([
+              Buffer.from("mkdir "),
+              outputs[i]!,
+              Buffer.from(": illegal byte sequence"),
+            ]);
             await assert.rejects(
               buildLegacy(
                 repo,
                 "docs",
                 "happy",
-                decodeByteString(Buffer.from(outputs[i]!, "base64")),
+                decodeByteString(outputs[i]!),
                 1,
                 artifactPrompt,
               ),
               (error) =>
                 error instanceof Error &&
                 Buffer.from(encodeByteString(error.message)).equals(
-                  Buffer.from(expected[i]!, "base64"),
+                  expectedError,
                 ),
             );
-            assert.deepEqual(inputTree(base), before);
+            assert.deepEqual(await byteFiles(base), before);
           },
         );
     }

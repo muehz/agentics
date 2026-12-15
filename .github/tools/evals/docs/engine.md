@@ -115,10 +115,8 @@ CI and Native verification run with Go removed from `PATH` in the shell that ins
 
 **Recorded expectations.** Encoding tests read JSON, text, and time cases under `src/encoding/vectors/`. The
 vendor-output tests check envelopes against all 21 rows in `src/compare/shims/fixtures/vendor-output-go.json` on every
-platform. Binary fixtures under `src/testing/fixtures/binary-expectations/` record a named case and platform, the input,
-expected output, and exit status. Provider tests read environment, response, and schema cases from
-`src/provider/fixtures/recorded-cases/` and native sharing and pipe-busy diagnostics from
-`src/provider/fixtures/redaction-windows-native.json`.
+platform. Provider tests read environment, response, and schema cases from `src/provider/fixtures/recorded-cases/` and
+native sharing and pipe-busy diagnostics from `src/provider/fixtures/redaction-windows-native.json`.
 
 **Native checks.** The POSIX suite exercises executable access relative to a directory descriptor, metadata and errno,
 and descriptor exhaustion with an `EMFILE` open check. Linux permission-denial cases that depend on non-root access run

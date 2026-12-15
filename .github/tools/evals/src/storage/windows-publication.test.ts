@@ -11,9 +11,7 @@ import { realpathSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fixtureTempDir as tmpdir } from "../platform/testing/fs-fixtures.ts";
-import { expectedJson } from "../testing/binary-expectations.ts";
 import { runOwnedProcess } from "../testing/owned-process.ts";
-import { inputTree } from "../encoding/vectors/fixture-inputs.ts";
 import { withWindowsHandle } from "../platform/testing/fs-fixtures.ts";
 import { publishMetadata } from "./publication.ts";
 import { FilesystemError } from "../platform/fs-error.ts";
@@ -66,7 +64,6 @@ console.log(JSON.stringify({error,code,pids}));
 `,
     );
     type PublicationRow = {
-      Engine: string;
       Case: string;
       Error: string;
       Code: number;
@@ -75,32 +72,93 @@ console.log(JSON.stringify({error,code,pids}));
       Held: string;
       Target: string;
     };
-    const cases = [
-      "collision",
-      "missing-parent",
-      "link-existing",
-      "rename-directory",
-      "rename-directory-link",
-      "rename-junction",
-      "rename-shared-dest",
-      "rename-ordinary-dest",
-      "rename-ordinary-source",
-    ];
-    const report = await expectedJson<{ Rows: PublicationRow[] }>({
-      id: "storage/windows-publication",
-      base,
-      input: { cases, initial: "old", candidate: "new", target: "untouched" },
-      trees: inputTree(base, {
-        exclude: ["config.json", "child.mjs"],
-      }),
-      controls: {
-        sharedDestination: { access: "readwrite", share: 7 },
-        ordinaryDestination: { access: "read", share: 3 },
-        ordinarySource: { access: "read", share: 3 },
+    const expectedRows: readonly PublicationRow[] = [
+      {
+        Case: "collision",
+        Error: "openat candidate: file exists",
+        Code: 536870942,
+        Final: "old",
+        Candidate: "new",
+        Held: "",
+        Target: "untouched",
       },
-      paths: { text: ["Rows.*.Error"] },
-    });
-    assert.equal(report.Rows.length, 9);
+      {
+        Case: "missing-parent",
+        Error:
+          "openat missing/candidate: The system cannot find the path specified.",
+        Code: 3,
+        Final: "old",
+        Candidate: "new",
+        Held: "",
+        Target: "untouched",
+      },
+      {
+        Case: "link-existing",
+        Error:
+          "link <dir>\\candidate <dir>\\final: Cannot create a file when that file already exists.",
+        Code: 183,
+        Final: "old",
+        Candidate: "new",
+        Held: "",
+        Target: "untouched",
+      },
+      {
+        Case: "rename-directory",
+        Error: "renameat candidate final: file exists",
+        Code: 536870942,
+        Final: "DIRECTORY",
+        Candidate: "new",
+        Held: "",
+        Target: "untouched",
+      },
+      {
+        Case: "rename-directory-link",
+        Error: "",
+        Code: 0,
+        Final: "new",
+        Candidate: "ABSENT",
+        Held: "",
+        Target: "untouched",
+      },
+      {
+        Case: "rename-junction",
+        Error: "",
+        Code: 0,
+        Final: "new",
+        Candidate: "ABSENT",
+        Held: "",
+        Target: "untouched",
+      },
+      {
+        Case: "rename-shared-dest",
+        Error: "",
+        Code: 0,
+        Final: "new",
+        Candidate: "ABSENT",
+        Held: "old",
+        Target: "untouched",
+      },
+      {
+        Case: "rename-ordinary-dest",
+        Error: "renameat candidate final: Access is denied.",
+        Code: 5,
+        Final: "old",
+        Candidate: "new",
+        Held: "old",
+        Target: "untouched",
+      },
+      {
+        Case: "rename-ordinary-source",
+        Error:
+          "renameat candidate final: The process cannot access the file because it is being used by another process.",
+        Code: 32,
+        Final: "old",
+        Candidate: "new",
+        Held: "new",
+        Target: "untouched",
+      },
+    ];
+    const cases = expectedRows.map((row) => row.Case);
     const state = async (name: string): Promise<string> => {
       try {
         return await fs.readFile(name, "utf8");
@@ -153,7 +211,6 @@ console.log(JSON.stringify({error,code,pids}));
           assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
         }
         return {
-          Engine: "typescript",
           Case: name,
           Error: child.error.replaceAll(dir, "<dir>"),
           Code: child.code,
@@ -182,32 +239,7 @@ console.log(JSON.stringify({error,code,pids}));
               : await observe(),
       );
     }
-    assert.equal(
-      actualRows.length,
-      9,
-      "every TypeScript child must execute during replay",
-    );
-    for (let i = 0; i < report.Rows.length; i++) {
-      const go = report.Rows[i]!,
-        actual = actualRows[i]!;
-      assert.deepEqual({ ...actual, Engine: "go" }, go, go.Case);
-      assert.equal(actual.Target, "untouched", go.Case);
-      if (go.Case === "rename-shared-dest")
-        assert.deepEqual(
-          [actual.Final, actual.Candidate, actual.Held, actual.Code],
-          ["new", "ABSENT", "old", 0],
-        );
-      if (go.Case === "rename-ordinary-dest")
-        assert.deepEqual(
-          [actual.Final, actual.Candidate, actual.Held, actual.Code],
-          ["old", "new", "old", 5],
-        );
-      if (go.Case === "rename-ordinary-source")
-        assert.deepEqual(
-          [actual.Final, actual.Candidate, actual.Held, actual.Code],
-          ["old", "new", "new", 32],
-        );
-    }
+    assert.deepEqual(actualRows, expectedRows);
   },
 );
 

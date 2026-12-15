@@ -7,8 +7,6 @@ if (process.platform !== "win32") {
 }
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
-import { expectedJson } from "../testing/binary-expectations.ts";
-import { inputTree } from "../encoding/vectors/fixture-inputs.ts";
 import { fixtureTempDir as tmpdir } from "../platform/testing/fs-fixtures.ts";
 import path from "node:path";
 import { test } from "node:test";
@@ -16,7 +14,7 @@ import { openRoot } from "./root.ts";
 import { publishFile } from "./publication.ts";
 
 test(
-  "negative: POSIX Root and replacement publication preserve Go component error precedence",
+  "negative: POSIX Root and replacement publication preserve component error precedence",
   {
     timeout: 120_000,
     skip:
@@ -30,21 +28,18 @@ test(
     );
     t.after(() => fs.rm(base, { recursive: true, force: true }));
     const rootDir = path.join(base, "root");
-    const expected = await expectedJson<
-      Record<string, { Error: string; Candidate: string }>
-    >({
-      id: "storage/posix-root-precedence",
-      base,
-      args: [rootDir],
-      input: {
-        openAndCandidate: ["missing/a\0b", "file/a\0b", "../a\0b", "dest/a\0b"],
-        destinations: ["dest/", "link/", "missing/", "outside/"],
-        outsideTarget: "/tmp",
-      },
-      trees: { root: inputTree(rootDir) },
-      controls: { umask: 0o022 },
-      paths: { text: ["*.Error"] },
-    });
+    const openAndCandidateErrors: Record<string, string> = {
+      "missing/a\0b": "openat missing/a\0b: no such file or directory",
+      "file/a\0b": "openat file/a\0b: not a directory",
+      "../a\0b": "openat ../a\0b: path escapes from parent",
+      "dest/a\0b": "openat dest/a\0b: invalid argument",
+    };
+    const destinationErrors: Record<string, string> = {
+      "dest/": `publish dest/: complete candidate retained at ${rootDir}/.candidate: renameat .candidate dest/: not a directory`,
+      "link/": `publish link/: complete candidate retained at ${rootDir}/.candidate: renameat .candidate link/: not a directory`,
+      "missing/": `publish missing/: complete candidate retained at ${rootDir}/.candidate: renameat .candidate missing/: not a directory`,
+      "outside/": `publish outside/: complete candidate retained at ${rootDir}/.candidate: renameat .candidate outside/: path escapes from parent`,
+    };
     async function initRoot() {
       await fs.rm(rootDir, { recursive: true, force: true });
       await fs.mkdir(rootDir);
@@ -61,15 +56,14 @@ test(
         return (error as Error).message;
       }
     }
-    for (const name of ["missing/a\0b", "file/a\0b", "../a\0b", "dest/a\0b"]) {
+    for (const [name, expectedError] of Object.entries(
+      openAndCandidateErrors,
+    )) {
       await t.test(`open ${JSON.stringify(name)}`, async () => {
         await initRoot();
         const root = await openRoot(rootDir);
         try {
-          assert.equal(
-            await errorOf(() => root.open(name)),
-            expected[`open:${name}`]!.Error,
-          );
+          assert.equal(await errorOf(() => root.open(name)), expectedError);
         } finally {
           await root.close();
         }
@@ -82,7 +76,7 @@ test(
               candidate: () => name,
             }),
           ),
-          expected[`candidate:${name}`]!.Error,
+          expectedError,
         );
         assert.equal(
           await fs.readFile(path.join(rootDir, "file"), "utf8"),
@@ -90,7 +84,7 @@ test(
         );
       });
     }
-    for (const name of ["dest/", "link/", "missing/", "outside/"]) {
+    for (const [name, expectedError] of Object.entries(destinationErrors)) {
       await t.test(`destination ${name}`, async () => {
         await initRoot();
         const error = await errorOf(() =>
@@ -106,10 +100,10 @@ test(
           });
         assert.equal(
           candidate,
-          expected[`destination:${name}`]!.Candidate,
+          "new",
           "candidate retained with complete bytes",
         );
-        assert.equal(error, expected[`destination:${name}`]!.Error);
+        assert.equal(error, expectedError);
         assert.equal(
           await fs.readFile(path.join(rootDir, "file"), "utf8"),
           "old",

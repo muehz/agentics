@@ -1,13 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { TreeEntry } from "../../encoding/vectors/fixture-inputs.ts";
 import {
   withAgenticsPrompt,
   withPaging,
   withPagingBase64,
-  withPagingFiles,
   withPagingText,
-  withPagingTree,
 } from "./recorded-prompt.ts";
 
 const anchor =
@@ -58,36 +55,6 @@ test("negative: an anchor that does not end its line is refused", () => {
 test("negative: a recorded prompt that already pages is refused", () => {
   assert.throws(() => withPaging(Buffer.from(after)), {
     message: /recorded Go prompt already holds the paging block/,
-  });
-});
-
-test("tree entries: only the prompt.md entry gains the block", () => {
-  const entries: TreeEntry[] = [
-    { name: b64("prompt.md"), kind: "file", mode: 0o644, data: b64(before) },
-    { name: b64("skills"), kind: "directory", mode: 0o755 },
-    { name: b64("skills/a.md"), kind: "file", mode: 0o644, data: b64(before) },
-  ];
-  assert.deepEqual(withPagingTree(entries), [
-    { name: b64("prompt.md"), kind: "file", mode: 0o644, data: b64(after) },
-    entries[1],
-    entries[2],
-  ]);
-});
-
-test("negative: tree entries without exactly one prompt.md file are refused", () => {
-  assert.throws(() => withPagingTree([]), {
-    message: /recorded Go tree holds 0 prompt.md files, not 1/,
-  });
-});
-
-test("path record: only prompt.md gains the block", () => {
-  const files = { "prompt.md": b64(before), _eval: b64(before) };
-  assert.deepEqual(withPagingFiles(files), {
-    "prompt.md": b64(after),
-    _eval: b64(before),
-  });
-  assert.throws(() => withPagingFiles({ _eval: b64(before) }), {
-    message: /recorded Go tree has no prompt.md/,
   });
 });
 
