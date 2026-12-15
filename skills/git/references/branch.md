@@ -163,7 +163,7 @@ Report the old name and the new name. Then report the upstream:
 name=$(cat -- "$AGX_BRANCH_FILE") || exit 1
 ref="refs/heads/$name"
 git check-ref-format "$ref" || exit 1
-git for-each-ref --format='%(refname) %(objectname) %(upstream) %(worktreepath) %(symref)' -- "$ref"
+git for-each-ref --format='ref=%(refname) tip=%(objectname) upstream=%(upstream) symref=%(symref) worktree=%(worktreepath)' -- "$ref"
 ```
 
 ```powershell
@@ -171,10 +171,11 @@ $name = (Get-Content -Raw -LiteralPath $env:AGX_BRANCH_FILE -ErrorAction Stop).T
 $ref = "refs/heads/$name"
 git check-ref-format "$ref"
 if ($LASTEXITCODE -ne 0) { return }
-git for-each-ref --format='%(refname) %(objectname) %(upstream) %(worktreepath) %(symref)' -- "$ref"
+git for-each-ref --format='ref=%(refname) tip=%(objectname) upstream=%(upstream) symref=%(symref) worktree=%(worktreepath)' -- "$ref"
 ```
 
-Use only the exact ref row. Read the repository from `git rev-parse --show-toplevel`. Stop on a missing, symbolic,
+Use only the exact ref row. Split at the first four spaces. Keep empty values and treat everything after `worktree=` as
+one path, including spaces. Read the repository from `git rev-parse --show-toplevel`. Stop on a missing, symbolic,
 protected or checked-out branch (including other worktrees). Respect repository protections and any known protected set.
 Keep inspection local, without a fetch or switch.
 
