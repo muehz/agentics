@@ -13,7 +13,7 @@ Its [outbound checks](../../gh/references/posting-envelope.md#outbound-checks) r
 ## Execution
 
 An execution is one `/agentics:triage pr` command plus the follow-ups the developer drives from it in the same
-conversation. Its key is `RUN_ID`, created fresh on every invocation (including `--no-sync` and fork PRs) in Phase 0.4
+conversation. Its key is `RUN_ID`, created fresh on every invocation (including `--no-sync` and fork PRs) in Phase 0.3
 ([`orchestration-lifecycle.md`](orchestration-lifecycle.md)). Re-typing `/agentics:triage pr` starts a new execution. An
 execution ends with the conversation; a later conversation never adopts an earlier rollup, an unattended run has no
 follow-ups, and a run that stops before posting begins no execution.
@@ -182,8 +182,10 @@ This alert is the rollup's **only** `@`-mention, and it renders **only** when `{
   preserved branch in the session report, not in the rollup.)
 - **A blocked push** (one item per run, however many rows show `Push Blocked`):
   `> {n}. **Push:** not pushed — {reason in one clause}; fixes for {sources} stay on the local branches named in the session report.`
-- **A skipped push on a fork PR** (one item per run):
+- **A skipped push on a fork PR** (one item per run). For `{FORK}=yes` use
   `> {n}. **Push:** not pushed — this pull request comes from a fork, so nothing from it was built or run, and the proposed changes stay with the maintainer.`
+  For `run-approved` use `> {n}. **Push:** not pushed — fork changes stay with the maintainer.` Report the observed
+  checks and results in Validation. Neither fork mode syncs, pushes or posts thread replies.
 - **A push excluded by scope** (one item per run with unpublished changes) records that the fixes remain local and
   nothing was pushed. Use `Push Skipped`, omit fresh source sections and unpushed SHAs, and count no landed fixes.
 

@@ -154,20 +154,25 @@ not pushed.
 
 ### 5.8 — Cleanup
 
-The run removes what it created, with the git skill's plain [removal](../../git/references/worktrees.md#removal), and
-never retries a refused removal with `--force`.
+Automatically remove only eligible worktrees created by this run using Git's plain
+[removal](../../git/references/worktrees.md#removal). Keep all other worktrees. Never force a refused removal.
 
-| `PUSH_STATUS`            | Remove                                                                                                                                                | Keep                                                                                                              |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `ok`                     | The merge worktree and branch, the sync worktree and branch, and each source worktree and branch whose commits were all integrated or already applied | A source branch with a skipped draft, a held commit or a conflict, and its worktree                               |
-| `fork_skipped`           | For `run-approved`, each source worktree whose commits were all integrated into the merge branch; for `yes`, nothing                                  | For `run-approved`, the merge branch and worktree; for `yes`, every source worktree. They hold the proposed fixes |
-| `push_blocked`           | Nothing                                                                                                                                               | Everything, per the abort contract                                                                                |
-| no push (not authorized) | Each source worktree whose commits were all integrated into the merge branch                                                                          | The merge branch and worktree                                                                                     |
+| `PUSH_STATUS`            | Worktrees eligible for removal                                                                     |
+| ------------------------ | -------------------------------------------------------------------------------------------------- |
+| `ok`                     | Merge and sync worktrees and source worktrees whose commits were all integrated or already applied |
+| `fork_skipped`           | For `run-approved`, only source worktrees whose commits were all integrated. For `yes`, none       |
+| `push_blocked`           | None, per the abort contract                                                                       |
+| no push (not authorized) | Only source worktrees whose commits were all integrated into the merge branch                      |
 
-Delete a removed worktree's branch with `git branch -D "triage/pr-{PR_NUM}/{name}-{RUN_ID}"` only after its worktree is
-gone; its commits are on the PR branch or were never wanted. Delete the run's fetched refs
-`refs/remotes/triage/pr-{PR_NUM}` and `refs/remotes/triage/pr-{PR_NUM}-base` with `git update-ref -d` in every row. Name
-every kept branch and worktree in the session report.
+Keep worktrees with skipped drafts, held commits or conflicts. Keep every local branch. Name all kept branches and
+worktrees in the session report. Continue to authorized replies and any authorized summary without asking about cleanup.
+Handle a separate branch deletion request through [Git's deletion checks](../../git/references/branch.md#delete),
+including confirmation at the point of deletion even for merged branches.
+
+On every exit automatically remove only the temporary fetch refs this run created (the `head` and `base` refs under
+`refs/remotes/triage/pr-{PR_NUM}-{RUN_ID}/`, when fetched). Use
+`git update-ref --no-deref -d "{FETCH_REF}" "{FETCH_SHA}"` with the recorded ref and fetched SHA. Keep and report any
+ref whose ownership or value is uncertain or whose removal fails.
 
 ## Phase 6 — Post PR Responses
 

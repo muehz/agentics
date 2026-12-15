@@ -41,7 +41,7 @@ Phase 0.1 of a re-run prints a note for each branch and worktree that an earlier
 the prefix `triage/pr-{PR_NUM}/`, so they never include another PR's state. They do not stop the run: the fresh run
 starts from the PR head and inherits nothing beyond what is already on the PR branch and in posted PR comments.
 
-Before you remove a kept branch, check it for work you want. A kept branch holds one of these:
+Phase 5.8 keeps even branches whose work landed. Before requesting deletion, check for any of the following.
 
 - fixes that a push never carried (a blocked push, a fork PR, or a run with no push authorization);
 - a draft the developer skipped in Phase 4.2;
@@ -67,8 +67,8 @@ done
 
 ## What a stopped run keeps
 
-A run that reaches Phase 5.8 removes what it created, as that step's table says. These are the rows that leave state
-behind, and what each leaves:
+All local branches survive cleanup. The table highlights retained work beyond those branches. Phase 5.8 also keeps
+worktrees with skipped drafts, held commits, conflicts or a refused removal.
 
 | How the run ended                                                                             | Kept branches and worktrees                                                          |
 | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
@@ -76,7 +76,7 @@ behind, and what each leaves:
 | `push_blocked`: failed verification, failed inspection, a moved PR branch, or a rejected push | Everything, with the merge branch holding the fixes that did not land.               |
 | `fork_skipped`                                                                                | For `run-approved`, the merge branch and worktree. For `yes`, every source worktree. |
 | No push authorization                                                                         | The merge branch and worktree.                                                       |
-| Push landed (`ok`)                                                                            | A source branch with a skipped draft, a held commit or a conflict, and its worktree. |
+| Push landed (`ok`)                                                                            | Only worktrees ineligible for plain removal or kept after a refusal.                 |
 | Blocked base sync                                                                             | The sync branch `triage/pr-{PR_NUM}/sync-{RUN_ID}` and its worktree, on purpose.     |
 
 ## When the PR merged or closed between runs
@@ -100,16 +100,13 @@ The mechanisms above do the rest.
 
 ### Crashed during Phase 0.1 to 0.3 (notes, PR facts, fetch)
 
-No worktree or branch exists yet. The fetch writes only the remote-tracking ref `refs/remotes/triage/pr-{PR_NUM}`, and
-the next run's fetch overwrites it. Re-invoke. Nothing to clean up.
+No worktree or branch exists yet. Re-invoke. A fresh fetch leaves any pre-existing temporary refs alone.
 
 ### Crashed during Phase 0.4 (base sync)
 
 The sync worktree (`{WT_PARENT}/triage-pr-{PR_NUM}-sync-{RUN_ID}`) and its branch (`triage/pr-{PR_NUM}/sync-{RUN_ID}`)
-may exist, with or without a merge commit, according to where the crash landed. The base fetch also wrote the
-remote-tracking ref `refs/remotes/triage/pr-{PR_NUM}-base`, which the next fetch overwrites. Re-invoke. The new run gets
-a fresh `RUN_ID`, lists the old sync worktree and branch in its Phase 0.1 notes, and redoes the sync against the current
-base.
+may exist, with or without a merge commit. Re-invoke. The new run gets a fresh `RUN_ID`, leaves existing refs intact,
+lists the old sync worktree and branch in Phase 0.1 and redoes the sync against the current base.
 
 A **`blocked`** sync is a normal stop and not a crash. It occurs when the specialist hits a `defer` that it cannot
 resolve, when the merge breaks a check that it cannot fix, or when a sync commit touches a path triage never pushes. A

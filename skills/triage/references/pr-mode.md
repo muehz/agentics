@@ -29,7 +29,7 @@ Load these references for every invocation:
 | 0     | Preflight                | Note the caller's checkout. Read the PR once: host, state, fork code, authorization. Fetch the PR head.                     |
 | 0.4   | Base Sync                | Merge the base into the PR in a dedicated sync worktree before detection. Merge only. Never rebase. Never for fork code.    |
 | 1     | Detect Sources           | Run detection for all known sources. Record each source's lane.                                                             |
-| 2     | Worktree Setup           | Create one worktree per source. Run setup and the baseline, except for fork code.                                           |
+| 2     | Worktree Setup           | Create a worktree per source. Run setup and the baseline unless `{FORK}=yes`.                                               |
 | 3     | Parallel Dispatch        | Launch one subagent per source with the specialist workflow.                                                                |
 | 4     | Collect Results          | Read the subagent output. Apply lanes and path rules. The developer decides each draft.                                     |
 | 5     | Integrate & Push         | Cherry-pick each source's fixes. Verify, inspect, stop on a moved tip, push once. The push carries the base-sync merge too. |
@@ -178,8 +178,8 @@ data, never through a double-quoted shell string. See [Phase 6.2](lifecycle-publ
   observed command output.
 - Record an undeclared Checkmarx scanner comment with detection state `unverified` (acted on none of it).
 - Post a blocked `base-sync` rollup directly when the command or request authorizes the summary.
-- On a fork PR or draft-lane workflow thread, provide a reading-based finding assessment and concrete proposed diff when
-  target code is available while stating clearly that nothing was executed or verified.
+- For `{FORK}=yes` or a draft-lane workflow thread, provide a reading-based assessment and concrete proposed diff when
+  target code is available. State what was not run or verified. For `run-approved` report actual checks and outcomes.
 
 **DON'T:**
 

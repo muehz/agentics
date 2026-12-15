@@ -42,9 +42,8 @@ Print the notes in one block before anything else:
 - `dirty:` lines: "Working tree has uncommitted changes; triage leaves them untouched:" and the paths.
 - `in-progress:` lines: "A git operation is in progress in this checkout; triage works in its own worktrees and leaves
   it alone."
-- `kept-branch:` and `kept-worktree:` lines: "An earlier triage run of this PR kept these branches and worktrees." Name
-  them, and say that `/agentics:git worktrees prune` removes them once their work is no longer wanted. The branch prefix
-  `triage/pr-{PR_NUM}/` matches this PR's branches and no other PR's.
+- Name the `kept-branch:` and `kept-worktree:` entries from earlier runs of this PR. The prefix `triage/pr-{PR_NUM}/`
+  selects only this PR. Worktree removal leaves branch refs intact.
 
 Branches an older triage version kept under `triage/{source}-{PR_NUM}-…` are not listed; they never collide with this
 run's names.
@@ -151,16 +150,24 @@ and drafts in the session, skip push and posting, and follow the applicable clea
 
 **Fetch the PR head.** Resolve the base remote with the git skill's [resolver](../../git/references/base-and-remote.md)
 and take its `base-remote` line as `{BASE_REMOTE}`. The pull request's head ref lives on the base repository for
-same-repo and fork PRs alike.
+same-repo and fork PRs alike. Use a fresh `{RUN_ID}` from 0.3 for this run alone, including both fetches. If a
+destination is occupied or unreadable, leave it alone and stop the fetch. On a confirmed collision, clean up only this
+run's refs and restart 0.3 with a fresh ID before any worktree creation. Record only refs created by successful fetches
+and their printed SHAs for [cleanup](lifecycle-publish.md#58--cleanup) on every exit.
 
 ```bash
-git fetch --no-tags "{BASE_REMOTE}" "+refs/pull/{PR_NUM}/head:refs/remotes/triage/pr-{PR_NUM}" || { echo 'fetch: failed'; exit 1; }
-printf 'fetched: %s\n' "$(git rev-parse refs/remotes/triage/pr-{PR_NUM})"
+ref="refs/remotes/triage/pr-{PR_NUM}-{RUN_ID}/head"
+state=0
+git show-ref --verify --quiet "$ref" || state=$?
+[ "$state" = 1 ] || { echo 'fetch: occupied or unreadable'; exit 1; }
+git fetch --no-tags --no-prune --no-write-fetch-head --refmap= "{BASE_REMOTE}" "refs/pull/{PR_NUM}/head:$ref" || { echo 'fetch: failed'; exit 1; }
+sha=$(git rev-parse --verify "$ref") || exit 1
+printf 'fetched: %s\n' "$sha"
 ```
 
-A `fetch: failed` stops the run and reports git's message. When `fetched:` differs from `{PR_REMOTE_SHA}`, the PR moved
-between the two reads: run 0.3's first block again and use its values. Then set `{PR_HEAD_SHA}` to `{PR_REMOTE_SHA}`.
-Every worktree starts from `{PR_HEAD_SHA}`, never from `HEAD`.
+A `fetch: failed` or unreadable destination stops the run and reports git's message. When `fetched:` differs from
+`{PR_REMOTE_SHA}`, the PR moved between reads. Clean up this run's temporary refs and restart 0.3 with a fresh ID. On a
+match set `{PR_HEAD_SHA}` to `{PR_REMOTE_SHA}`. Every worktree starts from `{PR_HEAD_SHA}`, never from `HEAD`.
 
 ### 0.4 — Sync with the base branch
 
@@ -179,13 +186,18 @@ the PR would still have to merge past.
 
 The rows are exclusive in this order: `--no-sync` first, then fork code, then the ancestry check. The two `skipped` rows
 end this step before the block below: it does not run, so nothing fetches the base, creates a sync worktree, or
-dispatches the base-sync specialist. Fork code creates no sync worktree and runs no setup, baseline, check, formatter,
-generator or other command from the PR's head.
+dispatches the base-sync specialist. Neither fork mode syncs. Only `{FORK}=yes` forbids all execution from the PR head.
+For `run-approved`, later phases run setup, baseline and verification.
 
 ```bash
-git fetch --no-tags "{BASE_REMOTE}" "+refs/heads/{BASE_BRANCH}:refs/remotes/triage/pr-{PR_NUM}-base" || { echo 'fetch: failed'; exit 1; }
-printf 'base-sha: %s\n' "$(git rev-parse refs/remotes/triage/pr-{PR_NUM}-base)"
-if git merge-base --is-ancestor refs/remotes/triage/pr-{PR_NUM}-base "{PR_HEAD_SHA}"; then
+ref="refs/remotes/triage/pr-{PR_NUM}-{RUN_ID}/base"
+state=0
+git show-ref --verify --quiet "$ref" || state=$?
+[ "$state" = 1 ] || { echo 'fetch: occupied or unreadable'; exit 1; }
+git fetch --no-tags --no-prune --no-write-fetch-head --refmap= "{BASE_REMOTE}" "refs/heads/{BASE_BRANCH}:$ref" || { echo 'fetch: failed'; exit 1; }
+sha=$(git rev-parse --verify "$ref") || exit 1
+printf 'base-sha: %s\n' "$sha"
+if git merge-base --is-ancestor "$sha" "{PR_HEAD_SHA}"; then
   echo 'sync: up to date'
 else
   git worktree add -b "triage/pr-{PR_NUM}/sync-{RUN_ID}" "{WT_PARENT}/triage-pr-{PR_NUM}-sync-{RUN_ID}" "{PR_HEAD_SHA}" \
@@ -254,6 +266,6 @@ Phase 3 dispatch, and the Phase 5 push.
 1. Leave every worktree and branch of this run (`{WT_PARENT}/triage-pr-{PR_NUM}-*-{RUN_ID}` and
    `triage/pr-{PR_NUM}/*-{RUN_ID}`) intact for inspection or a rerun.
 2. Print the exact branch names so the user knows where their work lives.
-3. Remove nothing and delete no branch.
+3. Remove only the run's temporary fetch refs per Phase 5.8. Keep all branches and worktrees.
 
 A later triage run lists the kept branches and worktrees in its Phase 0.1 notes.
