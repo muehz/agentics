@@ -14,8 +14,6 @@ import { spawn, spawnSync } from "node:child_process";
 import { probeRawNames } from "../platform/testing/fs-fixtures.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { expectedJson } from "../testing/binary-expectations.ts";
-import { inputTree, jsonPaths } from "../encoding/vectors/fixture-inputs.ts";
 import { test, type TestContext } from "node:test";
 import { openRoot } from "./root.ts";
 import { readFileBounded, readOpenedFileBounded } from "./read.ts";
@@ -70,97 +68,122 @@ test(
       "portable nested directory\n",
     );
     await fs.symlink(names[0]!, path.join(directory, "raw-alias"));
-    const paths = [
-      ...names,
-      nested,
-      Buffer.from("£-dir/leaf"),
-      Buffer.from("raw-alias"),
+    const missingBytes = (op: string, target: Buffer) =>
+      Buffer.concat([
+        Buffer.from(`${op} `),
+        target,
+        Buffer.from(": no such file or directory"),
+      ]);
+    const rows = [
+      ...names.map((rawName, index) => {
+        const supported = capability[index]!.file === "preserved";
+        return {
+          name: rawName,
+          data: supported
+            ? Buffer.from(`bytes:${rawName.toString("hex")}\n`)
+            : null,
+          file: supported,
+          link: false,
+          openError: supported ? null : missingBytes("openat", rawName),
+          statError: supported ? null : missingBytes("statat", rawName),
+          lstatError: supported ? null : missingBytes("statat", rawName),
+        };
+      }),
+      {
+        name: nested,
+        data: rawDirectoryExists ? Buffer.from("nested raw directory\n") : null,
+        file: rawDirectoryExists,
+        link: false,
+        openError: rawDirectoryExists ? null : missingBytes("openat", nested),
+        statError: rawDirectoryExists ? null : missingBytes("statat", nested),
+        lstatError: rawDirectoryExists ? null : missingBytes("statat", nested),
+      },
+      {
+        name: Buffer.from("£-dir/leaf"),
+        data: Buffer.from("portable nested directory\n"),
+        file: true,
+        link: false,
+        openError: null,
+        statError: null,
+        lstatError: null,
+      },
+      {
+        name: Buffer.from("raw-alias"),
+        data:
+          capability[0]!.file === "preserved"
+            ? Buffer.from(`bytes:${names[0]!.toString("hex")}\n`)
+            : null,
+        file: capability[0]!.file === "preserved",
+        link: true,
+        openError:
+          capability[0]!.file === "preserved"
+            ? null
+            : missingBytes("openat", Buffer.from("raw-alias")),
+        statError:
+          capability[0]!.file === "preserved"
+            ? null
+            : missingBytes("statat", Buffer.from("raw-alias")),
+        lstatError: null,
+      },
     ];
-    const oracle = await expectedJson<{
-      Rows: {
-        Name: string;
-        Data: string;
-        File: boolean;
-        Link: boolean;
-        OpenError: string | null;
-        StatError: string | null;
-        LstatError: string | null;
-      }[];
-      Entries: { Name: string; Directory: boolean }[];
-      Link: string;
-      RootError: string | null;
-    }>({
-      id: "storage/root-raw",
-      base,
-      input: {
-        paths: paths.map((name) => name.toString("base64")),
-        capability,
-      },
-      paths: {
-        base64: [
-          "Rows.*.OpenError",
-          "Rows.*.StatError",
-          "Rows.*.LstatError",
-          "RootError",
-        ],
-      },
-      trees: {
-        root: inputTree(directory, { windowsReparseTags: true }),
-        outside: inputTree(path.join(base, "outside")),
-      },
-    });
-    for (const row of oracle.Rows)
-      await t.test(
-        `open/stat/lstat ${Buffer.from(row.Name, "base64").toString("hex")}`,
-        async () => {
-          const name = decodeByteString(Buffer.from(row.Name, "base64"));
-          const check = async (
-            action: () => Promise<unknown>,
-            error: string | null,
-          ) => {
-            if (error === null) return action();
-            await assert.rejects(
-              action,
-              (failure) =>
-                failure instanceof Error &&
-                Buffer.from(encodeByteString(failure.message)).equals(
-                  Buffer.from(error, "base64"),
-                ),
-            );
-          };
-          if (row.OpenError === null)
-            assert.deepEqual(
-              await readFileBounded(root, name, 1024),
-              Buffer.from(row.Data, "base64"),
-            );
-          else
-            await check(async () => {
-              const opened = await root.open(name);
-              await opened.close();
-            }, row.OpenError);
-          if (row.StatError === null)
-            assert.equal((await root.stat(name)).isFile(), row.File);
-          else await check(() => root.stat(name), row.StatError);
-          if (row.LstatError === null)
-            assert.equal((await root.lstat(name)).isSymbolicLink(), row.Link);
-          else await check(() => root.lstat(name), row.LstatError);
-        },
-      );
+    for (const row of rows)
+      await t.test(`open/stat/lstat ${row.name.toString("hex")}`, async () => {
+        const name = decodeByteString(row.name);
+        const check = async (
+          action: () => Promise<unknown>,
+          error: Buffer | null,
+        ) => {
+          if (error === null) return action();
+          await assert.rejects(
+            action,
+            (failure) =>
+              failure instanceof Error &&
+              Buffer.from(encodeByteString(failure.message)).equals(error),
+          );
+        };
+        if (row.openError === null)
+          assert.deepEqual(await readFileBounded(root, name, 1024), row.data);
+        else
+          await check(async () => {
+            const opened = await root.open(name);
+            await opened.close();
+          }, row.openError);
+        if (row.statError === null)
+          assert.equal((await root.stat(name)).isFile(), row.file);
+        else await check(() => root.stat(name), row.statError);
+        if (row.lstatError === null)
+          assert.equal((await root.lstat(name)).isSymbolicLink(), row.link);
+        else await check(() => root.lstat(name), row.lstatError);
+      });
     await t.test("readlink returns the original target bytes", async () => {
       assert.deepEqual(
         Buffer.from(encodeByteString(await root.readlink("raw-alias"))),
-        Buffer.from(oracle.Link, "base64"),
+        names[0]!,
       );
     });
     await t.test(
-      "directory enumeration retains raw names and Go byte ordering",
+      "directory enumeration retains raw names and byte ordering",
       async () => {
+        const expectedEntries: { Name: Buffer; Directory: boolean }[] = [
+          { Name: Buffer.from("input"), Directory: false },
+          { Name: Buffer.from("raw-alias"), Directory: false },
+          { Name: Buffer.from("£-dir"), Directory: true },
+          ...names
+            .filter((_, index) => capability[index]!.file === "preserved")
+            .map((rawName) => ({ Name: rawName, Directory: false })),
+          ...(rawDirectoryExists
+            ? [{ Name: rawDirectory, Directory: true }]
+            : []),
+        ].sort((a, b) => Buffer.compare(a.Name, b.Name));
         assert.deepEqual(
           (await root.readDir(".")).map((entry) => ({
             Name: Buffer.from(encodeByteString(entry.name)).toString("base64"),
             Directory: entry.isDirectory,
           })),
-          oracle.Entries,
+          expectedEntries.map((entry) => ({
+            Name: entry.Name.toString("base64"),
+            Directory: entry.Directory,
+          })),
         );
       },
     );
@@ -190,13 +213,13 @@ test(
       },
     );
     await t.test("native raw root refusal or successful open", async () => {
-      if (oracle.RootError !== null)
+      if (!rawDirectoryExists)
         await assert.rejects(
           openRoot(decodeByteString(native(rawDirectory))),
           (error) =>
             error instanceof Error &&
             Buffer.from(encodeByteString(error.message)).equals(
-              Buffer.from(oracle.RootError!, "base64"),
+              missingBytes("open", native(rawDirectory)),
             ),
         );
       else {
@@ -551,59 +574,103 @@ test("negative: following stat rejects a deterministic component replacement", a
 });
 
 test(
-  "root metadata and enumeration match native Go Root.FS including non-directory errors",
+  "root metadata and enumeration match native Root.FS including non-directory errors",
   { timeout: 90000 },
   async (t) => {
-    const { base, directory, root } = await fixture(t);
+    const { directory, root } = await fixture(t);
     await fs.mkdir(path.join(directory, "empty"));
     await fs.mkdir(path.join(directory, "z"));
     await fs.mkdir(path.join(directory, "a"));
-    const names = [
-      ".",
-      "empty",
-      "input",
-      "missing",
-      "input/child",
-      "a/../z",
-      "a/",
-      "./a",
-      "a//b",
-      "",
-      "a\\b",
-    ];
-    if (await symlink(t, "a", path.join(directory, "alias"), "dir"))
-      names.push("alias");
-    if (process.platform === "win32") {
+    const hasAlias = await symlink(
+      t,
+      "a",
+      path.join(directory, "alias"),
+      "dir",
+    );
+    const win = process.platform === "win32";
+    if (win) {
       await fs.symlink(
         path.join(directory, "a"),
         path.join(directory, "junction"),
         "junction",
       );
     }
-    const rows = await expectedJson<
+    const rootEntries = [
+      { isDirectory: true, name: "a" },
+      ...(hasAlias ? [{ isDirectory: false, name: "alias" }] : []),
+      { isDirectory: true, name: "empty" },
+      { isDirectory: false, name: "input" },
+      ...(win ? [{ isDirectory: false, name: "junction" }] : []),
+      { isDirectory: true, name: "z" },
+    ];
+    const notFound = win
+      ? "The system cannot find the file specified."
+      : "no such file or directory";
+    const badPath = win
+      ? "The system cannot find the path specified."
+      : "not a directory";
+    const rows: {
+      name: string;
+      readError?: string;
+      statError?: string;
+      entries?: { isDirectory: boolean; name: string }[];
+      info?: boolean[];
+    }[] = [
+      { name: ".", entries: rootEntries, info: [false, true, false, false] },
+      { name: "empty", entries: [], info: [false, true, false, false] },
       {
-        readError?: string;
-        statError?: string;
-        entries?: unknown;
-        info?: boolean[];
-      }[]
-    >({
-      id: "storage/root-enumeration",
-      base,
-      input: { names },
-      trees: {
-        root: jsonPaths({ base64: ["*.target"] }).encode(
-          inputTree(directory, { windowsReparseTags: true }),
-          {
-            case: base,
-          },
-        ),
+        name: "input",
+        info: [true, false, false, false],
+        readError: `${win ? "readdir" : DIRECTORY_READ_OP} ${path.join(directory, "input")}: ${badPath}`,
       },
-      paths: { text: ["*.readError", "*.statError"] },
-    });
-    for (let i = 0; i < names.length; i++) {
-      const name = names[i]!,
-        row = rows[i]!;
+      {
+        name: "missing",
+        readError: `openat missing: ${notFound}`,
+        statError: `statat missing: ${notFound}`,
+      },
+      {
+        name: "input/child",
+        readError: `openat input/child: ${badPath}`,
+        statError: `statat input/child: ${badPath}`,
+      },
+      {
+        name: "a/../z",
+        info: [false, true, false, false],
+        readError: "readdir a/../z: invalid argument",
+      },
+      {
+        name: "a/",
+        info: [false, true, false, false],
+        readError: "readdir a/: invalid argument",
+      },
+      {
+        name: "./a",
+        info: [false, true, false, false],
+        readError: "readdir ./a: invalid argument",
+      },
+      {
+        name: "a//b",
+        readError: "readdir a//b: invalid argument",
+        statError: `statat a//b: ${notFound}`,
+      },
+      {
+        name: "",
+        readError: "readdir : invalid argument",
+        statError: "statat : empty path",
+      },
+      {
+        name: "a\\b",
+        readError: win
+          ? "readdir a\\b: invalid argument"
+          : `openat a\\b: ${notFound}`,
+        statError: `statat a\\b: ${notFound}`,
+      },
+      ...(hasAlias
+        ? [{ name: "alias", entries: [], info: [false, true, false, false] }]
+        : []),
+    ];
+    for (const row of rows) {
+      const name = row.name;
       if (row.readError)
         await assert.rejects(root.readDir(name), { message: row.readError });
       else assert.deepEqual(await root.readDir(name), row.entries, name);
@@ -968,7 +1035,6 @@ test(
       message:
         "readlinkat input: The file or directory is not a reparse point.",
     });
-    const heldInput = inputTree(directory, { windowsReparseTags: true });
     const systemRoot = process.env.SystemRoot ?? process.env.SYSTEMROOT;
     assert.ok(systemRoot && path.win32.isAbsolute(systemRoot));
     // FileStream requests GENERIC_READ with share mode zero and creates no child
@@ -1042,20 +1108,11 @@ try { [Console]::Out.WriteLine($PID); [Console]::Out.Flush(); Start-Sleep -Secon
       child.stdin.end(JSON.stringify(path.join(directory, "input")));
       observedPID = await ready;
       assert.equal(observedPID, child.pid);
-      const rows = await expectedJson<Record<string, string>>({
-        id: "storage/root-held-metadata",
-        base,
-        input: { name: "input" },
-        trees: { root: heldInput },
-        controls: { access: "read", share: 0 },
-        paths: { text: ["*"] },
-      });
       for (const operation of ["lstat", "readlink"] as const)
         await t.test(
           `negative: held ${operation} reports native sharing violation`,
           async (t) => {
             const expected = `${operation === "lstat" ? "statat" : "readlinkat"} input: The process cannot access the file because it is being used by another process.`;
-            assert.equal(rows[operation], expected);
             process.kill(observedPID!, 0);
             // An elevated token with a backup privilege reads the held file's
             // metadata, so probe this operation's own open before asserting it.
@@ -1166,52 +1223,191 @@ test(
   },
 );
 
-test("metadata operations and descriptor errors match native Go expectations", async (t) => {
-  const { root, directory, base } = await fixture(t);
+test("metadata operations and descriptor errors preserve native semantics", async (t) => {
+  const { root, directory } = await fixture(t);
   await fs.mkdir(path.join(directory, "dir"));
   if (!(await symlink(t, "dir", path.join(directory, "link"), "dir"))) return;
-  if (process.platform === "win32")
+  const win = process.platform === "win32";
+  if (win)
     await fs.symlink(
       path.join(directory, "dir"),
       path.join(directory, "junction"),
       "junction",
     );
-  const rows = await expectedJson<
+  const sep = path.sep;
+  const notLink = win
+    ? "The file or directory is not a reparse point."
+    : "invalid argument";
+  const notDir = win
+    ? "The system cannot find the path specified."
+    : "not a directory";
+  const notFound = win
+    ? "The system cannot find the file specified."
+    : "no such file or directory";
+  const rows: {
+    Name: string;
+    Op: "lstat" | "readlink" | "closed-stat";
+    Flags: boolean[] | null;
+    Target: string;
+    Error: string;
+  }[] = [
     {
-      Name: string;
-      Op: string;
-      Flags: boolean[] | null;
-      Target: string;
-      Error: string;
-    }[]
-  >({
-    id: "storage/root-metadata",
-    base,
-    input: {
-      names: [
-        "input",
-        "dir",
-        "link",
-        "link/",
-        "input/",
-        "missing",
-        "input/child",
-        "../outside",
-        "junction",
-      ],
-      operations: ["lstat", "readlink", "closed-stat"],
+      Name: "input",
+      Op: "lstat",
+      Flags: [true, false, false, false],
+      Target: "",
+      Error: "",
     },
-    trees: {
-      root: jsonPaths({ base64: ["*.target"] }).encode(
-        inputTree(directory, { windowsReparseTags: true }),
-        {
-          case: base,
+    {
+      Name: "input",
+      Op: "readlink",
+      Flags: null,
+      Target: "",
+      Error: `readlinkat input: ${notLink}`,
+    },
+    {
+      Name: "dir",
+      Op: "lstat",
+      Flags: [false, true, false, false],
+      Target: "",
+      Error: "",
+    },
+    {
+      Name: "dir",
+      Op: "readlink",
+      Flags: null,
+      Target: "",
+      Error: `readlinkat dir: ${notLink}`,
+    },
+    {
+      Name: "link",
+      Op: "lstat",
+      Flags: [false, false, true, false],
+      Target: "",
+      Error: "",
+    },
+    { Name: "link", Op: "readlink", Flags: null, Target: "dir", Error: "" },
+    {
+      Name: `link${sep}`,
+      Op: "lstat",
+      Flags: [false, true, false, false],
+      Target: "",
+      Error: "",
+    },
+    win
+      ? {
+          Name: `link${sep}`,
+          Op: "readlink",
+          Flags: null,
+          Target: "dir",
+          Error: "",
+        }
+      : {
+          Name: "link/",
+          Op: "readlink",
+          Flags: null,
+          Target: "",
+          Error: "readlinkat link/: invalid argument",
         },
-      ),
-      outside: inputTree(path.join(base, "outside")),
+    {
+      Name: `input${sep}`,
+      Op: "lstat",
+      Flags: null,
+      Target: "",
+      Error: `statat input${sep}: ${notDir}`,
     },
-    paths: { text: ["*.Error", "*.Target"] },
-  });
+    {
+      Name: `input${sep}`,
+      Op: "readlink",
+      Flags: null,
+      Target: "",
+      Error: `readlinkat input${sep}: ${notDir}`,
+    },
+    {
+      Name: "missing",
+      Op: "lstat",
+      Flags: null,
+      Target: "",
+      Error: `statat missing: ${notFound}`,
+    },
+    {
+      Name: "missing",
+      Op: "readlink",
+      Flags: null,
+      Target: "",
+      Error: `readlinkat missing: ${notFound}`,
+    },
+    {
+      Name: `input${sep}child`,
+      Op: "lstat",
+      Flags: null,
+      Target: "",
+      Error: `statat input${sep}child: ${notDir}`,
+    },
+    {
+      Name: `input${sep}child`,
+      Op: "readlink",
+      Flags: null,
+      Target: "",
+      Error: `readlinkat input${sep}child: ${notDir}`,
+    },
+    {
+      Name: `..${sep}outside`,
+      Op: "lstat",
+      Flags: null,
+      Target: "",
+      Error: `statat ..${sep}outside: path escapes from parent`,
+    },
+    {
+      Name: `..${sep}outside`,
+      Op: "readlink",
+      Flags: null,
+      Target: "",
+      Error: `readlinkat ..${sep}outside: path escapes from parent`,
+    },
+    ...(win
+      ? [
+          {
+            Name: "junction",
+            Op: "lstat" as const,
+            Flags: [false, false, false, true],
+            Target: "",
+            Error: "",
+          },
+          {
+            Name: "junction",
+            Op: "readlink" as const,
+            Flags: null,
+            Target: path.join(directory, "dir"),
+            Error: "",
+          },
+        ]
+      : [
+          {
+            Name: "junction",
+            Op: "lstat" as const,
+            Flags: null,
+            Target: "",
+            Error: "statat junction: no such file or directory",
+          },
+          {
+            Name: "junction",
+            Op: "readlink" as const,
+            Flags: null,
+            Target: "",
+            Error: "readlinkat junction: no such file or directory",
+          },
+        ]),
+    {
+      Name: "",
+      Op: "closed-stat",
+      Flags: null,
+      Target: "",
+      Error: win
+        ? `GetFileType ${path.join(directory, "input")}: The handle is invalid.`
+        : `stat ${path.join(directory, "input")}: file already closed`,
+    },
+  ];
   for (const row of rows) {
     try {
       if (row.Op === "closed-stat") {

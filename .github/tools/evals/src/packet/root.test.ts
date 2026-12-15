@@ -11,8 +11,6 @@ import { constants } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fixtureTempDir as tmpdir } from "../platform/testing/fs-fixtures.ts";
 import path from "node:path";
-import { expectedJson } from "../testing/binary-expectations.ts";
-import { inputTree } from "../encoding/vectors/fixture-inputs.ts";
 import { createWindowsSymlinkUnits } from "../platform/testing/fs-fixtures.ts";
 import { test, type TestContext } from "node:test";
 import { openRoot, type Root, type RootedFile } from "../storage/root.ts";
@@ -71,10 +69,10 @@ test("packet reads exact bytes and leaves caller root reusable", async (t) => {
 });
 
 test(
-  "native Windows packet volume policy follows Go-created aliases",
+  "native Windows packet volume policy follows rooted relative targets and rejects volume escapes",
   { skip: process.platform !== "win32" },
   async (t) => {
-    const { base, root, directory } = await fixture(t);
+    const { root, directory } = await fixture(t);
     const targets = [
       "\\input",
       "/input",
@@ -83,18 +81,6 @@ test(
       "\\\\server\\share\\input",
       "\\\\?\\C:\\input",
     ];
-    const goBase = path.join(base, "reference");
-    await fs.mkdir(path.join(goBase, "root"), { recursive: true });
-    const rows = await expectedJson<
-      { Alias: string; Target: string; Bytes: string; Error: string }[]
-    >({
-      id: "packet/root-volume-policy",
-      base,
-      args: [goBase],
-      input: { targets, bytes: "inside" },
-      trees: { reference: inputTree(goBase) },
-      paths: { text: ["*.Error"] },
-    });
     await fs.writeFile(path.join(directory, "input"), "inside");
     for (const [index, target] of targets.entries()) {
       const native = target.replaceAll("/", "\\");
@@ -106,27 +92,25 @@ test(
         directory: false,
       });
     }
-    assert.equal(rows.length, 6);
-    for (const [i, row] of rows.entries())
+    for (const [i, target] of targets.entries()) {
+      const alias = "volume" + i;
       await t.test(
-        `${i < 2 ? "accepts" : "negative: rejects"} native target ${JSON.stringify(row.Target)}`,
+        `${i < 2 ? "accepts" : "negative: rejects"} native target ${JSON.stringify(target)}`,
         async () => {
           if (i < 2) {
-            assert.equal(row.Error, "");
-            assert.equal(row.Bytes, "inside");
-            assert.equal(await resolveLegacyInput(root, row.Alias), "input");
+            assert.equal(await resolveLegacyInput(root, alias), "input");
             assert.equal(
-              (await readLegacyPacketFile(root, row.Alias)).toString(),
-              row.Bytes,
+              (await readLegacyPacketFile(root, alias)).toString(),
+              "inside",
             );
           } else {
-            assert.equal(row.Error, `${row.Alias}: path escapes from parent`);
-            await assert.rejects(readLegacyPacketFile(root, row.Alias), {
-              message: row.Error,
+            await assert.rejects(readLegacyPacketFile(root, alias), {
+              message: `${alias}: path escapes from parent`,
             });
           }
         },
       );
+    }
   },
 );
 test("negative: packet directory has the typed regular-file refusal", async (t) => {

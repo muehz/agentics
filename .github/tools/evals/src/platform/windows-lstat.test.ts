@@ -9,14 +9,12 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { fixtureTempDir as tmpdir } from "./testing/fs-fixtures.ts";
 import { join } from "node:path";
-import { expectedJson } from "../testing/binary-expectations.ts";
-import { inputTree, jsonPaths } from "../encoding/vectors/fixture-inputs.ts";
 import {
   createFixtureTree,
   windowsDriveEnvironment,
   withWindowsDriveEnvironment,
 } from "./testing/fs-fixtures.ts";
-import { test, type TestContext } from "node:test";
+import { test } from "node:test";
 import { isNotExist } from "./fs-error.ts";
 import { windowsIsAbs } from "./windows-path.ts";
 import {
@@ -93,7 +91,7 @@ test("negative: invalid SystemRoot throws WindowsLstatCapabilityError", () => {
 });
 
 test(
-  "negative: native Stat and Lstat agree with Go for devices, aliases and lossless paths",
+  "negative: native Stat and Lstat handle devices, aliases and lossless paths",
   { skip: process.platform !== "win32" },
   async (t) => {
     const temporary = fs.mkdtempSync(join(tmpdir(), "agentics-stat-"));
@@ -103,31 +101,140 @@ test(
     fs.mkdirSync(join(cwd, "directory"));
     fs.writeFileSync(join(cwd, "file"), "sentinel");
     fs.symlinkSync(join(cwd, "directory"), join(cwd, "junction"), "junction");
-    const names = [
-      "NUL",
-      "file",
-      "directory",
-      "junction",
-      "junction/",
-      "missing",
-      "bad\0name",
-      "",
-      "./directory/",
-      "é-😀",
-      decodeByteString(Buffer.from([0x77, 0xed, 0xa0, 0x80])),
-      "long/" + "a".repeat(140) + "/" + "b".repeat(140),
+    type Outcome =
+      | { directory: boolean; symlink: boolean }
+      | { error: string; code: number };
+    const wtf8Name = decodeByteString(Buffer.from([0x77, 0xed, 0xa0, 0x80]));
+    const longName = "long/" + "a".repeat(140) + "/" + "b".repeat(140);
+    const cases: { name: string; stat: Outcome; lstat: Outcome }[] = [
+      {
+        name: "NUL",
+        stat: { directory: false, symlink: false },
+        lstat: { directory: false, symlink: false },
+      },
+      {
+        name: "file",
+        stat: { directory: false, symlink: false },
+        lstat: { directory: false, symlink: false },
+      },
+      {
+        name: "directory",
+        stat: { directory: true, symlink: false },
+        lstat: { directory: true, symlink: false },
+      },
+      {
+        name: "junction",
+        stat: { directory: true, symlink: false },
+        lstat: { directory: false, symlink: false },
+      },
+      {
+        name: "junction/",
+        stat: { directory: true, symlink: false },
+        lstat: { directory: true, symlink: false },
+      },
+      {
+        name: "missing",
+        stat: {
+          error:
+            "GetFileAttributesEx missing: The system cannot find the file specified.",
+          code: 2,
+        },
+        lstat: {
+          error:
+            "GetFileAttributesEx missing: The system cannot find the file specified.",
+          code: 2,
+        },
+      },
+      {
+        name: "bad\0name",
+        stat: { error: "Stat bad\0name: invalid argument", code: 536870951 },
+        lstat: { error: "Lstat bad\0name: invalid argument", code: 536870951 },
+      },
+      {
+        name: "",
+        stat: {
+          error: "Stat : The system cannot find the path specified.",
+          code: 3,
+        },
+        lstat: {
+          error: "Lstat : The system cannot find the path specified.",
+          code: 3,
+        },
+      },
+      {
+        name: "./directory/",
+        stat: { directory: true, symlink: false },
+        lstat: { directory: true, symlink: false },
+      },
+      {
+        name: "é-😀",
+        stat: { directory: true, symlink: false },
+        lstat: { directory: true, symlink: false },
+      },
+      {
+        name: wtf8Name,
+        stat: { directory: true, symlink: false },
+        lstat: { directory: true, symlink: false },
+      },
+      {
+        name: longName,
+        stat: { directory: true, symlink: false },
+        lstat: { directory: true, symlink: false },
+      },
     ];
     try {
       fs.symlinkSync("directory", join(cwd, "dir-link"), "dir");
       fs.symlinkSync("file", join(cwd, "file-link"), "file");
       fs.symlinkSync("absent", join(cwd, "dangling"), "dir");
-      names.push(
-        "dir-link",
-        "dir-link/",
-        "file-link",
-        "file-link/",
-        "dangling",
-        "dangling/",
+      cases.push(
+        {
+          name: "dir-link",
+          stat: { directory: true, symlink: false },
+          lstat: { directory: false, symlink: true },
+        },
+        {
+          name: "dir-link/",
+          stat: { directory: true, symlink: false },
+          lstat: { directory: true, symlink: false },
+        },
+        {
+          name: "file-link",
+          stat: { directory: false, symlink: false },
+          lstat: { directory: false, symlink: true },
+        },
+        {
+          name: "file-link/",
+          stat: {
+            error: "CreateFile file-link/: The directory name is invalid.",
+            code: 267,
+          },
+          lstat: {
+            error: "CreateFile file-link/: The directory name is invalid.",
+            code: 267,
+          },
+        },
+        {
+          name: "dangling",
+          stat: {
+            error:
+              "CreateFile dangling: The system cannot find the file specified.",
+            code: 2,
+          },
+          lstat: { directory: false, symlink: true },
+        },
+        {
+          name: "dangling/",
+          stat: {
+            error:
+              "CreateFile dangling/: The system cannot find the file specified.",
+            code: 2,
+          },
+          lstat: {
+            error:
+              "CreateFile dangling/: The system cannot find the file specified.",
+            code: 2,
+          },
+        },
       );
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EPERM") throw error;
@@ -135,74 +242,45 @@ test(
     }
     await createFixtureTree(
       cwd,
-      [9, 10, 11].map((index) => ({
-        name: Buffer.from(encodeByteString(names[index]!)),
+      ["é-😀", wtf8Name, longName].map((name) => ({
+        name: Buffer.from(encodeByteString(name)),
         kind: "directory" as const,
         mode: 0o755,
       })),
     );
     const driveEnvironment = windowsDriveEnvironment();
-    const roots = { case: temporary };
-    const rows = await expectedJson<
-      {
-        op: string;
-        error: string;
-        code: number;
-        directory: boolean;
-        symlink: boolean;
-      }[]
-    >({
-      id: "gocompat/windows-stat-lstat",
-      base: temporary,
-      roots,
-      input: jsonPaths({ text: ["cwd"], base64: ["names.*"] }).encode(
-        {
-          cwd,
-          names: names.map((name) =>
-            Buffer.from(encodeByteString(name)).toString("base64"),
-          ),
-        },
-        roots,
-      ),
-      trees: {
-        cwd: jsonPaths({ base64: ["*.target"] }).encode(
-          inputTree(cwd, { windowsReparseTags: true }),
-          roots,
-        ),
-      },
-      controls: { driveEnvironment, fixtureDrive: cwd.slice(0, 2) },
-      paths: { text: ["*.error"] },
-    });
     await withWindowsDriveEnvironment(driveEnvironment, async () => {
-      assert.equal(rows.length, names.length * 2);
       const previous = process.cwd();
       process.chdir(cwd);
       try {
-        for (const [i, row] of rows.entries()) {
-          const name = names[Math.floor(i / 2)]!;
-          const query = row.op === "Stat" ? windowsStat : windowsLstat;
-          if (row.error)
-            assert.throws(
-              () => query(name),
-              (error) => {
-                assert.ok(error instanceof WindowsLstatError);
-                assert.equal(error.message, row.error);
-                assert.equal(error.nativeCode, row.code);
-                return true;
-              },
-            );
-          else {
-            const actual = query(name);
-            assert.equal(
-              actual.isDirectory(),
-              row.directory,
-              `${row.op} ${name}`,
-            );
-            assert.equal(
-              actual.isSymbolicLink(),
-              row.symlink,
-              `${row.op} ${name}`,
-            );
+        for (const item of cases) {
+          for (const [op, query, expected] of [
+            ["Stat", windowsStat, item.stat],
+            ["Lstat", windowsLstat, item.lstat],
+          ] as const) {
+            if ("error" in expected)
+              assert.throws(
+                () => query(item.name),
+                (error) => {
+                  assert.ok(error instanceof WindowsLstatError);
+                  assert.equal(error.message, expected.error);
+                  assert.equal(error.nativeCode, expected.code);
+                  return true;
+                },
+              );
+            else {
+              const actual = query(item.name);
+              assert.equal(
+                actual.isDirectory(),
+                expected.directory,
+                `${op} ${item.name}`,
+              );
+              assert.equal(
+                actual.isSymbolicLink(),
+                expected.symlink,
+                `${op} ${item.name}`,
+              );
+            }
           }
         }
       } finally {
@@ -233,7 +311,7 @@ test(
 );
 
 test(
-  "native Windows Lstat metadata and errors agree with Go",
+  "native Windows Lstat metadata and errors cover files, aliases, prefixes and devices",
   { skip: process.platform !== "win32" ? "native Windows API" : false },
   async (t) => {
     const temporary = fs.mkdtempSync(join(tmpdir(), "agentics-lstat-"));
@@ -257,54 +335,123 @@ test(
         throw error;
       symlinkAvailable = false;
     }
-    const names = [
-      directory,
-      file,
-      file + ".",
-      file + " ",
-      join(temporary, "missing"),
-      join(temporary, "missing", "child"),
-      join(file, "child"),
-      junction,
-      junction + "\\",
-      link,
-      link + "\\",
-      "\\\\?\\" + directory,
-      "\\\\?\\C:\\",
-      "\\\\?\\UNC",
-      "\\\\.\\NUL",
-    ];
-    const roots = { case: temporary },
-      driveEnvironment = windowsDriveEnvironment();
-    const expected = await expectedJson<
+    const missing = join(temporary, "missing");
+    const missingChild = join(temporary, "missing", "child");
+    const fileChild = join(file, "child");
+    const expected: readonly {
+      name: string;
+      directory: boolean;
+      symlink: boolean;
+      error: string;
+      notExist: boolean;
+    }[] = [
       {
-        name: string;
-        directory: boolean;
-        symlink: boolean;
-        error: string;
-        notExist: boolean;
-      }[]
-    >({
-      id: "gocompat/windows-lstat",
-      base: temporary,
-      roots,
-      input: jsonPaths({ text: ["*"] }).encode(names, roots),
-      trees: jsonPaths({ base64: ["*.target"] }).encode(
-        inputTree(temporary, {
-          windowsReparseTags: true,
-        }),
-        roots,
-      ),
-      environment: {
-        AGENTICS_LSTAT_NAMES: jsonPaths({ text: ["*"] }).encode(names, roots),
+        name: directory,
+        directory: true,
+        symlink: false,
+        error: "",
+        notExist: false,
       },
-      controls: {
-        driveEnvironment,
-        fixtureDrive: temporary.slice(0, 2),
-        symlinkAvailable,
+      {
+        name: file,
+        directory: false,
+        symlink: false,
+        error: "",
+        notExist: false,
       },
-      paths: { text: ["*.name", "*.error"] },
-    });
+      {
+        name: file + ".",
+        directory: false,
+        symlink: false,
+        error: "",
+        notExist: false,
+      },
+      {
+        name: file + " ",
+        directory: false,
+        symlink: false,
+        error: "",
+        notExist: false,
+      },
+      {
+        name: missing,
+        directory: false,
+        symlink: false,
+        error: `GetFileAttributesEx ${missing}: The system cannot find the file specified.`,
+        notExist: true,
+      },
+      {
+        name: missingChild,
+        directory: false,
+        symlink: false,
+        error: `GetFileAttributesEx ${missingChild}: The system cannot find the path specified.`,
+        notExist: true,
+      },
+      {
+        name: fileChild,
+        directory: false,
+        symlink: false,
+        error: `GetFileAttributesEx ${fileChild}: The system cannot find the path specified.`,
+        notExist: true,
+      },
+      {
+        name: junction,
+        directory: false,
+        symlink: false,
+        error: "",
+        notExist: false,
+      },
+      {
+        name: junction + "\\",
+        directory: true,
+        symlink: false,
+        error: "",
+        notExist: false,
+      },
+      {
+        name: link,
+        directory: false,
+        symlink: true,
+        error: "",
+        notExist: false,
+      },
+      {
+        name: link + "\\",
+        directory: true,
+        symlink: false,
+        error: "",
+        notExist: false,
+      },
+      {
+        name: "\\\\?\\" + directory,
+        directory: true,
+        symlink: false,
+        error: "",
+        notExist: false,
+      },
+      {
+        name: "\\\\?\\C:\\",
+        directory: true,
+        symlink: false,
+        error: "",
+        notExist: false,
+      },
+      {
+        name: "\\\\?\\UNC",
+        directory: false,
+        symlink: false,
+        error: "GetFileType \\\\?\\UNC: invalid argument",
+        notExist: false,
+      },
+      {
+        name: "\\\\.\\NUL",
+        directory: false,
+        symlink: false,
+        error: "",
+        notExist: false,
+      },
+    ];
+    const driveEnvironment = windowsDriveEnvironment();
     await withWindowsDriveEnvironment(driveEnvironment, async () => {
       const previous = process.cwd();
       process.chdir(temporary);

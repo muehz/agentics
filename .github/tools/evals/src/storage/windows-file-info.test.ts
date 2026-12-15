@@ -10,8 +10,6 @@ import { test } from "node:test";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fixtureTempDir as tmpdir } from "../platform/testing/fs-fixtures.ts";
-import { expectedJson } from "../testing/binary-expectations.ts";
-import { inputTree } from "../encoding/vectors/fixture-inputs.ts";
 import {
   queryWindowsReadDir,
   WindowsReadDirError,
@@ -33,32 +31,13 @@ import {
 } from "./windows-file-info.ts";
 
 test(
-  "negative: native boundary NUL refusals match Go before touching the truncated paths",
+  "negative: native boundary NUL refusals fail with invalid argument before touching truncated paths",
   { skip: process.platform !== "win32" },
   async (t) => {
     const base = await fs.mkdtemp(path.join(tmpdir(), "agentics-native-nul-"));
     t.after(() => fs.rm(base, { recursive: true, force: true }));
     await fs.writeFile(path.join(base, "source"), "SOURCE-SENTINEL");
     await fs.writeFile(path.join(base, "destination"), "DESTINATION-SENTINEL");
-    const oracle = await expectedJson<{
-      Rows: { Name: string; Detail: string; Code: number }[];
-    }>({
-      id: "storage/windows-file-info-nul",
-      base,
-      input: {
-        suffix: "\0suffix",
-        operations: [
-          "metadata",
-          "directory",
-          "fullpath",
-          "rename-source",
-          "rename-destination",
-          "link-source",
-          "link-destination",
-        ],
-      },
-      trees: inputTree(base),
-    });
     const source = path.join(base, "source"),
       destination = path.join(base, "destination"),
       badSource = source + "\0suffix",
@@ -72,20 +51,23 @@ test(
       "link-source": () => windowsLink(badSource, destination),
       "link-destination": () => windowsLink(source, badDestination),
     };
-    for (const row of oracle.Rows) {
-      assert.equal(row.Code, 536870951);
-      assert.equal(row.Detail, "invalid argument");
-      assert.throws(actions[row.Name]!, (error) => {
-        assert.ok(
-          error instanceof WindowsFileInfoError ||
-            error instanceof WindowsReadDirError ||
-            error instanceof WindowsRootPathError ||
-            error instanceof WindowsPublicationError,
-        );
-        assert.equal(error.nativeCode, row.Code);
-        assert.equal(error.message, row.Detail);
-        return true;
-      });
+    for (const [name, action] of Object.entries(actions)) {
+      assert.throws(
+        action,
+        (error) => {
+          assert.ok(
+            error instanceof WindowsFileInfoError ||
+              error instanceof WindowsReadDirError ||
+              error instanceof WindowsRootPathError ||
+              error instanceof WindowsPublicationError,
+            name,
+          );
+          assert.equal(error.nativeCode, 536870951, name);
+          assert.equal(error.message, "invalid argument", name);
+          return true;
+        },
+        name,
+      );
     }
     assert.throws(
       () => queryWindowsFileInfo([path.join(base, "missing"), badSource]),

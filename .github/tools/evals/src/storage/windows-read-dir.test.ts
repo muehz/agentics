@@ -11,8 +11,6 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fixtureTempDir as tmpdir } from "../platform/testing/fs-fixtures.ts";
 import { spawnSync } from "node:child_process";
-import { expectedJson } from "../testing/binary-expectations.ts";
-import { inputTree } from "../encoding/vectors/fixture-inputs.ts";
 import {
   backupSkipReason,
   operationFailure,
@@ -68,7 +66,6 @@ if($request.deny){$acl.AddAccessRule($rule)}else{$acl.RemoveAccessRuleSpecific($
       );
       assert.equal(result.status, 0, result.stdout + result.stderr);
     };
-    const fixtureInput = inputTree(base);
     acl(true);
     try {
       // An elevated token with a backup privilege opens a denied child, so
@@ -95,14 +92,6 @@ if($request.deny){$acl.AddAccessRule($rule)}else{$acl.RemoveAccessRuleSpecific($
       const info = await fs.lstat(base, { bigint: true });
       assert.equal(result.id, info.ino);
       assert.equal(result.volume, info.dev);
-      const found = await expectedJson<boolean>({
-        id: "storage/windows-read-dir-denied-child",
-        base,
-        input: { child: "private" },
-        trees: fixtureInput,
-        controls: { deny: "ReadData", principal: "current" },
-      });
-      assert.equal(found, true);
     } finally {
       acl(false);
     }

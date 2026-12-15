@@ -4,7 +4,7 @@ The TypeScript engine, run as `node src/cli/main.ts <verb>`, is Agentics's prima
 or later and npm 12.2.1 or later (`engines` in the root `package.json`). Install the dependencies (`yaml` and `koffi`)
 with `npm install` or `npm ci --ignore-scripts` from the repository root first. In this reference, `evals <verb>` means
 `node src/cli/main.ts <verb>`. The [CLI contract](#cli-contract) below covers packet creation, cycles, dispatch, and
-baseline comparison. [`contract.md`](contract.md) lists the parts Agentics relies on.
+baseline comparison. [`CONTRACT.md`](CONTRACT.md) lists the parts Agentics relies on.
 
 - The skill banks, the eval record and the baselines stay in [muehz/agentics](https://github.com/muehz/agentics). Its
   [bank README](https://github.com/muehz/agentics/blob/main/.github/evals/skills/README.md) pins the scenario format,
@@ -115,10 +115,8 @@ CI and Native verification run with Go removed from `PATH` in the shell that ins
 
 **Recorded expectations.** Encoding tests read JSON, text, and time cases under `src/encoding/vectors/`. The
 vendor-output tests check envelopes against all 21 rows in `src/compare/shims/fixtures/vendor-output-go.json` on every
-platform. Binary fixtures under `src/testing/fixtures/binary-expectations/` record a named case and platform, the input,
-expected output, and exit status. Provider tests read environment, response, and schema cases from
-`src/provider/fixtures/recorded-cases/` and native sharing and pipe-busy diagnostics from
-`src/provider/fixtures/redaction-windows-native.json`.
+platform. Provider tests read environment, response, and schema cases from `src/provider/fixtures/recorded-cases/` and
+native sharing and pipe-busy diagnostics from `src/provider/fixtures/redaction-windows-native.json`.
 
 **Native checks.** The POSIX suite exercises executable access relative to a directory descriptor, metadata and errno,
 and descriptor exhaustion with an `EMFILE` open check. Linux permission-denial cases that depend on non-root access run

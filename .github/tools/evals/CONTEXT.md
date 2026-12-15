@@ -35,7 +35,7 @@ did.
 **Grading method**: How a scorecard was graded: `self-graded-v1` for results from before the separate grader, and
 `separate-provider-v1` for the subject and grader as separate calls. Scores compare only within one method.
 
-**Digest**: A 64-character SHA-256 hash of input paths and content. [V2](docs/engine.md#content-digest-contract)
+**Digest**: A 64-character SHA-256 hash of input paths and content. [V2](docs/ENGINE.md#content-digest-contract)
 includes a skill's `SKILL.md`, all its `references/`, its bank and the guidance its packet selects within the depth
 limit, including linked scripts, templates and shared files.
 
@@ -47,7 +47,7 @@ reset to `not-run` keeps the historical date and digest and drops the grading me
 **Bundled fixture**: An artifact source the engine ships under `fixtures/` and stages for a scenario. A bank names it as
 `evals/fixtures/<skill>/<source>`.
 
-**Contract**: [`docs/contract.md`](docs/contract.md), the parts of the engine Agentics relies on and the rule for what
+**Contract**: [`docs/CONTRACT.md`](docs/CONTRACT.md), the parts of the engine Agentics relies on and the rule for what
 is a breaking change.
 
 ## Relationships

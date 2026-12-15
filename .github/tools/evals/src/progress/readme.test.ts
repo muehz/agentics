@@ -4,7 +4,7 @@ import test from "node:test";
 
 import { PROGRESS_EVENTS, validateProgressLine } from "./validate.ts";
 
-const README = new URL("../../docs/engine.md", import.meta.url);
+const README = new URL("../../docs/ENGINE.md", import.meta.url);
 const VERBS = [
   "observe",
   "trigger",

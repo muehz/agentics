@@ -3,7 +3,7 @@
 This package (`.github/tools/evals/`) owns the eval engine. The enclosing `muehz/agentics` repository owns the data the
 engine reads: its skills, the scenario banks and the eval record. This document states what Agentics's conformance and
 workflows rely on, and what counts as a breaking change to retained evidence or digests. The
-[engine reference](engine.md) documents each command in full; this page lists the contract Agentics depends on.
+[engine reference](ENGINE.md) documents each command in full; this page lists the contract Agentics depends on.
 
 ## Compatibility
 
@@ -72,7 +72,7 @@ for final evaluation. Each provider makes three attempts per selected query in e
 for development or 24 for holdout. Skills without banks remain selectable and appear in the missing list.
 
 Fleet runs write version 1 `trigger-fleet.json`, `trigger-fleet.md` and standalone `trigger-fleet.html`. Each provider
-gets a separate matrix and ranking. The [engine reference](engine.md#trigger-evaluation) explains the counts and raw
+gets a separate matrix and ranking. The [engine reference](ENGINE.md#trigger-evaluation) explains the counts and raw
 evidence paths. Each stdout summary uses
 `<provider>/<split>: banks=N missing=N attempts=N expected=N failures=N collisions=N`. Collisions count attempts.
 
@@ -82,7 +82,7 @@ rejected preflight or missing provider executable exits 3.
 
 ### Optional offline quality checks
 
-The consuming repository owns an optional [quality suite](engine.md#offline-quality-suites). No Agentics checkout,
+The consuming repository owns an optional [quality suite](ENGINE.md#offline-quality-suites). No Agentics checkout,
 provider or change to existing banks is required. Quality results leave scores and stamp eligibility unchanged.
 
 - `quality check --suite DIR` validates all three files and emits version 1, operation `check`, the suite SHA-256,
@@ -149,7 +149,7 @@ provider stages. Standalone `trigger` scores the provider's selection in the eng
 and grader workflow.
 
 **Breaking change.** Retained `run`, `cycle` and `observe` scorecards can now carry
-[observed usage](engine.md#observed-usage). Readers validate the previously ignored `observed_usage` field. It contains
+[observed usage](ENGINE.md#observed-usage). Readers validate the previously ignored `observed_usage` field. It contains
 `subject`, `grader` or both. Each role contains one or more of `input_tokens`, `output_tokens`, `tokens` and `turns` as
 nonnegative signed 64-bit integers. The launcher uses each role's actual CLI and treats model IDs as opaque. Each
 measurement requires coverage of every call for that role across all chunks, including refused grades on a retry. The
@@ -168,7 +168,7 @@ The engine freezes `prompt.md`, `_eval/bank.md`, and `_eval/rubric.md` before la
 passed to `run`. The legacy packet builder reserves both `_eval/` input paths for the engine. It rejects selected
 repository inputs that collide with either path before writing the packet, even when the bytes match.
 
-Each `run` or `cycle` grader receives [per-turn bank evidence](engine.md#turn-evidence-and-bank-review) for its own lane
+Each `run` or `cycle` grader receives [per-turn bank evidence](ENGINE.md#turn-evidence-and-bank-review) for its own lane
 or chunk. The engine checks each subject reader's bank digest before grading. Subjects receive shared setup from turn
 one, without conditional delivery hints or recognized test-purpose prose. These rendering and grading changes can change
 results. A new grader card with any `bank_feedback.unverifiable_assertions` entry fails as `scorecard` pending bank
@@ -180,7 +180,7 @@ A change of CLI requires `--<subject>-grader MODEL`. All four providers can serv
 the subject. Any CLI-supported model ID can fill either role, including the same ID on both sides. The judge's effort
 follows `--<subject>-grader-effort`, `--<subject>-effort`, `--effort`, then the CLI default. The Copilot campaigns
 `dispatch run` and `baseline` accept the three Copilot-prefixed grader flags. See
-[Choose a grader](engine.md#choose-a-grader) for examples and restrictions.
+[Choose a grader](ENGINE.md#choose-a-grader) for examples and restrictions.
 
 The existing scorecard output path holds only a validated grader result. The engine records `grading.method` as
 `separate-provider-v1`. Both `grading.subject` and `grading.grader` include `provider` and `requested_model`. Each also
@@ -212,11 +212,11 @@ differing grader providers as `incompatible: grader provider differs`, differing
 `.github/evals/skills.yaml` entry. Evaluated entries accept `self-graded-v1` and `separate-provider-v1`. An omitted
 method on an evaluated entry reads as `self-graded-v1`. A `not-run` entry must omit the field. For skills present and
 evaluated in both revisions, `stamps` lists differing methods in its `Incomparable grading methods` table. A
-cross-method reset still appears in the reset section. See the [two-stage grading guide](engine.md#two-stage-grading).
+cross-method reset still appears in the reset section. See the [two-stage grading guide](ENGINE.md#two-stage-grading).
 
 ### Optional Workspace hooks
 
-The [offline Workspace hook profile](engine.md#workspace-hooks-offline-only) adds the optional
+The [offline Workspace hook profile](ENGINE.md#workspace-hooks-offline-only) adds the optional
 ``- **hooks:** `agentics-pre-tool` `` item. Production refuses hook requests before any provider starts. No Windows or
 macOS Codex build is qualified. Ordinary Workspace support, bundled fixtures, grading, metrics and scorecards are
 unchanged.
@@ -235,7 +235,7 @@ Paths are relative to the Agentics checkout root.
 | Path                                        | Used for                                                                       |
 | ------------------------------------------- | ------------------------------------------------------------------------------ |
 | `skills/<name>/SKILL.md` and `references/`  | Packets, digests, the skill roster                                             |
-| `.github/evals/skills.yaml`                 | The eval record and the Copilot settings ([format](engine.md#the-eval-record)) |
+| `.github/evals/skills.yaml`                 | The eval record and the Copilot settings ([format](ENGINE.md#the-eval-record)) |
 | `.github/evals/skills/<name>.md`            | The pinned scenario bank for each skill                                        |
 | `.github/evals/skills/README.md`            | Required; documents the bank format                                            |
 | `.github/evals/skills/<name>.tolerated.tsv` | Accepted bank-rule findings; optional                                          |
@@ -245,7 +245,7 @@ Paths are relative to the Agentics checkout root.
 
 ### Skill digest V2
 
-The [content digest](engine.md#content-digest-contract) covers the skill's `SKILL.md`, all its `references/`, its bank
+The [content digest](ENGINE.md#content-digest-contract) covers the skill's `SKILL.md`, all its `references/`, its bank
 and the guidance selected by the default `with_skill` traversal. This includes linked scripts, templates and shared
 files up to depth two, plus local reference leaves of another skill's index reached at depth two. Exact path spelling
 matters. Symlinks in selected paths are invalid. The eval record and artifact fixtures stay outside the digest.
@@ -258,7 +258,7 @@ matching V2 digest can restore a pass. There is no V1 fallback or automatic migr
 ## Data the engine owns
 
 The engine ships the artifact fixtures that `cycle` stages. They live under
-`.github/tools/evals/fixtures/<skill>/<source>` ([Bundled fixtures](engine.md#bundled-fixtures)). A bank in Agentics
+`.github/tools/evals/fixtures/<skill>/<source>` ([Bundled fixtures](ENGINE.md#bundled-fixtures)). A bank in Agentics
 names a source as `evals/fixtures/<skill>/<source>`. The engine resolves that identity to its own files and ignores any
 `evals/fixtures/` directory in the Agentics checkout. Changing a bundled fixture changes what a scenario stages, so it
 is a breaking change under [Compatibility](#compatibility) when a recorded result could differ.

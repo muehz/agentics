@@ -21,13 +21,7 @@ import { catalog } from "./catalog.ts";
 import { isNotExist } from "../platform/fs-error.ts";
 import { RUBRIC_FILE, SKILL_RUNNER_FILE } from "./target.ts";
 import type { Root } from "../storage/root.ts";
-import {
-  expectedConfiguration,
-  tree,
-  put,
-  minimal,
-  link,
-} from "./testing/configuration.ts";
+import { tree, put, minimal, link } from "./testing/configuration.ts";
 import { compareBytes } from "../encoding/text.ts";
 import {
   agenticsCheckout,
@@ -266,31 +260,14 @@ test(
 );
 
 test(
-  "negative: renderer-created harness parent collision preserves Go mkdir error and partial state",
+  "negative: renderer-created harness parent collision preserves mkdir error and partial state",
   { timeout: 120_000 },
   async (t) => {
-    const { scratch, repo, options } = minimal(t);
-    const goOutput = join(scratch, "go-collision");
-    const oracle = (await expectedConfiguration(
-      scratch,
-      { ...options, outputDir: goOutput },
-      "renderer-collision",
-    )) as Awaited<ReturnType<typeof expectedConfiguration>> & {
-      Op: string;
-      Path: string;
-      Detail: string;
-      Errno: number;
-      Missing: boolean;
-    };
-    assert.equal(oracle.Op, "mkdir");
-    assert.equal(oracle.Path, join(goOutput, "_eval"));
-    assert.equal(oracle.Errno, process.platform === "win32" ? 3 : 20);
-    assert.equal(
-      oracle.Detail,
-      process.platform === "win32"
-        ? "The system cannot find the path specified."
-        : "not a directory",
-    );
+    const { repo, options } = minimal(t);
+    const win = process.platform === "win32";
+    const expectedDetail = win
+      ? "The system cannot find the path specified."
+      : "not a directory";
     let failure: unknown;
     try {
       await buildConfiguration({
@@ -306,29 +283,24 @@ test(
       failure = error;
     }
     const actual = tree(options.outputDir);
-    t.diagnostic(
-      `Go errno=${oracle.Errno}; TS files=${JSON.stringify(Object.keys(actual))}`,
+    assert.equal(actual._eval, Buffer.from("SENTINEL\n").toString("base64"));
+    assert.ok(Object.keys(actual).every((name) => !name.startsWith("_eval/")));
+    assert.ok(
+      Object.keys(actual).every((name) =>
+        ["_eval", "prompt.md", "skills/docs/SKILL.md"].includes(name),
+      ),
     );
-    for (const state of [actual]) {
-      assert.equal(state._eval, Buffer.from("SENTINEL\n").toString("base64"));
-      assert.ok(Object.keys(state).every((name) => !name.startsWith("_eval/")));
-      assert.ok(
-        Object.keys(state).every((name) =>
-          ["_eval", "prompt.md", "skills/docs/SKILL.md"].includes(name),
-        ),
+    if (actual["skills/docs/SKILL.md"] !== undefined)
+      assert.equal(
+        actual["skills/docs/SKILL.md"],
+        readFileSync(join(repo, "skills/docs/SKILL.md")).toString("base64"),
       );
-      if (state["skills/docs/SKILL.md"] !== undefined)
-        assert.equal(
-          state["skills/docs/SKILL.md"],
-          readFileSync(join(repo, "skills/docs/SKILL.md")).toString("base64"),
-        );
-    }
     assert.ok(failure instanceof Error);
     assert.equal(
       failure.message,
-      oracle.Error.replace(goOutput, options.outputDir),
+      `mkdir ${join(options.outputDir, "_eval")}: ${expectedDetail}`,
     );
-    assert.equal(isNotExist(failure), oracle.Missing);
+    assert.equal(isNotExist(failure), win);
   },
 );
 

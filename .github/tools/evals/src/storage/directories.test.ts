@@ -12,13 +12,6 @@ import {
   fixtureTempDir as tmpdir,
   probeRawNames,
 } from "../platform/testing/fs-fixtures.ts";
-import { expectedJson } from "../testing/binary-expectations.ts";
-import {
-  inputTree,
-  jsonPaths,
-  type TreeEntry,
-} from "../encoding/vectors/fixture-inputs.ts";
-import childProcess from "node:child_process";
 import { test, type TestContext } from "node:test";
 import { mkdirAll } from "./directories.ts";
 import { FilesystemError, isNotExist } from "../platform/fs-error.ts";
@@ -42,9 +35,7 @@ test(
   },
   async (t) => {
     const base = await scratch(t);
-    const go = path.join(base, "raw-go");
     const ts = path.join(base, "raw-ts");
-    await fs.mkdir(go);
     await fs.mkdir(ts);
     const names = [
       Buffer.from([0xfe]),
@@ -57,37 +48,32 @@ test(
       base,
       names.map((name) => name.subarray(0, name.indexOf(47))),
     );
-    const expected = await expectedJson<{
-      Rows: { Name: string; Error: string | null; Missing: boolean }[];
-      Tree: { Name: string; Mode: number }[];
-    }>({
-      base,
-      id: "storage/directories-raw",
-      input: {
-        names: names.map((name) => name.toString("base64")),
-        mode: 0o755,
-        capability,
-      },
-      trees: { go: inputTree(go), ts: inputTree(ts) },
-      controls: { umask: process.umask() },
-      paths: { base64: ["Rows.*.Error"] },
-    });
-    for (const row of expected.Rows) {
-      const name = Buffer.from(row.Name, "base64");
+    const expectedTree: { Name: string; Mode: number }[] = [];
+    for (const [index, name] of names.entries()) {
+      const parent = name.subarray(0, name.indexOf(47));
+      const supported = capability[index]!.directory === "preserved";
+      if (supported) {
+        expectedTree.push(
+          { Name: parent.toString("base64"), Mode: 0o755 },
+          { Name: name.toString("base64"), Mode: 0o755 },
+        );
+      }
       await t.test(name.toString("hex"), async () => {
-        if (row.Error !== null) {
+        if (!supported) {
+          const expectedMessage = Buffer.concat([
+            Buffer.from(`mkdir ${ts}/`),
+            parent,
+            Buffer.from(": illegal byte sequence"),
+          ]);
           await assert.rejects(
             mkdirAll(ts + "/" + decodeByteString(name), 0o755),
             (error) => {
               assert.ok(error instanceof Error);
-              assert.equal(
-                error.message,
-                decodeByteString(Buffer.from(row.Error!, "base64")).replace(
-                  go,
-                  ts,
-                ),
+              assert.deepEqual(
+                Buffer.from(encodeByteString(error.message)),
+                expectedMessage,
               );
-              assert.equal(isNotExist(error), row.Missing);
+              assert.equal(isNotExist(error), false);
               return true;
             },
           );
@@ -101,8 +87,14 @@ test(
         assert.equal(info.mode & 0o777, 0o755);
       });
     }
+    expectedTree.sort((a, b) =>
+      Buffer.compare(
+        Buffer.from(a.Name, "base64"),
+        Buffer.from(b.Name, "base64"),
+      ),
+    );
     await t.test(
-      "raw directory tree matches Go without replacement aliases",
+      "raw directory tree preserves distinct byte names without replacement aliases",
       async () => {
         const actual: { Name: string; Mode: number }[] = [];
         async function walk(relative: Buffer) {
@@ -124,7 +116,7 @@ test(
           }
         }
         await walk(Buffer.alloc(0));
-        assert.deepEqual(actual, expected.Tree);
+        assert.deepEqual(actual, expectedTree);
       },
     );
   },
@@ -209,10 +201,8 @@ async function scratch(t: TestContext) {
   return base;
 }
 
-type WithEffects<T> = { report: T; effects: { go: TreeEntry[] } };
-
 test(
-  "negative: native denied-create matches Go without changing owned scratch contents",
+  "negative: native denied-create fails with permission error without changing owned scratch contents",
   { skip: process.platform !== "win32" },
   async (t) => {
     const base = await scratch(t),
@@ -228,7 +218,7 @@ test(
         async () => {
           // An elevated token with a backup privilege can create under the
           // deny. Probe the engine's own create on a separate name, and remove
-          // what it made so the input tree and the final listing are unchanged.
+          // what it made so the final listing is unchanged.
           const probeName = resolvedParent + "\\gate-probe";
           const probe = await operationFailure(() => windowsMkdir(probeName));
           if (probe === undefined) await fs.rmdir(probeName);
@@ -238,28 +228,10 @@ test(
             (probe.error.cause as { nativeCode?: number } | undefined)
               ?.nativeCode === 5;
           const target = resolvedParent + "\\child";
-          const row = await expectedJson<{
-            error: string;
-            detail: string;
-            code: number;
-            permission: boolean;
-          }>({
-            base,
-            id: "storage/directories-denied",
-            input: jsonPaths({ text: ["target"] }).encode(
-              { target },
-              { case: base },
-            ),
-            trees: inputTree(resolvedParent),
-            controls: { deny: "CreateDirectories", principal: "current" },
-            paths: { text: ["error"] },
-          });
-          assert.equal(row.code, 5);
-          assert.equal(row.permission, true);
           const matches = (error: unknown) => {
             assert.ok(error instanceof FilesystemError);
-            assert.equal(error.message, row.error);
-            assert.equal(error.detail, row.detail);
+            assert.equal(error.message, `mkdir ${target}: Access is denied.`);
+            assert.equal(error.detail, "Access is denied.");
             assert.equal(error.kind, "permission");
             assert.equal((error.cause as { nativeCode: number }).nativeCode, 5);
             return true;
@@ -278,7 +250,6 @@ test(
               assert.deepEqual(await fs.readdir(resolvedParent), []);
             },
           );
-          t.diagnostic(`Go/native mkdir errno ${row.code}: ${row.detail}`);
         },
       );
     } catch (error) {
@@ -292,59 +263,86 @@ test(
 );
 
 test(
-  "negative: native CreateDirectory matches Go under Unicode cwd and long raw spellings",
+  "negative: native CreateDirectory handles Unicode cwd and long raw spellings",
   { skip: process.platform !== "win32" },
   async (t) => {
     const base = await scratch(t),
-      go = path.join(base, "go-😀"),
       ts = path.join(base, "ts-😀");
     const long = "long/" + "a".repeat(140) + "/" + "b".repeat(140);
-    for (const root of [go, ts]) {
-      await fs.mkdir(root);
-      await fs.mkdir(path.join(root, "exists"));
-      await fs.writeFile(path.join(root, "file"), "sentinel");
-      await fs.mkdir(path.join(root, long), { recursive: true });
-    }
-    const names = [
-      "ordinary",
-      "exists",
-      "file",
-      "missing/child",
-      "bad<name",
-      "bad:name",
-      "bad\0name",
-      "",
-      "./raw-dot",
-      "trailing/",
-      "trailing-dot.",
-      "trailing-space ",
-      "é-😀",
-      decodeByteString(Buffer.from([0x77, 0xed, 0xa0, 0x80])),
-      long + "/leaf",
-    ];
-    const { report: rows, effects } = await expectedJson<
-      WithEffects<{ error: string; detail: string; code: number }[]>
-    >({
-      base,
-      id: "storage/directories-native-cwd",
-      input: {
-        names: names.map((name) =>
-          Buffer.from(encodeByteString(name)).toString("base64"),
-        ),
-        mode: 0,
+    await fs.mkdir(ts);
+    await fs.mkdir(path.join(ts, "exists"));
+    await fs.writeFile(path.join(ts, "file"), "sentinel");
+    await fs.mkdir(path.join(ts, long), { recursive: true });
+    const wtf8Name = decodeByteString(Buffer.from([0x77, 0xed, 0xa0, 0x80]));
+    const cases: readonly {
+      name: string;
+      error: string;
+      detail: string;
+      code: number;
+    }[] = [
+      { name: "ordinary", error: "", detail: "", code: 0 },
+      {
+        name: "exists",
+        error:
+          "mkdir exists: Cannot create a file when that file already exists.",
+        detail: "Cannot create a file when that file already exists.",
+        code: 183,
       },
-      trees: { go: inputTree(go), ts: inputTree(ts) },
-      outputTrees: { go: { path: go } },
-      paths: { text: ["report.*.error"] },
-    });
+      {
+        name: "file",
+        error:
+          "mkdir file: Cannot create a file when that file already exists.",
+        detail: "Cannot create a file when that file already exists.",
+        code: 183,
+      },
+      {
+        name: "missing/child",
+        error:
+          "mkdir missing/child: The system cannot find the path specified.",
+        detail: "The system cannot find the path specified.",
+        code: 3,
+      },
+      {
+        name: "bad<name",
+        error:
+          "mkdir bad<name: The filename, directory name, or volume label syntax is incorrect.",
+        detail:
+          "The filename, directory name, or volume label syntax is incorrect.",
+        code: 123,
+      },
+      {
+        name: "bad:name",
+        error: "mkdir bad:name: The directory name is invalid.",
+        detail: "The directory name is invalid.",
+        code: 267,
+      },
+      {
+        name: "bad\0name",
+        error: "mkdir bad\0name: invalid argument",
+        detail: "invalid argument",
+        code: 536870951,
+      },
+      {
+        name: "",
+        error: "mkdir : The system cannot find the path specified.",
+        detail: "The system cannot find the path specified.",
+        code: 3,
+      },
+      { name: "./raw-dot", error: "", detail: "", code: 0 },
+      { name: "trailing/", error: "", detail: "", code: 0 },
+      { name: "trailing-dot.", error: "", detail: "", code: 0 },
+      { name: "trailing-space ", error: "", detail: "", code: 0 },
+      { name: "é-😀", error: "", detail: "", code: 0 },
+      { name: wtf8Name, error: "", detail: "", code: 0 },
+      { name: long + "/leaf", error: "", detail: "", code: 0 },
+    ];
     const previous = process.cwd();
     process.chdir(ts);
     try {
-      for (const [i, row] of rows.entries()) {
-        const name = names[i]!;
+      for (const row of cases) {
         if (row.error)
           assert.throws(
-            () => windowsMkdir(name),
+            () => windowsMkdir(row.name),
             (error) => {
               assert.ok(error instanceof FilesystemError);
               assert.equal(error.message, row.error);
@@ -356,12 +354,29 @@ test(
               return true;
             },
           );
-        else windowsMkdir(name);
+        else windowsMkdir(row.name);
       }
     } finally {
       process.chdir(previous);
     }
-    assert.deepEqual(inputTree(ts), effects.go);
+    const created = (await fs.readdir(ts, { encoding: "buffer" }))
+      .map((entry) => entry.toString("hex"))
+      .sort();
+    const expectedTop = [
+      Buffer.from("exists"),
+      Buffer.from("file"),
+      Buffer.from("long"),
+      Buffer.from("ordinary"),
+      Buffer.from("raw-dot"),
+      Buffer.from("trailing"),
+      Buffer.from("trailing-dot"),
+      Buffer.from("trailing-space"),
+      Buffer.from("é-😀"),
+      Buffer.from([0x77, 0xed, 0xa0, 0x80]),
+    ]
+      .map((entry) => entry.toString("hex"))
+      .sort();
+    assert.deepEqual(created, expectedTop);
     assert.equal(await fs.readFile(path.join(ts, "file"), "utf8"), "sentinel");
     assert.equal(
       (await fs.stat(path.join(ts, long, "leaf"))).isDirectory(),
@@ -370,24 +385,19 @@ test(
   },
 );
 
-test("negative: native Go mkdirAll errors, raw parent state, modes and aliases", async (t) => {
+test("negative: native mkdirAll errors, raw parent state, modes and aliases", async (t) => {
   const base = await scratch(t),
-    go = path.join(base, "go"),
     ts = path.join(base, "ts");
-  for (const root of [go, ts]) {
-    await fs.mkdir(root);
-    await fs.mkdir(path.join(root, "existing"), { mode: 0o750 });
-    await fs.writeFile(path.join(root, "file"), Buffer.from([0, 255, 13, 10]));
-    await fs.mkdir(path.join(root, "sentinel"));
-    await fs.writeFile(path.join(root, "sentinel/_eval"), "renderer sentinel");
-  }
+  await fs.mkdir(ts);
+  await fs.mkdir(path.join(ts, "existing"), { mode: 0o750 });
+  await fs.writeFile(path.join(ts, "file"), Buffer.from([0, 255, 13, 10]));
+  await fs.mkdir(path.join(ts, "sentinel"));
+  await fs.writeFile(path.join(ts, "sentinel/_eval"), "renderer sentinel");
   let links = true;
   try {
-    for (const root of [go, ts]) {
-      await fs.symlink("existing", path.join(root, "dir-alias"), "dir");
-      await fs.symlink("file", path.join(root, "file-alias"), "file");
-      await fs.symlink("absent", path.join(root, "dangling"), "file");
-    }
+    await fs.symlink("existing", path.join(ts, "dir-alias"), "dir");
+    await fs.symlink("file", path.join(ts, "file-alias"), "file");
+    await fs.symlink("absent", path.join(ts, "dangling"), "file");
   } catch (error) {
     if (
       process.platform === "win32" &&
@@ -396,72 +406,132 @@ test("negative: native Go mkdirAll errors, raw parent state, modes and aliases",
       links = false;
     else throw error;
   }
-  const names = [
-    "new/a/b",
-    "existing",
-    "file",
-    "file/child",
-    "missing/../file/child",
-    "raw-dot/./child",
-    "trailing///",
-    "sentinel/_eval/child",
-    "back\\slash/child",
-    "",
+  const win = process.platform === "win32";
+  const prefix = (rel: string) => ts + path.sep + rel;
+  type MkdirRow = {
+    Name: string;
+    Error: string;
+    Op: string;
+    Path: string;
+    Code: number;
+    Missing: boolean;
+  };
+  const ok = (Name: string): MkdirRow => ({
+    Name,
+    Error: "",
+    Op: "",
+    Path: "",
+    Code: 0,
+    Missing: false,
+  });
+  const fail = (
+    Name: string,
+    target: string,
+    detail: string,
+    Code: number,
+    Missing: boolean,
+  ): MkdirRow => ({
+    Name,
+    Error: `mkdir ${target}: ${detail}`,
+    Op: "mkdir",
+    Path: target,
+    Code,
+    Missing,
+  });
+  const notDirDetail = win
+    ? "The system cannot find the path specified."
+    : "not a directory";
+  const notDirCode = win ? 3 : 20;
+  const rows: MkdirRow[] = [
+    ok("new/a/b"),
+    ok("existing"),
+    fail("file", prefix("file"), notDirDetail, notDirCode, win),
+    fail("file/child", prefix("file"), notDirDetail, notDirCode, win),
+    fail(
+      "missing/../file/child",
+      prefix("missing/../file"),
+      win ? "The system cannot find the path specified." : "file exists",
+      win ? 3 : 17,
+      win,
+    ),
+    ok("raw-dot/./child"),
+    ok("trailing///"),
+    fail(
+      "sentinel/_eval/child",
+      prefix("sentinel/_eval"),
+      notDirDetail,
+      notDirCode,
+      win,
+    ),
+    ok("back\\slash/child"),
+    fail(
+      "",
+      "",
+      win
+        ? "The system cannot find the path specified."
+        : "no such file or directory",
+      win ? 3 : 2,
+      true,
+    ),
   ];
-  if (links)
-    names.push("dir-alias/child", "file-alias/child", "dangling/child");
-  else
+  if (links) {
+    rows.push(
+      ok("dir-alias/child"),
+      fail(
+        "file-alias/child",
+        prefix("file-alias"),
+        notDirDetail,
+        notDirCode,
+        win,
+      ),
+      fail(
+        "dangling/child",
+        prefix("dangling"),
+        win
+          ? "Cannot create a file when that file already exists."
+          : "file exists",
+        win ? 183 : 17,
+        false,
+      ),
+    );
+  } else
     t.diagnostic(
       "native alias controls unavailable: Windows symlink creation denied",
     );
-  const { report: rows, effects } = await expectedJson<
-    WithEffects<
-      {
-        Name: string;
-        Error: string;
-        Op: string;
-        Path: string;
-        Code: number;
-        Missing: boolean;
-      }[]
-    >
-  >({
-    base,
-    id: "storage/directories-mkdir-all",
-    input: { names, mode: 0o711, links },
-    trees: jsonPaths({ base64: ["go.*.target", "ts.*.target"] }).encode(
-      {
-        go: inputTree(go, { modes: process.platform !== "win32" }),
-        ts: inputTree(ts, { modes: process.platform !== "win32" }),
-      },
-      { case: base },
-    ),
-    controls: { umask: process.umask() },
-    outputTrees: { go: { path: go, modes: process.platform !== "win32" } },
-    paths: { text: ["report.*.Error", "report.*.Path"] },
-  });
-  assert.equal(rows.length, names.length);
   for (const row of rows) {
     const name = row.Name ? ts + path.sep + row.Name : "";
     if (row.Error)
       await assert.rejects(mkdirAll(name, 0o711), (error: Error) => {
-        assert.equal(error.message, row.Error.replaceAll(go, ts));
+        assert.equal(error.message, row.Error);
         assert.ok(error instanceof FilesystemError);
         assert.equal(error.op, row.Op);
-        assert.equal(error.path, row.Path.replaceAll(go, ts));
+        assert.equal(error.path, row.Path);
         assert.equal(isNotExist(error), row.Missing);
         if (["file", "file/child", "sentinel/_eval/child"].includes(row.Name)) {
           assert.equal((error.cause as NodeJS.ErrnoException).errno, row.Code);
-          assert.equal(row.Code, process.platform === "win32" ? 3 : 20);
+          assert.equal(row.Code, win ? 3 : 20);
         }
         return true;
       });
     else await mkdirAll(name, 0o711);
   }
-  assert.deepEqual(
-    inputTree(ts, { modes: process.platform !== "win32" }),
-    effects.go,
-  );
+  const expectedDirs = [
+    "new/a/b",
+    "raw-dot/child",
+    "trailing",
+    ...(win ? ["back/slash/child"] : ["back\\slash/child"]),
+    ...(links ? ["existing/child"] : []),
+  ];
+  for (const rel of expectedDirs) {
+    const info = await fs.stat(path.join(ts, rel));
+    assert.equal(info.isDirectory(), true, rel);
+    if (!win) assert.equal(info.mode & 0o777, 0o711, rel);
+  }
+  if (!win)
+    assert.equal(
+      (await fs.stat(path.join(ts, "existing"))).mode & 0o777,
+      0o750,
+    );
   assert.deepEqual(
     await fs.readFile(path.join(ts, "file")),
     Buffer.from([0, 255, 13, 10]),
@@ -472,42 +542,103 @@ test("negative: native Go mkdirAll errors, raw parent state, modes and aliases",
   );
 });
 
-test("Go native volume vectors preserve raw parent recursion without namespace IO", async (t) => {
-  const base = await scratch(t);
-  const names = [
-    "",
-    ".",
-    "plain/child",
-    "a//b/./c///",
-    "a/../b/child",
-    "C:child",
-    "C:\\child",
-    "1:\\child",
-    "é:\\child",
-    "\\child",
-    "\\\\host\\share\\child",
-    "//host/share/child",
-    "\\\\?\\C:\\child",
-    "\\\\.\\UNC\\host\\share\\child",
-    "\\??\\C:\\child",
-    "\\\\?\\UNC\\host\\share\\child",
-    "\\\\?\\UNC\\host\\..\\child",
-    "\\\\..\\share\\child",
-    "\\\\?\\C:\\\\nested\\child",
-    "\\\\?\\C:",
-    "\\\\?",
-    "\\??",
-    "\\\\host\\share",
-    "//host//share/child",
+test("native volume vectors preserve raw parent recursion without namespace IO", async (t) => {
+  const win = process.platform === "win32";
+  const single = (Name: string) => ({ Name, Stat: [Name], Mkdir: [Name] });
+  const rows: { Name: string; Stat: string[]; Mkdir: string[] }[] = [
+    single(""),
+    single("."),
+    {
+      Name: "plain/child",
+      Stat: ["plain/child", "plain"],
+      Mkdir: ["plain", "plain/child"],
+    },
+    {
+      Name: "a//b/./c///",
+      Stat: ["a//b/./c///", "a//b/.", "a//b", "a/"],
+      Mkdir: ["a/", "a//b", "a//b/.", "a//b/./c///"],
+    },
+    {
+      Name: "a/../b/child",
+      Stat: ["a/../b/child", "a/../b", "a/..", "a"],
+      Mkdir: ["a", "a/..", "a/../b", "a/../b/child"],
+    },
+    single("C:child"),
+    single("C:\\child"),
+    single("1:\\child"),
+    win
+      ? {
+          Name: "é:\\child",
+          Stat: ["é:\\child", "é:"],
+          Mkdir: ["é:", "é:\\child"],
+        }
+      : single("é:\\child"),
+    single("\\child"),
+    single("\\\\host\\share\\child"),
+    win
+      ? single("//host/share/child")
+      : {
+          Name: "//host/share/child",
+          Stat: ["//host/share/child", "//host/share", "//host", "/"],
+          Mkdir: ["/", "//host", "//host/share", "//host/share/child"],
+        },
+    single("\\\\?\\C:\\child"),
+    single("\\\\.\\UNC\\host\\share\\child"),
+    single("\\??\\C:\\child"),
+    single("\\\\?\\UNC\\host\\share\\child"),
+    win
+      ? {
+          Name: "\\\\?\\UNC\\host\\..\\child",
+          Stat: [
+            "\\\\?\\UNC\\host\\..\\child",
+            "\\\\?\\UNC\\host\\..",
+            "\\\\?\\UNC\\host",
+          ],
+          Mkdir: [
+            "\\\\?\\UNC\\host",
+            "\\\\?\\UNC\\host\\..",
+            "\\\\?\\UNC\\host\\..\\child",
+          ],
+        }
+      : single("\\\\?\\UNC\\host\\..\\child"),
+    win
+      ? {
+          Name: "\\\\..\\share\\child",
+          Stat: ["\\\\..\\share\\child", "\\\\..\\share", "\\\\..", "\\"],
+          Mkdir: ["\\", "\\\\..", "\\\\..\\share", "\\\\..\\share\\child"],
+        }
+      : single("\\\\..\\share\\child"),
+    win
+      ? {
+          Name: "\\\\?\\C:\\\\nested\\child",
+          Stat: [
+            "\\\\?\\C:\\\\nested\\child",
+            "\\\\?\\C:\\\\nested",
+            "\\\\?\\C:\\",
+          ],
+          Mkdir: [
+            "\\\\?\\C:\\",
+            "\\\\?\\C:\\\\nested",
+            "\\\\?\\C:\\\\nested\\child",
+          ],
+        }
+      : single("\\\\?\\C:\\\\nested\\child"),
+    single("\\\\?\\C:"),
+    single("\\\\?"),
+    single("\\??"),
+    single("\\\\host\\share"),
+    win
+      ? {
+          Name: "//host//share/child",
+          Stat: ["//host//share/child", "//host//share"],
+          Mkdir: ["//host//share", "//host//share/child"],
+        }
+      : {
+          Name: "//host//share/child",
+          Stat: ["//host//share/child", "//host//share", "//host/", "/"],
+          Mkdir: ["/", "//host/", "//host//share", "//host//share/child"],
+        },
   ];
-  const rows = await expectedJson<
-    { Name: string; Stat: string[]; Mkdir: string[] }[]
-  >({
-    base,
-    id: "storage/directories-volume",
-    input: { names },
-    trees: [],
-  });
   for (const row of rows)
     await t.test(row.Name || "empty", async (t) => {
       const stat: string[] = [],
@@ -649,64 +780,76 @@ test(
   { skip: process.platform !== "win32" },
   async (t) => {
     const base = await scratch(t),
-      go = path.join(base, "native-go"),
       ts = path.join(base, "native-ts");
-    for (const root of [go, ts]) {
-      await fs.mkdir(root);
-      await fs.mkdir(path.join(root, "existing"));
-      await fs.writeFile(
-        path.join(root, "sentinel"),
-        Buffer.from([0, 255, 13, 10]),
-      );
-    }
-    const names = [
-      "bad<name",
-      "bad|name",
-      "bad:name",
-      "bad\0name",
-      "NUL",
-      "sentinel",
-      "",
-      "existing",
+    await fs.mkdir(ts);
+    const rows: readonly {
+      Name: string;
+      Detail: string;
+      Code: number;
+      Missing: boolean;
+      Permission: boolean;
+      Succeeds?: boolean;
+    }[] = [
+      {
+        Name: "bad<name",
+        Detail:
+          "The filename, directory name, or volume label syntax is incorrect.",
+        Code: 123,
+        Missing: false,
+        Permission: false,
+      },
+      {
+        Name: "bad|name",
+        Detail:
+          "The filename, directory name, or volume label syntax is incorrect.",
+        Code: 123,
+        Missing: false,
+        Permission: false,
+      },
+      {
+        Name: "bad:name",
+        Detail: "The directory name is invalid.",
+        Code: 267,
+        Missing: false,
+        Permission: false,
+      },
+      {
+        Name: "bad\0name",
+        Detail: "invalid argument",
+        Code: 536870951,
+        Missing: false,
+        Permission: false,
+      },
+      {
+        Name: "NUL",
+        Detail: "The system cannot find the path specified.",
+        Code: 3,
+        Missing: true,
+        Permission: false,
+      },
+      {
+        Name: "sentinel",
+        Detail: "The system cannot find the path specified.",
+        Code: 3,
+        Missing: true,
+        Permission: false,
+      },
+      {
+        Name: "",
+        Detail: "The system cannot find the path specified.",
+        Code: 3,
+        Missing: true,
+        Permission: false,
+      },
+      {
+        Name: "existing",
+        Detail: "",
+        Code: 0,
+        Missing: false,
+        Permission: false,
+        Succeeds: true,
+      },
     ];
-    const { report: rows, effects } = await expectedJson<
-      WithEffects<
-        {
-          Name: string;
-          Error: string;
-          Detail: string;
-          Op: string;
-          Path: string;
-          Code: number;
-          Missing: boolean;
-          Permission: boolean;
-        }[]
-      >
-    >({
-      base,
-      id: "storage/directories-native-errors",
-      input: { names, mode: 0o755 },
-      trees: { go: inputTree(go), ts: inputTree(ts) },
-      outputTrees: { go: { path: go } },
-      paths: { text: ["report.*.Error", "report.*.Path"] },
-    });
-    assert.equal(rows.length, names.length);
-    assert.deepEqual(
-      rows.slice(0, 3).map((row) => row.Code),
-      [123, 123, 267],
-    );
-    assert.equal(rows[3]!.Detail, "invalid argument");
-    t.diagnostic(
-      JSON.stringify(
-        rows.map(({ Name, Code, Detail, Missing, Permission }) => ({
-          Name,
-          Code,
-          Detail,
-          Missing,
-          Permission,
-        })),
-      ),
-    );
     for (const [index, row] of rows.entries())
       await t.test(
         row.Name ? JSON.stringify(row.Name) : "empty path",
@@ -720,18 +863,18 @@ test(
           );
           const argument = row.Name ? caseRoot + path.sep + row.Name : "";
           try {
-            if (!row.Error) await mkdirAll(argument, 0o755);
+            if (row.Succeeds) await mkdirAll(argument, 0o755);
             else
               await assert.rejects(
                 mkdirAll(argument, 0o755),
                 (error: Error) => {
                   assert.equal(
                     error.message,
-                    row.Error.replaceAll(go, caseRoot),
+                    `mkdir ${argument}: ${row.Detail}`,
                   );
                   assert.ok(error instanceof FilesystemError);
-                  assert.equal(error.op, row.Op);
-                  assert.equal(error.path, row.Path.replaceAll(go, caseRoot));
+                  assert.equal(error.op, "mkdir");
+                  assert.equal(error.path, argument);
                   assert.equal(error.detail, row.Detail);
                   assert.equal(
                     error.kind,
@@ -759,21 +902,6 @@ test(
             assert.deepEqual(
               await fs.readFile(path.join(caseRoot, "sentinel")),
               Buffer.from([0, 255, 13, 10]),
-            );
-            const expectedTree = effects.go;
-            assert.deepEqual(
-              expectedTree
-                .filter((entry) => entry.name)
-                .map((entry) => Buffer.from(entry.name, "base64").toString())
-                .sort(),
-              ["existing", "sentinel"],
-            );
-            assert.equal(
-              expectedTree.find(
-                (entry) =>
-                  entry.name === Buffer.from("sentinel").toString("base64"),
-              )?.data,
-              Buffer.from([0, 255, 13, 10]).toString("base64"),
             );
           }
         },

@@ -9,8 +9,6 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { fixtureTempDir as tmpdir } from "./testing/fs-fixtures.ts";
 import path from "node:path";
-import { expectedJson } from "../testing/binary-expectations.ts";
-import { inputTree } from "../encoding/vectors/fixture-inputs.ts";
 import {
   windowsDriveEnvironment,
   withWindowsDriveEnvironment,
@@ -23,52 +21,77 @@ import {
 } from "./windows-full-path.ts";
 
 test(
-  "negative: native full-path bytes and explicit WTF8 cwd agree with actual Go",
+  "negative: native full-path bytes preserve WTF-8 and replace invalid UTF-8 bytes",
   { skip: process.platform !== "win32" ? "native Windows WTF-8" : false },
   async (t) => {
     const base = await fs.mkdtemp(
       path.join(tmpdir(), "agentics-full-path-bytes-"),
     );
     t.after(() => fs.rm(base, { recursive: true, force: true }));
+    const drive = path.win32.parse(base).root.slice(0, 2);
     const suffixes = [
       Buffer.from("ordinary-😀"),
       Buffer.concat([Buffer.from("raw-"), Buffer.from("edb3be", "hex")]),
     ];
     for (const suffix of suffixes)
       await fs.mkdir(Buffer.concat([Buffer.from(base + path.sep), suffix]));
+    const cases: { cwd: Buffer; name: Buffer; expected: Buffer }[] = [];
+    for (const suffix of suffixes) {
+      const cwdBytes = Buffer.concat([Buffer.from(base + path.sep), suffix]);
+      const joined = (leaf: Buffer) =>
+        Buffer.concat([cwdBytes, Buffer.from("\\"), leaf]);
+      const wtf8Leaf = Buffer.concat([
+        Buffer.from("leaf-"),
+        Buffer.from("edb3be", "hex"),
+      ]);
+      const invalidLeaf = Buffer.concat([
+        Buffer.from("leaf-"),
+        Buffer.from("fe", "hex"),
+      ]);
+      const replacementLeaf = Buffer.concat([
+        Buffer.from("leaf-"),
+        Buffer.from("efbfbd", "hex"),
+      ]);
+      const emojiLeaf = Buffer.from("leaf-😀");
+      cases.push(
+        { cwd: cwdBytes, name: Buffer.from("."), expected: cwdBytes },
+        { cwd: cwdBytes, name: wtf8Leaf, expected: joined(wtf8Leaf) },
+        { cwd: cwdBytes, name: invalidLeaf, expected: joined(replacementLeaf) },
+        {
+          cwd: cwdBytes,
+          name: replacementLeaf,
+          expected: joined(replacementLeaf),
+        },
+        { cwd: cwdBytes, name: emojiLeaf, expected: joined(emojiLeaf) },
+        {
+          cwd: cwdBytes,
+          name: Buffer.from(`${drive}leaf`),
+          expected: joined(Buffer.from("leaf")),
+        },
+        {
+          cwd: cwdBytes,
+          name: Buffer.from("\\root-relative"),
+          expected: Buffer.from(`${drive}\\root-relative`),
+        },
+      );
+    }
     const driveEnvironment = windowsDriveEnvironment();
-    const oracle = await expectedJson<{
-      Version: string;
-      Rows: { Cwd: string; Name: string; Absolute: string; Error: string }[];
-    }>({
-      id: "gocompat/windows-full-path-bytes",
-      base,
-      input: { suffixes: suffixes.map((value) => value.toString("base64")) },
-      trees: inputTree(base),
-      controls: { driveEnvironment, fixtureDrive: path.parse(base).root },
-      paths: {
-        base64: ["Rows.*.Cwd", "Rows.*.Absolute"],
-        text: ["Rows.*.Error"],
-      },
-    });
-    assert.equal(oracle.Version, "go1.27.4");
     await withWindowsDriveEnvironment(driveEnvironment, async () => {
-      for (const [i, row] of oracle.Rows.entries())
+      for (const [i, row] of cases.entries())
         await t.test(`negative: native path/cwd bytes ${i}`, () => {
-          assert.equal(row.Error, "");
-          const cwd = decodeByteString(Buffer.from(row.Cwd, "base64")),
-            name = decodeByteString(Buffer.from(row.Name, "base64"));
+          const cwd = decodeByteString(row.cwd),
+            name = decodeByteString(row.name);
           const actual = queryWindowsFullPaths([name], { cwd })[0]!;
           assert.equal(actual.errorCode, 0);
           assert.equal(actual.errorMessage, "");
           assert.deepEqual(
             Buffer.from(encodeByteString(actual.path)),
-            Buffer.from(row.Absolute, "base64"),
+            row.expected,
           );
           const resolve = createWindowsFullPathResolver();
           assert.deepEqual(
             Buffer.from(encodeByteString(resolve(name, cwd))),
-            Buffer.from(row.Absolute, "base64"),
+            row.expected,
           );
         });
     });

@@ -7,11 +7,11 @@ opinion changed first, in a pull request that says why.
 
 The skills, the scenario banks, the eval record and the baselines live outside `.github/tools/evals/` so they change
 alongside the skills they measure. `.github/tools/evals/` owns the program that reads them, its bundled fixtures, and
-the [contract](contract.md) that data follows.
+the [contract](CONTRACT.md) that data follows.
 
 ## 2. Agentics relies on a stated contract, nothing else
 
-Agentics's conformance suite and workflows depend on what [`contract.md`](contract.md) lists: the commands and options,
+Agentics's conformance suite and workflows depend on what [`CONTRACT.md`](CONTRACT.md) lists: the commands and options,
 the line formats, the data layout and the exit statuses. Anything else is internal and may change freely.
 
 ## 3. The engine that audits a checkout never comes from that checkout

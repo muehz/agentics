@@ -11,8 +11,7 @@ import {
   subjectPrompt,
 } from "./prompt.ts";
 
-// These inputs repeat the deleted Go generator's inputs verbatim; the goldens
-// under fixtures/ are its output (see fixtures/GENERATED.txt).
+// Fixed inputs pinned against the golden outputs under fixtures/.
 const asset = "skills/forge/SKILL.md";
 const readOnly =
   "Read-only execution: do not modify files or call external services.";

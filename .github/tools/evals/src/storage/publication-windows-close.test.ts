@@ -1,17 +1,8 @@
-import { after } from "node:test";
-if (process.platform !== "win32") {
-  const originalUmask = process.umask(0o022);
-  after(() => {
-    process.umask(originalUmask);
-  });
-}
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { fixtureTempDir as tmpdir } from "../platform/testing/fs-fixtures.ts";
 import path from "node:path";
 import { test } from "node:test";
-import { expectedJson } from "../testing/binary-expectations.ts";
-import { inputTree } from "../encoding/vectors/fixture-inputs.ts";
 import { publishFile, PublishedCloseError } from "./publication.ts";
 
 type Row = {
@@ -24,6 +15,61 @@ type Row = {
   Final: string;
   Candidate: string;
 };
+
+const EXPECTED_ROWS: readonly Row[] = [
+  {
+    Case: "default",
+    Error: "",
+    Published: false,
+    CloseCause: false,
+    PrimaryCause: false,
+    Closes: 0,
+    Final: "new",
+    Candidate: "ABSENT",
+  },
+  {
+    Case: "success",
+    Error: "",
+    Published: false,
+    CloseCause: false,
+    PrimaryCause: false,
+    Closes: 1,
+    Final: "new",
+    Candidate: "ABSENT",
+  },
+  {
+    Case: "landed-close",
+    Error:
+      "publish final: publication succeeded; close output root: root close failed",
+    Published: true,
+    CloseCause: true,
+    PrimaryCause: false,
+    Closes: 1,
+    Final: "new",
+    Candidate: "ABSENT",
+  },
+  {
+    Case: "candidate-close",
+    Error: "primary failed\nclose output root: root close failed",
+    Published: false,
+    CloseCause: true,
+    PrimaryCause: true,
+    Closes: 1,
+    Final: "old",
+    Candidate: "ABSENT",
+  },
+  {
+    Case: "write-close",
+    Error:
+      "publication failed: primary failed\nclose output root: root close failed",
+    Published: false,
+    CloseCause: true,
+    PrimaryCause: true,
+    Closes: 1,
+    Final: "old",
+    Candidate: "ABSENT",
+  },
+];
 
 function contains(
   error: unknown,
@@ -43,7 +89,7 @@ function contains(
 }
 
 test(
-  "negative: Windows publication closes its root and preserves Go close failures",
+  "negative: Windows publication closes its root and preserves close failures",
   {
     skip: process.platform !== "win32" && "native Windows close-root contract",
     timeout: 90_000,
@@ -53,25 +99,7 @@ test(
       path.join(tmpdir(), "agentics-publication-close-"),
     );
     t.after(() => fs.rm(base, { recursive: true, force: true }));
-    const report = await expectedJson<{ Rows: Row[] }>({
-      id: "storage/publication-windows-close",
-      base,
-      input: {
-        cases: [
-          "default",
-          "success",
-          "landed-close",
-          "candidate-close",
-          "write-close",
-        ],
-        initial: "old",
-        replacement: "new",
-        mode: 0o600,
-      },
-      trees: inputTree(base),
-      paths: { text: ["Rows.*.Error"] },
-    });
-    for (const row of report.Rows)
+    for (const row of EXPECTED_ROWS)
       await t.test(row.Case, async () => {
         const dir = path.join(base, `ts-${row.Case}`);
         await fs.mkdir(dir);
