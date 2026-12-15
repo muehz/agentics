@@ -71,4 +71,12 @@ report line in home 4.
 4. otherwise the artifact or the closing report, for a skill that writes neither, such as docs' draft marker or the
    `Waived by the user: <gate>` report line of deepen and zealot.
 
+For the [diagnosed fix limit](../../../execute/references/two-strike-stop.md#diagnosed-defects), the delivery owner
+checks for a valid decision for this work, defect and attempt before asking or writing. In homes 1 and 2 log
+`waive rule attempt-limit` with target `"rule attempt-limit"` and status `ok`. Identify the task, defect, fourth attempt
+and repeated request in `why`. Use evidence `none` in the covering flow or `branch=<branch>` in the current branch's fix
+record. Check both stores for that record. Ignore other branches and older fixes. Use the same scope in homes 3 and 4.
+Name the waived attempt limit and the risk in the report. Reuse the decision only for that attempt, without a new
+question or duplicate record.
+
 Report “Waived by the user” with the check and what remains unverified. Preserve required status lines.

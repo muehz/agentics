@@ -115,7 +115,7 @@ Runs at every review-group boundary after quality clears (`review` `kind=integra
 
 ### Two-strike stop
 
-Two failures bring one fresh implementer; two more stop that task (not the run) and ask the user ([two-strike-stop.md](references/two-strike-stop.md)).
+Two failures bring one fresh implementer. Four ordinary failures stop that task. Check the [diagnosed defect stop](references/two-strike-stop.md#diagnosed-defects) before any retry. The third failed fix across implementers stops that task even without a red row. Give evidence, hand structural trouble to `deepen` and omit the general menu. Independent work continues.
 
 ## Wave pauses
 

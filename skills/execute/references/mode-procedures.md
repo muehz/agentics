@@ -139,12 +139,13 @@ seam. Read the rows in order; the first match wins:
    On yes, append a `## Divergences` entry to `plan.md` that adds the task with its packet, write its `diverge` row with
    `--entry last`, and run it through Step 1 sub-steps 7 to 10 and Step 2 like any task, with the reproduction as its
    red test. On no, the blocked task stays `blocked:`.
-2. **Every small-fix signal holds and no flow covers the branch.** Run [The `fix` entry](../SKILL.md#the-fix-entry); the
-   reproduction is its red test.
+2. **Every small-fix signal holds and no flow covers the branch.** Run [The `fix` entry](../SKILL.md#the-fix-entry) with
+   the reproduction, including [step 4's fallback](fix-entry.md#steps) if the regression test is declined.
 3. **Otherwise.** Forward to `intent` with the findings, which writes a brief when the middle path applies and starts
    the chain when it does not. Pass the findings so nothing is derived again.
 
-Diagnose's three-attempt limit holds across implementers: see [two-strike-stop.md](two-strike-stop.md).
+Carry the defect, failed attempts and any warning or waiver through each route. Check
+[the diagnosed defect stop](two-strike-stop.md#diagnosed-defects) before dispatch and on resume, even without a red row.
 
 ## Step 1: Load, review, and compute waves
 

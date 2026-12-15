@@ -167,7 +167,9 @@ flow, use step 2 for an admitted fix or let `intent` handle the waiver when it c
 5. **Change, verify, review.** The session writes the change itself, in every mode; no implementer is dispatched for it
    until the failure ladder below calls for a fresh one. Then:
     - Run the verification command as [Running it](../../routing/references/repo-conventions.md#running-it) allows.
-      After a declined test, this run sees the named check pass.
+      After a declined test, require the named check to pass. On failure log `verify fix` with status `failed` and
+      evidence `cause=fix-attempt` for a diagnosed repair or `cause=verification` otherwise. Apply the ladder below
+      before any correction or review.
     - Check every signal again on the whole change since `base`, by the classification's commands. Leave
       `<work-root>/unassigned/state.tsv` out of the count.
     - Stage the change by name, and dispatch one quality reviewer on the staged diff with
@@ -179,12 +181,14 @@ flow, use step 2 for an admitted fix or let `intent` handle the waiver when it c
     ([flow-state.md](flow-evidence.md#evidence-forms)). Then:
     - On `CLEAR`, commit the staged change and log `verify fix` with status `ok` and evidence `auto`.
     - On `FINDINGS`, no commit exists. Log `verify fix` with status `failed` and evidence
-      `branch=<branch> patch-id=<id of the rejected staged diff>`. Fix the findings and continue the same reviewer.
+      `branch=<branch> patch-id=<id of the rejected staged diff>`. For a diagnosed repair add `cause=fix-attempt`.
+      Continue the same reviewer only after an allowed correction.
 
-    Each failed round counts on the fix's failure ladder ([two-strike-stop.md](two-strike-stop.md)). After two, dispatch
-    one fresh implementer with a packet that carries the findings and the failed attempts. After two more, log
-    `block fix`, stop, and ask the user. A blocked fix stays a small fix in progress: it has no `pivot fix <branch>`
-    row, so routing resumes it.
+    Apply [the failure ladder](two-strike-stop.md) to each failed round once. Include the branch in `why` for an
+    unstaged failure. A `block fix` leaves the fix open without a pivot. On resume read this branch's record after its
+    latest `skip chain <branch>` before another change. For a diagnosed defect check
+    [the earlier stop and any attempt waiver](two-strike-stop.md#diagnosed-defects) even after `waive test-first` with
+    no `verify red-fix`.
 
 6. **Stop and forward on a failed signal.** When a signal fails at any point (the diff passes a size limit, the change
    touches a contract, the test does not cover the touched code, no executable check exists after a declined test as

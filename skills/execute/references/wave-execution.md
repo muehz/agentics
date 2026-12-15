@@ -25,8 +25,9 @@ Read the rows in order; the first match wins:
   command yourself, as the packet's Running-it outcome allows
   ([Running it](../../routing/references/repo-conventions.md#running-it)); under `not authorized: <command>`, leave
   `verify <task-id>` pending and report the command unverified. Keep the output for the reviewer, with secrets redacted
-  and the command, exit status, and task label intact. A commit that fails your verification goes back to its
-  implementer.
+  and the command, exit status, and task label intact. Before returning any failure to an implementer, check
+  [the failure ladder](two-strike-stop.md#diagnosed-defects). Follow its evidence rule for failed diagnosed fixes in
+  place of the final `auto:<sha>` below.
 - **Commit evidence.** Stage exactly the files the implementer changed, then commit only those files with an explicit
   pathspec under the [commit contract](../../git/references/commit.md#the-commit-contract), changing nothing in between.
   That commit is the task commit. Write `verify <task-id>` with status `pending` and evidence `auto:<sha>` at once. At

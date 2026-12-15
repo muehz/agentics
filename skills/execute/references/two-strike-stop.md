@@ -7,9 +7,9 @@ still passes without. The stop below applies to both roles.
 
 ## One ladder per task
 
-Each task has one failure ladder. Its count is read from the task's rows, so it survives a new session. A **failure** is
-any one of these, and each counts once against the task being worked, never against another task whose files a fix
-touched:
+Check [diagnosed defects](#diagnosed-defects) before any retry, including after review or resume. That stop takes
+precedence over the ladder below. Read the task's rows across sessions. Count each failure once against the task being
+worked, never against another task whose files a fix touched.
 
 | Failure                                                                    | The row that records it                                           |
 | -------------------------------------------------------------------------- | ----------------------------------------------------------------- |
@@ -34,19 +34,36 @@ the task as count 4 does.
 
 The user hears after at most four failures and two workers. The isolated-packet repair stop is this same stop.
 
-**A bug-fix task has a lower limit.** `diagnose` allows three fix attempts per defect, across implementers, before the
-approach itself is in question. For a task with a `verify red-<task-id>` row, each failed `verify <task-id>` row after
-the red row is a fix attempt, and a fresh implementer does not reset that count. The third failed attempt stops the task
-with the same report, whatever the ladder's count.
+A user-replaced packet writes `pivot <task-id>` and restarts the ordinary ladder at zero.
 
-**Only a replaced packet resets the count.** A packet the user replaces writes `pivot <task-id>`, and the ladder starts
-again from zero.
+## Diagnosed defects
+
+Track failed fixes for the same proven defect across implementers, packets and sessions, even without a red row. A
+failed repair counts once toward both the task and defect limits. Replace the worker at two task failures as usual.
+Exclude reproductions, packet rejections and context requests from the defect count.
+
+Use one failed `verify <task-id>` row per failed repair (`verify fix` for a small fix). Name the defect, attempt and
+failed check or finding in `why`. Add `cause=fix-attempt` to the [evidence form](flow-evidence.md#evidence-forms). For a
+commit use the resolved evidence from its pending row, including the patch ID when required, in place of `auto:<sha>`.
+Preserve isolated or staged evidence where applicable. With no commit or staged review use `cause=fix-attempt` alone.
+Recover earlier attempts from matching evidence without counting the same round twice.
+
+**At the third failed fix**, write `block <task-id>` (`block fix` for a small fix). Report three failed fixes, each
+approach and its result, [what must wait and what can proceed](#scope-of-either-stop). Skip the ordinary report and
+retry menu. Hand structural trouble directly to `/agentics:deepen` with the original defect, failed approaches and
+coupling or seam evidence. In the same turn explain once why another patch risks making the problem worse and that
+attempt four requires a repeated explicit request after that warning. Carry the warning through handoff or pause.
+
+**Attempt four is a process gate.** Silence, “keep going” and a worker change grant nothing. On that repeated request
+apply the [waiver rule](../../routing/references/contracts/gates.md#process-gate) and clear the block with
+`unblock <task-id>` for that attempt alone. On resume reuse the decision and completed steps. A failed fourth attempt
+blocks the task again. Report all four results and stop without another retry.
 
 ## The stop
 
-Report in this shape, then wait for the answer. An instruction such as `"keep going"` that arrives **before** the
-`**Two strikes:**` report has been shown is not an answer: the controller must still write `block <task-id>`, show the
-report below, and ask continue/drop/replace before writing any `unblock` row.
+For an ordinary stop only, report in this shape and wait. An instruction such as `"keep going"` that arrives **before**
+the `**Two strikes:**` report has been shown is not an answer: the controller must still write `block <task-id>`, show
+the report below, and ask continue/drop/replace before writing any `unblock` row.
 
 > **Two strikes:** `<task-id>` failed twice, then twice more after a fresh implementer. **Findings so far:** \<one line
 > each\>. **What it delivers:** \<the outcome, or for a support task the outcome task or proof it exists for\>.
@@ -55,6 +72,8 @@ report below, and ask continue/drop/replace before writing any `unblock` row.
 
 A second fresh context that also fails means the question belongs to the user. A task that turns green again and again
 while each next review finds something else counts the same as one that will not go green.
+
+## Scope of either stop
 
 The stop is not a code-quality judgment and never lowers the quality review's bar. Every failure it counted was real.
 
@@ -75,7 +94,7 @@ state, not a failure.
 
 ## The answer
 
-Read the answer by the first row that matches:
+For an ordinary stop only, read the answer by the first row that matches:
 
 | Order | Answer                     | Do                                                                                                                                                                              |
 | ----- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
