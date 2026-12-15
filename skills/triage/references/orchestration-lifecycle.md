@@ -33,7 +33,9 @@ PR's head revision as configuration.
 
 ### 1.2 — Run source detection
 
-Load `source-detection.md` for bot signatures, detection commands, lanes, and edge cases.
+Use the [PR signal read](source-detection.md#pr-signal-read) for all adapters. Reuse complete preflight data for the
+same PR and revision. If coverage is incomplete, hold affected sources before counting, forwarding or dispatch. Never
+treat missing data as an empty result in Phase 1.4.
 
 Run detection for **every** source adapter listed in `source-detection.md` in parallel. A new adapter joins
 automatically once its detection entry exists.
@@ -86,10 +88,10 @@ posts.
 
 **Single-thread Human Feedback forwarding (every invocation shape).**
 
-When someone is present and Human Feedback detection yields exactly 1 unresolved human thread, remove the
-`human-feedback` entry from `detected_sources` before dispatch. Do this whether the run is bare, `--source`-filtered, or
-mixed with bot signal. The lone thread is out of triage's scope, not a smaller workload. Run this sequence before Phase
-2:
+When someone is present and the complete read finds exactly one unresolved human thread and Human Feedback is in scope,
+remove `human-feedback` from `detected_sources` before dispatch. Apply the sequence once for that thread, whether alone
+or alongside bot findings, failed checks or base sync. If preflight already handled it, reuse that result. Continue any
+remaining work in triage.
 
 1. Announce the local safety scope:
    `Forwarding 1 already-fetched human thread to /agentics:review feedback (drafts only, nothing posts).`

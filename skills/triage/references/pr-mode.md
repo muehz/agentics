@@ -74,17 +74,10 @@ describes. `--source merge-conflicts --no-sync` is a contradiction, and the orch
 records `SYNC_OUTCOME: skipped — --no-sync`. Use it when the PR is known to be behind and you want to triage its current
 signal without waiting on a merge, or to debug the base sync itself.
 
-**`--source human-feedback` with exactly 1 unresolved human thread forwards to `/agentics:review feedback`.** The
-[feedback classification](../SKILL.md#feedback-classification) is required, not advisory. When Phase 1 finds exactly 1
-unresolved human thread and the invocation uses `--source human-feedback`, explicitly or because the filter leaves no
-other source, the orchestrator does not run triage's orchestration on the thread. It forwards it per
-[the forwarding convention](../../routing/references/forwarding.md), announcing one line that names the safety scope:
-
-_"This PR has 1 unresolved human thread — running `/agentics:review feedback` on it (drafts only, nothing posts)."_
-
-It runs `/agentics:review feedback <PR-number>` with the thread data that Phase 1 already fetched, at most once. If
-`/agentics:review feedback` routes the input back, it stops and explains the bounce. It never loops. A run with no one
-present never forwards: Human Feedback is recorded as `Pending Review`, with its one needs-you bullet.
+**Human Feedback.** Apply [feedback classification](../SKILL.md#feedback-classification) to the full signal read. A
+source filter cannot establish that the PR has only one thread. For in-scope human feedback, use
+[Phase 1.3](orchestration-lifecycle.md#13--combine-detection-results) once, including with `--source human-feedback`.
+Leave excluded sources alone.
 
 **Use `--source` when:**
 
@@ -213,7 +206,7 @@ For the full GitHub MCP tool catalog, see the `gh` skill. Key triage-specific no
 | Launch subagent         | This session's native parallel-dispatch path — see [surface dispatch](../../routing/references/surface-dispatch.md)                                              | See `subagent-contract.md` for the full template                                                                                                                 |
 | Git operations          | `bash`                                                                                                                                                           | worktree add/remove, cherry-pick, merge, push                                                                                                                    |
 
-Pagination rule: always paginate `get_review_comments` and `get_comments` with `perPage: 100` until exhausted.
+For pagination and incomplete results, follow the [PR signal read](source-detection.md#pr-signal-read).
 
 ## Related skills
 

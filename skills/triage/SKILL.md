@@ -24,8 +24,7 @@ Follow [output-discipline.md](../routing/references/contracts/output-discipline.
 | Input signal                                               | Use this instead              | Kind             | Why                                                  |
 | ---------------------------------------------------------- | ----------------------------- | ---------------- | ---------------------------------------------------- |
 | Assess a PR diff, even with posted signals                 | `/agentics:review`            | cannot           | A diff assessment alone stays local                  |
-| 1 unresolved human thread on a PR, no bot/check signal     | `/agentics:review feedback`   | cannot           | Human-feedback adapter starts at two threads         |
-| Only `dependabot[bot]` or `renovate[bot]` signal           | `/agentics:review`            | cannot           | Excluded in bot routing table                        |
+| Attended, 1 unresolved human thread as the sole signal     | `/agentics:review feedback`   | cannot           | One local draft suffices                             |
 | Top-level PR conversation comments (not line-anchored)     | `/agentics:review feedback`   | cannot           | Human-feedback adapter handles line-anchored threads |
 | Code review feedback to write and post on a PR             | `/agentics:review`            | cannot           | Review writes feedback; triage answers posted signal |
 | Local in-progress merge/rebase conflict (not a PR)         | `/agentics:git resolve`       | cannot           | Base sync handles PR-vs-base                         |
@@ -40,8 +39,6 @@ Follow [output-discipline.md](../routing/references/contracts/output-discipline.
 `dependabot[bot]` and `renovate[bot]` are excluded by [bot routing table](references/source-detection.md#bot-routing-table-layer-2). Silencing a failing check via CI config is no skill's job; triage says so and changes nothing ([checks-tier-policy.md](references/checks/checks-tier-policy.md)).
 
 **Cannot:** forward per [forwarding.md](../routing/references/forwarding.md) (announce and run local-only; ask one yes/no for writes/pushes/posts; forward once, never emit an empty rollup). **Better elsewhere:** under explicit invocation, note the owner in one line and run triage; otherwise forward like `cannot`.
-
-Single-thread PR forward line: _"This PR has 1 unresolved human thread and no bot/check signal — running `/agentics:review feedback` on it (drafts only, nothing posts)."_
 
 ## Which mode?
 
@@ -64,21 +61,20 @@ With no argument, call no tools, load no references, and draft nothing until the
 
 ## Feedback classification
 
-Classify by author first ([source-detection.md](references/source-detection.md)), then count threads only within the human source. First match wins:
+For PR settlement, use the [shared signal read](references/source-detection.md#pr-signal-read) before any count-based redirect. Honor explicit source limits. Hold count-dependent work on incomplete coverage. On a complete read, first match wins.
 
-| Signal on the PR                                                | Owner                                                           |
-| --------------------------------------------------------------- | --------------------------------------------------------------- |
-| Only `dependabot[bot]` or `renovate[bot]` signals, nothing else | `/agentics:review` (context only, answers none)                 |
-| No bot finding, failed check, or unresolved review thread       | `/agentics:review` if assessment wanted; else nothing to triage |
-| 1 unresolved human thread, no other signal, someone present     | `/agentics:review feedback`                                     |
-| Any bot thread, bot finding, failed check, or PR behind base    | `/agentics:triage pr` (lone human thread alongside forwards)    |
-| 2+ unresolved human threads, or 1 in an unattended run          | `/agentics:triage pr`                                           |
+| Signal on the PR                                                    | Owner                                             |
+| ------------------------------------------------------------------- | ------------------------------------------------- |
+| Actionable bot finding, failed check or behind base                 | `/agentics:triage pr`, even without human threads |
+| 2+ unresolved human threads or 1 unresolved human thread unattended | `/agentics:triage pr`                             |
+| 1 unresolved human thread alone, someone present                    | `/agentics:review feedback` for one local draft   |
+| None, including excluded bots alone                                 | Nothing to settle. Review only if requested.      |
 
-When someone is present, a lone human thread alongside bot/check signal forwards per [Phase 1.3](references/orchestration-lifecycle.md#13--combine-detection-results). Human threads are always draft-only. In [unattended](../routing/references/contracts/unattended.md) runs, human feedback is never forwarded/drafted/posted; its row is `Pending Review` with one fixed needs-you bullet.
+When triage receives a settlement request, use [Phase 1.3](references/orchestration-lifecycle.md#13--combine-detection-results) once for a lone attended human thread, even alongside bot, check or base sync work. In a mixed run, triage keeps the other sources. Human feedback stays draft-only. In [unattended](../routing/references/contracts/unattended.md) runs, never forward, draft or post human feedback. Record `Pending Review` with one fixed needs-you bullet.
 
 ## Step 0 — Preflight (run before any mode)
 
-1. **Match input** against [Don't use when](#dont-use-when). Forward plain diff review to `/agentics:review interactive` before signal lookup. Preserve explicit modes. For settlement, apply [Feedback classification](#feedback-classification). For `/agentics:triage pr <N>`, check open state **first** (`gh pr view <N> --json state`) and stop immediately on `MERGED`/`CLOSED` before any other fetch or worktree. Once open, fetch `gh pr view <N> --json author,headRefName,comments,reviews,statusCheckRollup` and unresolved review threads ([source-detection.md](references/source-detection.md)) so branch/author are known before any approval question (or state they could not be read). Dependabot/renovate-only or single-human-thread PRs route here and end. For issue continuation, see [Continuing from a displayed issue](#continuing-from-a-displayed-issue).
+1. **Match input** against [Don't use when](#dont-use-when). Forward plain diff review to `/agentics:review interactive` before signal lookup. Preserve explicit modes. In PR mode, check open state **first** (`gh pr view <N> --json state`) and stop immediately on `MERGED`/`CLOSED` before any other fetch or worktree. Once open, apply [Feedback classification](#feedback-classification) before any signal-based redirect or worktree. Identify branch and author before any approval question (or state they could not be read). If review owns settlement, use Phase 1.3 with the fetched data and stop. If there is nothing to settle, say so and stop. For issue continuation, see [Continuing from a displayed issue](#continuing-from-a-displayed-issue).
 2. **Check host:** github.com and GHES via `gh`. Elsewhere, say `host not supported: <host>` once and stop.
 3. **Hold the gates below** ([gates.md](../routing/references/contracts/gates.md), [output-discipline.md](../routing/references/contracts/output-discipline.md#gate-response-shape)).
 

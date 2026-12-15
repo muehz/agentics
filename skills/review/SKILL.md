@@ -110,12 +110,12 @@ it or names posting.
    and returns the mode reference's finding shape. A mode that dispatches more than once states its dispatch count before
    starting.
 3. **Read the PR's signals.** For a supplied diff with no PR identifier, use the supplied context only and skip live
-   counts. With a PR identifier, run `gh pr view <n> --json author,comments,reviews,statusCheckRollup`
-   and fetch unresolved review threads with their first comment's author:
-   `gh api graphql -F owner='{owner}' -F name='{repo}' -F number=<n> -f query='query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { reviewThreads(first: 100) { nodes { isResolved comments(first: 1) { nodes { author { login } } } } } } } }'`.
-   Classify each thread by its first comment's author per
-   [feedback classification](../triage/SKILL.md#feedback-classification). Take counts from these results, never from the
-   user's summary. If a call fails, say so and do not apply the `/agentics:triage pr` rows on a guess.
+   counts. With a PR identifier, follow the
+   [shared signal read](../triage/references/source-detection.md#pr-signal-read). For PR-wide settlement, apply
+   [feedback classification](../triage/SKILL.md#feedback-classification) before step 4, even in `feedback` mode.
+   When feedback owns the lone attended thread, draft locally here. Otherwise use the triage row only if it owns settlement.
+   If the complete read finds no actionable signal, say so and stop settlement. Hold count-dependent work on gaps.
+   Keep any independently requested local assessment and the [named-thread scope](#feedback).
 4. **Match [Don't use when](#dont-use-when)** and act on the row by its kind.
 5. **Bare invocation.** `/agentics:review` with no argument or nothing reviewable asks one question (before running
    diff or inspection tools): what to review. With a PR, branch, or file in context, offer the fitting modes with a ➡️
