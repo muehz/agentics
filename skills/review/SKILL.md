@@ -49,23 +49,23 @@ type `$agentics:<skill>` instead.
 
 ## Don't use when
 
-Each row is marked with its kind. A **cannot** row names a deliverable no review mode produces. Rows are read in order,
-and the first match wins.
+An active incident affecting users is a [safety stop](../routing/references/forwarding.md#explicit-invocation). Announce and run
+`/agentics:ops response` immediately. Otherwise the first match wins.
 
 | Input signal                                                                                        | Use this instead         | Kind   | Why                                                                                                    |
 | --------------------------------------------------------------------------------------------------- | ------------------------ | ------ | ------------------------------------------------------------------------------------------------------ |
+| A request for a threat model of a design, RFC or architecture without a diff                        | `/agentics:threat-model` | cannot | Model the design. A security review of code stays here.                                                |
 | An architecture or design discussion with no diff to read                                           | `/agentics:challenge`    | cannot | Challenge evaluates a proposed approach. Review reads code.                                            |
-| A STRIDE threat model of a design, an RFC, or an architecture, with no diff                         | `/agentics:threat-model` | cannot | Design-time security has no code to read. "Review this PR for security" stays here.                    |
 | The root cause of a test failure or an observed bug                                                 | `/agentics:diagnose`     | cannot | Diagnose traces one failure to its cause. Impact mode works before a change ships.                     |
 | Lint or format issues                                                                               | CI (not a skill)         | cannot | The repository's automated checks own them.                                                            |
 | Signals across several repositories                                                                 | `/agentics:triage pr`    | cannot | Triage coordinates several pull requests.                                                              |
 | Settling a PR's posted signals (fix, push, post bot replies, or answer 2+ unresolved human threads) | `/agentics:triage pr`    | cannot | Triage fixes, pushes, and posts bot replies (human replies stay drafts); review never fixes or pushes. |
 
-**Cannot.** Forward once per [forwarding.md](../routing/references/forwarding.md). Announce and run a local-only target
+**Cannot.** For CI, state the boundary and stop. Otherwise forward once per [forwarding.md](../routing/references/forwarding.md). Announce and run a local-only target
 or settled route. Otherwise ask one yes/no handoff question naming the actual scope. Pass the original request and
 restrictions to [triage](../triage/SKILL.md#authorization). A handoff grants no push or post.
-The CI and `/agentics:threat-model` rows forward nowhere: name the row and target in one line, then stop. A target that
-routes the input back here ends with an explanation, never a loop.
+For a design threat model, the one offer covers the local report the skill can write. Leave modeling and intake to the
+recipient. A decline leaves the design untouched. On a bounce, explain the mismatch and stop.
 
 **Plain diff review.** Assess the diff locally even with red checks, bot findings or multiple human threads. Mention
 [actionable signals](../triage/SKILL.md#feedback-classification) once as context, only when present. Never fix, push,
@@ -85,8 +85,8 @@ The first word of the argument selects the mode. The rest names a PR number, a f
 
 **Inference.** With no mode word, the first matching rule wins:
 
-1. Impact language ("blast radius", "what could this break", "what else does this touch") → `impact`. A no-code RFC or
-   design is the `/agentics:challenge` row.
+1. Impact language ("blast radius", "what could this break", "what else does this touch") → `impact`. For designs without
+   code, apply [the routing rows](#dont-use-when) first.
 2. Requesting, receiving, or replying to review feedback, or one named reviewer thread → `feedback`.
 3. A request that names posting ("post a review on #12") → `post`.
 4. A security ask in plain words ("do a security pass", "check this for vulnerabilities", "look at the auth changes")

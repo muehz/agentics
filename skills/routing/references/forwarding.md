@@ -21,8 +21,7 @@ explicit implementation exception below. Otherwise, use the behavior that the
 ## Explicit invocation
 
 An explicit invocation is the user naming the skill for this request, as a slash command or in plain words. Under an
-explicit invocation, each `## Don't use when` row of the named skill is one of two kinds. Each row is marked with its
-kind.
+explicit invocation, each route-away row of the named skill is one of two kinds. Each row is marked with its kind.
 
 - A **cannot** row names a deliverable that no mode of the skill produces, such as `/agentics:git` asked to open a pull
   request. The skill forwards by this protocol.
@@ -31,8 +30,9 @@ kind.
 
 When the model loads a skill on its own, from a description match or a forward, every row applies.
 
-A stop that protects safety rather than ownership, such as an active incident, is not a route-away. This protocol does
-not carry it anywhere.
+A **safety stop** takes precedence over these rows and bypasses the forwarding protocol. For a failure affecting users
+now, announce and run `/agentics:ops response` immediately, without a handoff question. A drill or past incident follows
+normal routing. A failure with no current impact follows the usual diagnosis rules.
 
 ## Explicit implementation request
 
@@ -96,8 +96,8 @@ current approval alone cannot settle changed sources.
 
 ## Target classification
 
-The one list of how a route-out reaches its target. A caller passes the input, the authorization the user already gave,
-and the requested scope. It never reclassifies the target.
+The one list of how a route-out reaches its target. A caller passes the request, target, restrictions, decisions,
+evidence and any permission already granted for that action and target. It never reclassifies the target.
 
 Read the rows in order: the first match wins. Check [the settled route](#the-route-is-already-settled) before the table:
 a settled route removes an offer's question and changes no other row.
@@ -178,8 +178,9 @@ not count.
 
 - Consent questions inside the target still fire. Auto-forward hands over the input. It never pre-answers the target's
   own gates.
-- A forward to `/agentics:review` names one of the local modes above explicitly. Never use `post`, which posts a public
-  PR comment.
+- For finished work name the [local review mode](../../review/SKILL.md#which-mode) before dispatch. Use `interactive`
+  for a PR, file or supplied diff and `axes` for a branch, tag or commit. Keep `axes --security` for a security review
+  and `feedback` for a reviewer thread. Never forward to `post`.
 
 ## B. Offer-to-forward: one yes/no question
 

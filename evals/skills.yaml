@@ -69,9 +69,8 @@ skills:
     eval-digest: 9c68ccb3d2ecc2953f36b7fd1c8b59aa446b91f5e2da5b25d763a0e585f5d4ef
   ops:
     last-evaluated: 2026-12-03
-    eval-status: passing
+    eval-status: not-run
     eval-digest: d52301b97ee8b921cc76db5500d9b7d658d955170a586095b6c6dbc06c87f4b7
-    grading-method: separate-provider-v1
   principles:
     last-evaluated: 2026-12-03
     eval-status: passing
@@ -110,9 +109,8 @@ skills:
     eval-digest: e6687ab3ac59844eff02ab760e9d839efd683a3ed5cddb186c4e5bc42e6a3e5c
   threat-model:
     last-evaluated: 2026-12-03
-    eval-status: passing
+    eval-status: not-run
     eval-digest: 14e65957f156f7312a15d1b7640d531b57422f85067bef89efb82ade5c6dd9cc
-    grading-method: separate-provider-v1
   triage:
     last-evaluated: 2026-12-03
     eval-status: not-run
