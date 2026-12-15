@@ -58,8 +58,8 @@ before the handoff. Start no new small fix for covered work. Send uncovered scop
   owners for [reapproval](../../execute/references/flow-approval-and-audit.md#stale-approvals-and-reapproval). Name the
   evidence in the handoff. Routing records no approval.
 
-A `next` of `gate` is offered, not run, and selection never creates approval, as
-[What selection does not decide](#what-selection-does-not-decide) says.
+For a `next` of `gate`, follow [routing Step 4](../SKILL.md#step-4--post-delegation-verification).
+[Selection](#what-selection-does-not-decide) never creates approval.
 
 When the [work root](repo-conventions.md#work-root) is not `docs/specs`, prefix each call with
 `FLOW_WORK_ROOT=<directory>`, as flow-state.md says.
@@ -340,7 +340,8 @@ that test, when [signal 4](#small-fix-signals) says what covers it instead. A us
 check.
 
 **A small fix in progress.** When `flow where` exits 5, the branch is a small fix in progress. Announce it with the
-`skip chain` row as evidence. Continue with `execute fix`, or offer `gate` when its `verify fix` row reads `ok`.
+`skip chain` row as evidence. Continue with `execute fix`, or apply
+[routing Step 4](../SKILL.md#step-4--post-delegation-verification) when `verify fix` reads `ok`.
 
 ## Plan readiness
 
@@ -375,7 +376,7 @@ before any stale-plan shortcut. This check also applies to a named task or a han
   The phase that needs the approval presents the artifact and asks once, and a yes writes a new row. An unattended run,
   as [unattended.md](contracts/unattended.md#when-a-run-is-unattended) defines it, cannot ask. It stops before that
   phase, writes a `pause` row, and reports the artifact as unconfirmed. It never confirms on the user's behalf.
-- **Completion.** A `next` of `gate` is offered, not run. Completion is an explicit request, never inferred from
-  `plan.md`.
+- **Completion.** Apply [routing Step 4](../SKILL.md#step-4--post-delegation-verification) to a `next` of `gate`.
+  Neither `plan.md` nor phase selection requests completion.
 - **Explicit requests.** Naming a phase or asking to execute a named plan skips selection. The phase still checks
   [plan readiness](#plan-readiness) before acting. Routing reads a claimed plan under Step 0's **Already decomposed**.

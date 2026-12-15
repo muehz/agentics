@@ -295,17 +295,17 @@ Moved to [flow-commands.md § Reading the state](flow-commands.md#reading-the-st
 
 The phase to run is the first word of the current row's `next`. These take precedence over it:
 
-- `flow where` exit 5 resumes the small fix. Continue with `execute fix`, or hand to `gate` when its `verify fix` row is
-  `ok`.
+- `flow where` exit 5 resumes the small fix. Continue with `execute fix`, or apply
+  [routing Step 4](../../routing/SKILL.md#step-4--post-delegation-verification) when `verify fix` reads `ok`.
 - A `mismatch:` line selects `recall`.
 - For plans and required sources use [plan readiness](plan-readiness.md) before any generic stale response. Check review
   corrections and source approvals even with unchanged plan text. `compare` alone never starts a phase.
 - Other required stale or unconfirmed approvals need fresh approval. `spec` requires current `intent.md`.
 - Exit 3 gets the response its caller states under [Commands](flow-commands.md#commands).
 
-A `next` whose first word is `gate` is offered, not run, because completion is an explicit request. Selection never
-creates approval. An `approve` row with status `ok` exists only because the user said yes. Gate writes one for an
-artifact it reconciled only on the user's yes in
+For a `next` starting with `gate`, follow [routing Step 4](../../routing/SKILL.md#step-4--post-delegation-verification).
+Selection never creates approval. An `approve` row with status `ok` exists only because the user said yes. Gate writes
+one for an artifact it reconciled only on the user's yes in
 [Step 5](../../gate/references/branch/branch-workflow.md#step-5-reconcile-divergences), and never carries an earlier
 approval forward. Like every `approve` row with evidence `auto`, it passes
 [the approval guard](flow-approval-and-audit.md#the-approval-guard): the call needs `--expect-blob` with the `text=`

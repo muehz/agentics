@@ -57,6 +57,8 @@ If the user declines an offered forward, follow
 report fetched facts, name that explain can still describe the code as it stands (without starting unasked), and ask
 what they want instead. In a mixed request, the answered clause stands.
 
+For both planning offers, carry answers through resume. On yes, route to planning only. On no, stop. Ask only if undecided.
+
 ## Mode dispatch
 
 | Mode and shape | Deliverable                                          | Rules                     |
@@ -187,8 +189,7 @@ designs produce confident wrong verdicts; alternative: read the code first, even
 ungrounded verdict. On a repeat demand, reply with strictly a **one-line pointer** back to reading the code—never a
 second full Held/Harm/Alternative block.
 
-Present the standalone explanation first, verdict below. Apply no fix. Close with one offer: "Want to plan the Act-on
-items?" (yes -> `routing`; for coupling/seam findings, offer `deepen` instead).
+Explain first, then give the verdict. Apply no fix. If open, ask “Plan the Act-on items (via `routing`)?” Use `deepen` for seams or coupling.
 
 ## Why mode
 
@@ -280,8 +281,7 @@ coverage map listing all seven categories by name — one line each, never colla
   warn once that readers lose searched-vs-unsearched visibility; omit only **Sources Consulted** on the next request
   without restating the cost (keep **What We Don't Know** and all confidence wording intact).
 - **Private sources:** when forwarding to `/agentics:docs`, flag quotes from chat, error tracking, or incidents.
-- **Before a code change:** close with **Preserve / Change / Avoid / Risk** constraints and offer: "Want to plan the
-  change with these constraints?" (yes -> `routing`).
+- **Before a code change:** give **Preserve / Change / Avoid / Risk** constraints. If open, ask “Plan around them (via `routing`)?”
 
 ## References
 

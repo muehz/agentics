@@ -109,12 +109,13 @@ otherwise the `why` reads `none given`. Any reply that declines a process gate a
 resumed run reads the `waive` rows and does not ask again. It skips a `waive` row that an `invalid:` line of
 `flow status` names ([flow-state.md](flow-commands.md#invalid-rows)), so that gate is asked again.
 
-**The completion handoff.** When every task is done or dropped and verified, run **The boundary check** once more, then
-offer `gate` and wait. When a waiver left tasks unverified or unreviewed, the offer names them instead of saying "done
-and verified". The plain offer reads: "All tasks are done and verified — ready to close this branch out with a
-completion check using `gate`?" When the user already named the close-out ("commit, push, and open a draft PR", "then
-gate it"), that is the answer: run `gate`, and let the named destination answer its Step 3 proposal. A draft PR or push
-named earlier answers only the plain draft proposal and never a `gh stack`
-([gate's Answers](../../gate/references/branch/propose-and-execute.md#answers)). Execute never pushes; neither an
-approved plan nor a finished wave authorizes a push. A "not yet" writes a `pause` row and defers the close-out; it never
-turns into an unverified "done".
+**The completion handoff.** When every task is done or dropped and verified, run **The boundary check** once more. Name
+tasks left unverified or unreviewed by waiver. Carry the decision for this branch across handoff and resume.
+
+- For requested close-out (“then gate it”, “push and open a draft PR”), run `gate`. Apply only the named destination
+  under [Gate Step 11](../../gate/references/branch/propose-and-execute.md#answers). A push or draft request never
+  covers `gh stack`. Execute never pushes. Neither plan approval nor finishing a wave authorizes a push.
+- On “no”, skip Gate immediately and report the branch unverified. For “not yet”, log `pause` and leave close-out
+  pending. Preserve the answer in the handoff or pause reason.
+- Only if undecided, ask once and wait. “Check the branch, commit in-scope changes and propose a destination (via
+  `/agentics:gate branch`)?”

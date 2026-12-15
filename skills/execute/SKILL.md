@@ -69,7 +69,7 @@ Call `agx flow … --folder <plan folder>` ([flow-commands](references/flow-comm
 
 ## The `fix` entry
 
-`/agentics:execute fix` runs a small fix with no plan — session edits, dispatched reviewer reviews, `gate` gets offer ([fix-entry.md](references/fix-entry.md)).
+`/agentics:execute fix` runs a small fix with no plan — session edits, dispatched reviewer reviews, then the completion handoff ([fix-entry.md](references/fix-entry.md)).
 
 ## A diagnosed fix
 
@@ -149,7 +149,7 @@ Per [surface-dispatch.md](../routing/references/surface-dispatch.md). If absent/
 
 Safety gates (status evidence; required initial review and correction proof—a later request for plan review means Stage 1 packet review, a process gate; commit hooks and signing) and repository policy (draft PRs, no push/merge) never waive. On a first decline of a process gate, name its cost once and **hold** that gate's work while waiting for a reply (canceling/discarding any in-flight review on waiver). On the **second** declining reply, yield **every** declined gate with one `waive` row each and continue eligible work in that reply after rechecking readiness: `waive "quality-review <group>"` (close pending rows as `ok` only with the controller's own successful verification), `waive "verification <task-ids>"`, `waive controller-rule` (+ `commit user`), `waive "independence <group>"`, `waive "deepen <shape>"`, plus Stage 1, wave-pause, and preflight waivers ([execution-rubrics.md](references/execution-rubrics.md#gates)).
 
-**Completion handoff:** after final boundary check, offer `gate` and wait (naming waived tasks). Named close-out ("commit, push, and open a draft PR", "then gate it") runs `gate` directly (earlier draft-PR/push naming answers only plain draft proposal, never `gh stack`; [gate Answers](../gate/references/branch/propose-and-execute.md#answers)). Execute never pushes; "not yet" logs `pause`.
+**Completion handoff:** after the final boundary check, name waived tasks and [apply the close-out decision](references/execution-rubrics.md#gates), including on resume. Run `gate` for named close-out. On “no”, report unverified. Log `pause` for “not yet”. Ask only if undecided. Execute never pushes. A plain draft or push never authorizes `gh stack`.
 
 ## When to pause
 

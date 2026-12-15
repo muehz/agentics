@@ -167,7 +167,7 @@ Report:
 
 Every number comes from a log row under the current contract. Never use an estimate or a run the log does not carry.
 
-The kept commits sit on the branch in the order they landed, so the climb reads top to bottom. Offer `gate` for the branch in one yes/no question ([forwarding.md](../routing/references/forwarding.md#b-offer-to-forward-one-yesno-question)), for example: "Verify this branch and propose a destination, such as a draft pull request (via `/agentics:gate branch`)?" (skip the question only when the user named `gate` up front). `gate` verifies the branch and proposes one destination in plain text, such as a draft pull request, which it opens with the outbound checks its body path carries. A climb has no work folder, so `gate` runs it as a no-flow run.
+Keep commits in landing order. Apply [routing Step 4](../routing/SKILL.md#step-4--post-delegation-verification) to this branch, including on resume. Run requested close-out as a no-flow `gate` run because a climb has no work folder. On “no”, leave the branch unverified. Only if undecided, ask once. "Verify the branch, commit in-scope changes and propose a destination (via `/agentics:gate branch`)?" Gate applies [destination permissions](../gate/references/branch/propose-and-execute.md#answers) and outbound checks before delivery.
 
 ## References
 
