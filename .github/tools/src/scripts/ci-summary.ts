@@ -78,7 +78,11 @@ function checkJobs(
   errors: string[],
 ): asserts needs is Needs {
   for (const id of Object.keys(needs)) {
-    if (!Object.hasOwn(SUMMARY_JOBS, id)) throw error(`unknown-job:${id}`);
+    if (!Object.hasOwn(SUMMARY_JOBS, id)) {
+      // Only workflow identifiers can appear verbatim in the log and Markdown.
+      const name = /^[A-Za-z_][A-Za-z0-9_-]*$/u.test(id) ? id : "invalid-name";
+      errors.push(`unknown-job:${name}`);
+    }
   }
   for (const id of JOB_ORDER) {
     const value = needs[id];

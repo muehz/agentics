@@ -387,18 +387,41 @@ test("weekly Summary binds evidence to the runner's run and attempt", () => {
   }
 });
 
-test("an omitted weekly job cannot hide a missing receipt", () => {
-  const needs = makeNeeds({ event: "schedule" });
-  Reflect.deleteProperty(needs, "manual");
+function omitDispatchReceipt(dir: string) {
   const dispatch = weeklyReceipts.find(
     (receipt) => receipt.suite === "dispatch",
   )!;
-  const result = invoke(needs, "schedule", {
-    damage: (dir) =>
-      fs.rmSync(path.join(dir, platformArtifactName(dispatch)), {
-        recursive: true,
-      }),
+  fs.rmSync(path.join(dir, platformArtifactName(dispatch)), {
+    recursive: true,
   });
+}
+
+test("a renamed weekly job reports both job errors and the missing receipt safely", () => {
+  for (const [name, diagnostic] of [
+    ["native-checks", "unknown-job:native-checks"],
+    ["native`\n## injected", "unknown-job:invalid-name"],
+  ] as const) {
+    const needs = makeNeeds({ event: "schedule" });
+    needs[name] = needs.manual;
+    Reflect.deleteProperty(needs, "manual");
+    const result = invoke(needs, "schedule", { damage: omitDispatchReceipt });
+    assert.equal(result.status, 1);
+    for (const output of [result.stderr, result.summary]) {
+      assert.ok(output.includes(diagnostic), output);
+      assert.match(output, /missing-job:manual/);
+      assert.match(
+        output,
+        /Missing weekly platform receipt for dispatch\/windows-latest/,
+      );
+      assert.doesNotMatch(output, /injected/);
+    }
+  }
+});
+
+test("an omitted weekly job cannot hide a missing receipt", () => {
+  const needs = makeNeeds({ event: "schedule" });
+  Reflect.deleteProperty(needs, "manual");
+  const result = invoke(needs, "schedule", { damage: omitDispatchReceipt });
   assertRed(result, /missing-job:manual/);
   assert.match(result.summary, /missing-job:manual/);
   assert.match(
