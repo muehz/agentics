@@ -191,6 +191,8 @@ Two initial lanes can ship independently. S1 → S3 and S2 join at S4, then S4 �
 
 - **2026-12-15, execute wave 23, t32 files** — At `5c90ccc` the tests for missing entry points and hidden findings confirmed that `.oxlintrc.json` and `knip.json` from `718832b` already matched the approved rules and exact callers. Neither config needed another edit. The two source coverage flags belong to the analysis launcher. All 28 focused controls and both checkout checks passed. Reconciled: 2026-12-15.
 
+- **2026-12-15, execute wave 26, t08 files** — The upstream eval migration moved `evals/README.md` to `.github/evals/README.md`. The latter is the same offline guidance and owns the CLI parity instructions for the in-repository engine. The user approved the gate corrections after integration. Use the trusted engine from this checkout for the synthetic parity comparison on every Skills run. Preserve the separate history check and the frozen banks. Reconciled: 2026-12-15.
+
 ## Documentation impact
 
 | Doc                            | Affected by             | Change needed                                                      |
