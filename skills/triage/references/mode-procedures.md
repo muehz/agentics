@@ -46,11 +46,12 @@ the push is authorized, and only in the merge worktree before the push, so they 
    when it is on that branch, and keep the folder it prints. Exit 3 (no flow), 4 (more than one flow matched), and 5 (a
    small fix is in progress) are write-nothing cases. So is a run with no checkout of the PR head branch, and a flow
    whose last row is `done`, because the flow is closed. In each, name the escape in the rollup's Details instead.
-2. Write one `commit` row per commit the run integrated: target `triage`, status `ok`, evidence `auto:<sha>` with the
-   commit's SHA in the merge worktree. A commit the run did not integrate gets no row.
-3. Write an `escape` row only when the run fixes a Critical or Important finding, by the shared severity of
+2. For that one open flow, write one `commit triage` row per integrated commit, even when no escape qualifies. Use
+   status `ok` and evidence `auto:<sha>` with the commit’s SHA in the merge worktree. A commit the run did not integrate
+   gets no row.
+3. Separately write one `escape` row per fixed Critical or Important finding, by the shared severity of
    [severity.md](../../routing/references/contracts/severity.md). A finding that is Minor, declined, or only drafted
-   gets no row. The row has phase `gate`, status `failed`, and this evidence:
+   gets no escape row. The row has phase `gate`, status `failed`, and this evidence:
    `found-by=<gate|ci|copilot|person> severity=<critical|important> review=<plan|packet|quality|integration>`. Map the
    source of the fixed finding to `found-by`:
     - Checkmarx, Code Security, Code Quality, and failed checks: `ci`.
@@ -64,7 +65,8 @@ the push is authorized, and only in the merge worktree before the push, so they 
 5. Copy the `next` of the row before it, printed by `agx flow status --folder <folder>`, so no row changes the phase a
    reader selects.
 6. Write no `bind` row. Triage never binds a branch to a flow.
-7. Log with `--folder <folder>` in the merge worktree. Stage `state.tsv` with its own
-   `git --literal-pathspecs add -- "$state_path"` using the flow path result and the `state.tsv` filename as data there
-   and commit it on the merge branch. A run that pushes nothing (fork code, a blocked push, or no authorization) writes
-   no row that reaches the PR, and the rollup names any escape instead.
+7. Log with `--folder <folder>` in the merge worktree. Under `local` storage never stage the trail. For a committed work
+   folder stage `state.tsv` with its own `git --literal-pathspecs add -- "$state_path"` using the flow path result and
+   the `state.tsv` filename as data there and commit it on the merge branch. Local-only runs and pushes already blocked
+   before logging write no rows. Name any escape in the rollup instead. If the push later fails, the recorded rows
+   remain unpushed.

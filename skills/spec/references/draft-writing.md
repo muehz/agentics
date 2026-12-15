@@ -64,12 +64,17 @@ agx flow log spec create spec.md ok "<core choice>" spec.md "spec review the dra
 agx flow log spec challenge spec.md <ok|declined|pending> "<what the challenge settled>" spec.md "<next>"
 agx flow log spec challenge spec.md ok "scan clear: nothing to challenge" scan=clear "spec review the draft"
 agx flow log spec waive direction-review ok "<the user's reason, or none given>" none "spec review the draft"
+agx flow log spec waive "spec-step <step>" ok "<the user's reason, or none given>" none "<next>"
 agx flow log spec review spec.md <ok|failed> "<N> findings, <B> blocking; reviewed text=<hash>" "kind=spec dispatched=<ts> round=<k> blocked=<seconds> rev=<n> by=<independent|self>" "<next>"
 agx flow log spec approve spec.md ok "<tier>: <signals>; <basis>" auto "decompose write the plan" --expect-blob <hash>
 agx flow log spec approve spec.md declined "<the user's reason, or none given>" none "spec revise the spec"
 agx flow log spec pause spec.md pending "<what is pending>" none "<next>"
 ```
 
+- Use `direction-review` for the declined direction route and `spec-step <step>` for another waived process step. An
+  explicit refusal of the solution challenge before answering gets `challenge spec.md declined`. Keep
+  [Align](align.md#5-align-mode) separate. It logs `note policy` for a validated version change alone, leaving approval
+  and `next` intact, or `revoke spec.md` when it changes approved text.
 - **Mandatory row checklist before first review:** after staging `spec.md`, log in order and run
   `git add -- <work-folder>/state.tsv` after **each** row (including `review`): (1) `create spec.md`, (2)
   `challenge spec.md` per [Step 4](draft.md#solution-questions) (`ok` + `scan=clear` for a Clear scan) or the applicable
