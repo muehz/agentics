@@ -68,7 +68,12 @@ Two kinds of step are exceptions both to authorization up front and to confirmat
 **A destructive step.** Deleting a branch, discarding work, a force push, a history rewrite or an irreversible migration
 is confirmed once at the point of action, whether or not it was named up front. The agent first shows the resolved
 target and what will be lost. The reply must name the action or its target in the user's own words; a bare "yes" does
-not confirm it.
+not confirm it. Delegating the decision ("you decide") does not confirm it either.
+
+For every branch deletion, even a merged local branch, apply the owner's protection and eligibility checks first. Show
+the repository, exact ref, tip SHA, merge state and loss, even when only the ref goes away. Recheck before acting. If
+the target or findings change, discard only that confirmation, show the new facts and confirm again only if eligible.
+Leave other decisions separate.
 
 **A write that changes what later agents are told.** This covers an instruction file, a skill, a generated verification
 skill or its helper scripts. Naming the write up front or approving it in advance does not authorize it. It needs the

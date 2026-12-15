@@ -28,7 +28,7 @@ A reply authorizes only the actions it covers. For a destructive action, the rep
 
 ➡️ Close #482.
 
-❓ **Q2** - **Delete the merged branch**: Delete feat/flag-sweep? It is merged into main at a1b2c3d, with no open PR or stack entry.
+❓ **Q2** - **Delete the merged branch**: Delete refs/heads/feat/flag-sweep in example/project? Its tip a1b2c3d is merged into main. Only the remote ref goes away. There is no open PR or stack entry.
 
 ➡️ Delete feat/flag-sweep.
 
@@ -225,9 +225,10 @@ No MCP tool deletes a branch. The REST ref endpoint is irreversible from gh's si
    **into its own base** (the PR's `baseRefName`, or default branch if none). Capture `$target_repo`, `$api_repo`,
    `$forge_host`, `$branch_name`, `$owner`, `$repo_name`, numeric `$pr_number`, and URL-encoded `$base_segment` /
    `$branch_segment` from producers or scratch files.
-3. Present findings as the preview (resolved target and what will be lost).
-4. Take one confirmation at the point of action before `DELETE`; the reply must name the action or the branch (bare
-   "yes" never confirms).
+3. Show every finding, including host, repository, full ref, current tip SHA, merge state against its base and what
+   would be lost, even if only the remote ref goes away.
+4. Apply [point-of-action confirmation](../../routing/references/contracts/approval.md#the-two-exceptions) before
+   `DELETE`. Keep the stricter reply requirement for an unmerged branch below.
 
 Probe order in both shells: (1) default branch (never delete it); (2) branch protection (`true` stops); (3) all PRs for
 the head (`baseRefName`, `headRefOid`); (4) branch tip SHA; (5) whether `github/gh-stack` is installed; (6)
@@ -248,8 +249,9 @@ gh api graphql --hostname "$forge_host" -f owner="$owner" -f name="$repo_name" -
 gh api --hostname "$forge_host" "$api_repo/compare/${base_segment}...${branch_segment}" --jq .ahead_by
 ```
 
-A default or protected branch ends the operation: report it and do not offer `DELETE`. After confirmation in step 9,
-reload the confirmed target data and run
+A default or protected branch ends the operation: report it and do not offer `DELETE`. After confirmation, repeat the
+applicable read-only probes against the same host, repository and ref. Stop on failed reads or changed findings,
+including a moved tip. Apply the shared rule to any change. Only for an unchanged, eligible target run
 `gh api --hostname "$forge_host" "$api_repo/git/refs/heads/$branch_segment" -X DELETE`.
 
 - **Merged test:** merged only when a PR for that head has state `MERGED` and branch tip equals `headRefOid`; otherwise

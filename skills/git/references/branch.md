@@ -154,33 +154,34 @@ Report the old name and the new name. Then report the upstream:
 
 ## Delete
 
-`branch delete <name>` deletes a local branch. A merged branch is deleted directly. An unmerged branch is a destructive
-step.
+`branch delete <name>` affects one local branch. Even a merged branch needs
+[point-of-action confirmation](../../routing/references/contracts/approval.md#the-two-exceptions).
 
-### 1. Record the tip and try the safe delete
+### 1. Inspect without deleting
 
 ```bash
 name=$(cat -- "$AGX_BRANCH_FILE") || exit 1
-git check-ref-format "refs/heads/$name" || exit 1
-tip=$(git rev-parse --verify --quiet --end-of-options "refs/heads/$name")
-printf 'tip of %s: %s\n' "$name" "${tip:-no such local branch}"
-[ -n "$tip" ] && git branch -d -- "$name"
+ref="refs/heads/$name"
+git check-ref-format "$ref" || exit 1
+git for-each-ref --format='%(refname) %(objectname) %(upstream) %(worktreepath) %(symref)' -- "$ref"
 ```
 
 ```powershell
 $name = (Get-Content -Raw -LiteralPath $env:AGX_BRANCH_FILE -ErrorAction Stop).TrimEnd("`r", "`n")
-git check-ref-format "refs/heads/$name"
+$ref = "refs/heads/$name"
+git check-ref-format "$ref"
 if ($LASTEXITCODE -ne 0) { return }
-$tip = git rev-parse --verify --quiet --end-of-options "refs/heads/$name"
-if ($tip) { "tip of ${name}: $tip"; git branch -d -- "$name" } else { "tip of ${name}: no such local branch" }
+git for-each-ref --format='%(refname) %(objectname) %(upstream) %(worktreepath) %(symref)' -- "$ref"
 ```
 
-`git branch -d` deletes only a merged branch. Read its answer:
+Use only the exact ref row. Read the repository from `git rev-parse --show-toplevel`. Stop on a missing, symbolic,
+protected or checked-out branch (including other worktrees). Respect repository protections and any known protected set.
+Keep inspection local, without a fetch or switch.
 
-- **It deleted the branch.** Go to step 4.
-- **There is no such local branch.** Report that and stop.
-- **The branch is checked out,** here or in another worktree. Report git's message and stop.
-- **The branch is not fully merged.** Go to step 2.
+Check merge state against the branch's upstream if it resolves locally, otherwise `HEAD`, as `git branch -d` does. Use
+the row’s object ID as `tip` and resolve the comparison ref to `base` with `git rev-parse --verify --end-of-options`.
+Run `git merge-base --is-ancestor "$tip" "$base"`. Exit 0 means merged and 1 means unmerged. Stop on any failed or
+inconclusive inspection. Never try a delete to test eligibility.
 
 ### 2. Show what the branch alone holds
 
@@ -198,25 +199,19 @@ git check-ref-format "refs/heads/$name"
 if ($LASTEXITCODE -eq 0) { git log --oneline "refs/heads/$name" --not "--exclude=refs/heads/$name" --all -- }
 ```
 
-Show the user the branch name, its tip SHA and this list, as git printed it. When the list is empty, say that every
-commit of the branch is also held by another ref, and still confirm.
+Show the repository, full ref, tip SHA, merge result and comparison ref, and this list. Mention that git also removes
+any branch-specific configuration and reflog. An empty commit list means no commit loses its last ref.
 
 ### 3. Confirm once, then delete
 
-Ask once whether to delete the branch. The reply confirms only when it names the action or the branch in the user's own
-words. A bare "yes" does not confirm. A request that already named the deletion still gets this one confirmation, and
-gets no second one. Without a confirming reply, leave the branch in place and say so.
+Wait for a reply naming the deletion or branch under the shared rule above. Otherwise leave it in place. Immediately
+before deleting, repeat the reads in steps 1 and 2. Compare the repository, ref, tip and all findings with the preview.
+Stop on any change and apply the shared rule to the new facts. Use the name from that final check in the same shell.
 
-```bash
-name=$(cat -- "$AGX_BRANCH_FILE") || exit 1
-git check-ref-format "refs/heads/$name" && git branch -D -- "$name"
-```
+- Merged: run `git branch -d -- "$name"`.
+- Unmerged: only after confirmation covering the displayed loss, run `git branch -D -- "$name"`.
 
-```powershell
-$name = (Get-Content -Raw -LiteralPath $env:AGX_BRANCH_FILE -ErrorAction Stop).TrimEnd("`r", "`n")
-git check-ref-format "refs/heads/$name"
-if ($LASTEXITCODE -eq 0) { git branch -D -- "$name" }
-```
+On failure report git's message and stop. Never escalate a failed `-d` to `-D`.
 
 ### 4. Verify and report
 
