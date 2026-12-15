@@ -10,6 +10,7 @@ import {
   type Env,
 } from "../tools/exec.ts";
 import type { Family } from "./index.ts";
+import { checkEvalDigests } from "./eval-digest.ts";
 import { checkEvalRecord } from "./eval-record.ts";
 
 // Trust rule: the checkout being audited never supplies the code that audits it. The evals CLI this family runs is
@@ -494,7 +495,8 @@ export const FAMILY: Family = {
   name: "eval-check",
   rules: [],
   async run(root, context) {
-    const { failures } = checkEvalRecord(root);
+    const { failures, entries } = checkEvalRecord(root);
+    failures.push(...checkEvalDigests(root, entries));
     return failures.concat(await context.evalsCheck(root));
   },
 };
