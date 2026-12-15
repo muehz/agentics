@@ -35,6 +35,10 @@ const WRITER_EVENTS = {
   triage: ["commit triage", "escape"],
 };
 
+// A ban on binding leaves the event claim intact. Keep scope limits such as "(for fixed findings)".
+const BIND_DISCLAIMER =
+  /\((?:never|not|no|without)\s+(?:`bind`|bind(?:ing)?)(?:\s+rows?)?\)/gi;
+
 /** Only the named writer's Rows cell declares its events. Examples and other tables cannot supply them. */
 function inventoryFailures(tree: SkillsTreeModel): Failure[] {
   let text: string;
@@ -52,8 +56,10 @@ function inventoryFailures(tree: SkillsTreeModel): Failure[] {
   const rows: string[][] = [];
   if (heading >= 0) {
     for (const line of lines.slice(heading + 1)) {
-      if (!line && !rows.length) continue;
-      if (!line.startsWith("|")) break;
+      if (!line.startsWith("|")) {
+        if (rows.length || /^#{1,6}(?:\s|$)/.test(line)) break;
+        continue;
+      }
       rows.push(line.split("|").map((cell) => cell.trim()));
     }
   }
@@ -79,8 +85,8 @@ function inventoryFailures(tree: SkillsTreeModel): Failure[] {
     if (
       writer === "triage" &&
       cell.includes("`commit triage`") &&
-      /(?<!\bnot\s+)(?:\bonly\s+`escape`|`escape`\s+only)(?:\s+rows?)?\s*(?:[,.;:]|$|(?:is|are)\s+written\b)/i.test(
-        cell,
+      /(?<!\b(?:not|never)(?:\s+(?:write|record|log))?\s+)(?:\bonly\s+`escape`|`escape`\s+only)(?:\s+rows?)?\s*(?:[,.;:]|$|(?:is|are)\s+written\b)/i.test(
+        cell.replace(BIND_DISCLAIMER, ""),
       )
     ) {
       report("triage row limits writes to `escape` despite `commit triage`");

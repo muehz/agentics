@@ -158,6 +158,25 @@ for (const [writer, event] of [
   });
 }
 
+test("the writer inventory permits introductory prose before its table", async () => {
+  const copy = inventory.replace(
+    heading,
+    heading + "\n\nEach skill records these rows when the conditions apply.",
+  );
+  assert.notEqual(copy, inventory);
+  assert.deepEqual(await inventoryFindings(copy), []);
+});
+
+test("a later section cannot supply the missing inventory table", async () => {
+  const copy = inventory.replace(heading, heading + "\n\n## Historical rows");
+  assert.notEqual(copy, inventory);
+  assert.deepEqual(await inventoryFindings(copy), [
+    [INVENTORY, "missing spec row under Rows each skill writes"],
+    [INVENTORY, "missing decompose row under Rows each skill writes"],
+    [INVENTORY, "missing triage row under Rows each skill writes"],
+  ]);
+});
+
 test("a writer in another table cannot supply a missing inventory row", async () => {
   const row = /^\| `decompose` .*$/m.exec(inventory)?.[0];
   assert.ok(row);
@@ -189,9 +208,27 @@ test("triage can explicitly disclaim escape-only logging", async () => {
   assert.deepEqual(await inventoryFindings(copy), []);
 });
 
+test("a bind disclaimer preserves negation and scope on escape writes", async () => {
+  for (const claim of [
+    "Triage does not write only `escape` (never `bind`).",
+    "Writes only `escape` (never `bind`) for each fixed finding.",
+    "Writes only `escape` (for fixed findings).",
+  ]) {
+    const copy = inventory.replace(
+      "Record `commit triage`",
+      claim + " Record `commit triage`",
+    );
+    assert.notEqual(copy, inventory);
+    assert.deepEqual(await inventoryFindings(copy), [], claim);
+  }
+});
+
 for (const claim of [
   "`escape` only,",
   "Write only `escape`.",
+  "Writes only `escape` (never `bind`).",
+  "Writes only `escape` (no bind row).",
+  "Writes only `escape` (without binding).",
   "Triage writes only `escape` rows.",
   "Only `escape` rows are written.",
 ]) {
