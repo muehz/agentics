@@ -35,7 +35,7 @@ export function splitRepo(
  * The error for a tag that already names another commit: an immutable tag cannot move, so only a new release can
  * carry this content.
  */
-export function conflictTag(tag: string, sha: string): Error {
+function conflictTag(tag: string, sha: string): Error {
   return new Error(
     `observed tag ${tag} does not target ${sha}; publish a new patch release for immutable content`,
   );
@@ -101,7 +101,7 @@ export function conflictStrayPlaceholderTag(tagName: string): Error {
   );
 }
 
-export function conflictRelease(tag: string): Error {
+function conflictRelease(tag: string): Error {
   return new Error(
     `observed release ${tag} has conflicting identity; use a separately human-approved notes edit for prose-only correction or publish a new patch release for immutable content`,
   );
@@ -113,7 +113,7 @@ export function conflictAsset(assetName: string, tag: string): Error {
   );
 }
 
-export function conflictReleaseTarget(
+function conflictReleaseTarget(
   tag: string,
   observed: string,
   sha: string,
@@ -347,7 +347,7 @@ export class PinnedRelease {
     const found =
       release &&
       new PinnedRelease(client, target, release.id, release, tagReading);
-    found?.validateForAssets();
+    if (found) found.#validateForAssets();
     return { found, tagReading };
   }
 
@@ -423,7 +423,7 @@ export class PinnedRelease {
     );
   }
 
-  private validateForAssets(): void {
+  #validateForAssets(): void {
     this.validateIdentity();
     validateRemoteRoster(this.current, this.target.tag);
   }
@@ -440,7 +440,7 @@ export class PinnedRelease {
     const next = this.observed(release, tagReading);
     // The creation is reported once the draft and tag are present, even if its identity or roster conflicts.
     reportCreated(this.id);
-    next.validateForAssets();
+    next.#validateForAssets();
     return next;
   }
 
@@ -451,7 +451,7 @@ export class PinnedRelease {
         `release ${this.target.tag} disappeared after asset upload`,
       );
     const next = this.observed(release, this.tagReading);
-    next.validateForAssets();
+    next.#validateForAssets();
     return next;
   }
 

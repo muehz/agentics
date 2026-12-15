@@ -33,9 +33,9 @@ const REQUIRED =
 const FLAGS = ["repo", "checkout", "sha", "tag", "baseline", "out"];
 
 /** Holds the baseline file's notes, or the subject list that stands in for empty ones, plus the licenses paragraph. */
-export const BASELINE_NOTES_NAME = "baseline-notes.md";
+const BASELINE_NOTES_NAME = "baseline-notes.md";
 /** Holds the baseline plus one section for each pull request a squash subject in the range names. */
-export const CONTEXT_NOTES_NAME = "context.md";
+const CONTEXT_NOTES_NAME = "context.md";
 /** Closes every baseline. The notices asset carries the notices themselves; this paragraph points a reader at it. */
 export const LICENSES_PARAGRAPH =
   "\n\n## Licenses\n\nThird-party license notices for the Go-built hook binaries are included in the `THIRD_PARTY_NOTICES.md` release asset.\n";

@@ -214,7 +214,7 @@ function readMarketplace(path: string, document: unknown): ManifestRead {
  * takes its last value. Any failure is a result whose `kind` is not `"none"` and whose message names `path`: text that
  * is not JSON and a document that is not an object are `"json"`, a missing or non-string version is `"shape"`.
  */
-export function readManifestVersion(path: string, data: Buffer): ManifestRead {
+function readManifestVersion(path: string, data: Buffer): ManifestRead {
   const unreadable = (message: string): ManifestRead => ({
     raw: "",
     kind: "json",

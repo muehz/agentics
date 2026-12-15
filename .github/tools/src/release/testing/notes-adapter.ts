@@ -23,7 +23,7 @@ export const FOOTER =
 // The fake gh. It answers `gh api repos/muehz/agentics/releases/42` from state/release.json, applies a PATCH of exactly
 // {body}, and appends each call to the log. FAKE_GH_PATCH_FAIL, FAKE_GH_FLIP_ON_PATCH and FAKE_GH_REREAD_FAIL make it
 // misbehave. String.raw keeps the backslash escapes of the script's own string literals.
-export const FAKE_GH = String.raw`#!/usr/bin/env node
+const FAKE_GH = String.raw`#!/usr/bin/env node
 const fs = require("fs");
 const path = require("path");
 
@@ -72,7 +72,7 @@ if (process.env.FAKE_GH_REREAD_FAIL === "1" && count > 1) {
 process.stdout.write(JSON.stringify(release));
 `;
 
-export interface NotesRelease {
+interface NotesRelease {
   id: number;
   tag_name: string;
   name: string;
@@ -82,7 +82,7 @@ export interface NotesRelease {
   body: string;
 }
 
-export interface GhCall {
+interface GhCall {
   readonly args: readonly string[];
   readonly input: string;
 }
