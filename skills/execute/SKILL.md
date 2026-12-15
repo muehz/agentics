@@ -88,7 +88,7 @@ Load [mode-procedures.md](references/mode-procedures.md#step-1-load-review-and-c
 7. **Tiers:** assign [Model tiers](#model-tiers).
 8. **Stage 1:** apply [Stage 1 dispatch rule](#stage-1-dispatch-rule) within [Concurrency and overlap](../routing/references/surface-dispatch.md#concurrency-and-overlap).
 9. **Preview:** print dispatch preview; do not wait.
-10. **Native tasks & todo:** seed via [native-plan-projection.md](../routing/references/native-plan-projection.md) and track [workflow steps](../routing/references/contracts/workflow-steps.md).
+10. **Native tasks & todo:** seed via [native plan projection](../routing/references/native-plan-projection.md). Track Steps 0–2 and applicable checklists under [workflow steps](../routing/references/contracts/workflow-steps.md), reusing entries on resume.
 
 ### Independence Assessment Checklist
 
@@ -147,9 +147,9 @@ Per [surface-dispatch.md](../routing/references/surface-dispatch.md). If absent/
 
 ## Gates
 
-Safety gates (status evidence; required initial review and correction proof—a later request for plan review means Stage 1 packet review, a process gate; commit hooks and signing) and repository policy (draft PRs, no push/merge) never waive. On a first decline of a process gate, name its cost once and **hold** that gate's work while waiting for a reply (canceling/discarding any in-flight review on waiver). On the **second** declining reply, yield **every** declined gate with one `waive` row each and continue eligible work in that reply after rechecking readiness: `waive "quality-review <group>"` (close pending rows as `ok` only with the controller's own successful verification), `waive "verification <task-ids>"`, `waive controller-rule` (+ `commit user`), `waive "independence <group>"`, `waive "deepen <shape>"`, plus Stage 1, wave-pause, and preflight waivers ([execution-rubrics.md](references/execution-rubrics.md#gates)).
+Safety gates (status evidence; required initial review and correction proof—a later request for plan review means Stage 1 packet review, a process gate; commit hooks and signing) never waive. Follow [draft and merge policy](../gh/SKILL.md#repository-policy) while enabled. On a first decline of a process gate, name its cost once and **hold** that gate's work while waiting for a reply (canceling/discarding any in-flight review on waiver). On the **second** declining reply, yield **every** declined gate with one `waive` row each and continue eligible work in that reply after rechecking readiness: `waive "quality-review <group>"` (close pending rows as `ok` only with the controller's own successful verification), `waive "verification <task-ids>"`, `waive controller-rule` (+ `commit user`), `waive "independence <group>"`, `waive "deepen <shape>"`, plus Stage 1, wave-pause, and preflight waivers ([execution-rubrics.md](references/execution-rubrics.md#gates)).
 
-**Completion handoff:** after the final boundary check, name waived tasks and [apply the close-out decision](references/execution-rubrics.md#gates), including on resume. Run `gate` for named close-out. On “no”, report unverified. Log `pause` for “not yet”. Ask only if undecided. Execute never pushes. A plain draft or push never authorizes `gh stack`.
+**Completion handoff:** after the final boundary check, name waived tasks and [apply the close-out decision](references/execution-rubrics.md#gates), including on resume. Run `gate` for named close-out. On “no”, report unverified. Log `pause` for “not yet”. Ask only if undecided. Execute never pushes or merges PRs. Pass a plain authorized push to `/agentics:git push` for that target only. A draft or push never authorizes `gh stack`.
 
 ## When to pause
 

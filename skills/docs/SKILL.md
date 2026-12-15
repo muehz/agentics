@@ -24,7 +24,7 @@ This skill writes and maintains documentation that lives in the repository. Docs
 
 ## Don't use when
 
-Read the rows from the top; the first match wins. The **Kind** column says what an explicit invocation does with the row, as [forwarding.md](../routing/references/forwarding.md#explicit-invocation) defines it. Every row here is `better elsewhere`: under an explicit invocation, name the other route in one line and do the work here. When the model loaded this skill on its own, every row forwards. A request that matches no row runs here.
+First match wins. All rows are [better elsewhere](../routing/references/forwarding.md#explicit-invocation). On explicit invocation, name the other route in one line and do the work here. When the model loaded this skill on its own, every row forwards. A request that matches no row runs here.
 
 | Input signal                                                                                         | Use this instead | Kind             | Why                                                                                                          |
 | ---------------------------------------------------------------------------------------------------- | ---------------- | ---------------- | ------------------------------------------------------------------------------------------------------------ |
@@ -42,7 +42,7 @@ Load [forwarding.md](../routing/references/forwarding.md) before forwarding, and
 
 ## Step 1: Mode selection
 
-Read the rows from the top; the first match wins. Announce the mode in one line, then run it.
+Announce and run the first matching mode. Track multistage [steps and checklists](../routing/references/contracts/workflow-steps.md). Direct edits need no list.
 
 | Signal                                                                                                   | Mode and workflow                                                           |
 | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |

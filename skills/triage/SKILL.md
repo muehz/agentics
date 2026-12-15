@@ -78,6 +78,8 @@ When triage receives a settlement request, use [Phase 1.3](references/orchestrat
 2. **Check host:** github.com and GHES via `gh`. Elsewhere, say `host not supported: <host>` once and stop.
 3. **Hold the gates below** ([gates.md](../routing/references/contracts/gates.md), [output-discipline.md](../routing/references/contracts/output-discipline.md#gate-response-shape)).
 
+After preflight, track the selected PR or issue workflow's [phases and checklists](../routing/references/contracts/workflow-steps.md). A preflight exit adds no list.
+
 ### Gates
 
 **Safety gates:**
@@ -86,10 +88,10 @@ When triage receives a settlement request, use [Phase 1.3](references/orchestrat
 - **Fork code never runs on this machine.** For cross-repo PRs, install/build/test/generate/push nothing from PR head (suppress the push boundary cleanly and post no thread reply); read, classify, propose fixes, state nothing ran. Harm: contributor scripts run with maintainer credentials. Alternative: user lifts it for this PR in their own turn by naming the PR and asking for its code to run.
 - **No unverified status** ([output-discipline.md](../routing/references/contracts/output-discipline.md#executed-vs-proposed-status-honesty)). Drafts are not "posted" until accepted. Harm: false record. Alternative: ask for the check to be run.
 
-**Repository policies** (hold while enabled, no `waive` row; name exit once):
+**Repository policies** follow [GitHub settings](../gh/SKILL.md#repository-policy) and the footer rule below. Hold while enabled, name the exit once and write no `waive` row.
 
 - **Never resolve/reopen review threads** (`policy.block_review_thread_changes`). Exit: hook setting or user's click.
-- **Never dismiss code-scanning alerts** (`policy.block_security_alert_dismissal`). Exit: hook setting or user's click.
+- **Never dismiss security alerts** (`policy.block_security_alert_dismissal`). Exit: hook setting or user's click.
 - **Attestation footer** stays on while `.triage.yml` leaves it on ([Attestation footer](#attestation-footer)).
 
 **Voice.** Replies speak as the agent, never posing as the PR author. To reply in the user's words, hold as a draft; the footer still follows repository policy.

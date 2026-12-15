@@ -28,26 +28,22 @@ not restate the harm, the conditions, or the hold rationale.
 
 ## Repository policy
 
-A repository policy is a rule a settings file switches. It is held while the setting is on, whatever is said in the
-session. Its exit is the settings change, which the agent names once. It writes no `waive` row, because nothing was
-waived. A repeated demand gets a single-line pointer back to the setting and the user's own click—do not re-explain the
-rule.
+A repository policy holds while its setting is enabled. Read the governing settings without editing them. A request
+cannot switch them off. Name the setting and the user's manual alternative, where available, once. On repetition, point
+back in one line. Record no `waive` row.
 
-Three pull-request rules are repository policy:
+- [GitHub policy](../../../gh/SKILL.md#repository-policy) owns the
+  [hook settings](../../../gh/references/flag-tables.md#repository-policy-settings). `policy.draft_prs` governs draft
+  creation, marking ready and merging. `policy.block_review_thread_changes` covers resolving and reopening threads.
+  `policy.block_security_alert_dismissal` covers dismissing security alerts.
+- [Triage](../../../triage/SKILL.md#attestation-footer) owns `footer: false` in the default branch's `.triage.yml`. The
+  [posting envelope](../../../gh/references/posting-envelope.md#3-footer) defines the shared footer for comments,
+  replies and reviews.
 
-- Pull requests open as drafts.
-- Agents never merge.
-- Agents never resolve review threads.
-
-They are on by default and are turned off only in the hook settings file, which carries the two switches
-`policy.draft_prs` and `policy.block_review_thread_changes`. The skills say "draft by default" and follow the setting.
-
-A request in the session does not turn the rules off and writes no `waive` row. The agent says once how to change the
-setting, and the user's own click remains available for marking ready, merging and resolving.
-
-The merge rule has no switch of its own and follows `policy.draft_prs`. No agent merges while that setting is on. When
-it is off, a merge is an outward, irreversible effect that still needs the user's named request under the authorization
-rule in [approval.md](approval.md).
+These policies default to on. A disabled policy grants no permission. Apply [authorization](approval.md) separately. For
+missing consent, ask about the specific action and target or hold [when unattended](unattended.md). For a different
+[owner](../forwarding.md#job-owners), pass only that scope and existing permission. The owner still verifies the target
+and enforces its own checks.
 
 ## Process gate
 

@@ -35,6 +35,8 @@ Follow [output-discipline.md](../routing/references/contracts/output-discipline.
 
 Prefer **GitHub MCP server tools** first; fall back to **`gh` CLI** for scripting, `gh run watch`, check-run annotations, auth, `gh api`, branch deletion, and uncovered operations ([references/flag-tables.md](references/flag-tables.md#tool-coverage)). **"Review" here is administrative** (submit, approve, request changes, dismiss, list threads); `/agentics:review` owns diff analysis.
 
+Track the selected multistage workflow's [steps and checklists](../routing/references/contracts/workflow-steps.md). A single lookup needs no list.
+
 ## Cross-cutting write safety
 
 Any remote/public mutation (create, update, close, post, delete, labels, milestones, projects, PRs, branches, releases, raw `gh api`) on MCP or CLI is named in the request or confirmed once via **draft-and-confirm**. Never bypass confirmation via `gh api`; report URLs/changed status only after verified execution ([output-discipline.md](../routing/references/contracts/output-discipline.md#executed-vs-proposed-status-honesty)). Merging follows [Repository policy](#repository-policy).
@@ -48,12 +50,13 @@ Any remote/public mutation (create, update, close, post, delete, labels, milesto
 
 ### Repository policy
 
-Single source for drafts, merging, review threads, and security alerts:
+Apply [repository policy](../routing/references/contracts/gates.md#repository-policy) independently of authorization. For comments, replies and reviews use the [shared footer](references/posting-envelope.md#3-footer) and [Triage setting](../triage/SKILL.md#attestation-footer).
 
 - **Rules:** PRs open as drafts; no agent marks ready, merges, resolves/reopens review threads, or dismisses security alerts while the governing setting is on.
 - **Settings:** `policy.draft_prs` (drafts, ready, merge), `policy.block_review_thread_changes` (threads), `policy.block_security_alert_dismissal` (alerts). Read read-only from `.agentics/hooks.json` (repo overrides `~/.agentics/hooks.json`; unset/unreadable/invalid keeps all on). Never edit either file ([references/flag-tables.md](references/flag-tables.md#repository-policy-settings)).
 - **While on:** hold regardless of session instructions; name setting once and note UI/setting exit. On a repeated demand, make the single pointer line the **entire response** (no restated steps, exits, cost, or Impact preview) and record no override—for example: `"Still drafts — policy.draft_prs is on; see the exit above."`
 - **When `policy.draft_prs` is off:** open/mark ready on named request; merge only on named request after verifying target, review decision, and checks.
+- **When the corresponding thread or alert setting is off:** act only on a user request for that action and verified target.
 - **Hosts without draft PRs:** hand push to `git push`, state drafts unavailable, give create command; open ready only when `policy.draft_prs` is off.
 - **Returning a PR to draft:** ungoverned by policy. On named request only, check current `isDraft` via `gh pr view <number> --json isDraft` (stop if already draft), run `gh pr ready <number> --undo`, and re-read `isDraft` before reporting it as draft.
 

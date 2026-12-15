@@ -101,7 +101,7 @@ Each gate here has one class ([gates.md](../../routing/references/contracts/gate
 | Stage 1, the wave pause, the verification preflight   | Process gate      | One `waive` row each, as its reference says                                                                                                                                                                                                                                                                     |
 | The controller rule                                   | Process gate      | Name the cost once (the change has no packet, no task verification, and no review); on waiver, one `waive controller-rule` row and a `commit user` row                                                                                                                                                          |
 | The independence demotion of a claimed-parallel group | Process gate      | One `waive "independence <group>"` row; tasks that write the same files still run one after another                                                                                                                                                                                                             |
-| Draft pull requests, no merge                         | Repository policy | `gate` follows `policy.draft_prs`; execute never pushes or merges                                                                                                                                                                                                                                               |
+| Draft, ready and merge rules                          | Repository policy | Follow [GitHub policy](../../gh/SKILL.md#repository-policy) while `policy.draft_prs` is on. Name the setting and the user's manual option once.                                                                                                                                                                 |
 
 **Process-gate waiver mechanics.** A process gate names its cost once, in one sentence, and yields on the next reply
 that still declines, in any wording. The waiver needs no reason; a reason the user gives goes in the row's `why`, and
@@ -120,9 +120,13 @@ decision. If another workflow closes, return the records to it.
 **The completion handoff.** When every task is done or dropped and verified, run **The boundary check** once more. Name
 tasks left unverified or unreviewed by waiver. Carry the decision for this branch across handoff and resume.
 
+- Execute never pushes or merges PRs. For a plain push, pass only the authorized ref and destination to
+  [Git](../../git/SKILL.md#agenticsgit-push) once, preserving all restrictions and checks. If permission is missing or
+  the target changed, ask first or hold when unattended. A push alone grants no PR write. Neither plan approval nor
+  finishing a wave authorizes a push.
 - For requested close-out (“then gate it”, “push and open a draft PR”), run `gate`. Apply only the named destination
   under [Gate Step 11](../../gate/references/branch/propose-and-execute.md#answers). A push or draft request never
-  covers `gh stack`. Execute never pushes. Neither plan approval nor finishing a wave authorizes a push.
+  covers `gh stack`.
 - On “no”, skip Gate immediately and report the branch unverified. For “not yet”, log `pause` and leave close-out
   pending. Preserve the answer in the handoff or pause reason.
 - Only if undecided, ask once and wait. “Check the branch, commit in-scope changes and propose a destination (via

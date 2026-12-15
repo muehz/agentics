@@ -16,9 +16,7 @@ Author, improve, and evaluate agents, skills, instruction files, hooks, and MCP 
 
 ## Don't use when
 
-Read in order; first match wins. Kinds follow [forwarding.md](../routing/references/forwarding.md#explicit-invocation):
-`cannot` names the owner in one line, carries the request, and asks one yes/no before starting; `better elsewhere` under
-explicit invocation names the better route in one line, then runs forge.
+Follow the first match by [kind](../routing/references/forwarding.md#explicit-invocation).
 
 | Order | Input signal                                                                     | Use this instead                                                                       | Kind             |
 | ----- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ---------------- |
@@ -43,6 +41,8 @@ Read in order; first match wins.
 | 6     | Otherwise: asset type is open                                                     | Ask one question naming candidates + recommendation; wait |
 
 Every mode follows [Shared rules](#shared-rules), [question-format.md](../routing/references/contracts/question-format.md), and [output-discipline.md](../routing/references/contracts/output-discipline.md).
+
+Track the selected mode's [steps and checklists](../routing/references/contracts/workflow-steps.md). Light edit uses no list.
 
 ## Shared rules
 
