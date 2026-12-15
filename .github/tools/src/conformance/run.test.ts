@@ -18,7 +18,13 @@ import {
   runSkillsDomain,
   usage,
 } from "./registry.ts";
-import { SKIP_LINE } from "./domains/skills/eval-check.ts";
+import {
+  EVALS_ROOT_ENV,
+  evalsRoot,
+  isDirectory,
+  SKIP_LINE,
+  trustedRoot,
+} from "./domains/skills/eval-check.ts";
 import { main, SHORT_ANNOUNCEMENT } from "./run.ts";
 import { fakeHost } from "./testing/fake-host.ts";
 import {
@@ -139,7 +145,7 @@ test("offline eval contract CLI reports a missing record even with a clean compa
   });
 });
 
-test("the registered skills domain hands its evals runner the run's environment, not process.env", async () => {
+test("offline eval contract CLI gives the supplemental runner the run environment", async () => {
   const scratch = mkdtempSync(path.join(tmpdir(), "agentics-cli-skills-env-"));
   try {
     const out = path.join(scratch, "seen.txt");
@@ -172,18 +178,66 @@ test("the registered skills domain hands its evals runner the run's environment,
       assert.equal(host.stdout(), "PASS skills\n");
       assert.equal(host.stderr(), "");
       assert.equal(readFileSync(out, "utf8"), "from-options");
-
-      const skipped = fakeHost({
-        env: { AGX_EVALS_ROOT: path.join(scratch, "missing-evals") },
-      });
-      assert.equal(await main(argv, skipped), 0);
-      assert.equal(skipped.stdout(), "PASS skills\n");
-      assert.equal(skipped.stderr(), `${SKIP_LINE}\n`);
     });
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
 });
+
+test("offline eval contract CLI reports both a missing configured engine and an offline rejection", async () => {
+  await withSkillsRepo(async (root) => {
+    writeStandardsBaseline(root);
+    writeFile(root, MARKER, "{}\n");
+    remove(root, EVAL_RECORD_PATH);
+    const missing = path.join(root, "missing-evals");
+    const host = fakeHost({ env: { [EVALS_ROOT_ENV]: missing } });
+    assert.equal(await main(["skills", "--repo", root], host), 1);
+    assert.equal(host.stdout(), "");
+    assert.match(
+      host.stderr(),
+      /^FAIL skills \[eval-record-valid\] evals\/skills\.yaml: missing/m,
+    );
+    assert.ok(
+      host
+        .stderr()
+        .includes(
+          `ERROR skills: audit could not run: skills: ${EVALS_ROOT_ENV} ${missing} is not an accessible directory`,
+        ),
+    );
+    assert.doesNotMatch(host.stderr(), /skipped:/);
+  });
+});
+
+test(
+  "offline eval contract CLI audits offline with no implicit sibling engine",
+  {
+    skip:
+      isDirectory(evalsRoot(trustedRoot(), {})) &&
+      "the checkout has an implicit evals sibling",
+  },
+  async () => {
+    await withSkillsRepo(async (root) => {
+      writeStandardsBaseline(root);
+      writeFile(root, MARKER, "{}\n");
+      const argv = ["skills", "--repo", root];
+      const passing = fakeHost({ env: {} });
+      assert.equal(await main(argv, passing), 0);
+      assert.equal(passing.stdout(), "PASS skills\n");
+      assert.equal(passing.stderr(), `${SKIP_LINE}\n`);
+
+      remove(root, EVAL_RECORD_PATH);
+      const failing = fakeHost({ env: {} });
+      assert.equal(await main(argv, failing), 1);
+      assert.equal(failing.stdout(), "");
+      assert.match(
+        failing.stderr(),
+        /^FAIL skills \[eval-record-valid\] evals\/skills\.yaml: missing/m,
+      );
+      assert.match(failing.stderr(), /^skipped: no sibling evals clone$/m);
+      assert.doesNotMatch(failing.stderr(), /ERROR skills/);
+    });
+  },
+);
 
 const YAML_MISSING_LINE =
   "ERROR skills: audit could not run: the yaml package is not installed; run npm ci --ignore-scripts at the repository root";

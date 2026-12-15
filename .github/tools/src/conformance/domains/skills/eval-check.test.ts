@@ -567,17 +567,27 @@ test("evalsCheckCommand runs the clone AGX_EVALS_ROOT names, not the sibling", (
   });
 });
 
-test("evalsCheckCommand returns null when there is no evals clone", () => {
+test("offline eval contract skips a missing implicit sibling", () => {
   withScratch("agentics-evalcheck-", (dir) => {
     const { trusted } = siblings(dir);
     plantMain(trusted);
     assert.equal(evalsCheckCommand(dir, trusted, {}), null);
-    assert.equal(
-      evalsCheckCommand(dir, trusted, {
-        [EVALS_ROOT_ENV]: path.join(dir, "absent"),
-      }),
-      null,
-    );
+  });
+});
+
+test("offline eval contract rejects missing or non-directory configured roots", () => {
+  withScratch("agentics-evalcheck-", (dir) => {
+    const { trusted, clone } = siblings(dir);
+    plantMain(clone);
+    const file = path.join(dir, "file");
+    writeFileSync(file, "");
+    for (const root of [path.join(dir, "absent"), file])
+      assert.throws(
+        () => evalsCheckCommand(dir, trusted, { [EVALS_ROOT_ENV]: root }),
+        {
+          message: `skills: ${EVALS_ROOT_ENV} ${root} is not an accessible directory, so the eval rules cannot run`,
+        },
+      );
   });
 });
 
@@ -930,43 +940,51 @@ test("runEvalsCheck spawns node on the clone's script with no working directory"
   });
 });
 
-test("runEvalsCheck with no evals clone prints the skip line, spawns nothing and finds nothing", async () => {
-  const { spawn, calls } = fakeSpawn({ stdout: text(D1) });
-  const printed: string[] = [];
-  const got = await runEvalsCheck(
-    REPO,
-    { [EVALS_ROOT_ENV]: path.join(tmpdir(), "agentics-evalcheck-no-clone") },
-    spawn,
-    (line) => printed.push(line),
-  );
-  assert.deepEqual(got, []);
-  assert.deepEqual(printed, ["skipped: no sibling evals clone\n"]);
-  assert.equal(SKIP_LINE, "skipped: no sibling evals clone");
-  assert.equal(calls.length, 0);
-});
+const implicitSibling = evalsRoot(trustedRoot(), {});
+const implicitSkip = isDirectory(implicitSibling)
+  ? "the checkout has an implicit evals sibling"
+  : false;
+
+test(
+  "offline eval contract with no implicit sibling prints the skip line and spawns nothing",
+  { skip: implicitSkip },
+  async () => {
+    const { spawn, calls } = fakeSpawn({ stdout: text(D1) });
+    const printed: string[] = [];
+    const got = await runEvalsCheck(REPO, {}, spawn, (line) =>
+      printed.push(line),
+    );
+    assert.deepEqual(got, []);
+    assert.deepEqual(printed, ["skipped: no sibling evals clone\n"]);
+    assert.equal(SKIP_LINE, "skipped: no sibling evals clone");
+    assert.equal(calls.length, 0);
+  },
+);
 
 test("the evals clone override is read from AGX_EVALS_ROOT", () => {
   assert.equal(EVALS_ROOT_ENV, "AGX_EVALS_ROOT");
 });
 
-test("runEvalsCheck writes the skip line to stderr when no writer is given", async () => {
-  const written: string[] = [];
-  const original = process.stderr.write;
-  process.stderr.write = ((chunk: string | Uint8Array): boolean => {
-    written.push(String(chunk));
-    return true;
-  }) as typeof process.stderr.write;
-  let got: Failure[];
-  try {
-    got = await runEvalsCheck(REPO, {
-      [EVALS_ROOT_ENV]: path.join(tmpdir(), "agentics-evalcheck-no-clone"),
-    });
-  } finally {
-    process.stderr.write = original;
-  }
-  assert.deepEqual(got, []);
-  assert.deepEqual(written, [`${SKIP_LINE}\n`]);
-});
+test(
+  "runEvalsCheck writes the skip line to stderr when no writer is given",
+  { skip: implicitSkip },
+  async () => {
+    const written: string[] = [];
+    const original = process.stderr.write;
+    process.stderr.write = ((chunk: string | Uint8Array): boolean => {
+      written.push(String(chunk));
+      return true;
+    }) as typeof process.stderr.write;
+    let got: Failure[];
+    try {
+      got = await runEvalsCheck(REPO, {});
+    } finally {
+      process.stderr.write = original;
+    }
+    assert.deepEqual(got, []);
+    assert.deepEqual(written, [`${SKIP_LINE}\n`]);
+  },
+);
 
 test("runEvalsCheck with a clone prints no skip line", async () => {
   const { spawn } = fakeSpawn({ stdout: text(D0) });
@@ -1159,7 +1177,7 @@ test("FAMILY.run returns what the runner returns, in order", async (t) => {
   assert.deepEqual(got, found);
 });
 
-test("FAMILY.run propagates a runner's error unchanged", async (t) => {
+test("offline eval contract keeps a comparison error's message and cause", async (t) => {
   const fixture = scratch("agentics-record-");
   t.after(() => removeTree(fixture));
   linkedBankRepo(fixture);
@@ -1172,7 +1190,7 @@ test("FAMILY.run propagates a runner's error unchanged", async (t) => {
           throw sentinel;
         }),
       ),
-    (error) => error === sentinel,
+    { message: sentinel.message, cause: sentinel },
   );
 });
 

@@ -2,7 +2,7 @@ import { spawn as nodeSpawn, type SpawnOptions } from "node:child_process";
 import { statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Failure } from "../../check.ts";
+import { errorMessage, type Failure } from "../../check.ts";
 import {
   definedEnv,
   describeChildFailure,
@@ -21,8 +21,8 @@ import { applyTolerated } from "./eval-tolerated.ts";
 // from `--repo`, a manifest, or any file read from the audited checkout, and the audited checkout cannot set an
 // environment variable. The retired `AGX_CONFORMANCE_TOOLS` variable is not honoured as a trust source: setting it
 // changes nothing. `AGX_CONFORMANCE_EVALS_CLI` is a test seam: an absolute script path run in place of the engine's
-// main entry, so a test can feed the family a canned stream. CI never sets it and has no evals clone, so CI always
-// takes the skip.
+// main entry, so a test can feed the family a canned stream. Without a configured engine, a missing sibling skips
+// only the supplemental comparison.
 
 /** The environment variable that replaces the evals CLI script; a test seam, never set by CI. */
 export const EVALS_CLI_ENV = "AGX_CONFORMANCE_EVALS_CLI";
@@ -86,8 +86,8 @@ export type EvalsCommand = { script: string; args: string[] };
  * Builds the `evals check` invocation for `repoRoot`, or returns null when there is no evals clone to run it from. The
  * repository path is made absolute, because the child sets no working directory. The script is
  * `AGX_CONFORMANCE_EVALS_CLI` when it is set and not empty, made absolute, and the main entry of the evals clone
- * (`evalsRoot`) otherwise. A missing clone directory skips the comparison. A clone that exists is expected
- * to be whole, so the script must exist after following links and be a file; otherwise this throws the audit error.
+ * (`evalsRoot`) otherwise. An absent implicit sibling skips the comparison. A configured root must be a
+ * directory, and the script must be a file after following links. Invalid configuration throws an audit error.
  */
 export function evalsCheckCommand(
   repoRoot: string,
@@ -99,7 +99,12 @@ export function evalsCheckCommand(
   let script: string;
   if (override === undefined || override === "") {
     const root = evalsRoot(trusted, env);
-    if (!isDirectory(root)) return null;
+    if (!isDirectory(root)) {
+      if (!env[EVALS_ROOT_ENV]) return null;
+      throw new Error(
+        `skills: ${EVALS_ROOT_ENV} ${root} is not an accessible directory, so the eval rules cannot run`,
+      );
+    }
     script = evalsMainEntry(root);
   } else script = path.resolve(override);
   let isFile = false;
@@ -452,7 +457,7 @@ function collect(
 }
 
 /**
- * Runs `evals check --json` on `repoRoot` with the evals clone's CLI and returns its failures. With no evals clone it
+ * Runs `evals check --json` on `repoRoot` with the evals clone's CLI and returns its failures. With no implicit sibling it
  * writes `SKIP_LINE` to `diagnostics` and returns no supplemental failures. The child
  * is `node` with `NODE_FLAGS`, gets `env` with undefined values dropped, sets no working directory, ignores stdin, and
  * has no timeout. Stdout and stderr are captured apart and only stdout is parsed. A parse error becomes the audit error
@@ -492,7 +497,39 @@ export async function runEvalsCheck(
   }
 }
 
-/** The `eval-check` family: the eval record, digest and bank rules, reported under the rule ids `evals check` prints. */
+/** A failed supplemental comparison together with the findings already produced offline. */
+export class SupplementalEvalError extends Error {
+  readonly failures: Failure[];
+
+  constructor(failures: Failure[], cause: unknown) {
+    super(errorMessage(cause), { cause });
+    this.failures = failures;
+  }
+}
+
+function failureKey({ rule, path, message }: Failure): string {
+  return JSON.stringify([rule, path, message]);
+}
+
+/** Pairs matching findings across producers while preserving their order and within-producer multiplicity. */
+function mergeFindings(offline: Failure[], supplemental: Failure[]): Failure[] {
+  const unmatched = new Map<string, number>();
+  for (const finding of offline) {
+    const key = failureKey(finding);
+    unmatched.set(key, (unmatched.get(key) ?? 0) + 1);
+  }
+  return offline.concat(
+    supplemental.filter((finding) => {
+      const key = failureKey(finding);
+      const count = unmatched.get(key) ?? 0;
+      if (count === 0) return true;
+      unmatched.set(key, count - 1);
+      return false;
+    }),
+  );
+}
+
+/** The `eval-check` family: offline eval record, digest and bank rules, then the optional engine comparison. */
 export const FAMILY: Family = {
   name: "eval-check",
   rules: [],
@@ -504,6 +541,12 @@ export const FAMILY: Family = {
         applyTolerated(root, skill, findings),
       ),
     );
-    return failures.concat(await context.evalsCheck(root));
+    let supplemental: Failure[];
+    try {
+      supplemental = await context.evalsCheck(root);
+    } catch (cause) {
+      throw new SupplementalEvalError(failures, cause);
+    }
+    return mergeFindings(failures, supplemental);
   },
 };

@@ -60,7 +60,8 @@ export function writeFile(root: string, rel: string, content: string): void {
     const record = readExisting(root, EVAL_RECORD_PATH);
     if (record.startsWith(recordHeader) && !record.includes(`  ${name}:\n`)) {
       appendFileSync(absolute(root, EVAL_RECORD_PATH), recordEntry(name));
-      putFile(root, `evals/skills/${name}.md`, sampleBank);
+      const bank = `evals/skills/${name}.md`;
+      if (!existsSync(absolute(root, bank))) putFile(root, bank, sampleBank);
     }
   }
   putFile(root, rel, content);
