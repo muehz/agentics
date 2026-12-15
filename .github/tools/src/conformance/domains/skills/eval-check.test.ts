@@ -1079,6 +1079,12 @@ for (const [label, from, to] of [
   ["invalid model", "gpt-6-luna", "model with spaces"],
   ["missing version", "  copilot-version: 1.0.83\n", ""],
   ["invalid version", "1.0.83", "latest"],
+  ["binary version with excess padding", "1.0.83", "!!binary Mi4w="],
+  ["binary version with invalid characters", "1.0.83", "!!binary 'Mi 4w'"],
+  ["binary version with invalid decoded text", "1.0.83", "!!binary YmFk"],
+  ["invalid explicit integer", "1.0.83", "!!int 1.2.3"],
+  ["invalid explicit float", "1.0.83", "!!float 1.2.3"],
+  ["invalid explicit timestamp", "gpt-6-luna", "!!timestamp model"],
   ["invalid skill name", "  tdd:", "  Bad_Name:"],
   [
     "empty skills",
@@ -1114,6 +1120,38 @@ for (const [label, from, to] of [
     assert.deepEqual(
       findings.map(({ rule, path }) => [rule, path]),
       [["eval-record-valid", EVAL_RECORD_PATH]],
+    );
+  });
+}
+
+for (const [label, from, to] of [
+  ["binary version", "1.0.83", "!!binary Mi4w"],
+  [
+    "multiline binary model",
+    "gpt-6-luna",
+    "!!binary |\n    Z3B0\n    LXRlc3Q=",
+  ],
+  ["explicit numeric model", "gpt-6-luna", "!!int 123"],
+  ["explicit float version", "1.0.83", "!!float 2.0"],
+  ["explicit boolean model", "gpt-6-luna", "!!bool true"],
+  ["explicit date", "2026-10-07", "!!timestamp 2026-10-07"],
+  [
+    "shadowed invalid binary",
+    "settings:",
+    "settings:\n  <<: {copilot-version: !!binary Mi4w=}",
+  ],
+] as const) {
+  test(`offline eval contract accepts ${label}`, async (t) => {
+    const root = scratch("agentics-record-");
+    t.after(() => removeTree(root));
+    linkedBankRepo(root);
+    mutateFile(root, EVAL_RECORD_PATH, from, to);
+    assert.deepEqual(
+      await FAMILY.run(
+        root,
+        context(() => []),
+      ),
+      [],
     );
   });
 }

@@ -1,7 +1,7 @@
 /** Validates the pinned evaluation record without an engine checkout. */
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { isAlias, isScalar, parseDocument } from "yaml";
+import { isAlias, isScalar, parseDocument, type ScalarTag } from "yaml";
 import { errorMessage, type Failure } from "../../check.ts";
 import { repoFileErrorOf } from "../../repo-file-error.ts";
 import { oneLine } from "../../text.ts";
@@ -27,6 +27,7 @@ function mapping(
 function field(map: Map<string, unknown>, key: string, at: string): string {
   const value = map.get(key);
   if (value == null) return "";
+  if (value instanceof Error) throw value;
   if (typeof value !== "string")
     throw new Error(`${at}.${key} must be a scalar`);
   return value;
@@ -41,6 +42,43 @@ function date(value: string): boolean {
   );
 }
 
+// The record consumes scalar text, even for explicit numeric or date tags.
+// Defer errors until field lookup so a shadowed merge value is never consumed.
+function taggedText(
+  name: string,
+  valid: (source: string) => boolean,
+): ScalarTag {
+  return {
+    tag: `tag:yaml.org,2002:${name}`,
+    resolve: (source) =>
+      valid(source) ? source : new Error(`invalid !!${name} value`),
+  };
+}
+
+function integer(source: string): boolean {
+  const digits = source.replace(/^[+-]/, "").replaceAll("_", "");
+  if (!/^(?:0x[0-9a-f]+|0b[01]+|0o[0-7]+|0[0-7]*|[1-9]\d*)$/i.test(digits))
+    return false;
+  if (digits.replace(/^(?:0[xbo])?0*/i, "").length > 64) return false;
+  const n = BigInt(/^0\d/.test(digits) ? "0o" + digits : digits);
+  return source.startsWith("-") ? n <= 1n << 63n : n < 1n << 64n;
+}
+
+const binary: ScalarTag = {
+  tag: "tag:yaml.org,2002:binary",
+  resolve(source) {
+    // Buffer.from alone silently accepts misplaced padding and non-base64 characters.
+    const data = source.replace(/[\r\n]/g, "");
+    if (
+      !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(
+        data,
+      )
+    )
+      return new Error("!!binary value contains invalid base64 data");
+    return Buffer.from(data, "base64").toString("utf8");
+  },
+};
+
 function parseEntries(bytes: Buffer): Map<string, Entry> {
   const bom = bytes.subarray(0, 2).toString("hex");
   const encoding =
@@ -50,7 +88,22 @@ function parseEntries(bytes: Buffer): Map<string, Entry> {
   const doc = parseDocument(text, {
     schema: "failsafe",
     merge: true,
-    customTags: ["null"],
+    customTags: [
+      "null",
+      binary,
+      taggedText("timestamp", date),
+      taggedText("bool", (value) =>
+        /^(?:true|True|TRUE|false|False|FALSE)$/.test(value),
+      ),
+      taggedText("int", integer),
+      taggedText("float", (value) => {
+        const number = value.replaceAll("_", "");
+        return (
+          /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?$/.test(number) &&
+          Number.isFinite(Number(number))
+        );
+      }),
+    ],
     prettyErrors: false,
     // The default comparator allows duplicate merge keys, which the pinned reader rejects.
     uniqueKeys: (a, b) =>
