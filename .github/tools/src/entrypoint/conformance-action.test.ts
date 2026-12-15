@@ -152,7 +152,7 @@ test("conformance action cache contract", () => {
   );
   assert.equal(
     node.uses,
-    "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+    "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
   );
   assert.equal(node.with?.["node-version"], "26.12.1");
   assert.equal(node.if, "env.AGX_NODE_SETUP != '26.12.1'");

@@ -508,7 +508,7 @@ test("a change that breaks the action's runtime setup is reported", () => {
     ],
     [
       "setup-node is pinned by tag",
-      /actions\/setup-node@[0-9a-f]{40} # v7\.1\.0/.exec(source)?.[0] ?? "",
+      /actions\/setup-node@[0-9a-f]{40} # v7\.2\.0/.exec(source)?.[0] ?? "",
       "actions/setup-node@v7",
       /Set up Node must use the SHA/,
     ],

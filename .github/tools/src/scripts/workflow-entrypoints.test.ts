@@ -13,7 +13,7 @@ import {
 
 const root = path.resolve(import.meta.dirname, "../../../..");
 const nodeAction =
-  "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1";
+  "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce";
 const releaseStep = "Update only the release notes";
 const backlogSteps = [
   "Fetch the backlog and select the batch",
