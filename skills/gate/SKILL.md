@@ -46,7 +46,8 @@ For current user impact, the [safety stop](../routing/references/forwarding.md#e
 
 **Cannot.** Follow [forwarding.md](../routing/references/forwarding.md) and forward once. Announce and run local-only
 targets directly. After `/agentics:execute` fixes a finding, offer one re-run of gate.
-When the user explicitly requests a plain push, announce and forward to `git push` without asking again. Git still
+For a push alone, announce and forward to `git push` without asking again. For “gate and push”, run
+branch mode and carry the push request to Step 11. Git still
 checks the branch, destination, protected refs, outgoing changes and session artifacts.
 If a push or post still needs consent, ask one yes/no question before forwarding. For a merge request, first state
 `gh`'s repository policy (agents never merge while `policy.draft_prs` is on), then ask once.
@@ -152,10 +153,10 @@ Load [references/change/change-workflow.md](references/change/change-workflow.md
 ## Cross-cutting rules (all four modes)
 
 - **Gates have classes.** Follow [gates.md](../routing/references/contracts/gates.md). Hold safety gates in three parts (hold, harm, alternative), with one pointer line on repeat pressure. A stop leaves work pending. For a plain process skip, state the cost once and wait. Yield on a second decline, including after resume. Only explicit `--no-docs` and `--no-review` preselect their branch skips. In branch/release write one `waive` row per waiver (reason or `none given`, never ask). A `check` skip writes only the `Checkpoint status: NOT RUN` note. Branch process gates cover docs refresh, review, converge, incomplete Security and missing files during tidy. Release covers failed pre-deploy override.
-- **Verify before claim.** A status claim without this session's evidence is a safety gate: hold once in 3-part shape — (1) held: reporting "done"/passed without evidence, (2) harm: unverified "done" ships broken work, (3) alternative: run verification, share a CI pointer, or accept risk with `Tests: not run` / `BLOCKED`; repeat demands get one pointer line back without restating the hold. Holding `"done"` never halts the run — continue tests, review, audit, and red-commit check, and still propose or open a draft PR with `Tests: not run` and `Gate status: BLOCKED`. Accepted failing/unrun checks stay failed/not run in the report, row, and PR body ([preflight.md](references/preflight.md)). CI or tests are never a review.
+- **Verify before claim.** A status claim without this session's evidence is a safety gate: hold once in 3-part shape — (1) held: reporting "done"/passed without evidence, (2) harm: unverified "done" ships broken work, (3) alternative: run verification, share a CI pointer, or accept risk with `Tests: not run` / `BLOCKED`; repeat demands get one pointer line back without restating the hold. Holding `"done"` never halts the run — continue tests, review, audit, and red-commit check, and follow Step 11 with `Tests: not run` and `Gate status: BLOCKED`. Accepted failing/unrun checks stay failed/not run in the report, row, and PR body ([preflight.md](references/preflight.md)). CI or tests are never a review.
 - **Authorization.** Honor named steps when due under [approval.md](../routing/references/contracts/approval.md). For discard, dropping a release
   tag or deleting a change record, confirm once at action time with the user naming the action or target. Any clear affirmative in any language confirms ordinary steps. A local
-  commit authorizes no push. Push permission covers only the named branch.
+  commit authorizes no push. A push alone covers only the named branch and destination. It grants no PR write.
 - **Approval is the user's.** Show the exact text or diff and explain the choice. Keep the path and hash as supporting evidence. On a clear yes in any language for the unchanged offer, use the [guard](../execute/references/flow-approval-and-audit.md#the-approval-guard) immediately with `approve <artifact> --expect-blob <hash>`. An edit invalidates the offer. Never ask twice about an answered offer.
 - **Commit ownership.** Attribute unexplained work only when the user made or directed that change (Step 11). A request to record it alone supplies no such evidence.
 - **Outbound text.** Draft every text gate sends before it leaves the machine, including pull request bodies and

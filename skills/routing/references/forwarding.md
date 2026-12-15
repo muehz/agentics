@@ -71,9 +71,9 @@ named. A named post that a skill previews first is the exception, as
 
 The target still checks consent for anything the user did not name. For branch close-out, follow
 [Gate's destination proposal](../../gate/references/branch/propose-and-execute.md#step-11-propose-the-next-step) and
-[Answers](../../gate/references/branch/propose-and-execute.md#answers). An open spec gap withholds delivery. A push or
-draft PR named earlier can settle only the plain draft path for the covered branch. A `gh stack` proposal needs its own
-yes.
+[Answers](../../gate/references/branch/propose-and-execute.md#answers). An open spec gap withholds delivery. A push
+alone covers only the named ref and destination. Creating a PR or refreshing its body requires consent for that action.
+A `gh stack` proposal needs its own yes.
 
 Naming execution up front settles the handoff only. Require [the plan decision](contracts/approval.md#plan-decisions)
 and check [plan readiness](chain-phases.md#plan-readiness) before implementing a plan, including on explicit invocation.
