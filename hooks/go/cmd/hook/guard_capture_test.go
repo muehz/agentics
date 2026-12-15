@@ -323,6 +323,8 @@ func TestCaptureOrigin(t *testing.T) {
 		{"mixed envelopes", strings.Replace(codex, `"tool_name":`, `"toolName":"powershell","tool_name":`, 1)},
 		{"no command", strings.Replace(codex, `"command"`, `"PRIVATE"`, 1)},
 		{"invalid selector", strings.Replace(codex, `"pwsh"`, `null`, 1)},
+		{"long s selector", strings.Replace(codex, `"shell"`, `"\u017fhell"`, 1)},
+		{"noncanonical selector", strings.Replace(codex, `"shell"`, `"Shell"`, 1)},
 		{"competing commands", strings.Replace(copilot, `"cmd":`, `"command":"PRIVATE","cmd":`, 1)},
 		{"duplicate string arguments", strings.Replace(copilot, `{"cmd":"git clean -f"}`, `"{\"cmd\":\"PRIVATE\",\"cmd\":\"git clean -f\"}"`, 1)},
 		{"log disagrees", strings.Replace(captureLogExample, `"tool":"Bash","threat_count"`, `"tool":"PowerShell","threat_count"`, 1)},
@@ -606,14 +608,16 @@ func (req *captureRequest) readOrigin() bool {
 	// Check competing aliases before keeping the adapter-selected command.
 	// A selector is guard input even when it cannot establish execution proof.
 	for key, value := range layers[len(layers)-1] {
-		switch strings.ToLower(key) {
-		case "command", "cmd", "commandline":
+		switch {
+		case strings.EqualFold(key, "command"), strings.EqualFold(key, "cmd"), strings.EqualFold(key, "commandline"):
 			if value != command {
 				return false
 			}
-		case "shell":
+		case strings.EqualFold(key, "shell"):
+			// The fixture can emit only "shell". Renaming a different
+			// spelling could grant data proof that the original call lacked.
 			req.shell, ok = value.(string)
-			if !ok || strings.TrimSpace(req.shell) == "" {
+			if key != "shell" || !ok || strings.TrimSpace(req.shell) == "" {
 				return false
 			}
 		}
