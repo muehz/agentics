@@ -2,8 +2,8 @@
 
 When the user runs `/agentics:gate` with no argument, infer the mode from git state. This file is the only statement of
 the rules. An explicit mode or alias (`branch`, `pr`, `feature`, `release`, `deploy`, `deployment`, `change`, `cab`,
-`cr`, `check`, `validate`, `verify`) skips detection. A readiness question is not a bare invocation: `SKILL.md` Step 0
-answers it.
+`cr`, `check`, `validate`, `verify`) skips detection. For direct or forwarded readiness questions without a mode, use
+[Gate Step 0](../SKILL.md#step-0-preflight) instead of gathering signals or starting a checkpoint.
 
 ## Step 1: Gather the signals
 

@@ -81,23 +81,20 @@ not a decision question.
 
 ## Step 0: Preflight
 
-**A readiness question.** When `/agentics:gate <text>` asks whether something is ready or done ("is this branch ready?", "can I
-merge?"), and selects no mode, answer it from fresh evidence on the current `HEAD`:
+**A readiness question.** When asked whether work is ready or done ("is this branch ready?", "can I merge?")
+with no mode selected, answer here before auto-detection. Only an explicit checkpoint needs an artifact and pass criteria.
 
-1. Run the verification command that
-   [repo-conventions.md](../routing/references/repo-conventions.md#verification-command) resolves, as branch mode's
-   [Step 7](references/branch/review-and-audit.md#step-7-verify-tests) does. The user's own readiness question is the
-   named-verification request that [Running it](../routing/references/repo-conventions.md#running-it) describes, and
-   the answer names the command; the fork-code clause of that rule still decides first. If no verification command
-   resolves or cannot run in this session, report tests as unverified rather than assuming a command or result.
-2. Read the CI state of `HEAD`, the open findings tally of the latest review, the open tasks, and the latest verdict row
-   in the flow's `state.tsv`.
-3. Answer in a few sentences. Evidence that predates `HEAD`, or that the read could not reach, is reported as stale or
-   unverified, never as passing. A review's open tally decides, never its verdict word.
-4. Name what `/agentics:gate branch` would add: the review, the audit, and a destination.
-
-The answer runs no disposition, makes no commit, pushes nothing, and writes no row. When another skill forwards a
-readiness question to gate, the answer reads the recorded evidence and runs no command.
+1. **Forwarded by routing or another skill:** read recorded evidence only. Run no command.
+   **Asked directly as `/agentics:gate`:** verify current `HEAD` as in
+   [Step 7](references/branch/review-and-audit.md#step-7-verify-tests). This is a
+   [named verification request](../routing/references/repo-conventions.md#running-it). Apply the fork-code rule first,
+   then run the resolved [verification command](../routing/references/repo-conventions.md#verification-command).
+   Name it and report only observed results as fresh. If unresolved or unable to run, report tests as unverified.
+2. On either path, read available CI for `HEAD`, open tasks, the latest review's open findings tally and
+   the latest verdict in `state.tsv`. The tally decides over the review verdict. Distinguish recorded from fresh results. Name pending and failed checks.
+   Identify evidence predating `HEAD` as stale. Name missing or unreadable checks and leave them unverified.
+3. Answer briefly and name what `/agentics:gate branch` would add (review, audit and destination). Stop before
+   disposition. Make no commit, workflow write or outbound change.
 
 **A mismatch.** Otherwise, check the request against [Don't use when](#dont-use-when) before any mode runs, and act on a
 matching row by its kind. Gate produces no empty or partial artifact for a mismatched input.

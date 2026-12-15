@@ -29,7 +29,8 @@ no mode produces this deliverable, so forward even under explicit `/agentics:exp
 | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ------ | ---------------------------------------------------------------------------------- |
 | Live user impact: outage, degraded service, or security incident                                   | `/agentics:ops`                                                                  | cannot | Containment comes first; `ops` decides when root-cause work starts                 |
 | Broken behavior needing cause: bug, error, failing test, regression ("walk me through what broke") | `/agentics:diagnose`                                                             | cannot | Walkthroughs assume code works as built; failures need root-cause discipline       |
-| Verdict on a diff, branch, or PR: bugs, security, or merge readiness                               | `/agentics:review interactive` (PR/file) or `/agentics:review axes` (branch/ref) | cannot | Review judges changes; explain certifies nothing (always local mode, never `post`) |
+| Merge readiness ("is this safe to merge?")                                                         | `/agentics:gate` Step 0                                                          | cannot | Gate answers from recorded evidence without commands                               |
+| Correctness or security verdict on a diff, branch, or PR                                           | `/agentics:review interactive` (PR/file) or `/agentics:review axes` (branch/ref) | cannot | Review judges changes; explain certifies nothing (always local mode, never `post`) |
 | Walkthrough ending in a refactor or redesign plan                                                  | `deepen`                                                                         | cannot | Seam placement/refactor plans are its job (mentioning a future change stays here)  |
 | Decision not yet made ("haven't built it yet, why pick X over Y?")                                 | `/agentics:challenge discern`                                                    | cannot | No history to excavate; forward-looking trade-off reasoning                        |
 | Plan or approach needing a stress test                                                             | `/agentics:challenge`                                                            | cannot | Explain covers existing things; `challenge` tests proposed ones                    |
@@ -46,9 +47,8 @@ Check **Don't use when** before choosing a mode:
 
 - **Match:** forward per [forwarding.md](../routing/references/forwarding.md#target-classification) (carry input,
   forward once, ask no starter question, never deliver an empty answer).
-- **Mixed request:** answer the clause explain owns and forward the other clause; drop neither. For "explain this and
-  tell me if it's safe to merge", explain here and forward the verdict to `/agentics:review interactive`. For "why is this
-  here, and fix it", run `why` first so its constraint set feeds the change (explain never edits).
+- **Mixed request:** explain here and forward only the other clause. Keep the lesson alongside Gate’s readiness answer.
+  For "why is this here, and fix it", run `why` first so its constraints feed the change (explain never edits).
 - **Resolved target:** re-check the table once a follow-up names the target ("the CI job, why is it failing" -> `/agentics:diagnose`).
 - **Missing code:** state what you searched and ask for a pointer; never explain something else.
 
@@ -72,7 +72,7 @@ After Preflight clears, read in order (first match wins):
    `/agentics:explain why src/cache.ts`). Natural questions starting with "how"/"why" fall through below.
 2. **Both how and why asked:** run `how`, then `why`, as one combined report.
 3. **Ask for architectural problems/improvements** in standing design ("explain X and what's wrong with it") -> critique
-   (change correctness/security/merge readiness is `/agentics:review`, not critique).
+   (see [Preflight](#preflight) for change verdicts and merge readiness).
 4. **Why signal** ("why is X like this", "why did we pick", "who decided", "what motivated", "where did this number come
    from") -> `why`.
 5. **How signal** ("how does X work", "walk me through", "where should this live", "which package owns") -> `how`.

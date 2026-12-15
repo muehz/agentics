@@ -105,7 +105,7 @@ a settled route removes an offer's question and changes no other row.
 | Target                                                                                                                                                      | Behavior                 | Why                                                                                                                    |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
 | `/agentics:review feedback`, `/agentics:review interactive`, `/agentics:review axes`, `/agentics:challenge`, `/agentics:diagnose`, `/agentics:zealot tests` | A. auto-forward          | Local only. See the note on `/agentics:zealot tests` below the table.                                                  |
-| `/agentics:gate` for a readiness question ("Is this ready to merge?")                                                                                       | A. auto-forward          | Its Step 0 refreshes the evidence read-only, answers, and runs nothing                                                 |
+| `/agentics:gate` for a readiness question ("Is this ready to merge?")                                                                                       | A. auto-forward          | Step 0 reads recorded evidence only and runs no command.                                                               |
 | `routing`, `/agentics:intent`, `/agentics:spec`, `/agentics:decompose`                                                                                      | A. auto-forward          | They select a phase or write local lifecycle artifacts. Their own approval questions still fire.                       |
 | `/agentics:execute` with missing or invalid required sources                                                                                                | to the source owner      | Resolve intent, specification and coverage first.                                                                      |
 | `/agentics:execute` with missing required review, unresolved corrections or unwaived blocking coverage                                                      | to `/agentics:decompose` | Name the gap.                                                                                                          |
@@ -150,7 +150,7 @@ the [target classification](#target-classification) above.
 | A request no skill owns after the ambiguity ladder                | No skill                                  |
 | Writing a decision record                                         | `docs`                                    |
 | Implementing test-first, or adding tests                          | `tdd`                                     |
-| A readiness question asked as `/agentics:gate`                    | `gate check`                              |
+| Merge readiness, direct or forwarded                              | `gate` Step 0                             |
 | A wording, typo, link or one-line correction to an Agentics asset | `forge`                                   |
 | A request worded as creation of standard files                    | `scaffold init`                           |
 | Push and force-push                                               | `git`                                     |
@@ -159,9 +159,6 @@ the [target classification](#target-classification) above.
 
 A "No skill" owner is a boundary statement: the skill says it has no workflow for the job, and the session may do the
 work directly.
-
-A readiness question that a skill forwards goes to `/agentics:gate` by the target classification above, which answers
-from its read-only refresh.
 
 The last three rows are pointer rows, decided by the rules on who writes to Git: the [git skill](../../git/SKILL.md)
 states the rule for a push and a force-push, and [session-storage.md](session-storage.md#worktrees-and-ignore-rules)
