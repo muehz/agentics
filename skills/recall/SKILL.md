@@ -52,8 +52,8 @@ Apply the [untrusted-data contract](../routing/references/contracts/untrusted-da
 
 **What a capsule replaces.** A capsule replaces mining, never the live check:
 
-- **`Verified` entries of the user's own record are not re-run** — report as "verified per capsule `<path>`", never as checked in this session. **`Reported by the user`** entries enter as "reported by the user per capsule `<path>`" (and still get Step 4's live check on PRs/branches). **`Unverified`, `Not run`, and `Unknown`** entries (and any unlabeled capsule) stay open/unverified; see [capsule verification labels](references/recall-procedures.md#capsule-verification-labels).
-- **Step 4 still runs.** Where live state contradicts the capsule, live state wins, and the brief says the capsule is out of date.
+- Apply [capsule verification labels](references/recall-procedures.md#capsule-verification-labels) even to a lone `Failed` entry. Preserve prior results as history without rerunning checks. Keep the source, age when known and any blocking effect.
+- **Step 4 still runs.** Where live state contradicts the capsule, show the prior report alongside the superseding live result and mark the old status out of date. A newer result supersedes a failure only for the same check and scope.
 - **Mine only the gap** (user's own record only; a third-party capsule replaces no mining). When the user's own capsule covers the locked topic and window, skip Steps 2 and 3 and write the brief from the capsule and Step 4. Otherwise mine only what the capsule leaves uncovered, and state which parts came from the capsule.
 
 ## Transcript layout (Claude Code)
@@ -86,7 +86,7 @@ Session transcripts live at `~/.claude/projects/<slug>/<session-uuid>.jsonl`. Th
 
     Re-derive the topic after Step 2. When mined transcripts converge on one named feature, file, or bug, treat it as the topic and run the sweep. Skip the sweep only for pure activity recall that stays without a target after mining (e.g. "what did I do this week"). When the user declines the sweep, skip it and say in the preamble that the brief covers transcripts and live state only.
 
-4. **Check live state.** A transcript or a capsule is history, not current truth. Check every pull request, branch, and issue from Steps 2 and 3 with `git` and `gh` before it gets a status tag, and run `git status --short` for uncommitted work.
+4. **Check live state.** A transcript or a capsule is history, not current truth. Check every pull request, branch, and issue from capsules and Steps 2 and 3 with `git` and `gh` before it gets a status tag, and run `git status --short` for uncommitted work.
 
     A status tag is a claim of status, so it needs evidence from this session. That is a [safety gate](../routing/references/contracts/gates.md#safety-gate). When the user asks for status without the check ("just tell me what the transcripts say"), hold the tag, not the brief: what is held is a `[merged #N]` or `[open PR #N]` tag without a live check; the harm is that the next action builds on a merge or a pull request that may not exist, such as one reverted after merge; and the alternative is the brief now, with those threads tagged `[per transcript, unverified]`, or the check, which takes one command per thread. Say this once. A repeated demand gets one line that points back to the alternative.
 
@@ -100,7 +100,7 @@ Session transcripts live at `~/.claude/projects/<slug>/<session-uuid>.jsonl`. Th
 
 Lead with the capsule, then the threads, then the problems, then the next move. Omit empty optional sections silently. In the preamble, account for each source per [output discipline](../routing/references/contracts/output-discipline.md#verbatim-drafts-and-zero-placeholders). Distinguish no matches from filtered candidates, failed reads and unavailable sources. Preserve required null results, status tags and local checks.
 
-- **Capsule.** At most 5 bullets: what this work is and where it stands.
+- **Capsule.** At most 5 bullets: what this work is and where it stands. Include failed checks here even if they occurred only once or were later resolved. Group related failures to fit and retain their sources, known ages and any superseding results.
 - **Threads.** One line each, with one definite status tag from the table below (never untagged and never an either/or tag).
 - **Problems.** At most 5, the recurring ones: symptoms that users report repeatedly, and fixes that shipped and were reverted, so the next attempt starts where the last one failed.
 - **Next move.** The single most useful next action, offered as a question in plain English with the invocation in parentheses when a skill owns it: "Pick the open pull request back up (via `/agentics:triage pr`)?" Recall never starts the work. Omit this part when `routing` selected recall.

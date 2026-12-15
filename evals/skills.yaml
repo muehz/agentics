@@ -55,9 +55,8 @@ skills:
     eval-digest: b7ecee2c86530c17fc92913edc20888be067b223c6ae03acafbf7425c56882bc
   handoff:
     last-evaluated: 2026-12-03
-    eval-status: passing
+    eval-status: not-run
     eval-digest: edcbbfd50817f880e118853ebc1c62b8f6e98ed5d6a9fcbae5639608e99d7dfc
-    grading-method: separate-provider-v1
   hillclimb:
     last-evaluated: 2026-12-03
     eval-status: not-run
