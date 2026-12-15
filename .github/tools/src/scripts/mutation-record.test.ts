@@ -14,6 +14,7 @@ import {
   parseWeeklyRecord,
 } from "./mutation-record.ts";
 import { EXCLUDED_TEST_FILES } from "./mutation-config-values.ts";
+import { gremlinsResult, strykerReport } from "./testing/mutation-reports.ts";
 
 const env = {
   GITHUB_RUN_ID: "417",
@@ -73,8 +74,10 @@ function run(dir: string, file: string, overrides: NodeJS.ProcessEnv = {}) {
 test("weekly reporting retains repeated raw identities and display lines even for incomplete results", (t) => {
   const { dir, file } = temp(t);
   const sourceFile = ".github/tools/src/scripts/example.ts";
-  report(dir, "tools-rest", {
-    files: {
+  report(
+    dir,
+    "tools-rest",
+    strykerReport("tools-rest", {
       [sourceFile]: {
         source: "  x++  \nfoo\nx++",
         mutants: [1, 1, 3].map((line) => ({
@@ -83,8 +86,8 @@ test("weekly reporting retains repeated raw identities and display lines even fo
           location: { start: { line } },
         })),
       },
-    },
-  });
+    }),
+  );
   const result = run(dir, file);
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.ok(fs.existsSync(file), result.stderr);
@@ -144,14 +147,16 @@ function matrix(t: TestContext, line = 3) {
   };
   for (const { tool, id, target } of weeklyTargets) {
     if (tool === "stryker") {
-      report(fixture.dir, id, {
-        files: {
+      report(
+        fixture.dir,
+        id,
+        strykerReport(target, {
           [".github/tools/src/" + files[id] + ".ts"]: {
             source: "x",
             mutants: [],
           },
-        },
-      });
+        }),
+      );
     } else {
       const pkg = id === "rest" ? "./internal/other" : target;
       report(fixture.dir, id, {
@@ -159,25 +164,34 @@ function matrix(t: TestContext, line = 3) {
           {
             pkg,
             baseline: { pkg, ok: true },
-            result: {
-              files:
-                id !== "hook"
-                  ? []
-                  : [
-                      {
-                        file_name: "code.go",
-                        mutations: [
-                          { line: 1, status: "LIVED", type: "CONDITIONALS" },
-                          { line, status: "LIVED", type: "CONDITIONALS" },
-                          {
-                            line: 1,
-                            status: "NOT VIABLE",
-                            type: "ARITHMETIC_BASE",
-                          },
-                        ],
-                      },
-                    ],
-            },
+            result:
+              id !== "hook"
+                ? gremlinsResult()
+                : gremlinsResult([
+                    {
+                      file_name: "code.go",
+                      mutations: [
+                        {
+                          line: 1,
+                          column: 5,
+                          status: "LIVED",
+                          type: "CONDITIONALS_NEGATION",
+                        },
+                        {
+                          line,
+                          column: 3,
+                          status: "LIVED",
+                          type: "CONDITIONALS_NEGATION",
+                        },
+                        {
+                          line: 1,
+                          column: 5,
+                          status: "NOT VIABLE",
+                          type: "ARITHMETIC_BASE",
+                        },
+                      ],
+                    },
+                  ]),
           },
         ],
       });
@@ -191,11 +205,19 @@ const goList = () => ({
 });
 function git(...args: string[]) {
   if (args[0] === "rev-parse") return env.GITHUB_SHA + "\n";
-  assert.deepEqual(args, [
-    "cat-file",
-    "blob",
-    env.GITHUB_SHA + ":hooks/go/cmd/hook/code.go",
-  ]);
+  assert.deepEqual(args.slice(0, 2), ["cat-file", "blob"]);
+  const paths = weeklyTargets
+    .filter((t) => t.tool === "gremlins")
+    .map(
+      ({ target }) =>
+        env.GITHUB_SHA +
+        ":hooks/go/" +
+        (target === "rest" ? "internal/other" : target.slice(2)) +
+        "/code.go",
+    );
+  assert.ok(paths.includes(args[2]!));
+  if (args[2] !== env.GITHUB_SHA + ":hooks/go/cmd/hook/code.go")
+    return "package test\na + b\n";
   return "  x != y\r\n// move\nx != y \n";
 }
 
@@ -219,7 +241,7 @@ test("weekly Go lines resolve against the tested commit and retain verified rece
     {
       tool: "gremlins",
       file: "hooks/go/cmd/hook/code.go",
-      mutator: "CONDITIONALS",
+      mutator: "CONDITIONALS_NEGATION",
       source: "x != y",
       count: 2,
       lines: [1, 3],
@@ -437,4 +459,125 @@ test("stored survivor counts must agree with distinct raw identities and positiv
         }),
       /invalid weekly counts/,
     );
+});
+
+function producer() {
+  return strykerReport("tools-rest", {
+    ".github/tools/src/scripts/c.ts": {
+      source: "x++",
+      mutants: [
+        {
+          status: "Survived",
+          mutatorName: "UpdateOperator",
+          location: { start: { line: 1, column: 1 } },
+        },
+      ],
+    },
+  });
+}
+
+test("weekly records require each Stryker producer's pinned framework and TypeScript version", (t) => {
+  const { dir } = matrix(t);
+  const raw = producer();
+  for (const framework of [
+    { ...raw.framework, version: "10.0.0" },
+    { ...raw.framework, name: "Other" },
+    { ...raw.framework, dependencies: { typescript: "6.0.0" } },
+    undefined,
+  ]) {
+    report(dir, "tools-rest", { ...raw, framework });
+    const current = createWeeklyRecord(dir, env, goList, git);
+    assert.equal(
+      current.complete,
+      false,
+      JSON.stringify(framework) ?? "missing framework",
+    );
+    assert.match(
+      current.issues.join("\n"),
+      /stryker tools-rest: invalid framework/,
+    );
+    assert.equal(current.counts.survived, 3);
+    assert.equal(current.survivors.at(-1)?.source, "x++");
+  }
+});
+
+test("weekly records reject changed or missing Stryker measurement settings with a valid target and receipt", (t) => {
+  const { dir } = matrix(t);
+  const raw = producer();
+  for (const damage of [
+    { coverageAnalysis: "all" },
+    { ignoreStatic: true },
+    { ignoreStatic: undefined },
+    { mutator: { plugins: null, excludedMutations: ["UpdateOperator"] } },
+    { ignorePatterns: ["*.ts"] },
+    { testRunner: "jest" },
+    { dryRunOnly: true },
+    { timeoutMS: 1 },
+    { incremental: undefined },
+    { incremental: true, force: false },
+    { disableTypeChecks: false },
+    { plugins: ["other"] },
+    { checkers: ["typescript"] },
+    { testRunnerNodeArgs: ["--test-only"] },
+  ]) {
+    report(dir, "tools-rest", { ...raw, config: { ...raw.config, ...damage } });
+    const current = createWeeklyRecord(dir, env, goList, git);
+    assert.equal(current.complete, false, JSON.stringify(damage));
+    assert.match(
+      current.issues.join("\n"),
+      /stryker tools-rest: invalid measurement settings/,
+    );
+    assert.equal(current.counts.survived, 3);
+  }
+  report(dir, "tools-rest", { ...raw, config: undefined });
+  const missing = createWeeklyRecord(dir, env, goList, git);
+  assert.equal(missing.complete, false);
+  assert.match(
+    missing.issues.join("\n"),
+    /stryker tools-rest: invalid measurement settings/,
+  );
+  assert.equal(missing.counts.survived, 3);
+  report(dir, "tools-rest", {
+    ...raw,
+    config: { ...raw.config, incremental: false, force: false },
+  });
+  const fresh = createWeeklyRecord(dir, env, goList, git);
+  assert.deepEqual(fresh.issues, []);
+  assert.equal(fresh.settings.typescript, "7.0.2");
+  assert.equal(fresh.settings.tapRunner, "10.1.1");
+});
+
+test("weekly TAP evidence requires permitted tests and the configured runner while allowing related tests to change", (t) => {
+  const { dir } = matrix(t);
+  const raw = producer();
+  const baseline = createWeeklyRecord(dir, env, goList, git);
+  for (const damage of [
+    { testFiles: [] },
+    { testFiles: [Object.keys(EXCLUDED_TEST_FILES)[0]] },
+    { testFiles: [".github/tools/src/scripts/../release/action.test.ts"] },
+    { testFiles: [".github/tools/src/scripts/c.ts"] },
+    { testFiles: ["other.test.ts"] },
+    { testFiles: [...raw.config.tap.testFiles, ...raw.config.tap.testFiles] },
+    { forceBail: false },
+    { nodeArgs: [] },
+  ]) {
+    report(dir, "tools-rest", {
+      ...raw,
+      config: { ...raw.config, tap: { ...raw.config.tap, ...damage } },
+    });
+    const current = createWeeklyRecord(dir, env, goList, git);
+    assert.equal(current.complete, false, JSON.stringify(damage));
+    assert.match(
+      current.issues.join("\n"),
+      /stryker tools-rest: invalid measurement settings/,
+    );
+  }
+  const testFiles = [".github/tools/src/scripts/another.test.ts"];
+  report(dir, "tools-rest", {
+    ...raw,
+    config: { ...raw.config, tap: { ...raw.config.tap, testFiles } },
+  });
+  const changed = createWeeklyRecord(dir, env, goList, git);
+  assert.deepEqual(changed.issues, []);
+  assert.equal(comparable(changed, baseline), true);
 });

@@ -7,7 +7,11 @@ import { isDeepStrictEqual } from "node:util";
 import type { CommandRun } from "./ci-mutation-hooks.ts";
 import { EXCLUDED_TEST_FILES } from "./mutation-config-values.ts";
 import { gremlinsArgs } from "./mutation-gremlins.ts";
-import { isGremlinsSource, isProductionSource } from "./mutation-source.ts";
+import {
+  isGremlinsSource,
+  isProductionSource,
+  SOURCE_ROOTS,
+} from "./mutation-source.ts";
 import {
   collectWeekly,
   weeklyTargets,
@@ -18,7 +22,24 @@ const root = path.resolve(import.meta.dirname, "../../../..");
 const workflow = ".github/workflows/validate.yml";
 const require = createRequire(import.meta.url);
 
-function settings() {
+function toolchain() {
+  const lock = JSON.parse(
+    fs.readFileSync(path.join(root, "package-lock.json"), "utf8"),
+  );
+  function version(name: string) {
+    const pin: unknown = lock.packages?.["node_modules/" + name]?.version;
+    if (!matches(pin, /^\d+\.\d+\.\d+$/))
+      throw new Error("invalid weekly metadata: " + name);
+    return pin;
+  }
+  return {
+    stryker: version("@stryker-mutator/core"),
+    typescript: version("typescript"),
+    tapRunner: version("@stryker-mutator/tap-runner"),
+  };
+}
+
+function settings({ typescript, tapRunner } = toolchain()) {
   // Keep the selection rules, not this week's expanded list of source and test files.
   const {
     default: config,
@@ -26,8 +47,39 @@ function settings() {
   const { tap, ...stryker } = config;
   return structuredClone({
     gremlins: gremlinsArgs("<package>", [], null, "<report>"),
-    stryker: { ...stryker, tap: { nodeArgs: tap.nodeArgs }, fresh: true },
+    typescript,
+    tapRunner,
+    // Stryker expands these defaults in the raw report. They affect which
+    // mutants run, which tests execute and how long each mutant gets.
+    stryker: {
+      checkers: [],
+      checkerNodeArgs: [],
+      plugins: ["@stryker-mutator/*"],
+      appendPlugins: [],
+      dryRunOnly: false,
+      ignorePatterns: [],
+      ignoreStatic: false,
+      ignorers: [],
+      mutator: { plugins: null, excludedMutations: [] },
+      testFiles: [],
+      testRunnerNodeArgs: [],
+      disableBail: false,
+      allowEmpty: false,
+      maxConcurrentTestRunners: Number.MAX_SAFE_INTEGER,
+      maxTestRunnerReuse: 0,
+      inPlace: false,
+      symlinkNodeModules: true,
+      timeoutMS: 5000,
+      timeoutFactor: 1.5,
+      ...stryker,
+      tap: { nodeArgs: tap.nodeArgs, forceBail: true },
+      fresh: true,
+    },
   });
+}
+
+function object(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function fields(
@@ -35,9 +87,7 @@ function fields(
   ...names: string[]
 ): value is Record<string, unknown> {
   return (
-    typeof value === "object" &&
-    value !== null &&
-    !Array.isArray(value) &&
+    object(value) &&
     Object.keys(value).length === names.length &&
     names.every((name) => Object.hasOwn(value, name))
   );
@@ -75,7 +125,7 @@ function identityOf(value: Record<string, unknown>) {
   };
 }
 
-function metadata(env: NodeJS.ProcessEnv) {
+function metadata(env: NodeJS.ProcessEnv, stryker: string) {
   const {
     GITHUB_RUN_ID: run,
     GITHUB_RUN_ATTEMPT: attempt,
@@ -86,11 +136,6 @@ function metadata(env: NodeJS.ProcessEnv) {
     GITHUB_EVENT_NAME: event,
     GREMLINS_VERSION: gremlins,
   } = env;
-  const lock = JSON.parse(
-    fs.readFileSync(path.join(root, "package-lock.json"), "utf8"),
-  );
-  const stryker: unknown =
-    lock.packages?.["node_modules/@stryker-mutator/core"]?.version;
   if (
     !matches(number, /^[1-9]\d*$/) ||
     !ref?.startsWith("refs/heads/") ||
@@ -196,6 +241,41 @@ function bindGoSources(
   }
 }
 
+function permittedTests(files: unknown) {
+  return (
+    Array.isArray(files) &&
+    files.length > 0 &&
+    new Set(files).size === files.length &&
+    files.every(
+      (file) =>
+        matches(file, /^[^\\\0\r\n]+\.test\.ts$/) &&
+        path.posix.normalize(file) === file &&
+        SOURCE_ROOTS.some((root) => file.startsWith(root + "/")) &&
+        !Object.hasOwn(EXCLUDED_TEST_FILES, file),
+    )
+  );
+}
+
+function measurementsMatch(
+  config: unknown,
+  expected: ReturnType<typeof settings>["stryker"],
+) {
+  if (!object(config) || !object(config.tap)) return false;
+  // The collector checks each area's mutate globs. Both a nonincremental
+  // run and a forced incremental run exercise the full selected area.
+  const { mutate, fresh, tap, ...options } = expected;
+  const { testFiles, ...runner } = config.tap;
+  return (
+    (config.incremental === false ||
+      (config.incremental === true && config.force === true)) &&
+    permittedTests(testFiles) &&
+    isDeepStrictEqual(runner, tap) &&
+    Object.entries(options).every(([key, value]) =>
+      isDeepStrictEqual(config[key], value),
+    )
+  );
+}
+
 /** Collect raw results before consulting the equivalence ledger. */
 export function createWeeklyRecord(
   dir: string,
@@ -203,16 +283,30 @@ export function createWeeklyRecord(
   runGo?: CommandRun,
   runGit = git,
 ) {
-  const identity = metadata(env);
+  const versions = toolchain();
+  const identity = metadata(env, versions.stryker);
   const collected = collectWeekly(dir, identity, runGo);
   const { issues, counts, survivors, receipts } = collected;
+  const measurement = settings(versions);
+  for (const { target, framework, config } of collected.strykerReports) {
+    if (
+      !object(framework) ||
+      framework.name !== "StrykerJS" ||
+      framework.version !== versions.stryker ||
+      !object(framework.dependencies) ||
+      framework.dependencies.typescript !== versions.typescript
+    )
+      issues.push(`stryker ${target}: invalid framework or TypeScript version`);
+    if (!measurementsMatch(config, measurement.stryker))
+      issues.push(`stryker ${target}: invalid measurement settings`);
+  }
   if (!issues.length || collected.mutations.some((m) => m.tool === "gremlins"))
     bindGoSources(identity.sha, collected, runGit);
   return {
     format: 1,
     ...identity,
     targets: structuredClone(weeklyTargets),
-    settings: settings(),
+    settings: measurement,
     exclusions: Object.keys(EXCLUDED_TEST_FILES).sort(),
     issues,
     counts,
