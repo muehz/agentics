@@ -1,7 +1,9 @@
 // Offline process controls and the real Go fixtures run by npm run check:go.
 import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   copyFileSync,
+  mkdirSync,
   mkdtempSync,
   rmSync,
   writeFileSync,
@@ -10,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
+import { pathToFileURL } from "node:url";
 import { checkGoTool, runGoChecks } from "./analysis-go.ts";
 
 const deadcodeMetadata =
@@ -86,6 +89,14 @@ test("an unavailable tool, killed process or failed status is never a clean run 
 });
 
 const hooks = resolve(import.meta.dirname, "../../../../hooks/go");
+const runner = ".github/tools/src/scripts/analysis-go.ts";
+
+test("check:go runs the standard CLI without --qualify-only", () => {
+  const manifest = JSON.parse(
+    readFileSync(resolve(hooks, "../../package.json"), "utf8"),
+  );
+  assert.equal(manifest.scripts["check:go"], `node ${runner}`);
+});
 
 test("a failed install identifies the pin's tool and stops before qualification", () => {
   const result = runGoChecks(true, (command, args) => {
@@ -146,6 +157,54 @@ if (installed) {
   const goVersion = /^go (\S+)/m.exec(
     readFileSync(join(hooks, "go.mod"), "utf8"),
   )![1]!;
+  test("the standard CLI rejects findings in hooks/go after qualification passes", (t) => {
+    const root = mkdtempSync(join(tmpdir(), "go-analysis-cli-"));
+    t.after(() => rmSync(root, { force: true, recursive: true }));
+    const module = join(root, "hooks/go");
+    const scripts = join(root, ".github/tools/src/scripts");
+    mkdirSync(module, { recursive: true });
+    mkdirSync(scripts, { recursive: true });
+    copyFileSync(
+      join(import.meta.dirname, "analysis-go.ts"),
+      join(root, runner),
+    );
+    // Keep the nested qualification successful without invoking this test recursively.
+    writeFileSync(
+      join(scripts, "analysis-go.test.ts"),
+      'import "node:test";\n',
+    );
+    writeFileSync(
+      join(module, "go.mod"),
+      `module example.org/fixture\n\ngo ${goVersion}\n`,
+    );
+    writeFileSync(
+      join(module, "main.go"),
+      "package main\nfunc main() {}\nfunc unusedInHooks() {}\n",
+    );
+    // go install looks up deprecations even for cached pins. Serve those from the outer install.
+    const cache = execFileSync("go", ["env", "GOMODCACHE"], {
+      encoding: "utf8",
+    }).trim();
+    const result = spawnSync(process.execPath, [runner], {
+      cwd: root,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        GOPROXY: pathToFileURL(join(cache, "cache/download")).href,
+      },
+    });
+    assert.ifError(result.error);
+    const output = result.stdout + result.stderr;
+    assert.equal(result.status, 1, output);
+    assert.match(
+      output,
+      /staticcheck: main\.go:3:6: func unusedInHooks is unused \(U1000\)/,
+    );
+    assert.match(
+      output,
+      /deadcode: main\.go:3:6: unreachable func: unusedInHooks/,
+    );
+  });
   test("a missing binary and a renamed staticcheck fail at different verification steps", (t) => {
     const dir = mkdtempSync(join(tmpdir(), "go-analysis-"));
     t.after(() => rmSync(dir, { force: true, recursive: true }));

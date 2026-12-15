@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
+  globSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -134,12 +135,84 @@ jobs:
   return f;
 }
 
+const entries = [
+  ["src/**/*.test.ts", "src/entry.test.ts"],
+  [
+    "src/release/commands/asset-roster.ts",
+    "src/release/commands/asset-roster.ts",
+  ],
+  ["src/scripts/cloud-setup.ts", "src/scripts/cloud-setup.ts"],
+] as const;
+
+test("the analysis configs allow only documented roots and no suppressions", () => {
+  const { $schema: _lintSchema, ...lint } = JSON.parse(
+    readFileSync(join(repo, ".oxlintrc.json"), "utf8"),
+  );
+  const { $schema: _knipSchema, ...knip } = JSON.parse(
+    readFileSync(join(repo, "knip.json"), "utf8"),
+  );
+  assert.deepEqual(lint, { categories: { correctness: "warn" } });
+  assert.deepEqual(knip, {
+    workspaces: {
+      [workspace]: {
+        entry: entries.map(([pattern]) => pattern),
+        project: ["src/**/*.ts"],
+      },
+    },
+  });
+});
+
+test("inline suppressions are limited to the Stryker ANSI escape matcher", () => {
+  const cwd = resolve(repo, src);
+  const directive =
+    /(?:\/\/|\/\*)\s*(?:eslint|oxlint)-disable\b|@(?:public|beta|alias)\b/;
+  for (const entry of globSync("**/*.ts", { cwd, withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const file = join(entry.parentPath, entry.name);
+    const lines = readFileSync(file, "utf8").split(/\r?\n/);
+    for (const [index, line] of lines.entries()) {
+      if (!directive.test(line)) continue;
+      const location = `${file}:${index + 1}`;
+      assert.equal(file, join(cwd, "scripts/mutation-stryker.ts"), location);
+      assert.match(
+        line,
+        /^\s*\/\/ eslint-disable-next-line no-control-regex\s*$/,
+        location,
+      );
+      assert.ok(
+        lines[index + 1]?.includes("output.replace(/\\u001b"),
+        location,
+      );
+    }
+  }
+});
+
 test("the pinned tools accept CLI, test, workflow and dynamic entry points", (t) => {
   const result = realTools(t).run();
   assert.equal(result.status, 0, result.output);
   for (const [tool, version] of Object.entries(pins))
     assert.ok(result.output.includes(`${tool} ${version}`));
 });
+
+for (const [pattern, file] of entries) {
+  test(`Knip needs ${pattern} to recognize its live caller`, (t) => {
+    const f = realTools(t);
+    const original = readFileSync(join(f.cwd, "knip.json"), "utf8");
+    const config = JSON.parse(original);
+    const tools = config.workspaces[workspace];
+    tools.entry = tools.entry.filter((entry: string) => entry !== pattern);
+    f.write("knip.json", JSON.stringify(config));
+    const missing = f.run();
+    assert.equal(missing.status, 1, missing.output);
+    assert.ok(
+      missing.output.includes(`knip: ${workspace}/${file}: files`),
+      missing.output,
+    );
+    f.write("knip.json", original);
+    const restored = f.run();
+    assert.equal(restored.status, 0, restored.output);
+  });
+}
 
 test("the installed Oxlint reports a warning in a test file as a finding", (t) => {
   const f = realTools(t);
@@ -167,6 +240,55 @@ test("the installed Knip reports an unused export in a used module and an unused
   assert.match(output, /knip: \.github\/tools\/src\/orphan\.ts: files/);
   assert.equal(status, 1, output);
 });
+
+test("a Knip suppressions file cannot hide unused tools files", (t) => {
+  const f = realTools(t);
+  f.write(`${src}/orphan.ts`, "console.log('orphan');\n");
+  const args = [
+    "node_modules/knip/bin/knip.js",
+    "--workspace",
+    workspace,
+    "--files",
+    "--exports",
+    "--no-progress",
+  ];
+  for (const flags of [["--suppress-all"], []]) {
+    const result = spawnSync(process.execPath, [...args, ...flags], {
+      cwd: f.cwd,
+      encoding: "utf8",
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+  }
+  const { status, output } = f.run();
+  assert.match(output, /knip: \.github\/tools\/src\/orphan\.ts: files/);
+  assert.equal(status, 1, output);
+});
+
+for (const [tool, file, content, diagnostic] of [
+  [
+    "oxlint",
+    "bad.test.ts",
+    "const unusedVariable = 1;\n",
+    /oxlint: \.github\/tools\/src\/coverage\/bad\.test\.ts:1:\d+: .*no-unused-vars.*unusedVariable/,
+  ],
+  [
+    "knip",
+    "orphan.ts",
+    "console.log('orphan');\n",
+    /knip: \.github\/tools\/src\/coverage\/orphan\.ts: files/,
+  ],
+] as const) {
+  test(`${tool} checks tools source even when .gitignore matches coverage`, (t) => {
+    const f = realTools(t);
+    f.write(".gitignore", "coverage\n");
+    f.write(`${src}/coverage/${file}`, content);
+    const { status, output } = f.run();
+    assert.match(output, diagnostic);
+    assert.doesNotMatch(output, tool === "oxlint" ? /knip:/ : /oxlint:/);
+    assert.equal(status, 1, output);
+  });
+}
 
 function fakeTool(
   f: ReturnType<typeof fixture>,

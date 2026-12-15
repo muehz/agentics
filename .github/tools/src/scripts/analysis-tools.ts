@@ -3,12 +3,14 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+// The repository ignores generated coverage directories, but src/coverage is tracked source.
 const checks = {
   oxlint: {
     bin: "bin/oxlint",
     args: [
       "--config",
       ".oxlintrc.json",
+      "--no-ignore=vcs",
       "--format",
       "json",
       ".github/tools/src",
@@ -27,6 +29,7 @@ const checks = {
       "--files",
       "--exports",
       "--no-progress",
+      "--no-gitignore",
       "--no-suppressions",
       "--reporter",
       "json",

@@ -372,6 +372,53 @@ Three shapes pass either way: `err != nil` where a later stage would also error,
 another failure path carries that same literal, and an assertion against a helper rather than against the code path that
 calls it. Assert the distinctive message, then mutate the check and confirm the test dies with it.
 
+### Static analysis
+
+After `npm ci --ignore-scripts`, run the checks independently from the repository root.
+
+```bash
+npm run check:go
+npm run check:tools
+```
+
+Both commands print the tool versions. Exit 0 means clean, 1 means findings and 2 means a tool or setup failed. A
+finding fails the check even if the analyzer itself exits zero. Fix each finding at the reported location. For a tool
+failure, check the installed versions and the reported stage, correct the setup and rerun the command.
+
+- `check:go` installs staticcheck `v0.8.2` and deadcode `v0.51.0` into a temporary directory, verifies their Go build
+  metadata and checks `./...` in `hooks/go` with tests included. Use the Go version in `hooks/go/go.mod`. Leave the
+  module free of analyzer dependencies. Staticcheck `v0.8.1` could not read Go 1.27.4 export data.
+- `check:tools` runs Oxlint `1.98.0` correctness rules and Knip `6.56.0` unused file and export checks in
+  `.github/tools/src`, including tests. Both ignore Git exclusions so the generated-output pattern `coverage` cannot
+  hide the tracked `src/coverage` directory.
+
+Knip discovers npm scripts and workflow commands. [knip.json](knip.json) adds three entry points relative to
+`.github/tools`. Node runs `src/**/*.test.ts` directly, `.github/scripts/cloud-setup.sh` invokes
+`src/scripts/cloud-setup.ts`, and `src/release/cli.ts` loads `src/release/commands/asset-roster.ts` by command name. The
+inline Node step in [the release workflow](.github/workflows/release.md) calls `hasReleaseAttestation` from
+`src/release/commands/stage.ts`. Its offline test exercises the same export with a missing source archive.
+
+For a false positive, identify the live caller and reproduce the diagnostic in a small fixture. Document the reason for
+any narrow exception and test that removing it restores the diagnostic. Do not baseline findings, suppress whole
+directories or mark every source file as an entry point. Knip runs with suppressions disabled.
+
+The one inline Oxlint exception is `no-control-regex` in `scripts/mutation-stryker.ts`. The `failureText` function
+matches the ASCII escape character to strip ANSI colors from error summaries. The next-line directive covers only that
+expression. The colored error fixture in `mutation-stryker.test.ts` verifies the plain text.
+
+To update pins, change the Go versions in `.github/tools/src/scripts/analysis-go.ts` or the exact npm dev dependencies
+in `package.json` and `package-lock.json`. Update the corresponding tests and this section. Reinstall npm dependencies
+after lockfile changes. Run the controls on the supported toolchain before adopting a pin.
+
+```bash
+node --test .github/tools/src/scripts/analysis-go.test.ts .github/tools/src/scripts/analysis-tools.test.ts
+npm run check:go -- --qualify-only
+```
+
+Qualification exercises the installed Go binaries on clean and failing fixtures. The tools tests run the installed
+analyzers in a miniature workspace and remove and restore each explicit Knip entry. Finish by running both full commands
+above against the checkout and checking that `git diff --exit-code -- hooks/go/go.mod` succeeds.
+
 ### Mutation testing
 
 The mutation jobs in [`validate-mutation.yml`](.github/workflows/validate-mutation.yml) make small code changes
