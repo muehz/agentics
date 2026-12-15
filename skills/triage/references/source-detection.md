@@ -205,10 +205,12 @@ each thread.
 ## Base sync (runs before detection)
 
 Base sync is not a Phase 1 detection source. It never appears in the Phase 1.3 detection summary. It is not dispatched
-as a parallel subagent. It runs once, in `orchestration-lifecycle.md` Phase 0.4, after Phase 0.3 and before Phase 1
-detection starts. It lands the PR branch on its current base before any source's findings are read or any source
-worktree is created. Every specialist works against synced code, so none resolves conflicts in parallel with fixes that
-were never tested against that merge.
+as a parallel subagent. The [PR signal read](#pr-signal-read) is a read-only routing step before sync. If triage
+continues, [Phase 0.4](lifecycle-preflight.md#04--sync-with-the-base-branch) runs once after Phase 0.3, before Phase 1
+detection or any source worktree. Reuse complete preflight data only for the same PR and revision.
+
+Read check runs on the original PR head (`{PR_REMOTE_SHA}`), where CI ran. Source specialists verify findings on
+`{PR_HEAD_SHA}`, the synced commit after a merge or the original head when sync is skipped or already up to date.
 
 Detection reads `git merge-base --is-ancestor origin/{BASE_BRANCH} $PR_HEAD_SHA`, never the PR's `mergeable` field.
 `mergeable` is a GitHub-computed summary that is sometimes stale. The ancestry check runs against the fetched base.

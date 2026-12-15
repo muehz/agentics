@@ -184,13 +184,12 @@ not count.
 
 ## B. Offer-to-forward: one yes/no question
 
-Use this behavior when the table marks the target as an offer. Examples are `/agentics:triage pr` (auto-posts
-bot-finding replies and pushes once) and `/agentics:gate` (can merge locally or push a draft PR). `/agentics:execute` is
-never an offer: the table gives each `/agentics:execute` case its own row. Ask one yes/no question that names the
-target's side-effect scope. Forward only on yes:
+When the table marks a target as an offer, ask one yes/no question naming the effects. Forward only on yes. Use the
+specific rows for `/agentics:execute`, which is never an offer. For [PR triage](../../triage/SKILL.md#authorization),
+carry only authorized actions. Naming the skill grants no push or post.
 
-> This PR has 3 unresolved threads plus bot findings. Settle them all in one coordinated pass (via
-> `/agentics:triage pr`)? It integrates fixes, pushes once, and posts bot-finding replies (human replies stay drafts).
+> This PR has three unresolved threads and bot findings. Prepare local fixes and draft replies without pushing or
+> posting (via `/agentics:triage pr`)?
 
 Name what runs and what does or does not post. A phase-boundary question reads as natural English. Describe the step in
 plain English first. Put the invocation in parentheses at the end. The parenthetical carries the leading slash and names
