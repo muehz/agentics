@@ -180,10 +180,20 @@ test("a second triage row cannot hide an escape-only declaration", async () => {
   ]);
 });
 
+test("triage can explicitly disclaim escape-only logging", async () => {
+  const copy = inventory.replace(
+    "Record `commit triage` per integrated commit even without an escape.",
+    "Record `commit triage`, not only `escape`, on an authorized push.",
+  );
+  assert.notEqual(copy, inventory);
+  assert.deepEqual(await inventoryFindings(copy), []);
+});
+
 for (const claim of [
   "`escape` only,",
   "Write only `escape`.",
   "Triage writes only `escape` rows.",
+  "Only `escape` rows are written.",
 ]) {
   test(`triage contradicts commit accounting with ${claim}`, async () => {
     const copy = inventory.replace(

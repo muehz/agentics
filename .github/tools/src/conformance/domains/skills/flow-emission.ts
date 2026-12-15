@@ -79,7 +79,7 @@ function inventoryFailures(tree: SkillsTreeModel): Failure[] {
     if (
       writer === "triage" &&
       cell.includes("`commit triage`") &&
-      /(?:\bonly\s+`escape`|`escape`\s+only)(?:\s+rows?)?\s*(?:[,.;:]|$)/i.test(
+      /(?<!\bnot\s+)(?:\bonly\s+`escape`|`escape`\s+only)(?:\s+rows?)?\s*(?:[,.;:]|$|(?:is|are)\s+written\b)/i.test(
         cell,
       )
     ) {
