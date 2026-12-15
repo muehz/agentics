@@ -217,12 +217,12 @@ Carry the defect, failed attempts and any warning or waiver through each route. 
 
     When a write or the commit fails, stop before the first dispatch and report it.
 
-7. **Tiers.** Assign each task a model tier ([execution-rubrics.md](execution-rubrics.md#model-tiers)) and apply the
-   first clear model, effort, or tier instruction within its scope.
+7. **Tiers.** Assign missing legacy or inline tiers and run [plan preflight](execution-rubrics.md#model-tiers). Apply
+   scoped user selections. Exclude held tasks and their dependents from dispatch.
 8. **Stage 1.** Apply [stage-1-dispatch-rule.md](stage-1-dispatch-rule.md) to every task. For an inline task, a tier
    this run assigned at sub-step 7 counts as its stated **Tier**; a task of an untrusted plan still takes Stage 1. Run
-   the self-containment check for each skip. Dispatch every required Stage 1 reviewer now, for every wave, in batches no
-   larger than the surface's limit
+   the self-containment check for each skip. Dispatch required Stage 1 reviewers for eligible tasks now, for every wave,
+   in batches no larger than the surface's limit
    ([Concurrency and overlap](../../routing/references/surface-dispatch.md#concurrency-and-overlap)). A packet is
    reviewed against the plan, not a diff, so later waves do not wait.
 9. **Preview.** Print the [dispatch preview](execution-rubrics.md#dispatch-preview). Do not wait.

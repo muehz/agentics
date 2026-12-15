@@ -23,7 +23,7 @@ import {
   structureFindings,
   SUMMARY_BLOCK_RULE,
 } from "./structure.ts";
-import { skillDocs, type SkillDoc } from "./xref-md.ts";
+import { boldLeads, proseLines, skillDocs, type SkillDoc } from "./xref-md.ts";
 
 const SKILL = "skills/a/SKILL.md";
 
@@ -163,6 +163,43 @@ test("a Don't use when heading inside a code fence does not satisfy the routing 
 
 test("ordinary references do not have to follow the SKILL.md structure", () => {
   assert.deepEqual(findings("# R\n", "skills/a/references/r.md"), []);
+});
+
+test("the Decompose plan template records the dispatch surface and each task's target", () => {
+  const root = repoRoot(path.dirname(fileURLToPath(import.meta.url)));
+  const template = readFileSync(
+    path.join(root, "skills/decompose/references/plan-template.md"),
+    "utf8",
+  );
+  const [header, ...sections] = proseLines(template)
+    .map((line) => line.text)
+    .join("\n")
+    .split(/^## /m);
+  assert.ok(
+    boldLeads(header ?? "").includes("Dispatch surface:"),
+    "missing Dispatch surface",
+  );
+
+  const index = sections.find((s) => s.startsWith("Task index\n"));
+  const columns = index
+    ?.match(/^\|.*\|$/m)?.[0]
+    .split("|")
+    .map((cell) => cell.trim());
+  for (const column of ["Target model", "Effort"]) {
+    assert.ok(columns?.includes(column), `Task index lacks ${column}`);
+  }
+
+  const tasks = sections
+    .find((s) => s.startsWith("Tasks\n"))
+    ?.split(/^### Task \d+:/m)
+    .slice(1);
+  assert.ok(tasks?.length, "expected at least one task in the template");
+  for (const [i, task] of tasks.entries()) {
+    const fields = boldLeads(task.split("**Files:**")[0] ?? "");
+    for (const field of ["Target model", "Effort", "Fallbacks"]) {
+      assert.ok(fields.includes(`${field}:`), `Task ${i + 1} lacks ${field}`);
+    }
+  }
 });
 
 const GUIDE = "skills/forge/references/forging/forging-skills.md";

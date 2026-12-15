@@ -85,7 +85,7 @@ Load [mode-procedures.md](references/mode-procedures.md#step-1-load-review-and-c
 4. **Concerns:** pause only unspecified/blocked tasks and dependents with **Gap / Blocked / May proceed / Question / Resolve**; dispatch independent **May proceed** tasks immediately.
 5. **Waves & groups:** apply **Parallel lanes** first if `**Lane:** yes`; build waves (no shared files together), assign review groups, check cycles twice (cycle -> `decompose`), run **Independence Assessment Checklist** in `auto`/`arena`.
 6. **Record run:** ensure a [feature branch](../git/references/branch.md#the-work-item-branch). Follow sub-step 6 for approvals, orders, `enter run`, binding, comparison and artifact commits. A new lane binds its slice before `enter run`. Reconcile before dispatch.
-7. **Tiers:** assign [Model tiers](#model-tiers).
+7. **Tiers:** check [task targets](references/execution-rubrics.md#model-tiers).
 8. **Stage 1:** apply [Stage 1 dispatch rule](#stage-1-dispatch-rule) within [Concurrency and overlap](../routing/references/surface-dispatch.md#concurrency-and-overlap).
 9. **Preview:** print dispatch preview; do not wait.
 10. **Native tasks & todo:** seed via [native plan projection](../routing/references/native-plan-projection.md). Track Steps 0–2 and applicable checklists under [workflow steps](../routing/references/contracts/workflow-steps.md), reusing entries on resume.
@@ -135,7 +135,7 @@ Log decisions to `state.tsv` via `agx flow log` with a one-line `why` ([flow-sta
 
 ## Model tiers
 
-Load [model-ladders.md](../routing/references/model-ladders.md) before resolving tier/model/effort (report observed bindings). Stage 1 = Deep; quality/aggregate/final = Deep (Max if group had a Deep implementer; Standard only if all tasks are Light with `**Packet review:** no`). An explicit user model pin (including a below-Deep reviewer pin) applies at once while keeping the separate reviewer ([execution-rubrics.md](references/execution-rubrics.md#model-tiers)).
+Bind each planned implementation to its [plan target](../routing/references/model-ladders.md#plan-task-targets), including retries and resume. Check provider evidence before commit or acceptance. Apply scoped pins immediately. Keep [separate reviews](references/execution-rubrics.md#model-tiers). Stage 1 = Deep. Quality/aggregate/final = Deep (Max after a Deep implementer, Standard only if all tasks are Light with `**Packet review:** no`).
 
 ## Parallel lanes
 

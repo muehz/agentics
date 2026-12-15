@@ -14,26 +14,23 @@ build or tests to run, `authorized: <command>` listing each command the user app
 rule says a dispatching prompt carries it. It covers only the commands it lists; apply Running it to any other command
 on its own.
 
-Classify defined implementation work as **Standard** by default. Drop to Light only for wholly mechanical packets.
-Resolve the task’s tier, model, effort and inheritance as an implementer through
-[model-ladders.md](../../routing/references/model-ladders.md) at dispatch.
+For a plan task use its [implementation target](../../routing/references/model-ladders.md#plan-task-targets) on every
+attempt. For work without a plan resolve through that ladder at dispatch. Defined work defaults to **Standard**. Drop to
+Light only for wholly mechanical packets.
 
 Apply the first clear explicit model, effort, or tier instruction whose scope includes this task immediately. The same
 holds for a supported below-floor or out-of-table selection. Preserve the override and its scope in the dispatch record.
 
-If the surface offers no per-subagent model choice, do these steps:
-
-- Omit the `model:` line.
-- Use only a verified effort control.
-- Never fabricate a parameter the host ignores.
-
-See the SKILL's Model tiers section.
+Set the actual tool arguments. On Copilot CLI pass both `model` and `reasoning_effort` to every `task` call, even for
+Standard. Prompt text cannot bind them. Follow the
+[host controls](../../routing/references/model-ladders.md#effort-defaults-and-controls) for unsupported fields and check
+provider evidence before accepting a result.
 
 ```text
 Agent:
   description: "Implement [task name]"
-  model: <requested model after canonical surface role-or-tier resolution or the applicable override>   # Omit if the surface has no model choice.
-  effort: <requested effort after canonical surface role-or-tier resolution or the applicable override>   # Omit if unsupported by the surface.
+  model: <effective model via the host model parameter>
+  effort: <effective effort via the host effort parameter, omit when unbound>
   prompt: |
     You are the implementation subagent for [task name].
 
@@ -89,8 +86,9 @@ Agent:
     - Requested tier: [task tier or explicit tier pin]
     - Default binding: [model and effort from canonical surface role-or-tier resolution (driver-relative except on Copilot CLI and VS Code) before overrides]
     - Applicable override and scope: [the first clear applicable explicit model, effort, or tier instruction copied verbatim, including task-local pins outside standing orders, with its task/wave/role/run/session scope, or `None`]
-    - Requested binding: [model and effort requested after applying the override]
-    - Actual binding: [provider-confirmed model and effort; leave this line out when the host does not expose it]
+    - Plan target: [task model, effort and approved fallbacks, or no plan]
+    - Requested binding: [effective model and effort after any scoped override or authorized fallback]
+    - Actual binding: [provider-confirmed values only, otherwise pending or unverified]
     - Limitation or reason: [inheritance uncertainty, unavailable selection, fallback, or `None`]
     Apply the selection context as supplied. Do not invent a driver, selector, effort, provider confirmation, or fallback.
 

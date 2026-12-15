@@ -22,9 +22,10 @@ quality review, and runs one baseline of the verification command in each candid
 or two dispatches for a normal task.
 
 At each dispatch use [model-ladders.md](../../routing/references/model-ladders.md) for driver changes, scoped pins,
-effort, unavailable selections and reporting. Candidates and the graft implementer follow implementation rules. Phase C
-binds the judge. Record the tier, default, override and scope, requested binding, actual binding and limitations for
-each role. Claim an actual model or effort only with provider confirmation.
+effort, unavailable selections and reporting. For a plan task its implementation target governs all candidates and the
+graft, including reruns, ahead of candidate defaults and diversity preferences. Apply scoped user overrides as usual.
+Phase C binds the judge. Record the tier, default, override and scope, requested binding, actual binding and limitations
+for each role. Claim an actual model or effort only with provider confirmation.
 
 Four rules keep the spend deliberate:
 

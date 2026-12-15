@@ -139,7 +139,8 @@ task ID, a parallel group, exact repository-relative file paths with no line ran
 specific acceptance criteria, and bite-sized steps naming behaviors, test cases, and commands with expected output, with
 pseudocode where logic is non-obvious.
 
-- **`**Tier:**`** is `Deep`, `Standard`, or `Light` per **Model Selection for Subagents**.
+- **`**Tier:**`** is `Deep`, `Standard`, or `Light`. Keep this classification alongside the
+  [implementation targets](#implementation-targets).
 - **`**Packet review:**`** is `yes — <one-line reason>` when the task's contract is unresolved, or when it touches a
   security boundary, a trust boundary, a state-binding seam, or a cross-platform seam, and `no` otherwise. `execute`
   skips its Stage 1 review only for a task marked `no` on a plan whose plan review was independent.
@@ -157,6 +158,41 @@ pseudocode where logic is non-obvious.
 **Formatting and hygiene.** Write every table padded, because Prettier rewrites an unpadded table and the rewrite stales
 an approval. Write no file beside `intent.md`, `spec.md`, and `plan.md` except `state.tsv`. Put scratch and evidence in
 the ignored `temp/`.
+
+### Implementation targets
+
+Apply this to every implementation task in a new or revised plan, including session plans and tasks inside slices. A
+slicing-only outline has no targets. Preserve a legacy layout without an index, but require the surface and body fields
+for a new approval. Never retrofit an approved plan on resume or change a running group's bindings. For existing
+approvals follow [plan readiness](../../execute/references/plan-readiness.md).
+
+1. Record one **Dispatch surface:** for the plan. Use the intended execution host, including its harness where relevant,
+   or the current host when execution stays here.
+2. Resolve each implementer now through [model-ladders.md](../../routing/references/model-ladders.md). Record the
+   planning basis in `## Constraints`. For positional defaults use the intended host’s driver model ID and effort at
+   planning, marking any unobserved value as unknown. For Copilot CLI and VS Code record each task’s work class and
+   apply fixed roles regardless of the driver. Never transfer selectors between hosts. Record host limitations and honor
+   model, effort and tier pins within their stated scopes, including supported explicit IDs outside the ladder. Resolve
+   reviewers separately.
+3. Write **Target model:** with the exact model ID and **Effort:** with the specific requested effort. Use `unbound`
+   only for a documented absence of effort control and never to erase an effort pin. Preserve required context settings
+   and disclose unverified controls. A target describes a request, never a confirmed binding.
+4. Write **Fallbacks:** as `none` unless proposing alternatives for approval. List each alternative as a named model and
+   effort pair in priority order. Respect the ladder's surface restrictions and any narrower user choices. When the
+   primary is unavailable, use only alternatives named in the approved plan for that task, in order. If none works, hold
+   the affected task. Independent work continues.
+5. Resolve what the evidence supplies. If a selector remains unknown (including a positional driver with no usable
+   position or pin), ask one grouped question covering only unresolved choices by task ID when interaction is available.
+   Keep unanswered items open and save a draft. Never invent a selector or treat inheritance as a model ID.
+
+**Before approval.** Check the final formatted plan before offering or recording approval, including on resume,
+self-read, process waiver or failed-checklist override. Require exactly one plan-level surface and one target model,
+effort and fallback list in each task body. Reject missing, duplicate, empty, placeholder or incompatible values, tier
+labels used as selectors, `driver`, `inherit`, `auto` and incomplete alternatives. Apply the same model and effort
+checks to each fallback. Require the planning basis and check targets against it and the scoped pins. Never recalculate
+them from a later driver. Require one matching index row per task with one Target model and one Effort column wherever
+the index applies. Any defect blocks approval until corrected. Present the intended surface and point out fallbacks and
+binding limits before asking. Preserve sibling scope on a slice update and flag gaps outside it.
 
 ---
 
@@ -267,9 +303,9 @@ the ignored `temp/`.
 
 ## Checklist edge cases
 
-- **Row 4 (Task index).** The Task index clause applies only when the plan has a `## Task index` section. When a
-  mechanical mismatch appears between a task body and `## Task index`, treat the task body as authoritative, update
-  `## Task index` in place without asking, and rerun the checklist.
+- **Row 4 (Task index).** Check [implementation targets](#implementation-targets) even in a legacy plan without an
+  index. For an index mismatch copy only from a valid task body, update `## Task index` in place and rerun the
+  checklist. Never infer a missing body value from the index.
 - **Row 8 (No code).** On a pre-4.22 plan, the no-code clause covers only tasks the update adds or changes; the
   specific-steps clause covers every task. Before any waiver, quote any needed existing code with concrete `path:lines`
   citations. Under a `waive no-code` row, comply across every affected task the user named, list every waived task's

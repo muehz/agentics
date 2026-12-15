@@ -2,11 +2,11 @@
 
 This file is the only file that maps a tier to a model or an effort. It is the canonical home for the ordered model
 choices, tier offsets, effort defaults, override precedence, and fallback rules. `routing` owns it. A skill names one
-tier for each dispatch role, helpers included. Resolve each role here at dispatch time. Keep
-[evaluation runner pins](#non-consumers) separate. Examples in prompts or worked runs illustrate a selection and never
-supply defaults or user pins. Consumers include `routing`, `challenge`, `deepen`, `intent`, `spec`, `decompose`,
-`execute` and its prompts, `review`, `triage`, `recall`, `explain`, `docs`, `forge`, `scaffold`, `zealot` and
-`hillclimb`.
+tier for each dispatch role, helpers included. Resolve [plan task targets](#plan-task-targets) here at planning time and
+all other selections here at dispatch. Keep [evaluation runner pins](#non-consumers) separate. Examples in prompts or
+worked runs illustrate a selection and never supply defaults or user pins. Consumers include `routing`, `challenge`,
+`deepen`, `intent`, `spec`, `decompose`, `execute` and its prompts, `review`, `triage`, `recall`, `explain`, `docs`,
+`forge`, `scaffold`, `zealot` and `hillclimb`.
 
 An identifier that has no row in the order table is not a rung. A rung is a default entry, or on the Copilot CLI and VS
 Code row a backup-only entry named there. Treat any other identifier as an explicit out-of-table pin. Honor the pin
@@ -55,23 +55,42 @@ A tier is a default selection preference. It does not veto a valid explicit mode
 These offsets apply to every row except Copilot CLI and VS Code. That row resolves by role and work class (see **Copilot
 CLI and VS Code: role resolution**).
 
-If the driver changes, resolve defaults again before a later dispatch. Agents that already run keep their recorded
-bindings. A model pin remains that model when the driver changes. A tier pin resolves against the new driver on
-positional surfaces. Copilot defaults do not change with the driver.
+If the driver changes, resolve defaults again before a later dispatch, except for
+[plan task targets](#plan-task-targets). Agents that already run keep their recorded bindings. A model pin remains that
+model when the driver changes. Outside plan targets, a tier pin resolves against the new driver on positional surfaces.
+Copilot defaults do not change with the driver.
+
+### Plan task targets
+
+Resolve each task's implementation model and effort once for the plan's dispatch surface. Use its tier, the planning
+driver on positional surfaces or work class on Copilot CLI and VS Code, and applicable user pins. Record concrete values
+even for Standard. Use `unbound` only for a documented absence of effort control without an effort pin. On positional
+surfaces, if the driver lacks a position and no model pin resolves the target, get a scoped selection. Do the same for
+unresolved effort on any surface. Flat inheritance cannot supply a plan target.
+
+Treat each approved target as an explicit selection through fixes, retries and resume. A new driver, surface, ladder
+default or mode never retargets it. Apply a later explicit user override only within scope. A model-only or effort-only
+override preserves the other field. Resolve a new tier instruction once for the affected task. Keep supported
+out-of-table pins. Reviewers resolve separately by role at dispatch.
+
+If the target is unavailable, try only that task's named, approved model and effort pairs in order. After an override,
+use only fallbacks authorized for that override. `none` allows no substitution. Neither the lower-rung rule nor the
+Copilot fallback chain grants permission. Without a usable authorized selection, hold only this task and its dependents,
+report the reason and request a replacement. Continue independent work.
 
 ### Standard inheritance
 
-On positional surfaces, Standard inherits the current driver model and effort only when the dispatch tool guarantees
-both forms of inheritance. When it does not, bind the known driver and known effort explicitly. An optional `model` or
-effort field alone is not proof of inheritance.
+Outside plan task targets, on positional surfaces Standard inherits the current driver model and effort only when the
+dispatch tool guarantees both forms of inheritance. When it does not, bind the known driver and known effort explicitly.
+An optional `model` or effort field alone is not proof of inheritance.
 
 If the driver model is known but its effort is not observable, do these steps:
 
 - When an explicit binding is required, use the documented base effort.
 - When the host cannot confirm the effort, report the effort as unknown.
 
-On positional surfaces, an unknown, unlisted, or `Auto` driver has no position in the table. For every unpinned tier, do
-these steps:
+On positional surfaces, an unknown, unlisted, or `Auto` driver has no position in the table. For every unpinned tier
+outside plan task targets, do these steps:
 
 - Use flat inheritance where the tool provides it.
 - Disclose the uncertainty.
@@ -242,6 +261,17 @@ it as unbound and reports `unverified`. Here the word describes a dispatch param
 
 Capabilities come from the actual dispatch surface. Never copy a selector or effort parameter between providers because
 the names look alike. If a parameter is absent, omit it and report the binding as the paragraph above defines.
+
+**Native requests.** Translate prompt templates to the active tool's arguments. Prompt text and session defaults cannot
+bind a request. For every Copilot CLI `task` call, including Standard implementation and separate reviews, pass the
+selected `model` and `reasoning_effort` explicitly. If either control is missing, hold that dispatch. For plan tasks on
+other hosts, pass every permitted and supported selector using the host's aliases. Omit unsupported fields. Proceed
+without a selector only for approved `unbound` effort or guaranteed inheritance of the exact requested value. Otherwise
+treat the target as unavailable.
+
+Compare provider evidence with the effective request before accepting work. Mark unconfirmed actuals as unverified,
+preserving the reporting labels below. On a confirmed mismatch, hold affected work and dependents before commit or
+acceptance, report both bindings and resolve the discrepancy. A mismatch alone does not authorize fallback.
 
 ## Reviewer selection
 

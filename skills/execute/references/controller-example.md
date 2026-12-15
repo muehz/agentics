@@ -2,8 +2,8 @@
 
 This run shows `auto` on an approved plan: Step 0 and Step 1, front-loaded Stage 1, one quality review per review group,
 and the integration review at each group boundary. The tiers (Deep, Standard, Light) are surface-agnostic task
-classifications; each dispatch resolves its tier with the [model ladder](../../routing/references/model-ladders.md).
-Rows are shown as `phase | event | target | status | why | evidence | next`. Each `ts` and `dispatched` time comes from
+classifications. The [model ladder](../../routing/references/model-ladders.md) supplies planning defaults. Rows are
+shown as `phase | event | target | status | why | evidence | next`. Each `ts` and `dispatched` time comes from
 `date -u +%Y-%m-%dT%H:%M:%SZ` run at that moment.
 
 ## Step 0 and Step 1
@@ -37,8 +37,9 @@ You: I'll run four tasks in two waves. I'll commit each task locally and save th
  self-containment check. Two packet reviewers go out in one batch, at Deep.]
 [Sub-step 9, preview: wave 1 (2 tasks), wave 2 (2 tasks); groups wave-1, wave-2, no cycle; Stage 1 dispatched for
  task-1 and task-3, skipped for task-2 and task-4 (unmarked, Standard, self-contained); 8 dispatches in all;
- selection: Standard implementer = the driver, gpt-6.2-astra/high; Deep reviewer = gpt-6.2-astra/high at the top clamp,
- kept separate and disclosed. This host does not expose actual bindings.]
+ Codex planning driver gpt-6.2-astra/high. Approved targets for task-1 and task-3 (Deep), task-2 and task-4 (Standard):
+ gpt-6.2-astra/high each, no fallbacks. Separate Deep packet reviewers request gpt-6.2-astra/high at the top clamp.
+ This host does not expose actual bindings.]
 ```
 
 ## Wave 1
@@ -83,7 +84,7 @@ Implementer (task-1): DONE — install-hook command and tests; files scripts/ins
 [Divergence for wave 1: no entries. task-3 and task-4 keep their verdicts.]
 
 [Dispatch one quality reviewer for group wave-1. task-1 ran at Deep, so the ladder would raise the reviewer to Max; the
- user's role pin wins, so it runs on gpt-6-luna. It gets the commit list
+ user's role pin wins, so request gpt-6-luna. It gets the commit list
  "task-2: 9a8b7c6, task-1: 1a2b3c4", both verification outputs, both packets, and the register.]
 Quality reviewer (wave-1): FINDINGS
   - task-2, important: extract the progress interval constant
@@ -141,7 +142,7 @@ You: The installer checks and reviews passed. I can continue with the documentat
 
 ```text
 User: The session driver is now gpt-6-luna/high.
-[task-4 keeps its recorded binding. task-3 is resolved again: Standard = gpt-6-luna/high. The reviewer pin stays.]
+[task-4 keeps its binding. Request task-3's approved gpt-6.2-astra/high explicitly. The reviewer pin stays.]
 [Release task-3: its prerequisite group has cleared both reviews.]
 [task-3 and task-4 each commit (3a4b5c6, 5e6f7a8), get pending rows, and pass their own commands. Wave verification:
  `npm test` → 31 passed.]

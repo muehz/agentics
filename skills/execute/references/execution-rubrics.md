@@ -37,9 +37,10 @@ load. It never waits. Include:
   evidence, or waived by the user;
 - the total dispatch count, counting implementers, Stage 1 reviewers, quality and aggregate reviewers, and any final
   review;
-- one selection record per role and tier, with the fields of the ladder's reporting table
-  ([model ladder](../../routing/references/model-ladders.md#unavailable-selections-and-reporting)). Print the actual
-  binding only when the provider confirmed it; otherwise say once that this host does not expose actual bindings.
+- each task's target model, effort and authorized fallbacks, and one selection record per dispatch, with the fields of
+  the ladder's reporting table
+  ([model ladder](../../routing/references/model-ladders.md#unavailable-selections-and-reporting)). Mark future calls
+  pending and unobservable bindings unverified.
 
 ## Independence Assessment Checklist
 
@@ -75,6 +76,20 @@ judgment about what to do, Light is mechanical work that is cheap to verify, and
 explicit selection. Every rule for model, effort, driver, clamps, overrides, fallback, and reporting lives in the
 [model ladder](../../routing/references/model-ladders.md). Apply it; do not restate it.
 
+**Plan preflight.** At intake and on resume match the approved task by ID. Require one `**Dispatch surface:**` header.
+For each task require a tier, concrete `**Target model:**` and `**Effort:**`, and `**Fallbacks:**` (`none` or ordered
+model and effort pairs). Match the index, when present, to the body by ID, tier, target model and effort. Reject
+duplicate IDs or fields. Check each selection against the
+[plan task rules](../../routing/references/model-ladders.md#plan-task-targets) and the active tool before use. Hold only
+affected tasks and dependents on missing, conflicting or ambiguous data. Continue independent tasks. Leave approved text
+and approval records untouched. Route plan corrections through `decompose`.
+
+For an older approved plan with no dispatch surface, target fields or target columns anywhere, derive each task's
+explicit model and effort once by tier, surface and user scope for the dispatch preview. Label them as derived and allow
+no unapproved fallbacks. Retain these targets with the plan identity in the run report and handoff. Reuse them on
+resume. If a previous target cannot be recovered, hold the affected task for a scoped selection. A partially populated
+plan never qualifies. Briefs and inline tasks keep their own entry rules.
+
 Execute's own choices:
 
 - A Stage 1 reviewer runs at Deep, and at Max only on an explicit user selection.
@@ -84,8 +99,8 @@ Execute's own choices:
 - The aggregate reviewer and the final reviewer follow the quality reviewer's rule for their group.
 - Keep a separate reviewer for each review group, whatever the bindings. A shared or clamped binding is disclosed, never
   a reason to drop the review.
-- Batch mechanical work into one Light agent where it fits, and cap concurrent Deep and Max agents within the surface's
-  limit.
+- Batch mechanical work into one Light agent only where their effective bindings match, and cap concurrent Deep and Max
+  agents within the surface's limit.
 
 ## Gates
 

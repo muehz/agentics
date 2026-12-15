@@ -40,9 +40,9 @@ approver needs no scrolling:
   spec and a plan carry no Source line. An intent card that already holds an `Ask` line keeps it, because removing it
   would change the approved text.
 - In a plan, the card is the header field list in this order: `Goal`, `Why now`, `Biggest risk`, `Size`,
-  `Outcome proof`, `Skeleton path`, `Scope`. `Architecture` and `Tech Stack` sit at the head of
-  `## Approaches considered`. A new plan carries no `Ask` line: `decompose` asks its approval question in chat. A plan
-  written with an `Ask` line keeps it, because removing it would change the approved text.
+  `Outcome proof`, `Skeleton path`, `Dispatch surface` (omit for slicing only), `Scope`. `Architecture` and `Tech Stack`
+  sit at the head of `## Approaches considered`. A new plan carries no `Ask` line: `decompose` asks its approval
+  question in chat. A plan written with an `Ask` line keeps it, because removing it would change the approved text.
 - The question lines are one sentence each: `Change`, `Why now`, `Out of scope`, and `Risk` in an intent and a spec,
   `Ask` in a spec only, `Source` in an intent only, and `Goal`, `Why now`, and `Biggest risk` in a plan. The plan's
   `Size` line is also one sentence. `Outcome proof`, `Skeleton path`, and `Scope` keep their current contracts.
@@ -56,15 +56,17 @@ approver needs no scrolling:
   phrase is valid only when a live session supplied the capture.
 - In a plan, each `Scope` bullet is one line. Longer scope detail goes in `## Requirements` or
   `## Approaches considered`.
-- A line the source does not support reads `none stated`. Never invent one. For a plan from inline input with no source
-  artifact, take `Why now` from `## Requirements`, or write `none stated`.
+- Never invent a source detail. For a missing one write `none stated`. Resolve the dispatch surface and task targets
+  separately. For a plan from inline input with no source artifact, take `Why now` from `## Requirements`, or write
+  `none stated`.
 - `Ask`, in a spec, is static text. It names the question, the tier, and the next owner. It never holds a count or an
   approval state, because an approval binds the file's content hash. The `Status:` line carries only what its form below
   already carries.
 
 ## Plan shapes
 
-Example of the top of a plan:
+Example of the top of a plan. Each model and effort pair below illustrates an explicit user pin for that task alone.
+Resolve other tasks independently through the [model ladder](../../routing/references/model-ladders.md).
 
     **Goal:** `status --json` prints valid JSON that a script can parse.
 
@@ -72,12 +74,16 @@ Example of the top of a plan:
 
     **Size:** 2 tasks (2 outcome, 0 support) in 2 parallel groups, with the skeleton path task-1 to task-2.
 
+    **Dispatch surface:** Claude Code
+
+    ...
+
     ## Task index
 
-    | ID     | Task              | Role    | Tier     | Dependencies | Parallel group |
-    | ------ | ----------------- | ------- | -------- | ------------ | -------------- |
-    | task-1 | Add the flag      | outcome | Standard | none         | A              |
-    | task-2 | Cover it in tests | outcome | Light    | task-1       | B              |
+    | ID     | Task              | Role    | Tier     | Target model | Effort   | Dependencies | Parallel group |
+    | ------ | ----------------- | ------- | -------- | ------------ | -------- | ------------ | -------------- |
+    | task-1 | Add the flag      | outcome | Standard | `sonnet`     | `medium` | none         | A              |
+    | task-2 | Cover it in tests | outcome | Light    | `haiku`      | `high`   | task-1       | B              |
 
 Example of a task's steps:
 
@@ -116,10 +122,11 @@ Example of the Provenance block:
   Proportionality row and the Parallel Groups table. Refill the line after the proportionality check, because a reorder,
   a resize, or a slice can change it.
 - **Task index.** `## Task index` comes directly after the card. It has one row per task in plan order, with the columns
-  `ID`, `Task`, `Role`, `Tier`, `Dependencies`, and `Parallel group`, named as the task's own fields. A plan written
-  with the shorter headers `Depends on` and `Group` keeps them. A sliced plan adds `Slice` after `ID`. Checklist row 4
-  checks each row against its task. Update the rows after any reorder, resize, or slice. The `Task` cell is the task
-  title without its `Task N:` label. A slicing-only plan has no table, and the section reads `none: slicing only`.
+  `ID`, `Task`, `Role`, `Tier`, `Target model`, `Effort`, `Dependencies`, and `Parallel group`. Copy each target and
+  effort once from its task. Keep fallbacks in the body only. A plan written with the shorter headers `Depends on` and
+  `Group` keeps them. A sliced plan adds `Slice` after `ID`. Checklist row 4 checks each row against its task. Update
+  the rows after any reorder, resize, or slice. The `Task` cell is the task title without its `Task N:` label. A
+  slicing-only plan has no table, and the section reads `none: slicing only`.
 - **Folded steps.** Under `**Steps:**`, one `<details>` block holds the step text. Its summary reads
   `Steps 1-<N>: <gist>`. Leave a blank line after the summary line and before the closing tag. `Files` and
   `Acceptance Criteria` stay in plain view. The gist lists the step headings in at most 12 words. A task with no steps

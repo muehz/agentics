@@ -35,7 +35,8 @@ An inline task is the user's own already-decomposed task, given in this session.
 controller-assigned tier from Step 1 sub-step 7 never qualifies a file-plan task for a row-5 skip; a file-plan task that
 omits `**Tier:**` falls to row 6 and runs Stage 1). Worked example:
 `trusted plan, no Packet review field, Tier: Standard → row 5, skipped; preview cites Written by decompose, Result pass, stated non-Deep Tier`.
-A task marked `**Packet review:** yes` falls to row 6 and runs. Tier still selects the models.
+A task marked `**Packet review:** yes` falls to row 6 and runs. A task's implementation target never selects its
+reviewer.
 
 ## The self-containment check
 

@@ -23,6 +23,8 @@ tasks". Take the numbers from the counts that the Proportionality row records an
 **Skeleton path:** [The ordered task IDs that get that command producing that result. No support task runs before the
 skeleton path completes.]
 
+**Dispatch surface:** [Intended execution host and harness where relevant. Omit for slicing only.]
+
 **Scope:** [Keep each bullet to one line. Put longer scope detail in `## Requirements` or `## Approaches considered`.]
 
 - **In scope:** [What this plan covers; selected slice IDs for a per-slice update]
@@ -31,9 +33,9 @@ skeleton path completes.]
 
 ## Task index
 
-| ID     | Task        | Role                | Tier                  | Dependencies | Parallel group |
-| ------ | ----------- | ------------------- | --------------------- | ------------ | -------------- |
-| task-1 | [Task name] | [outcome / support] | [Deep/Standard/Light] | none         | A              |
+| ID     | Task        | Role                | Tier                  | Target model | Effort   | Dependencies | Parallel group |
+| ------ | ----------- | ------------------- | --------------------- | ------------ | -------- | ------------ | -------------- |
+| task-1 | [Task name] | [outcome / support] | [Deep/Standard/Light] | [model ID]   | [effort] | none         | A              |
 
 [One row per task, in plan order. The "Task" cell is the task title without its "Task N:" label. A sliced plan adds a
 "Slice" column after "ID". A slicing-only plan has no table, and this section reads "none: slicing only". Write the
@@ -209,6 +211,12 @@ yes — one-line reason] **Review group:** [optional name] **Covers:** [the sour
 such as `spec.md Success Criteria 2` or `Requirements 3`; `none` when it delivers no source item] **Reproduction:**
 [only on a task that fixes a bug: the failing command or the broken behavior to restore]
 
+**Target model:** [Exact implementation model ID]
+
+**Effort:** [Specific effort or documented `unbound`]
+
+**Fallbacks:** [`none` or ordered `model` (`effort`) pairs]
+
 **Files:**
 
 - Create: `exact/path/to/new-file`
@@ -260,6 +268,8 @@ task commit per task (the **Commit cadence** paragraph of [execute](../../execut
 
 ## Constraints
 
+- **Implementation targets:** [Planning driver ID and effort on positional surfaces or work class per task on Copilot
+  CLI and VS Code. Include scoped pins and host limits. Omit for slicing only.]
 - **Performance:** [Any performance requirements]
 - **Compatibility:** [Backward compatibility requirements]
 - **Dependencies:** [External dependency constraints, with pinned versions]

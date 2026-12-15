@@ -137,8 +137,10 @@ result.
     - A critical finding holds only the dependents of the task it names.
     - Record the boundary report and the rows, then continue. With `pause`, take the wave pause first
       ([wave-pauses.md](wave-pauses.md)).
-- **`pair`**: implement each task in this session, one at a time, in plan order. Dispatch Stage 1, quality, and
-  aggregate reviewers as `auto` does. Run the wave verification at each planned wave's end, then take the wave pause.
+- **`pair`**: implement each task in this session, one at a time, in plan order. For plan work first confirm this
+  session matches the effective target or has an explicit user override to implement here. Dispatch Stage 1, quality,
+  and aggregate reviewers as `auto` does. Run the wave verification at each planned wave's end, then take the wave
+  pause.
 
 **Prompts, context, standing orders, selection, and isolated packets:**
 
@@ -153,12 +155,10 @@ result.
   unchanged, unrenumbered, and unfiltered, or `None recorded.` A line appended mid-run is in every later dispatch; a
   continued reviewer gets it in its delta message. Open divergences travel the same way, fenced as data
   ([standing-orders.md](standing-orders.md)).
-- **Selection reporting.** The preview and the run report carry the selection records. A boundary report carries a
-  record only for a dispatch whose binding differs from the preview: an override, a degradation, or a driver change. An
-  unavailable default degrades as the
-  [model ladder](../../routing/references/model-ladders.md#unavailable-selections-and-reporting) says. An unavailable
-  explicit selection pauses, unless the user already authorized that fallback. Never invent a driver, selector, or
-  actual binding.
+- **Selection.** Apply the [model ladder](../../routing/references/model-ladders.md#plan-task-targets) on every attempt,
+  including red and fix legs. Continue a worker only under the same effective binding. Before acting on any return,
+  check provider evidence for mismatches. Keep the selection records in the preview and run report. At boundaries report
+  changes from preview, including overrides, fallbacks, actual mismatches and holds.
 - **Isolated packets.** When an implementer works in a worktree other than yours, load
   [isolated-packets.md](isolated-packets.md) before you dispatch it. Worktrees are for isolated packets and arena
   candidates only; tasks that write the same files run one after another.
