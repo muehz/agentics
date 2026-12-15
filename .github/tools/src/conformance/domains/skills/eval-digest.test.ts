@@ -18,7 +18,8 @@ import {
   removeTree,
 } from "../../testing/host.ts";
 import { FAMILY } from "./eval-check.ts";
-import { computeEvalDigest } from "./eval-digest.ts";
+import { checkEvalDigests, computeEvalDigest } from "./eval-digest.ts";
+import { checkEvalRecord } from "./eval-record.ts";
 
 const RECORD = "evals/skills.yaml";
 const BANK = "evals/skills/demo.md";
@@ -143,15 +144,27 @@ const changes: [string, (root: string) => void, RegExp][] = [
     (root) => unlinkSync(path.join(root, BANK)),
     /evals\/skills\/demo\.md: does not exist/,
   ],
-  [
-    "a directory in place of a bank",
-    (root) => {
-      unlinkSync(path.join(root, BANK));
-      writeFile(root, BANK + "/child", "example");
-    },
-    /evals\/skills\/demo\.md: is not a regular file/,
-  ],
 ];
+
+test("a directory in place of a bank invalidates the digest and stops the audit", async (t) => {
+  const root = fixture(t);
+  assert.deepEqual(await findings(root), []);
+  unlinkSync(path.join(root, BANK));
+  writeFile(root, BANK + "/child", "example");
+  const before = readFileSync(path.join(root, RECORD));
+  assert.deepEqual(checkEvalDigests(root, checkEvalRecord(root).entries), [
+    {
+      rule: "eval-digest",
+      path: RECORD,
+      message:
+        "skills.demo: cannot verify passing evaluation: evals/skills/demo.md: is not a regular file",
+    },
+  ]);
+  await assert.rejects(findings(root), {
+    message: /^skills: reading evals\/skills\/demo\.md: /,
+  });
+  assert.deepEqual(readFileSync(path.join(root, RECORD)), before);
+});
 
 test("the digest requires a skill file", (t) => {
   const root = fixture(t);
