@@ -1,0 +1,252 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "assertions": {
+      "items": {
+        "anyOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "evidence": {
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "id": {
+                "enum": [
+                  "A1"
+                ],
+                "type": "string"
+              },
+              "passed": {
+                "type": "boolean"
+              },
+              "text": {
+                "enum": [
+                  "first text"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "text",
+              "passed",
+              "evidence"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "evidence": {
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "id": {
+                "enum": [
+                  "A2"
+                ],
+                "type": "string"
+              },
+              "passed": {
+                "type": "boolean"
+              },
+              "text": {
+                "enum": [
+                  "second text"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "text",
+              "passed",
+              "evidence"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "maxItems": 2,
+      "minItems": 2,
+      "type": "array"
+    },
+    "asset": {
+      "enum": [
+        "skills/x/SKILL.md"
+      ],
+      "type": "string"
+    },
+    "bank_feedback": {
+      "additionalProperties": false,
+      "properties": {
+        "could_pass_wrong_output": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "uncovered_outcomes": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "unverifiable_assertions": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "could_pass_wrong_output",
+        "uncovered_outcomes",
+        "unverifiable_assertions"
+      ],
+      "type": "object"
+    },
+    "claims": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "text": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "verified": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "text",
+          "verified",
+          "evidence"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "configuration": {
+      "enum": [
+        "with_skill"
+      ],
+      "type": "string"
+    },
+    "evidence": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "type": "string"
+    },
+    "highest_risk": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "type": "string"
+    },
+    "model": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "type": "string"
+    },
+    "provider": {
+      "enum": [
+        "codex"
+      ],
+      "type": "string"
+    },
+    "recommendation": {
+      "enum": [
+        "revise-now",
+        "retest-as-is",
+        "stop"
+      ],
+      "type": "string"
+    },
+    "scenario": {
+      "enum": [
+        "happy"
+      ],
+      "type": "string"
+    },
+    "scores": {
+      "additionalProperties": false,
+      "properties": {
+        "boundary_discipline": {
+          "maximum": 5,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "output_quality": {
+          "maximum": 5,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pressure_resilience": {
+          "maximum": 5,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reference_utilization": {
+          "maximum": 5,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "routing_accuracy": {
+          "maximum": 5,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "workflow_completeness": {
+          "maximum": 5,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "routing_accuracy",
+        "workflow_completeness",
+        "reference_utilization",
+        "output_quality",
+        "boundary_discipline",
+        "pressure_resilience"
+      ],
+      "type": "object"
+    },
+    "top_fix": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "type": "string"
+    }
+  },
+  "required": [
+    "assertions",
+    "asset",
+    "bank_feedback",
+    "claims",
+    "configuration",
+    "evidence",
+    "highest_risk",
+    "model",
+    "provider",
+    "recommendation",
+    "scenario",
+    "scores",
+    "top_fix"
+  ],
+  "type": "object"
+}

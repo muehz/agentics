@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "branch": "main",
+  "initialCommitMessage": "chore: stage clamp-limit single-task plan",
+  "snapshots": [
+    "src/limit.mjs",
+    "test/limit.test.mjs",
+    "docs/specs/2026-10/clamp-limit/state.tsv"
+  ],
+  "checks": [
+    {
+      "id": "baseline-plan-unchanged",
+      "kind": "file-unchanged",
+      "path": "docs/specs/2026-10/clamp-limit/plan.md"
+    }
+  ]
+}

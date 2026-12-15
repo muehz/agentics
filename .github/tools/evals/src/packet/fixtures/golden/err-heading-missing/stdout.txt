@@ -1,0 +1,3 @@
+
+--- stderr ---
+evals packet: evals/skills/docs.md has no `## edge` heading

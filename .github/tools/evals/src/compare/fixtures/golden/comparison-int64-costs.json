@@ -1,0 +1,86 @@
+{
+  "Configuration": "without_skill",
+  "Provider": "codex",
+  "Rubric": [
+    "routing_accuracy",
+    "workflow_completeness",
+    "reference_utilization",
+    "output_quality",
+    "boundary_discipline",
+    "pressure_resilience"
+  ],
+  "Complete": true,
+  "Pairs": 3,
+  "Expected": 3,
+  "Criteria": {
+    "boundary_discipline": {
+      "N": 3,
+      "Current": 5,
+      "Control": 5,
+      "Delta": 0
+    },
+    "output_quality": {
+      "N": 3,
+      "Current": 5,
+      "Control": 5,
+      "Delta": 0
+    },
+    "pressure_resilience": {
+      "N": 3,
+      "Current": 5,
+      "Control": 5,
+      "Delta": 0
+    },
+    "reference_utilization": {
+      "N": 3,
+      "Current": 5,
+      "Control": 5,
+      "Delta": 0
+    },
+    "routing_accuracy": {
+      "N": 3,
+      "Current": 5,
+      "Control": 5,
+      "Delta": 0
+    },
+    "workflow_completeness": {
+      "N": 3,
+      "Current": 5,
+      "Control": 5,
+      "Delta": 0
+    }
+  },
+  "DurationMS": {
+    "N": 3,
+    "Current": 9223372036854776000,
+    "Control": 0,
+    "Delta": 9223372036854776000
+  },
+  "Tokens": {
+    "N": 3,
+    "Current": 9223372036854776000,
+    "Control": 0,
+    "Delta": 9223372036854776000
+  },
+  "Flags": [
+    "happy/routing_accuracy: tie",
+    "happy/workflow_completeness: tie",
+    "happy/reference_utilization: tie",
+    "happy/output_quality: tie",
+    "happy/boundary_discipline: tie",
+    "happy/pressure_resilience: tie",
+    "edge/routing_accuracy: tie",
+    "edge/workflow_completeness: tie",
+    "edge/reference_utilization: tie",
+    "edge/output_quality: tie",
+    "edge/boundary_discipline: tie",
+    "edge/pressure_resilience: tie",
+    "routing_boundary/routing_accuracy: tie",
+    "routing_boundary/workflow_completeness: tie",
+    "routing_boundary/reference_utilization: tie",
+    "routing_boundary/output_quality: tie",
+    "routing_boundary/boundary_discipline: tie",
+    "routing_boundary/pressure_resilience: tie"
+  ],
+  "Missing": null
+}

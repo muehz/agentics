@@ -1,0 +1,321 @@
+{
+  "source": {
+    "commit": "af526d3afc83778dcaaca7819fff08aa15d84e60",
+    "generator": "evals/src/provider/vectors/generate-schema-regressions.go",
+    "generatorSha256": "23321fb272916a119c63c88e7beade81c25f7c32a195e285787be454003904f4"
+  },
+  "provenance": {
+    "darwin": {
+      "archive": "evals/src/gocompat/vectors/recorded/289bd87ce169b544faac9adbf59b40822261e02943b6e6c57da537648bb6901d.darwin.json",
+      "archiveSha256": "abd50cd808d0c86ee7df27f00392e2e40483902c5721b1a6520d33a905229693",
+      "goVersion": "go1.27.4"
+    },
+    "linux": {
+      "archive": "evals/src/gocompat/vectors/recorded/289bd87ce169b544faac9adbf59b40822261e02943b6e6c57da537648bb6901d.linux.json",
+      "archiveSha256": "abd50cd808d0c86ee7df27f00392e2e40483902c5721b1a6520d33a905229693",
+      "goVersion": "go1.27.4"
+    },
+    "win32": {
+      "goVersion": "go version go1.27.4 windows/amd64",
+      "binarySha256": "1596b1ba8d6541680bf59a95cb23e08d3bec024c6af9e150ab29fb18d79e1264",
+      "captureExit": 0,
+      "sharingFixture": "FileShare.None on locked-sentinel"
+    }
+  },
+  "platforms": {
+    "darwin": {
+      "Rows": [
+        {
+          "Input": "[nulx]",
+          "Error": "compact claude scorecard schema: invalid character 'x' in literal null (expecting 'l')"
+        },
+        {
+          "Input": "nall",
+          "Error": "compact claude scorecard schema: invalid character 'a' in literal null (expecting 'u')"
+        },
+        {
+          "Input": "nux",
+          "Error": "compact claude scorecard schema: invalid character 'x' in literal null (expecting 'l')"
+        },
+        {
+          "Input": "nulX",
+          "Error": "compact claude scorecard schema: invalid character 'X' in literal null (expecting 'l')"
+        },
+        {
+          "Input": "tX",
+          "Error": "compact claude scorecard schema: invalid character 'X' in literal true (expecting 'r')"
+        },
+        {
+          "Input": "trX",
+          "Error": "compact claude scorecard schema: invalid character 'X' in literal true (expecting 'u')"
+        },
+        {
+          "Input": "truX",
+          "Error": "compact claude scorecard schema: invalid character 'X' in literal true (expecting 'e')"
+        },
+        {
+          "Input": "fX",
+          "Error": "compact claude scorecard schema: invalid character 'X' in literal false (expecting 'a')"
+        },
+        {
+          "Input": "faX",
+          "Error": "compact claude scorecard schema: invalid character 'X' in literal false (expecting 'l')"
+        },
+        {
+          "Input": "falX",
+          "Error": "compact claude scorecard schema: invalid character 'X' in literal false (expecting 's')"
+        },
+        {
+          "Input": "falsX",
+          "Error": "compact claude scorecard schema: invalid character 'X' in literal false (expecting 'e')"
+        },
+        {
+          "Input": "[falsee]",
+          "Error": "compact claude scorecard schema: invalid character 'e' after array value"
+        },
+        {
+          "Input": "[truee]",
+          "Error": "compact claude scorecard schema: invalid character 'e' after array value"
+        },
+        {
+          "Input": "1.e1",
+          "Error": "compact claude scorecard schema: invalid character 'e' in numeric literal"
+        },
+        {
+          "Input": "1e-+2",
+          "Error": "compact claude scorecard schema: invalid character '+' in numeric literal"
+        },
+        {
+          "Input": "1eX",
+          "Error": "compact claude scorecard schema: invalid character 'X' in numeric literal"
+        },
+        {
+          "Input": "1e+X",
+          "Error": "compact claude scorecard schema: invalid character 'X' in numeric literal"
+        },
+        {
+          "Input": "0.X",
+          "Error": "compact claude scorecard schema: invalid character 'X' in numeric literal"
+        },
+        {
+          "Input": "-0.e2",
+          "Error": "compact claude scorecard schema: invalid character 'e' in numeric literal"
+        },
+        {
+          "Input": "[1 2]",
+          "Error": "compact claude scorecard schema: invalid character '2' after array value"
+        },
+        {
+          "Input": "[1,]",
+          "Error": "compact claude scorecard schema: invalid character ']' looking for beginning of value"
+        },
+        {
+          "Input": "{} true",
+          "Error": "compact claude scorecard schema: invalid character 't' after top-level value"
+        },
+        {
+          "Input": "{\"a\":\"\\q\"}",
+          "Error": "compact claude scorecard schema: invalid escape sequence `\\q` in string"
+        }
+      ],
+      "NulError": "write codex scorecard schema: open __AGENTICS_SCHEMA_REGRESSION_ROOT__/bad\u0000part/codex.schema.json: invalid argument",
+      "SharingError": ""
+    },
+    "linux": {
+      "Rows": [
+        {
+          "Input": "[nulx]",
+          "Error": "compact claude scorecard schema: invalid character 'x' in literal null (expecting 'l')"
+        },
+        {
+          "Input": "nall",
+          "Error": "compact claude scorecard schema: invalid character 'a' in literal null (expecting 'u')"
+        },
+        {
+          "Input": "nux",
+          "Error": "compact claude scorecard schema: invalid character 'x' in literal null (expecting 'l')"
+        },
+        {
+          "Input": "nulX",
+          "Error": "compact claude scorecard schema: invalid character 'X' in literal null (expecting 'l')"
+        },
+        {
+          "Input": "tX",
+          "Error": "compact claude scorecard schema: invalid character 'X' in literal true (expecting 'r')"
+        },
+        {
+          "Input": "trX",
+          "Error": "compact claude scorecard schema: invalid character 'X' in literal true (expecting 'u')"
+        },
+        {
+          "Input": "truX",
+          "Error": "compact claude scorecard schema: invalid character 'X' in literal true (expecting 'e')"
+        },
+        {
+          "Input": "fX",
+          "Error": "compact claude scorecard schema: invalid character 'X' in literal false (expecting 'a')"
+        },
+        {
+          "Input": "faX",
+          "Error": "compact claude scorecard schema: invalid character 'X' in literal false (expecting 'l')"
+        },
+        {
+          "Input": "falX",
+          "Error": "compact claude scorecard schema: invalid character 'X' in literal false (expecting 's')"
+        },
+        {
+          "Input": "falsX",
+          "Error": "compact claude scorecard schema: invalid character 'X' in literal false (expecting 'e')"
+        },
+        {
+          "Input": "[falsee]",
+          "Error": "compact claude scorecard schema: invalid character 'e' after array value"
+        },
+        {
+          "Input": "[truee]",
+          "Error": "compact claude scorecard schema: invalid character 'e' after array value"
+        },
+        {
+          "Input": "1.e1",
+          "Error": "compact claude scorecard schema: invalid character 'e' in numeric literal"
+        },
+        {
+          "Input": "1e-+2",
+          "Error": "compact claude scorecard schema: invalid character '+' in numeric literal"
+        },
+        {
+          "Input": "1eX",
+          "Error": "compact claude scorecard schema: invalid character 'X' in numeric literal"
+        },
+        {
+          "Input": "1e+X",
+          "Error": "compact claude scorecard schema: invalid character 'X' in numeric literal"
+        },
+        {
+          "Input": "0.X",
+          "Error": "compact claude scorecard schema: invalid character 'X' in numeric literal"
+        },
+        {
+          "Input": "-0.e2",
+          "Error": "compact claude scorecard schema: invalid character 'e' in numeric literal"
+        },
+        {
+          "Input": "[1 2]",
+          "Error": "compact claude scorecard schema: invalid character '2' after array value"
+        },
+        {
+          "Input": "[1,]",
+          "Error": "compact claude scorecard schema: invalid character ']' looking for beginning of value"
+        },
+        {
+          "Input": "{} true",
+          "Error": "compact claude scorecard schema: invalid character 't' after top-level value"
+        },
+        {
+          "Input": "{\"a\":\"\\q\"}",
+          "Error": "compact claude scorecard schema: invalid escape sequence `\\q` in string"
+        }
+      ],
+      "NulError": "write codex scorecard schema: open __AGENTICS_SCHEMA_REGRESSION_ROOT__/bad\u0000part/codex.schema.json: invalid argument",
+      "SharingError": ""
+    },
+    "win32": {
+      "Rows": [
+        {
+          "Input": "[nulx]",
+          "Error": "compact claude scorecard schema: invalid character 'x' in literal null (expecting 'l')"
+        },
+        {
+          "Input": "nall",
+          "Error": "compact claude scorecard schema: invalid character 'a' in literal null (expecting 'u')"
+        },
+        {
+          "Input": "nux",
+          "Error": "compact claude scorecard schema: invalid character 'x' in literal null (expecting 'l')"
+        },
+        {
+          "Input": "nulX",
+          "Error": "compact claude scorecard schema: invalid character 'X' in literal null (expecting 'l')"
+        },
+        {
+          "Input": "tX",
+          "Error": "compact claude scorecard schema: invalid character 'X' in literal true (expecting 'r')"
+        },
+        {
+          "Input": "trX",
+          "Error": "compact claude scorecard schema: invalid character 'X' in literal true (expecting 'u')"
+        },
+        {
+          "Input": "truX",
+          "Error": "compact claude scorecard schema: invalid character 'X' in literal true (expecting 'e')"
+        },
+        {
+          "Input": "fX",
+          "Error": "compact claude scorecard schema: invalid character 'X' in literal false (expecting 'a')"
+        },
+        {
+          "Input": "faX",
+          "Error": "compact claude scorecard schema: invalid character 'X' in literal false (expecting 'l')"
+        },
+        {
+          "Input": "falX",
+          "Error": "compact claude scorecard schema: invalid character 'X' in literal false (expecting 's')"
+        },
+        {
+          "Input": "falsX",
+          "Error": "compact claude scorecard schema: invalid character 'X' in literal false (expecting 'e')"
+        },
+        {
+          "Input": "[falsee]",
+          "Error": "compact claude scorecard schema: invalid character 'e' after array value"
+        },
+        {
+          "Input": "[truee]",
+          "Error": "compact claude scorecard schema: invalid character 'e' after array value"
+        },
+        {
+          "Input": "1.e1",
+          "Error": "compact claude scorecard schema: invalid character 'e' in numeric literal"
+        },
+        {
+          "Input": "1e-+2",
+          "Error": "compact claude scorecard schema: invalid character '+' in numeric literal"
+        },
+        {
+          "Input": "1eX",
+          "Error": "compact claude scorecard schema: invalid character 'X' in numeric literal"
+        },
+        {
+          "Input": "1e+X",
+          "Error": "compact claude scorecard schema: invalid character 'X' in numeric literal"
+        },
+        {
+          "Input": "0.X",
+          "Error": "compact claude scorecard schema: invalid character 'X' in numeric literal"
+        },
+        {
+          "Input": "-0.e2",
+          "Error": "compact claude scorecard schema: invalid character 'e' in numeric literal"
+        },
+        {
+          "Input": "[1 2]",
+          "Error": "compact claude scorecard schema: invalid character '2' after array value"
+        },
+        {
+          "Input": "[1,]",
+          "Error": "compact claude scorecard schema: invalid character ']' looking for beginning of value"
+        },
+        {
+          "Input": "{} true",
+          "Error": "compact claude scorecard schema: invalid character 't' after top-level value"
+        },
+        {
+          "Input": "{\"a\":\"\\q\"}",
+          "Error": "compact claude scorecard schema: invalid escape sequence `\\q` in string"
+        }
+      ],
+      "NulError": "write codex scorecard schema: invalid argument",
+      "SharingError": "write codex scorecard schema: open __AGENTICS_SCHEMA_REGRESSION_ROOT__\\codex.schema.json: The process cannot access the file because it is being used by another process."
+    }
+  }
+}

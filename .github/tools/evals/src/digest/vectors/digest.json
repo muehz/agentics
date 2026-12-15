@@ -1,0 +1,78 @@
+[
+    {
+        "name": "lf",
+        "files": {
+            "evals/skills/a.md": "IyBCYW5rCnJlcXVlc3QK",
+            "skills/a/SKILL.md": "IyBTa2lsbApsaW5lCg=="
+        },
+        "dirs": [],
+        "digest": "0265bd6c0a3faeddeb870fc9adc8f0e5077b0043402a0efeace6e189fd11cfab"
+    },
+    {
+        "name": "crlf",
+        "files": {
+            "evals/skills/a.md": "IyBCYW5rDQpyZXF1ZXN0DQo=",
+            "skills/a/SKILL.md": "IyBTa2lsbA0KbGluZQ0K"
+        },
+        "dirs": [],
+        "digest": "0265bd6c0a3faeddeb870fc9adc8f0e5077b0043402a0efeace6e189fd11cfab"
+    },
+    {
+        "name": "lone-cr",
+        "files": {
+            "evals/skills/a.md": "IyBCYW5rCnJlcXVlc3QK",
+            "skills/a/SKILL.md": "IyBTa2lsbA1saW5lCg=="
+        },
+        "dirs": [],
+        "digest": "a7c46a9e6cfbf4752459cc02f3db60e35e8f99f8e4fd7e44f732f0ce3946511a"
+    },
+    {
+        "name": "non-ascii",
+        "files": {
+            "evals/skills/a.md": "IyBCYW5rCnJlcXVlc3QK",
+            "skills/a/SKILL.md": "IyBTa2lsbApsaW5lCg==",
+            "skills/a/references/日本-é-😀.md": "Y2Fmw6kNCuaXpeacrAo="
+        },
+        "dirs": [],
+        "digest": "ba8b5036b741adcd7e33a17ddcdf3dda339de7c2835eba9005bf2a5a93da56f9"
+    },
+    {
+        "name": "nested-reference",
+        "files": {
+            "evals/skills/a.md": "IyBCYW5rCnJlcXVlc3QK",
+            "skills/a/SKILL.md": "IyBTa2lsbApsaW5lCg==",
+            "skills/a/references/nested/x.md": "bmVzdGVkCg==",
+            "skills/a/references/root.md": "cm9vdAo="
+        },
+        "dirs": [],
+        "digest": "2583835f2cefa7720ba4b5b190c54f7c9b7b11d50574c029b33ead314c981790"
+    },
+    {
+        "name": "fixture",
+        "files": {
+            "evals/fixtures/a/nested/fixture.bin": "AP8NCoA=",
+            "evals/skills/a.md": "IyBCYW5rCnJlcXVlc3QK",
+            "skills/a/SKILL.md": "IyBTa2lsbApsaW5lCg=="
+        },
+        "dirs": [],
+        "digest": "29dd073ed6f6c110469d71516d0117030bbd04751e12740676223e3c82ff6797"
+    },
+    {
+        "name": "empty-references",
+        "files": {
+            "evals/skills/a.md": "IyBCYW5rCnJlcXVlc3QK",
+            "skills/a/SKILL.md": "IyBTa2lsbApsaW5lCg=="
+        },
+        "dirs": ["skills/a/references"],
+        "digest": "0265bd6c0a3faeddeb870fc9adc8f0e5077b0043402a0efeace6e189fd11cfab"
+    },
+    {
+        "name": "binary",
+        "files": {
+            "evals/skills/a.md": "IyBCYW5rCnJlcXVlc3QK",
+            "skills/a/SKILL.md": "//4NCg0AgA=="
+        },
+        "dirs": [],
+        "digest": "81d3d7ff0d2b1de8de6c5558343b848acf7f3772fbaa98497c422fa635a035cf"
+    }
+]

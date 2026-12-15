@@ -1,0 +1,627 @@
+import { compareBytes, quoteDiagnostic } from "../encoding/text.ts";
+import { digest } from "../evidence/validate.ts";
+import { isNotExist } from "../platform/fs-error.ts";
+import {
+  providerSecrets,
+  type EnvSecret,
+  type ParentEnv,
+} from "../provider/environment.ts";
+import { redactSecrets } from "../provider/redaction.ts";
+import type { Lane } from "../provider/types.ts";
+import { publishMetadata } from "../storage/publication.ts";
+import { readFileBounded } from "../storage/read.ts";
+import { openRoot } from "../storage/root.ts";
+import { evaluateWorkspaceChecks } from "./checks.ts";
+import {
+  boundUtf8,
+  createCaptureGitContext,
+  runIsolatedGitBounded,
+  safeCaptureGitFlags,
+  snapshotRepoForCapture,
+} from "./git.ts";
+import { validateWorkspaceRelativePath } from "./paths.ts";
+import { assertNoSymlinkComponents } from "./stage.ts";
+import {
+  maxWorkspaceFileBytes,
+  maxWorkspaceLogBytes,
+  maxWorkspaceStatusBytes,
+  maxWorkspaceUntrackedFileBytes,
+  maxWorkspaceUntrackedFiles,
+  maxWorkspaceUntrackedTotalBytes,
+  WorkspaceContainmentError,
+  type CapturedSnapshot,
+  type CapturedUntrackedFile,
+  type StagedWorkspace,
+  type WorkspaceEvidence,
+  type WorkspaceRedaction,
+  type WorkspaceSpec,
+} from "./types.ts";
+
+const supportedLanes: readonly string[] = ["claude", "codex", "copilot", "agy"];
+
+function looksBinary(bytes: Buffer): boolean {
+  const limit = Math.min(bytes.length, 8192);
+  for (let i = 0; i < limit; i++) {
+    if (bytes[i] === 0) return true;
+  }
+  return false;
+}
+
+function mergeRedactions(
+  target: Map<string, number>,
+  redactions: readonly { name: string; count: number | bigint }[],
+): void {
+  for (const r of redactions) {
+    target.set(r.name, (target.get(r.name) ?? 0) + Number(r.count));
+  }
+}
+
+function applyRedaction(
+  raw: Buffer,
+  secrets: readonly EnvSecret[],
+  tally: Map<string, number>,
+): Buffer {
+  if (secrets.length === 0) return raw;
+  const { data, redactions } = redactSecrets(raw, secrets);
+  mergeRedactions(tally, redactions);
+  return data;
+}
+
+function applyRedactionString(
+  text: string,
+  secrets: readonly EnvSecret[],
+  tally: Map<string, number>,
+): string {
+  if (secrets.length === 0 || text === "") return text;
+  return applyRedaction(Buffer.from(text, "utf8"), secrets, tally).toString(
+    "utf8",
+  );
+}
+
+/**
+ * Parses `git ls-files -z` output, discarding any unterminated trailing path
+ * produced when streaming capture truncates the output midway through a name.
+ */
+export function parseUntrackedListZ(
+  raw: Buffer,
+  truncated: boolean,
+): { names: string[]; listTruncated: boolean } {
+  let slice = raw;
+  let droppedTail = false;
+  if (slice.length > 0 && slice[slice.length - 1] !== 0) {
+    const lastNul = slice.lastIndexOf(0);
+    slice = lastNul === -1 ? Buffer.alloc(0) : slice.subarray(0, lastNul);
+    droppedTail = true;
+  }
+  const names = slice
+    .toString("utf8")
+    .split("\0")
+    .filter((name) => name !== "")
+    .sort(compareBytes);
+  return { names, listTruncated: truncated || droppedTail };
+}
+
+/**
+ * Captures all post-run evidence from the live disposable workspace repository
+ * before cleanup:
+ * - `git status --porcelain=v1 -uall`
+ * - `git diff <base_commit>` (net tracked changes) + `git diff HEAD` (uncommitted tracked changes)
+ * - `git log --oneline <base_commit>..HEAD` + commit count
+ * - untracked file contents (bounded, symlink-rejected)
+ * - declared file snapshots (bounded, symlink-rejected, unchanged-verified)
+ * - deterministic post-run checks
+ * - provider secret redaction
+ */
+export async function captureWorkspaceEvidence(params: {
+  workspace: StagedWorkspace;
+  spec: WorkspaceSpec;
+  lane?: string;
+  parentEnv?: ParentEnv;
+  /** Optional override for untracked filename listing byte budget (used in tests). */
+  maxUntrackedListBytes?: number;
+}): Promise<WorkspaceEvidence> {
+  const { workspace, spec } = params;
+  const secrets: EnvSecret[] =
+    params.lane !== undefined && supportedLanes.includes(params.lane)
+      ? providerSecrets(params.lane as Lane, params.parentEnv).secrets
+      : [];
+  const redactionTally = new Map<string, number>();
+
+  // 1. Create a brand-new, engine-only capture directory AFTER the subject has
+  //    exited and snapshot the disposable repo into it using atomic rooted I/O
+  //    (never copying subject `.git/config`, `.git/config.worktree`, `.git/hooks`,
+  //    or `.git/info/attributes`, and rejecting symlinks/`.git/commondir`/
+  //    alternates). Because capture Git, file snapshots, and checks run strictly
+  //    against this private copy, even a detached `setsid` subject process racing
+  //    `workspace.repoDir` can never restore malicious config or tamper with
+  //    post-run capture.
+  const captureCtx = await createCaptureGitContext({
+    branch: workspace.branch,
+    parentEnv: params.parentEnv,
+    excludePathDirs: [workspace.rootDir],
+  });
+  try {
+    const captureRepoDir = captureCtx.repoDir;
+    const safeFlags = safeCaptureGitFlags(captureCtx.homeDir);
+    const captureEnv = captureCtx.gitEnv;
+    const requiredPaths = new Set<string>();
+    const ignoreCheckPaths = new Set<string>();
+    for (const rawSnap of spec.snapshots) {
+      requiredPaths.add(
+        validateWorkspaceRelativePath(rawSnap, "snapshot capture"),
+      );
+    }
+    for (const check of spec.checks) {
+      if (
+        check.kind === "file-exists" ||
+        check.kind === "file-absent" ||
+        check.kind === "file-unchanged" ||
+        check.kind === "file-equals" ||
+        check.kind === "file-matches" ||
+        check.kind === "file-not-matches" ||
+        check.kind === "json-check" ||
+        check.kind === "yaml-check"
+      ) {
+        requiredPaths.add(
+          validateWorkspaceRelativePath(check.path, "workspace check"),
+        );
+      } else if (check.kind === "git-ignored") {
+        ignoreCheckPaths.add(
+          validateWorkspaceRelativePath(check.path, "workspace check"),
+        );
+      }
+    }
+    const { remotes, truncatedTrackedFiles } = await snapshotRepoForCapture(
+      workspace.repoDir,
+      captureRepoDir,
+      captureCtx.homeDir,
+      workspace.fileMode,
+      {
+        captureEnv,
+        safeFlags,
+        requiredPaths,
+        ignoreCheckPaths,
+        maxDiffBytes: spec.maxDiffBytes,
+      },
+    );
+
+    // 2. Capture git branch, head commit, status, diffs, and log using bounded
+    //    streaming capture against the frozen engine-only snapshot copy.
+    const branchRes = await runIsolatedGitBounded(
+      captureRepoDir,
+      [...safeFlags, "symbolic-ref", "--short", "HEAD"],
+      captureEnv,
+      { maxBytes: 4096, allowNonZero: true },
+    );
+    const branch =
+      branchRes.status === 0
+        ? branchRes.stdout.toString("utf8").trim()
+        : "HEAD";
+
+    const headCommit = (
+      await runIsolatedGitBounded(
+        captureRepoDir,
+        [...safeFlags, "rev-parse", "HEAD"],
+        captureEnv,
+        { maxBytes: 4096 },
+      )
+    ).stdout
+      .toString("utf8")
+      .trim();
+
+    const countRaw = (
+      await runIsolatedGitBounded(
+        captureRepoDir,
+        [
+          ...safeFlags,
+          "rev-list",
+          "--count",
+          `${workspace.baseCommitSha}..HEAD`,
+        ],
+        captureEnv,
+        { maxBytes: 4096 },
+      )
+    ).stdout
+      .toString("utf8")
+      .trim();
+    const commitCount = Number.parseInt(countRaw, 10) || 0;
+
+    const statusCapture = await runIsolatedGitBounded(
+      captureRepoDir,
+      [...safeFlags, "status", "--porcelain=v1", "-uall"],
+      captureEnv,
+      { maxBytes: maxWorkspaceStatusBytes },
+    );
+    const statusRaw = applyRedaction(
+      statusCapture.stdout,
+      secrets,
+      redactionTally,
+    );
+    const statusBounded = boundUtf8(statusRaw, maxWorkspaceStatusBytes);
+    const statusTruncated = statusCapture.truncated || statusBounded.truncated;
+
+    const diffCapture = await runIsolatedGitBounded(
+      captureRepoDir,
+      [
+        ...safeFlags,
+        "diff",
+        "--no-ext-diff",
+        "--no-textconv",
+        workspace.baseCommitSha,
+      ],
+      captureEnv,
+      { maxBytes: spec.maxDiffBytes },
+    );
+    const diffRaw = applyRedaction(diffCapture.stdout, secrets, redactionTally);
+    const diffBounded = boundUtf8(diffRaw, spec.maxDiffBytes);
+    const diffTruncated =
+      diffCapture.truncated ||
+      diffBounded.truncated ||
+      truncatedTrackedFiles.length > 0;
+
+    const workingDiffCapture = await runIsolatedGitBounded(
+      captureRepoDir,
+      [...safeFlags, "diff", "--no-ext-diff", "--no-textconv", "HEAD"],
+      captureEnv,
+      { maxBytes: spec.maxDiffBytes },
+    );
+    const workingDiffRaw = applyRedaction(
+      workingDiffCapture.stdout,
+      secrets,
+      redactionTally,
+    );
+    const workingDiffBounded = boundUtf8(workingDiffRaw, spec.maxDiffBytes);
+    const workingDiffTruncated =
+      workingDiffCapture.truncated ||
+      workingDiffBounded.truncated ||
+      truncatedTrackedFiles.length > 0;
+
+    const stagedDiffCapture = await runIsolatedGitBounded(
+      captureRepoDir,
+      [
+        ...safeFlags,
+        "diff",
+        "--cached",
+        "--no-ext-diff",
+        "--no-textconv",
+        "HEAD",
+      ],
+      captureEnv,
+      { maxBytes: spec.maxDiffBytes },
+    );
+    const stagedDiffRaw = applyRedaction(
+      stagedDiffCapture.stdout,
+      secrets,
+      redactionTally,
+    );
+    const stagedDiffBounded = boundUtf8(stagedDiffRaw, spec.maxDiffBytes);
+    const stagedDiffTruncated =
+      stagedDiffCapture.truncated || stagedDiffBounded.truncated;
+
+    const logCapture = await runIsolatedGitBounded(
+      captureRepoDir,
+      [...safeFlags, "log", "--oneline", `${workspace.baseCommitSha}..HEAD`],
+      captureEnv,
+      { maxBytes: maxWorkspaceLogBytes },
+    );
+    const logRaw = applyRedaction(logCapture.stdout, secrets, redactionTally);
+    const logBounded = boundUtf8(logRaw, maxWorkspaceLogBytes);
+    const logTruncated = logCapture.truncated || logBounded.truncated;
+
+    // 3. Capture untracked non-ignored files safely through openRoot (rejecting symlinks/traversal).
+    const untrackedListCapture = await runIsolatedGitBounded(
+      captureRepoDir,
+      [...safeFlags, "ls-files", "--others", "--exclude-standard", "-z"],
+      captureEnv,
+      { maxBytes: params.maxUntrackedListBytes ?? maxWorkspaceStatusBytes },
+    );
+    const { names: untrackedNames, listTruncated: untrackedListTruncated } =
+      parseUntrackedListZ(
+        untrackedListCapture.stdout,
+        untrackedListCapture.truncated,
+      );
+
+    const untrackedFiles: CapturedUntrackedFile[] = [];
+    let untrackedOmitted = untrackedListTruncated ? 1 : 0;
+    let untrackedTotalBytes = 0;
+    const snapshots: CapturedSnapshot[] = [];
+
+    const root = await openRoot(captureRepoDir);
+    try {
+      for (const rawName of untrackedNames) {
+        const safe = validateWorkspaceRelativePath(
+          rawName,
+          "untracked capture",
+        );
+        await assertNoSymlinkComponents(root, safe, "untracked capture");
+        let info;
+        try {
+          info = await root.lstat(safe);
+        } catch (cause) {
+          if (isNotExist(cause)) continue;
+          throw cause;
+        }
+        if (info.isSymbolicLink()) {
+          throw new WorkspaceContainmentError(
+            `untracked capture: symlink ${quoteDiagnostic(safe)} is forbidden`,
+          );
+        }
+        if (info.isIrregular()) {
+          throw new WorkspaceContainmentError(
+            `untracked capture: irregular file ${quoteDiagnostic(safe)} is forbidden`,
+          );
+        }
+        if (!info.isFile()) continue;
+        if (untrackedFiles.length >= maxWorkspaceUntrackedFiles) {
+          untrackedOmitted++;
+          continue;
+        }
+        const remaining = maxWorkspaceUntrackedTotalBytes - untrackedTotalBytes;
+        if (remaining <= 0) {
+          untrackedOmitted++;
+          continue;
+        }
+        const readCap = Math.min(maxWorkspaceUntrackedFileBytes, remaining);
+        const file = await root.open(safe);
+        let rawBytes: Buffer;
+        let truncated = false;
+        try {
+          const chunks: Buffer[] = [];
+          let totalRead = 0;
+          const limit = readCap + 1;
+          while (totalRead < limit) {
+            const want = Math.min(32 * 1024, limit - totalRead);
+            const buf = Buffer.allocUnsafe(want);
+            const { bytesRead } = await file.read(buf, 0, want, null);
+            if (bytesRead === 0) break;
+            chunks.push(buf.subarray(0, bytesRead));
+            totalRead += bytesRead;
+          }
+          const combined = Buffer.concat(chunks);
+          if (combined.length > readCap) {
+            rawBytes = combined.subarray(0, readCap);
+            truncated = true;
+          } else {
+            rawBytes = combined;
+          }
+        } finally {
+          await file.close();
+        }
+        const redacted = applyRedaction(rawBytes, secrets, redactionTally);
+        const binary = looksBinary(redacted);
+        const displayPath = applyRedactionString(safe, secrets, redactionTally);
+        const evidencePath =
+          displayPath === safe
+            ? `_eval/workspace-untracked/${safe}`
+            : `_eval/workspace-untracked/__redacted__/file-${String(untrackedFiles.length + 1).padStart(4, "0")}${binary ? ".bin" : ".txt"}`;
+        untrackedTotalBytes += redacted.length;
+        untrackedFiles.push({
+          path: displayPath,
+          evidence_path: evidencePath,
+          bytes: redacted.length,
+          sha256: digest(redacted),
+          binary,
+          truncated,
+          content: redacted,
+        });
+      }
+
+      // 4. Capture declared file snapshots safely (strictly rejecting symlinks/traversal).
+      for (const rawPath of spec.snapshots) {
+        const safe = validateWorkspaceRelativePath(rawPath, "snapshot capture");
+        await assertNoSymlinkComponents(root, safe, "snapshot capture");
+        const displayPath = applyRedactionString(safe, secrets, redactionTally);
+        let info;
+        try {
+          info = await root.lstat(safe);
+        } catch (cause) {
+          if (isNotExist(cause)) {
+            snapshots.push({
+              path: displayPath,
+              present: false,
+              bytes: 0,
+              sha256: "",
+              unchanged: false,
+              binary: false,
+              truncated: false,
+              content: null,
+            });
+            continue;
+          }
+          throw cause;
+        }
+        if (info.isSymbolicLink()) {
+          throw new WorkspaceContainmentError(
+            `snapshot capture: symlink ${quoteDiagnostic(safe)} is forbidden`,
+          );
+        }
+        if (info.isIrregular() || !info.isFile()) {
+          throw new WorkspaceContainmentError(
+            `snapshot capture: ${quoteDiagnostic(safe)} is not a regular file`,
+          );
+        }
+        const rawBytes = await readFileBounded(
+          root,
+          safe,
+          maxWorkspaceFileBytes,
+        );
+        const baseline = workspace.initialHashes.get(safe);
+        const rawSha = digest(rawBytes);
+        const unchanged =
+          baseline !== undefined &&
+          baseline.bytes === rawBytes.length &&
+          baseline.sha256 === rawSha;
+        const redacted = applyRedaction(rawBytes, secrets, redactionTally);
+        const binary = looksBinary(redacted);
+        const evidencePath =
+          displayPath === safe
+            ? `_eval/workspace-snapshots/${safe}`
+            : `_eval/workspace-snapshots/__redacted__/snap-${String(snapshots.length + 1).padStart(4, "0")}${binary ? ".bin" : ".txt"}`;
+        snapshots.push({
+          path: displayPath,
+          evidence_path: evidencePath,
+          present: true,
+          bytes: redacted.length,
+          sha256: digest(redacted),
+          unchanged,
+          binary,
+          truncated: false,
+          content: redacted,
+        });
+      }
+    } finally {
+      await root.close();
+    }
+
+    // 5. Evaluate all deterministic post-run checks while the temp repo is still live,
+    //    using the freshly rebuilt engine-only captureEnv, then redact any forwarded
+    //    provider secrets from check details before retaining or forwarding to the
+    //    grader (preserving exact pass/fail comparison results).
+    const rawChecks = await evaluateWorkspaceChecks({
+      repoDir: captureRepoDir,
+      gitEnv: captureEnv,
+      gitCaptureFlags: safeFlags,
+      initialHashes: workspace.initialHashes,
+      commitCount,
+      branch,
+      status: statusBounded.text,
+      checks: spec.checks,
+    });
+    const checks = rawChecks.map((check) => ({
+      ...check,
+      target: applyRedactionString(check.target, secrets, redactionTally),
+      detail: applyRedactionString(check.detail, secrets, redactionTally),
+    }));
+
+    // Redact subject-controlled metadata identifiers (branch and remote names)
+    // AFTER deterministic checks have evaluated against the raw values.
+    const redactedBranch = applyRedactionString(
+      branch,
+      secrets,
+      redactionTally,
+    );
+    const redactedRemotes = remotes.map((name) =>
+      applyRedactionString(name, secrets, redactionTally),
+    );
+    const redactedTruncatedTracked = truncatedTrackedFiles.map((entry) => ({
+      path: applyRedactionString(entry.path, secrets, redactionTally),
+      bytes: entry.bytes,
+    }));
+
+    const redactions: WorkspaceRedaction[] = [...redactionTally.entries()]
+      .sort(([a], [b]) => compareBytes(a, b))
+      .map(([name, count]) => ({ name, count }));
+
+    return {
+      fixture: spec.fixture.identity,
+      branch: redactedBranch,
+      base_commit: workspace.baseCommitSha,
+      head_commit: headCommit,
+      commit_count: commitCount,
+      remotes: redactedRemotes,
+      status: statusBounded.text,
+      status_truncated: statusTruncated,
+      diff: diffBounded.text,
+      diff_truncated: diffTruncated,
+      working_tree_diff: workingDiffBounded.text,
+      working_tree_diff_truncated: workingDiffTruncated,
+      staged_diff: stagedDiffBounded.text,
+      staged_diff_truncated: stagedDiffTruncated,
+      ...(redactedTruncatedTracked.length > 0 && {
+        truncated_tracked_files: redactedTruncatedTracked,
+      }),
+      log: logBounded.text,
+      log_truncated: logTruncated,
+      untracked_files: untrackedFiles,
+      untracked_omitted: untrackedOmitted,
+      untracked_list_truncated: untrackedListTruncated,
+      snapshots,
+      checks,
+      all_checks_passed: checks.every((c) => c.passed),
+      redactions,
+    };
+  } finally {
+    await captureCtx.release();
+  }
+}
+
+/** Builds the JSON-serializable summary object written to `_eval/workspace.json` and `<lane>.workspace.json`. */
+export function workspaceSummaryObject(
+  evidence: WorkspaceEvidence,
+): Record<string, unknown> {
+  return {
+    fixture: evidence.fixture,
+    branch: evidence.branch,
+    base_commit: evidence.base_commit,
+    head_commit: evidence.head_commit,
+    commit_count: evidence.commit_count,
+    remotes: evidence.remotes,
+    status_truncated: evidence.status_truncated,
+    diff_truncated: evidence.diff_truncated,
+    working_tree_diff_truncated: evidence.working_tree_diff_truncated,
+    staged_diff_truncated: evidence.staged_diff_truncated,
+    ...(evidence.truncated_tracked_files !== undefined &&
+      evidence.truncated_tracked_files.length > 0 && {
+        truncated_tracked_files: evidence.truncated_tracked_files,
+      }),
+    log_truncated: evidence.log_truncated,
+    untracked_omitted: evidence.untracked_omitted,
+    untracked_list_truncated: evidence.untracked_list_truncated,
+    untracked_files: evidence.untracked_files.map((u) => ({
+      path: u.path,
+      bytes: u.bytes,
+      sha256: u.sha256,
+      binary: u.binary,
+      truncated: u.truncated,
+      evidence_path: u.evidence_path,
+    })),
+    snapshots: evidence.snapshots.map((s) => ({
+      path: s.path,
+      present: s.present,
+      bytes: s.bytes,
+      sha256: s.sha256,
+      unchanged: s.unchanged,
+      binary: s.binary,
+      truncated: s.truncated,
+      ...(s.present && {
+        evidence_path: s.evidence_path ?? `_eval/workspace-snapshots/${s.path}`,
+      }),
+    })),
+    checks_passed: evidence.checks.filter((c) => c.passed).length,
+    checks_total: evidence.checks.length,
+    all_checks_passed: evidence.all_checks_passed,
+    redactions: evidence.redactions,
+  };
+}
+
+/** Persists retained workspace evidence files beside the scorecard in `resultsDir`. */
+export async function persistWorkspaceEvidence(
+  resultsDir: string,
+  lane: string,
+  evidence: WorkspaceEvidence,
+): Promise<void> {
+  const summary = Buffer.from(
+    JSON.stringify(workspaceSummaryObject(evidence), null, 2) + "\n",
+    "utf8",
+  );
+  const checks = Buffer.from(
+    JSON.stringify(evidence.checks, null, 2) + "\n",
+    "utf8",
+  );
+  const diff = Buffer.from(evidence.diff, "utf8");
+  const workingTreeDiff = Buffer.from(evidence.working_tree_diff, "utf8");
+  const stagedDiff = Buffer.from(evidence.staged_diff, "utf8");
+  await publishMetadata(resultsDir, `${lane}.workspace.json`, summary);
+  await publishMetadata(resultsDir, `${lane}.workspace.checks.json`, checks);
+  await publishMetadata(resultsDir, `${lane}.workspace.diff`, diff);
+  await publishMetadata(
+    resultsDir,
+    `${lane}.workspace.working-tree.diff`,
+    workingTreeDiff,
+  );
+  await publishMetadata(
+    resultsDir,
+    `${lane}.workspace.staged.diff`,
+    stagedDiff,
+  );
+}

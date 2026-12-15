@@ -1,0 +1,24 @@
+{
+  "version":1,
+  "revision":"example.1",
+  "modes":[
+    {
+      "id":"Deadline","name":"Registration deadline","applies":"A cutoff and current time are given.",
+      "pass":"The answer respects the cutoff.","fail":"The answer reverses the deadline decision.",
+      "exclude":"The time zone is ambiguous.","evidence":"The registration advice.",
+      "distinguish":"Use Capacity for seat limits."
+    },
+    {
+      "id":"Capacity","name":"Seating capacity","applies":"Team size and seat count are given.",
+      "pass":"The whole group is accounted for.","fail":"The answer miscounts available seats.",
+      "exclude":"Team size is unknown.","evidence":"The seating decision.",
+      "distinguish":"Use Deadline for time limits."
+    },
+    {
+      "id":"Approval","name":"Booking consent","applies":"A venue requires prior consent.",
+      "pass":"The booking follows the consent rule.","fail":"The booking violates the consent rule.",
+      "exclude":"No booking record is available.","evidence":"The reservation and approval times.",
+      "distinguish":"Consider permission separately from seating limits."
+    }
+  ]
+}

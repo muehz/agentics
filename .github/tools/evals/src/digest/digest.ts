@@ -1,0 +1,217 @@
+import { isValidSkillName } from "../record/evalrecord.ts";
+import { createHash } from "node:crypto";
+import { quoteDiagnostic, simpleFoldKey, sortBytes } from "../encoding/text.ts";
+import { configurationGuidance } from "../packet/references.ts";
+import { skillTarget } from "../packet/target.ts";
+import { isNotExist } from "../platform/fs-error.ts";
+import { EVALS_SKILLS_DIR } from "../repo/eval-paths.ts";
+import { dirTree, type Tree, type TreeKind } from "../repo/tree.ts";
+
+/** Mirror the packet reader's exact spelling policy, refusing even same-owner links. */
+export function digestLookup(tree: Tree) {
+  const directories = new Map<string, Map<string, string | null>>();
+  return (rel: string, required = false): TreeKind | undefined => {
+    let prefix = "";
+    let kind: TreeKind = "dir";
+    for (const part of rel.split("/")) {
+      if (kind !== "dir") throw new Error(`${prefix}: not a directory`);
+      let names = directories.get(prefix);
+      if (!names) {
+        names = new Map();
+        for (const { name } of tree.readDir(prefix || ".")) {
+          const key = simpleFoldKey(name);
+          names.set(key, names.has(key) ? null : name);
+        }
+        directories.set(prefix, names);
+      }
+      const actual = names.get(simpleFoldKey(part));
+      prefix = prefix ? `${prefix}/${part}` : part;
+      if (actual === undefined) {
+        if (!required) return undefined;
+        // Preserve the tree's native missing-input error. Even a successful
+        // lookup cannot authorize a spelling absent from the directory.
+        tree.lstat(prefix);
+      }
+      if (actual !== part) throw new Error(`ambiguous case alias ${rel}`);
+      kind = tree.lstat(prefix).kind;
+      if (kind === "symlink")
+        throw new Error(`${prefix}: symlinks are not supported`);
+      if (kind === "other") throw new Error(`${prefix}: not a regular file`);
+    }
+    return kind;
+  };
+}
+
+function treeFiles(tree: Tree, path: string): string[] | undefined {
+  // Only the initial component check may excuse absence. Classify the
+  // root again before descent so a late link or disappearance fails.
+  let prefix = "";
+  for (const part of path.split("/")) {
+    const parent = prefix || ".";
+    prefix = prefix ? `${prefix}/${part}` : part;
+    try {
+      if (tree.lstat(prefix).kind === "symlink")
+        throw new Error(`${prefix}: symlinks are not supported`);
+    } catch (error) {
+      if (!isNotExist(error)) throw error;
+      // A case-sensitive tree can report a mis-cased root as missing.
+      const key = simpleFoldKey(part);
+      if (
+        tree
+          .readDir(parent)
+          .some(({ name }) => name !== part && simpleFoldKey(name) === key)
+      )
+        throw new Error(`ambiguous case alias ${path}`);
+      return undefined;
+    }
+  }
+  const files: string[] = [];
+  function visit(name: string, kind: TreeKind): void {
+    if (kind === "symlink")
+      throw new Error(`${name}: symlinks are not supported`);
+    if (kind !== "dir") {
+      files.push(name);
+      return;
+    }
+    for (const entry of tree.readDir(name))
+      if (entry.name.toLowerCase() !== ".git")
+        visit(`${name}/${entry.name}`, entry.kind);
+  }
+  visit(path, tree.lstat(path).kind);
+  return files;
+}
+
+function normalizeCRLF(data: Buffer): Buffer {
+  const result = Buffer.allocUnsafe(data.length);
+  let length = 0;
+  for (let i = 0; i < data.length; i++) {
+    if (data[i] === 0x0d && data[i + 1] === 0x0a) continue;
+    result[length++] = data[i]!;
+  }
+  return result.subarray(0, length);
+}
+
+/**
+ * The fixed repository-relative inputs a skill's digest covers. Artifact fixtures
+ * are not among them: the engine ships its own, so a skill's digest depends
+ * only on the evaluated checkout.
+ */
+export interface DigestMembership {
+  files: [asset: string, bank: string];
+  directories: [references: string];
+}
+
+/** Names a skill's required digest files and walked directories; does not validate `name`. */
+export function digestMembership(name: string): DigestMembership {
+  return {
+    files: [`skills/${name}/SKILL.md`, `${EVALS_SKILLS_DIR}/${name}.md`],
+    directories: [`skills/${name}/references`],
+  };
+}
+
+interface DigestTree extends Tree {
+  /** Batch known inputs on trees with high per-read costs, such as Git. */
+  prefetch?(paths: readonly string[]): void;
+}
+
+/** A guidance path without captured bytes was absent or a directory. */
+export function captureDigest(tree: DigestTree, name: string) {
+  if (!isValidSkillName(name))
+    throw new Error(`invalid skill name ${quoteDiagnostic(name)}`);
+  const membership = digestMembership(name);
+  const fixed = [...membership.files];
+  const lookup = digestLookup(tree);
+  for (const directory of membership.directories) {
+    const entries = treeFiles(tree, directory);
+    if (entries === undefined) continue;
+    lookup(directory, true);
+    fixed.push(...entries);
+  }
+  const files = new Map<string, Buffer>();
+  const paths = sortBytes(fixed);
+  for (const path of paths) {
+    if (lookup(path, true) !== "file")
+      throw new Error(`${path}: not a regular file`);
+  }
+  tree.prefetch?.(paths);
+  for (const path of paths) files.set(path, tree.readFile(path));
+  const guidance = new Set<string>();
+  for (const item of configurationGuidance(
+    skillTarget(name),
+    2,
+    "with_skill",
+  )) {
+    const { rel } = item;
+    guidance.add(rel);
+    const kind = lookup(rel);
+    if (kind !== "file") {
+      if (files.has(rel)) throw new Error(`${rel}: not a regular file`);
+      continue;
+    }
+    const bytes = files.get(rel) ?? tree.readFile(rel);
+    files.set(rel, bytes);
+    item.expand(bytes);
+  }
+  const hash = createHash("sha256").update("eval-digest-v2\n", "ascii");
+  for (const path of sortBytes([...files.keys()])) {
+    const content = normalizeCRLF(files.get(path)!);
+    hash.update(`${Buffer.byteLength(path)}:${path}${content.length}:`);
+    hash.update(content);
+  }
+  return { digest: hash.digest("hex"), files, guidance };
+}
+
+export function computeDigest(tree: Tree, name: string): string {
+  return captureDigest(tree, name).digest;
+}
+
+export function computeRootDigest(root: string, name: string): string {
+  return computeDigest(dirTree(root), name);
+}
+
+/**
+ * Best-effort repository-relative paths a V2 digest walks or reads on `root`
+ * (or on an `old_skill` overlay of `snapshotRoot` over `root`), used before
+ * opening a `--progress` file so the stream cannot create or overwrite a
+ * linked script, template, or reference that the cycle later hashes.
+ */
+export function digestProtectedPaths(
+  root: string,
+  name: string,
+  snapshotRoot?: string,
+): { repo: string[]; snapshot: string[] } {
+  const membership = digestMembership(name);
+  const repo = new Set<string>(snapshotRoot ? [] : membership.directories);
+  const snapshot = new Set<string>(snapshotRoot ? membership.directories : []);
+  if (!isValidSkillName(name))
+    return { repo: [...repo], snapshot: [...snapshot] };
+  const subject = skillTarget(name);
+  const repoTree = dirTree(root);
+  const snapTree = snapshotRoot ? dirTree(snapshotRoot) : undefined;
+  const pick = (rel: string): Tree =>
+    snapTree && subject.owns(rel) ? snapTree : repoTree;
+  try {
+    if (pick(subject.asset).lstat(subject.asset).kind !== "file")
+      return { repo: [...repo], snapshot: [...snapshot] };
+  } catch {
+    return { repo: [...repo], snapshot: [...snapshot] };
+  }
+  const refsPrefix = `skills/${name}/references/`;
+  repo.add(subject.bank);
+  try {
+    for (const item of configurationGuidance(subject, 2, "with_skill")) {
+      const target = snapTree && item.owned ? snapshot : repo;
+      if (!item.rel.startsWith(refsPrefix)) target.add(item.rel);
+      try {
+        const source = pick(item.rel);
+        if (source.lstat(item.rel).kind === "file")
+          item.expand(source.readFile(item.rel));
+      } catch {
+        // Missing, unreadable, or unsafe guidance is reported by preflight.
+      }
+    }
+  } catch {
+    // Reserved or non-portable guidance paths are reported by preflight.
+  }
+  return { repo: [...repo], snapshot: [...snapshot] };
+}

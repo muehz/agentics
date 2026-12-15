@@ -11,7 +11,7 @@ import {
   seams,
 } from "./files.ts";
 
-const DIRECTORY = "evals/skills";
+const DIRECTORY = ".github/evals/skills";
 const REQUIRED = new Set(["happy", "edge", "routing_boundary", "adversarial"]);
 
 /** A content violation's identity in the skill's tolerated rows. */

@@ -1,0 +1,38 @@
+{
+  "Provider": "codex",
+  "RequestedModel": "",
+  "ReportedModels": null,
+  "N": 0,
+  "Overall": 0,
+  "MinScenario": 0,
+  "Verdict": "error",
+  "ByCriterion": {},
+  "ScenarioOveralls": null,
+  "Recommendations": null,
+  "TopFixes": null,
+  "Missing": null,
+  "Diagnostics": null,
+  "Assertions": {
+    "Passed": 0,
+    "Total": 0
+  },
+  "ScenarioAssertions": null,
+  "AdjudicatedAssertions": {
+    "Passed": 0,
+    "Total": 0
+  },
+  "DurationMS": {
+    "N": 0,
+    "Mean": 0,
+    "Min": 0,
+    "Max": 0,
+    "Spread": 0
+  },
+  "Tokens": {
+    "N": 0,
+    "Mean": 0,
+    "Min": 0,
+    "Max": 0,
+    "Spread": 0
+  }
+}

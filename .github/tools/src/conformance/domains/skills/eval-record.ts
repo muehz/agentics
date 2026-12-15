@@ -7,7 +7,7 @@ import { repoFileErrorOf } from "../../repo-file-error.ts";
 import { oneLine } from "../../text.ts";
 import { assetFiles, auditFileError, checkedRepoPath } from "./files.ts";
 
-const RECORD = "evals/skills.yaml";
+const RECORD = ".github/evals/skills.yaml";
 
 type Entry = { status: string; digest: string };
 

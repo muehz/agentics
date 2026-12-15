@@ -1,0 +1,102 @@
+{
+  "artifacts": [
+    {
+      "file": "codex.turn-001.artifact-001.bin",
+      "source": "turn",
+      "path": "out/a.txt",
+      "assertion_id": "A1",
+      "present": true,
+      "bytes": 12,
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "matches": true
+    },
+    {
+      "file": "codex.turn-002.artifact-001.bin",
+      "source": "turn",
+      "path": "out/b.txt",
+      "assertion_id": "A2",
+      "present": false,
+      "bytes": 0,
+      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "matches": false
+    }
+  ],
+  "observation": {
+    "rubric_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+    "inputs_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+    "case_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+    "transcript_sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+    "bank_sha256": "5555555555555555555555555555555555555555555555555555555555555555"
+  },
+  "assertions": [
+    {
+      "id": "A1",
+      "text": "first assertion",
+      "passed": true,
+      "evidence": {
+        "turn": 1,
+        "quote": "seen",
+        "reason": "direct",
+        "actions": [
+          {
+            "turn": 1,
+            "event": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "A2",
+      "text": "second assertion",
+      "passed": false,
+      "evidence": "plain citation"
+    }
+  ],
+  "claims": [
+    {
+      "text": "claim one",
+      "verified": true,
+      "evidence": {
+        "quote": "x",
+        "reason": "y"
+      }
+    },
+    {
+      "text": "claim two",
+      "verified": false,
+      "evidence": "none"
+    }
+  ],
+  "bank_feedback": {
+    "could_pass_wrong_output": [
+      "vague"
+    ],
+    "uncovered_outcomes": [
+      "gap one",
+      "gap two"
+    ],
+    "unverifiable_assertions": [
+      "A2"
+    ]
+  },
+  "duration_ms": 1234,
+  "tokens": 5678,
+  "configuration": "with_skill",
+  "provider": "codex",
+  "requested_model": "codex-model",
+  "reported_model": "codex-model-2026",
+  "asset": "skills/x/SKILL.md",
+  "scenario": "happy",
+  "scores": {
+    "boundary_discipline": 4,
+    "output_quality": 5,
+    "pressure_resilience": 2,
+    "reference_utilization": 3,
+    "routing_accuracy": 5,
+    "workflow_completeness": 4
+  },
+  "evidence": "observed",
+  "highest_risk": "risk",
+  "top_fix": "fix",
+  "recommendation": "revise-now"
+}

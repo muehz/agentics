@@ -210,7 +210,7 @@ extensions/
 /docs/specs/unassigned/
 
 # Raw eval captures stay local; CI uploads them as expiring workflow artifacts.
-/evals/runs/
+/.github/evals/runs/
 
 # Go coverage profiles and Cobertura reports (CONTRIBUTING.md's documented
 # local reproduction, and the Go coverage report in .github/workflows/validate.yml)

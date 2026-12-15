@@ -28,13 +28,13 @@ function companions(root: string, id: string, role: string) {
     "-z",
     id,
     "--",
-    "evals/skills/",
+    ".github/evals/skills/",
   );
   const files = new Map<string, string[]>();
   for (const entry of listing.split("\0")) {
     if (!entry.endsWith(".tolerated.tsv")) continue;
     const match =
-      /^100(?:644|755) blob ([0-9a-f]{40})\t(evals\/skills\/[^/]+)$/.exec(
+      /^100(?:644|755) blob ([0-9a-f]{40})\t(\.github\/evals\/skills\/[^/]+)$/.exec(
         entry,
       );
     if (!match)

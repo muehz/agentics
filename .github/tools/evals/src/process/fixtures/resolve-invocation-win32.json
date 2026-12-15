@@ -1,0 +1,131 @@
+{
+  "goVersion": "go1.27.4",
+  "sourceCommit": "5b18b29cdab637b56f5088b796884caa1545a406",
+  "rows": {
+    "native-argv": {
+      "application": "@DIR@\\tool.exe",
+      "commandLine": "@EXE_ARGV0@ \"space value\" a\\\"b \"\" \"tail \\\\\"",
+      "error": ""
+    },
+    "batch-argv": {
+      "application": "@SYSTEM_COMMAND@",
+      "commandLine": "@SYSTEM_ARGV0@ /d /v:off /s /c \"@CMD_ARGV0@ --model m \"\" \"a\tb\"\"",
+      "error": ""
+    },
+    "relative-extension-candidate": {
+      "application": ".\\missing.exe",
+      "commandLine": ".\\missing.exe",
+      "error": ""
+    },
+    "cwd-extension-candidate": {
+      "application": "@DIR@\\missing.exe",
+      "commandLine": "missing.exe",
+      "error": ""
+    },
+    "absolute-extension-candidate": {
+      "application": "",
+      "commandLine": "",
+      "error": "lookpath @DIR@\\missing.exe: The system cannot find the file specified."
+    },
+    "absolute-unrecognized-extension": {
+      "application": "",
+      "commandLine": "",
+      "error": "managed command has unsafe exec.Cmd state: absolute executable requires exact path: @DIR@\\missing.weird"
+    },
+    "absolute-extensionless": {
+      "application": "",
+      "commandLine": "",
+      "error": "managed command has unsafe exec.Cmd state: absolute extensionless executable requires resolved Path: @DIR@\\extensionless"
+    },
+    "drive-relative-with-cwd": {
+      "application": "",
+      "commandLine": "",
+      "error": "managed command has unsafe exec.Cmd state: rooted or drive-relative executable with Dir is unsupported"
+    },
+    "rooted-with-cwd": {
+      "application": "",
+      "commandLine": "",
+      "error": "managed command has unsafe exec.Cmd state: rooted or drive-relative executable with Dir is unsupported"
+    },
+    "bare": {
+      "application": "",
+      "commandLine": "",
+      "error": "managed command has unsafe exec.Cmd state: manual bare executable requires resolved Path"
+    },
+    "empty": {
+      "application": "",
+      "commandLine": "",
+      "error": "empty executable"
+    },
+    "batch-percent": {
+      "application": "",
+      "commandLine": "",
+      "error": "batch argument contains unsupported shell metacharacter"
+    },
+    "batch-bang": {
+      "application": "",
+      "commandLine": "",
+      "error": "batch argument contains unsupported shell metacharacter"
+    },
+    "batch-caret": {
+      "application": "",
+      "commandLine": "",
+      "error": "batch argument contains unsupported shell metacharacter"
+    },
+    "batch-ampersand": {
+      "application": "",
+      "commandLine": "",
+      "error": "batch argument contains unsupported shell metacharacter"
+    },
+    "batch-pipe": {
+      "application": "",
+      "commandLine": "",
+      "error": "batch argument contains unsupported shell metacharacter"
+    },
+    "batch-less-than": {
+      "application": "",
+      "commandLine": "",
+      "error": "batch argument contains unsupported shell metacharacter"
+    },
+    "batch-greater-than": {
+      "application": "",
+      "commandLine": "",
+      "error": "batch argument contains unsupported shell metacharacter"
+    },
+    "batch-quote": {
+      "application": "",
+      "commandLine": "",
+      "error": "batch argument contains unsupported shell metacharacter"
+    },
+    "batch-open-paren": {
+      "application": "",
+      "commandLine": "",
+      "error": "batch argument contains unsupported shell metacharacter"
+    },
+    "batch-close-paren": {
+      "application": "",
+      "commandLine": "",
+      "error": "batch argument contains unsupported shell metacharacter"
+    },
+    "batch-carriage-return": {
+      "application": "",
+      "commandLine": "",
+      "error": "batch argument contains unsupported shell metacharacter"
+    },
+    "batch-newline": {
+      "application": "",
+      "commandLine": "",
+      "error": "batch argument contains unsupported shell metacharacter"
+    },
+    "batch-control": {
+      "application": "",
+      "commandLine": "",
+      "error": "batch argument contains unsupported shell metacharacter"
+    },
+    "batch-trailing-backslash": {
+      "application": "",
+      "commandLine": "",
+      "error": "batch argument contains unsupported shell metacharacter"
+    }
+  }
+}

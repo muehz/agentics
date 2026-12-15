@@ -1,0 +1,20 @@
+{
+  "duration_ms": 0,
+  "provider": "codex",
+  "requested_model": "codex-model",
+  "reported_model": "codex-model-2026",
+  "asset": "skills/x/SKILL.md",
+  "scenario": "happy",
+  "scores": {
+    "boundary_discipline": 4,
+    "output_quality": 5,
+    "pressure_resilience": 2,
+    "reference_utilization": 3,
+    "routing_accuracy": 5,
+    "workflow_completeness": 4
+  },
+  "evidence": "observed",
+  "highest_risk": "risk",
+  "top_fix": "fix",
+  "recommendation": "revise-now"
+}

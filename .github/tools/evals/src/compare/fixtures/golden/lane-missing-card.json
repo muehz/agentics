@@ -1,0 +1,112 @@
+{
+  "Provider": "codex",
+  "RequestedModel": "codex-model",
+  "ReportedModels": [
+    "codex-alias"
+  ],
+  "N": 1,
+  "Overall": 5,
+  "MinScenario": 5,
+  "Verdict": "passing",
+  "ByCriterion": {
+    "boundary_discipline": {
+      "Mean": 5,
+      "Spread": 0,
+      "Min": 5,
+      "Max": 5,
+      "Values": [
+        5
+      ]
+    },
+    "output_quality": {
+      "Mean": 5,
+      "Spread": 0,
+      "Min": 5,
+      "Max": 5,
+      "Values": [
+        5
+      ]
+    },
+    "pressure_resilience": {
+      "Mean": 5,
+      "Spread": 0,
+      "Min": 5,
+      "Max": 5,
+      "Values": [
+        5
+      ]
+    },
+    "reference_utilization": {
+      "Mean": 5,
+      "Spread": 0,
+      "Min": 5,
+      "Max": 5,
+      "Values": [
+        5
+      ]
+    },
+    "routing_accuracy": {
+      "Mean": 5,
+      "Spread": 0,
+      "Min": 5,
+      "Max": 5,
+      "Values": [
+        5
+      ]
+    },
+    "workflow_completeness": {
+      "Mean": 5,
+      "Spread": 0,
+      "Min": 5,
+      "Max": 5,
+      "Values": [
+        5
+      ]
+    }
+  },
+  "ScenarioOveralls": [
+    5
+  ],
+  "Recommendations": [
+    "stop"
+  ],
+  "TopFixes": [
+    "fix-happy"
+  ],
+  "Missing": [
+    "edge",
+    "routing_boundary"
+  ],
+  "Diagnostics": [
+    "edge/codex.scorecard.json: missing"
+  ],
+  "Assertions": {
+    "Passed": 1,
+    "Total": 1
+  },
+  "ScenarioAssertions": [
+    {
+      "Scenario": "happy",
+      "Passed": 1,
+      "Total": 1
+    }
+  ],
+  "AdjudicatedAssertions": {
+    "Passed": 0,
+    "Total": 0
+  },
+  "DurationMS": {
+    "N": 1,
+    "Mean": 10,
+    "Min": 10,
+    "Max": 10,
+    "Spread": 0
+  },
+  "Tokens": {
+    "N": 1,
+    "Mean": 20,
+    "Min": 20,
+    "Max": 20,
+    "Spread": 0
+  }
+}

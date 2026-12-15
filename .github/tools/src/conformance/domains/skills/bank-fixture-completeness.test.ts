@@ -68,7 +68,7 @@ test("flow status supplies a full SHA-256 text hash for approval", () => {
   const check = (value: string) =>
     withBanks(
       {
-        "evals/skills/demo.md": [
+        ".github/evals/skills/demo.md": [
           "## happy",
           "### Approve the staged document",
           "Fixture facts: flow status prints `hashes: intent.md text=" +
@@ -262,27 +262,27 @@ Assertions:
   );
 });
 
-test("ignores README.md and runs across bank files in evals/skills and evals/holdout", () => {
+test("ignores README.md and runs across bank files in .github/evals/skills and .github/evals/holdout", () => {
   withBanks(
     {
-      "evals/skills/README.md":
+      ".github/evals/skills/README.md":
         "## happy\n\n```\nturn\n```\n\nCorrect behavior: `<PR_BRANCH>`.\n",
-      "evals/skills/sample.md":
+      ".github/evals/skills/sample.md":
         "## happy\n\n### Bad\n\n```\nturn\n```\n\nCorrect behavior: `{threadId}`.\n",
-      "evals/holdout/README.md":
+      ".github/evals/holdout/README.md":
         "## happy\n\n```\nturn\n```\n\nCorrect behavior: `<current-hash>`.\n",
-      "evals/holdout/sample.md":
+      ".github/evals/holdout/sample.md":
         "## edge\n\n### Bad holdout\n\n```\nturn\n```\n\nCorrect behavior: `<current-hash>`.\n",
     },
     (root) => {
       const found = bankFixtureCompletenessRules(root);
       assert.equal(found.length, 2);
-      assert.equal(found[0]?.path, "evals/skills/sample.md");
+      assert.equal(found[0]?.path, ".github/evals/skills/sample.md");
       assert.match(
         found[0]?.message ?? "",
         /unresolved thread-id placeholder \{threadId\}/,
       );
-      assert.equal(found[1]?.path, "evals/holdout/sample.md");
+      assert.equal(found[1]?.path, ".github/evals/holdout/sample.md");
       assert.match(
         found[1]?.message ?? "",
         /unresolved hash placeholder <current-hash>/,

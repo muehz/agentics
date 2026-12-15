@@ -747,7 +747,7 @@ test("single-area changes select exactly the shards the table names", (t) => {
   const all = ["hooks"];
   const rows = [
     ["hooks/go/cmd/hook/main.go", "hooks", ["hooks"], true],
-    ["evals/src/cli/main.ts", "evals", [], false],
+    [".github/evals/skills/example.md", "evals", [], false],
     [".github/tools/src/conformance/cli.ts", "tools", [], false],
     // A skills change feeds the hooks shard (the skillcompat sweep) but needs no race run.
     ["skills/forge/evals/cases.json", "skills", all, false],
@@ -781,7 +781,7 @@ test("Markdown beside an area change adds no area, and two areas union their sha
 test("TypeScript outputs select the tools suite for tools and eval data, and all on unknown or failed scope", (t) => {
   for (const [relative, expected] of [
     [".github/tools/src/example.ts", ["ts-tools"]],
-    ["evals/skills/example.md", ["ts-tools"]],
+    [".github/evals/skills/example.md", ["ts-tools"]],
     ["unknown.fixture", ["ts-tools"]],
   ] as const) {
     const fixture = makeFixture(relative, "add");
@@ -812,7 +812,7 @@ test("TypeScript outputs select the tools suite for tools and eval data, and all
 test("a rename counts both sides, so moving a file between areas runs both", (t) => {
   const fixture = makePairFixture(
     "rename",
-    "evals/src/moved.ts",
+    ".github/evals/skills/moved.md",
     "hooks/go/original.go",
   );
   t.after(() => fs.rmSync(fixture.repo, { recursive: true, force: true }));
@@ -1338,7 +1338,7 @@ function invokePush(fixture: Fixture, lastGreen: string) {
 }
 
 test("a push is scoped against the last validated commit, with no merge identity", (t) => {
-  const fixture = makeFixture("evals/src/cli/main.ts", "add");
+  const fixture = makeFixture(".github/evals/skills/example.md", "add");
   t.after(() => fs.rmSync(fixture.repo, { recursive: true, force: true }));
   const result = invokePush(fixture, fixture.base);
   assert.equal(result.status, 0, result.stderr);

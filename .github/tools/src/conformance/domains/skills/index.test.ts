@@ -99,14 +99,7 @@ import {
 } from "../../testing/skills-repo.ts";
 import { writeStandardsBaseline } from "../../testing/standards-baseline.ts";
 import { definedEnv } from "../tools/exec.ts";
-import {
-  EVALS_CLI_ENV,
-  EVALS_ROOT_ENV,
-  evalsRoot,
-  isDirectory,
-  runEvalsCheck,
-  SKIP_LINE,
-} from "./eval-check.ts";
+import { EVALS_CLI_ENV, runEvalsCheck } from "./eval-check.ts";
 import { INLINE_FAMILY } from "./frontmatter.ts";
 import {
   FAMILIES,
@@ -840,7 +833,7 @@ const EXPECTED: Readonly<Record<string, Failure[]>> = {
     {
       rule: "eval-history-footer",
       path: "skills/prototype/SKILL.md",
-      message: `retired '## Validation history' footer found ${EM} record evals in evals/skills.yaml instead`,
+      message: `retired '## Validation history' footer found ${EM} record evals in .github/evals/skills.yaml instead`,
     },
   ],
   "eval-frontmatter-clean": [
@@ -848,7 +841,7 @@ const EXPECTED: Readonly<Record<string, Failure[]>> = {
       rule: "eval-frontmatter-clean",
       path: "skills/prototype/SKILL.md",
       message:
-        "frontmatter holds metadata.eval-status; eval results belong in evals/skills.yaml, not in the skill file",
+        "frontmatter holds metadata.eval-status; eval results belong in .github/evals/skills.yaml, not in the skill file",
     },
   ],
   "orchestration-file-present": [
@@ -1151,14 +1144,11 @@ test("offline eval contract a missing explicit engine is an audit error even wit
     const result = await run(root, options, {
       families: FAMILIES,
       evalsInvocation: {
-        env: { [EVALS_ROOT_ENV]: path.join(root, "absent") },
+        env: { [EVALS_CLI_ENV]: path.join(root, "absent") },
         diagnostics: (line) => lines.push(line),
       },
     });
-    assert.match(
-      result.error ?? "",
-      /AGX_EVALS_ROOT .* is not an accessible directory/,
-    );
+    assert.match(result.error ?? "", /evals CLI .*absent is missing/);
     assert.deepEqual(result.failures, []);
     assert.deepEqual(lines, [historyWarning]);
   });
@@ -1189,14 +1179,17 @@ test("offline eval contract distinguishes a missing record from an unreadable on
     ]);
     mkdir(root, EVAL_RECORD_PATH);
     const unreadable = await run(root, options, CLEAN);
-    assert.match(unreadable.error ?? "", /reading evals\/skills\.yaml/);
+    assert.match(
+      unreadable.error ?? "",
+      /reading \.github\/evals\/skills\.yaml/,
+    );
     assert.deepEqual(unreadable.failures, []);
   });
 });
 
 test("offline eval contract fixture seeding preserves a bank written before its skill", async () => {
   await withSkillsRepo(async (root) => {
-    const bank = "evals/skills/new-skill.md";
+    const bank = ".github/evals/skills/new-skill.md";
     writeFile(root, bank, "# No categories\n");
     writeFile(root, "skills/new-skill/SKILL.md", skillMD("new-skill"));
     const result = await run(root, options, CLEAN);
@@ -1408,16 +1401,6 @@ const DEPS_SKIP =
   HAVE_DEPS || process.env["CI"] === "true"
     ? false
     : "this checkout has no node_modules/yaml; run npm ci --ignore-scripts";
-/** The optional engine checkout used for supplemental comparison. */
-const CLONE = evalsRoot(CHECKOUT, process.env);
-const HAVE_CLONE = isDirectory(CLONE);
-const CLONE_SKIP =
-  HAVE_CLONE || process.env[EVALS_ROOT_ENV]
-    ? DEPS_SKIP
-    : `${SKIP_LINE} at ${CLONE}; set ${EVALS_ROOT_ENV} to a muehz/evals clone to run this test`;
-const NO_CLONE_SKIP = isDirectory(evalsRoot(CHECKOUT, {}))
-  ? "the checkout has an implicit evals sibling"
-  : DEPS_SKIP;
 
 /** Runs the registered skills domain on `repo` from `cwd` with `env`, as the CLI does. */
 function runSkillsCli(
@@ -1441,31 +1424,16 @@ function runSkillsCli(
 }
 
 test(
-  "the registered skills domain passes this checkout with the evals clone and only a history warning",
-  { skip: CLONE_SKIP },
+  "the registered skills domain passes this checkout with the in-repo engine and only a history warning",
+  { skip: DEPS_SKIP },
   () => {
+    assert.ok(HAVE_DEPS, "CI must install node_modules before this test runs");
     const env: Record<string, string | undefined> = { ...process.env };
     delete env["AGX_CONFORMANCE_EVALS_CLI"];
     delete env[ENV_SHORT];
     const child = runSkillsCli(CHECKOUT, CHECKOUT, env);
     assert.equal(child.stdout, "PASS skills\n");
     assert.equal(child.stderr, historyWarning);
-    assert.equal(child.status, 0);
-  },
-);
-
-test(
-  "the registered skills domain passes this checkout with no evals clone and reports both omitted comparisons",
-  { skip: NO_CLONE_SKIP },
-  () => {
-    assert.ok(HAVE_DEPS, "CI must install node_modules before this test runs");
-    const env: Record<string, string | undefined> = { ...process.env };
-    delete env[EVALS_ROOT_ENV];
-    delete env[EVALS_CLI_ENV];
-    delete env[ENV_SHORT];
-    const child = runSkillsCli(CHECKOUT, CHECKOUT, env);
-    assert.equal(child.stdout, "PASS skills\n");
-    assert.equal(child.stderr, `${historyWarning}${SKIP_LINE}\n`);
     assert.equal(child.status, 0);
   },
 );
@@ -1478,7 +1446,11 @@ test(
     await withSkillsRepo(async (root) => {
       remove(root, EVAL_RECORD_PATH);
       const marker = path.join(root, "planted-ran.txt");
-      for (const file of ["src/cli/main.ts", "evals/src/cli/main.ts"]) {
+      for (const file of [
+        "src/cli/main.ts",
+        "evals/src/cli/main.ts",
+        ".github/tools/evals/src/cli/main.ts",
+      ]) {
         writeFile(
           root,
           file,
@@ -1497,11 +1469,9 @@ test(
       assert.match(output, /^(PASS|FAIL|ERROR) skills/m, output);
       assert.match(
         output,
-        /^FAIL skills \[eval-record-valid\] evals\/skills\.yaml/m,
+        /^FAIL skills \[eval-record-valid\] \.github\/evals\/skills\.yaml/m,
         output,
       );
-      if (!HAVE_CLONE && !env[EVALS_ROOT_ENV])
-        assert.match(child.stderr, /^skipped: no sibling evals clone$/m);
       assert.equal(existsSync(marker), false, "the planted evals CLI ran");
     });
   },
@@ -1895,9 +1865,12 @@ test("a target with a vertical tab", async () => {
   );
 });
 
-test("a top-level evals tree holding a garbage SKILL.md", async () => {
+test("a .github/evals tree holding a garbage SKILL.md", async () => {
   assert.deepEqual(
-    await auditSlice(METADATA_SLICE, put("evals/a/skills/x/SKILL.md", GARBAGE)),
+    await auditSlice(
+      METADATA_SLICE,
+      put(".github/evals/a/skills/x/SKILL.md", GARBAGE),
+    ),
     CLEAN_RUN,
   );
 });

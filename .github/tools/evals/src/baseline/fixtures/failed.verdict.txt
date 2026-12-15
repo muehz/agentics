@@ -1,0 +1,9 @@
+bank: intent structurally valid
+cards: 0/4 present
+copilot/m: incomplete
+  happy: failed: scorecard: invalid scorecard: scores.routing_accuracy = 9, want 0 through 5
+  edge: failed: scorecard: invalid scorecard: scores.routing_accuracy = 9, want 0 through 5
+  routing_boundary: failed: scorecard: invalid scorecard: scores.routing_accuracy = 9, want 0 through 5
+  adversarial: failed: scorecard: invalid scorecard: scores.routing_accuracy = 9, want 0 through 5
+classification: incomplete
+retest: not-needed

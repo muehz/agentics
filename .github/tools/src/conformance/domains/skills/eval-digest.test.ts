@@ -21,13 +21,13 @@ import { FAMILY } from "./eval-check.ts";
 import { checkEvalDigests, computeEvalDigest } from "./eval-digest.ts";
 import { checkEvalRecord } from "./eval-record.ts";
 
-const RECORD = "evals/skills.yaml";
-const BANK = "evals/skills/demo.md";
+const RECORD = ".github/evals/skills.yaml";
+const BANK = ".github/evals/skills/demo.md";
 const ASSET = "skills/demo/SKILL.md";
 const REFS = "skills/demo/references";
 const NESTED = REFS + "/nested/\u03a9.md";
 const DIGEST =
-  "c198ac76ea805338f1fecaa4690475aeb29844c8c85c154ea4addb1e4651c7a7";
+  "3062007178b715e87b708d2dc377f8f844a16afc5e218b7985d34f56a582ee94";
 const bank = ["happy", "edge", "routing_boundary", "adversarial"]
   .map(
     (category) =>
@@ -85,8 +85,18 @@ test("references are optional and other skill files are excluded", (t) => {
   writeFile(root, "skills/demo/scripts/run.ts", "example");
   assert.equal(
     computeEvalDigest(root, "demo"),
-    "6a0378d3910c2567c053a4ea8ed7847645d4420229ab22d805d06cd7056ad897",
+    "c86ddd39c5b54fc62b6f5d5ad2505f23a39175355f04232af80f4180094b3fd4",
   );
+});
+
+test("the in-repo digest covers linked guidance outside references", (t) => {
+  const root = fixture(t);
+  const script = "skills/demo/scripts/run.sh";
+  writeFile(root, ASSET, "[run](scripts/run.sh)\n");
+  writeFile(root, script, "first\n");
+  const before = computeEvalDigest(root, "demo");
+  writeFile(root, script, "second\n");
+  assert.notEqual(computeEvalDigest(root, "demo"), before);
 });
 
 const changes: [string, (root: string) => void, RegExp][] = [
@@ -142,7 +152,7 @@ const changes: [string, (root: string) => void, RegExp][] = [
   [
     "missing pinned bank",
     (root) => unlinkSync(path.join(root, BANK)),
-    /evals\/skills\/demo\.md: does not exist/,
+    /\.github\/evals\/skills\/demo\.md: does not exist/,
   ],
 ];
 
@@ -157,11 +167,11 @@ test("a directory in place of a bank invalidates the digest and stops the audit"
       rule: "eval-digest",
       path: RECORD,
       message:
-        "skills.demo: cannot verify passing evaluation: evals/skills/demo.md: is not a regular file",
+        "skills.demo: cannot verify passing evaluation: .github/evals/skills/demo.md: not a regular file",
     },
   ]);
   await assert.rejects(findings(root), {
-    message: /^skills: reading evals\/skills\/demo\.md: /,
+    message: /^skills: reading \.github\/evals\/skills\/demo\.md: /,
   });
   assert.deepEqual(readFileSync(path.join(root, RECORD)), before);
 });
@@ -188,12 +198,12 @@ test(
   async (t) => {
     const root = fixture(t);
     const original = path.join(root, "original");
-    const dir = path.join(root, "evals/skills");
+    const dir = path.join(root, ".github/evals/skills");
     renameSync(dir, original);
     assert.ok(linkDirectory(original, dir));
     await assert.rejects(
       findings(root),
-      /evals\/skills: passes through a link/,
+      /\.github\/evals\/skills: passes through a link/,
     );
   },
 );
@@ -240,7 +250,9 @@ for (const rel of [REFS, REFS + "/nested"]) {
         errors.map((f) => f.path),
         [RECORD],
       );
-      assert.ok(errors[0]!.message.includes(rel + ": passes through a link"));
+      assert.ok(
+        errors[0]!.message.includes(rel + ": symlinks are not supported"),
+      );
     },
   );
 }

@@ -1,0 +1,82 @@
+[
+    {
+        "input": "",
+        "output": "\"\""
+    },
+    {
+        "input": "plain",
+        "output": "plain"
+    },
+    {
+        "input": "two words",
+        "output": "\"two words\""
+    },
+    {
+        "input": "\t",
+        "output": "\"\t\""
+    },
+    {
+        "input": "a\tb",
+        "output": "\"a\tb\""
+    },
+    {
+        "input": "\"",
+        "output": "\\\""
+    },
+    {
+        "input": "a\"b",
+        "output": "a\\\"b"
+    },
+    {
+        "input": "\\",
+        "output": "\\"
+    },
+    {
+        "input": "a\\",
+        "output": "a\\"
+    },
+    {
+        "input": "a b\\",
+        "output": "\"a b\\\\\""
+    },
+    {
+        "input": "a\\\\\"b",
+        "output": "a\\\\\\\\\\\"b"
+    },
+    {
+        "input": "a\\\"b",
+        "output": "a\\\\\\\"b"
+    },
+    {
+        "input": "a\\\\\\\"b",
+        "output": "a\\\\\\\\\\\\\\\"b"
+    },
+    {
+        "input": "a b\\\\",
+        "output": "\"a b\\\\\\\\\""
+    },
+    {
+        "input": "\"quoted\"",
+        "output": "\\\"quoted\\\""
+    },
+    {
+        "input": "日本語",
+        "output": "日本語"
+    },
+    {
+        "input": "😀 space",
+        "output": "\"😀 space\""
+    },
+    {
+        "input": "a\nb",
+        "output": "a\nb"
+    },
+    {
+        "input": "a\rb",
+        "output": "a\rb"
+    },
+    {
+        "input": "a\u0000b",
+        "output": "a\u0000b"
+    }
+]

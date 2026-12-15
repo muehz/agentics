@@ -17,29 +17,25 @@ import { checkEvalRecord } from "./eval-record.ts";
 import { applyTolerated } from "./eval-tolerated.ts";
 
 // Trust rule: the checkout being audited never supplies the code that audits it. The evals CLI this family runs is
-// the engine in the muehz/evals clone beside the suite's own checkout root (`<root>/../evals`), or in the directory
-// `AGX_EVALS_ROOT` names. The suite's root is computed from this module's location and from nothing else: never
-// from `--repo`, a manifest, or any file read from the audited checkout, and the audited checkout cannot set an
-// environment variable. The retired `AGX_CONFORMANCE_TOOLS` variable is not honoured as a trust source: setting it
-// changes nothing. `AGX_CONFORMANCE_EVALS_CLI` is a test seam: an absolute script path run in place of the engine's
-// main entry, so a test can feed the family a canned stream. Without a configured engine, a missing sibling skips
-// only the supplemental comparison.
+// the in-repo engine under the suite's own trusted checkout root (`<trusted>/.github/tools/evals/src/cli/main.ts`).
+// The suite's root is computed from this module's location and from nothing else: never from `--repo`, a manifest, or
+// any file read from the audited checkout, and the audited checkout cannot set an environment variable. The retired
+// `AGX_CONFORMANCE_TOOLS` variable is not honoured as a trust source: setting it changes nothing.
+// `AGX_CONFORMANCE_EVALS_CLI` is a test seam: an absolute script path run in place of the engine's main entry, so a
+// test can feed the family a canned stream.
 
 /** The environment variable that replaces the evals CLI script; a test seam, never set by CI. */
 export const EVALS_CLI_ENV = "AGX_CONFORMANCE_EVALS_CLI";
-
-/** The environment variable that names the muehz/evals clone in place of the sibling `../evals`. */
-export const EVALS_ROOT_ENV = "AGX_EVALS_ROOT";
-
-/** The diagnostic when only the optional engine comparison is skipped. */
-export const SKIP_LINE = "skipped: no sibling evals clone";
 
 /** The flags node runs the evals CLI with, before the script. */
 export const NODE_FLAGS: readonly string[] = [
   "--disable-warning=ExperimentalWarning",
 ];
 
-/** The engine's main entry, relative to the root of a muehz/evals clone. */
+/** The in-repo eval engine directory, relative to the trusted repository root. */
+const ENGINE_DIR = [".github", "tools", "evals"];
+
+/** The engine's main entry, relative to the eval engine root. */
 const MAIN_ENTRY = ["src", "cli", "main.ts"];
 
 /** How many trailing stderr lines an audit error carries. */
@@ -55,59 +51,36 @@ export function trustedRoot(): string {
   );
 }
 
-/**
- * The muehz/evals clone the eval rules run from: `AGX_EVALS_ROOT` when it is set and not empty, made absolute, and
- * the sibling of the trusted root otherwise. Whether the directory exists is the caller's question.
- */
-export function evalsRoot(trusted: string, env: Env): string {
-  const override = env[EVALS_ROOT_ENV];
-  return override === undefined || override === ""
-    ? path.resolve(trusted, "..", "evals")
-    : path.resolve(override);
+/** The in-repo eval engine root inside the trusted Agentics checkout at `trusted`. */
+export function evalsRoot(trusted: string): string {
+  return path.join(trusted, ...ENGINE_DIR);
 }
 
-/** The engine's main entry inside the evals clone at `root`. */
+/** The engine's main entry inside the eval engine root at `root`. */
 export function evalsMainEntry(root: string): string {
   return path.join(root, ...MAIN_ENTRY);
-}
-
-/** Whether `dir` exists, after following links, as a directory. */
-export function isDirectory(dir: string): boolean {
-  try {
-    return statSync(dir).isDirectory();
-  } catch {
-    return false;
-  }
 }
 
 /** The program and arguments of one `evals check` run; node and `NODE_FLAGS` come before the script. */
 export type EvalsCommand = { script: string; args: string[] };
 
 /**
- * Builds the `evals check` invocation for `repoRoot`, or returns null when there is no evals clone to run it from. The
- * repository path is made absolute, because the child sets no working directory. The script is
- * `AGX_CONFORMANCE_EVALS_CLI` when it is set and not empty, made absolute, and the main entry of the evals clone
- * (`evalsRoot`) otherwise. An absent implicit sibling skips the comparison. A configured root must be a
- * directory, and the script must be a file after following links. Invalid configuration throws an audit error.
+ * Builds the `evals check` invocation for `repoRoot`. The repository path is made absolute, because the child sets no
+ * working directory. The script is `AGX_CONFORMANCE_EVALS_CLI` when it is set and not empty, made absolute, and the
+ * main entry of the trusted checkout's in-repo eval engine (`evalsRoot`) otherwise. The script must exist after
+ * following links and be a file; otherwise this throws the audit error.
  */
 export function evalsCheckCommand(
   repoRoot: string,
   trusted: string,
   env: Env,
-): EvalsCommand | null {
+): EvalsCommand {
   const repo = path.resolve(repoRoot);
   const override = env[EVALS_CLI_ENV];
-  let script: string;
-  if (override === undefined || override === "") {
-    const root = evalsRoot(trusted, env);
-    if (!isDirectory(root)) {
-      if (!env[EVALS_ROOT_ENV]) return null;
-      throw new Error(
-        `skills: ${EVALS_ROOT_ENV} ${root} is not an accessible directory, so the eval rules cannot run`,
-      );
-    }
-    script = evalsMainEntry(root);
-  } else script = path.resolve(override);
+  const script =
+    override === undefined || override === ""
+      ? evalsMainEntry(evalsRoot(trusted))
+      : path.resolve(override);
   let isFile = false;
   try {
     isFile = statSync(script).isFile();
@@ -458,25 +431,19 @@ function collect(
 }
 
 /**
- * Runs `evals check --json` on `repoRoot` with the evals clone's CLI and returns its failures. With no implicit sibling it
- * writes `SKIP_LINE` to `diagnostics` and returns no supplemental failures. The child
- * is `node` with `NODE_FLAGS`, gets `env` with undefined values dropped, sets no working directory, ignores stdin, and
- * has no timeout. Stdout and stderr are captured apart and only stdout is parsed. A parse error becomes the audit error
- * `<parse error> (run: <run state>)`, followed by a newline and the last 30 stderr lines when stderr holds any text.
- * The run state is the shared child-process text, a clean exit included: `evals check exited with code N`,
+ * Runs `evals check --json` on `repoRoot` with the trusted checkout's in-repo evals CLI and returns its failures. The
+ * child is `node` with `NODE_FLAGS`, gets `env` with undefined values dropped, sets no working directory, ignores
+ * stdin, and has no timeout. Stdout and stderr are captured apart and only stdout is parsed. A parse error becomes the
+ * audit error `<parse error> (run: <run state>)`, followed by a newline and the last 30 stderr lines when stderr holds
+ * any text. The run state is the shared child-process text, a clean exit included: `evals check exited with code N`,
  * `evals check was killed by SIGNAL`, or `evals check could not start: REASON`.
  */
 export async function runEvalsCheck(
   repoRoot: string,
   env: Env = process.env,
   spawn: Spawn = realSpawn,
-  diagnostics: (text: string) => void = (text) => process.stderr.write(text),
 ): Promise<Failure[]> {
   const command = evalsCheckCommand(repoRoot, trustedRoot(), env);
-  if (command === null) {
-    diagnostics(`${SKIP_LINE}\n`);
-    return [];
-  }
   const { stdout, stderr, runError } = await collect(
     spawn,
     process.execPath,
@@ -530,7 +497,7 @@ function mergeFindings(offline: Failure[], supplemental: Failure[]): Failure[] {
   );
 }
 
-/** The `eval-check` family checks the snapshot and committed history before the optional engine comparison. */
+/** The `eval-check` family checks the snapshot and committed history before the trusted engine comparison. */
 export const FAMILY: Family = {
   name: "eval-check",
   rules: [],

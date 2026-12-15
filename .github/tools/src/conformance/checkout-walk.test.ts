@@ -125,10 +125,10 @@ const orderedNamePaths = orderedNames.map((name) => `names/${name}`);
 function expectedPaths(mode: Mode): string[] {
   if (mode === "repo-area" || mode === "repo-hygiene")
     return [
+      ".github/evals/top",
       ".worktrees/keep/yes",
       ".worktrees-old/plain",
       `${scratch}/keep/yes`,
-      "evals/top",
       ...orderedNamePaths,
       "nested/evals/local",
       ...(mode === "repo-hygiene" ? ["nested/testdata/yes"] : []),
@@ -144,6 +144,8 @@ function expectedPaths(mode: Mode): string[] {
     ...(unfiltered
       ? [".claude", ".claude/worktrees", ".claude/worktrees/hidden"]
       : []),
+    ".github",
+    ...(mode === "skills-tree" ? [] : [".github/evals", ".github/evals/top"]),
     ".worktrees",
     ".worktrees/keep",
     ...(unfiltered ? [".worktrees/keep/no"] : []),
@@ -163,7 +165,6 @@ function expectedPaths(mode: Mode): string[] {
     ...(unfiltered ? [`${scratch}/keep/no`] : []),
     `${scratch}/keep/yes`,
     ...(unfiltered ? [`${scratch}/other`, `${scratch}/other/no`] : []),
-    ...(mode === "skills-tree" ? [] : ["evals", "evals/top"]),
     "names",
     ...orderedNamePaths,
     "nested",
@@ -213,7 +214,7 @@ for (const mode of modes) {
       "nested/testdata/yes",
       ".claude/worktrees/hidden",
       "tests/fixture",
-      "evals/top",
+      ".github/evals/top",
       "nested/evals/local",
       "ordinary/.worktrees",
       "ordinary/node_modules",

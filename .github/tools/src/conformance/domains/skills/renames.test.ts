@@ -131,7 +131,7 @@ test("the roots and the ten entries equal the expected values", () => {
     "skills",
     "docs/guide",
     "docs/surfaces",
-    "evals/skills",
+    ".github/evals/skills",
     ".github/scripts",
     ".claude-plugin",
     ".codex-plugin",
@@ -148,19 +148,19 @@ test("the roots and the ten entries equal the expected values", () => {
         [
           "skills/ideation/",
           "skills/planning/",
-          "evals/skills/ideation.md",
-          "evals/skills/planning.md",
+          ".github/evals/skills/ideation.md",
+          ".github/evals/skills/planning.md",
         ],
         2,
         PLANNING_MESSAGE,
       ],
-      [["skills/work/", "evals/skills/work.md"], 1, WORK_MESSAGE],
+      [["skills/work/", ".github/evals/skills/work.md"], 1, WORK_MESSAGE],
       [
         [
           "skills/understand/",
           "skills/teach/",
-          "evals/skills/understand.md",
-          "evals/skills/teach.md",
+          ".github/evals/skills/understand.md",
+          ".github/evals/skills/teach.md",
         ],
         1,
         laterMessage(0),
@@ -169,21 +169,21 @@ test("the roots and the ten entries equal the expected values", () => {
         [
           "skills/incident/",
           "skills/runbook/",
-          "evals/skills/incident.md",
-          "evals/skills/runbook.md",
+          ".github/evals/skills/incident.md",
+          ".github/evals/skills/runbook.md",
         ],
         1,
         laterMessage(1),
       ],
       [
-        ["skills/blast-radius/", "evals/skills/blast-radius.md"],
+        ["skills/blast-radius/", ".github/evals/skills/blast-radius.md"],
         1,
         laterMessage(2),
       ],
-      [["skills/uiux/", "evals/skills/uiux.md"], 1, laterMessage(3)],
-      [["skills/rig/", "evals/skills/rig.md"], 1, laterMessage(4)],
-      [["skills/bro/", "evals/skills/bro.md"], 1, laterMessage(5)],
-      [["skills/peer/", "evals/skills/peer.md"], 1, laterMessage(6)],
+      [["skills/uiux/", ".github/evals/skills/uiux.md"], 1, laterMessage(3)],
+      [["skills/rig/", ".github/evals/skills/rig.md"], 1, laterMessage(4)],
+      [["skills/bro/", ".github/evals/skills/bro.md"], 1, laterMessage(5)],
+      [["skills/peer/", ".github/evals/skills/peer.md"], 1, laterMessage(6)],
       [[], 1, HOOK_MESSAGE],
     ],
   );
@@ -196,9 +196,12 @@ test("owns: an exact path or anything below a path that ends in a slash", () => 
   assert.equal(owns(planningSkill, "skills/ideation/deep/x.md"), true);
   assert.equal(owns(planningSkill, "skills/ideation"), false);
   assert.equal(owns(planningSkill, "skills/ideation2/SKILL.md"), false);
-  assert.equal(owns(planningSkill, "evals/skills/ideation.md"), true);
-  assert.equal(owns(planningSkill, "evals/skills/ideation.md/x"), false);
-  assert.equal(owns(planningSkill, "evals/skills/ideation.mdx"), false);
+  assert.equal(owns(planningSkill, ".github/evals/skills/ideation.md"), true);
+  assert.equal(
+    owns(planningSkill, ".github/evals/skills/ideation.md/x"),
+    false,
+  );
+  assert.equal(owns(planningSkill, ".github/evals/skills/ideation.mdx"), false);
   assert.equal(owns(planningSkill, "skills/work/SKILL.md"), false);
 });
 
@@ -426,9 +429,9 @@ test("the findings come in path order and, within a file, in entry order", async
   await withSkillsRepo(async (root) => {
     const want: Failure[] = [];
     for (const dir of [
+      ".github/evals/skills",
       ".github/scripts",
       "docs/guide",
-      "evals/skills",
       "skills",
     ]) {
       for (let i = 0; i < 6; i += 1) {
@@ -515,12 +518,12 @@ LATER_SKILLS.forEach(({ names, message }) => {
       });
     });
 
-    test(`skills/${name}/SKILL.md and evals/skills/${name}.md are rejected by their paths alone`, async () => {
+    test(`skills/${name}/SKILL.md and .github/evals/skills/${name}.md are rejected by their paths alone`, async () => {
       await withSkillsRepo(async (root) => {
         writeFile(root, `skills/${name}/SKILL.md`, "obsolete");
-        writeFile(root, `evals/skills/${name}.md`, "obsolete");
+        writeFile(root, `.github/evals/skills/${name}.md`, "obsolete");
         assert.deepEqual(await findings(root), [
-          { rule: RULE, path: `evals/skills/${name}.md`, message },
+          { rule: RULE, path: `.github/evals/skills/${name}.md`, message },
           { rule: RULE, path: `skills/${name}/SKILL.md`, message },
         ]);
       });
@@ -596,8 +599,8 @@ test("evidence and ordinary planning prose are allowed", async () => {
 for (const owned of [
   "skills/ideation/SKILL.md",
   "skills/planning/SKILL.md",
-  "evals/skills/ideation.md",
-  "evals/skills/planning.md",
+  ".github/evals/skills/ideation.md",
+  ".github/evals/skills/planning.md",
 ]) {
   test(`${owned} is rejected by its path alone`, async () => {
     await withSkillsRepo(async (root) => {
@@ -607,7 +610,7 @@ for (const owned of [
   });
 }
 
-for (const owned of ["skills/work/SKILL.md", "evals/skills/work.md"]) {
+for (const owned of ["skills/work/SKILL.md", ".github/evals/skills/work.md"]) {
   test(`${owned} is rejected by its path alone`, async () => {
     await withSkillsRepo(async (root) => {
       writeFile(root, owned, "obsolete");
@@ -618,7 +621,7 @@ for (const owned of ["skills/work/SKILL.md", "evals/skills/work.md"]) {
 
 test("a bank's preamble is history, but its scenarios are active", async () => {
   await withSkillsRepo(async (root) => {
-    const rel = "evals/skills/example.md";
+    const rel = ".github/evals/skills/example.md";
     writeFile(
       root,
       rel,
@@ -636,28 +639,42 @@ test("a bank's preamble is history, but its scenarios are active", async () => {
 
 test("a retired reference only before the happy heading of an evals bank is history", async () => {
   await withSkillsRepo(async (root) => {
-    writeFile(root, "evals/skills/git.md", "Old: `/planning`.\n## happy\nok\n");
+    writeFile(
+      root,
+      ".github/evals/skills/git.md",
+      "Old: `/planning`.\n## happy\nok\n",
+    );
     assert.deepEqual(await findings(root), []);
     writeFile(
       root,
-      "evals/skills/git.md",
+      ".github/evals/skills/git.md",
       "Old.\n## happy\nNew: `/planning`.\n",
     );
-    assert.deepEqual(await findings(root), [planning("evals/skills/git.md")]);
+    assert.deepEqual(await findings(root), [
+      planning(".github/evals/skills/git.md"),
+    ]);
   });
 });
 
 test("a bank without a happy heading is scanned whole", async () => {
   await withSkillsRepo(async (root) => {
-    writeFile(root, "evals/skills/git.md", "Old: `/planning`.\n## sad\nok\n");
-    assert.deepEqual(await findings(root), [planning("evals/skills/git.md")]);
+    writeFile(
+      root,
+      ".github/evals/skills/git.md",
+      "Old: `/planning`.\n## sad\nok\n",
+    );
+    assert.deepEqual(await findings(root), [
+      planning(".github/evals/skills/git.md"),
+    ]);
   });
 });
 
 test("the heading must follow a newline: a heading on the first line does not cut the file", async () => {
   await withSkillsRepo(async (root) => {
-    writeFile(root, "evals/skills/git.md", "## happy `/planning`\n");
-    assert.deepEqual(await findings(root), [planning("evals/skills/git.md")]);
+    writeFile(root, ".github/evals/skills/git.md", "## happy `/planning`\n");
+    assert.deepEqual(await findings(root), [
+      planning(".github/evals/skills/git.md"),
+    ]);
   });
 });
 
@@ -767,7 +784,7 @@ test("each of the eight roots is scanned", async () => {
     const rels = [
       "docs/guide/x.md",
       "docs/surfaces/x.md",
-      "evals/skills/x.md",
+      ".github/evals/skills/x.md",
       ".github/scripts/x.sh",
       ".claude-plugin/x.json",
       ".codex-plugin/x.json",
@@ -1048,9 +1065,12 @@ test("a retired reference after the happy heading of a bank file", async () => {
   assert.deepEqual(
     await auditSlice(
       CONTENT_SLICE,
-      put("evals/skills/bank.md", "Intro.\n\n## happy\n\nRun `/ideation`.\n"),
+      put(
+        ".github/evals/skills/bank.md",
+        "Intro.\n\n## happy\n\nRun `/ideation`.\n",
+      ),
     ),
-    { failures: [planning("evals/skills/bank.md")] },
+    { failures: [planning(".github/evals/skills/bank.md")] },
   );
 });
 
@@ -1096,8 +1116,11 @@ test("a retired reference in a file holding a NUL byte", async () => {
 
 test("a retired skill path", async () => {
   assert.deepEqual(
-    await auditSlice(CONTENT_SLICE, put("evals/skills/work.md", "# Work\n")),
-    { failures: [work("evals/skills/work.md")] },
+    await auditSlice(
+      CONTENT_SLICE,
+      put(".github/evals/skills/work.md", "# Work\n"),
+    ),
+    { failures: [work(".github/evals/skills/work.md")] },
   );
 });
 

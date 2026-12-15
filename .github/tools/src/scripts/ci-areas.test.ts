@@ -63,7 +63,7 @@ test("the four areas and hook shard are fixed and ordered", () => {
   assert.deepEqual(AREAS, ["hooks", "evals", "tools", "skills"]);
   assert.deepEqual(AREA_ROOTS, {
     hooks: "hooks",
-    evals: "evals",
+    evals: ".github/evals",
     tools: ".github/tools",
     skills: "skills",
   });
@@ -89,7 +89,10 @@ test("a skills-only change runs the hooks shard but no TypeScript suite and no r
 
 test("canonical and legacy directory paths map to their area", () => {
   assert.equal(areaOf("hooks/go/cmd/hook/main.go"), "hooks");
+  assert.equal(areaOf(".github/evals/skills/example.md"), "evals");
   assert.equal(areaOf("evals/references/example.md"), "evals");
+  assert.equal(areaOf(".github/evals"), null);
+  assert.equal(areaOf(".github/evals-extra/skills/example.md"), null);
   assert.equal(areaOf("skills/diagnose/references/find-polluter.sh"), "skills");
   assert.equal(areaOf(".github/tools/src/file.ts"), "tools");
   assert.equal(areaOf("tools/src/file.ts"), "tools");

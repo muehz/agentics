@@ -12,7 +12,7 @@ import type { Family } from "./index.ts";
 /** The rule id reported when a scenario bank criterion or assertion requires a placeholder with no concrete fixture value. */
 export const BANK_FIXTURE_COMPLETENESS_RULE = "eval-bank-fixture-completeness";
 
-const BANK_DIRS = ["evals/skills", "evals/holdout"] as const;
+const BANK_DIRS = [".github/evals/skills", ".github/evals/holdout"] as const;
 
 const CATEGORY_HEADING = /^##\s+(happy|edge|routing_boundary|adversarial)\s*$/;
 const SUB_HEADING = /^###\s+(.*)$/;

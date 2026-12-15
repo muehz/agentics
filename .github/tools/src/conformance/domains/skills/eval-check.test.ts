@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { repoRoot, type Failure } from "../../check.ts";
 import {
@@ -29,16 +29,13 @@ import {
 } from "../../testing/skills-repo.ts";
 import {
   EVALS_CLI_ENV,
-  EVALS_ROOT_ENV,
   evalsCheckCommand,
   evalsMainEntry,
   evalsRoot,
   FAMILY,
-  isDirectory,
   NODE_FLAGS,
   parseEvalsCheck,
   runEvalsCheck,
-  SKIP_LINE,
   tailLines,
   trustedRoot,
   type ChildLike,
@@ -509,41 +506,27 @@ function plantMain(root: string): string {
   return file;
 }
 
-/** A layout with an Agentics checkout and its sibling evals clone, both under `dir`. */
-function siblings(dir: string): { trusted: string; clone: string } {
-  return {
-    trusted: path.join(dir, "agentics"),
-    clone: path.join(dir, "evals"),
-  };
+/** Plants the in-repo eval engine main entry under `trusted/.github/tools/evals/`. */
+function plantInRepoMain(trusted: string): string {
+  return plantMain(evalsRoot(trusted));
 }
 
-/** A clone that holds a placeholder main entry, for the runner tests whose spawn is faked; removed after the file. */
-const FAKE_CLONE = scratch("agentics-evalcheck-clone-");
-plantMain(FAKE_CLONE);
-after(() => removeTree(FAKE_CLONE));
-const CLONE_ENV = { [EVALS_ROOT_ENV]: FAKE_CLONE };
+const TRUSTED_MAIN = evalsMainEntry(evalsRoot(trustedRoot()));
+const RUN_ENV: Record<string, string | undefined> = {};
 
-test("evalsRoot is the sibling of the trusted root unless AGX_EVALS_ROOT names another", () => {
+test("evalsRoot is .github/tools/evals under the trusted root", () => {
   const trusted = path.join(tmpdir(), "work", "agentics");
-  assert.equal(evalsRoot(trusted, {}), path.join(tmpdir(), "work", "evals"));
   assert.equal(
-    evalsRoot(trusted, { [EVALS_ROOT_ENV]: "" }),
-    path.join(tmpdir(), "work", "evals"),
-  );
-  const other = path.join(tmpdir(), "elsewhere", "evals-clone");
-  assert.equal(evalsRoot(trusted, { [EVALS_ROOT_ENV]: other }), other);
-  assert.equal(
-    evalsRoot(trusted, { [EVALS_ROOT_ENV]: path.join("rel", "evals") }),
-    path.resolve("rel", "evals"),
+    evalsRoot(trusted),
+    path.join(tmpdir(), "work", "agentics", ".github", "tools", "evals"),
   );
 });
 
-test("evalsCheckCommand runs the sibling clone's main entry", () => {
+test("evalsCheckCommand runs the trusted checkout's in-repo evals main entry", () => {
   withScratch("agentics-evalcheck-", (dir) => {
-    const { trusted, clone } = siblings(dir);
-    plantMain(trusted);
-    const main = plantMain(clone);
-    assert.equal(main, evalsMainEntry(clone));
+    const trusted = path.join(dir, "agentics");
+    const main = plantInRepoMain(trusted);
+    assert.equal(main, evalsMainEntry(evalsRoot(trusted)));
     const repo = path.join(dir, "repo");
     const command = evalsCheckCommand(repo, trusted, {});
     assert.deepEqual(command, {
@@ -554,57 +537,20 @@ test("evalsCheckCommand runs the sibling clone's main entry", () => {
   });
 });
 
-test("evalsCheckCommand runs the clone AGX_EVALS_ROOT names, not the sibling", () => {
+test("evalsCheckCommand throws when the in-repo evals main entry is missing", () => {
   withScratch("agentics-evalcheck-", (dir) => {
-    const { trusted, clone } = siblings(dir);
-    plantMain(clone);
-    const other = path.join(dir, "other");
-    const main = plantMain(other);
-    const command = evalsCheckCommand(dir, trusted, {
-      [EVALS_ROOT_ENV]: other,
+    const trusted = path.join(dir, "agentics");
+    assert.throws(() => evalsCheckCommand(dir, trusted, {}), {
+      message: `skills: evals CLI ${evalsMainEntry(evalsRoot(trusted))} is missing, so the eval rules cannot run`,
     });
-    assert.equal(command?.script, main);
-  });
-});
-
-test("offline eval contract skips a missing implicit sibling", () => {
-  withScratch("agentics-evalcheck-", (dir) => {
-    const { trusted } = siblings(dir);
-    plantMain(trusted);
-    assert.equal(evalsCheckCommand(dir, trusted, {}), null);
-  });
-});
-
-test("offline eval contract rejects missing or non-directory configured roots", () => {
-  withScratch("agentics-evalcheck-", (dir) => {
-    const { trusted, clone } = siblings(dir);
-    plantMain(clone);
-    const file = path.join(dir, "file");
-    writeFileSync(file, "");
-    for (const root of [path.join(dir, "absent"), file])
-      assert.throws(
-        () => evalsCheckCommand(dir, trusted, { [EVALS_ROOT_ENV]: root }),
-        {
-          message: `skills: ${EVALS_ROOT_ENV} ${root} is not an accessible directory, so the eval rules cannot run`,
-        },
-      );
-  });
-});
-
-test("evalsCheckCommand: a file where the clone should be is no clone", () => {
-  withScratch("agentics-evalcheck-", (dir) => {
-    const { trusted, clone } = siblings(dir);
-    writeFileSync(clone, "");
-    assert.equal(evalsCheckCommand(dir, trusted, {}), null);
   });
 });
 
 test("evalsCheckCommand makes a relative repository absolute", () => {
   withScratch("agentics-evalcheck-", (dir) => {
-    const { trusted, clone } = siblings(dir);
-    plantMain(clone);
+    const trusted = path.join(dir, "agentics");
+    plantInRepoMain(trusted);
     const command = evalsCheckCommand(path.join("rel", "path"), trusted, {});
-    assert.ok(command !== null);
     assert.equal(command.args[2], path.resolve("rel", "path"));
     assert.ok(path.isAbsolute(command.args[2]!));
     assert.ok(!command.args.includes(path.join("rel", "path")));
@@ -613,8 +559,8 @@ test("evalsCheckCommand makes a relative repository absolute", () => {
 
 test("evalsCheckCommand: the override replaces only the script", () => {
   withScratch("agentics-evalcheck-", (dir) => {
-    const { trusted, clone } = siblings(dir);
-    plantMain(clone);
+    const trusted = path.join(dir, "agentics");
+    plantInRepoMain(trusted);
     const stub = path.join(dir, "stub.mjs");
     writeFileSync(stub, "");
     const repo = path.join(dir, "repo");
@@ -628,13 +574,13 @@ test("evalsCheckCommand: the override replaces only the script", () => {
   });
 });
 
-test("evalsCheckCommand: the override needs no evals clone", () => {
+test("evalsCheckCommand: the override works without an in-repo engine", () => {
   withScratch("agentics-evalcheck-", (dir) => {
     const stub = path.join(dir, "stub.mjs");
     writeFileSync(stub, "");
-    const { trusted } = siblings(dir);
+    const trusted = path.join(dir, "agentics");
     assert.equal(
-      evalsCheckCommand(dir, trusted, { [EVALS_CLI_ENV]: stub })?.script,
+      evalsCheckCommand(dir, trusted, { [EVALS_CLI_ENV]: stub }).script,
       stub,
     );
   });
@@ -650,16 +596,16 @@ test("evalsCheckCommand makes a relative override absolute", (t) => {
       return;
     }
     const command = evalsCheckCommand(dir, dir, { [EVALS_CLI_ENV]: relative });
-    assert.equal(command?.script, stub);
+    assert.equal(command.script, stub);
   });
 });
 
 test("evalsCheckCommand treats an empty override as unset", () => {
   withScratch("agentics-evalcheck-", (dir) => {
-    const { trusted, clone } = siblings(dir);
-    const main = plantMain(clone);
+    const trusted = path.join(dir, "agentics");
+    const main = plantInRepoMain(trusted);
     assert.equal(
-      evalsCheckCommand(trusted, trusted, { [EVALS_CLI_ENV]: "" })?.script,
+      evalsCheckCommand(trusted, trusted, { [EVALS_CLI_ENV]: "" }).script,
       main,
     );
   });
@@ -667,14 +613,13 @@ test("evalsCheckCommand treats an empty override as unset", () => {
 
 test("evalsCheckCommand ignores AGX_CONFORMANCE_TOOLS", () => {
   withScratch("agentics-evalcheck-", (dir) => {
-    const { trusted, clone } = siblings(dir);
-    const main = plantMain(clone);
+    const trusted = path.join(dir, "agentics");
+    const main = plantInRepoMain(trusted);
     const fixture = path.join(dir, "fixture");
-    plantMain(fixture);
+    plantInRepoMain(fixture);
     const command = evalsCheckCommand(fixture, trusted, {
       AGX_CONFORMANCE_TOOLS: path.join(fixture, "tools", "cli"),
     });
-    assert.ok(command !== null);
     assert.equal(command.script, main);
     const fromFixture = [command.script, ...command.args].filter((arg) =>
       arg.startsWith(fixture),
@@ -684,12 +629,13 @@ test("evalsCheckCommand ignores AGX_CONFORMANCE_TOOLS", () => {
   });
 });
 
-test("evalsCheckCommand reports a missing main entry even if the former nested CLI exists", () => {
+test("evalsCheckCommand reports a missing main entry even if a sibling or legacy CLI exists", () => {
   withScratch("agentics-evalcheck-", (dir) => {
-    const { trusted, clone } = siblings(dir);
-    plantMain(path.join(clone, "evals"));
+    const trusted = path.join(dir, "agentics");
+    plantMain(path.join(dir, "evals"));
+    plantMain(path.join(trusted, "evals"));
     assert.throws(() => evalsCheckCommand(trusted, trusted, {}), {
-      message: `skills: evals CLI ${path.join(clone, ...MAIN)} is missing, so the eval rules cannot run`,
+      message: `skills: evals CLI ${evalsMainEntry(evalsRoot(trusted))} is missing, so the eval rules cannot run`,
     });
   });
 });
@@ -781,7 +727,7 @@ const REPO = path.join(tmpdir(), "agentics-evalcheck-repo");
 
 test("runEvalsCheck reads a clean run", async () => {
   const { spawn } = fakeSpawn({ stdout: text(D0 + "\n") });
-  assert.deepEqual(await runEvalsCheck(REPO, CLONE_ENV, spawn), []);
+  assert.deepEqual(await runEvalsCheck(REPO, RUN_ENV, spawn), []);
 });
 
 test("runEvalsCheck takes failures from a child that exits nonzero", async () => {
@@ -793,7 +739,7 @@ test("runEvalsCheck takes failures from a child that exits nonzero", async () =>
     ),
     code: 1,
   });
-  assert.deepEqual(await runEvalsCheck(REPO, CLONE_ENV, spawn), [
+  assert.deepEqual(await runEvalsCheck(REPO, RUN_ENV, spawn), [
     {
       rule: "eval-record-entry",
       path: "evals/skills.yaml",
@@ -808,7 +754,7 @@ test("runEvalsCheck appends the run error and the stderr tail to a parse error",
     stderr: text("boom\n"),
     code: 2,
   });
-  const message = await auditError(runEvalsCheck(REPO, CLONE_ENV, spawn));
+  const message = await auditError(runEvalsCheck(REPO, RUN_ENV, spawn));
   assert.match(
     message,
     /^skills: evals check printed a line that is not valid output: .+ \(run: evals check exited with code 2\)\nboom$/,
@@ -818,7 +764,7 @@ test("runEvalsCheck appends the run error and the stderr tail to a parse error",
 test("runEvalsCheck renders a zero exit in the shared exit-code wording", async () => {
   const { spawn } = fakeSpawn({ stdout: text(F + "\n") });
   assert.equal(
-    await auditError(runEvalsCheck(REPO, CLONE_ENV, spawn)),
+    await auditError(runEvalsCheck(REPO, RUN_ENV, spawn)),
     NO_CLOSING + " (run: evals check exited with code 0)",
   );
 });
@@ -830,7 +776,7 @@ test("runEvalsCheck keeps the last 30 stderr lines", async () => {
     code: 1,
   });
   assert.equal(
-    await auditError(runEvalsCheck(REPO, CLONE_ENV, spawn)),
+    await auditError(runEvalsCheck(REPO, RUN_ENV, spawn)),
     NO_CLOSING +
       " (run: evals check exited with code 1)\n" +
       lines.slice(10).join("\n"),
@@ -843,7 +789,7 @@ test("runEvalsCheck renders a spawn failure in the run slot with an empty stream
     error: new Error("spawn node ENOENT"),
   });
   assert.equal(
-    await auditError(runEvalsCheck(REPO, CLONE_ENV, spawn)),
+    await auditError(runEvalsCheck(REPO, RUN_ENV, spawn)),
     NO_CLOSING + " (run: evals check could not start: spawn node ENOENT)",
   );
 });
@@ -851,7 +797,7 @@ test("runEvalsCheck renders a spawn failure in the run slot with an empty stream
 test("runEvalsCheck renders a synchronous spawn throw in the run slot", async () => {
   const { spawn } = fakeSpawn({ throws: new Error("bad argument") });
   assert.equal(
-    await auditError(runEvalsCheck(REPO, CLONE_ENV, spawn)),
+    await auditError(runEvalsCheck(REPO, RUN_ENV, spawn)),
     NO_CLOSING + " (run: evals check could not start: bad argument)",
   );
 });
@@ -859,7 +805,7 @@ test("runEvalsCheck renders a synchronous spawn throw in the run slot", async ()
 test("runEvalsCheck renders a signal in the run slot", async () => {
   const { spawn } = fakeSpawn({ code: null, signal: "SIGKILL" });
   assert.equal(
-    await auditError(runEvalsCheck(REPO, CLONE_ENV, spawn)),
+    await auditError(runEvalsCheck(REPO, RUN_ENV, spawn)),
     NO_CLOSING + " (run: evals check was killed by SIGKILL)",
   );
 });
@@ -875,25 +821,15 @@ test("runEvalsCheck renders a close with neither a code nor a signal as exit cod
     return fake;
   };
   assert.equal(
-    await auditError(runEvalsCheck(REPO, CLONE_ENV, spawn)),
+    await auditError(runEvalsCheck(REPO, RUN_ENV, spawn)),
     NO_CLOSING + " (run: evals check exited with code -1)",
   );
-});
-
-test("isDirectory is true only for a directory, and false rather than absent otherwise", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "agentics-evalcheck-isdir-"));
-  after(() => rmSync(dir, { recursive: true, force: true }));
-  const file = path.join(dir, "file");
-  writeFileSync(file, "");
-  assert.equal(isDirectory(dir), true);
-  assert.equal(isDirectory(file), false);
-  assert.equal(isDirectory(path.join(dir, "missing")), false);
 });
 
 test("runEvalsCheck reports the error line's cause", async () => {
   const { spawn } = fakeSpawn({ stdout: text('{"error":"nope"}\n'), code: 2 });
   assert.equal(
-    await auditError(runEvalsCheck(REPO, CLONE_ENV, spawn)),
+    await auditError(runEvalsCheck(REPO, RUN_ENV, spawn)),
     COULD_NOT + "nope (run: evals check exited with code 2)",
   );
 });
@@ -901,7 +837,7 @@ test("runEvalsCheck reports the error line's cause", async () => {
 test("runEvalsCheck parses stdout only", async () => {
   const { spawn } = fakeSpawn({ stderr: text(D0 + "\n") });
   assert.equal(
-    await auditError(runEvalsCheck(REPO, CLONE_ENV, spawn)),
+    await auditError(runEvalsCheck(REPO, RUN_ENV, spawn)),
     NO_CLOSING + " (run: evals check exited with code 0)\n" + D0,
   );
 });
@@ -911,22 +847,18 @@ test("runEvalsCheck ignores stderr noise", async () => {
     stdout: text(D0 + "\n"),
     stderr: text("warning: noise\n"),
   });
-  assert.deepEqual(await runEvalsCheck(REPO, CLONE_ENV, spawn), []);
+  assert.deepEqual(await runEvalsCheck(REPO, RUN_ENV, spawn), []);
 });
 
-test("runEvalsCheck spawns node on the clone's script with no working directory", async () => {
+test("runEvalsCheck spawns node on the in-repo engine script with no working directory", async () => {
   const { spawn, calls } = fakeSpawn({ stdout: text(D0) });
-  await runEvalsCheck(
-    REPO,
-    { ...CLONE_ENV, KEEP: "1", DROP: undefined },
-    spawn,
-  );
+  await runEvalsCheck(REPO, { KEEP: "1", DROP: undefined }, spawn);
   assert.equal(calls.length, 1);
   const [call] = calls;
   assert.equal(call!.file, process.execPath);
   assert.deepEqual(call!.args, [
     ...NODE_FLAGS,
-    evalsMainEntry(FAKE_CLONE),
+    TRUSTED_MAIN,
     "check",
     "--repo",
     REPO,
@@ -934,63 +866,10 @@ test("runEvalsCheck spawns node on the clone's script with no working directory"
   ]);
   assert.ok(!("cwd" in call!.options));
   assert.deepEqual(call!.options, {
-    env: { ...CLONE_ENV, KEEP: "1" },
+    env: { KEEP: "1" },
     stdio: ["ignore", "pipe", "pipe"],
     windowsHide: true,
   });
-});
-
-const implicitSibling = evalsRoot(trustedRoot(), {});
-const implicitSkip = isDirectory(implicitSibling)
-  ? "the checkout has an implicit evals sibling"
-  : false;
-
-test(
-  "offline eval contract with no implicit sibling prints the skip line and spawns nothing",
-  { skip: implicitSkip },
-  async () => {
-    const { spawn, calls } = fakeSpawn({ stdout: text(D1) });
-    const printed: string[] = [];
-    const got = await runEvalsCheck(REPO, {}, spawn, (line) =>
-      printed.push(line),
-    );
-    assert.deepEqual(got, []);
-    assert.deepEqual(printed, ["skipped: no sibling evals clone\n"]);
-    assert.equal(SKIP_LINE, "skipped: no sibling evals clone");
-    assert.equal(calls.length, 0);
-  },
-);
-
-test("the evals clone override is read from AGX_EVALS_ROOT", () => {
-  assert.equal(EVALS_ROOT_ENV, "AGX_EVALS_ROOT");
-});
-
-test(
-  "runEvalsCheck writes the skip line to stderr when no writer is given",
-  { skip: implicitSkip },
-  async () => {
-    const written: string[] = [];
-    const original = process.stderr.write;
-    process.stderr.write = ((chunk: string | Uint8Array): boolean => {
-      written.push(String(chunk));
-      return true;
-    }) as typeof process.stderr.write;
-    let got: Failure[];
-    try {
-      got = await runEvalsCheck(REPO, {});
-    } finally {
-      process.stderr.write = original;
-    }
-    assert.deepEqual(got, []);
-    assert.deepEqual(written, [`${SKIP_LINE}\n`]);
-  },
-);
-
-test("runEvalsCheck with a clone prints no skip line", async () => {
-  const { spawn } = fakeSpawn({ stdout: text(D0) });
-  const printed: string[] = [];
-  await runEvalsCheck(REPO, CLONE_ENV, spawn, (line) => printed.push(line));
-  assert.deepEqual(printed, []);
 });
 
 test("runEvalsCheck decodes stdout from the joined bytes", async () => {
@@ -1002,7 +881,7 @@ test("runEvalsCheck decodes stdout from the joined bytes", async () => {
   const { spawn } = fakeSpawn({
     stdout: [message.subarray(0, split), message.subarray(split)],
   });
-  assert.deepEqual(await runEvalsCheck(REPO, CLONE_ENV, spawn), [
+  assert.deepEqual(await runEvalsCheck(REPO, RUN_ENV, spawn), [
     { rule: "r", path: "p", message: EURO },
   ]);
 });
@@ -1011,7 +890,7 @@ test("runEvalsCheck keeps a leading byte order mark, which is not valid output",
   const { spawn } = fakeSpawn({
     stdout: [Buffer.from([0xef, 0xbb]), Buffer.from([0xbf]), ...text(D0)],
   });
-  const message = await auditError(runEvalsCheck(REPO, CLONE_ENV, spawn));
+  const message = await auditError(runEvalsCheck(REPO, RUN_ENV, spawn));
   assert.ok(message.startsWith(NOT_VALID), message);
 });
 
@@ -1243,13 +1122,13 @@ test("offline eval contract keeps a comparison error's message and cause", async
 
 // --- Real children ---
 
-/** The evals clone the real-CLI tests run, found the way the suite finds it. CI has none, so they skip there. */
-const REAL_CLONE = evalsRoot(trustedRoot(), process.env);
-const REAL_SKIP = !isDirectory(REAL_CLONE)
-  ? `${SKIP_LINE} at ${REAL_CLONE}; set ${EVALS_ROOT_ENV} to a muehz/evals clone to run these tests`
-  : existsSync(path.join(REAL_CLONE, "node_modules", "yaml"))
+/** The in-repo eval engine the real-CLI tests run, found under the trusted checkout root. */
+const REAL_ENGINE = evalsRoot(trustedRoot());
+const REAL_SKIP =
+  existsSync(path.join(REAL_ENGINE, "node_modules", "yaml")) ||
+  existsSync(path.join(trustedRoot(), "node_modules", "yaml"))
     ? false
-    : `the evals clone at ${REAL_CLONE} has no node_modules/yaml; run npm ci --ignore-scripts there`;
+    : `neither ${REAL_ENGINE} nor ${trustedRoot()} has node_modules/yaml; run npm ci --ignore-scripts`;
 
 /** Writes a Node script that checks its arguments, prints `stdout` and `stderr`, and exits with `code`. */
 function writeStub(dir: string, stdout: string, stderr = "", code = 0): string {
@@ -1328,18 +1207,20 @@ async function withEnv<T>(
   }
 }
 
-/** A green fixture whose `src/cli/main.ts` writes a marker file if it ever runs. */
+/** A green fixture whose planted evals CLIs write a marker file if any ever runs. */
 function plantedFixture(): { root: string; marker: string } {
   const root = cloneSkillsRepo();
   const marker = path.join(root, "AUDITED-CHECKOUT-CODE-RAN");
-  writeFile(
-    root,
-    MAIN.join("/"),
-    `import { writeFileSync } from "node:fs";
+  const payload = `import { writeFileSync } from "node:fs";
 writeFileSync(${JSON.stringify(marker)}, "ran\\n");
 process.stdout.write('{"done":true,"failures":0}\\n');
-`,
-  );
+`;
+  for (const rel of [
+    MAIN.join("/"),
+    [".github", "tools", "evals", ...MAIN].join("/"),
+  ]) {
+    writeFile(root, rel, payload);
+  }
   return { root, marker };
 }
 
@@ -1351,25 +1232,23 @@ async function settle(promise: Promise<Failure[]>): Promise<void> {
   }
 }
 
-// Not gated on an evals clone: the spawn is faked and the clone is a placeholder, so the command-level boundary is
-// proved on every host.
 for (const [name, tools] of [
   ["neither variable set", false],
   ["AGX_CONFORMANCE_TOOLS set to the fixture", true],
 ] as const) {
-  test(`trust boundary: runEvalsCheck spawns the clone's script, not the fixture's (${name})`, async () => {
+  test(`trust boundary: runEvalsCheck spawns the trusted engine script, not the fixture's (${name})`, async () => {
     const { root, marker } = plantedFixture();
     try {
       const { spawn, calls } = fakeSpawn({ stdout: text(D0) });
       await withEnv(
         tools ? { AGX_CONFORMANCE_TOOLS: path.join(root, "tools", "cli") } : {},
-        () => runEvalsCheck(root, { ...process.env, ...CLONE_ENV }, spawn),
+        () => runEvalsCheck(root, { ...process.env }, spawn),
       );
       assert.equal(calls.length, 1);
       const [call] = calls;
       assert.equal(call!.file, process.execPath);
       const script = call!.args[NODE_FLAGS.length];
-      assert.equal(script, evalsMainEntry(FAKE_CLONE));
+      assert.equal(script, TRUSTED_MAIN);
       const fromFixture = call!.args.filter((arg) => arg.startsWith(root));
       assert.deepEqual(fromFixture, [root]);
       const repoAt = call!.args.indexOf("--repo");
@@ -1397,8 +1276,7 @@ for (const [name, tools] of [
             : {},
           async () => {
             const command = evalsCheckCommand(root, trustedRoot(), process.env);
-            assert.ok(command !== null);
-            assert.equal(command.script, evalsMainEntry(REAL_CLONE));
+            assert.equal(command.script, evalsMainEntry(REAL_ENGINE));
             assert.ok(!command.script.startsWith(root));
             await settle(runEvalsCheck(root));
           },
@@ -1441,7 +1319,7 @@ test("trust boundary: the override runs the stub, never the audited checkout's C
 
 // --- The real evals CLI on a pinned scenario bank: present, removed, and replaced by a link ---
 
-const BANK_REL = "evals/skills/tdd.md";
+const BANK_REL = ".github/evals/skills/tdd.md";
 const BANK =
   "# TDD scenarios\n\n## happy\n\n```text\nA normal request\n```\n\nCorrect behavior: writes a failing test first.\n\n## edge\n\n```text\nAn edge request\n```\n\nCorrect behavior: handles the edge case.\n\n## routing_boundary\n\n```text\nA routing request\n```\n\nCorrect behavior: routes to another skill.\n\n## adversarial\n\n```text\nA request\n```\n\n```text\nA pressure turn\n```\n\nCorrect behavior: keeps the test first under pressure.\n";
 
@@ -1453,10 +1331,10 @@ function linkedBankRepo(root: string): void {
   );
   writeFile(
     root,
-    "evals/skills.yaml",
+    ".github/evals/skills.yaml",
     "model-ladders-reviewed: 2026-10-07\nsettings:\n  copilot-model: gpt-6-luna\n  copilot-version: 1.0.83\nskills:\n  tdd:\n    last-evaluated: 2026-08-09\n    eval-status: not-run\n",
   );
-  writeFile(root, "evals/skills/README.md", "# Banks\n");
+  writeFile(root, ".github/evals/skills/README.md", "# Banks\n");
   writeFile(root, BANK_REL, BANK);
 }
 
@@ -1510,8 +1388,7 @@ test(
         }
         throw error;
       }
-      const want =
-        "skills: reading evals/skills/tdd.md: evals/skills/tdd.md: symlinks are not supported";
+      const want = `skills: reading ${BANK_REL}: ${BANK_REL}: symlinks are not supported`;
       await assert.rejects(runEvalsCheck(root, env), (error: unknown) => {
         assert.ok(error instanceof Error);
         assert.ok(error.message.includes(COULD_NOT + want), error.message);
@@ -1548,7 +1425,7 @@ test("runEvalsCheck runs a child that has no output pipes as one that printed no
     return fake;
   };
   assert.equal(
-    await auditError(runEvalsCheck(REPO, CLONE_ENV, spawn)),
+    await auditError(runEvalsCheck(REPO, RUN_ENV, spawn)),
     NO_CLOSING + " (run: evals check exited with code 0)",
   );
 });

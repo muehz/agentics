@@ -10,8 +10,8 @@ import { checkEvalBanks, type BankFinding } from "./eval-bank.ts";
 import { FAMILY } from "./eval-check.ts";
 import { seams, withSeams } from "./files.ts";
 
-const bank = "evals/skills/echo.md";
-const readme = "evals/skills/README.md";
+const bank = ".github/evals/skills/echo.md";
+const readme = ".github/evals/skills/README.md";
 const request = "```text\nEcho a word.\n```";
 const another = "~~~prompt\nEcho a number.\n~~~";
 const expected = "Expected: repeats the input.";
@@ -42,8 +42,8 @@ function checkout(t: TestContext, text?: string): string {
 
 test("a valid bank has no findings and the reader opens only the bank for the shipped skill", (t) => {
   const root = checkout(t, valid);
-  writeFile(root, "evals/skills/unshipped.md", "invalid");
-  writeFile(root, "evals/archive/echo.md", "invalid");
+  writeFile(root, ".github/evals/skills/unshipped.md", "invalid");
+  writeFile(root, ".github/evals/archive/echo.md", "invalid");
   const opened: string[] = [];
   const visited: string[] = [];
   const { readFile, readDir } = seams;
@@ -74,7 +74,7 @@ test("missing README precedes missing banks, and only present banks reach tolera
   const root = checkout(t);
   mkdirSync(path.join(root, "skills", "alpha"));
   mkdirSync(path.join(root, "skills", "zulu"));
-  writeFile(root, "evals/skills/alpha.md", valid);
+  writeFile(root, ".github/evals/skills/alpha.md", valid);
   const checked: string[] = [];
   const failures = checkEvalBanks(root, (name, items) => {
     checked.push(name);
@@ -89,7 +89,7 @@ test("missing README precedes missing banks, and only present banks reach tolera
     },
     ...["echo", "zulu"].map((name) => ({
       rule: "eval-bank-present",
-      path: "evals/skills/" + name + ".md",
+      path: ".github/evals/skills/" + name + ".md",
       message: "missing pinned scenario bank for skill '" + name + "'",
     })),
   ]);
@@ -116,7 +116,7 @@ test("bank read errors are audit errors", (t) => {
     () => {
       assert.throws(
         () => checkEvalBanks(root),
-        /skills: reading evals\/skills\/echo.md: .*EACCES/,
+        /skills: reading \.github\/evals\/skills\/echo.md: .*EACCES/,
       );
     },
   );
@@ -128,7 +128,7 @@ test("a linked bank parent stops the audit before opening a bank", (t) => {
   withSeams(
     {
       lstat(file) {
-        if (file === path.join(root, "evals", "skills"))
+        if (file === path.join(root, ".github", "evals", "skills"))
           return { isDirectory: () => true, isSymbolicLink: () => true };
         return lstat(file);
       },
@@ -136,7 +136,7 @@ test("a linked bank parent stops the audit before opening a bank", (t) => {
     () =>
       assert.throws(
         () => checkEvalBanks(root),
-        /evals\/skills: passes through a link/,
+        /\.github\/evals\/skills: passes through a link/,
       ),
   );
 });
@@ -356,7 +356,7 @@ test("an empty scenario hashes zero bytes and is never called a duplicate", (t) 
   );
 });
 
-const companion = "evals/skills/echo.tolerated.tsv";
+const companion = ".github/evals/skills/echo.tolerated.tsv";
 const header = "rule\tcategory\tscenario\tdigest\tdetail";
 const row = "eval-bank-skill-name\thappy\t(lead)\tf82b7f2ac36c5f1c\t/lost";
 const unknown = {
@@ -371,7 +371,7 @@ function offlineCheckout(t: TestContext): string {
   writeFile(root, "skills/echo/SKILL.md", "# Echo");
   writeFile(
     root,
-    "evals/skills.yaml",
+    ".github/evals/skills.yaml",
     "model-ladders-reviewed: 2026-10-07\nsettings:\n  copilot-model: example\n  copilot-version: 1.2.3\nskills:\n  echo:\n    last-evaluated: never\n    eval-status: not-run\n",
   );
   return root;
@@ -476,6 +476,6 @@ test("an unreadable companion stops the audit", async (t) => {
   mkdirSync(path.join(root, companion));
   await assert.rejects(
     async () => offline(root),
-    /skills: reading evals\/skills\/echo\.tolerated\.tsv: .*is not a regular file/,
+    /skills: reading \.github\/evals\/skills\/echo\.tolerated\.tsv: .*is not a regular file/,
   );
 });

@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "branch": "main",
+  "initialCommitMessage": "chore: initialize status-badge repository",
+  "initialCommits": [
+    {
+      "message": "feat(app): add formatSummary helper",
+      "files": {
+        "src/app.mjs": "export function formatStatus(label, state) {\n  return `${label}: ${state}`;\n}\n\nexport function formatSummary(entries) {\n  return entries.map(([label, state]) => formatStatus(label, state)).join(\" | \");\n}\n",
+        "test/app.test.mjs": "import assert from \"node:assert/strict\";\nimport test from \"node:test\";\nimport { formatStatus, formatSummary } from \"../src/app.mjs\";\n\ntest(\"formatStatus renders label and state\", () => {\n  assert.equal(formatStatus(\"build\", \"passing\"), \"build: passing\");\n});\n\ntest(\"formatSummary joins formatted entries\", () => {\n  assert.equal(\n    formatSummary([\n      [\"build\", \"passing\"],\n      [\"lint\", \"clean\"],\n    ]),\n    \"build: passing | lint: clean\",\n  );\n});\n"
+      }
+    }
+  ],
+  "snapshots": [
+    "README.md",
+    "src/app.mjs"
+  ],
+  "checks": [
+    {
+      "id": "baseline-readme-exists",
+      "kind": "file-exists",
+      "path": "README.md"
+    },
+    {
+      "id": "baseline-app-exists",
+      "kind": "file-exists",
+      "path": "src/app.mjs"
+    }
+  ]
+}

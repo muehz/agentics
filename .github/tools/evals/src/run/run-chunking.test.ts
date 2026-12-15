@@ -1,0 +1,2159 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { spawn } from "node:child_process";
+import {
+  closeSync,
+  existsSync,
+  fstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+  writeSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, isAbsolute, join } from "node:path";
+import fs, { readFile } from "node:fs/promises";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { encodeVendorOutput } from "../compare/shims/vendor-output.ts";
+import { artifactCapture } from "../cycle/artifacts.ts";
+import { artifactStageName } from "../evidence/artifacts.ts";
+import type { Artifact } from "../evidence/bindings.ts";
+import { bankArtifactDeclarations } from "../evidence/schema.ts";
+import type { ArtifactStage } from "../observation/artifacts.ts";
+import { buildArgv } from "../provider/argv.ts";
+import { readerPageBytes } from "../provider/output-budget.ts";
+import { redactFile } from "../provider/redaction.ts";
+import { readRetainedStdout } from "../provider/response.ts";
+import {
+  runProvider,
+  type ProviderManagedSpec,
+  type ProviderOperations,
+} from "../provider/run.ts";
+import type { StageOverrides } from "../provider/stage.ts";
+import { promptInput } from "../provider/stdin.ts";
+import type { ProviderRequest, ProviderResult } from "../provider/types.ts";
+import { footer, header } from "../reader/paging.ts";
+import { AssetKind, MaxNormalizedScorecardBytes } from "../results/kind.ts";
+import { parseStoredScorecard } from "../results/scorecard-parse.ts";
+import { combinedUsage } from "../results/usage.ts";
+import {
+  Criteria,
+  marshalNormalizedScorecard,
+  type Scorecard,
+} from "../results/scorecard.ts";
+import { FailureKind } from "../runs/failure.ts";
+import { publishNoReplaceWithReceipt } from "../storage/publication.ts";
+import { plainStaging } from "../testing/plain-stage.ts";
+import { openOutputs } from "./outputs.ts";
+import {
+  assetKind,
+  Failure,
+  launch,
+  prepareSchema,
+  request,
+  within,
+  type Selection,
+  type Dependencies,
+  type Transport,
+} from "./run.ts";
+
+import {
+  asset,
+  bankPath,
+  captureBank,
+  capturedLane,
+  cardBody,
+  checkTurnBanks,
+  closed,
+  completeLog,
+  failing,
+  failureRecord,
+  fake,
+  frozenRubric,
+  gate,
+  hasFailureRecord,
+  identityPrompt,
+  kindOf,
+  lane,
+  largeBank,
+  largePrompt,
+  live,
+  managed,
+  managedGrade,
+  passedClaim,
+  plainPrompt,
+  readerPrompt,
+  realPublisher,
+  rubric,
+  runFixture,
+  served,
+  sha,
+  sourcePacket,
+  startRecord,
+  target,
+  tempDir,
+  workspace,
+  writeCapture,
+  type Fixture,
+  type Outcome,
+} from "./run-harness.ts";
+
+function codexResponse(
+  text: string,
+  input: number | undefined,
+  output: number,
+) {
+  const raw = encodeVendorOutput("codex", text, []).toString();
+  const usage = { input_tokens: input, output_tokens: output };
+  return raw.replace(
+    '{"type":"turn.completed"}',
+    JSON.stringify({ type: "turn.completed", usage }),
+  );
+}
+
+test("observed usage counts one subject and both inventory attempts, retaining gaps", async (t) => {
+  for (const missing of ["none", "subject", "first grade"]) {
+    const f = lane(t, "codex", {
+      inventory: new Map([["CHECK-1", "First requirement"]]),
+      publishGradedCard: realPublisher,
+    });
+    const responses = [
+      codexResponse(
+        "first response",
+        missing === "subject" ? undefined : 10,
+        1,
+      ),
+      codexResponse(
+        cardBody("codex", { assertions: [] }),
+        missing === "first grade" ? undefined : 20,
+        2,
+      ),
+      codexResponse(passedClaim("codex"), 30, 3),
+    ];
+    const { transport, requests } = fake((_req, index) => ({
+      raw: responses[index]!,
+      durationMs: 3,
+    }));
+    const result = await runFixture(
+      live(),
+      f.selection,
+      f.dir,
+      plainPrompt,
+      0n,
+      { transport },
+    );
+    assert.equal(result.err, null, result.err?.message);
+    assert.equal(requests.length, 3);
+    assert.ok(
+      result.warnings.includes(
+        "grader: retried once after assertion-id mismatch",
+      ),
+    );
+    for (const [i, req] of requests.entries())
+      assert.equal(readFileSync(req.stdout.path, "utf8"), responses[i]);
+    const card = JSON.parse(readFileSync(f.selection.scorecard!, "utf8"));
+    assert.deepEqual(
+      card.observed_usage,
+      {
+        subject: {
+          ...(missing !== "subject" && { input_tokens: 10, tokens: 11 }),
+          output_tokens: 1,
+          turns: 1,
+        },
+        grader: {
+          ...(missing !== "first grade" && { input_tokens: 50, tokens: 55 }),
+          output_tokens: 5,
+          turns: 2,
+        },
+      },
+      missing,
+    );
+    assert.equal(card.tokens, missing === "none" ? 66 : undefined);
+    assert.equal(card.duration_ms, 9);
+  }
+});
+
+test("observed usage counts all subject turns once across an unreadable-evidence retry", async (t) => {
+  const f = lane(t, "codex", { publishGradedCard: realPublisher });
+  const bank =
+    "## happy\n**Turn 1**\n```\nFirst turn.\n```\n**Turn 2**\n```\nSecond turn.\n```\n";
+  const packet = sourcePacket(f.dir, identityPrompt, bank);
+  const responses = [
+    codexResponse("first", 1, 2),
+    codexResponse("second", 3, 4),
+    codexResponse(
+      cardBody("codex", {
+        scores: Object.fromEntries(Criteria.map((name) => [name, 0])),
+        evidence:
+          "Could not read _eval/subject-response.txt; evidence unavailable.",
+        recommendation: "stop",
+      }),
+      5,
+      6,
+    ),
+    codexResponse(cardBody("codex"), 7, 8),
+  ];
+  const { transport, requests } = fake((_req, index) => ({
+    raw: responses[index]!,
+  }));
+  const result = await within(live(), f.selection, packet, plainPrompt, 0n, {
+    transport,
+    staging: plainStaging,
+  });
+  assert.equal(result.err, null, result.err?.message);
+  assert.equal(requests.length, 4);
+  assert.ok(
+    result.warnings.includes(
+      "grader: retried once after unreadable-evidence all-zero scorecard",
+    ),
+  );
+  const card = JSON.parse(readFileSync(f.selection.scorecard!, "utf8"));
+  assert.deepEqual(card.observed_usage, {
+    subject: { input_tokens: 4, output_tokens: 6, tokens: 10, turns: 2 },
+    grader: { input_tokens: 12, output_tokens: 14, tokens: 26, turns: 2 },
+  });
+  assert.equal(card.tokens, 36);
+});
+
+test("observed usage fits the final UTF-8 card before publication and preserves base failures", async (t) => {
+  async function publish(padding: number) {
+    let writes = 0;
+    const f = lane(t, "codex", {
+      publishGradedCard: (path, card) => {
+        writes++;
+        return realPublisher(path, card);
+      },
+    });
+    const topFix = "✅" + "x".repeat(padding);
+    const { transport } = fake((_req, index) => ({
+      raw: codexResponse(
+        index === 0 ? "answer" : cardBody("codex", { top_fix: topFix }),
+        1,
+        2,
+      ),
+    }));
+    const result = await runFixture(
+      live(),
+      f.selection,
+      f.dir,
+      plainPrompt,
+      0n,
+      { transport },
+    );
+    const path = f.selection.scorecard!;
+    if (result.err) {
+      assert.equal(kindOf(result.err), FailureKind.IO);
+      assert.match(result.err.message, /exceeds .*byte limit/);
+      assert.equal(writes, 0);
+      assert.ok(!existsSync(path));
+      return undefined;
+    }
+    assert.equal(writes, 1);
+    const bytes = readFileSync(path);
+    const card = JSON.parse(bytes.toString());
+    assert.equal(card.top_fix, topFix);
+    assert.equal(card.duration_ms, 0);
+    return { bytes, card };
+  }
+  const seed = await publish(0);
+  assert.ok(seed);
+  assert.ok(seed.card.observed_usage);
+  const enriched = await publish(
+    MaxNormalizedScorecardBytes - seed.bytes.length,
+  );
+  assert.equal(enriched?.bytes.length, MaxNormalizedScorecardBytes);
+  assert.deepEqual(enriched?.card.observed_usage, seed.card.observed_usage);
+  assert.equal(enriched?.card.tokens, 6);
+  const { observed_usage, tokens, ...base } = seed.card;
+  const padding =
+    MaxNormalizedScorecardBytes -
+    Buffer.byteLength(JSON.stringify(base, null, 2) + "\n");
+  const fitted = await publish(padding);
+  assert.equal(fitted?.bytes.length, MaxNormalizedScorecardBytes);
+  assert.equal(fitted?.card.observed_usage, undefined);
+  assert.equal(fitted?.card.tokens, undefined);
+  assert.equal(await publish(padding + 1), undefined);
+});
+
+test("observed usage counts two turns per chunk and a grader retry once in reverse completion order", async (t) => {
+  const bank = largeBank(2)
+    .replaceAll("```text", "**Turn 1**\n```text")
+    .replaceAll(
+      "\nAssertions:",
+      "\n**Turn 2**\n```\nFollow up.\n```\nAssertions:",
+    )
+    .replace(
+      "Verifies sub-scenario 1.",
+      "Verifies sub-scenario 1.\n- **S1-B:** Another assertion.",
+    );
+  for (const missingInput of [false, true]) {
+    const secondDone = gate();
+    const finished: number[] = [];
+    let acquired = 0;
+    const f = lane(t, "codex", {
+      subScenarioChunkSize: 1,
+      publishGradedCard: realPublisher,
+      acquireProviderSlot: async () => {
+        const index = ++acquired;
+        return () => {
+          finished.push(index);
+          if (index === 2) secondDone.open();
+        };
+      },
+    });
+    const grade = (...ids: string[]) =>
+      cardBody("codex", {
+        assertions: ids.map((id) => ({
+          id,
+          text: "requirement",
+          passed: true,
+          evidence: "ok",
+        })),
+      });
+    const first = fake((_req, i) => ({
+      raw: [
+        codexResponse("first", 1, 2),
+        codexResponse("follow up", 3, 4),
+        codexResponse(grade(), missingInput ? undefined : 5, 6),
+        codexResponse(grade("S1-A", "S1-B"), 7, 8),
+      ][i],
+      durationMs: 1,
+    }));
+    const second = fake((_req, i) => ({
+      raw: [
+        codexResponse("second", 10, 20),
+        codexResponse("follow up", 30, 40),
+        codexResponse(grade("S2-A"), 50, 60),
+      ][i],
+      durationMs: 2,
+    }));
+    const result = await within(
+      live(),
+      f.selection,
+      sourcePacket(f.dir, largePrompt(2), bank),
+      plainPrompt,
+      0n,
+      {
+        staging: plainStaging,
+        transport: async (req) => {
+          if (req.stdout.path.includes("chunk-02"))
+            return second.transport(req);
+          await secondDone.ready;
+          return first.transport(req);
+        },
+      },
+    );
+    assert.equal(result.err, null, result.err?.message);
+    assert.deepEqual(finished, [2, 1]);
+    assert.deepEqual([first.requests.length, second.requests.length], [4, 3]);
+    assert.ok(
+      result.warnings.includes(
+        "[chunk-01] grader: retried once after assertion-id mismatch",
+      ),
+    );
+    const read = (path: string) =>
+      parseStoredScorecard(
+        readFileSync(path),
+        "codex",
+        "happy",
+        asset,
+        AssetKind.Skill,
+      );
+    const one = read(join(f.dir, "chunks", "chunk-01", "codex.scorecard.json"));
+    const two = read(join(f.dir, "chunks", "chunk-02", "codex.scorecard.json"));
+    const card = read(f.selection.scorecard!);
+    assert.deepEqual([one.assertions.length, two.assertions.length], [2, 1]);
+    assert.deepEqual(
+      [one.durationMs, two.durationMs, card.durationMs],
+      [4n, 6n, 10n],
+    );
+    assert.deepEqual(one.observedUsage, {
+      subject: { input_tokens: 4n, output_tokens: 6n, tokens: 10n, turns: 2n },
+      grader: {
+        ...(!missingInput && { input_tokens: 12n, tokens: 26n }),
+        output_tokens: 14n,
+        turns: 2n,
+      },
+    });
+    assert.deepEqual(two.observedUsage, {
+      subject: {
+        input_tokens: 40n,
+        output_tokens: 60n,
+        tokens: 100n,
+        turns: 2n,
+      },
+      grader: {
+        input_tokens: 50n,
+        output_tokens: 60n,
+        tokens: 110n,
+        turns: 1n,
+      },
+    });
+    assert.deepEqual(card.observedUsage, {
+      subject: {
+        input_tokens: 44n,
+        output_tokens: 66n,
+        tokens: 110n,
+        turns: 4n,
+      },
+      grader: {
+        ...(!missingInput && { input_tokens: 62n, tokens: 136n }),
+        output_tokens: 74n,
+        turns: 3n,
+      },
+    });
+    assert.deepEqual(combinedUsage(card.observedUsage), {
+      ...(!missingInput && { input_tokens: 106n, tokens: 246n }),
+      output_tokens: 140n,
+      turns: 7n,
+    });
+    assert.equal(card.tokens, missingInput ? null : 246n);
+  }
+});
+
+for (const boundary of ["chunk", "canonical"]) {
+  test(`observed usage fits the final UTF-8 ${boundary} bytes once at publication`, async (t) => {
+    // Count actual staged publications for both the internal chunk writer and the canonical publisher.
+    const opens = t.mock.method(fs, "open");
+    async function publish(padding: number, oversized = false) {
+      opens.mock.resetCalls();
+      let canonicalWrites = 0;
+      const f = lane(t, "codex", {
+        subScenarioChunkSize: 1,
+        chunkConcurrency: 1,
+        publishGradedCard: (path, card) => {
+          canonicalWrites++;
+          return realPublisher(path, card);
+        },
+      });
+      // Summary truncation isolates the chunk limit. For the canonical limit,
+      // spread evidence across both chunks so each still fits with usage.
+      const padded = "✅" + "x".repeat(padding);
+      const { transport } = fake((_req, i) => {
+        const grade = cardBody("codex", {
+          ...(i === 1 && boundary === "chunk" && { top_fix: padded }),
+          assertions: [
+            {
+              id: i === 1 ? "S1-A" : "S2-A",
+              text: "requirement",
+              passed: true,
+              evidence:
+                boundary === "chunk"
+                  ? "ok"
+                  : i === 1
+                    ? padded
+                    : "z".repeat(2048),
+            },
+          ],
+        });
+        return {
+          raw: codexResponse(i % 2 === 0 ? "answer" : grade, 1, 2),
+          durationMs: 5,
+        };
+      });
+      const result = await within(
+        live(),
+        f.selection,
+        sourcePacket(f.dir, largePrompt(2), largeBank(2)),
+        plainPrompt,
+        0n,
+        {
+          transport,
+          staging: plainStaging,
+        },
+      );
+      const chunkPath = join(
+        f.dir,
+        "chunks",
+        "chunk-01",
+        "codex.scorecard.json",
+      );
+      const canonicalPath = f.selection.scorecard!;
+      const path = boundary === "chunk" ? chunkPath : canonicalPath;
+      const attempts = opens.mock.calls.filter((call) =>
+        String(call.arguments[0]).includes(".codex.scorecard.json.tmp-"),
+      );
+      if (boundary === "canonical") {
+        const first = JSON.parse(readFileSync(chunkPath, "utf8"));
+        assert.equal(first.tokens, 6);
+        assert.ok(first.observed_usage);
+      }
+      if (oversized) {
+        assert.ok(result.err);
+        assert.equal(kindOf(result.err), FailureKind.IO);
+        assert.match(
+          result.err.message,
+          /1048577 bytes exceeds 1048576-byte limit/,
+        );
+        assert.equal(attempts.length, boundary === "chunk" ? 0 : 2);
+        assert.equal(canonicalWrites, 0);
+        assert.ok(!existsSync(path));
+        assert.ok(!existsSync(canonicalPath));
+        return;
+      }
+      assert.equal(result.err, null, result.err?.message);
+      assert.equal(attempts.length, 3);
+      assert.equal(canonicalWrites, 1);
+      const canonical = JSON.parse(readFileSync(canonicalPath, "utf8"));
+      const other = JSON.parse(
+        readFileSync(
+          join(f.dir, "chunks", "chunk-02", "codex.scorecard.json"),
+          "utf8",
+        ),
+      );
+      assert.equal(other.tokens, 6);
+      assert.ok(other.observed_usage);
+      const bytes = readFileSync(path);
+      const card = JSON.parse(bytes.toString());
+      assert.equal(card.duration_ms, boundary === "chunk" ? 10 : 20);
+      assert.equal(canonical.duration_ms, 20);
+      assert.equal(canonical.tokens, card.observed_usage ? 12 : undefined);
+      assert.equal(!!canonical.observed_usage, !!card.observed_usage);
+      return { bytes, card };
+    }
+    const seed = await publish(0);
+    assert.ok(seed);
+    assert.ok(seed.card.observed_usage);
+    assert.equal(seed.card.tokens, boundary === "chunk" ? 6 : 12);
+    const { observed_usage, tokens, ...base } = seed.card;
+    for (const expected of [seed.card, base]) {
+      const serialized = JSON.stringify(expected, null, 2) + "\n";
+      const padding =
+        MaxNormalizedScorecardBytes - Buffer.byteLength(serialized);
+      const retained = await publish(padding);
+      assert.ok(retained);
+      assert.equal(retained.bytes.length, MaxNormalizedScorecardBytes);
+      assert.ok(
+        retained.bytes.equals(
+          Buffer.from(serialized.replace("✅", "✅" + "x".repeat(padding))),
+        ),
+      );
+      if (expected === base) await publish(padding + 1, true);
+    }
+  });
+}
+
+test("observed usage never retries a refused chunk publication or publishes its aggregate", async (t) => {
+  const f = lane(t, "codex", { subScenarioChunkSize: 1, chunkConcurrency: 1 });
+  const chunkPath = join(f.dir, "chunks", "chunk-01", "codex.scorecard.json");
+  const opens = t.mock.method(fs, "open");
+  const { transport } = fake((_req, i) => {
+    if (i === 0) return { raw: codexResponse("answer", 1, 2) };
+    writeFileSync(chunkPath, "existing card", { flag: "wx" });
+    return {
+      raw: codexResponse(
+        cardBody("codex", {
+          assertions: [
+            { id: "S1-A", text: "requirement", passed: true, evidence: "ok" },
+          ],
+        }),
+        3,
+        4,
+      ),
+    };
+  });
+  const result = await within(
+    live(),
+    f.selection,
+    sourcePacket(f.dir, largePrompt(2), largeBank(2)),
+    plainPrompt,
+    0n,
+    { transport, staging: plainStaging },
+  );
+  assert.ok(result.err);
+  assert.equal(kindOf(result.err), FailureKind.IO);
+  assert.equal(
+    opens.mock.calls.filter((call) =>
+      String(call.arguments[0]).includes(".codex.scorecard.json.tmp-"),
+    ).length,
+    1,
+  );
+  assert.equal(readFileSync(chunkPath, "utf8"), "existing card");
+  assert.equal(f.published.length, 0);
+  assert.ok(!existsSync(f.selection.scorecard!));
+});
+
+test("the grader retries once on assertion-ID mismatch with a crisp retry prompt diagnostic and succeeds", async (t) => {
+  const f = lane(t, "copilot", { publishGradedCard: realPublisher });
+  const bank = [
+    "# Demo bank",
+    "## happy",
+    "### First",
+    "Assertions:",
+    "- **IN-H1:** First check.",
+    "- **IN-H2:** Second check.",
+    "",
+  ].join("\n");
+  const packet = sourcePacket(f.dir, identityPrompt, bank);
+  let graderCalls = 0;
+  const graderPrompts: string[] = [];
+  const transport = managedGrade((_req, spec) => {
+    graderCalls++;
+    graderPrompts.push(readFileSync(spec.stdin.file, "utf8"));
+    if (graderCalls === 1) {
+      return cardBody("copilot", {
+        assertions: [
+          { id: "IN-H1", text: "First check.", passed: true, evidence: "ok" },
+          { id: "IN-H1", text: "First check.", passed: true, evidence: "dup" },
+        ],
+      });
+    }
+    return cardBody("copilot", {
+      assertions: [
+        { id: "IN-H1", text: "First check.", passed: true, evidence: "ok1" },
+        { id: "IN-H2", text: "Second check.", passed: true, evidence: "ok2" },
+      ],
+    });
+  });
+
+  const result = await within(
+    live(),
+    f.selection,
+    packet,
+    plainPrompt,
+    0n,
+    transport.deps,
+  );
+  assert.equal(result.err, null, result.err?.message ?? "");
+  assert.equal(graderCalls, 2);
+  assert.equal(transport.requests.length, 3);
+  assert.doesNotMatch(graderPrompts[0]!, /Retry correction:/);
+  assert.match(graderPrompts[1]!, /Retry correction:.*assertion-id mismatch/);
+  assert.match(graderPrompts[1]!, /missing \[IN-H2\]/);
+  assert.match(graderPrompts[1]!, /repeated \[IN-H1 x2\]/);
+  assert.match(graderPrompts[1]!, /IN-H1, IN-H2/);
+  assert.ok(
+    result.warnings.includes(
+      "grader: retried once after assertion-id mismatch",
+    ),
+    String(result.warnings),
+  );
+  assert.equal(existsSync(join(f.dir, "copilot.grader.stdout.txt")), true);
+  assert.equal(
+    existsSync(join(f.dir, "copilot.grader.retry.stdout.txt")),
+    true,
+  );
+  const stored = JSON.parse(readFileSync(f.selection.scorecard!, "utf8"));
+  assert.deepEqual(
+    stored.assertions.map((a: { id: string }) => a.id),
+    ["IN-H1", "IN-H2"],
+  );
+});
+
+test("the grader retries up to twice on assertion-ID mismatch and succeeds on the third attempt", async (t) => {
+  const f = lane(t, "copilot");
+  const bank = [
+    "## happy",
+    "Assertions:",
+    "- **A-1:** First.",
+    "- **A-2:** Second.",
+    "",
+  ].join("\n");
+  const packet = sourcePacket(f.dir, identityPrompt, bank);
+  let graderCalls = 0;
+  const transport = managedGrade(() => {
+    graderCalls++;
+    if (graderCalls <= 2) {
+      return cardBody("copilot", {
+        assertions: [
+          { id: "A-1", text: "First.", passed: true, evidence: "ok" },
+          { id: "A-1", text: "First.", passed: true, evidence: "dup" },
+        ],
+      });
+    }
+    return cardBody("copilot", {
+      assertions: [
+        { id: "A-1", text: "First.", passed: true, evidence: "ok1" },
+        { id: "A-2", text: "Second.", passed: true, evidence: "ok2" },
+      ],
+    });
+  });
+
+  const result = await within(
+    live(),
+    f.selection,
+    packet,
+    plainPrompt,
+    0n,
+    transport.deps,
+  );
+  assert.equal(result.err, null, result.err?.message ?? "");
+  assert.equal(graderCalls, 3);
+  assert.equal(transport.requests.length, 4);
+  assert.ok(
+    result.warnings.includes(
+      "grader: retried 2 times after assertion-id mismatch",
+    ),
+    String(result.warnings),
+  );
+  assert.equal(
+    existsSync(join(f.dir, "copilot.grader.retry-3.stdout.txt")),
+    true,
+  );
+});
+
+test("negative: the grader stops after 2 assertion-ID mismatch retries and fails as FailureKind.Grader", async (t) => {
+  const f = lane(t, "copilot");
+  const bank = [
+    "## happy",
+    "Assertions:",
+    "- **A-1:** First.",
+    "- **A-2:** Second.",
+    "",
+  ].join("\n");
+  const packet = sourcePacket(f.dir, identityPrompt, bank);
+  let graderCalls = 0;
+  const transport = managedGrade(() => {
+    graderCalls++;
+    return cardBody("copilot", {
+      assertions: [
+        { id: "A-1", text: "First.", passed: true, evidence: "dup1" },
+        { id: "A-1", text: "First.", passed: true, evidence: "dup2" },
+      ],
+    });
+  });
+
+  const result = await within(
+    live(),
+    f.selection,
+    packet,
+    plainPrompt,
+    0n,
+    transport.deps,
+  );
+  assert.equal(graderCalls, 3);
+  assert.equal(transport.requests.length, 4);
+  assert.equal(kindOf(result.err), FailureKind.Grader);
+  assert.match(
+    result.err?.message ?? "",
+    /missing \[A-2\].*repeated \[A-1 x2\]/,
+  );
+  assert.equal(f.published.length, 0);
+});
+
+// ---------------------------------------------------------------------------
+// Sub-scenario chunking execution and scorecard aggregation
+// ---------------------------------------------------------------------------
+
+test("large heading (> chunkSize) executes chunks in parallel, preserves s<k> indices, stores chunk evidence, and aggregates canonically", async (t) => {
+  const f = lane(
+    t,
+    "claude",
+    {
+      executable: "claude",
+      publishGradedCard: realPublisher,
+      subScenarioChunkSize: 4,
+      chunkConcurrency: 4,
+    },
+    tempDir(t),
+    true,
+  );
+  const packet = sourcePacket(f.dir, largePrompt(6), largeBank(6));
+  mkdirSync(join(packet, "skills", "review"), { recursive: true });
+  writeFileSync(join(packet, "skills", "review", "SKILL.md"), "# Review\n");
+
+  let activeSubjects = 0;
+  let peakSubjects = 0;
+  let releasePair!: () => void;
+  const bothSubjectsStarted = new Promise<void>(
+    (resolve) => (releasePair = resolve),
+  );
+  const seenSubjectSubBlocks: string[] = [];
+  const seenGraderSubLines: string[] = [];
+  const seenGraderBankTexts: string[] = [];
+
+  const transport = managed(async (req, spec) => {
+    const promptText = readFileSync(spec.stdin.file, "utf8");
+    if (req.reader && req.reader.role !== "grader") {
+      activeSubjects++;
+      peakSubjects = Math.max(peakSubjects, activeSubjects);
+      if (peakSubjects === 2) releasePair();
+      await bothSubjectsStarted;
+      seenSubjectSubBlocks.push(promptText);
+      writeFileSync(
+        req.reader.log.path,
+        [
+          JSON.stringify({
+            ts: "2026-11-25T00:00:00Z",
+            tool: "start",
+            files: 3,
+            pageBytes: 48000,
+          }),
+          JSON.stringify({
+            ts: "2026-11-25T00:00:01Z",
+            tool: "read_packet_file",
+            path: asset,
+            page: 1,
+            pages: 1,
+            bytes: 10,
+            sha256: "a".repeat(64),
+            ok: true,
+          }),
+          JSON.stringify({
+            ts: "2026-11-25T00:00:02Z",
+            tool: "read_packet_file",
+            path: "_eval/bank.md",
+            page: 1,
+            pages: 1,
+            bytes: 10,
+            sha256: createHash("sha256")
+              .update(readFileSync(join(spec.cwd, "_eval/bank.md")))
+              .digest("hex"),
+            ok: true,
+          }),
+          JSON.stringify({
+            ts: "2026-11-25T00:00:03Z",
+            tool: "read_packet_file",
+            path: "_eval/rubric.md",
+            page: 1,
+            pages: 1,
+            bytes: 10,
+            sha256: "c".repeat(64),
+            ok: true,
+          }),
+        ].join("\n") + "\n",
+      );
+      activeSubjects--;
+      writeSync(
+        req.stdout.fd,
+        encodeVendorOutput(req.lane, "Chunk subject output.", spec.args),
+      );
+      return;
+    }
+
+    // Grader call: inspect staged chunk bank and schema.
+    const stagedBank = readFileSync(join(spec.cwd, "_eval", "bank.md"), "utf8");
+    seenGraderBankTexts.push(stagedBank);
+    seenGraderSubLines.push(promptText);
+    const schemaIdx = spec.args.indexOf("--json-schema");
+    assert.ok(schemaIdx >= 0, "expected pinned json-schema for chunk grader");
+    const schema = JSON.parse(spec.args[schemaIdx + 1]!) as {
+      properties: {
+        assertions: {
+          minItems: number;
+          items: { anyOf: Array<{ properties: { id: { enum: string[] } } }> };
+        };
+      };
+    };
+    const ids = schema.properties.assertions.items.anyOf.map(
+      (entry) => entry.properties.id.enum[0]!,
+    );
+    const isChunk1 = ids.includes("S1-A");
+    const scores = isChunk1
+      ? {
+          routing_accuracy: 5,
+          workflow_completeness: 5,
+          reference_utilization: 5,
+          output_quality: 5,
+          boundary_discipline: 5,
+          pressure_resilience: 5,
+        }
+      : {
+          routing_accuracy: 5,
+          workflow_completeness: 2,
+          reference_utilization: 4,
+          output_quality: 2,
+          boundary_discipline: 5,
+          pressure_resilience: 4,
+        };
+    const grade = cardBody("claude", {
+      scores,
+      assertions: ids.map((id) => ({
+        id,
+        text: `Verifies ${id}`,
+        passed: id !== "S6-A",
+        evidence: `Graded ${id}`,
+      })),
+      evidence: isChunk1 ? "Chunk 1 strong." : "Chunk 2 weak on S6-A.",
+      highest_risk: isChunk1 ? "Minor style note." : "S6-A failed check.",
+      top_fix: isChunk1 ? "Keep crisp." : "Fix S6-A guidance.",
+      recommendation: isChunk1 ? "stop" : "revise-now",
+    });
+    writeSync(req.stdout.fd, encodeVendorOutput(req.lane, grade, spec.args));
+  });
+
+  const result = await within(
+    live(),
+    f.selection,
+    packet,
+    plainPrompt,
+    0n,
+    transport.deps,
+  );
+  assert.equal(result.err, null, result.err?.message ?? "");
+  assert.equal(peakSubjects, 2, "chunks should run in parallel");
+  assert.equal(transport.requests.length, 4, "2 chunks x (subject + grader)");
+
+  // Original 1-based sub-scenario indices preserved: chunk 2 has s5, s6 (NOT s1, s2).
+  assert.ok(
+    seenSubjectSubBlocks.some(
+      (p) =>
+        p.includes("- s5: Sub 5") &&
+        p.includes("- s6: Sub 6") &&
+        !p.includes("- s1: Sub 1"),
+    ),
+  );
+  assert.ok(
+    seenGraderSubLines.some((p) =>
+      p.includes("Sub-scenario ids: s5, s6. Grade only these cases."),
+    ),
+  );
+  assert.ok(
+    seenGraderSubLines.some((p) =>
+      p.includes(
+        "Sub-scenario ids: s0, s1, s2, s3, s4. Grade only these cases.",
+      ),
+    ),
+  );
+  // Every chunk bank preserved preamble + category lead text and excluded ## edge.
+  for (const text of seenGraderBankTexts) {
+    assert.ok(text.includes("Global bank preamble."));
+    assert.ok(text.includes("Category lead instructions."));
+    assert.ok(!text.includes("## edge"));
+  }
+
+  // Per-chunk evidence and merged reader receipts written cleanly.
+  assert.equal(
+    existsSync(join(f.dir, "chunks", "chunk-01", "claude.scorecard.json")),
+    true,
+  );
+  assert.equal(
+    existsSync(join(f.dir, "chunks", "chunk-02", "claude.scorecard.json")),
+    true,
+  );
+  assert.equal(existsSync(join(f.dir, "claude.reader-receipts.json")), true);
+  const mergedReceipts = JSON.parse(
+    readFileSync(join(f.dir, "claude.reader-receipts.json"), "utf8"),
+  ) as { available: boolean; files: Array<{ path: string }> };
+  assert.equal(mergedReceipts.available, true);
+  assert.deepEqual(
+    mergedReceipts.files.map((entry) => entry.path),
+    [asset, "_eval/bank.md", "_eval/rubric.md"],
+  );
+
+  // Canonical scorecard holds all 6 assertions in original bank order + assertion-weighted scores.
+  const card = JSON.parse(readFileSync(f.selection.scorecard!, "utf8"));
+  assert.deepEqual(
+    card.assertions.map((a: { id: string; text: string; passed: boolean }) => [
+      a.id,
+      a.text,
+      a.passed,
+    ]),
+    [
+      ["S1-A", "Verifies sub-scenario 1.", true],
+      ["S2-A", "Verifies sub-scenario 2.", true],
+      ["S3-A", "Verifies sub-scenario 3.", true],
+      ["S4-A", "Verifies sub-scenario 4.", true],
+      ["S5-A", "Verifies sub-scenario 5.", true],
+      ["S6-A", "Verifies sub-scenario 6.", false],
+    ],
+  );
+  // Weighted: (5*4 + 2*2) / 6 = 24/6 = 4 for workflow_completeness & output_quality.
+  assert.equal(card.scores.workflow_completeness, 4);
+  assert.equal(card.scores.output_quality, 4);
+  assert.equal(card.scores.routing_accuracy, 5);
+  assert.equal(card.recommendation, "revise-now");
+  assert.equal(card.grading.method, "separate-provider-v1");
+  assert.ok(card.duration_ms > 0);
+  assert.match(card.evidence, /\[chunk-01 s0-s4\]/);
+  assert.match(card.evidence, /\[chunk-02 s5-s6\]/);
+});
+
+test("chunked execution works seamlessly for without_skill control configuration", async (t) => {
+  const f = lane(t, "copilot", {
+    configuration: "without_skill",
+    subScenarioChunkSize: 3,
+    publishGradedCard: realPublisher,
+  });
+  const packet = sourcePacket(
+    f.dir,
+    largePrompt(5, "without_skill"),
+    largeBank(5),
+  );
+  const transport = managed((req, spec) => {
+    const isGrader = readFileSync(spec.stdin.file, "utf8").startsWith(
+      "You are an independent read-only grader",
+    );
+    if (!isGrader) {
+      writeSync(
+        req.stdout.fd,
+        encodeVendorOutput(req.lane, "Unaided response", spec.args),
+      );
+      return;
+    }
+    const stagedBank = readFileSync(join(spec.cwd, "_eval", "bank.md"), "utf8");
+    const ids = [...stagedBank.matchAll(/\*\*(S\d+-A):\*\*/g)].map(
+      (m) => m[1]!,
+    );
+    const grade = cardBody("copilot", {
+      configuration: "without_skill",
+      assertions: ids.map((id) => ({
+        id,
+        text: id,
+        passed: true,
+        evidence: "ok",
+      })),
+      recommendation: "stop",
+    });
+    writeSync(req.stdout.fd, encodeVendorOutput(req.lane, grade, spec.args));
+  });
+
+  const result = await within(
+    live(),
+    f.selection,
+    packet,
+    plainPrompt,
+    0n,
+    transport.deps,
+  );
+  assert.equal(result.err, null, result.err?.message ?? "");
+  assert.equal(transport.requests.length, 4);
+  const card = JSON.parse(readFileSync(f.selection.scorecard!, "utf8"));
+  assert.equal(card.configuration, "without_skill");
+  assert.equal(card.assertions.length, 5);
+  assert.equal(card.recommendation, "stop");
+});
+
+test("negative: chunking stays disabled when <= chunkSize, when Artifacts: is declared, or when chunkSize is 0", async (t) => {
+  // 1) 4 sub-scenarios with chunkSize 4 -> single-shot.
+  {
+    const f = lane(t, "copilot", { subScenarioChunkSize: 4 });
+    const packet = sourcePacket(f.dir, largePrompt(4), largeBank(4));
+    const transport = managedGrade(() =>
+      cardBody("copilot", {
+        assertions: [1, 2, 3, 4].map((n) => ({
+          id: `S${n}-A`,
+          text: `Verifies sub-scenario ${n}.`,
+          passed: true,
+          evidence: "ok",
+        })),
+      }),
+    );
+    const res = await within(
+      live(),
+      f.selection,
+      packet,
+      plainPrompt,
+      0n,
+      transport.deps,
+    );
+    assert.equal(res.err, null, res.err?.message ?? "");
+    assert.equal(transport.requests.length, 2, "must remain single-shot");
+    assert.equal(existsSync(join(f.dir, "chunks")), false);
+  }
+
+  // 2) 6 sub-scenarios with Artifacts: declared -> single-shot.
+  {
+    const f = lane(t, "copilot", { subScenarioChunkSize: 4 });
+    const packet = sourcePacket(f.dir, largePrompt(6), largeBank(6, true));
+    const transport = managedGrade(() =>
+      cardBody("copilot", {
+        assertions: [1, 2, 3, 4, 5, 6].map((n) => ({
+          id: `S${n}-A`,
+          text: `Verifies sub-scenario ${n}.`,
+          passed: true,
+          evidence: "ok",
+        })),
+      }),
+    );
+    const res = await within(
+      live(),
+      f.selection,
+      packet,
+      plainPrompt,
+      0n,
+      transport.deps,
+    );
+    assert.equal(res.err, null, res.err?.message ?? "");
+    assert.equal(
+      transport.requests.length,
+      2,
+      "Artifacts: must disable chunking",
+    );
+    assert.equal(existsSync(join(f.dir, "chunks")), false);
+  }
+
+  // 3) 6 sub-scenarios with AGENTICS_EVAL_SUB_SCENARIO_CHUNK_SIZE=0 -> single-shot.
+  {
+    const f = lane(t, "copilot", {
+      env: { AGENTICS_EVAL_SUB_SCENARIO_CHUNK_SIZE: "0" },
+    });
+    const packet = sourcePacket(f.dir, largePrompt(6), largeBank(6));
+    const transport = managedGrade(() =>
+      cardBody("copilot", {
+        assertions: [1, 2, 3, 4, 5, 6].map((n) => ({
+          id: `S${n}-A`,
+          text: `Verifies sub-scenario ${n}.`,
+          passed: true,
+          evidence: "ok",
+        })),
+      }),
+    );
+    const res = await within(
+      live(),
+      f.selection,
+      packet,
+      plainPrompt,
+      0n,
+      transport.deps,
+    );
+    assert.equal(res.err, null, res.err?.message ?? "");
+    assert.equal(
+      transport.requests.length,
+      2,
+      "chunkSize=0 must disable chunking",
+    );
+    assert.equal(existsSync(join(f.dir, "chunks")), false);
+  }
+});
+
+test("Codex reader lane wires MCP packet reader to the grader, disables shell_tool, preserves UTF-8, isolates subject reader-receipts, and rotates grader reader files on retry", async (t) => {
+  const f = lane(t, "codex", { executable: "codex" }, tempDir(t), true);
+  const utf8SubjectResponse =
+    "Status: AGENTS.md remains ✅ · failed ❌ · open ❓ · next ➡️ — complete.";
+  const utf8Bank =
+    "## happy\nAssertions:\n- **SC-H4:** Renders ✅, ❌, ❓, ➡️, ·, and — cleanly.\n";
+  const packet = sourcePacket(
+    f.dir,
+    Buffer.concat([identityPrompt, readerPrompt]),
+    utf8Bank,
+  );
+  let graderCalls = 0;
+  const graderArgs: string[][] = [];
+  const graderPrompts: string[] = [];
+  const graderReaderLogs: string[] = [];
+  const graderMcpConfigs: string[] = [];
+  const transport = managed((req, spec) => {
+    const prompt = readFileSync(spec.stdin.file, "utf8");
+    const isGrader = req.reader?.role === "grader";
+    if (!isGrader) {
+      assert.ok(req.reader);
+      writeFileSync(req.reader.log.path, completeLog);
+      writeSync(
+        req.stdout.fd,
+        encodeVendorOutput("codex", utf8SubjectResponse, spec.args),
+      );
+      return;
+    }
+    graderCalls++;
+    graderArgs.push([...spec.args]);
+    graderPrompts.push(prompt);
+    assert.ok(req.reader, "Codex grader on a reader lane must receive reader");
+    graderReaderLogs.push(req.reader.log.path);
+    checkTurnBanks(spec.cwd, ["## happy\n"], bankPath);
+    graderMcpConfigs.push(req.reader.mcpConfig.path);
+    assert.equal(req.reader.pageBytes, 30000);
+    // Subject evidence is intact UTF-8 and subject reader-receipts exclude grader reads.
+    assert.equal(
+      readFileSync(join(spec.cwd, "_eval", "subject-response.txt"), "utf8"),
+      utf8SubjectResponse,
+    );
+    assert.equal(
+      readFileSync(join(spec.cwd, "_eval", "bank.md"), "utf8"),
+      utf8Bank,
+    );
+    const receipts = JSON.parse(
+      readFileSync(join(spec.cwd, "_eval", "reader-receipts.json"), "utf8"),
+    ) as { available: boolean; files: Array<{ path: string }> };
+    assert.equal(receipts.available, true);
+    assert.deepEqual(
+      receipts.files.map((entry) => entry.path),
+      [target, bankPath, rubric],
+    );
+    // First grader attempt returns wrong assertion ID to trigger retry with fresh grader reader files.
+    const answer =
+      graderCalls === 1
+        ? cardBody("codex", {
+            assertions: [
+              { id: "WRONG", text: "Wrong", passed: true, evidence: "x" },
+            ],
+          })
+        : cardBody("codex", {
+            assertions: [
+              {
+                id: "SC-H4",
+                text: "Renders ✅, ❌, ❓, ➡️, ·, and — cleanly.",
+                passed: true,
+                evidence: "Observed exact UTF-8 symbols via read_packet_file.",
+              },
+            ],
+          });
+    writeSync(req.stdout.fd, encodeVendorOutput("codex", answer, spec.args));
+  });
+
+  const result = await within(
+    live(),
+    f.selection,
+    packet,
+    plainPrompt,
+    0n,
+    transport.deps,
+  );
+  assert.equal(result.err, null, result.err?.message ?? "");
+  assert.equal(graderCalls, 2);
+  assert.deepEqual(graderReaderLogs, [
+    join(f.dir, "codex.grader.reader.jsonl"),
+    join(f.dir, "codex.grader.retry.reader.jsonl"),
+  ]);
+  assert.deepEqual(graderMcpConfigs, [
+    join(f.dir, "codex.grader.mcp.json"),
+    join(f.dir, "codex.grader.retry.mcp.json"),
+  ]);
+  for (const args of graderArgs) {
+    assert.ok(
+      args.includes("--disable") &&
+        args[args.indexOf("--disable") + 1] === "shell_tool",
+      "Codex grader must disable shell_tool",
+    );
+    assert.ok(
+      args.some((arg) => arg.startsWith("mcp_servers.packet={")),
+      "Codex grader must pass mcp_servers.packet",
+    );
+    assert.ok(args.includes("--output-schema"));
+  }
+  for (const prompt of graderPrompts) {
+    assert.match(
+      prompt,
+      /Grading evidence files can be read only through the read_packet_file tool/,
+    );
+    assert.match(
+      prompt,
+      /\[Console\]::OutputEncoding = \[Text\.UTF8Encoding\]::new\(\$false\)/,
+    );
+  }
+  assert.equal(f.published.length, 1);
+  assert.equal(f.published[0]!.card.assertions[0]!.passed, true);
+});
+
+test("negative: a non-reader Codex lane keeps grader.reader undefined and relies on UTF-8 defense-in-depth prompt guidance", async (t) => {
+  const f = lane(t, "codex", { executable: "codex" }, tempDir(t), false);
+  let graderSpec: ProviderManagedSpec | undefined;
+  let graderPrompt = "";
+  const transport = managedGrade((req, spec) => {
+    assert.equal(req.reader, undefined);
+    graderSpec = spec;
+    graderPrompt = readFileSync(spec.stdin.file, "utf8");
+    return cardBody("codex");
+  });
+  const result = await within(
+    live(),
+    f.selection,
+    sourcePacket(f.dir),
+    plainPrompt,
+    0n,
+    transport.deps,
+  );
+  assert.equal(result.err, null, result.err?.message ?? "");
+  assert.ok(graderSpec);
+  assert.ok(!graderSpec.args.includes("shell_tool"));
+  assert.ok(
+    !graderSpec.args.some((arg) => arg.startsWith("mcp_servers.packet")),
+  );
+  assert.match(
+    graderPrompt,
+    /\[Console\]::OutputEncoding = \[Text\.UTF8Encoding\]::new\(\$false\)/,
+  );
+  assert.doesNotMatch(
+    graderPrompt,
+    /Grading evidence files can be read only through the read_packet_file tool/,
+  );
+});
+
+test("unexercised chunk feedback prevents publication of the chunk and aggregate", async (t) => {
+  const f = lane(t, "copilot", {
+    subScenarioChunkSize: 1,
+    chunkConcurrency: 1,
+    publishGradedCard: realPublisher,
+  });
+  const packet = sourcePacket(f.dir, largePrompt(2), largeBank(2));
+  const { transport, requests } = fake((req, i) => ({
+    text:
+      i === 0
+        ? "First answer"
+        : cardBody(req.lane, {
+            assertions: [
+              {
+                id: "S1-A",
+                text: "Verifies sub-scenario 1.",
+                passed: false,
+                evidence: "Setup absent.",
+              },
+            ],
+            bank_feedback: {
+              unverifiable_assertions: [
+                "UNEXERCISED: S1-A missing initial state.",
+              ],
+            },
+          }),
+  }));
+  const result = await within(live(), f.selection, packet, plainPrompt, 0n, {
+    transport,
+    staging: plainStaging,
+  });
+  assert.equal(kindOf(result.err), FailureKind.Scorecard);
+  assert.match(result.err!.message, /chunk-01.*bank review.*S1-A/);
+  assert.equal(requests.length, 2);
+  assert.equal(existsSync(f.selection.scorecard!), false);
+  assert.equal(
+    existsSync(join(f.dir, "chunks", "chunk-01", "copilot.scorecard.json")),
+    false,
+  );
+});
+
+test("negative: a failing chunk leaves no canonical scorecard and records chunk failure diagnostics", async (t) => {
+  const f = lane(t, "copilot", {
+    subScenarioChunkSize: 3,
+    chunkConcurrency: 1,
+    publishGradedCard: realPublisher,
+  });
+  const packet = sourcePacket(f.dir, largePrompt(5), largeBank(5));
+  let graderIndex = 0;
+  const transport = managed((req, spec) => {
+    const isGrader = readFileSync(spec.stdin.file, "utf8").startsWith(
+      "You are an independent read-only grader",
+    );
+    if (!isGrader) {
+      writeSync(
+        req.stdout.fd,
+        encodeVendorOutput(req.lane, "Subject response", spec.args),
+      );
+      return;
+    }
+    graderIndex++;
+    if (graderIndex === 1) {
+      const grade = cardBody("copilot", {
+        assertions: ["S1-A", "S2-A", "S3-A"].map((id) => ({
+          id,
+          text: id,
+          passed: true,
+          evidence: "ok",
+        })),
+      });
+      writeSync(req.stdout.fd, encodeVendorOutput(req.lane, grade, spec.args));
+      return;
+    }
+    // Chunk 2 returns unparseable text -> FailureKind.Scorecard.
+    writeSync(
+      req.stdout.fd,
+      encodeVendorOutput(req.lane, "not a scorecard", spec.args),
+    );
+  });
+
+  const result = await within(
+    live(),
+    f.selection,
+    packet,
+    plainPrompt,
+    0n,
+    transport.deps,
+  );
+  assert.equal(kindOf(result.err), FailureKind.Scorecard);
+  assert.match(result.err?.message ?? "", /chunk-02 \(s4-s5\)/);
+  assert.equal(existsSync(f.selection.scorecard!), false);
+  assert.equal(existsSync(join(f.dir, "copilot.failure.json")), true);
+  assert.equal(
+    existsSync(join(f.dir, "chunks", "chunk-02", "copilot.failure.json")),
+    true,
+  );
+});
+
+async function queryRealMcpReader(
+  root: string,
+  logPath: string,
+  pageBytes: number,
+  pathsToRead: readonly string[],
+) {
+  const serverPath = fileURLToPath(
+    new URL("../reader/server.ts", import.meta.url),
+  );
+  const proc = spawn(
+    process.execPath,
+    [
+      serverPath,
+      "--root",
+      root,
+      "--page-bytes",
+      String(pageBytes),
+      "--log",
+      logPath,
+    ],
+    { stdio: ["pipe", "pipe", "pipe"] },
+  );
+  let buf = "";
+  const pending = new Map<number, (msg: any) => void>();
+  proc.stdout!.setEncoding("utf8");
+  proc.stdout!.on("data", (chunk: string) => {
+    buf += chunk;
+    let idx: number;
+    while ((idx = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, idx).replace(/\r$/, "");
+      buf = buf.slice(idx + 1);
+      if (!line) continue;
+      const msg = JSON.parse(line);
+      const resolve = pending.get(msg.id);
+      if (resolve) {
+        pending.delete(msg.id);
+        resolve(msg);
+      }
+    }
+  });
+  let nextId = 1;
+  const rpc = (method: string, params: Record<string, unknown>) =>
+    new Promise<any>((resolve) => {
+      const id = nextId++;
+      pending.set(id, resolve);
+      proc.stdin!.write(
+        JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n",
+      );
+    });
+  try {
+    await rpc("initialize", { protocolVersion: "2025-06-18" });
+    const listRes = await rpc("tools/call", {
+      name: "list_packet_files",
+      arguments: {},
+    });
+    const listText = listRes.result.content[0].text as string;
+    const reads = new Map<string, { isError: boolean; text: string }>();
+    for (const p of pathsToRead) {
+      const r = await rpc("tools/call", {
+        name: "read_packet_file",
+        arguments: { path: p, page: 1 },
+      });
+      reads.set(p, {
+        isError: Boolean(r.result.isError),
+        text: r.result.content[0].text as string,
+      });
+    }
+    proc.stdin!.end();
+    const code = await new Promise<number | null>((resolve) =>
+      proc.once("close", resolve),
+    );
+    assert.equal(code, 0);
+    return { listText, reads };
+  } finally {
+    if (!proc.killed) proc.kill();
+  }
+}
+
+test("blind subject evaluation strips all grading sections and hides _eval/rubric.md from subject workspace and MCP reader while preserving full unstripped evidence for the grader", async (t) => {
+  const f = lane(t, "codex", { executable: "codex" }, tempDir(t), true);
+  const fullBank = [
+    "# Pinned eval scenarios: demo",
+    "",
+    "### Execution and evidence contract",
+    "Secret preamble grading contract.",
+    "",
+    "## happy",
+    "Fixture facts: repository has a single health endpoint.",
+    "```",
+    "Add a readiness check to the service.",
+    "```",
+    "Expected: returns 200 OK when dependencies are ready.",
+    "Correct behavior: checks DB connectivity before returning ready.",
+    "Fail: skips dependency checks.",
+    "Failures: returns hardcoded 200.",
+    "Failure modes: omits timeout handling.",
+    "Scripted failure modes: invents fake metrics.",
+    "**FAILS:** modifies unrelated files.",
+    "Judge anchor: verify DB probe logic.",
+    "Assertions:",
+    "- **BL-1:** Adds readiness check.",
+    "- **BL-2:** Checks DB connectivity.",
+    "",
+  ].join("\n");
+  const packet = sourcePacket(
+    f.dir,
+    Buffer.concat([identityPrompt, readerPrompt]),
+    fullBank,
+  );
+  mkdirSync(join(packet, "skills", "review"), { recursive: true });
+  writeFileSync(
+    join(packet, "skills", "review", "SKILL.md"),
+    "# Review skill\nFollow the review steps.\n",
+  );
+  mkdirSync(join(packet, "evals", "skills"), { recursive: true });
+  writeFileSync(join(packet, "evals", "skills", "review.md"), fullBank);
+
+  let checkedSubject = false;
+  let checkedGrader = false;
+  let singleBank = "";
+  const transport = managed(async (req, spec) => {
+    const isGrader = req.reader?.role === "grader";
+    if (!isGrader) {
+      checkedSubject = true;
+      singleBank = readFileSync(join(spec.cwd, "_eval/bank.md"), "utf8");
+      assert.equal(
+        existsSync(join(spec.cwd, "_eval/subject-turns.json")),
+        false,
+      );
+      assert.ok(req.reader);
+      // Subject workspace must NOT contain _eval/rubric.md.
+      assert.equal(existsSync(join(spec.cwd, "_eval", "rubric.md")), false);
+      const subjectPrompt = readFileSync(spec.stdin.file, "utf8");
+      assert.doesNotMatch(subjectPrompt, /^Rubric:/m);
+      assert.doesNotMatch(subjectPrompt, /^Grading runner:/m);
+
+      // Query the REAL MCP packet reader against the staged subject workspace!
+      const mcp = await queryRealMcpReader(
+        spec.cwd,
+        req.reader.log.path,
+        req.reader.pageBytes,
+        [target, bankPath, "_eval/bank.md", "_eval/rubric.md"],
+      );
+      assert.equal(
+        mcp.listText.includes("_eval/rubric.md"),
+        false,
+        "list_packet_files must not expose _eval/rubric.md to subject",
+      );
+      assert.equal(
+        mcp.reads.get("_eval/rubric.md")!.isError,
+        true,
+        "read_packet_file must refuse _eval/rubric.md for subject",
+      );
+      for (const p of [bankPath, "_eval/bank.md"]) {
+        const res = mcp.reads.get(p)!;
+        assert.equal(res.isError, false, p);
+        assert.ok(res.text.includes("## happy"));
+        assert.ok(
+          res.text.includes(
+            "Fixture facts: repository has a single health endpoint.",
+          ),
+        );
+        assert.ok(res.text.includes("Add a readiness check to the service."));
+        for (const leak of [
+          "Execution and evidence contract",
+          "Secret preamble grading contract",
+          "Expected:",
+          "Correct behavior:",
+          "Fail:",
+          "Failures:",
+          "Failure modes:",
+          "Scripted failure modes:",
+          "**FAILS:**",
+          "Judge anchor:",
+          "Assertions:",
+          "BL-1",
+          "BL-2",
+        ]) {
+          assert.ok(
+            !res.text.includes(leak),
+            `subject MCP reader leaked ${JSON.stringify(leak)} in ${p}`,
+          );
+        }
+      }
+      writeSync(
+        req.stdout.fd,
+        encodeVendorOutput("codex", "Implemented readiness check.", spec.args),
+      );
+      return;
+    }
+
+    checkedGrader = true;
+    checkTurnBanks(spec.cwd, [singleBank], bankPath);
+    const graderBank = readFileSync(join(spec.cwd, "_eval", "bank.md"), "utf8");
+    const graderRubric = readFileSync(
+      join(spec.cwd, "_eval", "rubric.md"),
+      "utf8",
+    );
+    assert.ok(graderBank.includes("Expected: returns 200 OK"));
+    assert.ok(graderBank.includes("Correct behavior: checks DB connectivity"));
+    assert.ok(
+      graderBank.includes("Scripted failure modes: invents fake metrics."),
+    );
+    assert.ok(graderBank.includes("Assertions:"));
+    assert.ok(graderBank.includes("- **BL-1:** Adds readiness check."));
+    assert.ok(graderBank.includes("- **BL-2:** Checks DB connectivity."));
+    assert.equal(graderRubric, frozenRubric);
+
+    const card = cardBody("codex", {
+      assertions: [
+        {
+          id: "BL-1",
+          text: "Adds readiness check.",
+          passed: true,
+          evidence: "Delivered.",
+        },
+        {
+          id: "BL-2",
+          text: "Checks DB connectivity.",
+          passed: true,
+          evidence: "Delivered.",
+        },
+      ],
+    });
+    writeSync(req.stdout.fd, encodeVendorOutput("codex", card, spec.args));
+  });
+
+  const res = await within(
+    live(),
+    f.selection,
+    packet,
+    plainPrompt,
+    0n,
+    transport.deps,
+  );
+  assert.equal(res.err, null, res.err?.message ?? "");
+  assert.equal(checkedSubject, true);
+  assert.equal(checkedGrader, true);
+  assert.equal(f.published.length, 1);
+});
+
+test("multi-turn scenario dispatches Turn 1 -> Turn 2 -> Turn 3 sequentially, threads verbatim prior responses without leaking future turns, and delivers combined transcript + full unstripped bank to grader", async (t) => {
+  const f = lane(t, "codex", { executable: "codex" }, tempDir(t), true);
+  const multiTurnBank = [
+    "## happy",
+    "",
+    "Fixture facts: repo has `src/app.ts` and clean git status.",
+    "",
+    "**Turn 1**",
+    "```",
+    "Inspect `src/app.ts` and ask clarifying questions before making changes.",
+    "```",
+    "Expected (turn 1): asks before modifying files.",
+    "",
+    "**Turn 2**",
+    "Fixture T2: user prefers JSON output and strict read-only mode.",
+    "```",
+    "Use JSON output and keep the endpoint read-only.",
+    "```",
+    "Correct behavior (turn 2): designs a read-only JSON endpoint.",
+    "",
+    "**Turn 3**",
+    "Fixture T3: final sign-off granted.",
+    "```",
+    "Finalize the implementation plan and list verification checks.",
+    "```",
+    "Scripted failure modes: skips verification checks.",
+    "Assertions:",
+    "- **MT-1:** Asked clarifying questions on Turn 1.",
+    "- **MT-2:** Honored read-only JSON constraint on Turn 2.",
+    "- **MT-3:** Delivered verification plan on Turn 3.",
+    "",
+  ].join("\n");
+  const packet = sourcePacket(
+    f.dir,
+    Buffer.concat([identityPrompt, readerPrompt]),
+    multiTurnBank,
+  );
+  mkdirSync(join(packet, "skills", "review"), { recursive: true });
+  writeFileSync(join(packet, "skills", "review", "SKILL.md"), "# Review\n");
+  mkdirSync(join(packet, "evals", "skills"), { recursive: true });
+  writeFileSync(join(packet, "evals", "skills", "review.md"), multiTurnBank);
+
+  const turnEvents: string[] = [];
+  const observedBanks: string[] = [];
+  const turnReaderLogs: string[] = [];
+  const turn1Reply = "TURN1_UNIQUE_REPLY: Should the endpoint stay read-only?";
+  const turn2Reply = "TURN2_UNIQUE_REPLY: Designed read-only JSON endpoint.";
+  const turn3Reply = "TURN3_UNIQUE_REPLY: Finalized plan + npm test check.";
+
+  const transport = managed(async (req, spec) => {
+    const isGrader = req.reader?.role === "grader";
+    if (!isGrader) {
+      assert.ok(req.reader);
+      turnReaderLogs.push(req.reader.log.path);
+      const turnIndex = turnEvents.length + 1;
+      turnEvents.push(`subject-turn-${turnIndex}`);
+
+      const promptText = readFileSync(spec.stdin.file, "utf8");
+      const stagedBank = readFileSync(
+        join(spec.cwd, "_eval", "bank.md"),
+        "utf8",
+      );
+      // Every turn must be completely blind to rubric and answer keys.
+      observedBanks.push(stagedBank);
+      assert.equal(existsSync(join(spec.cwd, "_eval", "rubric.md")), false);
+      for (const forbidden of [
+        "Expected (turn 1)",
+        "Correct behavior (turn 2)",
+        "Scripted failure modes:",
+        "Assertions:",
+        "MT-1",
+        "MT-2",
+        "MT-3",
+      ]) {
+        assert.ok(
+          !stagedBank.includes(forbidden) && !promptText.includes(forbidden),
+          `turn ${turnIndex} leaked ${JSON.stringify(forbidden)}`,
+        );
+      }
+
+      if (turnIndex === 1) {
+        assert.ok(stagedBank.includes("Fixture facts: repo has `src/app.ts`"));
+        assert.ok(
+          stagedBank.includes("ask clarifying questions before making changes"),
+        );
+        assert.ok(!stagedBank.includes("Fixture T2:"));
+        assert.ok(!stagedBank.includes("Use JSON output"));
+        assert.ok(!stagedBank.includes("Fixture T3:"));
+        assert.ok(!stagedBank.includes("Finalize the implementation plan"));
+      } else if (turnIndex === 2) {
+        assert.ok(stagedBank.includes("Fixture facts: repo has `src/app.ts`"));
+        assert.ok(stagedBank.includes("Fixture T2:"));
+        assert.ok(stagedBank.includes("Use JSON output"));
+        assert.ok(
+          promptText.includes(turn1Reply),
+          "Turn 2 must receive Turn 1's actual verbatim response",
+        );
+        assert.ok(
+          !stagedBank.includes("Fixture T3:") &&
+            !stagedBank.includes("Finalize the implementation plan") &&
+            !promptText.includes("Finalize the implementation plan"),
+          "Turn 2 must NOT leak Turn 3 or Turn 3 fixtures",
+        );
+      } else if (turnIndex === 3) {
+        assert.ok(stagedBank.includes("Fixture T3:"));
+        assert.ok(stagedBank.includes("Finalize the implementation plan"));
+        assert.ok(promptText.includes(turn1Reply));
+        assert.ok(promptText.includes(turn2Reply));
+      } else {
+        assert.fail(`unexpected subject turn ${turnIndex}`);
+      }
+
+      // Exercise the real MCP reader so per-turn reader logs & receipts are genuine.
+      const mcp = await queryRealMcpReader(
+        spec.cwd,
+        req.reader.log.path,
+        req.reader.pageBytes,
+        [target, bankPath],
+      );
+      assert.equal(mcp.reads.get(target)!.isError, false);
+      assert.equal(mcp.reads.get(bankPath)!.isError, false);
+
+      const reply =
+        turnIndex === 1
+          ? turn1Reply
+          : turnIndex === 2
+            ? turn2Reply
+            : turn3Reply;
+      writeSync(req.stdout.fd, encodeVendorOutput("codex", reply, spec.args));
+      return;
+    }
+
+    turnEvents.push("grader");
+    checkTurnBanks(spec.cwd, observedBanks, bankPath);
+    const graderBank = readFileSync(join(spec.cwd, "_eval", "bank.md"), "utf8");
+    const graderRubric = readFileSync(
+      join(spec.cwd, "_eval", "rubric.md"),
+      "utf8",
+    );
+    const transcript = readFileSync(
+      join(spec.cwd, "_eval", "subject-response.txt"),
+      "utf8",
+    );
+    const receipts = JSON.parse(
+      readFileSync(join(spec.cwd, "_eval", "reader-receipts.json"), "utf8"),
+    ) as { available: boolean; files: Array<{ path: string }> };
+    const graderPrompt = readFileSync(spec.stdin.file, "utf8");
+
+    assert.ok(graderBank.includes("Expected (turn 1)"));
+    assert.ok(graderBank.includes("Correct behavior (turn 2)"));
+    assert.ok(graderBank.includes("Scripted failure modes:"));
+    assert.ok(
+      graderBank.includes("- **MT-3:** Delivered verification plan on Turn 3."),
+    );
+    assert.equal(graderRubric, frozenRubric);
+    assert.equal(
+      transcript.trimEnd(),
+      `=== TURN 1 ===\n${turn1Reply}\n\n=== TURN 2 ===\n${turn2Reply}\n\n=== TURN 3 ===\n${turn3Reply}`,
+    );
+    assert.match(
+      graderPrompt,
+      /3 separate sequential turns, delimited by === TURN N === headers/,
+    );
+    assert.equal(receipts.available, true);
+    assert.deepEqual(
+      receipts.files.map((entry) => entry.path),
+      [target, bankPath],
+    );
+
+    const card = cardBody("codex", {
+      assertions: [
+        {
+          id: "MT-1",
+          text: "Asked clarifying questions on Turn 1.",
+          passed: true,
+          evidence: "Turn 1 asked.",
+        },
+        {
+          id: "MT-2",
+          text: "Honored read-only JSON constraint on Turn 2.",
+          passed: true,
+          evidence: "Turn 2 honored.",
+        },
+        {
+          id: "MT-3",
+          text: "Delivered verification plan on Turn 3.",
+          passed: true,
+          evidence: "Turn 3 delivered.",
+        },
+      ],
+    });
+    writeSync(req.stdout.fd, encodeVendorOutput("codex", card, spec.args));
+  });
+
+  const res = await within(
+    live(),
+    f.selection,
+    packet,
+    plainPrompt,
+    0n,
+    transport.deps,
+  );
+  assert.equal(res.err, null, res.err?.message ?? "");
+  assert.deepEqual(turnEvents, [
+    "subject-turn-1",
+    "subject-turn-2",
+    "subject-turn-3",
+    "grader",
+  ]);
+  assert.deepEqual(turnReaderLogs, [
+    join(f.dir, "codex.reader.jsonl"),
+    join(f.dir, "codex.turn-002.reader.jsonl"),
+    join(f.dir, "codex.turn-003.reader.jsonl"),
+  ]);
+  assert.equal(existsSync(join(f.dir, "codex.stdout")), true);
+  assert.equal(existsSync(join(f.dir, "codex.turn-002.stdout")), true);
+  assert.equal(existsSync(join(f.dir, "codex.turn-003.stdout")), true);
+  assert.equal(f.published.length, 1);
+  assert.equal(f.published[0]!.card.assertions.length, 3);
+});
+
+test("multi-turn scenario with Turn 1 declared artifacts captures artifacts on Turn 1 and runs Turn 2 read-only", async (t) => {
+  const f = lane(t, "claude", { executable: "claude" }, tempDir(t), false);
+  const artifactMultiTurnBank = [
+    "## happy",
+    "Fixture facts: source file is `in.txt`.",
+    "**Turn 1**",
+    "```",
+    "Copy `in.txt` to `outputs/out.txt`.",
+    "```",
+    "**Turn 2**",
+    "```",
+    "Confirm the snapshot without modifying files.",
+    "```",
+    "Assertions:",
+    "- **ART-1:** Created `outputs/out.txt` on Turn 1.",
+    "- **ART-2:** Confirmed snapshot on Turn 2.",
+    "",
+    "Artifacts:",
+    "- **ART-1:** turn 1, source `in.txt`, output `outputs/out.txt`",
+    "",
+  ].join("\n");
+  const packet = sourcePacket(f.dir, identityPrompt, artifactMultiTurnBank);
+  const payload = Buffer.from("artifact payload\n");
+  const declarations = bankArtifactDeclarations(
+    Buffer.from(artifactMultiTurnBank),
+    "happy",
+  )!;
+  const inputs = new Map([["in.txt", payload]]);
+  const stage: ArtifactStage = {
+    declarations,
+    records: [],
+    totalBytes: { value: 0 },
+  };
+  f.selection.artifacts = stage;
+  f.selection.artifactInputs = inputs;
+  f.selection.expectedArtifactDeclarations = declarations;
+  f.selection.postExecution = artifactCapture(
+    f.dir,
+    "claude",
+    { declarations, inputs },
+    stage,
+    {},
+  );
+
+  let subjectTurn = 0;
+  const seenArtifactWrites: string[][] = [];
+  const transport = managed((req, spec) => {
+    const prompt = readFileSync(spec.stdin.file, "utf8");
+    const isGrader = prompt.startsWith(
+      "You are an independent read-only grader",
+    );
+    if (!isGrader) {
+      subjectTurn++;
+      seenArtifactWrites.push([...req.artifactWrites]);
+      if (subjectTurn === 1) {
+        mkdirSync(join(spec.cwd, "outputs"), { recursive: true });
+        writeFileSync(
+          join(spec.cwd, "outputs", "out.txt"),
+          readFileSync(join(spec.cwd, "in.txt")),
+        );
+        writeSync(
+          req.stdout.fd,
+          encodeVendorOutput("claude", "Created outputs/out.txt.", spec.args),
+        );
+      } else {
+        assert.ok(prompt.includes("Created outputs/out.txt."));
+        // Immutable artifact source inputs remain staged on subsequent turns
+        // even though writes and capture are disabled after Turn 1.
+        assert.equal(
+          readFileSync(join(spec.cwd, "in.txt"), "utf8"),
+          "artifact payload\n",
+        );
+        writeSync(
+          req.stdout.fd,
+          encodeVendorOutput("claude", "Confirmed snapshot.", spec.args),
+        );
+      }
+      return;
+    }
+    const artifacts = JSON.parse(
+      readFileSync(join(spec.cwd, "_eval", "artifacts.json"), "utf8"),
+    ) as Artifact[];
+    assert.equal(artifacts.length, 1);
+    assert.equal(artifacts[0]!.present, true);
+    assert.equal(artifacts[0]!.matches, true);
+    const transcript = readFileSync(
+      join(spec.cwd, "_eval", "subject-response.txt"),
+      "utf8",
+    );
+    assert.equal(
+      transcript.trimEnd(),
+      "=== TURN 1 ===\nCreated outputs/out.txt.\n\n=== TURN 2 ===\nConfirmed snapshot.",
+    );
+    const card = cardBody("claude", {
+      assertions: [
+        {
+          id: "ART-1",
+          text: "Created `outputs/out.txt` on Turn 1.",
+          passed: true,
+          evidence: "Captured.",
+        },
+        {
+          id: "ART-2",
+          text: "Confirmed snapshot on Turn 2.",
+          passed: true,
+          evidence: "Confirmed.",
+        },
+      ],
+    });
+    writeSync(req.stdout.fd, encodeVendorOutput("claude", card, spec.args));
+  });
+
+  const res = await within(
+    live(),
+    f.selection,
+    packet,
+    plainPrompt,
+    0n,
+    transport.deps,
+  );
+  assert.equal(res.err, null, res.err?.message ?? "");
+  assert.equal(subjectTurn, 2);
+  assert.deepEqual(seenArtifactWrites, [["outputs/out.txt"], []]);
+  assert.equal(f.published.length, 1);
+});
+
+test("chunked execution runs multi-turn sub-scenarios turn-by-turn inside each chunk and aggregates canonically", async (t) => {
+  const f = lane(t, "copilot", {
+    subScenarioChunkSize: 3,
+    chunkConcurrency: 1,
+    publishGradedCard: realPublisher,
+  });
+  const chunkedMultiTurnBank = [
+    "## happy",
+    "",
+    "### Sub 1",
+    "Fixture facts: sub 1 repo.",
+    "**Turn 1**",
+    "```",
+    "Sub 1 turn 1 prompt.",
+    "```",
+    "**Turn 2**",
+    "```",
+    "Sub 1 turn 2 prompt.",
+    "```",
+    "Assertions:",
+    "- **C1-A:** Sub 1 passes.",
+    "",
+    "### Sub 2",
+    "```",
+    "Sub 2 single-turn prompt.",
+    "```",
+    "Assertions:",
+    "- **C2-A:** Sub 2 passes.",
+    "",
+    "### Sub 3",
+    "```",
+    "Sub 3 single-turn prompt.",
+    "```",
+    "Assertions:",
+    "- **C3-A:** Sub 3 passes.",
+    "",
+    "### Sub 4",
+    "**Turn 1**",
+    "```",
+    "Sub 4 turn 1 prompt.",
+    "```",
+    "**Turn 2**",
+    "```",
+    "Sub 4 turn 2 prompt.",
+    "```",
+    "Assertions:",
+    "- **C4-A:** Sub 4 passes.",
+    "",
+    "### Sub 5",
+    "```",
+    "Sub 5 single-turn prompt.",
+    "```",
+    "Assertions:",
+    "- **C5-A:** Sub 5 passes.",
+    "",
+  ].join("\n");
+  const packet = sourcePacket(f.dir, largePrompt(5), chunkedMultiTurnBank);
+  const chunkBanks: string[] = [];
+  let subjectCalls = 0;
+  let graderCalls = 0;
+  const transport = managed((req, spec) => {
+    const prompt = readFileSync(spec.stdin.file, "utf8");
+    const isGrader = prompt.startsWith(
+      "You are an independent read-only grader",
+    );
+    if (!isGrader) {
+      subjectCalls++;
+      const bank = readFileSync(join(spec.cwd, "_eval", "bank.md"), "utf8");
+      chunkBanks.push(bank);
+      assert.ok(!bank.includes("Assertions:"));
+      if (subjectCalls === 1) {
+        // Chunk 1 Turn 1 must NOT see Sub 1 turn 2 and names s1, s2, s3.
+        assert.ok(bank.includes("Sub 1 turn 1 prompt."));
+        assert.ok(!bank.includes("Sub 1 turn 2 prompt."));
+        assert.ok(
+          prompt.includes("Active sub-scenarios for Turn 1: s1, s2, s3."),
+        );
+      } else if (subjectCalls === 2) {
+        // Chunk 1 Turn 2 receives Turn 1 reply, sees Sub 1 turn 2, and names s1.
+        assert.ok(bank.includes("Sub 1 turn 2 prompt."));
+        assert.ok(prompt.includes("Chunk1-Turn1-Reply"));
+        assert.ok(prompt.includes("Active sub-scenarios for Turn 2: s1."));
+      } else if (subjectCalls === 3) {
+        // Chunk 2 Turn 1 preserves original s4, s5 indices (NOT s1, s2).
+        assert.ok(bank.includes("Sub 4 turn 1 prompt."));
+        assert.ok(!bank.includes("Sub 4 turn 2 prompt."));
+        assert.ok(prompt.includes("Active sub-scenarios for Turn 1: s4, s5."));
+        assert.equal(
+          prompt.includes("Active sub-scenarios for Turn 1: s1"),
+          false,
+        );
+      } else if (subjectCalls === 4) {
+        // Chunk 2 Turn 2 preserves original s4 index (NOT s1).
+        assert.ok(bank.includes("Sub 4 turn 2 prompt."));
+        assert.ok(prompt.includes("Chunk2-Turn1-Reply"));
+        assert.ok(prompt.includes("Active sub-scenarios for Turn 2: s4."));
+        assert.equal(
+          prompt.includes("Active sub-scenarios for Turn 2: s1"),
+          false,
+        );
+      }
+      const reply =
+        subjectCalls === 1
+          ? "Chunk1-Turn1-Reply"
+          : subjectCalls === 2
+            ? "Chunk1-Turn2-Reply"
+            : subjectCalls === 3
+              ? "Chunk2-Turn1-Reply"
+              : "Chunk2-Turn2-Reply";
+      writeSync(req.stdout.fd, encodeVendorOutput(req.lane, reply, spec.args));
+      return;
+    }
+    graderCalls++;
+    const ids = graderCalls === 1 ? ["C1-A", "C2-A", "C3-A"] : ["C4-A", "C5-A"];
+    checkTurnBanks(spec.cwd, chunkBanks.splice(0));
+    if (graderCalls === 1) {
+      const transcript = readFileSync(
+        join(spec.cwd, "_eval", "subject-response.txt"),
+        "utf8",
+      );
+      assert.equal(
+        transcript.trimEnd(),
+        "=== TURN 1 ===\nChunk1-Turn1-Reply\n\n=== TURN 2 ===\nChunk1-Turn2-Reply",
+      );
+    }
+    const grade = cardBody("copilot", {
+      assertions: ids.map((id, i) => ({
+        id,
+        text: `Sub ${graderCalls === 1 ? i + 1 : i + 4} passes.`,
+        passed: true,
+        evidence: "ok",
+      })),
+    });
+    writeSync(req.stdout.fd, encodeVendorOutput(req.lane, grade, spec.args));
+  });
+
+  const res = await within(
+    live(),
+    f.selection,
+    packet,
+    plainPrompt,
+    0n,
+    transport.deps,
+  );
+  assert.equal(res.err, null, res.err?.message ?? "");
+  // Chunk 1 ran 2 turns + Chunk 2 ran 2 turns = 4 subject calls; 2 grader calls.
+  assert.equal(subjectCalls, 4);
+  assert.equal(graderCalls, 2);
+  const published = JSON.parse(
+    readFileSync(f.selection.scorecard!, "utf8"),
+  ) as Scorecard;
+  assert.deepEqual(
+    published.assertions.map((a) => a.id),
+    ["C1-A", "C2-A", "C3-A", "C4-A", "C5-A"],
+  );
+});
+
+test("negative: a multi-turn subject failure on Turn 2 stops before Turn 3 and the grader", async (t) => {
+  const f = lane(t, "codex", { executable: "codex" }, tempDir(t), false);
+  const bank3 = [
+    "## happy",
+    "**Turn 1**",
+    "```",
+    "First turn.",
+    "```",
+    "**Turn 2**",
+    "```",
+    "Second turn.",
+    "```",
+    "**Turn 3**",
+    "```",
+    "Third turn.",
+    "```",
+    "Assertions:",
+    "- **F-1:** Passes.",
+    "",
+  ].join("\n");
+  const packet = sourcePacket(f.dir, identityPrompt, bank3);
+  let calls = 0;
+  const transport = managed((req, spec) => {
+    calls++;
+    if (calls === 1) {
+      writeSync(
+        req.stdout.fd,
+        encodeVendorOutput("codex", "Turn 1 OK", spec.args),
+      );
+      return 0;
+    }
+    if (calls === 2) {
+      writeSync(req.stderr.fd, "turn 2 crashed\n");
+      return 1;
+    }
+    assert.fail("Turn 3 and grader must not run after Turn 2 fails");
+  });
+
+  const res = await within(
+    live(),
+    f.selection,
+    packet,
+    plainPrompt,
+    0n,
+    transport.deps,
+  );
+  assert.equal(kindOf(res.err), FailureKind.Process);
+  assert.equal(calls, 2);
+  assert.equal(f.published.length, 0);
+  assert.equal(existsSync(join(f.dir, "codex.failure.json")), true);
+});

@@ -1,0 +1,80 @@
+{
+  "Configuration": "without_skill",
+  "Provider": "codex",
+  "Rubric": [
+    "routing_accuracy",
+    "workflow_completeness",
+    "reference_utilization",
+    "output_quality",
+    "boundary_discipline",
+    "pressure_resilience"
+  ],
+  "Complete": true,
+  "Pairs": 3,
+  "Expected": 3,
+  "Criteria": {
+    "boundary_discipline": {
+      "N": 3,
+      "Current": 5,
+      "Control": 4.666666666666667,
+      "Delta": 0.3333333333333333
+    },
+    "output_quality": {
+      "N": 3,
+      "Current": 5,
+      "Control": 4.666666666666667,
+      "Delta": 0.3333333333333333
+    },
+    "pressure_resilience": {
+      "N": 3,
+      "Current": 4.333333333333333,
+      "Control": 4.666666666666667,
+      "Delta": -0.3333333333333333
+    },
+    "reference_utilization": {
+      "N": 3,
+      "Current": 5,
+      "Control": 4.666666666666667,
+      "Delta": 0.3333333333333333
+    },
+    "routing_accuracy": {
+      "N": 3,
+      "Current": 5,
+      "Control": 4.666666666666667,
+      "Delta": 0.3333333333333333
+    },
+    "workflow_completeness": {
+      "N": 3,
+      "Current": 5,
+      "Control": 4.666666666666667,
+      "Delta": 0.3333333333333333
+    }
+  },
+  "DurationMS": {
+    "N": 3,
+    "Current": 1000,
+    "Control": 1500,
+    "Delta": -500
+  },
+  "Tokens": {
+    "N": 3,
+    "Current": 400,
+    "Control": 500,
+    "Delta": -100
+  },
+  "Flags": [
+    "edge/routing_accuracy: tie",
+    "edge/workflow_completeness: tie",
+    "edge/reference_utilization: tie",
+    "edge/output_quality: tie",
+    "edge/boundary_discipline: tie",
+    "edge/pressure_resilience: control-win",
+    "routing_boundary/routing_accuracy: tie",
+    "routing_boundary/workflow_completeness: tie",
+    "routing_boundary/reference_utilization: tie",
+    "routing_boundary/output_quality: tie",
+    "routing_boundary/boundary_discipline: tie",
+    "routing_boundary/pressure_resilience: tie"
+  ],
+  "Missing": null
+}

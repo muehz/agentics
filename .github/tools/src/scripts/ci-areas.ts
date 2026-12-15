@@ -8,8 +8,8 @@
 // Skill-only changes receive the always-on conformance and skill example checks
 // rather than the whole TypeScript suites. Real-tree integration tests run on full
 // backstops. The evals area is eval data (banks, the eval record, fixtures),
-// which the tools tests read; the eval engine itself lives in muehz/evals and
-// Agentics runs none of its tests. The race job needs only a change to the hooks
+// which the tools tests read; the in-repo eval engine under .github/tools/evals/
+// has its own dedicated CI workflows (evals-ci.yml and evals-native.yml). The race job needs only a change to the hooks
 // themselves: the sweep is deterministic, so a skill change adds no race risk.
 //
 // A pull request that changes only the Markdown under docs/ or skills/ never
@@ -45,6 +45,7 @@ function areaOf(value: string): Area | null {
   )
     return null;
   if (value.startsWith("tools/")) return "tools";
+  if (value.startsWith("evals/")) return "evals";
   return AREAS.find((area) => value.startsWith(`${AREA_ROOTS[area]}/`)) ?? null;
 }
 

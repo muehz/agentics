@@ -1,4 +1,4 @@
-/** Replay the same synthetic checkouts offline and, on explicit request, against the pinned engine CLI. */
+/** Replay the same synthetic checkouts offline and, on explicit request, against the trusted in-repo engine CLI. */
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
@@ -7,11 +7,11 @@ import path from "node:path";
 import { test } from "node:test";
 import type { Failure } from "../../check.ts";
 import { writeFile } from "../../testing/files.ts";
-import { git } from "../../testing/git-checkout.ts";
 import { removeTree } from "../../testing/host.ts";
 import {
   FAMILY,
   evalsMainEntry,
+  evalsRoot,
   parseEvalsCheck,
   trustedRoot,
 } from "./eval-check.ts";
@@ -26,7 +26,6 @@ type Vector = {
 };
 
 const data: {
-  pin: string;
   files: Files;
   vectors: Vector[];
   digests: (Vector & { digest: string })[];
@@ -37,30 +36,11 @@ const compare = process.env.AGX_COMPARE_EVALS === "1";
 const paths = new Set([
   "skills/echo/SKILL.md",
   "skills/echo/references/nested/Ω.md",
-  "evals/skills.yaml",
-  "evals/skills/README.md",
-  "evals/skills/echo.md",
-  "evals/skills/echo.tolerated.tsv",
+  ".github/evals/skills.yaml",
+  ".github/evals/skills/README.md",
+  ".github/evals/skills/echo.md",
+  ".github/evals/skills/echo.tolerated.tsv",
 ]);
-
-function pinnedCLI(pin: string): string {
-  const root = process.env.AGX_EVALS_ROOT;
-  assert.ok(
-    root && path.isAbsolute(root),
-    "set AGX_EVALS_ROOT to the pinned checkout",
-  );
-  assert.equal(
-    git(root, "rev-parse", "HEAD").trim(),
-    pin,
-    "wrong engine revision",
-  );
-  assert.equal(
-    git(root, "status", "--porcelain", "--untracked-files=all"),
-    "",
-    "engine checkout must be clean",
-  );
-  return evalsMainEntry(root);
-}
 
 function check(vector: Vector, producer: string, failures: Failure[]) {
   // Sort the pairs as a multiset. Diagnostic wording and emission order can differ.
@@ -88,24 +68,14 @@ function checkEngine(cli: string, root: string, vector: Vector) {
   }
 }
 
-test(compare ? "pinned engine parity" : "offline eval parity", async (t) => {
-  const pin = readFileSync(
-    path.join(trustedRoot(), "evals/engine-commit.txt"),
-    "utf8",
-  ).trim();
-  assert.match(pin, /^[0-9a-f]{40}$/);
-  assert.equal(
-    data.pin,
-    pin,
-    "refresh the synthetic vectors against the pinned revision",
-  );
+test(compare ? "in-repo engine parity" : "offline eval parity", async (t) => {
   assert.ok(
     data.vectors.length && data.digests.length,
     "missing eval parity evidence",
   );
   for (const vector of data.digests)
     assert.match(vector.digest, /^[0-9a-f]{64}$/, vector.name);
-  const cli = compare ? pinnedCLI(pin) : undefined;
+  const cli = compare ? evalsMainEntry(evalsRoot(trustedRoot())) : undefined;
   for (const vector of [...data.vectors, ...data.digests]) {
     await t.test(vector.name, async (t) => {
       const root = mkdtempSync(path.join(tmpdir(), "agx-parity-"));

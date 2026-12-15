@@ -36,7 +36,7 @@ const ARROW = String.fromCodePoint(0x27a1, 0xfe0f);
 export const FOOTER = "> _Written by an AI agent_";
 
 /** The repo-relative path of the eval record the eval-metadata fixture holds. */
-export const EVAL_RECORD_PATH = "evals/skills.yaml";
+export const EVAL_RECORD_PATH = ".github/evals/skills.yaml";
 
 const recordHeader =
   "model-ladders-reviewed: 2026-10-07\nsettings:\n  copilot-model: example\n  copilot-version: 1.2.3\nskills:\n";
@@ -60,7 +60,7 @@ export function writeFile(root: string, rel: string, content: string): void {
     const record = readExisting(root, EVAL_RECORD_PATH);
     if (record.startsWith(recordHeader) && !record.includes(`  ${name}:\n`)) {
       appendFileSync(absolute(root, EVAL_RECORD_PATH), recordEntry(name));
-      const bank = `evals/skills/${name}.md`;
+      const bank = `.github/evals/skills/${name}.md`;
       if (!existsSync(absolute(root, bank))) putFile(root, bank, sampleBank);
     }
   }
@@ -818,9 +818,9 @@ export function cloneSkillsRepo({
   writeSharedContractFixtures(root, sharedContracts === "linked");
   if (sharedContracts === "linked") linkFixtureDecisionQuestions(root);
   const names = readdirSync(absolute(root, "skills")).sort();
-  writeFile(root, "evals/skills/README.md", "# Synthetic banks\n");
+  writeFile(root, ".github/evals/skills/README.md", "# Synthetic banks\n");
   for (const name of names)
-    writeFile(root, `evals/skills/${name}.md`, sampleBank);
+    writeFile(root, `.github/evals/skills/${name}.md`, sampleBank);
   writeFile(
     root,
     EVAL_RECORD_PATH,
@@ -1018,7 +1018,7 @@ export const BREAKERS: Readonly<Record<string, (root: string) => void>> = {
   // metadata slice: inline
   "skill-md-present": (root) => {
     mkdir(root, "skills/empty");
-    writeFile(root, "evals/skills/empty.md", sampleBank);
+    writeFile(root, ".github/evals/skills/empty.md", sampleBank);
   },
   "skill-frontmatter": (root) =>
     mutateFile(root, "skills/docs/SKILL.md", 'version: "1.0.0"\n', ""),

@@ -20,9 +20,8 @@ host-level or project-level config.
 │   └── marketplace.json            # Codex marketplace registry
 ├── .codex-plugin/
 │   └── plugin.json                 # Codex plugin manifest (root install, marketplace source.path "./")
-├── evals/                         # Eval data: scenario banks (skills/), the eval record (skills.yaml), staged artifact
-│                                  # sources (fixtures/), and engine-commit.txt, the muehz/evals commit Agentics was last
-│                                  # validated against; the engine runs from a sibling clone
+├── .github/evals/                 # Eval data: scenario banks (skills/), holdout banks (holdout/), workspace smoke banks
+│                                  # (workspace/), consistency cases (consistency/), and the eval record (skills.yaml)
 ├── .github/
 │   ├── PULL_REQUEST_TEMPLATE.md
 │   ├── actions/conformance/        # Composite action: runs the TypeScript conformance suite in CI
@@ -34,6 +33,7 @@ host-level or project-level config.
 │   ├── scripts/
 │   │   └── cloud-setup.sh          # Bootstrap: checks Go and Node, then hands off to src/scripts/cloud-setup.ts
 │   ├── tools/                      # Maintainer-only TypeScript dev tools (the tools area), not shipped;
+│   │                               # evals/ holds the in-repo eval engine (src/cli/main.ts, fixtures/, own package-lock.json);
 │   │                               # src/plugin/ is the maintainer CLI (setup, validate, teardown, status); src/scripts/ holds maintainer scripts and tests; src/conformance/ is the
 │   │                               # TypeScript conformance suite, five domains plus the opt-in probes; src/release/ is the release
 │   │                               # command (cli.ts, eight subcommands) and the semantic-release plugin (plugin.ts),
@@ -106,12 +106,12 @@ The repository has four areas: `hooks`, `evals`, `tools`, and `skills`. Each are
 name, except `tools`, which lives at `.github/tools` with the rest of the maintainer infrastructure. Each area depends
 only on what the table allows, and a check fails when a dependency or import breaks a rule.
 
-| Area     | Go                                  | TypeScript (`<area>/src`)                               |
-| -------- | ----------------------------------- | ------------------------------------------------------- |
-| `hooks`  | `hooks/go` requires no module, ever | none                                                    |
-| `evals`  | none                                | none; eval data only, the engine is in `muehz/evals`    |
-| `tools`  | none                                | depends on no area                                      |
-| `skills` | none                                | none; skill scripts depend on nothing in the repository |
+| Area     | Go                                  | TypeScript (`<area>/src`)                                         |
+| -------- | ----------------------------------- | ----------------------------------------------------------------- |
+| `hooks`  | `hooks/go` requires no module, ever | none                                                              |
+| `evals`  | none                                | none; eval data only (the engine lives in `.github/tools/evals/`) |
+| `tools`  | none                                | depends on no area                                                |
+| `skills` | none                                | none; skill scripts depend on nothing in the repository           |
 
 Six rules enforce the table:
 
@@ -345,17 +345,18 @@ hooks audit runs once. It needs a Go toolchain only to build the trusted hook ve
 it exports as `AGX_HOOK_VERIFIER`. It then runs `npm run test:typecheck` over the one npm workspace (`.github/tools`)
 and the `node:test` suite of the TypeScript dev tools in `.github/tools/`, which need Node in the `engines.node` range
 (as does the TypeScript conformance suite). The typecheck runs only when TypeScript is installed, which
-`npm ci --ignore-scripts` does; otherwise the step reports it as skipped. The eval engine lives in `muehz/evals`, and
-Agentics runs none of its tests. The conformance `skills` domain checks the record, digests, banks and tolerated
-exceptions offline. A clone at `../evals` or `AGX_EVALS_ROOT` adds an `evals check` comparison. A local run without
-`AGX_EVAL_BASE` reports that only the snapshot was checked. The [offline checks](../evals/README.md#offline-checks)
-guide covers local history and the evidence required for changes to the mirror, vectors or engine pin. Each run ends
-with a `=== Timing summary ===` of every stage. `npm run plugin:validate:fast` is the edit-loop mode: it passes `--fast`
-to the `hooks` run (the domain then calls `hooktool audit --skip-tests`) and sets `AGX_CONFORMANCE_SHORT=1` for the
-`all --exclude hooks` run, and it skips the tools test suite. It still needs Go (for the hook verifier) and Node in the
-`engines.node` range. A pull request needs the full `--validate`. Installing the plugin does not need a Go toolchain:
-the install paths run `cli.ts manifests`, the fast `manifests` domain only, and the CLI setup path stops with one line
-naming the range when Node is outside it.
+`npm ci --ignore-scripts` does; otherwise the step reports it as skipped. The eval engine lives in
+`.github/tools/evals/` and has its own CI workflows (`.github/workflows/evals-ci.yml` and `evals-native.yml`). The
+conformance `skills` domain runs `evals check` directly through `.github/tools/evals/src/cli/main.ts` from the trusted
+auditor checkout on every run, including CI. It also checks the record, digests, banks and tolerated exceptions offline.
+Without `AGX_EVAL_BASE`, a local run reports that it checked only the snapshot. The
+[offline checks](../.github/evals/README.md#offline-checks) guide covers history and parity with the in-repo engine.
+Each run ends with a `=== Timing summary ===` of every stage. `npm run plugin:validate:fast` is the edit-loop mode: it
+passes `--fast` to the `hooks` run (the domain then calls `hooktool audit --skip-tests`) and sets
+`AGX_CONFORMANCE_SHORT=1` for the `all --exclude hooks` run, and it skips the tools test suite. It still needs Go (for
+the hook verifier) and Node in the `engines.node` range. A pull request needs the full `--validate`. Installing the
+plugin does not need a Go toolchain: the install paths run `cli.ts manifests`, the fast `manifests` domain only, and the
+CLI setup path stops with one line naming the range when Node is outside it.
 
 `.github/workflows/validate.yml` defines the validation jobs. PRs run the cheap checks and the conformance rule legs
 every time. The `scope` job reads the immutable Git base, head and merge trees: only a complete, allowlisted asset-only

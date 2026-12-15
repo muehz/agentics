@@ -1,0 +1,142 @@
+[
+    {
+        "a": "￿",
+        "b": "𐀀",
+        "expected": -1,
+        "kind": "compare"
+    },
+    {
+        "a": "é",
+        "b": "z",
+        "expected": 1,
+        "kind": "compare"
+    },
+    {
+        "fields": ["a", "b"],
+        "input": "ab",
+        "kind": "spaces",
+        "trim": "ab"
+    },
+    {
+        "expected": "\"\\u0085a\\u0085b\\u0085\"",
+        "input": "ab",
+        "kind": "quote"
+    },
+    {
+        "expected": "\\u0085a\\u0085b\\u0085",
+        "input": "ab",
+        "kind": "terminal"
+    },
+    {
+        "fields": ["a", "b"],
+        "input": " a b ",
+        "kind": "spaces",
+        "trim": "a b"
+    },
+    {
+        "expected": "\"\\u00a0a\\u00a0b\\u00a0\"",
+        "input": " a b ",
+        "kind": "quote"
+    },
+    {
+        "expected": " a b ",
+        "input": " a b ",
+        "kind": "terminal"
+    },
+    {
+        "fields": ["\ufeffa\ufeffb\ufeff"],
+        "input": "\ufeffa\ufeffb\ufeff",
+        "kind": "spaces",
+        "trim": "\ufeffa\ufeffb\ufeff"
+    },
+    {
+        "expected": "\"\\ufeffa\\ufeffb\\ufeff\"",
+        "input": "\ufeffa\ufeffb\ufeff",
+        "kind": "quote"
+    },
+    {
+        "expected": "\ufeffa\ufeffb\ufeff",
+        "input": "\ufeffa\ufeffb\ufeff",
+        "kind": "terminal"
+    },
+    {
+        "fields": ["a", "b"],
+        "input": "\u2028a\u2028b\u2028",
+        "kind": "spaces",
+        "trim": "a\u2028b"
+    },
+    {
+        "expected": "\"\\u2028a\\u2028b\\u2028\"",
+        "input": "\u2028a\u2028b\u2028",
+        "kind": "quote"
+    },
+    {
+        "expected": "\u2028a\u2028b\u2028",
+        "input": "\u2028a\u2028b\u2028",
+        "kind": "terminal"
+    },
+    {
+        "fields": ["a", "b"],
+        "input": "　a　b　",
+        "kind": "spaces",
+        "trim": "a　b"
+    },
+    {
+        "expected": "\"\\u3000a\\u3000b\\u3000\"",
+        "input": "　a　b　",
+        "kind": "quote"
+    },
+    {
+        "expected": "　a　b　",
+        "input": "　a　b　",
+        "kind": "terminal"
+    },
+    {
+        "fields": ["a", "b"],
+        "input": "a\n\tb",
+        "kind": "spaces",
+        "trim": "a\n\tb"
+    },
+    {
+        "expected": "\"a\\n\\tb\"",
+        "input": "a\n\tb",
+        "kind": "quote"
+    },
+    {
+        "expected": "a\\n\\tb",
+        "input": "a\n\tb",
+        "kind": "terminal"
+    },
+    {
+        "fields": ["hello\""],
+        "input": "hello\"\n",
+        "kind": "spaces",
+        "trim": "hello\""
+    },
+    {
+        "expected": "\"hello\\\"\\n\"",
+        "input": "hello\"\n",
+        "kind": "quote"
+    },
+    {
+        "expected": "hello\"\\n",
+        "input": "hello\"\n",
+        "kind": "terminal"
+    },
+    {
+        "fields": ["\u0000", "😀"],
+        "input": "\u0000😀",
+        "kind": "spaces",
+        "trim": "\u0000😀"
+    },
+    {
+        "expected": "\"\\x00\\u0085😀\"",
+        "input": "\u0000😀",
+        "kind": "quote"
+    },
+    {
+        "expected": "\\x00\\u0085😀",
+        "input": "\u0000😀",
+        "kind": "terminal"
+    }
+]

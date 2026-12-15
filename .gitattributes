@@ -31,3 +31,9 @@ hooks/run-hook.cmd text eol=lf
 
 .github/workflows/*.lock.yml linguist-generated=true
 
+# Eval engine vendored template and byte-exact fixtures/vectors (must survive git add unchanged).
+.github/tools/evals/src/report/html/templates/view.html linguist-vendored
+.github/tools/evals/src/**/fixtures/** -text
+.github/tools/evals/src/encoding/vectors/*.json -text
+.github/tools/evals/fixtures/** -text
+

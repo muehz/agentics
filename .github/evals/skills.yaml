@@ -1,0 +1,115 @@
+# Eval results and settings. `evals stamp` writes the skills entries; see .github/evals/README.md.
+model-ladders-reviewed: 2026-10-26
+
+settings:
+  copilot-model: gpt-6-luna
+  copilot-version: 1.0.83
+
+skills:
+  challenge:
+    last-evaluated: 2026-12-10
+    eval-status: not-run
+    eval-digest: c86beefd0b660214da30eed3d9bd7a11db92fb56950fd2bd978f93cb56b35225
+  decompose:
+    last-evaluated: 2026-12-04
+    eval-status: not-run
+    eval-digest: 458bef7c2e6a18f2354f1839b87f8d791752d29ec96b9fc70ce8c7e25b2b7933
+  deepen:
+    last-evaluated: 2026-12-10
+    eval-status: needs-revision
+    eval-digest: da87f797c209bd36c98ff529a89b12ad7036a962620b0332a98a3a79df45cd9b
+    grading-method: separate-provider-v1
+  diagnose:
+    last-evaluated: 2026-12-03
+    eval-status: not-run
+    eval-digest: aa2ee69bd04d368872e7643ca7537ffdc28f91bff5679b3dff1604621056a066
+  docs:
+    last-evaluated: 2026-12-10
+    eval-status: needs-revision
+    eval-digest: 9e3e5c67b568748355d87e10408146f9188d79ad11ed0c19a0769995928ac102
+    grading-method: separate-provider-v1
+  execute:
+    last-evaluated: 2026-12-04
+    eval-status: not-run
+    eval-digest: 834b946bedad02091712105891b6f72f320975e9b4dec994e26834b37baad532
+  explain:
+    last-evaluated: 2026-12-04
+    eval-status: not-run
+    eval-digest: bfb1f7f287bd5cc90d013bd30500f9273adeccd5ef9c88e1213f0b04af53225f
+  forge:
+    last-evaluated: 2026-12-10
+    eval-status: needs-revision
+    eval-digest: fd69d9e43640c37dba97e39e5f9afa3768c1cc2821db9f372b2fe26c2aa65ce1
+    grading-method: separate-provider-v1
+  gate:
+    last-evaluated: 2026-12-04
+    eval-status: not-run
+    eval-digest: 9cbe42900542c5685838866335d8702fa3d861921c0f14389ceba08625e4408b
+  gh:
+    last-evaluated: 2026-12-10
+    eval-status: not-run
+    eval-digest: f355ee6f87e93045ccacc81a3e175a7604252b62f2182b3d35757be4ea9e22e3
+  git:
+    last-evaluated: 2026-12-04
+    eval-status: not-run
+    eval-digest: b7ecee2c86530c17fc92913edc20888be067b223c6ae03acafbf7425c56882bc
+  handoff:
+    last-evaluated: 2026-12-03
+    eval-status: not-run
+    eval-digest: edcbbfd50817f880e118853ebc1c62b8f6e98ed5d6a9fcbae5639608e99d7dfc
+  hillclimb:
+    last-evaluated: 2026-12-03
+    eval-status: not-run
+    eval-digest: 6f233a70d691b9a99323ec5288f09f25771b5659695ce7b454dbadc4714efcac
+  intent:
+    last-evaluated: 2026-12-03
+    eval-status: not-run
+    eval-digest: 9c68ccb3d2ecc2953f36b7fd1c8b59aa446b91f5e2da5b25d763a0e585f5d4ef
+  ops:
+    last-evaluated: 2026-12-03
+    eval-status: not-run
+    eval-digest: d52301b97ee8b921cc76db5500d9b7d658d955170a586095b6c6dbc06c87f4b7
+  principles:
+    last-evaluated: 2026-12-03
+    eval-status: not-run
+    eval-digest: cb66e7f524b39500d5ce4a765152eab468e3e60b5e05e5537bdee3e0378b43a1
+  prototype:
+    last-evaluated: 2026-12-03
+    eval-status: not-run
+    eval-digest: abb5e5493c5a2bab92ec94ac5345e2575cb46b3cb481599a9c3f7dc2295801ca
+  recall:
+    last-evaluated: 2026-12-03
+    eval-status: not-run
+    eval-digest: 9506d90931ffd5c49d0a316b81161bb9136fadafeaecdcf5dd5eea1b44c5b153
+  review:
+    last-evaluated: 2026-12-11
+    eval-status: not-run
+    eval-digest: afc1b5a0438807b1067275e61d001604dcafc15cd94ea13f58d2e2d36446f7b9
+  routing:
+    last-evaluated: 2026-12-11
+    eval-status: not-run
+    eval-digest: d29be98de9d25d6a4182f38ac3340b36a55871c692cdf10bf4f55519975dc05e
+  scaffold:
+    last-evaluated: 2026-12-10
+    eval-status: not-run
+    eval-digest: 41ec0ab8c725088b7d09f5a58cb98fb2a94a63a4925e9e902d3e2d8d53d74c6c
+  spec:
+    last-evaluated: 2026-12-10
+    eval-status: not-run
+    eval-digest: 4f215cb5bb3154135818a1286c932871666b92b6e4de5e751593577b996f88c8
+  tdd:
+    last-evaluated: 2026-12-03
+    eval-status: not-run
+    eval-digest: e6687ab3ac59844eff02ab760e9d839efd683a3ed5cddb186c4e5bc42e6a3e5c
+  threat-model:
+    last-evaluated: 2026-12-03
+    eval-status: not-run
+    eval-digest: 14e65957f156f7312a15d1b7640d531b57422f85067bef89efb82ade5c6dd9cc
+  triage:
+    last-evaluated: 2026-12-03
+    eval-status: not-run
+    eval-digest: c7c5b3137a675a1944b925bd6b67038a68395126eccaa6b6c93888e19d8c73ae
+  zealot:
+    last-evaluated: 2026-12-04
+    eval-status: not-run
+    eval-digest: e5dc0df53026f5818be2e2726e395aa506650374c5f188114b035c435f7fa09b

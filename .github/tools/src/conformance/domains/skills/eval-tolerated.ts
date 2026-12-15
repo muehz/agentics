@@ -18,7 +18,7 @@ export function applyTolerated(
   skill: string,
   findings: BankFinding[],
 ): Failure[] {
-  const path = `evals/skills/${skill}.tolerated.tsv`;
+  const path = `.github/evals/skills/${skill}.tolerated.tsv`;
   let text: string;
   try {
     text = readRepoFile(root, path);

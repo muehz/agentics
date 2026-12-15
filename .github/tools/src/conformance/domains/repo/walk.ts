@@ -22,7 +22,7 @@ const SKIP_DIRS: ReadonlySet<string> = new Set([
   ".claude/worktrees",
   "node_modules",
   WORKTREES_DIR,
-  "evals/runs",
+  ".github/evals/runs",
   "docs/handoffs",
   "docs/probes",
   ".agentics",

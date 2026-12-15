@@ -1,0 +1,7 @@
+{
+  "source": {
+    "commit": "af526d3afc83778dcaaca7819fff08aa15d84e60",
+    "path": "evals/go/internal/evals/cli/baseline.go"
+  },
+  "usage": "usage: evals baseline --capture DIR   capture a baseline for the chain skills\n       evals baseline --compare DIR   re-run and check against a captured baseline\n       both accept [--model MODEL] and [--rebanked \"NAMES\"]"
+}

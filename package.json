@@ -26,7 +26,7 @@
         "check:advisories": "node .github/tools/src/scripts/advisory-report.ts",
         "test:typecheck": "npm run typecheck --workspaces --if-present",
         "test:boundaries": "node .github/tools/src/boundaries/cli.ts --repo .",
-        "test:consistency": "node --test .github/tools/src/conformance/domains/skills/structure.test.ts .github/tools/src/conformance/domains/skills/flow-emission.test.ts && claude plugin eval . --eval-dir evals/consistency --model claude-haiku-5-5 --concurrency 1 --runs 1 --threshold 1 --no-publish",
+        "test:consistency": "node --test .github/tools/src/conformance/domains/skills/structure.test.ts .github/tools/src/conformance/domains/skills/flow-emission.test.ts && claude plugin eval . --eval-dir .github/evals/consistency --model claude-haiku-5-5 --concurrency 1 --runs 1 --threshold 1 --no-publish",
         "test:mutation": "node .github/tools/src/scripts/mutation-stryker.ts",
         "format": "prettier --write .",
         "format:check": "prettier --check .",

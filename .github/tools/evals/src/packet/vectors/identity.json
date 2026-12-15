@@ -1,0 +1,998 @@
+{
+    "digests": [
+        {
+            "name": "empty",
+            "data": {},
+            "digest": "sha256:1fc716000fa491c9810849f787db54e6677c56d897050341f12382483128754b"
+        },
+        {
+            "name": "multi-byte path",
+            "data": { "a": "AP+ACg==", "z": "", "é/日本": "8J+YgA==" },
+            "digest": "sha256:dfbd77c108e5715411c33dafce31206086fcf38dfe17ece02b4ac41e0dc6a0e3"
+        },
+        {
+            "name": "UTF-8 path ordering",
+            "data": {
+                "Z": "QVNDSUk=",
+                "é": "YWNjZW50",
+                "": "Qk1Q",
+                "😀": "YXN0cmFs"
+            },
+            "digest": "sha256:b85d6c506cbce568bf0758ef2740a1beb5b0675e217df6af0c586e793aeb5fa3"
+        },
+        {
+            "name": "exact byte framing",
+            "data": { "": "MTph", "1:a": "ADoK", "a\u0000b": "MTI65pel5pys" },
+            "digest": "sha256:e5efa49aa3f4feafc9a68079c3a8ff01be4158d47cff9cd051f44f3924727ebf"
+        },
+        {
+            "name": "framing split left",
+            "data": { "a": "YmM=" },
+            "digest": "sha256:b5c72103ce27d294fb89058c176ad3f02b75896935ffc40ae1cc45173a22229b"
+        },
+        {
+            "name": "framing split right",
+            "data": { "ab": "Yw==" },
+            "digest": "sha256:b27dba9d5b5638aeea0fbe997f1dc344a49ed9010e271ec4e7107bb36cdfd128"
+        }
+    ],
+    "identities": [
+        {
+            "name": "missing",
+            "data": {
+                "_eval/bank.md": "YmFuaw==",
+                "_eval/rubric.md": "cnVicmlj",
+                "_eval/runner.md": "cnVubmVy",
+                "fixture": "AP8=",
+                "shared": "c2hhcmVk",
+                "skills/docs/SKILL.md": "c2tpbGwNCg==",
+                "unlisted": "aWdub3JlZA=="
+            },
+            "inputs": [
+                { "path": "skills/docs/SKILL.md", "role": "skill" },
+                { "path": "shared", "role": "shared" },
+                { "path": "_eval/runner.md", "role": "harness" },
+                { "path": "_eval/bank.md", "role": "bank" },
+                { "path": "_eval/rubric.md", "role": "rubric" },
+                { "path": "fixture", "role": "fixture" },
+                { "path": "absent", "role": "fixture" }
+            ],
+            "scenario": "happy\n日本",
+            "identity": {
+                "skill": "sha256:c35d8f5812dceedf76a9c5dccb2f048f1dc1b0bc7a31f13df865d6ae4bc806c1",
+                "shared": "sha256:85c72cac8a03afed65a0e3567a3f012f18cc7e01f950e2353ea21f3723c482d9",
+                "harness": "sha256:d4199f131f761757d90c872d12f7dfda052de39290229452a1904a0489b352cc",
+                "bank": "sha256:d570a661442ffa62e5e4030040e2028251af665dd2ebb93f069260c45b9511fb",
+                "rubric": "sha256:939e3d0c5bcad15c44a1b373e4c02a37b6c02073b4b1e6cee248726dde3adab0",
+                "scenario": "sha256:f6a1bf2fa6bab2d545a0d376086e0ea6a97601f6197c515bfd2490a1c99d7606",
+                "fixture": "sha256:8df191ab97a29aba4593f3b78f11bcf8a4f6d7eae825f2a96d7b514ef6c1211e"
+            }
+        },
+        {
+            "name": "marked",
+            "data": {
+                "_eval/bank.md": "YmFuaw==",
+                "_eval/context.json": "eyJDYXRhbG9nIjoiZ28tZmxlZXQtdjEiLCJDYXRhbG9nRGlnZXN0Ijoic2hhMjU2OmNhdGFsb2cifQ==",
+                "_eval/rubric.md": "cnVicmlj",
+                "_eval/runner.md": "cnVubmVy",
+                "fixture": "AP8=",
+                "shared": "c2hhcmVk",
+                "skills/docs/SKILL.md": "c2tpbGwNCg==",
+                "unlisted": "aWdub3JlZA=="
+            },
+            "inputs": [
+                { "path": "skills/docs/SKILL.md", "role": "skill" },
+                { "path": "shared", "role": "shared" },
+                { "path": "_eval/runner.md", "role": "harness" },
+                { "path": "_eval/bank.md", "role": "bank" },
+                { "path": "_eval/rubric.md", "role": "rubric" },
+                { "path": "fixture", "role": "fixture" },
+                { "path": "absent", "role": "fixture" }
+            ],
+            "scenario": "happy\n日本",
+            "identity": {
+                "skill": "sha256:c35d8f5812dceedf76a9c5dccb2f048f1dc1b0bc7a31f13df865d6ae4bc806c1",
+                "shared": "sha256:85c72cac8a03afed65a0e3567a3f012f18cc7e01f950e2353ea21f3723c482d9",
+                "harness": "sha256:96fb8200eff218952a48e577df96ff0b2ca9a35c396dfac6b0638e70743ac5c3",
+                "bank": "sha256:d570a661442ffa62e5e4030040e2028251af665dd2ebb93f069260c45b9511fb",
+                "rubric": "sha256:939e3d0c5bcad15c44a1b373e4c02a37b6c02073b4b1e6cee248726dde3adab0",
+                "scenario": "sha256:f6a1bf2fa6bab2d545a0d376086e0ea6a97601f6197c515bfd2490a1c99d7606",
+                "fixture": "sha256:8df191ab97a29aba4593f3b78f11bcf8a4f6d7eae825f2a96d7b514ef6c1211e"
+            }
+        },
+        {
+            "name": "unmarked",
+            "data": {
+                "_eval/bank.md": "YmFuaw==",
+                "_eval/context.json": "eyJDYXRhbG9nRGlnZXN0Ijoic2hhMjU2OmNhdGFsb2cifQ==",
+                "_eval/rubric.md": "cnVicmlj",
+                "_eval/runner.md": "cnVubmVy",
+                "fixture": "AP8=",
+                "shared": "c2hhcmVk",
+                "skills/docs/SKILL.md": "c2tpbGwNCg==",
+                "unlisted": "aWdub3JlZA=="
+            },
+            "inputs": [
+                { "path": "skills/docs/SKILL.md", "role": "skill" },
+                { "path": "shared", "role": "shared" },
+                { "path": "_eval/runner.md", "role": "harness" },
+                { "path": "_eval/bank.md", "role": "bank" },
+                { "path": "_eval/rubric.md", "role": "rubric" },
+                { "path": "fixture", "role": "fixture" },
+                { "path": "absent", "role": "fixture" }
+            ],
+            "scenario": "happy\n日本",
+            "identity": {
+                "skill": "sha256:c35d8f5812dceedf76a9c5dccb2f048f1dc1b0bc7a31f13df865d6ae4bc806c1",
+                "shared": "sha256:85c72cac8a03afed65a0e3567a3f012f18cc7e01f950e2353ea21f3723c482d9",
+                "harness": "sha256:d4199f131f761757d90c872d12f7dfda052de39290229452a1904a0489b352cc",
+                "bank": "sha256:d570a661442ffa62e5e4030040e2028251af665dd2ebb93f069260c45b9511fb",
+                "rubric": "sha256:939e3d0c5bcad15c44a1b373e4c02a37b6c02073b4b1e6cee248726dde3adab0",
+                "scenario": "sha256:f6a1bf2fa6bab2d545a0d376086e0ea6a97601f6197c515bfd2490a1c99d7606",
+                "fixture": "sha256:8df191ab97a29aba4593f3b78f11bcf8a4f6d7eae825f2a96d7b514ef6c1211e"
+            }
+        },
+        {
+            "name": "wrong marker",
+            "data": {
+                "_eval/bank.md": "YmFuaw==",
+                "_eval/context.json": "eyJDYXRhbG9nIjoib3RoZXIiLCJDYXRhbG9nRGlnZXN0Ijoic2hhMjU2OmNhdGFsb2cifQ==",
+                "_eval/rubric.md": "cnVicmlj",
+                "_eval/runner.md": "cnVubmVy",
+                "fixture": "AP8=",
+                "shared": "c2hhcmVk",
+                "skills/docs/SKILL.md": "c2tpbGwNCg==",
+                "unlisted": "aWdub3JlZA=="
+            },
+            "inputs": [
+                { "path": "skills/docs/SKILL.md", "role": "skill" },
+                { "path": "shared", "role": "shared" },
+                { "path": "_eval/runner.md", "role": "harness" },
+                { "path": "_eval/bank.md", "role": "bank" },
+                { "path": "_eval/rubric.md", "role": "rubric" },
+                { "path": "fixture", "role": "fixture" },
+                { "path": "absent", "role": "fixture" }
+            ],
+            "scenario": "happy\n日本",
+            "identity": {
+                "skill": "sha256:c35d8f5812dceedf76a9c5dccb2f048f1dc1b0bc7a31f13df865d6ae4bc806c1",
+                "shared": "sha256:85c72cac8a03afed65a0e3567a3f012f18cc7e01f950e2353ea21f3723c482d9",
+                "harness": "sha256:d4199f131f761757d90c872d12f7dfda052de39290229452a1904a0489b352cc",
+                "bank": "sha256:d570a661442ffa62e5e4030040e2028251af665dd2ebb93f069260c45b9511fb",
+                "rubric": "sha256:939e3d0c5bcad15c44a1b373e4c02a37b6c02073b4b1e6cee248726dde3adab0",
+                "scenario": "sha256:f6a1bf2fa6bab2d545a0d376086e0ea6a97601f6197c515bfd2490a1c99d7606",
+                "fixture": "sha256:8df191ab97a29aba4593f3b78f11bcf8a4f6d7eae825f2a96d7b514ef6c1211e"
+            }
+        },
+        {
+            "name": "empty digest",
+            "data": {
+                "_eval/bank.md": "YmFuaw==",
+                "_eval/context.json": "eyJDYXRhbG9nIjoiZ28tZmxlZXQtdjEiLCJDYXRhbG9nRGlnZXN0IjoiIn0=",
+                "_eval/rubric.md": "cnVicmlj",
+                "_eval/runner.md": "cnVubmVy",
+                "fixture": "AP8=",
+                "shared": "c2hhcmVk",
+                "skills/docs/SKILL.md": "c2tpbGwNCg==",
+                "unlisted": "aWdub3JlZA=="
+            },
+            "inputs": [
+                { "path": "skills/docs/SKILL.md", "role": "skill" },
+                { "path": "shared", "role": "shared" },
+                { "path": "_eval/runner.md", "role": "harness" },
+                { "path": "_eval/bank.md", "role": "bank" },
+                { "path": "_eval/rubric.md", "role": "rubric" },
+                { "path": "fixture", "role": "fixture" },
+                { "path": "absent", "role": "fixture" }
+            ],
+            "scenario": "happy\n日本",
+            "identity": {
+                "skill": "sha256:c35d8f5812dceedf76a9c5dccb2f048f1dc1b0bc7a31f13df865d6ae4bc806c1",
+                "shared": "sha256:85c72cac8a03afed65a0e3567a3f012f18cc7e01f950e2353ea21f3723c482d9",
+                "harness": "sha256:d4199f131f761757d90c872d12f7dfda052de39290229452a1904a0489b352cc",
+                "bank": "sha256:d570a661442ffa62e5e4030040e2028251af665dd2ebb93f069260c45b9511fb",
+                "rubric": "sha256:939e3d0c5bcad15c44a1b373e4c02a37b6c02073b4b1e6cee248726dde3adab0",
+                "scenario": "sha256:f6a1bf2fa6bab2d545a0d376086e0ea6a97601f6197c515bfd2490a1c99d7606",
+                "fixture": "sha256:8df191ab97a29aba4593f3b78f11bcf8a4f6d7eae825f2a96d7b514ef6c1211e"
+            }
+        },
+        {
+            "name": "whitespace digest",
+            "data": {
+                "_eval/bank.md": "YmFuaw==",
+                "_eval/context.json": "eyJDYXRhbG9nIjoiZ28tZmxlZXQtdjEiLCJDYXRhbG9nRGlnZXN0IjoiIFx0XG4ifQ==",
+                "_eval/rubric.md": "cnVicmlj",
+                "_eval/runner.md": "cnVubmVy",
+                "fixture": "AP8=",
+                "shared": "c2hhcmVk",
+                "skills/docs/SKILL.md": "c2tpbGwNCg==",
+                "unlisted": "aWdub3JlZA=="
+            },
+            "inputs": [
+                { "path": "skills/docs/SKILL.md", "role": "skill" },
+                { "path": "shared", "role": "shared" },
+                { "path": "_eval/runner.md", "role": "harness" },
+                { "path": "_eval/bank.md", "role": "bank" },
+                { "path": "_eval/rubric.md", "role": "rubric" },
+                { "path": "fixture", "role": "fixture" },
+                { "path": "absent", "role": "fixture" }
+            ],
+            "scenario": "happy\n日本",
+            "identity": {
+                "skill": "sha256:c35d8f5812dceedf76a9c5dccb2f048f1dc1b0bc7a31f13df865d6ae4bc806c1",
+                "shared": "sha256:85c72cac8a03afed65a0e3567a3f012f18cc7e01f950e2353ea21f3723c482d9",
+                "harness": "sha256:cab98d9aadd5484f024a6ad979c48749642b25cb58de4e7e71ebfdcefffa122d",
+                "bank": "sha256:d570a661442ffa62e5e4030040e2028251af665dd2ebb93f069260c45b9511fb",
+                "rubric": "sha256:939e3d0c5bcad15c44a1b373e4c02a37b6c02073b4b1e6cee248726dde3adab0",
+                "scenario": "sha256:f6a1bf2fa6bab2d545a0d376086e0ea6a97601f6197c515bfd2490a1c99d7606",
+                "fixture": "sha256:8df191ab97a29aba4593f3b78f11bcf8a4f6d7eae825f2a96d7b514ef6c1211e"
+            }
+        },
+        {
+            "name": "case variants",
+            "data": {
+                "_eval/bank.md": "YmFuaw==",
+                "_eval/context.json": "eyJjYXRhbG9nIjoiZ28tZmxlZXQtdjEiLCJDQVRBTE9HRElHRVNUIjoiY2FzZSJ9",
+                "_eval/rubric.md": "cnVicmlj",
+                "_eval/runner.md": "cnVubmVy",
+                "fixture": "AP8=",
+                "shared": "c2hhcmVk",
+                "skills/docs/SKILL.md": "c2tpbGwNCg==",
+                "unlisted": "aWdub3JlZA=="
+            },
+            "inputs": [
+                { "path": "skills/docs/SKILL.md", "role": "skill" },
+                { "path": "shared", "role": "shared" },
+                { "path": "_eval/runner.md", "role": "harness" },
+                { "path": "_eval/bank.md", "role": "bank" },
+                { "path": "_eval/rubric.md", "role": "rubric" },
+                { "path": "fixture", "role": "fixture" },
+                { "path": "absent", "role": "fixture" }
+            ],
+            "scenario": "happy\n日本",
+            "identity": {
+                "skill": "sha256:c35d8f5812dceedf76a9c5dccb2f048f1dc1b0bc7a31f13df865d6ae4bc806c1",
+                "shared": "sha256:85c72cac8a03afed65a0e3567a3f012f18cc7e01f950e2353ea21f3723c482d9",
+                "harness": "sha256:03308ae9dd6e04639bd768a3002812e7f5981eed8e6e4c01acc2e16d20a6d5c7",
+                "bank": "sha256:d570a661442ffa62e5e4030040e2028251af665dd2ebb93f069260c45b9511fb",
+                "rubric": "sha256:939e3d0c5bcad15c44a1b373e4c02a37b6c02073b4b1e6cee248726dde3adab0",
+                "scenario": "sha256:f6a1bf2fa6bab2d545a0d376086e0ea6a97601f6197c515bfd2490a1c99d7606",
+                "fixture": "sha256:8df191ab97a29aba4593f3b78f11bcf8a4f6d7eae825f2a96d7b514ef6c1211e"
+            }
+        },
+        {
+            "name": "Unicode folded digest",
+            "data": {
+                "_eval/bank.md": "YmFuaw==",
+                "_eval/context.json": "eyJDYXRhbG9nIjoiZ28tZmxlZXQtdjEiLCJDYXRhbG9nRGlnZcW/dCI6ImZvbGRlZCJ9",
+                "_eval/rubric.md": "cnVicmlj",
+                "_eval/runner.md": "cnVubmVy",
+                "fixture": "AP8=",
+                "shared": "c2hhcmVk",
+                "skills/docs/SKILL.md": "c2tpbGwNCg==",
+                "unlisted": "aWdub3JlZA=="
+            },
+            "inputs": [
+                { "path": "skills/docs/SKILL.md", "role": "skill" },
+                { "path": "shared", "role": "shared" },
+                { "path": "_eval/runner.md", "role": "harness" },
+                { "path": "_eval/bank.md", "role": "bank" },
+                { "path": "_eval/rubric.md", "role": "rubric" },
+                { "path": "fixture", "role": "fixture" },
+                { "path": "absent", "role": "fixture" }
+            ],
+            "scenario": "happy\n日本",
+            "identity": {
+                "skill": "sha256:c35d8f5812dceedf76a9c5dccb2f048f1dc1b0bc7a31f13df865d6ae4bc806c1",
+                "shared": "sha256:85c72cac8a03afed65a0e3567a3f012f18cc7e01f950e2353ea21f3723c482d9",
+                "harness": "sha256:1f2594cbdac69558acc0ca73bd14dab3f8de167a916f22129ef60ba01c3d553c",
+                "bank": "sha256:d570a661442ffa62e5e4030040e2028251af665dd2ebb93f069260c45b9511fb",
+                "rubric": "sha256:939e3d0c5bcad15c44a1b373e4c02a37b6c02073b4b1e6cee248726dde3adab0",
+                "scenario": "sha256:f6a1bf2fa6bab2d545a0d376086e0ea6a97601f6197c515bfd2490a1c99d7606",
+                "fixture": "sha256:8df191ab97a29aba4593f3b78f11bcf8a4f6d7eae825f2a96d7b514ef6c1211e"
+            }
+        },
+        {
+            "name": "case later wins",
+            "data": {
+                "_eval/bank.md": "YmFuaw==",
+                "_eval/context.json": "eyJDYXRhbG9nIjoib3RoZXIiLCJjYXRhbG9nIjoiZ28tZmxlZXQtdjEiLCJDYXRhbG9nRGlnZXN0IjoiZmlyc3QiLCJjYXRhbG9nZGlnZXN0IjoibGFzdCJ9",
+                "_eval/rubric.md": "cnVicmlj",
+                "_eval/runner.md": "cnVubmVy",
+                "fixture": "AP8=",
+                "shared": "c2hhcmVk",
+                "skills/docs/SKILL.md": "c2tpbGwNCg==",
+                "unlisted": "aWdub3JlZA=="
+            },
+            "inputs": [
+                { "path": "skills/docs/SKILL.md", "role": "skill" },
+                { "path": "shared", "role": "shared" },
+                { "path": "_eval/runner.md", "role": "harness" },
+                { "path": "_eval/bank.md", "role": "bank" },
+                { "path": "_eval/rubric.md", "role": "rubric" },
+                { "path": "fixture", "role": "fixture" },
+                { "path": "absent", "role": "fixture" }
+            ],
+            "scenario": "happy\n日本",
+            "identity": {
+                "skill": "sha256:c35d8f5812dceedf76a9c5dccb2f048f1dc1b0bc7a31f13df865d6ae4bc806c1",
+                "shared": "sha256:85c72cac8a03afed65a0e3567a3f012f18cc7e01f950e2353ea21f3723c482d9",
+                "harness": "sha256:4ffe5d567ec6d2a6dbd02a35cb6695554072b6dbbed39e4b3fa1fba9acec1906",
+                "bank": "sha256:d570a661442ffa62e5e4030040e2028251af665dd2ebb93f069260c45b9511fb",
+                "rubric": "sha256:939e3d0c5bcad15c44a1b373e4c02a37b6c02073b4b1e6cee248726dde3adab0",
+                "scenario": "sha256:f6a1bf2fa6bab2d545a0d376086e0ea6a97601f6197c515bfd2490a1c99d7606",
+                "fixture": "sha256:8df191ab97a29aba4593f3b78f11bcf8a4f6d7eae825f2a96d7b514ef6c1211e"
+            }
+        },
+        {
+            "name": "exact later wins",
+            "data": {
+                "_eval/bank.md": "YmFuaw==",
+                "_eval/context.json": "eyJjYXRhbG9nIjoib3RoZXIiLCJDYXRhbG9nIjoiZ28tZmxlZXQtdjEiLCJjYXRhbG9nZGlnZXN0IjoiZmlyc3QiLCJDYXRhbG9nRGlnZXN0IjoibGFzdCJ9",
+                "_eval/rubric.md": "cnVicmlj",
+                "_eval/runner.md": "cnVubmVy",
+                "fixture": "AP8=",
+                "shared": "c2hhcmVk",
+                "skills/docs/SKILL.md": "c2tpbGwNCg==",
+                "unlisted": "aWdub3JlZA=="
+            },
+            "inputs": [
+                { "path": "skills/docs/SKILL.md", "role": "skill" },
+                { "path": "shared", "role": "shared" },
+                { "path": "_eval/runner.md", "role": "harness" },
+                { "path": "_eval/bank.md", "role": "bank" },
+                { "path": "_eval/rubric.md", "role": "rubric" },
+                { "path": "fixture", "role": "fixture" },
+                { "path": "absent", "role": "fixture" }
+            ],
+            "scenario": "happy\n日本",
+            "identity": {
+                "skill": "sha256:c35d8f5812dceedf76a9c5dccb2f048f1dc1b0bc7a31f13df865d6ae4bc806c1",
+                "shared": "sha256:85c72cac8a03afed65a0e3567a3f012f18cc7e01f950e2353ea21f3723c482d9",
+                "harness": "sha256:4ffe5d567ec6d2a6dbd02a35cb6695554072b6dbbed39e4b3fa1fba9acec1906",
+                "bank": "sha256:d570a661442ffa62e5e4030040e2028251af665dd2ebb93f069260c45b9511fb",
+                "rubric": "sha256:939e3d0c5bcad15c44a1b373e4c02a37b6c02073b4b1e6cee248726dde3adab0",
+                "scenario": "sha256:f6a1bf2fa6bab2d545a0d376086e0ea6a97601f6197c515bfd2490a1c99d7606",
+                "fixture": "sha256:8df191ab97a29aba4593f3b78f11bcf8a4f6d7eae825f2a96d7b514ef6c1211e"
+            }
+        },
+        {
+            "name": "case later disables",
+            "data": {
+                "_eval/bank.md": "YmFuaw==",
+                "_eval/context.json": "eyJDYXRhbG9nIjoiZ28tZmxlZXQtdjEiLCJjYXRhbG9nIjoib3RoZXIiLCJDYXRhbG9nRGlnZXN0IjoidmFsdWUifQ==",
+                "_eval/rubric.md": "cnVicmlj",
+                "_eval/runner.md": "cnVubmVy",
+                "fixture": "AP8=",
+                "shared": "c2hhcmVk",
+                "skills/docs/SKILL.md": "c2tpbGwNCg==",
+                "unlisted": "aWdub3JlZA=="
+            },
+            "inputs": [
+                { "path": "skills/docs/SKILL.md", "role": "skill" },
+                { "path": "shared", "role": "shared" },
+                { "path": "_eval/runner.md", "role": "harness" },
+                { "path": "_eval/bank.md", "role": "bank" },
+                { "path": "_eval/rubric.md", "role": "rubric" },
+                { "path": "fixture", "role": "fixture" },
+                { "path": "absent", "role": "fixture" }
+            ],
+            "scenario": "happy\n日本",
+            "identity": {
+                "skill": "sha256:c35d8f5812dceedf76a9c5dccb2f048f1dc1b0bc7a31f13df865d6ae4bc806c1",
+                "shared": "sha256:85c72cac8a03afed65a0e3567a3f012f18cc7e01f950e2353ea21f3723c482d9",
+                "harness": "sha256:d4199f131f761757d90c872d12f7dfda052de39290229452a1904a0489b352cc",
+                "bank": "sha256:d570a661442ffa62e5e4030040e2028251af665dd2ebb93f069260c45b9511fb",
+                "rubric": "sha256:939e3d0c5bcad15c44a1b373e4c02a37b6c02073b4b1e6cee248726dde3adab0",
+                "scenario": "sha256:f6a1bf2fa6bab2d545a0d376086e0ea6a97601f6197c515bfd2490a1c99d7606",
+                "fixture": "sha256:8df191ab97a29aba4593f3b78f11bcf8a4f6d7eae825f2a96d7b514ef6c1211e"
+            }
+        },
+        {
+            "name": "duplicate string",
+            "data": {
+                "_eval/bank.md": "YmFuaw==",
+                "_eval/context.json": "eyJDYXRhbG9nIjoiZ28tZmxlZXQtdjEiLCJDYXRhbG9nRGlnZXN0IjoiZmlyc3QiLCJDYXRhbG9nRGlnZXN0IjoibGFzdCJ9",
+                "_eval/rubric.md": "cnVicmlj",
+                "_eval/runner.md": "cnVubmVy",
+                "fixture": "AP8=",
+                "shared": "c2hhcmVk",
+                "skills/docs/SKILL.md": "c2tpbGwNCg==",
+                "unlisted": "aWdub3JlZA=="
+            },
+            "inputs": [
+                { "path": "skills/docs/SKILL.md", "role": "skill" },
+                { "path": "shared", "role": "shared" },
+                { "path": "_eval/runner.md", "role": "harness" },
+                { "path": "_eval/bank.md", "role": "bank" },
+                { "path": "_eval/rubric.md", "role": "rubric" },
+                { "path": "fixture", "role": "fixture" },
+                { "path": "absent", "role": "fixture" }
+            ],
+            "scenario": "happy\n日本",
+            "identity": {
+                "skill": "sha256:c35d8f5812dceedf76a9c5dccb2f048f1dc1b0bc7a31f13df865d6ae4bc806c1",
+                "shared": "sha256:85c72cac8a03afed65a0e3567a3f012f18cc7e01f950e2353ea21f3723c482d9",
+                "harness": "sha256:4ffe5d567ec6d2a6dbd02a35cb6695554072b6dbbed39e4b3fa1fba9acec1906",
+                "bank": "sha256:d570a661442ffa62e5e4030040e2028251af665dd2ebb93f069260c45b9511fb",
+                "rubric": "sha256:939e3d0c5bcad15c44a1b373e4c02a37b6c02073b4b1e6cee248726dde3adab0",
+                "scenario": "sha256:f6a1bf2fa6bab2d545a0d376086e0ea6a97601f6197c515bfd2490a1c99d7606",
+                "fixture": "sha256:8df191ab97a29aba4593f3b78f11bcf8a4f6d7eae825f2a96d7b514ef6c1211e"
+            }
+        },
+        {
+            "name": "duplicate null no-op",
+            "data": {
+                "_eval/bank.md": "YmFuaw==",
+                "_eval/context.json": "eyJDYXRhbG9nIjoiZ28tZmxlZXQtdjEiLCJDYXRhbG9nIjpudWxsLCJDYXRhbG9nRGlnZXN0IjoidmFsdWUiLCJjYXRhbG9nZGlnZXN0IjpudWxsfQ==",
+                "_eval/rubric.md": "cnVicmlj",
+                "_eval/runner.md": "cnVubmVy",
+                "fixture": "AP8=",
+                "shared": "c2hhcmVk",
+                "skills/docs/SKILL.md": "c2tpbGwNCg==",
+                "unlisted": "aWdub3JlZA=="
+            },
+            "inputs": [
+                { "path": "skills/docs/SKILL.md", "role": "skill" },
+                { "path": "shared", "role": "shared" },
+                { "path": "_eval/runner.md", "role": "harness" },
+                { "path": "_eval/bank.md", "role": "bank" },
+                { "path": "_eval/rubric.md", "role": "rubric" },
+                { "path": "fixture", "role": "fixture" },
+                { "path": "absent", "role": "fixture" }
+            ],
+            "scenario": "happy\n日本",
+            "identity": {
+                "skill": "sha256:c35d8f5812dceedf76a9c5dccb2f048f1dc1b0bc7a31f13df865d6ae4bc806c1",
+                "shared": "sha256:85c72cac8a03afed65a0e3567a3f012f18cc7e01f950e2353ea21f3723c482d9",
+                "harness": "sha256:bd605d06e0fd2a79db276834f2a3c22a538aec35c3cea2e211fc30cabe09e6e9",
+                "bank": "sha256:d570a661442ffa62e5e4030040e2028251af665dd2ebb93f069260c45b9511fb",
+                "rubric": "sha256:939e3d0c5bcad15c44a1b373e4c02a37b6c02073b4b1e6cee248726dde3adab0",
+                "scenario": "sha256:f6a1bf2fa6bab2d545a0d376086e0ea6a97601f6197c515bfd2490a1c99d7606",
+                "fixture": "sha256:8df191ab97a29aba4593f3b78f11bcf8a4f6d7eae825f2a96d7b514ef6c1211e"
+            }
+        },
+        {
+            "name": "null then valid",
+            "data": {
+                "_eval/bank.md": "YmFuaw==",
+                "_eval/context.json": "eyJDYXRhbG9nIjpudWxsLCJDYXRhbG9nIjoiZ28tZmxlZXQtdjEiLCJDYXRhbG9nRGlnZXN0IjpudWxsLCJDYXRhbG9nRGlnZXN0IjoidmFsdWUifQ==",
+                "_eval/rubric.md": "cnVicmlj",
+                "_eval/runner.md": "cnVubmVy",
+                "fixture": "AP8=",
+                "shared": "c2hhcmVk",
+                "skills/docs/SKILL.md": "c2tpbGwNCg==",
+                "unlisted": "aWdub3JlZA=="
+            },
+            "inputs": [
+                { "path": "skills/docs/SKILL.md", "role": "skill" },
+                { "path": "shared", "role": "shared" },
+                { "path": "_eval/runner.md", "role": "harness" },
+                { "path": "_eval/bank.md", "role": "bank" },
+                { "path": "_eval/rubric.md", "role": "rubric" },
+                { "path": "fixture", "role": "fixture" },
+                { "path": "absent", "role": "fixture" }
+            ],
+            "scenario": "happy\n日本",
+            "identity": {
+                "skill": "sha256:c35d8f5812dceedf76a9c5dccb2f048f1dc1b0bc7a31f13df865d6ae4bc806c1",
+                "shared": "sha256:85c72cac8a03afed65a0e3567a3f012f18cc7e01f950e2353ea21f3723c482d9",
+                "harness": "sha256:bd605d06e0fd2a79db276834f2a3c22a538aec35c3cea2e211fc30cabe09e6e9",
+                "bank": "sha256:d570a661442ffa62e5e4030040e2028251af665dd2ebb93f069260c45b9511fb",
+                "rubric": "sha256:939e3d0c5bcad15c44a1b373e4c02a37b6c02073b4b1e6cee248726dde3adab0",
+                "scenario": "sha256:f6a1bf2fa6bab2d545a0d376086e0ea6a97601f6197c515bfd2490a1c99d7606",
+                "fixture": "sha256:8df191ab97a29aba4593f3b78f11bcf8a4f6d7eae825f2a96d7b514ef6c1211e"
+            }
+        },
+        {
+            "name": "wrong type then valid",
+            "data": {
+                "_eval/bank.md": "YmFuaw==",
+                "_eval/context.json": "eyJDYXRhbG9nIjozLCJDYXRhbG9nIjoiZ28tZmxlZXQtdjEiLCJDYXRhbG9nRGlnZXN0IjoidmFsdWUifQ==",
+                "_eval/rubric.md": "cnVicmlj",
+                "_eval/runner.md": "cnVubmVy",
+                "fixture": "AP8=",
+                "shared": "c2hhcmVk",
+                "skills/docs/SKILL.md": "c2tpbGwNCg==",
+                "unlisted": "aWdub3JlZA=="
+            },
+            "inputs": [
+                { "path": "skills/docs/SKILL.md", "role": "skill" },
+                { "path": "shared", "role": "shared" },
+                { "path": "_eval/runner.md", "role": "harness" },
+                { "path": "_eval/bank.md", "role": "bank" },
+                { "path": "_eval/rubric.md", "role": "rubric" },
+                { "path": "fixture", "role": "fixture" },
+                { "path": "absent", "role": "fixture" }
+            ],
+            "scenario": "happy\n日本",
+            "identity": {
+                "skill": "sha256:c35d8f5812dceedf76a9c5dccb2f048f1dc1b0bc7a31f13df865d6ae4bc806c1",
+                "shared": "sha256:85c72cac8a03afed65a0e3567a3f012f18cc7e01f950e2353ea21f3723c482d9",
+                "harness": "sha256:d4199f131f761757d90c872d12f7dfda052de39290229452a1904a0489b352cc",
+                "bank": "sha256:d570a661442ffa62e5e4030040e2028251af665dd2ebb93f069260c45b9511fb",
+                "rubric": "sha256:939e3d0c5bcad15c44a1b373e4c02a37b6c02073b4b1e6cee248726dde3adab0",
+                "scenario": "sha256:f6a1bf2fa6bab2d545a0d376086e0ea6a97601f6197c515bfd2490a1c99d7606",
+                "fixture": "sha256:8df191ab97a29aba4593f3b78f11bcf8a4f6d7eae825f2a96d7b514ef6c1211e"
+            }
+        },
+        {
+            "name": "wrong digest type then valid",
+            "data": {
+                "_eval/bank.md": "YmFuaw==",
+                "_eval/context.json": "eyJDYXRhbG9nIjoiZ28tZmxlZXQtdjEiLCJDYXRhbG9nRGlnZXN0Ijp7fSwiQ2F0YWxvZ0RpZ2VzdCI6InZhbHVlIn0=",
+                "_eval/rubric.md": "cnVicmlj",
+                "_eval/runner.md": "cnVubmVy",
+                "fixture": "AP8=",
+                "shared": "c2hhcmVk",
+                "skills/docs/SKILL.md": "c2tpbGwNCg==",
+                "unlisted": "aWdub3JlZA=="
+            },
+            "inputs": [
+                { "path": "skills/docs/SKILL.md", "role": "skill" },
+                { "path": "shared", "role": "shared" },
+                { "path": "_eval/runner.md", "role": "harness" },
+                { "path": "_eval/bank.md", "role": "bank" },
+                { "path": "_eval/rubric.md", "role": "rubric" },
+                { "path": "fixture", "role": "fixture" },
+                { "path": "absent", "role": "fixture" }
+            ],
+            "scenario": "happy\n日本",
+            "identity": {
+                "skill": "sha256:c35d8f5812dceedf76a9c5dccb2f048f1dc1b0bc7a31f13df865d6ae4bc806c1",
+                "shared": "sha256:85c72cac8a03afed65a0e3567a3f012f18cc7e01f950e2353ea21f3723c482d9",
+                "harness": "sha256:d4199f131f761757d90c872d12f7dfda052de39290229452a1904a0489b352cc",
+                "bank": "sha256:d570a661442ffa62e5e4030040e2028251af665dd2ebb93f069260c45b9511fb",
+                "rubric": "sha256:939e3d0c5bcad15c44a1b373e4c02a37b6c02073b4b1e6cee248726dde3adab0",
+                "scenario": "sha256:f6a1bf2fa6bab2d545a0d376086e0ea6a97601f6197c515bfd2490a1c99d7606",
+                "fixture": "sha256:8df191ab97a29aba4593f3b78f11bcf8a4f6d7eae825f2a96d7b514ef6c1211e"
+            }
+        },
+        {
+            "name": "valid then wrong type",
+            "data": {
+                "_eval/bank.md": "YmFuaw==",
+                "_eval/context.json": "eyJDYXRhbG9nIjoiZ28tZmxlZXQtdjEiLCJDYXRhbG9nRGlnZXN0IjoidmFsdWUiLCJDYXRhbG9nRGlnZXN0Ijp0cnVlfQ==",
+                "_eval/rubric.md": "cnVicmlj",
+                "_eval/runner.md": "cnVubmVy",
+                "fixture": "AP8=",
+                "shared": "c2hhcmVk",
+                "skills/docs/SKILL.md": "c2tpbGwNCg==",
+                "unlisted": "aWdub3JlZA=="
+            },
+            "inputs": [
+                { "path": "skills/docs/SKILL.md", "role": "skill" },
+                { "path": "shared", "role": "shared" },
+                { "path": "_eval/runner.md", "role": "harness" },
+                { "path": "_eval/bank.md", "role": "bank" },
+                { "path": "_eval/rubric.md", "role": "rubric" },
+                { "path": "fixture", "role": "fixture" },
+                { "path": "absent", "role": "fixture" }
+            ],
+            "scenario": "happy\n日本",
+            "identity": {
+                "skill": "sha256:c35d8f5812dceedf76a9c5dccb2f048f1dc1b0bc7a31f13df865d6ae4bc806c1",
+                "shared": "sha256:85c72cac8a03afed65a0e3567a3f012f18cc7e01f950e2353ea21f3723c482d9",
+                "harness": "sha256:d4199f131f761757d90c872d12f7dfda052de39290229452a1904a0489b352cc",
+                "bank": "sha256:d570a661442ffa62e5e4030040e2028251af665dd2ebb93f069260c45b9511fb",
+                "rubric": "sha256:939e3d0c5bcad15c44a1b373e4c02a37b6c02073b4b1e6cee248726dde3adab0",
+                "scenario": "sha256:f6a1bf2fa6bab2d545a0d376086e0ea6a97601f6197c515bfd2490a1c99d7606",
+                "fixture": "sha256:8df191ab97a29aba4593f3b78f11bcf8a4f6d7eae825f2a96d7b514ef6c1211e"
+            }
+        },
+        {
+            "name": "unknown fields",
+            "data": {
+                "_eval/bank.md": "YmFuaw==",
+                "_eval/context.json": "eyJDYXRhbG9nIjoiZ28tZmxlZXQtdjEiLCJ1bmtub3duIjp7ImEiOlsxLG51bGxdfSwiQ2F0YWxvZ0RpZ2VzdCI6InZhbHVlIn0=",
+                "_eval/rubric.md": "cnVicmlj",
+                "_eval/runner.md": "cnVubmVy",
+                "fixture": "AP8=",
+                "shared": "c2hhcmVk",
+                "skills/docs/SKILL.md": "c2tpbGwNCg==",
+                "unlisted": "aWdub3JlZA=="
+            },
+            "inputs": [
+                { "path": "skills/docs/SKILL.md", "role": "skill" },
+                { "path": "shared", "role": "shared" },
+                { "path": "_eval/runner.md", "role": "harness" },
+                { "path": "_eval/bank.md", "role": "bank" },
+                { "path": "_eval/rubric.md", "role": "rubric" },
+                { "path": "fixture", "role": "fixture" },
+                { "path": "absent", "role": "fixture" }
+            ],
+            "scenario": "happy\n日本",
+            "identity": {
+                "skill": "sha256:c35d8f5812dceedf76a9c5dccb2f048f1dc1b0bc7a31f13df865d6ae4bc806c1",
+                "shared": "sha256:85c72cac8a03afed65a0e3567a3f012f18cc7e01f950e2353ea21f3723c482d9",
+                "harness": "sha256:bd605d06e0fd2a79db276834f2a3c22a538aec35c3cea2e211fc30cabe09e6e9",
+                "bank": "sha256:d570a661442ffa62e5e4030040e2028251af665dd2ebb93f069260c45b9511fb",
+                "rubric": "sha256:939e3d0c5bcad15c44a1b373e4c02a37b6c02073b4b1e6cee248726dde3adab0",
+                "scenario": "sha256:f6a1bf2fa6bab2d545a0d376086e0ea6a97601f6197c515bfd2490a1c99d7606",
+                "fixture": "sha256:8df191ab97a29aba4593f3b78f11bcf8a4f6d7eae825f2a96d7b514ef6c1211e"
+            }
+        },
+        {
+            "name": "trailing whitespace",
+            "data": {
+                "_eval/bank.md": "YmFuaw==",
+                "_eval/context.json": "eyJDYXRhbG9nIjoiZ28tZmxlZXQtdjEiLCJDYXRhbG9nRGlnZXN0IjoidmFsdWUifSANCgk=",
+                "_eval/rubric.md": "cnVicmlj",
+                "_eval/runner.md": "cnVubmVy",
+                "fixture": "AP8=",
+                "shared": "c2hhcmVk",
+                "skills/docs/SKILL.md": "c2tpbGwNCg==",
+                "unlisted": "aWdub3JlZA=="
+            },
+            "inputs": [
+                { "path": "skills/docs/SKILL.md", "role": "skill" },
+                { "path": "shared", "role": "shared" },
+                { "path": "_eval/runner.md", "role": "harness" },
+                { "path": "_eval/bank.md", "role": "bank" },
+                { "path": "_eval/rubric.md", "role": "rubric" },
+                { "path": "fixture", "role": "fixture" },
+                { "path": "absent", "role": "fixture" }
+            ],
+            "scenario": "happy\n日本",
+            "identity": {
+                "skill": "sha256:c35d8f5812dceedf76a9c5dccb2f048f1dc1b0bc7a31f13df865d6ae4bc806c1",
+                "shared": "sha256:85c72cac8a03afed65a0e3567a3f012f18cc7e01f950e2353ea21f3723c482d9",
+                "harness": "sha256:bd605d06e0fd2a79db276834f2a3c22a538aec35c3cea2e211fc30cabe09e6e9",
+                "bank": "sha256:d570a661442ffa62e5e4030040e2028251af665dd2ebb93f069260c45b9511fb",
+                "rubric": "sha256:939e3d0c5bcad15c44a1b373e4c02a37b6c02073b4b1e6cee248726dde3adab0",
+                "scenario": "sha256:f6a1bf2fa6bab2d545a0d376086e0ea6a97601f6197c515bfd2490a1c99d7606",
+                "fixture": "sha256:8df191ab97a29aba4593f3b78f11bcf8a4f6d7eae825f2a96d7b514ef6c1211e"
+            }
+        },
+        {
+            "name": "trailing value",
+            "data": {
+                "_eval/bank.md": "YmFuaw==",
+                "_eval/context.json": "eyJDYXRhbG9nIjoiZ28tZmxlZXQtdjEiLCJDYXRhbG9nRGlnZXN0IjoidmFsdWUifSB7fQ==",
+                "_eval/rubric.md": "cnVicmlj",
+                "_eval/runner.md": "cnVubmVy",
+                "fixture": "AP8=",
+                "shared": "c2hhcmVk",
+                "skills/docs/SKILL.md": "c2tpbGwNCg==",
+                "unlisted": "aWdub3JlZA=="
+            },
+            "inputs": [
+                { "path": "skills/docs/SKILL.md", "role": "skill" },
+                { "path": "shared", "role": "shared" },
+                { "path": "_eval/runner.md", "role": "harness" },
+                { "path": "_eval/bank.md", "role": "bank" },
+                { "path": "_eval/rubric.md", "role": "rubric" },
+                { "path": "fixture", "role": "fixture" },
+                { "path": "absent", "role": "fixture" }
+            ],
+            "scenario": "happy\n日本",
+            "identity": {
+                "skill": "sha256:c35d8f5812dceedf76a9c5dccb2f048f1dc1b0bc7a31f13df865d6ae4bc806c1",
+                "shared": "sha256:85c72cac8a03afed65a0e3567a3f012f18cc7e01f950e2353ea21f3723c482d9",
+                "harness": "sha256:d4199f131f761757d90c872d12f7dfda052de39290229452a1904a0489b352cc",
+                "bank": "sha256:d570a661442ffa62e5e4030040e2028251af665dd2ebb93f069260c45b9511fb",
+                "rubric": "sha256:939e3d0c5bcad15c44a1b373e4c02a37b6c02073b4b1e6cee248726dde3adab0",
+                "scenario": "sha256:f6a1bf2fa6bab2d545a0d376086e0ea6a97601f6197c515bfd2490a1c99d7606",
+                "fixture": "sha256:8df191ab97a29aba4593f3b78f11bcf8a4f6d7eae825f2a96d7b514ef6c1211e"
+            }
+        },
+        {
+            "name": "trailing malformed",
+            "data": {
+                "_eval/bank.md": "YmFuaw==",
+                "_eval/context.json": "eyJDYXRhbG9nIjoiZ28tZmxlZXQtdjEiLCJDYXRhbG9nRGlnZXN0IjoidmFsdWUifSAh",
+                "_eval/rubric.md": "cnVicmlj",
+                "_eval/runner.md": "cnVubmVy",
+                "fixture": "AP8=",
+                "shared": "c2hhcmVk",
+                "skills/docs/SKILL.md": "c2tpbGwNCg==",
+                "unlisted": "aWdub3JlZA=="
+            },
+            "inputs": [
+                { "path": "skills/docs/SKILL.md", "role": "skill" },
+                { "path": "shared", "role": "shared" },
+                { "path": "_eval/runner.md", "role": "harness" },
+                { "path": "_eval/bank.md", "role": "bank" },
+                { "path": "_eval/rubric.md", "role": "rubric" },
+                { "path": "fixture", "role": "fixture" },
+                { "path": "absent", "role": "fixture" }
+            ],
+            "scenario": "happy\n日本",
+            "identity": {
+                "skill": "sha256:c35d8f5812dceedf76a9c5dccb2f048f1dc1b0bc7a31f13df865d6ae4bc806c1",
+                "shared": "sha256:85c72cac8a03afed65a0e3567a3f012f18cc7e01f950e2353ea21f3723c482d9",
+                "harness": "sha256:d4199f131f761757d90c872d12f7dfda052de39290229452a1904a0489b352cc",
+                "bank": "sha256:d570a661442ffa62e5e4030040e2028251af665dd2ebb93f069260c45b9511fb",
+                "rubric": "sha256:939e3d0c5bcad15c44a1b373e4c02a37b6c02073b4b1e6cee248726dde3adab0",
+                "scenario": "sha256:f6a1bf2fa6bab2d545a0d376086e0ea6a97601f6197c515bfd2490a1c99d7606",
+                "fixture": "sha256:8df191ab97a29aba4593f3b78f11bcf8a4f6d7eae825f2a96d7b514ef6c1211e"
+            }
+        },
+        {
+            "name": "malformed",
+            "data": {
+                "_eval/bank.md": "YmFuaw==",
+                "_eval/context.json": "eyJDYXRhbG9nIjoiZ28tZmxlZXQtdjEiLCJDYXRhbG9nRGlnZXN0IjoidmFsdWUiLH0=",
+                "_eval/rubric.md": "cnVicmlj",
+                "_eval/runner.md": "cnVubmVy",
+                "fixture": "AP8=",
+                "shared": "c2hhcmVk",
+                "skills/docs/SKILL.md": "c2tpbGwNCg==",
+                "unlisted": "aWdub3JlZA=="
+            },
+            "inputs": [
+                { "path": "skills/docs/SKILL.md", "role": "skill" },
+                { "path": "shared", "role": "shared" },
+                { "path": "_eval/runner.md", "role": "harness" },
+                { "path": "_eval/bank.md", "role": "bank" },
+                { "path": "_eval/rubric.md", "role": "rubric" },
+                { "path": "fixture", "role": "fixture" },
+                { "path": "absent", "role": "fixture" }
+            ],
+            "scenario": "happy\n日本",
+            "identity": {
+                "skill": "sha256:c35d8f5812dceedf76a9c5dccb2f048f1dc1b0bc7a31f13df865d6ae4bc806c1",
+                "shared": "sha256:85c72cac8a03afed65a0e3567a3f012f18cc7e01f950e2353ea21f3723c482d9",
+                "harness": "sha256:d4199f131f761757d90c872d12f7dfda052de39290229452a1904a0489b352cc",
+                "bank": "sha256:d570a661442ffa62e5e4030040e2028251af665dd2ebb93f069260c45b9511fb",
+                "rubric": "sha256:939e3d0c5bcad15c44a1b373e4c02a37b6c02073b4b1e6cee248726dde3adab0",
+                "scenario": "sha256:f6a1bf2fa6bab2d545a0d376086e0ea6a97601f6197c515bfd2490a1c99d7606",
+                "fixture": "sha256:8df191ab97a29aba4593f3b78f11bcf8a4f6d7eae825f2a96d7b514ef6c1211e"
+            }
+        },
+        {
+            "name": "null root",
+            "data": {
+                "_eval/bank.md": "YmFuaw==",
+                "_eval/context.json": "bnVsbA==",
+                "_eval/rubric.md": "cnVicmlj",
+                "_eval/runner.md": "cnVubmVy",
+                "fixture": "AP8=",
+                "shared": "c2hhcmVk",
+                "skills/docs/SKILL.md": "c2tpbGwNCg==",
+                "unlisted": "aWdub3JlZA=="
+            },
+            "inputs": [
+                { "path": "skills/docs/SKILL.md", "role": "skill" },
+                { "path": "shared", "role": "shared" },
+                { "path": "_eval/runner.md", "role": "harness" },
+                { "path": "_eval/bank.md", "role": "bank" },
+                { "path": "_eval/rubric.md", "role": "rubric" },
+                { "path": "fixture", "role": "fixture" },
+                { "path": "absent", "role": "fixture" }
+            ],
+            "scenario": "happy\n日本",
+            "identity": {
+                "skill": "sha256:c35d8f5812dceedf76a9c5dccb2f048f1dc1b0bc7a31f13df865d6ae4bc806c1",
+                "shared": "sha256:85c72cac8a03afed65a0e3567a3f012f18cc7e01f950e2353ea21f3723c482d9",
+                "harness": "sha256:d4199f131f761757d90c872d12f7dfda052de39290229452a1904a0489b352cc",
+                "bank": "sha256:d570a661442ffa62e5e4030040e2028251af665dd2ebb93f069260c45b9511fb",
+                "rubric": "sha256:939e3d0c5bcad15c44a1b373e4c02a37b6c02073b4b1e6cee248726dde3adab0",
+                "scenario": "sha256:f6a1bf2fa6bab2d545a0d376086e0ea6a97601f6197c515bfd2490a1c99d7606",
+                "fixture": "sha256:8df191ab97a29aba4593f3b78f11bcf8a4f6d7eae825f2a96d7b514ef6c1211e"
+            }
+        },
+        {
+            "name": "array root",
+            "data": {
+                "_eval/bank.md": "YmFuaw==",
+                "_eval/context.json": "W10=",
+                "_eval/rubric.md": "cnVicmlj",
+                "_eval/runner.md": "cnVubmVy",
+                "fixture": "AP8=",
+                "shared": "c2hhcmVk",
+                "skills/docs/SKILL.md": "c2tpbGwNCg==",
+                "unlisted": "aWdub3JlZA=="
+            },
+            "inputs": [
+                { "path": "skills/docs/SKILL.md", "role": "skill" },
+                { "path": "shared", "role": "shared" },
+                { "path": "_eval/runner.md", "role": "harness" },
+                { "path": "_eval/bank.md", "role": "bank" },
+                { "path": "_eval/rubric.md", "role": "rubric" },
+                { "path": "fixture", "role": "fixture" },
+                { "path": "absent", "role": "fixture" }
+            ],
+            "scenario": "happy\n日本",
+            "identity": {
+                "skill": "sha256:c35d8f5812dceedf76a9c5dccb2f048f1dc1b0bc7a31f13df865d6ae4bc806c1",
+                "shared": "sha256:85c72cac8a03afed65a0e3567a3f012f18cc7e01f950e2353ea21f3723c482d9",
+                "harness": "sha256:d4199f131f761757d90c872d12f7dfda052de39290229452a1904a0489b352cc",
+                "bank": "sha256:d570a661442ffa62e5e4030040e2028251af665dd2ebb93f069260c45b9511fb",
+                "rubric": "sha256:939e3d0c5bcad15c44a1b373e4c02a37b6c02073b4b1e6cee248726dde3adab0",
+                "scenario": "sha256:f6a1bf2fa6bab2d545a0d376086e0ea6a97601f6197c515bfd2490a1c99d7606",
+                "fixture": "sha256:8df191ab97a29aba4593f3b78f11bcf8a4f6d7eae825f2a96d7b514ef6c1211e"
+            }
+        },
+        {
+            "name": "string root",
+            "data": {
+                "_eval/bank.md": "YmFuaw==",
+                "_eval/context.json": "InZhbHVlIg==",
+                "_eval/rubric.md": "cnVicmlj",
+                "_eval/runner.md": "cnVubmVy",
+                "fixture": "AP8=",
+                "shared": "c2hhcmVk",
+                "skills/docs/SKILL.md": "c2tpbGwNCg==",
+                "unlisted": "aWdub3JlZA=="
+            },
+            "inputs": [
+                { "path": "skills/docs/SKILL.md", "role": "skill" },
+                { "path": "shared", "role": "shared" },
+                { "path": "_eval/runner.md", "role": "harness" },
+                { "path": "_eval/bank.md", "role": "bank" },
+                { "path": "_eval/rubric.md", "role": "rubric" },
+                { "path": "fixture", "role": "fixture" },
+                { "path": "absent", "role": "fixture" }
+            ],
+            "scenario": "happy\n日本",
+            "identity": {
+                "skill": "sha256:c35d8f5812dceedf76a9c5dccb2f048f1dc1b0bc7a31f13df865d6ae4bc806c1",
+                "shared": "sha256:85c72cac8a03afed65a0e3567a3f012f18cc7e01f950e2353ea21f3723c482d9",
+                "harness": "sha256:d4199f131f761757d90c872d12f7dfda052de39290229452a1904a0489b352cc",
+                "bank": "sha256:d570a661442ffa62e5e4030040e2028251af665dd2ebb93f069260c45b9511fb",
+                "rubric": "sha256:939e3d0c5bcad15c44a1b373e4c02a37b6c02073b4b1e6cee248726dde3adab0",
+                "scenario": "sha256:f6a1bf2fa6bab2d545a0d376086e0ea6a97601f6197c515bfd2490a1c99d7606",
+                "fixture": "sha256:8df191ab97a29aba4593f3b78f11bcf8a4f6d7eae825f2a96d7b514ef6c1211e"
+            }
+        }
+    ],
+    "rosters": [
+        {
+            "name": "filter target",
+            "roster": "- docs: a\n- git: b",
+            "skill": "docs",
+            "result": "- git: b",
+            "error": ""
+        },
+        {
+            "name": "CRLF preservation",
+            "roster": "- docs: a\r\n\r\n- git: b\r\n",
+            "skill": "docs",
+            "result": "\r\n- git: b\r\n",
+            "error": ""
+        },
+        {
+            "name": "blank whitespace preservation",
+            "roster": "  \n \t\r\n- git: b\n",
+            "skill": "docs",
+            "result": "  \n \t\r\n- git: b\n",
+            "error": ""
+        },
+        {
+            "name": "empty",
+            "roster": "",
+            "skill": "docs",
+            "result": "",
+            "error": ""
+        },
+        {
+            "name": "NBSP starts description",
+            "roster": "- git:  x",
+            "skill": "docs",
+            "result": "- git:  x",
+            "error": ""
+        },
+        {
+            "name": "vertical tab starts description",
+            "roster": "- git: \u000bx",
+            "skill": "docs",
+            "result": "- git: \u000bx",
+            "error": ""
+        },
+        {
+            "name": "Unicode line separators in description",
+            "roster": "- git: x y z",
+            "skill": "docs",
+            "result": "- git: x y z",
+            "error": ""
+        },
+        {
+            "name": "embedded carriage return",
+            "roster": "- git: x\ry\r",
+            "skill": "docs",
+            "result": "- git: x\ry\r",
+            "error": ""
+        },
+        {
+            "name": "duplicate sibling",
+            "roster": "- git: a\n- git: b",
+            "skill": "docs",
+            "result": "",
+            "error": "ambiguous sibling roster row \"- git: b\""
+        },
+        {
+            "name": "duplicate excluded target",
+            "roster": "- docs: a\n- docs: b",
+            "skill": "docs",
+            "result": "",
+            "error": "ambiguous sibling roster row \"- docs: b\""
+        },
+        {
+            "name": "leading space",
+            "roster": " - docs: x",
+            "skill": "docs",
+            "result": "",
+            "error": "ambiguous sibling roster row \" - docs: x\""
+        },
+        {
+            "name": "uppercase name",
+            "roster": "- Docs: x",
+            "skill": "docs",
+            "result": "",
+            "error": "ambiguous sibling roster row \"- Docs: x\""
+        },
+        {
+            "name": "empty description",
+            "roster": "- git: ",
+            "skill": "docs",
+            "result": "",
+            "error": "ambiguous sibling roster row \"- git: \""
+        },
+        {
+            "name": "space description",
+            "roster": "- git:  x",
+            "skill": "docs",
+            "result": "",
+            "error": "ambiguous sibling roster row \"- git:  x\""
+        },
+        {
+            "name": "tab description",
+            "roster": "- git: \tx",
+            "skill": "docs",
+            "result": "",
+            "error": "ambiguous sibling roster row \"- git: \\tx\""
+        },
+        {
+            "name": "form feed description",
+            "roster": "- git: \fx",
+            "skill": "docs",
+            "result": "",
+            "error": "ambiguous sibling roster row \"- git: \\fx\""
+        },
+        {
+            "name": "carriage return description",
+            "roster": "- git: \rx",
+            "skill": "docs",
+            "result": "",
+            "error": "ambiguous sibling roster row \"- git: \\rx\""
+        },
+        {
+            "name": "description newline",
+            "roster": "- git: x\ncontinued",
+            "skill": "docs",
+            "result": "",
+            "error": "ambiguous sibling roster row \"continued\""
+        },
+        {
+            "name": "BOM not blank",
+            "roster": "\ufeff",
+            "skill": "docs",
+            "result": "",
+            "error": "ambiguous sibling roster row \"\\ufeff\""
+        }
+    ],
+    "contexts": [
+        {
+            "name": "",
+            "roster": "- git: <&>\n  日本",
+            "category": { "key": "happy<&>", "desc": "desc\n日本" },
+            "digest": "",
+            "bytes": "eyJSb3N0ZXIiOiItIGdpdDogXHUwMDNjXHUwMDI2XHUwMDNlXG5cdTIwMjhcdTIwMjnml6XmnKwiLCJDYXRlZ29yeSI6eyJLZXkiOiJoYXBweVx1MDAzY1x1MDAyNlx1MDAzZSIsIkRlc2MiOiJkZXNjXG7ml6XmnKwifX0="
+        },
+        {
+            "name": "sha256:<&>",
+            "roster": "- git: <&>\n  日本",
+            "category": { "key": "happy<&>", "desc": "desc\n日本" },
+            "digest": "sha256:<&>",
+            "bytes": "eyJSb3N0ZXIiOiItIGdpdDogXHUwMDNjXHUwMDI2XHUwMDNlXG5cdTIwMjhcdTIwMjnml6XmnKwiLCJDYXRlZ29yeSI6eyJLZXkiOiJoYXBweVx1MDAzY1x1MDAyNlx1MDAzZSIsIkRlc2MiOiJkZXNjXG7ml6XmnKwifSwiQ2F0YWxvZyI6ImdvLWZsZWV0LXYxIiwiQ2F0YWxvZ0RpZ2VzdCI6InNoYTI1NjpcdTAwM2NcdTAwMjZcdTAwM2UifQ=="
+        },
+        {
+            "name": " \t\n",
+            "roster": "- git: <&>\n  日本",
+            "category": { "key": "happy<&>", "desc": "desc\n日本" },
+            "digest": " \t\n",
+            "bytes": "eyJSb3N0ZXIiOiItIGdpdDogXHUwMDNjXHUwMDI2XHUwMDNlXG5cdTIwMjhcdTIwMjnml6XmnKwiLCJDYXRlZ29yeSI6eyJLZXkiOiJoYXBweVx1MDAzY1x1MDAyNlx1MDAzZSIsIkRlc2MiOiJkZXNjXG7ml6XmnKwifSwiQ2F0YWxvZyI6ImdvLWZsZWV0LXYxIiwiQ2F0YWxvZ0RpZ2VzdCI6IiBcdFxuIn0="
+        }
+    ]
+}

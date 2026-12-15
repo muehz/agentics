@@ -12,7 +12,14 @@ hooks/go/surfaces/*/payloads/
 .github/tools/src/conformance/testing/fixtures/
 .github/tools/src/conformance/domains/skills/eval-vectors.json
 
-evals/runs/
+# Eval engine fixtures, vectors, snapshots, and bundled artifact sources are compared byte for byte.
+.github/tools/evals/src/**/fixtures/
+.github/tools/evals/src/encoding/vectors/*.json
+.github/tools/evals/src/process/vectors/darwin-x64.json
+.github/tools/evals/src/process/vectors/darwin-arm64.json
+.github/tools/evals/fixtures/
+
+.github/evals/runs/
 
 # Work artifacts retain their approved content and flow bindings.
 docs/specs/
@@ -39,8 +46,8 @@ package-lock.json
 # scorecard, review record and pin manifest the #508 campaign produced, and the
 # fixture bytes are retained verbatim for the same reason. Formatting either
 # changes what was measured and orphans the evidence citing the old digest. The
-# other banks under evals/skills/ are formatted and stay that way. Archived bank
-# versions under evals/archives/ are frozen the same way when an author keeps one.
-evals/skills/forge.md
-evals/archives/
-evals/fixtures/
+# other banks under .github/evals/skills/ are formatted and stay that way. Archived bank
+# versions under .github/evals/archives/ are frozen the same way when an author keeps one.
+.github/evals/skills/forge.md
+.github/evals/archives/
+.github/evals/fixtures/

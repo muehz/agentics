@@ -448,7 +448,7 @@ const EM_DASH = String.fromCodePoint(0x2014);
 /** The validation history heading at the text's start or after an LF, but not after the `m` flag's other breaks. */
 const HISTORY_FOOTER = /(?<![^\n])## Validation history/;
 
-const EVAL_RECORD_PATH = "evals/skills.yaml";
+const EVAL_RECORD_PATH = ".github/evals/skills.yaml";
 
 function evalMetadataRules(root: string): Failure[] {
   const files = assetFiles(root);

@@ -29,7 +29,7 @@ function history(root: string) {
   function write(skill: string, rows: string[], eol = "\n") {
     writeFile(
       root,
-      `evals/skills/${skill}.tolerated.tsv`,
+      `.github/evals/skills/${skill}.tolerated.tsv`,
       [header, ...rows, ""].join(eol),
     );
   }
@@ -77,7 +77,7 @@ test("offline eval contract CLI compares a local base to committed HEAD and reje
     assert.equal(result.status, 1);
     assert.match(
       result.stderr,
-      /^FAIL skills \[eval-bank-tolerated-added\] evals\/skills\/docs\.tolerated\.tsv: tolerated line 2/m,
+      /^FAIL skills \[eval-bank-tolerated-added\] \.github\/evals\/skills\/docs\.tolerated\.tsv: tolerated line 2/m,
     );
     for (const invalid of ["", "a".repeat(40)]) {
       const invalidBase = await audit(root, { AGX_EVAL_BASE: invalid });
@@ -138,14 +138,14 @@ test("offline eval contract CLI binds a fork PR to its event base and tested mer
 test("offline eval contract CLI still rejects an invalid bank when history matches", async () => {
   await withSkillsRepo(async (root) => {
     const { commit } = history(root);
-    writeFile(root, "evals/skills/docs.md", "# Missing categories\n");
+    writeFile(root, ".github/evals/skills/docs.md", "# Missing categories\n");
     const base = commit();
     commit();
     const result = await audit(root, { AGX_EVAL_BASE: base });
     assert.equal(result.status, 1);
     assert.match(
       result.stderr,
-      /^FAIL skills \[eval-bank-heading\] evals\/skills\/docs\.md/m,
+      /^FAIL skills \[eval-bank-heading\] \.github\/evals\/skills\/docs\.md/m,
     );
     assert.doesNotMatch(
       result.stderr,
@@ -157,7 +157,7 @@ test("offline eval contract CLI still rejects an invalid bank when history match
 function added(skill: string, line: number) {
   return {
     rule: "eval-bank-tolerated-added",
-    path: `evals/skills/${skill}.tolerated.tsv`,
+    path: `.github/evals/skills/${skill}.tolerated.tsv`,
     message: `tolerated line ${line} adds an exception relative to the base`,
   };
 }

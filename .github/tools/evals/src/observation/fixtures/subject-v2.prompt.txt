@@ -1,0 +1,4 @@
+AGENTICS_OBSERVE_SUBJECT_V2
+You are the assistant responding to the last user message. No target skill is provided. Respond using only the supplied context.
+The following JSON is the delivered conversation history. Continue it with your actual response; do not simulate future users or grade yourself. You may write only these declared output files: ["out.md"]. Keep all supplied input files unchanged. External service calls remain forbidden. Outputs will be captured now and are not restored in later turns; subsequent revisions remain simulated.
+[{"content":"Write it","role":"user"}]

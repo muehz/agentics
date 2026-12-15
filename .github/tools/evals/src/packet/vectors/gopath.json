@@ -1,0 +1,758 @@
+{
+    "goVersion": "go1.27.4",
+    "unary": [
+        {
+            "input": "",
+            "clean": ".",
+            "base": ".",
+            "dir": ".",
+            "insideRepo": true
+        },
+        {
+            "input": ".",
+            "clean": ".",
+            "base": ".",
+            "dir": ".",
+            "insideRepo": true
+        },
+        {
+            "input": "abc",
+            "clean": "abc",
+            "base": "abc",
+            "dir": ".",
+            "insideRepo": true
+        },
+        {
+            "input": "abc/def",
+            "clean": "abc/def",
+            "base": "def",
+            "dir": "abc",
+            "insideRepo": true
+        },
+        {
+            "input": "a/b/c",
+            "clean": "a/b/c",
+            "base": "c",
+            "dir": "a/b",
+            "insideRepo": true
+        },
+        {
+            "input": "..",
+            "clean": "..",
+            "base": "..",
+            "dir": ".",
+            "insideRepo": false
+        },
+        {
+            "input": "../..",
+            "clean": "../..",
+            "base": "..",
+            "dir": "..",
+            "insideRepo": false
+        },
+        {
+            "input": "../../abc",
+            "clean": "../../abc",
+            "base": "abc",
+            "dir": "../..",
+            "insideRepo": false
+        },
+        {
+            "input": "/abc",
+            "clean": "/abc",
+            "base": "abc",
+            "dir": "/",
+            "insideRepo": true
+        },
+        {
+            "input": "/",
+            "clean": "/",
+            "base": "/",
+            "dir": "/",
+            "insideRepo": true
+        },
+        {
+            "input": "abc/",
+            "clean": "abc",
+            "base": "abc",
+            "dir": "abc",
+            "insideRepo": true
+        },
+        {
+            "input": "abc/def/",
+            "clean": "abc/def",
+            "base": "def",
+            "dir": "abc/def",
+            "insideRepo": true
+        },
+        {
+            "input": "a/b/c/",
+            "clean": "a/b/c",
+            "base": "c",
+            "dir": "a/b/c",
+            "insideRepo": true
+        },
+        {
+            "input": "./",
+            "clean": ".",
+            "base": ".",
+            "dir": ".",
+            "insideRepo": true
+        },
+        {
+            "input": "../",
+            "clean": "..",
+            "base": "..",
+            "dir": "..",
+            "insideRepo": false
+        },
+        {
+            "input": "../../",
+            "clean": "../..",
+            "base": "..",
+            "dir": "../..",
+            "insideRepo": false
+        },
+        {
+            "input": "/abc/",
+            "clean": "/abc",
+            "base": "abc",
+            "dir": "/abc",
+            "insideRepo": true
+        },
+        {
+            "input": "abc//def//ghi",
+            "clean": "abc/def/ghi",
+            "base": "ghi",
+            "dir": "abc/def",
+            "insideRepo": true
+        },
+        {
+            "input": "abc/def/ghi",
+            "clean": "abc/def/ghi",
+            "base": "ghi",
+            "dir": "abc/def",
+            "insideRepo": true
+        },
+        {
+            "input": "//abc",
+            "clean": "/abc",
+            "base": "abc",
+            "dir": "/",
+            "insideRepo": true
+        },
+        {
+            "input": "///abc",
+            "clean": "/abc",
+            "base": "abc",
+            "dir": "/",
+            "insideRepo": true
+        },
+        {
+            "input": "//abc//",
+            "clean": "/abc",
+            "base": "abc",
+            "dir": "/abc",
+            "insideRepo": true
+        },
+        {
+            "input": "abc//",
+            "clean": "abc",
+            "base": "abc",
+            "dir": "abc",
+            "insideRepo": true
+        },
+        {
+            "input": "abc/./def",
+            "clean": "abc/def",
+            "base": "def",
+            "dir": "abc",
+            "insideRepo": true
+        },
+        {
+            "input": "/./abc/def",
+            "clean": "/abc/def",
+            "base": "def",
+            "dir": "/abc",
+            "insideRepo": true
+        },
+        {
+            "input": "/abc/def",
+            "clean": "/abc/def",
+            "base": "def",
+            "dir": "/abc",
+            "insideRepo": true
+        },
+        {
+            "input": "abc/.",
+            "clean": "abc",
+            "base": ".",
+            "dir": "abc",
+            "insideRepo": true
+        },
+        {
+            "input": "abc/def/ghi/../jkl",
+            "clean": "abc/def/jkl",
+            "base": "jkl",
+            "dir": "abc/def",
+            "insideRepo": true
+        },
+        {
+            "input": "abc/def/jkl",
+            "clean": "abc/def/jkl",
+            "base": "jkl",
+            "dir": "abc/def",
+            "insideRepo": true
+        },
+        {
+            "input": "abc/def/../ghi/../jkl",
+            "clean": "abc/jkl",
+            "base": "jkl",
+            "dir": "abc",
+            "insideRepo": true
+        },
+        {
+            "input": "abc/jkl",
+            "clean": "abc/jkl",
+            "base": "jkl",
+            "dir": "abc",
+            "insideRepo": true
+        },
+        {
+            "input": "abc/def/..",
+            "clean": "abc",
+            "base": "..",
+            "dir": "abc/def",
+            "insideRepo": true
+        },
+        {
+            "input": "abc/def/../..",
+            "clean": ".",
+            "base": "..",
+            "dir": "abc",
+            "insideRepo": true
+        },
+        {
+            "input": "/abc/def/../..",
+            "clean": "/",
+            "base": "..",
+            "dir": "/abc",
+            "insideRepo": true
+        },
+        {
+            "input": "abc/def/../../..",
+            "clean": "..",
+            "base": "..",
+            "dir": ".",
+            "insideRepo": true
+        },
+        {
+            "input": "/abc/def/../../..",
+            "clean": "/",
+            "base": "..",
+            "dir": "/",
+            "insideRepo": true
+        },
+        {
+            "input": "abc/def/../../../ghi/jkl/../../../mno",
+            "clean": "../../mno",
+            "base": "mno",
+            "dir": "../..",
+            "insideRepo": true
+        },
+        {
+            "input": "../../mno",
+            "clean": "../../mno",
+            "base": "mno",
+            "dir": "../..",
+            "insideRepo": false
+        },
+        {
+            "input": "abc/./../def",
+            "clean": "def",
+            "base": "def",
+            "dir": ".",
+            "insideRepo": true
+        },
+        {
+            "input": "def",
+            "clean": "def",
+            "base": "def",
+            "dir": ".",
+            "insideRepo": true
+        },
+        {
+            "input": "abc//./../def",
+            "clean": "def",
+            "base": "def",
+            "dir": ".",
+            "insideRepo": true
+        },
+        {
+            "input": "abc/../../././../def",
+            "clean": "../../def",
+            "base": "def",
+            "dir": "../..",
+            "insideRepo": true
+        },
+        {
+            "input": "../../def",
+            "clean": "../../def",
+            "base": "def",
+            "dir": "../..",
+            "insideRepo": false
+        },
+        {
+            "input": "/.",
+            "clean": "/",
+            "base": ".",
+            "dir": "/",
+            "insideRepo": true
+        },
+        {
+            "input": "////",
+            "clean": "/",
+            "base": "/",
+            "dir": "/",
+            "insideRepo": true
+        },
+        {
+            "input": "x/",
+            "clean": "x",
+            "base": "x",
+            "dir": "x",
+            "insideRepo": true
+        },
+        {
+            "input": "x",
+            "clean": "x",
+            "base": "x",
+            "dir": ".",
+            "insideRepo": true
+        },
+        {
+            "input": "a/b/.x",
+            "clean": "a/b/.x",
+            "base": ".x",
+            "dir": "a/b",
+            "insideRepo": true
+        },
+        {
+            "input": "a/b/c.",
+            "clean": "a/b/c.",
+            "base": "c.",
+            "dir": "a/b",
+            "insideRepo": true
+        },
+        {
+            "input": "a/b/c.x",
+            "clean": "a/b/c.x",
+            "base": "c.x",
+            "dir": "a/b",
+            "insideRepo": true
+        },
+        {
+            "input": "/foo",
+            "clean": "/foo",
+            "base": "foo",
+            "dir": "/",
+            "insideRepo": true
+        },
+        {
+            "input": "abc////def",
+            "clean": "abc/def",
+            "base": "def",
+            "dir": "abc",
+            "insideRepo": true
+        },
+        {
+            "input": "a/",
+            "clean": "a",
+            "base": "a",
+            "dir": "a",
+            "insideRepo": true
+        },
+        {
+            "input": "a",
+            "clean": "a",
+            "base": "a",
+            "dir": ".",
+            "insideRepo": true
+        },
+        {
+            "input": "a/../..",
+            "clean": "..",
+            "base": "..",
+            "dir": ".",
+            "insideRepo": true
+        },
+        {
+            "input": "//a",
+            "clean": "/a",
+            "base": "a",
+            "dir": "/",
+            "insideRepo": true
+        },
+        {
+            "input": "/a",
+            "clean": "/a",
+            "base": "a",
+            "dir": "/",
+            "insideRepo": true
+        },
+        {
+            "input": "/..",
+            "clean": "/",
+            "base": "..",
+            "dir": "/",
+            "insideRepo": true
+        },
+        {
+            "input": "./a//b/../c",
+            "clean": "a/c",
+            "base": "c",
+            "dir": "a",
+            "insideRepo": true
+        },
+        {
+            "input": "a/c",
+            "clean": "a/c",
+            "base": "c",
+            "dir": "a",
+            "insideRepo": true
+        },
+        {
+            "input": "a/b/",
+            "clean": "a/b",
+            "base": "b",
+            "dir": "a/b",
+            "insideRepo": true
+        },
+        {
+            "input": "a/b",
+            "clean": "a/b",
+            "base": "b",
+            "dir": "a",
+            "insideRepo": true
+        },
+        {
+            "input": "a/b/..",
+            "clean": "a",
+            "base": "..",
+            "dir": "a/b",
+            "insideRepo": true
+        },
+        {
+            "input": "a/b/.",
+            "clean": "a/b",
+            "base": ".",
+            "dir": "a/b",
+            "insideRepo": true
+        },
+        {
+            "input": "../a",
+            "clean": "../a",
+            "base": "a",
+            "dir": "..",
+            "insideRepo": false
+        },
+        {
+            "input": "../../a",
+            "clean": "../../a",
+            "base": "a",
+            "dir": "../..",
+            "insideRepo": false
+        },
+        {
+            "input": "...",
+            "clean": "...",
+            "base": "...",
+            "dir": ".",
+            "insideRepo": true
+        },
+        {
+            "input": "..x",
+            "clean": "..x",
+            "base": "..x",
+            "dir": ".",
+            "insideRepo": true
+        },
+        {
+            "input": "/x",
+            "clean": "/x",
+            "base": "x",
+            "dir": "/",
+            "insideRepo": true
+        },
+        {
+            "input": "C:/x",
+            "clean": "C:/x",
+            "base": "x",
+            "dir": "C:",
+            "insideRepo": true
+        },
+        {
+            "input": "C:\\x",
+            "clean": "C:\\x",
+            "base": "C:\\x",
+            "dir": ".",
+            "insideRepo": true
+        },
+        {
+            "input": "..\\x",
+            "clean": "..\\x",
+            "base": "..\\x",
+            "dir": ".",
+            "insideRepo": true
+        },
+        {
+            "input": "a\\b",
+            "clean": "a\\b",
+            "base": "a\\b",
+            "dir": ".",
+            "insideRepo": true
+        },
+        {
+            "input": "a\\b/../c",
+            "clean": "c",
+            "base": "c",
+            "dir": ".",
+            "insideRepo": true
+        },
+        {
+            "input": "c",
+            "clean": "c",
+            "base": "c",
+            "dir": ".",
+            "insideRepo": true
+        },
+        {
+            "input": "a/..\\b/c",
+            "clean": "a/..\\b/c",
+            "base": "c",
+            "dir": "a/..\\b",
+            "insideRepo": true
+        },
+        {
+            "input": "a/../../x",
+            "clean": "../x",
+            "base": "x",
+            "dir": "..",
+            "insideRepo": true
+        },
+        {
+            "input": "../x",
+            "clean": "../x",
+            "base": "x",
+            "dir": "..",
+            "insideRepo": false
+        },
+        {
+            "input": "./../x",
+            "clean": "../x",
+            "base": "x",
+            "dir": "..",
+            "insideRepo": true
+        },
+        {
+            "input": "/../x",
+            "clean": "/x",
+            "base": "x",
+            "dir": "/",
+            "insideRepo": true
+        },
+        {
+            "input": "é/日本/../😀/",
+            "clean": "é/😀",
+            "base": "😀",
+            "dir": "é/😀",
+            "insideRepo": true
+        },
+        {
+            "input": "é/😀",
+            "clean": "é/😀",
+            "base": "😀",
+            "dir": "é",
+            "insideRepo": true
+        },
+        {
+            "input": "/日本//é/..",
+            "clean": "/日本",
+            "base": "..",
+            "dir": "/日本/é",
+            "insideRepo": true
+        },
+        {
+            "input": "/日本",
+            "clean": "/日本",
+            "base": "日本",
+            "dir": "/",
+            "insideRepo": true
+        },
+        {
+            "input": "😀/../../é",
+            "clean": "../é",
+            "base": "é",
+            "dir": "..",
+            "insideRepo": true
+        },
+        {
+            "input": "../é",
+            "clean": "../é",
+            "base": "é",
+            "dir": "..",
+            "insideRepo": false
+        },
+        {
+            "input": "a\u0000/b",
+            "clean": "a\u0000/b",
+            "base": "b",
+            "dir": "a\u0000",
+            "insideRepo": true
+        },
+        {
+            "input": "a\n/b",
+            "clean": "a\n/b",
+            "base": "b",
+            "dir": "a\n",
+            "insideRepo": true
+        },
+        {
+            "input": "a/ .. /b",
+            "clean": "a/ .. /b",
+            "base": "b",
+            "dir": "a/ .. ",
+            "insideRepo": true
+        }
+    ],
+    "joins": [
+        {
+            "joinArgs": [],
+            "join": ""
+        },
+        {
+            "joinArgs": [""],
+            "join": ""
+        },
+        {
+            "joinArgs": ["a"],
+            "join": "a"
+        },
+        {
+            "joinArgs": ["a", "b"],
+            "join": "a/b"
+        },
+        {
+            "joinArgs": ["a", ""],
+            "join": "a"
+        },
+        {
+            "joinArgs": ["", "b"],
+            "join": "b"
+        },
+        {
+            "joinArgs": ["/", "a"],
+            "join": "/a"
+        },
+        {
+            "joinArgs": ["/", ""],
+            "join": "/"
+        },
+        {
+            "joinArgs": ["a/", "b"],
+            "join": "a/b"
+        },
+        {
+            "joinArgs": ["a/", ""],
+            "join": "a"
+        },
+        {
+            "joinArgs": ["", ""],
+            "join": ""
+        },
+        {
+            "joinArgs": ["."],
+            "join": "."
+        },
+        {
+            "joinArgs": ["/"],
+            "join": "/"
+        },
+        {
+            "joinArgs": ["a/../.."],
+            "join": ".."
+        },
+        {
+            "joinArgs": ["a", "/b"],
+            "join": "a/b"
+        },
+        {
+            "joinArgs": ["/a", "/b"],
+            "join": "/a/b"
+        },
+        {
+            "joinArgs": ["a", "//b"],
+            "join": "a/b"
+        },
+        {
+            "joinArgs": ["skills/docs", "../git/SKILL.md"],
+            "join": "skills/git/SKILL.md"
+        },
+        {
+            "joinArgs": ["", "", ""],
+            "join": ""
+        },
+        {
+            "joinArgs": ["", "/", ""],
+            "join": "/"
+        },
+        {
+            "joinArgs": ["", "a", "", "/b", "..", "c", ""],
+            "join": "a/c"
+        },
+        {
+            "joinArgs": ["a", "..", "..", "..", "b"],
+            "join": "../../b"
+        },
+        {
+            "joinArgs": ["/a", "..", "..", "..", "b"],
+            "join": "/b"
+        },
+        {
+            "joinArgs": ["a", "/", "b", "//c", ""],
+            "join": "a/b/c"
+        },
+        {
+            "joinArgs": ["..", "a", "..", ".."],
+            "join": "../.."
+        },
+        {
+            "joinArgs": ["a", "b", "..", "..", "c/"],
+            "join": "c"
+        },
+        {
+            "joinArgs": ["é", "日本", "..", "😀/"],
+            "join": "é/😀"
+        },
+        {
+            "joinArgs": ["a\\b", "..\\c", "d"],
+            "join": "a\\b/..\\c/d"
+        },
+        {
+            "joinArgs": ["a", "C:/x"],
+            "join": "a/C:/x"
+        },
+        {
+            "joinArgs": ["a\u0000", "b"],
+            "join": "a\u0000/b"
+        },
+        {
+            "joinArgs": ["a\n", "/b"],
+            "join": "a\n/b"
+        },
+        {
+            "joinArgs": ["//", "..", "x"],
+            "join": "/x"
+        }
+    ]
+}

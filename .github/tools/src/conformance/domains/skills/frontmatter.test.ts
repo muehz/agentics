@@ -376,7 +376,7 @@ test("eval snapshots at the top level are not plugin content", async () => {
   await withSkillsRepo(async (root) => {
     writeFile(
       root,
-      "evals/baselines/run/skills/tdd/SKILL.md",
+      ".github/evals/baselines/run/skills/tdd/SKILL.md",
       "not current skill metadata",
     );
     assert.deepEqual(await inline(root), { failures: [] });
@@ -897,7 +897,7 @@ const evalClean = (root: string) =>
 const FOOTER_MESSAGE =
   "retired '## Validation history' footer found " +
   EM_DASH +
-  " record evals in evals/skills.yaml instead";
+  " record evals in .github/evals/skills.yaml instead";
 const ZERO_ASSETS_ERROR =
   "skills: no SKILL.md assets found " + EM_DASH + " nothing to audit";
 
@@ -1644,7 +1644,7 @@ const cleanFinding = (key: string, at: string = DOCS): Failure =>
   finding(
     "eval-frontmatter-clean",
     at,
-    `frontmatter holds ${key}; eval results belong in evals/skills.yaml, not in the skill file`,
+    `frontmatter holds ${key}; eval results belong in .github/evals/skills.yaml, not in the skill file`,
   );
 
 /** Replaces the docs skill with a closed block holding the three required keys, then `extra`, and a body. */
@@ -1659,7 +1659,7 @@ function withFrontmatter(root: string, extra: string): void {
 }
 
 const CLEAN_MESSAGE =
-  /^frontmatter holds (.*); eval results belong in evals\/skills\.yaml, not in the skill file$/s;
+  /^frontmatter holds (.*); eval results belong in \.github\/evals\/skills\.yaml, not in the skill file$/s;
 
 /** The paths `eval-frontmatter-clean` reports for the docs skill given these frontmatter lines. */
 async function cleanPaths(extra: string): Promise<string[]> {
