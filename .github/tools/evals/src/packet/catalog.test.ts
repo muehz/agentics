@@ -156,13 +156,11 @@ test("skill catalog matches embedded text, typed assignment reuse, syntax and in
   // other byte of the roster pinned to Go.
   const expected = recorded.map((row) => ({
     ...row,
-    roster: ["challenge discern", "gate check", "review impact"]
-      .reduce(
-        (roster, command) =>
-          roster.replaceAll(` /${command} mode`, ` /agentics:${command} mode`),
-        row.roster,
-      )
-      .replaceAll("Agentics assets", "Agentics assets"),
+    roster: ["challenge discern", "gate check", "review impact"].reduce(
+      (roster, command) =>
+        roster.replaceAll(` /${command} mode`, ` /agentics:${command} mode`),
+      row.roster,
+    ),
   }));
   assert.equal(expected.length, cases.length);
   const regular = await root.lstat(".claude-plugin/plugin.json");

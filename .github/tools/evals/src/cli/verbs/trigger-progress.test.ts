@@ -93,9 +93,11 @@ const failing = (failure: "process" | "timeout") =>
 function snapshot(root: string): Record<string, string> {
   const tree: Record<string, string> = {};
   const walk = (dir: string): void => {
-    for (const name of readdirSync(dir).sort()) {
-      const path = join(dir, name);
-      if (statSync(path).isDirectory()) walk(path);
+    for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) =>
+      a.name.localeCompare(b.name),
+    )) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) walk(path);
       else
         tree[relative(root, path).replaceAll("\\", "/")] =
           readFileSync(path).toString("base64");

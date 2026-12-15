@@ -198,7 +198,10 @@ test("responder frozen envelopes and invocation copy isolation", (t) => {
     text = '{"answer":"héllo"}';
   writeFileSync(join(f.cwd, "original"), "before");
   for (const lane of ["claude", "codex", "copilot"] as const) {
-    f.set(`export default () => ({text:${JSON.stringify(text)}})`);
+    writeFileSync(join(f.dir, "payload.json"), JSON.stringify({ text }));
+    f.set(
+      "import { readFileSync } from 'node:fs'; export default () => JSON.parse(readFileSync(new URL('./payload.json', import.meta.url), 'utf8'));",
+    );
     ok(
       f.run({}, lane, ["--json-schema", "{}"]),
       encodeVendorOutput(lane, text, ["--json-schema", "{}"]),
@@ -206,8 +209,9 @@ test("responder frozen envelopes and invocation copy isolation", (t) => {
   }
   const decoy = join(f.dir, "decoy");
   f.env.AGENTICS_EVAL_SHIM_WATCH = f.watch;
+  writeFileSync(join(f.dir, "payload.json"), JSON.stringify({ decoy, text }));
   f.set(
-    `export default i=>{i.argv.splice(0);i.cwdFiles.splice(0,99,'forged');for(const k of ['DIR','WATCH','RESPONDER'])i.env['AGENTICS_EVAL_SHIM_'+k]=${JSON.stringify(decoy)};return {text:${JSON.stringify(text)},files:{'copy.txt':'safe'}}}`,
+    "import { readFileSync } from 'node:fs'; const cfg = JSON.parse(readFileSync(new URL('./payload.json', import.meta.url), 'utf8')); export default i=>{i.argv.splice(0);i.cwdFiles.splice(0,99,'forged');for(const k of ['DIR','WATCH','RESPONDER'])i.env['AGENTICS_EVAL_SHIM_'+k]=cfg.decoy;return {text:cfg.text,files:{'copy.txt':'safe'}}}",
   );
   ok(
     f.run({}, "claude", ["--json-schema", "{}"]),
@@ -268,8 +272,16 @@ test("responder lexical file escapes and duplicate targets fail before effects",
     ...(process.platform === "win32" ? ["x:y"] : []),
   ];
   for (const p of paths) {
+    writeFileSync(
+      join(f.dir, "payload.json"),
+      JSON.stringify({
+        delayMs: 600000,
+        descendant: true,
+        files: { [p]: "bad" },
+      }),
+    );
     f.set(
-      `export default ()=>({delayMs:600000,descendant:true,files:{${JSON.stringify(p)}:'bad'}})`,
+      "import { readFileSync } from 'node:fs'; export default () => JSON.parse(readFileSync(new URL('./payload.json', import.meta.url), 'utf8'));",
     );
     failure(f.run(), `shim responder file outside cwd: ${p}`);
     assert.equal(
@@ -286,15 +298,28 @@ test("responder post snapshot links and unsupported targets are refused", (t) =>
   const outside = join(f.dir, "outside");
   mkdirSync(outside);
   writeFileSync(join(outside, "sentinel"), "safe");
+  writeFileSync(
+    join(f.dir, "payload.json"),
+    JSON.stringify({
+      outside,
+      type: process.platform === "win32" ? "junction" : "dir",
+    }),
+  );
   f.set(
-    `import {symlinkSync} from 'node:fs';import {join} from 'node:path';export default i=>{symlinkSync(${JSON.stringify(outside)},join(i.cwd,'link'),${JSON.stringify(process.platform === "win32" ? "junction" : "dir")});return {files:{'link/sentinel':'bad'}}}`,
+    "import {readFileSync,symlinkSync} from 'node:fs';import {join} from 'node:path';const cfg=JSON.parse(readFileSync(new URL('./payload.json',import.meta.url),'utf8'));export default i=>{symlinkSync(cfg.outside,join(i.cwd,'link'),cfg.type);return {files:{'link/sentinel':'bad'}}}",
   );
   failure(f.run(), "shim cwd capability unavailable");
   assert.equal(readFileSync(join(outside, "sentinel"), "utf8"), "safe");
   rmSync(join(f.cwd, "link"));
   if (process.platform === "win32")
     for (const p of ["NUL.txt", "a.", "a ", "file:stream", "COM0"]) {
-      f.set(`export default ()=>({files:{${JSON.stringify(p)}:'bad'}})`);
+      writeFileSync(
+        join(f.dir, "payload.json"),
+        JSON.stringify({ files: { [p]: "bad" } }),
+      );
+      f.set(
+        "import { readFileSync } from 'node:fs'; export default () => JSON.parse(readFileSync(new URL('./payload.json', import.meta.url), 'utf8'));",
+      );
       failure(f.run(), "shim cwd capability unavailable");
     }
 });
@@ -411,8 +436,9 @@ test("watch sequential concurrent complete scalar lines correlate records", asyn
 test("watch failure follows masked record and prevents all response effects", (t) => {
   const f = fixture(t),
     marker = join(f.dir, "imported");
+  writeFileSync(join(f.dir, "payload.json"), JSON.stringify({ marker }));
   f.set(
-    `import {writeFileSync} from 'node:fs';writeFileSync(${JSON.stringify(marker)},'bad');export default ()=>({descendant:true,files:{bad:'bad'}})`,
+    "import {readFileSync,writeFileSync} from 'node:fs';const cfg=JSON.parse(readFileSync(new URL('./payload.json',import.meta.url),'utf8'));writeFileSync(cfg.marker,'bad');export default ()=>({descendant:true,files:{bad:'bad'}})",
   );
   failure(
     f.run(
@@ -453,8 +479,9 @@ test("copilot exact version preserves empty and raw values with watch", (t) => {
 test("version precedes responder and malformed script after watch", (t) => {
   const f = fixture(t),
     marker = join(f.dir, "imported");
+  writeFileSync(join(f.dir, "payload.json"), JSON.stringify({ marker }));
   f.set(
-    `import {writeFileSync} from 'node:fs';writeFileSync(${JSON.stringify(marker)},'bad');throw Error('must not load');`,
+    "import {readFileSync,writeFileSync} from 'node:fs';const cfg=JSON.parse(readFileSync(new URL('./payload.json',import.meta.url),'utf8'));writeFileSync(cfg.marker,'bad');throw Error('must not load');",
   );
   const script = join(f.dir, "bad.json");
   writeFileSync(script, "{");

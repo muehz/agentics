@@ -704,7 +704,7 @@ test(
     assert.deepEqual(version?.argv, ["--version"]);
     const asset = "skills/handoff/SKILL.md";
     assert.deepEqual(
-      attemptCalls(stages, true)
+      attemptCalls(stages, true, { expectedChunks: { edge: 2 } })
         .map(({ subject, grader }) => {
           for (const call of [subject, grader!]) {
             assert.equal(call.lane, "copilot");
@@ -720,7 +720,12 @@ test(
     );
     for (const scenario of defaultScenarios) {
       const results = join(out, "handoff", scenario);
-      assertStageStreams(results, "copilot");
+      if (scenario === "edge") {
+        for (const chunk of ["chunk-01", "chunk-02"])
+          assertStageStreams(join(results, "chunks", chunk), "copilot");
+      } else {
+        assertStageStreams(results, "copilot");
+      }
       const card = JSON.parse(
         readFileSync(join(results, "copilot.scorecard.json"), "utf8"),
       );

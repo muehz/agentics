@@ -121,24 +121,30 @@ let last: Awaited<ReturnType<typeof launch>>,
   first: Awaited<ReturnType<typeof launch>>,
   atOutput: ReturnType<typeof descendants>[number] | null = null,
   readyMs = Infinity;
+const probeResponderSource =
+  "import { readFileSync, writeFileSync } from 'node:fs';\n" +
+  "const config = JSON.parse(readFileSync(new URL(import.meta.url.replace(/\\.mjs$/, '.json')), 'utf8'));\n" +
+  "export default () => { writeFileSync(config.marker, 'selected'); return config.response; };\n";
+
 async function launch(name: string) {
   const module = join(dir, `respond-${name}.mjs`);
   const response =
     name === "delay"
-      ? `{descendant:true,delayMs:3000}`
+      ? { descendant: true, delayMs: 3000 }
       : name === "file"
-        ? `{descendant:true,files:{'blocked/a':'x'}}`
+        ? { descendant: true, files: { "blocked/a": "x" } }
         : name === "diagnostic"
-          ? `{descendant:true,files:{'blocked/a':'x'}}`
+          ? { descendant: true, files: { "blocked/a": "x" } }
           : name === "stderr"
-            ? `{descendant:true,stderr:'ready'}`
-            : `{descendant:true,stdout:'ready'}`;
+            ? { descendant: true, stderr: "ready" }
+            : { descendant: true, stdout: "ready" };
   if (name === "file" || name === "diagnostic")
     writeFileSync(join(cwd, "blocked"), "plain");
   writeFileSync(
-    module,
-    `import {writeFileSync} from 'node:fs';export default ()=>{writeFileSync(${JSON.stringify(marker)},'selected');return ${response}}`,
+    join(dir, `respond-${name}.json`),
+    JSON.stringify({ marker, response }),
   );
+  writeFileSync(module, probeResponderSource);
   const readOnly =
     scenario === "post-start-error" && name !== "file"
       ? openSync(module, "r")

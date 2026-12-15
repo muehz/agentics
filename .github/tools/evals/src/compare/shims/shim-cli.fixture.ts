@@ -705,6 +705,7 @@ test("negative: symlink listing capability refused without following", (t) => {
 import {
   openSync as openFixtureFd,
   closeSync as closeFixtureFd,
+  readSync as readFixtureFd,
 } from "node:fs";
 for (const failure of ["stdout", "raw-stderr", "diagnostic-stderr"] as const) {
   test(`negative: failed ${failure} handle stays sanitized and exits 70`, (t) => {
@@ -755,7 +756,9 @@ for (const failure of ["stdout", "raw-stderr", "diagnostic-stderr"] as const) {
       );
       if (failure === "stdout")
         assert.equal(output.stderr.toString(), "shim operation failed\n");
-      assert.equal(readFileSync(file, "utf8"), "sentinel");
+      const content = Buffer.alloc(64);
+      const read = readFixtureFd(fd, content, 0, content.length, 0);
+      assert.equal(content.subarray(0, read).toString("utf8"), "sentinel");
       t.diagnostic(
         `owned direct child pid=${output.pid} native exit=${output.status}`,
       );

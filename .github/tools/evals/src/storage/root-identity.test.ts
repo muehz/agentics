@@ -25,14 +25,19 @@ test("one file under two names has one identity", async (t) => {
 
 test("a file keeps its identity when its content, size and times change", async (t) => {
   const { first } = await fixture(t);
-  const before = await fs.stat(first, { bigint: true });
-  await fs.appendFile(first, " and more");
-  await fs.utimes(first, 1000, 2000);
-  const after = await fs.stat(first, { bigint: true });
-  assert.notEqual(before.size, after.size);
-  assert.notEqual(before.atimeMs, after.atimeMs);
-  assert.notEqual(before.mtimeMs, after.mtimeMs);
-  assert.equal(sameFileIdentity(before, after), true);
+  const handle = await fs.open(first, "a");
+  try {
+    const before = await handle.stat({ bigint: true });
+    await handle.write(" and more");
+    await handle.utimes(1000, 2000);
+    const after = await handle.stat({ bigint: true });
+    assert.notEqual(before.size, after.size);
+    assert.notEqual(before.atimeMs, after.atimeMs);
+    assert.notEqual(before.mtimeMs, after.mtimeMs);
+    assert.equal(sameFileIdentity(before, after), true);
+  } finally {
+    await handle.close();
+  }
 });
 
 test("two files in one directory have different identities", async (t) => {

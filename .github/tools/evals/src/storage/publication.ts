@@ -578,10 +578,13 @@ export async function publishMetadata(
 const noReplaceDefaults: NoReplacePublicationDeps = {
   async createTemp(directory, pattern) {
     for (let attempt = 0; attempt < 10000; attempt++) {
-      const name = path.join(
-        directory,
-        pattern.replace("*", randomBytes(4).readUInt32LE().toString()),
-      );
+      const suffix = randomBytes(4).readUInt32LE().toString();
+      const star = pattern.lastIndexOf("*");
+      const candidate =
+        star === -1
+          ? `${pattern}${suffix}`
+          : `${pattern.slice(0, star)}${suffix}${pattern.slice(star + 1)}`;
+      const name = path.join(directory, candidate);
       try {
         return { file: await fs.open(nodeFsPath(name), "wx", 0o600), name };
       } catch (cause) {

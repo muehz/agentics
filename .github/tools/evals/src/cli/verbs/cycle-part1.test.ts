@@ -310,7 +310,9 @@ test(
     const cycle = JSON.parse(readFileSync(join(out, "cycle.json"), "utf8"));
     assert.match(JSON.stringify(cycle), /"requested_model":"claude-haiku-5-5"/);
     assert.match(JSON.stringify(cycle), /"grader_model":"claude-sonnet-5-5"/);
-    const attempts = attemptCalls(records, true);
+    const attempts = attemptCalls(records, true, {
+      expectedChunks: { edge: 2 },
+    });
     assert.deepEqual(
       attempts.map(({ subject }) => subject.scenario).sort(),
       [...scenarios].sort(),
@@ -335,8 +337,9 @@ test(
         "skills/forge/references/evals/skill-eval-criteria.md",
       ]);
       // Subject workspace omits _eval/rubric.md and the legacy rubric file,
-      // and blinds _eval/bank.md (and legacy bank path), while keeping all
-      // other packet files intact.
+      // blinds _eval/bank.md (and legacy bank path), and for chunked scenarios
+      // (handoff/edge) rewrites prompt.md for the active chunk, while keeping
+      // all other packet files intact.
       for (const rubricPath of hiddenRubricPaths) {
         assert.equal(
           subject.cwdFiles.some(({ path }) => path === rubricPath),
@@ -344,18 +347,28 @@ test(
           `${scenario}: subject must not stage ${rubricPath}`,
         );
       }
+      const chunkedPrompt = scenario === "edge";
+      if (chunkedPrompt) {
+        assert.ok(
+          subject.cwdFiles.some(({ path }) => path === "prompt.md"),
+          `${scenario}: chunked subject must still stage prompt.md`,
+        );
+      }
       assert.deepEqual(
         subject.cwdFiles
           .filter(
             ({ path }) =>
-              path !== "_eval/bank.md" && path !== "evals/skills/handoff.md",
+              path !== "_eval/bank.md" &&
+              path !== "evals/skills/handoff.md" &&
+              (!chunkedPrompt || path !== "prompt.md"),
           )
           .map(({ path, sha256 }) => ({ path, sha256 })),
         retainedFiles.filter(
           ({ path }) =>
             !hiddenRubricPaths.has(path) &&
             path !== "_eval/bank.md" &&
-            path !== "evals/skills/handoff.md",
+            path !== "evals/skills/handoff.md" &&
+            (!chunkedPrompt || path !== "prompt.md"),
         ),
       );
       assert.deepEqual(
@@ -385,7 +398,12 @@ test(
           skillFile,
         );
       const laneOut = join(out, scenario);
-      assertStageStreams(laneOut, "claude");
+      if (scenario === "edge") {
+        for (const chunk of ["chunk-01", "chunk-02"])
+          assertStageStreams(join(laneOut, "chunks", chunk), "claude");
+      } else {
+        assertStageStreams(laneOut, "claude");
+      }
       const card = JSON.parse(
         readFileSync(join(laneOut, "claude.scorecard.json"), "utf8"),
       );
@@ -416,7 +434,10 @@ test(
     assert.match(first.slice(prefix.length), /^[\\/]\d{8}T\d{6}Z-cycle$/);
     const dir = first.slice("out: ".length);
     assert.ok(existsSync(join(dir, "cycle.json")), "the run left no evidence");
-    assert.equal(attemptCalls(records, true).length, 4);
+    assert.equal(
+      attemptCalls(records, true, { expectedChunks: { edge: 2 } }).length,
+      4,
+    );
   },
 );
 
@@ -544,11 +565,18 @@ test(
       },
     );
     assert.equal(code, 1, got.stdoutText + got.stderrText);
-    assert.equal(attemptCalls(records, false).length, 4);
+    assert.equal(
+      attemptCalls(records, false, {
+        expectedChunks: { edge: 2 },
+        allowAbortedChunks: true,
+      }).length,
+      4,
+    );
     for (const scenario of scenarios)
-      assert.ok(
-        got.stdoutText.includes(
-          `\n  ${scenario}: failed: incomplete_read: subject: copilot was not shown evals/skills/handoff.md page 1 of 1 in full\n`,
+      assert.match(
+        got.stdoutText,
+        new RegExp(
+          `\\n  ${scenario}: failed: incomplete_read: subject: (?:chunk-\\d+ \\([^)]+\\): subject: )?copilot was not shown evals/skills/handoff\\.md page 1 of 1 in full\\n`,
         ),
         got.stdoutText,
       );

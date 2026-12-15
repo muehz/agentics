@@ -121,19 +121,21 @@ test(
     const snapshot = () => {
       const result: [string, string][] = [];
       const walk = (directory: Buffer, relative = Buffer.alloc(0)) => {
-        for (const name of readdirSync(directory, { encoding: "buffer" })) {
-          const full = Buffer.concat([directory, Buffer.from("/"), name]);
-          const rel = Buffer.concat([relative, name]);
-          const info = lstatSync(full);
+        for (const entry of readdirSync(directory, {
+          encoding: "buffer",
+          withFileTypes: true,
+        })) {
+          const full = Buffer.concat([directory, Buffer.from("/"), entry.name]);
+          const rel = Buffer.concat([relative, entry.name]);
           result.push([
             rel.toString("hex"),
-            info.isSymbolicLink()
+            entry.isSymbolicLink()
               ? `link:${readlinkSync(full, { encoding: "buffer" }).toString("hex")}`
-              : info.isDirectory()
+              : entry.isDirectory()
                 ? "directory"
                 : `file:${readFileSync(full).toString("base64")}`,
           ]);
-          if (info.isDirectory())
+          if (entry.isDirectory())
             walk(full, Buffer.concat([rel, Buffer.from("/")]));
         }
       };

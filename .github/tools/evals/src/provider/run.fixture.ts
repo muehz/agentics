@@ -201,12 +201,14 @@ for (const name of providerGroups)
         readdirSync(records).filter((n) =>
           /^claude-\d+\.record\.json$/.test(n),
         );
-      const stdout = path.join(dir, "retained.stdout"),
-        stderr = path.join(dir, "retained.stderr");
-      const out = openSync(stdout, "wx", 0o600),
-        err = openSync(stderr, "wx", 0o600);
-      fds.add(out);
-      fds.add(err);
+      const openOutput = (fileName: string) => {
+        const filePath = path.join(dir, fileName);
+        return { path: filePath, fd: openSync(filePath, "wx", 0o600) };
+      };
+      const stdoutFile = openOutput("retained.stdout"),
+        stderrFile = openOutput("retained.stderr");
+      fds.add(stdoutFile.fd);
+      fds.add(stderrFile.fd);
       const parent = new AbortController();
       let staged: string | undefined;
       const request: ProviderRequest = {
@@ -219,8 +221,8 @@ for (const name of providerGroups)
         timeoutMs: name === "timeout" ? 30_000 : 50_000,
         signal: parent.signal,
         cleanupTimeoutMs: 4000,
-        stdout: { path: stdout, fd: out },
-        stderr: { path: stderr, fd: err },
+        stdout: stdoutFile,
+        stderr: stderrFile,
         preExecution: async (cwd) => {
           staged = cwd;
           assert.notEqual(cwd, packet);
@@ -267,7 +269,7 @@ for (const name of providerGroups)
         assert.equal(result.failure, "process");
         assert.ok(
           result.errors.some((e) =>
-            e.message.includes(`exit code 3 (stderr: ${stderr})`),
+            e.message.includes(`exit code 3 (stderr: ${stderrFile.path})`),
           ),
         );
       } else if (name === "timeout") {
@@ -320,11 +322,11 @@ for (const name of providerGroups)
             { name: "ANTHROPIC_API_KEY", count: 2 },
           ]);
           assert.equal(
-            readFileSync(stdout, "utf8"),
+            readFileSync(stdoutFile.path, "utf8"),
             "[REDACTED:ANTHROPIC_API_KEY] [REDACTED:ANTHROPIC_API_KEY]",
           );
           assert.equal(
-            readFileSync(stderr, "utf8"),
+            readFileSync(stderrFile.path, "utf8"),
             Array(5).fill("[REDACTED:ANTHROPIC_API_KEY]").join(" "),
           );
         }
@@ -345,7 +347,7 @@ for (const name of providerGroups)
             { name: "ANTHROPIC_API_KEY", count: 2 },
           ]);
           assert.deepEqual(
-            readFileSync(stdout),
+            readFileSync(stdoutFile.path),
             Buffer.from(
               JSON.stringify({
                 type: "result",
@@ -359,12 +361,12 @@ for (const name of providerGroups)
             "retained stdout stays the exact redacted raw envelope",
           );
           assert.equal(
-            readFileSync(stderr, "utf8"),
+            readFileSync(stderrFile.path, "utf8"),
             Array(5).fill("[REDACTED:ANTHROPIC_API_KEY]").join(" "),
           );
         }
         if (["binary", "absolute-parent"].includes(name))
-          assert.ok(readFileSync(stdout).length > 0);
+          assert.ok(readFileSync(stdoutFile.path).length > 0);
       }
       for (const fd of fds)
         assert.throws(
@@ -373,7 +375,7 @@ for (const name of providerGroups)
           "caller fd closed after every outcome",
         );
       assert.ok(
-        existsSync(stdout) && existsSync(stderr),
+        existsSync(stdoutFile.path) && existsSync(stderrFile.path),
         "retained outputs survive",
       );
       assert.deepEqual(

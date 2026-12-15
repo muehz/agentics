@@ -289,9 +289,9 @@ const readOut = (ran: Ran, name: string) =>
 function tree(root: string): Map<string, string> {
   const files = new Map<string, string>();
   const walk = (dir: string) => {
-    for (const name of readdirSync(dir)) {
-      const path = join(dir, name);
-      if (statSync(path).isDirectory()) {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) {
         files.set(`${relative(root, path)}/`, "");
         walk(path);
       } else files.set(relative(root, path), readFileSync(path, "utf8"));
@@ -605,21 +605,26 @@ test(
       const cards = [...files.keys()].filter((name) =>
         name.endsWith("copilot.scorecard.json"),
       );
-      assert.equal(cards.length, lanes, cards.join("\n"));
+      const categoryCards = cards.filter(
+        (name) => !/(?:^|[\\/])chunks[\\/]/.test(name),
+      );
+      assert.equal(categoryCards.length, lanes, categoryCards.join("\n"));
+      assert.equal(cards.length, lanes + 2, cards.join("\n"));
       const calls = shimCalls(
         readShimRecords(service.env!.AGENTICS_EVAL_SHIM_DIR!).map(
           ({ value }) => value,
         ),
       ).sort((a, b) => a.callIndex - b.callIndex);
-      // handoff has 1+2+1+2 = 6 subject turns + 4 graders + 1 version probe = 11 calls per run.
-      const perRun = 1 + 2 * lanes + 2;
+      // handoff has happy (1+1), edge chunk-01 (1+1) + chunk-02 (2+1),
+      // routing_boundary (1+1), adversarial (2+1), plus 1 version probe = 13 calls per run.
+      const perRun = 1 + 2 * lanes + 4;
       assert.equal(calls.length, 2 * perRun);
       for (const offset of [0, perRun]) {
         const [version, ...stages] = calls.slice(offset, offset + perRun);
         assert.equal(version?.lane, "copilot");
         assert.deepEqual(version.argv, ["--version"]);
         assert.deepEqual(
-          attemptCalls(stages, true)
+          attemptCalls(stages, true, { expectedChunks: { edge: 2 } })
             .map(({ subject, grader }) => {
               for (const call of [subject, grader!]) {
                 assert.equal(call.lane, "copilot");

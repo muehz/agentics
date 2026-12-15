@@ -3,7 +3,7 @@ import {
   closeSync,
   mkdtempSync,
   openSync,
-  readFileSync,
+  readSync,
   rmSync,
   writeSync,
 } from "node:fs";
@@ -412,8 +412,10 @@ test("negative: borrowed output descriptor remains unread and writable", async (
     assert.equal(reads, 0);
     assert.equal(borrowed.destroyed, false);
     writeSync(fd, "caller still owns this descriptor");
+    const content = Buffer.alloc(64);
+    const read = readSync(fd, content, 0, content.length, 0);
     assert.equal(
-      readFileSync(path, "utf8"),
+      content.subarray(0, read).toString("utf8"),
       "caller still owns this descriptor",
     );
   } finally {

@@ -92,10 +92,12 @@ function cwdFiles(cwd: string): Listing {
     if (!/^[\x20-\x7e]+$/.test(cwd)) fail("shim cwd capability unavailable");
     const files: Listing = [];
     function walk(directory: Buffer, prefix: string) {
-      const names = readdirSync(directory, { encoding: "buffer" }).sort(
-        Buffer.compare,
-      );
-      for (const bytes of names) {
+      const entries = readdirSync(directory, {
+        encoding: "buffer",
+        withFileTypes: true,
+      }).sort((a, b) => Buffer.compare(a.name, b.name));
+      for (const entry of entries) {
+        const bytes = entry.name;
         if (
           process.platform === "win32" &&
           bytes.some((c) => c < 0x20 || c > 0x7e)
@@ -106,13 +108,12 @@ function cwdFiles(cwd: string): Listing {
           fail("shim cwd capability unavailable");
         const path = Buffer.concat([directory, Buffer.from(sep), bytes]);
         const relative = prefix + name;
-        const info = lstatSync(path);
-        if (info.isSymbolicLink()) fail("shim cwd capability unavailable");
-        if (info.isDirectory()) {
+        if (entry.isSymbolicLink()) fail("shim cwd capability unavailable");
+        if (entry.isDirectory()) {
           walk(path, relative + "/");
           continue;
         }
-        if (!info.isFile()) fail("shim cwd capability unavailable");
+        if (!entry.isFile()) fail("shim cwd capability unavailable");
         // Nonblocking/no-follow protects the data open on qualified POSIX hosts.
         const fd = openSync(
           path,
@@ -123,7 +124,14 @@ function cwdFiles(cwd: string): Listing {
         );
         try {
           const held = fstatSync(fd);
-          if (!held.isFile() || held.dev !== info.dev || held.ino !== info.ino)
+          const linked = lstatSync(path);
+          if (
+            !held.isFile() ||
+            linked.isSymbolicLink() ||
+            !linked.isFile() ||
+            held.dev !== linked.dev ||
+            held.ino !== linked.ino
+          )
             fail("shim cwd capability unavailable");
           files.push({ path: relative, sha256: sha(readFileSync(fd)) });
         } finally {
@@ -934,9 +942,6 @@ function writeFiles(cwd: string, targets: FileTarget[]) {
 }
 function appendWatch(file: string, lane: string, callIndex: number) {
   if (!localAbsolute(file)) throw new Error();
-  let observed = statIfPresent(file);
-  if (observed && (observed.isSymbolicLink() || !observed.isFile()))
-    throw new Error();
   const flags =
     constants.O_WRONLY |
     constants.O_APPEND |
@@ -945,23 +950,21 @@ function appendWatch(file: string, lane: string, callIndex: number) {
       : constants.O_NOFOLLOW | constants.O_NONBLOCK);
   let fd: number;
   try {
-    fd = openSync(
-      file,
-      flags | (observed ? 0 : constants.O_CREAT | constants.O_EXCL),
-    );
+    fd = openSync(file, flags | constants.O_CREAT | constants.O_EXCL);
   } catch (cause) {
     // Another invocation may have exclusively created the shared append sink.
-    if (observed || (cause as NodeJS.ErrnoException).code !== "EEXIST")
-      throw cause;
-    observed = lstatSync(file);
-    if (observed.isSymbolicLink() || !observed.isFile()) throw new Error();
+    if ((cause as NodeJS.ErrnoException).code !== "EEXIST") throw cause;
     fd = openSync(file, flags);
   }
   try {
     const held = fstatSync(fd);
+    const linked = lstatSync(file);
     if (
       !held.isFile() ||
-      (observed && (held.dev !== observed.dev || held.ino !== observed.ino))
+      linked.isSymbolicLink() ||
+      !linked.isFile() ||
+      held.dev !== linked.dev ||
+      held.ino !== linked.ino
     )
       throw new Error();
     const bytes = Buffer.from(

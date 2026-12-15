@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import {
   chmod,
   mkdtemp,
+  open,
   readdir,
   readFile,
   rm,
@@ -204,8 +205,13 @@ test("existing permissions and ordinary aliases are retained; no-match does not 
         await redactFile(alias, [{ name: "A", value: "long-value" }]),
         [{ name: "A", count: 1 }],
       );
-      assert.equal((await stat(path)).mode & 0o777, 0o640);
-      assert.equal((await readFile(path)).toString(), "[REDACTED:A]");
+      const handle = await open(path, "r");
+      try {
+        assert.equal((await handle.stat()).mode & 0o777, 0o640);
+        assert.equal((await handle.readFile()).toString(), "[REDACTED:A]");
+      } finally {
+        await handle.close();
+      }
     }
   }));
 

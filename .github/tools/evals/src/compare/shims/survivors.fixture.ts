@@ -211,8 +211,15 @@ async function run(
     }),
   );
   writeFileSync(
+    join(dir, "pending.json"),
+    JSON.stringify({
+      ready: join(dir, "pending-ready"),
+      release: join(records, "release"),
+    }),
+  );
+  writeFileSync(
     responder,
-    `import {existsSync,writeFileSync} from 'node:fs';export default ()=>new Promise(resolve=>{writeFileSync(${JSON.stringify(join(dir, "pending-ready"))},'ready');const end=performance.now()+6000;const timer=setInterval(()=>{if(existsSync(${JSON.stringify(join(records, "release"))})||performance.now()>=end){clearInterval(timer);resolve({stdout:'C4-LATE-SENTINEL',files:{'late.txt':'C4-LATE-SENTINEL'}});}},50);});`,
+    "import {existsSync,readFileSync,writeFileSync} from 'node:fs';const cfg=JSON.parse(readFileSync(new URL('./pending.json',import.meta.url),'utf8'));export default ()=>new Promise(resolve=>{writeFileSync(cfg.ready,'ready');const end=performance.now()+6000;const timer=setInterval(()=>{if(existsSync(cfg.release)||performance.now()>=end){clearInterval(timer);resolve({stdout:'C4-LATE-SENTINEL',files:{'late.txt':'C4-LATE-SENTINEL'}});}},50);});",
   );
   const env = {
     ...installed.env,

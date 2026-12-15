@@ -415,9 +415,13 @@ test(
       defaultScenarios.flatMap((scenario) =>
         (scenario === "happy"
           ? happyStages
-          : scenario === "edge" || scenario === "adversarial"
-            ? (["subject", "subject", "grader"] as const)
-            : (["subject", "grader"] as const)
+          : scenario === "edge"
+            ? // handoff's edge heading splits into chunk-01 (1 turn + grader)
+              // and chunk-02 (2 turns + grader).
+              (["subject", "grader", "subject", "subject", "grader"] as const)
+            : scenario === "adversarial"
+              ? (["subject", "subject", "grader"] as const)
+              : (["subject", "grader"] as const)
         ).map((stage) => ({
           entry,
           attempt: "attempt-" + attempt,
@@ -437,14 +441,16 @@ test(
       expected(second, 1, failedModel, ["subject"]),
       expected(second, 2, failedModel, ["subject"]),
     ];
-    const byScenario = (a: { scenario: string }, b: { scenario: string }) =>
-      a.scenario.localeCompare(b.scenario);
+    const byScenarioAndStage = (
+      a: { scenario: string; stage: string },
+      b: { scenario: string; stage: string },
+    ) => a.scenario.localeCompare(b.scenario) || a.stage.localeCompare(b.stage);
     let offset = 0;
     for (const attempt of expectedAttempts) {
       const end = offset + attempt.length;
       assert.deepEqual(
-        calls.slice(offset, end).sort(byScenario),
-        attempt.sort(byScenario),
+        calls.slice(offset, end).sort(byScenarioAndStage),
+        attempt.sort(byScenarioAndStage),
       );
       offset = end;
     }

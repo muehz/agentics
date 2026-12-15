@@ -369,9 +369,6 @@ export async function killRecorded(recordDir: string): Promise<void> {
       created = true;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      const stat = fs.lstatSync(leaf, { bigint: true });
-      if (stat.isSymbolicLink() || !stat.isFile())
-        throw new Error("nonregular release");
       fd = fs.openSync(
         leaf,
         fs.constants.O_RDONLY |
@@ -379,9 +376,6 @@ export async function killRecorded(recordDir: string): Promise<void> {
             ? 0
             : fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK),
       );
-      const held = fs.fstatSync(fd, { bigint: true });
-      if (!held.isFile() || held.dev !== stat.dev || held.ino !== stat.ino)
-        throw new Error("release identity changed");
     }
     if (created) fs.writeFileSync(fd, "release\n");
     const held = fs.fstatSync(fd, { bigint: true });

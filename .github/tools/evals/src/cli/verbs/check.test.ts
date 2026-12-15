@@ -222,7 +222,7 @@ test("flag errors have only stderr and help matches the Go golden", async () => 
   const golden = readFileSync(
     new URL("../../flags/fixtures/check-help.txt", import.meta.url),
     "utf8",
-  ).replace("agentics checkout root", "agentics checkout root");
+  );
   assert.equal(
     io.stderrText,
     `flag provided but not defined: -bogus\n${golden}`,

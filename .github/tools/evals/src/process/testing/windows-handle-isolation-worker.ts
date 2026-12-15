@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import {
   closeSync,
   existsSync,
+  fstatSync,
   mkdirSync,
   openSync,
   readFileSync,
@@ -222,6 +223,18 @@ function runDirectory(label: string) {
   return run;
 }
 
+function readFd(fd: number): string {
+  const size = fstatSync(fd).size;
+  const buf = Buffer.alloc(size);
+  let offset = 0;
+  while (offset < size) {
+    const n = readSync(fd, buf, offset, size - offset, offset);
+    if (n === 0) break;
+    offset += n;
+  }
+  return buf.subarray(0, offset).toString("utf8");
+}
+
 async function sentinel(label: string) {
   const run = runDirectory(label);
   const marker = randomUUID();
@@ -229,8 +242,8 @@ async function sentinel(label: string) {
   const adapter = await instrumentedAdapter(run, label);
   const stdout = join(run, "stdout");
   const stderr = join(run, "stderr");
-  const out = openSync(stdout, "wx");
-  const err = openSync(stderr, "wx");
+  const out = openSync(stdout, "wx+");
+  const err = openSync(stderr, "wx+");
   let child;
   try {
     child = await adapter.launch(specification(["sentinel", run], out, err), {
@@ -238,12 +251,10 @@ async function sentinel(label: string) {
       stderr: err,
     });
     await settle(child);
-    assert.equal(readFileSync(stderr, "utf8"), "");
-    return { marker, observed: JSON.parse(readFileSync(stdout, "utf8")) };
+    assert.equal(readFd(err), "");
+    return { marker, observed: JSON.parse(readFd(out)) };
   } catch (error) {
-    throw new Error(
-      `${label}: ${(error as Error).message}\n${readFileSync(stderr, "utf8")}`,
-    );
+    throw new Error(`${label}: ${(error as Error).message}\n${readFd(err)}`);
   } finally {
     try {
       if (child) await child.killTree();
@@ -260,8 +271,8 @@ async function observeStdio() {
   const stdoutPath = join(directory, "stdout");
   const stderrPath = join(directory, "stderr");
   const input = openSync(stdinPath, "r");
-  const out = openSync(stdoutPath, "wx");
-  const err = openSync(stderrPath, "wx");
+  const out = openSync(stdoutPath, "wx+");
+  const err = openSync(stderrPath, "wx+");
   async function observe(
     label: string,
     stdin: ManagedSpec["stdin"],
@@ -278,9 +289,7 @@ async function observeStdio() {
       await settle(child);
       return JSON.parse(readFileSync(join(run, "borrowed-flags.json"), "utf8"));
     } catch (error) {
-      throw new Error(
-        `${label}: ${(error as Error).message}\n${readFileSync(stderrPath, "utf8")}`,
-      );
+      throw new Error(`${label}: ${(error as Error).message}\n${readFd(err)}`);
     } finally {
       if (child) await child.killTree();
     }
@@ -295,8 +304,8 @@ async function observeStdio() {
     assert.equal(readSync(input, remainder), 1);
     writeSync(out, "caller stdout\n");
     writeSync(err, "caller stderr\n");
-    const stdout = readFileSync(stdoutPath, "utf8");
-    const stderr = readFileSync(stderrPath, "utf8");
+    const stdout = readFd(out);
+    const stderr = readFd(err);
     const mutated = await observe("mutated", undefined, "mutated-flags");
     return {
       flags,

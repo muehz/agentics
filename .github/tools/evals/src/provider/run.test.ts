@@ -362,14 +362,16 @@ test("a real child echoes the exact prompt bytes into the caller's stdout file, 
     const prompt = Buffer.from("exact prompt\n");
     const promptFile = path.join(dir, "prompt");
     writeFileSync(promptFile, prompt);
-    const stdoutPath = path.join(dir, "stdout");
-    const stderrPath = path.join(dir, "stderr");
-    const out = openSync(stdoutPath, "w");
-    const err = openSync(stderrPath, "w");
+    const openOutput = (name: string) => {
+      const filePath = path.join(dir, name);
+      return { path: filePath, fd: openSync(filePath, "w") };
+    };
+    const stdoutFile = openOutput("stdout");
+    const stderrFile = openOutput("stderr");
     const hooks: string[] = [];
     h.request.promptFile = promptFile;
-    h.request.stdout = { path: stdoutPath, fd: out };
-    h.request.stderr = { path: stderrPath, fd: err };
+    h.request.stdout = stdoutFile;
+    h.request.stderr = stderrFile;
     h.request.env = { SYSTEMROOT: process.env.SYSTEMROOT ?? "" };
     h.request.stage = async () => {
       hooks.push("stage");
@@ -416,11 +418,11 @@ test("a real child echoes the exact prompt bytes into the caller's stdout file, 
     assert.deepEqual(r.errors, []);
     assert.equal(r.exitCode, 0);
     assert.ok(r.durationMs > 0, `duration ${r.durationMs}`);
-    assert.deepEqual(readFileSync(stdoutPath), prompt, "stream");
+    assert.deepEqual(readFileSync(stdoutFile.path), prompt, "stream");
     assert.deepEqual(hooks, ["stage", "pre", "post", "verify", "cleanup"]);
-    assert.deepEqual(closed, [out, err]);
+    assert.deepEqual(closed, [stdoutFile.fd, stderrFile.fd]);
     assert.throws(
-      () => writeSync(out, "after close"),
+      () => writeSync(stdoutFile.fd, "after close"),
       { code: "EBADF" },
       "output remains open",
     );

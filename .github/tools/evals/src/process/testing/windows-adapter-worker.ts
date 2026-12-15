@@ -3,9 +3,11 @@ import { spawn } from "node:child_process";
 import {
   closeSync,
   existsSync,
+  fstatSync,
   mkdirSync,
   openSync,
   readFileSync,
+  readSync,
   readdirSync,
   unlinkSync,
   writeFileSync,
@@ -53,8 +55,20 @@ send({ phase: "worker", pid: process.pid });
 await next();
 const outPath = join(dir, "stdout.txt");
 const errPath = join(dir, "stderr.txt");
-const out = openSync(outPath, "wx");
-const err = openSync(errPath, "wx");
+const out = openSync(outPath, "wx+");
+const err = openSync(errPath, "wx+");
+
+function readFd(fd: number): string {
+  const size = fstatSync(fd).size;
+  const buf = Buffer.alloc(size);
+  let offset = 0;
+  while (offset < size) {
+    const n = readSync(fd, buf, offset, size - offset, offset);
+    if (n === 0) break;
+    offset += n;
+  }
+  return buf.subarray(0, offset).toString("utf8");
+}
 let child: ManagedChild | undefined;
 let cleaned = false;
 
@@ -205,9 +219,7 @@ try {
         ? Promise.all([bytes(child.stdout), bytes(child.stderr)])
         : undefined;
       const exit = await child.exit;
-      const captured = output
-        ? await output
-        : [readFileSync(outPath, "utf8"), readFileSync(errPath, "utf8")];
+      const captured = output ? await output : [readFd(out), readFd(err)];
       await child.killTree({
         naturalExit: true,
         deadlineMs: performance.now() + spec.cleanupTimeoutMs,
@@ -272,9 +284,7 @@ try {
   }
 } catch (error) {
   const fixtureError =
-    scenario === "held-file"
-      ? readFileSync(errPath, "utf8").slice(0, 1024)
-      : "";
+    scenario === "held-file" ? readFd(err).slice(0, 1024) : "";
   send({
     phase: "failed",
     message: `${(error as Error).message}${fixtureError ? `\n${fixtureError}` : ""}`,

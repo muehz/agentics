@@ -55,27 +55,33 @@ const fixturePath = (name: string) => Buffer.from(encodeByteString(name));
 async function inventory(directory: string): Promise<TreeEntry[]> {
   const rows: TreeEntry[] = [];
   async function walk(absolute: Buffer, relative: Buffer) {
-    const entries = await fs.readdir(absolute, { encoding: "buffer" });
-    entries.sort(Buffer.compare);
+    const entries = await fs.readdir(absolute, {
+      encoding: "buffer",
+      withFileTypes: true,
+    });
+    entries.sort((a, b) => Buffer.compare(a.name, b.name));
     for (const entry of entries) {
-      const filename = Buffer.concat([absolute, Buffer.from(path.sep), entry]);
+      const filename = Buffer.concat([
+        absolute,
+        Buffer.from(path.sep),
+        entry.name,
+      ]);
       const name = relative.length
-        ? Buffer.concat([relative, Buffer.from("/"), entry])
-        : entry;
-      const info = await fs.lstat(filename);
+        ? Buffer.concat([relative, Buffer.from("/"), entry.name])
+        : entry.name;
       assert.equal(
-        info.isSymbolicLink(),
+        entry.isSymbolicLink(),
         false,
         "publication tree has no aliases",
       );
       rows.push({
         Name: name.toString("base64"),
-        Data: info.isDirectory()
+        Data: entry.isDirectory()
           ? ""
           : (await fs.readFile(filename)).toString("base64"),
-        Directory: info.isDirectory(),
+        Directory: entry.isDirectory(),
       });
-      if (info.isDirectory()) await walk(filename, name);
+      if (entry.isDirectory()) await walk(filename, name);
     }
   }
   await walk(fixturePath(directory), Buffer.alloc(0));

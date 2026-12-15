@@ -783,9 +783,8 @@ test(
     await withShim(
       t,
       {
-        responder: `export default () => ({ stdout: ${JSON.stringify(
-          `${versionLine}\n`,
-        )}, stderr: " boom\\n", exit: 7 });\n`,
+        responder:
+          'export default () => ({ stdout: "GitHub Copilot CLI 1.0.83.\\n", stderr: " boom\\n", exit: 7 });\n',
       },
       async ({ env }) => {
         const error = await rejection(probeCopilotVersion(env, never));

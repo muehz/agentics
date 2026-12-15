@@ -308,9 +308,11 @@ for (const closedLane of ["stdin", "stdout", "stderr"] as const) {
         path.join(tmpdir(), "agentics-borrowed-reuse-"),
       );
       const pathname = path.join(directory, "owned");
+      const closedPath = path.join(directory, "closed");
       writeFileSync(pathname, "sentinel");
+      writeFileSync(closedPath, "sentinel");
       const valid = openSync(pathname, "r+");
-      const closed = openSync(pathname, "r+");
+      const closed = openSync(closedPath, "r+");
       closeSync(closed);
       try {
         const result = await run(
@@ -342,9 +344,11 @@ for (const closedLane of ["stdin", "stdout", "stderr"] as const) {
       path.join(tmpdir(), "agentics-borrowed-closed-"),
     );
     const pathname = path.join(directory, "input");
+    const closedPath = path.join(directory, "closed");
     writeFileSync(pathname, "valid");
+    writeFileSync(closedPath, "valid");
     const valid = openSync(pathname, "r");
-    const closed = openSync(pathname, "r");
+    const closed = openSync(closedPath, "r");
     closeSync(closed);
     const candidate = spec({ file: closedLane === "stdin" ? closed : valid });
     let touched = false;

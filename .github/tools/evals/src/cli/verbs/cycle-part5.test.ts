@@ -73,7 +73,7 @@ test("negative: no process survives a timed-out lane", slow, async () => {
   const box = fixtureBox();
   const out = join(tempDir(), "out");
   const heartbeats = new Set<string>();
-  const observations = new Map<string, C4Observation>();
+  let observation: C4Observation | undefined;
   let code = -1;
   let got!: FakeIo;
   const records = await withShims(
@@ -98,19 +98,18 @@ test("negative: no process survives a timed-out lane", slow, async () => {
           } catch {
             // The shim has not created the record directory yet.
           }
-          // A lane's failure record is written only after its process tree
-          // was cleaned up, and the next lane takes far longer to stage than
-          // an observation takes. Observing here, before the descendant would
-          // end on its own, is what makes a missing tree kill visible.
-          for (const scenario of scenarios)
-            if (
-              !observations.has(scenario) &&
-              existsSync(join(out, scenario, "claude.failure.json"))
+          // Every scenario runs concurrently in one wave (--scenario-concurrency 5
+          // covers the 3 unchunked scenarios + 2 edge chunks). Observing as soon
+          // as all four failure records land—before any descendant would self-exit
+          // at 120 s—catches any leaked process without colliding with a sibling
+          // wave still running.
+          if (
+            observation === undefined &&
+            scenarios.every((scenario) =>
+              existsSync(join(out, scenario, "claude.failure.json")),
             )
-              observations.set(
-                scenario,
-                await s.observeSurvivors!(s.observationDeadlineMs!),
-              );
+          )
+            observation = await s.observeSurvivors!(s.observationDeadlineMs!);
           if (last) break;
           await delay(50);
         }
@@ -124,6 +123,8 @@ test("negative: no process survives a timed-out lane", slow, async () => {
             "m",
             "--timeout",
             laneTimeout,
+            "--scenario-concurrency",
+            "5",
             "--repo",
             box.root,
             "--out",
@@ -135,33 +136,46 @@ test("negative: no process survives a timed-out lane", slow, async () => {
         done = true;
         await watch;
       }
-      if (heartbeats.size !== scenarios.length)
+      // handoff's edge heading splits into 2 chunks, so up to 5 subject lanes
+      // may spawn descendants (sibling chunk may cancel if the first times out).
+      if (
+        heartbeats.size < scenarios.length ||
+        heartbeats.size > scenarios.length + 1
+      )
         assert.fail(
-          `descendant never started: ${heartbeats.size} of ${scenarios.length} lanes`,
+          `descendant never started: ${heartbeats.size} of ${scenarios.length}..${scenarios.length + 1} lanes`,
         );
       const described = readShimRecords(recordDir)
         .map(({ value }) => value)
         .filter((value) => value.role === "descendant")
         .map((value) => String(value.pid));
       for (const pid of heartbeats) assert.ok(described.includes(pid), pid);
-      assert.deepEqual([...observations.keys()].sort(), [...scenarios].sort());
-      for (const [scenario, observed] of observations) {
-        assert.deepEqual(
-          observed.survivors,
-          [],
-          `a process survived the ${scenario} lane`,
-        );
-        assert.deepEqual(observed.problems, [], scenario);
-        assert.deepEqual(observed.observationErrors, [], scenario);
-      }
+      assert.ok(
+        observation,
+        "expected survivor observation after all lanes failed",
+      );
+      assert.deepEqual(
+        observation.survivors,
+        [],
+        "a process survived after timed-out lanes finished",
+      );
+      assert.deepEqual(observation.problems, []);
+      assert.deepEqual(observation.observationErrors, []);
     },
   );
   assert.equal(code, 1, got.stdoutText + got.stderrText);
-  assert.equal(attemptCalls(records, false).length, scenarios.length);
+  assert.equal(
+    attemptCalls(records, false, {
+      expectedChunks: { edge: 2 },
+      allowAbortedChunks: true,
+    }).length,
+    scenarios.length,
+  );
   for (const scenario of scenarios)
-    assert.ok(
-      got.stdoutText.includes(
-        `\n  ${scenario}: failed: timeout: subject: timed out after ${laneTimeoutText}:`,
+    assert.match(
+      got.stdoutText,
+      new RegExp(
+        `\\n  ${scenario}: failed: timeout: subject: (?:chunk-\\d+ \\([^)]+\\): subject: )?timed out after ${laneTimeoutText}:`,
       ),
       got.stdoutText,
     );

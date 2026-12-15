@@ -147,8 +147,9 @@ test("observed usage round-trips in role and metric order only on retained cards
   assert.equal(parsed.tokens, null);
   assert.deepEqual(marshalNormalizedScorecard(parsed), data);
 
+  assert.ok(validCard.startsWith("{"));
   for (const name of ["observed_usage", "OBSERVED_USAGE"]) {
-    const injected = validCard.replace("{", `{"${name}":${usage},`);
+    const injected = `{"${name}":${usage},${validCard.slice(1)}`;
     assert.deepEqual(providerCard(injected), grade);
   }
   for (const tokens of [null, 0n, 9223372036854775807n]) {

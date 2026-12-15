@@ -645,10 +645,11 @@ test("secret names and render order are canonical, retain duplicate values, and 
 
 test("default arguments use the current synthetic parent and platform", () => {
   const moduleURL = new URL("./environment.ts", import.meta.url).href;
-  const script = `setTimeout(()=>process.exit(124),5000).unref(); const assert = (await import('node:assert/strict')).default; const {providerEnv,providerSecrets,renderSecrets} = await import(${JSON.stringify(moduleURL)}); for(const lane of ['claude','codex','copilot']) { assert.deepEqual(providerEnv(lane),providerEnv(lane,process.env,process.platform)); assert.deepEqual(providerSecrets(lane),providerSecrets(lane,process.env,process.platform)); } assert.deepEqual(renderSecrets(),renderSecrets(process.env,process.platform));`;
+  const script =
+    "setTimeout(()=>process.exit(124),5000).unref(); const assert = (await import('node:assert/strict')).default; const {providerEnv,providerSecrets,renderSecrets} = await import(process.argv[1]); for(const lane of ['claude','codex','copilot']) { assert.deepEqual(providerEnv(lane),providerEnv(lane,process.env,process.platform)); assert.deepEqual(providerSecrets(lane),providerSecrets(lane,process.env,process.platform)); } assert.deepEqual(renderSecrets(),renderSecrets(process.env,process.platform));";
   const run = spawnSync(
     process.execPath,
-    ["--input-type=module", "--eval", script],
+    ["--input-type=module", "--eval", script, moduleURL],
     {
       encoding: "utf8",
       timeout: 10000,

@@ -32,16 +32,16 @@ async function inventory(
   const result: Record<string, string> = {};
   const entries = await fs.readdir(nodeFsPath(path.join(root, rel)), {
     encoding: "buffer",
+    withFileTypes: true,
   });
-  for (const bytes of entries) {
-    const leaf = decodeByteString(bytes);
+  for (const entry of entries) {
+    const leaf = decodeByteString(entry.name);
     const child = rel ? `${rel}/${leaf}` : leaf;
     const location = nodeFsPath(path.join(root, child));
-    const info = await fs.lstat(location);
-    if (info.isDirectory()) {
+    if (entry.isDirectory()) {
       result[child + "/"] = "directory";
       Object.assign(result, await inventory(root, child));
-    } else if (info.isSymbolicLink()) {
+    } else if (entry.isSymbolicLink()) {
       result[child] =
         "link:" +
         (await fs.readlink(location, { encoding: "buffer" })).toString("hex");

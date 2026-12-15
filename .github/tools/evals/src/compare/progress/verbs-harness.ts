@@ -359,11 +359,15 @@ function checkGradedSide(name: string, side: SideObservation): void {
   const { lane, model } = expected;
   const graderModel = defaultGraderModel(lane, model) ?? model;
   const identities = expectedIdentities(name);
-  const cards = [...side.files]
+  const allCards = [...side.files]
     .filter(([file]) => file.endsWith(".scorecard.json"))
-    .map(([, entry]) =>
-      JSON.parse(entry.bytes.toString().replaceAll("<MS>", "0")),
-    );
+    .map(([file, entry]) => ({
+      file,
+      card: JSON.parse(entry.bytes.toString().replaceAll("<MS>", "0")),
+    }));
+  const cards = allCards
+    .filter(({ file }) => !/(?:^|[\\/])chunks[\\/]/.test(file))
+    .map(({ card }) => card);
   assert.deepEqual(
     cards
       .map(({ asset, scenario, configuration }) =>
@@ -374,7 +378,7 @@ function checkGradedSide(name: string, side: SideObservation): void {
       .map((identity) => JSON.stringify(identity))
       .sort(),
   );
-  for (const card of cards) {
+  for (const { card } of allCards) {
     assert.equal(card.provider, lane);
     assert.equal(card.requested_model, model);
     if (graderModel !== model) assert.equal(card.grader_model, graderModel);
@@ -420,12 +424,23 @@ function checkGradedSide(name: string, side: SideObservation): void {
   };
   const stages = (skipFirstGrade: boolean) =>
     identities.flatMap((identity, i) => {
+      const skip = skipFirstGrade && i === 0;
+      if (
+        identity.asset === "skills/handoff/SKILL.md" &&
+        identity.scenario === "edge"
+      ) {
+        // handoff's edge heading splits into chunk-01 (1 turn + grader) and
+        // chunk-02 (2 turns + grader).
+        const list = skip
+          ? (["subject", "subject", "subject"] as const)
+          : (["subject", "grader", "subject", "subject", "grader"] as const);
+        return list.map((stage) => ({ ...identity, stage }));
+      }
       const turns = Array.from(
         { length: subjectTurnsFor(identity.asset, identity.scenario) },
         () => "subject" as const,
       );
-      const list =
-        skipFirstGrade && i === 0 ? turns : [...turns, "grader" as const];
+      const list = skip ? turns : [...turns, "grader" as const];
       return list.map((stage) => ({ ...identity, stage }));
     });
   const actual = calls.map(
@@ -479,9 +494,12 @@ function checkGradedSide(name: string, side: SideObservation): void {
   const required =
     name === queueRetry ? [stages(true), stages(false)] : [stages(false)];
   const byLane = (
-    a: { asset: string; scenario: string },
-    b: { asset: string; scenario: string },
-  ) => a.asset.localeCompare(b.asset) || a.scenario.localeCompare(b.scenario);
+    a: { asset: string; scenario: string; stage: string },
+    b: { asset: string; scenario: string; stage: string },
+  ) =>
+    a.asset.localeCompare(b.asset) ||
+    a.scenario.localeCompare(b.scenario) ||
+    a.stage.localeCompare(b.stage);
   let offset = 0;
   for (const stages of required) {
     const end = offset + stages.length;

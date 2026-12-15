@@ -59,19 +59,21 @@ async function oracle(directory: string, input: object): Promise<Result[]> {
 function inventory(directory: Buffer): Record<string, string> {
   const entries: [string, string][] = [];
   const walk = (current: Buffer, relative = Buffer.alloc(0)) => {
-    for (const name of fs.readdirSync(current, { encoding: "buffer" })) {
-      const full = Buffer.concat([current, Buffer.from("/"), name]);
-      const rel = Buffer.concat([relative, name]);
-      const info = fs.lstatSync(full);
+    for (const entry of fs.readdirSync(current, {
+      encoding: "buffer",
+      withFileTypes: true,
+    })) {
+      const full = Buffer.concat([current, Buffer.from("/"), entry.name]);
+      const rel = Buffer.concat([relative, entry.name]);
       entries.push([
         rel.toString("hex"),
-        info.isSymbolicLink()
+        entry.isSymbolicLink()
           ? `link:${fs.readlinkSync(full, { encoding: "buffer" }).toString("hex")}`
-          : info.isDirectory()
+          : entry.isDirectory()
             ? "directory"
             : `file:${fs.readFileSync(full).toString("base64")}`,
       ]);
-      if (info.isDirectory())
+      if (entry.isDirectory())
         walk(full, Buffer.concat([rel, Buffer.from("/")]));
     }
   };

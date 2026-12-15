@@ -308,53 +308,108 @@ export function inputTree(
       ),
     ),
   );
-  function walk(absolute: Buffer, relative: Buffer) {
-    const name = relative.toString("base64");
-    if (excluded.has(name)) return;
-    let info: fs.Stats;
+  function recordFile(absolute: Buffer, name: string) {
+    const fd = fs.openSync(absolute, "r");
     try {
-      info = fs.lstatSync(absolute);
-    } catch (error) {
-      if (
-        relative.length === 0 &&
-        (error as NodeJS.ErrnoException).code === "ENOENT"
-      ) {
-        entries.push({ name, kind: "absent" });
-        return;
-      }
-      throw error;
-    }
-    const mode = options.modes === false ? {} : { mode: info.mode & 0o777 };
-    if (info.isSymbolicLink()) {
-      const entry: TreeEntry = {
-        name,
-        kind: "symlink",
-        ...mode,
-        target: fs
-          .readlinkSync(absolute, { encoding: "buffer" })
-          .toString("base64"),
-      };
-      entries.push(entry);
-      links.push({ name: absolute, entry });
-    } else if (info.isFile())
+      const info = fs.fstatSync(fd);
+      const mode = options.modes === false ? {} : { mode: info.mode & 0o777 };
       entries.push({
         name,
         kind: "file",
         ...mode,
-        data: fs.readFileSync(absolute).toString("base64"),
+        data: fs.readFileSync(fd).toString("base64"),
       });
-    else if (info.isDirectory()) {
-      entries.push({ name, kind: "directory", ...mode });
-      for (const child of fs
-        .readdirSync(absolute, { encoding: "buffer" })
-        .sort(Buffer.compare))
-        walk(
-          Buffer.concat([absolute, Buffer.from(path.sep), child]),
-          relative.length
-            ? Buffer.concat([relative, Buffer.from("/"), child])
-            : child,
+    } finally {
+      fs.closeSync(fd);
+    }
+  }
+  function recordSymlink(absolute: Buffer, name: string, target: Buffer) {
+    const mode =
+      options.modes === false
+        ? {}
+        : { mode: fs.lstatSync(absolute).mode & 0o777 };
+    const entry: TreeEntry = {
+      name,
+      kind: "symlink",
+      ...mode,
+      target: target.toString("base64"),
+    };
+    entries.push(entry);
+    links.push({ name: absolute, entry });
+  }
+  function walkDirectory(
+    absolute: Buffer,
+    relative: Buffer,
+    name: string,
+    children: fs.Dirent<Buffer>[],
+  ) {
+    const mode =
+      options.modes === false
+        ? {}
+        : { mode: fs.lstatSync(absolute).mode & 0o777 };
+    entries.push({ name, kind: "directory", ...mode });
+    for (const child of children.sort((a, b) => Buffer.compare(a.name, b.name)))
+      walk(
+        Buffer.concat([absolute, Buffer.from(path.sep), child.name]),
+        relative.length
+          ? Buffer.concat([relative, Buffer.from("/"), child.name])
+          : child.name,
+        child,
+      );
+  }
+  function walk(
+    absolute: Buffer,
+    relative: Buffer,
+    dirent?: fs.Dirent<Buffer>,
+  ) {
+    const name = relative.toString("base64");
+    if (excluded.has(name)) return;
+    if (dirent) {
+      if (dirent.isSymbolicLink()) {
+        recordSymlink(
+          absolute,
+          name,
+          fs.readlinkSync(absolute, { encoding: "buffer" }),
         );
-    } else throw new Error(`unsupported oracle input kind: ${name}`);
+      } else if (dirent.isFile()) {
+        recordFile(absolute, name);
+      } else if (dirent.isDirectory()) {
+        walkDirectory(
+          absolute,
+          relative,
+          name,
+          fs.readdirSync(absolute, {
+            encoding: "buffer",
+            withFileTypes: true,
+          }),
+        );
+      } else throw new Error(`unsupported oracle input kind: ${name}`);
+      return;
+    }
+    try {
+      const target = fs.readlinkSync(absolute, { encoding: "buffer" });
+      recordSymlink(absolute, name, target);
+      return;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (relative.length === 0 && code === "ENOENT") {
+        entries.push({ name, kind: "absent" });
+        return;
+      }
+      if (code !== "EINVAL" && code !== "ENOTSUP" && code !== "UNKNOWN")
+        throw error;
+    }
+    try {
+      const children = fs.readdirSync(absolute, {
+        encoding: "buffer",
+        withFileTypes: true,
+      });
+      walkDirectory(absolute, relative, name, children);
+      return;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOTDIR") throw error;
+    }
+    recordFile(absolute, name);
   }
   walk(base, Buffer.alloc(0));
   if (options.windowsReparseTags && process.platform === "win32") {

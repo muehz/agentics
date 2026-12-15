@@ -36,17 +36,16 @@ function readTree(root: string): Map<string, TreeEntry> {
   }
   assert.ok(stat.isDirectory(), `${root}: expected a directory`);
   function walk(directory: string, prefix: string): void {
-    const names = readdirSync(directory).sort((a, b) =>
-      Buffer.compare(Buffer.from(a), Buffer.from(b)),
+    const list = readdirSync(directory, { withFileTypes: true }).sort((a, b) =>
+      Buffer.compare(Buffer.from(a.name), Buffer.from(b.name)),
     );
-    for (const name of names) {
-      const absolute = join(directory, name);
-      const relative = prefix ? `${prefix}/${name}` : name;
-      const stat = lstatSync(absolute);
-      if (stat.isDirectory()) walk(absolute, relative);
-      else if (stat.isFile())
+    for (const entry of list) {
+      const absolute = join(directory, entry.name);
+      const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) walk(absolute, relative);
+      else if (entry.isFile())
         entries.set(relative, { kind: "file", bytes: readFileSync(absolute) });
-      else if (stat.isSymbolicLink())
+      else if (entry.isSymbolicLink())
         entries.set(relative, {
           kind: "symlink",
           bytes: readlinkSync(absolute, { encoding: "buffer" }),

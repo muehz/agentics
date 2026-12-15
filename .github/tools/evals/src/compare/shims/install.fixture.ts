@@ -3,10 +3,13 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  closeSync,
   copyFileSync,
   existsSync,
+  fstatSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readFileSync,
   readdirSync,
   rmSync,
@@ -430,8 +433,13 @@ test("POSIX installed wrapper native form and executable permissions", async (t)
   });
   created(installed);
   const name = exe(installed);
-  assert.equal(statSync(name).mode & 0o111, 0o111);
-  assert.ok(readFileSync(name, "utf8").startsWith("#!/bin/sh\n"));
+  const fd = openSync(name, "r");
+  try {
+    assert.equal(fstatSync(fd).mode & 0o111, 0o111);
+    assert.ok(readFileSync(fd, "utf8").startsWith("#!/bin/sh\n"));
+  } finally {
+    closeSync(fd);
+  }
   assert.equal(existsSync(name + ".cmd"), false);
 });
 test("Windows real PE/sidecars use absolute data paths and common compiled binary", async (t) => {

@@ -282,24 +282,46 @@ export async function createFixtureTree(
 async function summarize(
   name: Buffer,
   physical: FixturePath,
+  entry: {
+    isSymbolicLink(): boolean;
+    isDirectory(): boolean;
+    isFile(): boolean;
+  },
 ): Promise<FixtureSummary> {
-  const info = await fs.lstat(physical);
-  const base = { name: name.toString("base64"), mode: info.mode & 0o777 };
-  if (info.isSymbolicLink())
+  if (entry.isSymbolicLink()) {
+    const target = (
+      await fs.readlink(physical, { encoding: "buffer" })
+    ).toString("base64");
+    const info = await fs.lstat(physical);
     return {
-      ...base,
+      name: name.toString("base64"),
+      mode: info.mode & 0o777,
       kind: "symlink",
-      target: (await fs.readlink(physical, { encoding: "buffer" })).toString(
-        "base64",
-      ),
+      target,
     };
-  if (info.isDirectory()) return { ...base, kind: "directory" };
-  if (info.isFile())
+  }
+  if (entry.isDirectory()) {
+    const info = await fs.lstat(physical);
     return {
-      ...base,
-      kind: "file",
-      data: (await fs.readFile(physical)).toString("base64"),
+      name: name.toString("base64"),
+      mode: info.mode & 0o777,
+      kind: "directory",
     };
+  }
+  if (entry.isFile()) {
+    const handle = await fs.open(physical, "r");
+    try {
+      const info = await handle.stat();
+      return {
+        name: name.toString("base64"),
+        mode: info.mode & 0o777,
+        kind: "file",
+        data: (await handle.readFile()).toString("base64"),
+      };
+    } finally {
+      await handle.close();
+    }
+  }
   throw new Error("unsupported fixture entry kind");
 }
 
@@ -310,14 +332,16 @@ export async function inspectFixtureTree(
   await ordinaryDirectory(root, false);
   const result: FixtureSummary[] = [];
   async function visit(current: FixturePath, relative: Buffer) {
-    for (const name of (await fs.readdir(current, { encoding: "buffer" })).sort(
-      Buffer.compare,
-    )) {
+    const entries = (
+      await fs.readdir(current, { encoding: "buffer", withFileTypes: true })
+    ).sort((a, b) => Buffer.compare(a.name, b.name));
+    for (const entry of entries) {
+      const name = entry.name;
       const rel = relative.length
         ? Buffer.concat([relative, Buffer.from("/"), name])
         : name;
       const physical = joinBytes(current, name),
-        row = await summarize(rel, physical);
+        row = await summarize(rel, physical, entry);
       result.push(row);
       if (row.kind === "directory") await visit(physical, rel);
     }
@@ -525,6 +549,7 @@ async function runOwned(
   args: string[],
   options: {
     cwd?: string;
+    env?: NodeJS.ProcessEnv;
     input?: string;
     timeoutMs: number;
     uid?: number;
@@ -533,6 +558,7 @@ async function runOwned(
 ): Promise<ProcessResult> {
   const child = spawn(command, args, {
     cwd: options.cwd,
+    env: options.env,
     uid: options.uid,
     gid: options.gid,
     windowsHide: true,
@@ -1019,16 +1045,20 @@ export async function inspectPosixFixtureTree(
     const parts = pending.pop()!,
       parent = await parentHandle(root, parts, false);
     try {
-      for (const name of (
-        await fs.readdir(`/proc/self/fd/${parent.fd}`, { encoding: "buffer" })
-      ).sort(Buffer.compare)) {
+      for (const entry of (
+        await fs.readdir(`/proc/self/fd/${parent.fd}`, {
+          encoding: "buffer",
+          withFileTypes: true,
+        })
+      ).sort((a, b) => Buffer.compare(a.name, b.name))) {
+        const name = entry.name;
         const components = [...parts, name],
           relative = Buffer.concat(
             components.flatMap((part, i) =>
               i ? [Buffer.from("/"), part] : [part],
             ),
           );
-        const row = await summarize(relative, fdPath(parent, name));
+        const row = await summarize(relative, fdPath(parent, name), entry);
         result.push(row);
         if (row.kind === "directory") pending.push(components);
       }
@@ -1140,14 +1170,16 @@ export async function runWithFdLimit(spec: {
     "/bin/bash",
     [
       "-c",
-      'set -e; umask "$1"; ulimit -n "$2"; shift 2; exec "$@"',
+      'set -e; umask "$1"; ulimit -n "$2"; shift 2; cmd="$AGENTICS_OWNED_FD_COMMAND"; unset AGENTICS_OWNED_FD_COMMAND; exec "$cmd" "$@"',
       "owned-fd-fixture",
       mask.toString(8),
       String(spec.limit),
-      spec.command,
       ...spec.args,
     ],
-    spec,
+    {
+      ...spec,
+      env: { ...process.env, AGENTICS_OWNED_FD_COMMAND: spec.command },
+    },
   );
 }
 

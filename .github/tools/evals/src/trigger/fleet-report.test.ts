@@ -268,7 +268,10 @@ test("model and skill labels stay literal without leaking private attempt fields
   const md = renderFleetMarkdown(report);
   const html = renderFleetHtml(report);
   for (const text of [md, html, ...formatFleetSummaries(report)]) {
-    assert.doesNotMatch(text, /<script>|<b>|PRIVATE_|\r|\n## More/);
+    const lower = text.toLowerCase();
+    assert.ok(!lower.includes("<script>"));
+    assert.ok(!lower.includes("<b>"));
+    assert.doesNotMatch(text, /PRIVATE_|\r|\n## More/);
   }
   assert.ok(
     md.includes(
