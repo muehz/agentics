@@ -20,7 +20,7 @@ if (process.platform !== "win32") {
 test("collector uses BFS, lexical deduplication, wildcard-before-lookup and seed follow exclusions", async (t) => {
   const { repo } = await fixture(t);
   const target = "skills/docs/SKILL.md",
-    bank = "evals/skills/docs.md";
+    bank = ".github/evals/skills/docs.md";
   await fs.writeFile(
     path.join(repo, target),
     "[a](references/first.md)\n[b](references/backtick.md)\n[a](references/first.md)\n[w](references/*.md)\n[d](references/directory)\n[m](references/missing.md)\n",
@@ -83,7 +83,7 @@ for (const [name, fails] of [
     const { repo, out } = await fixture(t);
     let closes = 0,
       bankOpens = 0;
-    const bank = "evals/skills/docs.md",
+    const bank = ".github/evals/skills/docs.md",
       replacement = Buffer.from("## happy\n### After copy\n");
     const original = await fs.readFile(path.join(repo, bank));
     const result = buildLegacy(
@@ -188,7 +188,7 @@ test("negative: copy-time alias swap fails after earlier sorted files remain pub
   );
   const output = await tree(out);
   assert.deepEqual(Object.keys(output).sort(compareBytes), [
-    "evals/skills/docs.md",
+    ".github/evals/skills/docs.md",
     "outside.md",
     "skills/docs/SKILL.md",
     "skills/docs/references/backtick.md",

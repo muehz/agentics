@@ -8,6 +8,7 @@ import {
   type Entry,
   type EvalRecord,
 } from "../record/evalrecord.ts";
+import { EVALS_RECORD_PATH } from "../repo/eval-paths.ts";
 import { glob, type Tree } from "../repo/tree.ts";
 import type { GradingMethod } from "../results/comparison.ts";
 
@@ -63,7 +64,7 @@ export function compareStamps(base: Tree, head: Tree): StampReport {
       records.push(readRecordTree(tree));
     } catch (error) {
       if (isNotExist(error)) {
-        report.notComparable = `not comparable: ${side} predates evals/skills.yaml; merge or rebase main`;
+        report.notComparable = `not comparable: ${side} predates ${EVALS_RECORD_PATH}; merge or rebase main`;
         return report;
       }
       throw new Error(`${side}: ${causeMessage(error)}`, { cause: error });

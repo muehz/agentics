@@ -6,6 +6,7 @@ import type { Root } from "../storage/root.ts";
 import { bankWorkspaceDeclaration } from "../workspace/schema.ts";
 import type { WorkspaceSpec } from "../workspace/types.ts";
 import { readConfigurationInputBounded } from "./controlled-input.ts";
+import { EVALS_WORKSPACE_DIR } from "../repo/eval-paths.ts";
 import { validateName } from "./target.ts";
 
 export interface WorkspaceBank {
@@ -18,7 +19,7 @@ export interface WorkspaceBank {
 
 export function workspaceBankSource(skill: string): string {
   validateName(skill);
-  return `evals/workspace/${skill}.md`;
+  return `${EVALS_WORKSPACE_DIR}/${skill}.md`;
 }
 
 /** Capture the entire source from the borrowed checkout root before preparing any packet. */

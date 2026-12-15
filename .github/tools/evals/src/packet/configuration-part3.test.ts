@@ -24,7 +24,7 @@ for (const [heading, accepts] of [
     { timeout: 120_000 },
     async (t) => {
       const { repo, options } = minimal(t);
-      put(repo, "evals/skills/docs.md", heading);
+      put(repo, ".github/evals/skills/docs.md", heading);
       const run = buildConfiguration({
         ...options,
         configuration: "without_skill",

@@ -348,7 +348,7 @@ test(
         "[legit](../../shared/legit.md)",
       ].join("\n") + "\n",
     );
-    put(repo, "evals/skills.yaml", "skills: {}\n");
+    put(repo, ".github/evals/skills.yaml", "skills: {}\n");
     put(
       repo,
       "evals/fixtures/guide.md",
@@ -388,7 +388,7 @@ test(
 
     const digest = captureDigest(dirTree(repo), options.skill);
     const forbidden = [
-      "evals/skills.yaml",
+      ".github/evals/skills.yaml",
       "evals/fixtures/guide.md",
       "fixtures/guide.md",
       ".git/config",

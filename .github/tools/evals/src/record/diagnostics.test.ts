@@ -14,7 +14,7 @@ for (const [opening, kind, closing] of [
         ),
       {
         message:
-          `evals/skills.yaml: yaml: Flow ${kind} in block collection must be sufficiently indented and end with a ${closing} ` +
+          `.github/evals/skills.yaml: yaml: Flow ${kind} in block collection must be sufficiently indented and end with a ${closing} ` +
           "Implicit keys need to be on a single line All mapping items must start at the same column",
       },
     );

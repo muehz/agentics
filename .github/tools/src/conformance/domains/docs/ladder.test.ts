@@ -89,7 +89,10 @@ test("modelids defaults follow the checked-in ladder", () => {
   assert.notEqual(checkoutRoot, "", "the test locates its own checkout");
   const ladder = loadLadder(checkoutRoot);
   const record = parse(
-    readFileSync(path.join(checkoutRoot, "evals", "skills.yaml"), "utf8"),
+    readFileSync(
+      path.join(checkoutRoot, ".github", "evals", "skills.yaml"),
+      "utf8",
+    ),
   ) as { settings: { "copilot-model": string } };
   const row = ladder.surfaces.get("Copilot CLI and VS Code") ?? [];
   for (const id of [record.settings["copilot-model"], ReleaseEngineModel])

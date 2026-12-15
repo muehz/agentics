@@ -982,7 +982,7 @@ test("workspace smoke evidence in Markdown and HTML", async (t) => {
       async () => {
         const original = tree[prompt]!.toString();
         const pin = "Pinned scenario bank: _eval/bank.md";
-        const decoy = "packets/smoke/evals/skills/git.md";
+        const decoy = "packets/smoke/.github/evals/skills/git.md";
         const cases = [
           { ...tree, [bank]: Buffer.concat([tree[bank]!, Buffer.from("\r")]) },
           { ...tree, [prompt]: Buffer.from(original + "\n") },
@@ -1004,7 +1004,10 @@ test("workspace smoke evidence in Markdown and HTML", async (t) => {
           replacePrompt(original.replace(pin, "")),
           replacePrompt(original + "\n" + pin),
           replacePrompt(
-            original.replace(pin, "Pinned scenario bank: evals/skills/git.md"),
+            original.replace(
+              pin,
+              "Pinned scenario bank: .github/evals/skills/git.md",
+            ),
           ),
         ];
         for (const input of cases) {
@@ -1023,7 +1026,7 @@ test("workspace smoke evidence in Markdown and HTML", async (t) => {
 });
 
 describe("the historical bank of a legacy run", () => {
-  const canonical = "packets/happy/evals/skills/gate.md";
+  const canonical = "packets/happy/.github/evals/skills/gate.md";
   const legacyCopy = "packets/happy/.claude/evals/skills/gate.md";
 
   /** A run with no manifest whose only card names the gate skill. */
@@ -1065,7 +1068,7 @@ describe("the historical bank of a legacy run", () => {
     ],
     [
       "a case alias of the canonical bank exits 1 without the fallback",
-      { "packets/happy/evals/skills/Gate.md": Buffer.from("alias") },
+      { "packets/happy/.github/evals/skills/Gate.md": Buffer.from("alias") },
       1,
       "ambiguous case alias",
     ],

@@ -132,7 +132,7 @@ function progressPacket(packet: string, scenario: string): Uint8Array {
   const bank = `# Demo\n\n## ${scenario}\n\nTask.\n`;
   mkdirSync(join(packet, "_eval"), { recursive: true });
   writeFileSync(join(packet, "_eval/bank.md"), bank);
-  writeFileSync(join(packet, "evals/skills/demo.md"), bank);
+  writeFileSync(join(packet, ".github/evals/skills/demo.md"), bank);
   writeFileSync(join(packet, "_eval/rubric.md"), "# Rubric\n");
   writeFileSync(join(packet, "prompt.md"), prompt);
   return prompt;
@@ -748,7 +748,10 @@ test("negative: a stream file among the skill's digested references changes no r
     scenario: string,
     out: string,
   ): Promise<string[]> => {
-    for (const rel of ["skills/alpha/SKILL.md", "evals/skills/alpha.md"]) {
+    for (const rel of [
+      "skills/alpha/SKILL.md",
+      ".github/evals/skills/alpha.md",
+    ]) {
       mkdirSync(join(out, rel, ".."), { recursive: true });
       writeFileSync(join(out, rel), readFileSync(join(repo, rel)));
     }

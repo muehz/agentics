@@ -25,8 +25,8 @@ Agentics installs as one plugin, `agentics@muehz`. Most of what you'll interact 
 - [Hooks](hooks/README.md) add checks before tool calls, including risky commands, secrets, and production deployments.
 
 The repo also contains the [Go code](hooks/go/) behind the hooks, the [maintainer tools](.github/tools/README.md), and
-[evaluations](evals/README.md) for checking how the skills behave. The [architecture guide](docs/ARCHITECTURE.md)
-explains how it all fits together.
+[evaluations](.github/evals/README.md) for checking how the skills behave. The
+[architecture guide](docs/ARCHITECTURE.md) explains how it all fits together.
 
 There are adapters for Google Antigravity, Claude Code, Codex, GitHub Copilot CLI, and VS Code Copilot Chat. What loads
 and what has been verified differs between them, so the [surface docs](docs/surfaces/README.md) keep track of those
@@ -36,8 +36,8 @@ details.
 
 If you open one of the skills, it can look heavy compared to a loose prompt that lets the agent figure things out on its
 own. That detail is deliberate. Agentics skills are evaluated against smaller, lower-cost models — currently the GPT
-Luna and Claude Haiku lines (see the [eval lanes](evals/README.md#eval-lanes)) — so they give a weaker model enough
-structure to stay on track and produce work that meets a reliable baseline.
+Luna and Claude Haiku lines (see the [eval lanes](.github/evals/README.md#eval-lanes)) — so they give a weaker model
+enough structure to stay on track and produce work that meets a reliable baseline.
 
 The goal is for a cheaper model like Luna to carry a difficult task on its own and reach out to stronger, more expensive
 models primarily to review its work (see the [model ladders](skills/routing/references/model-ladders.md)). If Luna and

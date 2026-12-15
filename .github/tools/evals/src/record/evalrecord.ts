@@ -17,9 +17,10 @@ import type { GradingMethod } from "../results/comparison.ts";
 import { yamlText } from "./yaml-bytes.ts";
 import { validateScalarTag } from "./yaml-scalar.ts";
 
+import { EVALS_RECORD_PATH } from "../repo/eval-paths.ts";
 import type { Tree } from "../repo/tree.ts";
 
-export const recordPath = "evals/skills.yaml";
+export const recordPath = EVALS_RECORD_PATH;
 export interface Entry {
   lastEvaluated: string;
   status: string;

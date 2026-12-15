@@ -12,7 +12,7 @@ import {
 } from "./subject.ts";
 
 const fixtureDir = (name: string) =>
-  path.join(requireAgenticsCheckout(), "evals", "skills", name);
+  path.join(requireAgenticsCheckout(), ".github", "evals", "skills", name);
 
 describe("stripBankForSubject", () => {
   test("recognizes setup next to an author note even without paragraph breaks", () => {

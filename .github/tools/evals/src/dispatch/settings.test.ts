@@ -9,7 +9,7 @@ const record =
   "model-ladders-reviewed: 2026-01-01\nsettings:\n  copilot-model: recorded-model\n  copilot-version: 2.0\nskills:\n  alpha:\n    last-evaluated: never\n    eval-status: not-run\n";
 
 const modelPrefix =
-  "no Copilot model: pass --model, set EVAL_MODEL, or record settings.copilot-model in evals/skills.yaml (evals/skills.yaml: ";
+  "no Copilot model: pass --model, set EVAL_MODEL, or record settings.copilot-model in .github/evals/skills.yaml (.github/evals/skills.yaml: ";
 
 function withCheckout(
   contents: string | undefined,
@@ -18,8 +18,8 @@ function withCheckout(
   const root = mkdtempSync(join(tmpdir(), "agentics-dispatch-settings-"));
   try {
     if (contents !== undefined) {
-      mkdirSync(join(root, "evals"));
-      writeFileSync(join(root, "evals", "skills.yaml"), contents);
+      mkdirSync(join(root, ".github", "evals"), { recursive: true });
+      writeFileSync(join(root, ".github", "evals", "skills.yaml"), contents);
     }
     body(root);
   } finally {
@@ -110,7 +110,7 @@ test("negative: no env and a record with a syntax error, resolveCopilotVersion, 
   withCheckout("settings: [\n", (root) => {
     assert.throws(
       () => resolveCopilotVersion(root, {}),
-      (error: Error) => error.message.startsWith("evals/skills.yaml: "),
+      (error: Error) => error.message.startsWith(".github/evals/skills.yaml: "),
     );
   });
 });

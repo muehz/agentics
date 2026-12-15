@@ -102,7 +102,11 @@ export function writeCheckout(
     if (!isValidSkillName(spec.name))
       throw new Error(`invalid skill name ${JSON.stringify(spec.name)}`);
     writeInside(root, `skills/${spec.name}/SKILL.md`, skillText(spec));
-    writeInside(root, `evals/skills/${spec.name}.md`, bankText(spec.name));
+    writeInside(
+      root,
+      `.github/evals/skills/${spec.name}.md`,
+      bankText(spec.name),
+    );
   }
   const digests = new Map(
     skills.map((spec) => [spec.name, checkoutDigest(root, spec.name)]),
@@ -118,7 +122,11 @@ export function writeCheckout(
           entry.digest === "computed" ? digests.get(spec.name) : entry.digest,
       });
     }
-    writeInside(root, "evals/skills.yaml", recordText(entries, options));
+    writeInside(
+      root,
+      ".github/evals/skills.yaml",
+      recordText(entries, options),
+    );
   }
   return digests;
 }

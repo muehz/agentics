@@ -80,7 +80,7 @@ function checkout(
   });
   return {
     root,
-    record: path.join(root, "evals", "skills.yaml"),
+    record: path.join(root, ".github", "evals", "skills.yaml"),
     digest: digests.get("fixture")!,
   };
 }
@@ -454,7 +454,10 @@ describe("stamp refuses runs it cannot record", () => {
       request(repo.root),
       deps(evalRun({ digest: repo.digest })),
     );
-    assert.equal(error?.message, `no evals/skills.yaml in ${repo.root}`);
+    assert.equal(
+      error?.message,
+      `no .github/evals/skills.yaml in ${repo.root}`,
+    );
   });
 
   test("negative: a record below a file reports the stat error Go reports", async () => {
@@ -472,8 +475,8 @@ describe("stamp refuses runs it cannot record", () => {
     assert.equal(
       error?.message,
       process.platform === "win32"
-        ? `no evals/skills.yaml in ${root}`
-        : `stat ${path.join(root, "evals", "skills.yaml")}: not a directory`,
+        ? `no .github/evals/skills.yaml in ${root}`
+        : `stat ${path.join(root, ".github", "evals", "skills.yaml")}: not a directory`,
     );
   });
 
@@ -639,7 +642,7 @@ describe("stamp shares the record with other writers", () => {
     );
     assert.equal(
       error?.message,
-      "evals/skills.yaml kept changing while stamping; rerun the stamp",
+      ".github/evals/skills.yaml kept changing while stamping; rerun the stamp",
     );
     assert.equal(stampAttempts, 3);
     assert.equal(rewrites, 3);
@@ -671,7 +674,7 @@ describe("stamp reads its write back", () => {
     );
     assert.equal(
       error?.message,
-      "stamp did not record only skills.fixture in evals/skills.yaml",
+      "stamp did not record only skills.fixture in .github/evals/skills.yaml",
     );
     assert.equal(calls.length, 2);
     assert.deepEqual(calls[1]!.data, original);
@@ -700,7 +703,7 @@ describe("stamp reads its write back", () => {
     );
     assert.equal(
       error?.message,
-      "stamp did not record only skills.fixture in evals/skills.yaml",
+      "stamp did not record only skills.fixture in .github/evals/skills.yaml",
     );
     assert.equal(calls.length, 2);
     assert.deepEqual(readFileSync(repo.record), original);
@@ -750,7 +753,7 @@ describe("stamp reads its write back", () => {
       );
       assert.equal(
         error?.message,
-        "stamp did not record only skills.fixture in evals/skills.yaml",
+        "stamp did not record only skills.fixture in .github/evals/skills.yaml",
       );
       assert.equal(calls.length, 2);
       assert.deepEqual(readFileSync(repo.record), original);
@@ -794,7 +797,7 @@ describe("stamp reads its write back", () => {
         : "no such file or directory";
     assert.equal(
       error?.message,
-      `read evals/skills.yaml after stamping: open ${repo.record}: ${missing}`,
+      `read .github/evals/skills.yaml after stamping: open ${repo.record}: ${missing}`,
     );
     assert.equal(calls, 2);
     assert.deepEqual(readFileSync(repo.record), original);
@@ -817,7 +820,7 @@ describe("stamp reads its write back", () => {
     );
     assert.equal(
       error?.message,
-      "stamp did not record only skills.fixture in evals/skills.yaml, and restoring the original failed: disk full",
+      "stamp did not record only skills.fixture in .github/evals/skills.yaml, and restoring the original failed: disk full",
     );
     assert.equal(calls, 2);
   });
@@ -833,7 +836,7 @@ describe("stamp reads its write back", () => {
           throw new Error("rename failed");
         },
       }),
-      "write evals/skills.yaml: rename failed",
+      "write .github/evals/skills.yaml: rename failed",
     );
     assert.equal(calls, 1);
   });
@@ -896,7 +899,7 @@ describe("stamp reads its write back", () => {
     );
     assert.equal(
       error?.message,
-      "stamp did not record only skills.fixture in evals/skills.yaml",
+      "stamp did not record only skills.fixture in .github/evals/skills.yaml",
     );
     assert.equal(calls.length, 2);
     assert.deepEqual(readFileSync(repo.record), original);
@@ -950,7 +953,7 @@ describe("stamp keeps publications that landed", () => {
       );
       assert.equal(
         error?.message,
-        "stamp did not record only skills.fixture in evals/skills.yaml, and restoring the original failed: disk full",
+        "stamp did not record only skills.fixture in .github/evals/skills.yaml, and restoring the original failed: disk full",
       );
       assert.equal(outcome.warnings.length, 1);
       const warning = outcome.warnings[0]!;
@@ -1021,7 +1024,7 @@ describe("stamp keeps publications that landed", () => {
       );
       assert.equal(
         error?.message,
-        "stamp did not record only skills.fixture in evals/skills.yaml, and restoring the original failed: disk full",
+        "stamp did not record only skills.fixture in .github/evals/skills.yaml, and restoring the original failed: disk full",
       );
       assert.equal(outcome.warnings.length, 1);
       assert.ok(outcome.warnings[0] instanceof PublishedCloseError);

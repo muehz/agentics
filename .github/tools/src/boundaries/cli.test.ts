@@ -27,7 +27,7 @@ const REPO = path.resolve(
 const CODEOWNERS = [
   "* @o",
   "/hooks/ @o",
-  "/evals/ @o",
+  "/.github/evals/ @o",
   "/.github/tools/ @o",
   "/skills/ @o",
   "",

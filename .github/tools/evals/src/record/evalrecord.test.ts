@@ -16,6 +16,7 @@ import {
   settingsLines,
   readRecord,
   readRecordTree,
+  recordPath,
   validateEntry,
   isDigest,
   isValidSkillName,
@@ -48,7 +49,7 @@ test("matches every authoritative Go record vector", async (t) => {
       if (item.error)
         assert.throws(
           () => parseRecord(input),
-          { message: item.error },
+          { message: item.error.replaceAll("evals/skills.yaml", recordPath) },
           item.name,
         );
       else assert.deepEqual(parseRecord(input), item.record, item.name);
@@ -68,7 +69,7 @@ test("negative: malformed mapping indentation preserves Go diagnostic context", 
         /^evals\/skills\.yaml: yaml: line \d+: did not find expected key$/,
       );
       assert.throws(() => parseRecord(Buffer.from(item.input)), {
-        message: item.error,
+        message: item.error!.replaceAll("evals/skills.yaml", recordPath),
       });
     });
   }
@@ -140,17 +141,17 @@ test("grading method is optional for evaluated entries and forbidden on not-run"
 test("binary validation diagnostics preserve invalid UTF-8 bytes", () => {
   assert.throws(() => parseRecord(valid.replace("gpt-test", "!!binary /w==")), {
     message:
-      'evals/skills.yaml: settings.copilot-model must be a model identifier, got "\\xff"',
+      '.github/evals/skills.yaml: settings.copilot-model must be a model identifier, got "\\xff"',
   });
   assert.throws(() => parseRecord(valid.replace("gpt-test", "!!binary 77+9")), {
     message:
-      'evals/skills.yaml: settings.copilot-model must be a model identifier, got "�"',
+      '.github/evals/skills.yaml: settings.copilot-model must be a model identifier, got "�"',
   });
   assert.throws(
     () => parseRecord(valid.replace("1.2.3", "!!binary /++/vQ==")),
     {
       message:
-        'evals/skills.yaml: settings.copilot-version must be a dotted numeric version, got "\\xff�"',
+        '.github/evals/skills.yaml: settings.copilot-version must be a dotted numeric version, got "\\xff�"',
     },
   );
 });
@@ -205,11 +206,13 @@ test("read helpers preserve not-exist classification and exported validators", (
         read,
         (error: unknown) =>
           isNotExist(error) &&
-          (error as Error).message.startsWith("evals/skills.yaml: open "),
+          (error as Error).message.startsWith(
+            ".github/evals/skills.yaml: open ",
+          ),
       );
     }
-    mkdirSync(join(root, "evals"));
-    writeFileSync(join(root, "evals/skills.yaml"), valid);
+    mkdirSync(join(root, ".github", "evals"), { recursive: true });
+    writeFileSync(join(root, ".github/evals/skills.yaml"), valid);
     assert.deepEqual(readRecord(root), readRecordTree(dirTree(root)));
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -268,7 +271,7 @@ test("the same real passing record rejects a prefixed digest and accepts its bar
   try {
     sandbox.write("skills/alpha/SKILL.md", "# alpha\n");
     sandbox.write("skills/alpha/references/nested/example.md", "# Reference\n");
-    sandbox.write("evals/skills/alpha.md", "# Synthetic bank\n");
+    sandbox.write(".github/evals/skills/alpha.md", "# Synthetic bank\n");
     const digest = computeRootDigest(sandbox.root, "alpha");
     assert.match(digest, /^[0-9a-f]{64}$/);
     const prefixed = valid
@@ -277,17 +280,17 @@ test("the same real passing record rejects a prefixed digest and accepts its bar
         "eval-status: not-run",
         `eval-status: passing\n    eval-digest: agentics-eval-${digest}`,
       );
-    sandbox.write("evals/skills.yaml", prefixed);
+    sandbox.write(".github/evals/skills.yaml", prefixed);
     assert.deepEqual(recordRules(sandbox.root), [
       {
         rule: "eval-record-valid",
-        path: "evals/skills.yaml",
+        path: ".github/evals/skills.yaml",
         message: `skills.alpha.eval-digest must be 64 lowercase hex, got "agentics-eval-${digest}"`,
       },
     ]);
     assert.deepEqual(freshnessRules(sandbox.root), []);
     sandbox.write(
-      "evals/skills.yaml",
+      ".github/evals/skills.yaml",
       prefixed.replace(`agentics-eval-${digest}`, digest),
     );
     assert.equal(readRecord(sandbox.root).skills.alpha!.digest, digest);
@@ -331,7 +334,7 @@ test("plain scalar diagnostics name the tag yaml.v3 resolves", () => {
     assert.throws(
       () => parseRecord(valid.replace(settingsBlock, `settings: ${value}`)),
       {
-        message: `evals/skills.yaml: yaml: unmarshal errors: line 2: cannot unmarshal ${tag} \`${value}\` into evalrecord.Settings`,
+        message: `.github/evals/skills.yaml: yaml: unmarshal errors: line 2: cannot unmarshal ${tag} \`${value}\` into evalrecord.Settings`,
       },
       value,
     );
@@ -344,7 +347,7 @@ test("plain scalar diagnostics name the tag yaml.v3 resolves", () => {
     assert.throws(
       () => parseRecord(valid.replace(settingsBlock, `settings: ${value}`)),
       {
-        message: `evals/skills.yaml: yaml: unmarshal errors: line 2: cannot unmarshal ${tag} \`${value.slice(0, 7)}...\` into evalrecord.Settings`,
+        message: `.github/evals/skills.yaml: yaml: unmarshal errors: line 2: cannot unmarshal ${tag} \`${value.slice(0, 7)}...\` into evalrecord.Settings`,
       },
       value,
     );
@@ -374,7 +377,7 @@ test("binary diagnostics keep whole UTF-8 sequences and escape bytes outside eac
           ),
         ),
       {
-        message: `evals/skills.yaml: settings.copilot-model must be a model identifier, got ${quoted}`,
+        message: `.github/evals/skills.yaml: settings.copilot-model must be a model identifier, got ${quoted}`,
       },
       hex,
     );
@@ -383,13 +386,14 @@ test("binary diagnostics keep whole UTF-8 sequences and escape bytes outside eac
 test("negative: binary base64 must come in padded four-character groups", () => {
   assert.throws(() => parseRecord(valid.replace("gpt-test", "!!binary Z3B")), {
     message:
-      "evals/skills.yaml: yaml: !!binary value contains invalid base64 data",
+      ".github/evals/skills.yaml: yaml: !!binary value contains invalid base64 data",
   });
 });
 
 test("negative: an alias without an anchor names the missing anchor", () => {
   assert.throws(() => parseRecord(valid.replace("gpt-test", "*nope")), {
-    message: "evals/skills.yaml: yaml: unknown anchor 'nope' referenced",
+    message:
+      ".github/evals/skills.yaml: yaml: unknown anchor 'nope' referenced",
   });
 });
 
@@ -404,6 +408,7 @@ test("parsed skill entries are ordinary replaceable properties", () => {
 
 test("negative: a misindented explicit key reports the containing mapping line", () => {
   assert.throws(() => parseRecord(`${valid} ? `), {
-    message: "evals/skills.yaml: yaml: line 8: did not find expected key",
+    message:
+      ".github/evals/skills.yaml: yaml: line 8: did not find expected key",
   });
 });

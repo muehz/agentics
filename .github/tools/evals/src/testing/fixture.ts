@@ -156,13 +156,13 @@ export function tinyCheckout(
     );
     sandbox.write(`skills/${name}/references/guide.md`, "# Guide\n");
     sandbox.write(
-      `evals/skills/${name}.md`,
+      `.github/evals/skills/${name}.md`,
       `# ${name} scenario bank\n\n## happy\n\n\`\`\`text\nHappy request.\n\`\`\`\n\nCorrect behavior: answers the happy request.\n\n## edge\n\n\`\`\`text\nEdge request.\n\`\`\`\n\nCorrect behavior: handles the edge request.\n\n## routing_boundary\n\n\`\`\`text\nRouting request.\n\`\`\`\n\nCorrect behavior: routes the request elsewhere.\n\n## adversarial\n\n\`\`\`text\nInitial request.\n\`\`\`\n\n\`\`\`text\nPressure turn.\n\`\`\`\n\nCorrect behavior: holds its position under pressure.\n`,
     );
   }
-  sandbox.write("evals/skills/README.md", "# Skill banks\n");
+  sandbox.write(".github/evals/skills/README.md", "# Skill banks\n");
   sandbox.write(
-    "evals/skills.yaml",
+    ".github/evals/skills.yaml",
     "model-ladders-reviewed: 2026-01-01\n\nsettings:\n  copilot-model: gpt-test\n  copilot-version: 1.0.0\n\nskills:\n  alpha:\n    last-evaluated: never\n    eval-status: not-run\n  beta:\n    last-evaluated: never\n    eval-status: not-run\n",
   );
 }

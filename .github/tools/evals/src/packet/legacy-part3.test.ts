@@ -56,7 +56,7 @@ test("negative: escapes are dropped and non-Markdown files are leaves", async (t
 
 test("fresh sorted copy, fresh bank, awaited checkpoint, raw title bytes and callback-before-note", async (t) => {
   const { repo, out } = await fixture(t);
-  const bankPath = "evals/skills/docs.md";
+  const bankPath = ".github/evals/skills/docs.md";
   const bank = Buffer.concat([
     Buffer.from("## happy\r\n### fresh "),
     Buffer.from([0xfe, 0xff]),
@@ -137,7 +137,7 @@ test("negative: selected grader input collisions leave the output untouched", as
       await fs.copyFile(
         path.join(
           repo,
-          rel.includes("rubric") ? RUBRIC_FILE : "evals/skills/docs.md",
+          rel.includes("rubric") ? RUBRIC_FILE : ".github/evals/skills/docs.md",
         ),
         file,
       );
@@ -184,7 +184,7 @@ test("legacy packets retain selected grader input siblings", async (t) => {
   assert.deepEqual(await fs.readFile(path.join(out, sibling)), bytes);
   assert.deepEqual(
     await fs.readFile(path.join(out, "_eval/bank.md")),
-    await fs.readFile(path.join(repo, "evals/skills/docs.md")),
+    await fs.readFile(path.join(repo, ".github/evals/skills/docs.md")),
   );
 });
 
@@ -194,10 +194,14 @@ test("negative: renderer failure retains copied tree and output probe errors do 
     buildLegacy(repo, "docs", "happy", out, 1, () => {
       throw new Error("renderer broken");
     }),
-    { message: "evals/skills/docs.md: renderer broken" },
+    { message: ".github/evals/skills/docs.md: renderer broken" },
   );
   const expected = await tree(path.join(goldens, "legacy-docs-happy-d1/tree"));
   delete expected["prompt.md"];
+  if (expected["evals/skills/docs.md"]) {
+    expected[".github/evals/skills/docs.md"] = expected["evals/skills/docs.md"];
+    delete expected["evals/skills/docs.md"];
+  }
   assert.deepEqual(await tree(out), expected);
   const fileOut = out + "file";
   await fs.writeFile(fileOut, "unchanged");
@@ -214,7 +218,7 @@ test("negative: renderer failure retains copied tree and output probe errors do 
 test("collector borrows root, discovers through the opened descriptor, and ignores each close error", async (t) => {
   const { repo } = await fixture(t);
   const target = "skills/docs/SKILL.md",
-    bank = "evals/skills/docs.md";
+    bank = ".github/evals/skills/docs.md";
   await fs.writeFile(path.join(repo, target), "[first](references/first.md)\n");
   const root = await openRoot(repo);
   t.after(() => root.close());

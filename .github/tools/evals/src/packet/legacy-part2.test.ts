@@ -45,27 +45,38 @@ for (const row of goldenCases.slice(2)) {
       const message = expected
         .split("evals packet: ")[1]!
         .trimEnd()
-        .replaceAll("<OUT>", roots.out);
+        .replaceAll("<OUT>", roots.out)
+        .replaceAll("evals/skills/", ".github/evals/skills/");
       await assert.rejects(run(), { message });
     } else {
       const files = await run();
       const [prompt, ...paths] = expected
         .split("\n")
         .filter((line) => line && !line.startsWith("packet: "));
-      assert.deepEqual(files, [
-        prompt,
+      const expectedFiles = [
         "_eval/bank.md",
         "_eval/rubric.md",
-        ...paths,
-      ]);
+        ...paths.map((p) =>
+          p.replaceAll("evals/skills/", ".github/evals/skills/"),
+        ),
+      ].sort(compareBytes);
+      assert.deepEqual(files, [prompt, ...expectedFiles]);
       assert.equal(files[0], "prompt.md");
       assert.deepEqual(files.slice(1), files.slice(1).sort(compareBytes));
       if (expectedTree["prompt.md"])
-        expectedTree["prompt.md"] = withAgenticsPrompt(
-          expectedTree["prompt.md"],
+        expectedTree["prompt.md"] = Buffer.from(
+          withAgenticsPrompt(expectedTree["prompt.md"])
+            .toString("latin1")
+            .replaceAll("evals/skills/", ".github/evals/skills/"),
+          "latin1",
         );
-      expectedTree["_eval/bank.md"] =
-        expectedTree[`evals/skills/${row.skill}.md`]!;
+      const legacyBank = `evals/skills/${row.skill}.md`;
+      const movedBank = `.github/evals/skills/${row.skill}.md`;
+      if (expectedTree[legacyBank]) {
+        expectedTree[movedBank] = expectedTree[legacyBank];
+        delete expectedTree[legacyBank];
+      }
+      expectedTree["_eval/bank.md"] = expectedTree[movedBank]!;
       expectedTree["_eval/rubric.md"] = expectedTree[RUBRIC_FILE]!;
     }
     assert.deepEqual(await tree(roots.out), expectedTree);
@@ -118,7 +129,11 @@ test("negative: missing renderer, unsafe name, nonempty output, marker and requi
     /skills\/docs\/SKILL.md: statat/,
   );
   assert.deepEqual(await tree(out), {});
-  for (const name of ["evals/skills/docs.md", RUBRIC_FILE, SKILL_RUNNER_FILE]) {
+  for (const name of [
+    ".github/evals/skills/docs.md",
+    RUBRIC_FILE,
+    SKILL_RUNNER_FILE,
+  ]) {
     writeFixture(repo);
     await fs.rm(path.join(repo, name));
     await assert.rejects(
@@ -156,9 +171,9 @@ test("markerless checkout collects an existing runner and skips only a missing r
   );
   assert.deepEqual(files, [
     "prompt.md",
+    ".github/evals/skills/docs.md",
     "_eval/bank.md",
     "_eval/rubric.md",
-    "evals/skills/docs.md",
     "skills/docs/SKILL.md",
     RUBRIC_FILE,
   ]);

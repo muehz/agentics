@@ -34,7 +34,7 @@ const token = { COPILOT_GITHUB_TOKEN: present };
 const credentials =
   "Credentials blocked: pass an authorized token through COPILOT_GITHUB_TOKEN; in Actions, use github.token with copilot-requests: write.";
 const pinText =
-  "Copilot version blocked: the pinned version (EVAL_COPILOT_VERSION, else settings.copilot-version in evals/skills.yaml) is ";
+  "Copilot version blocked: the pinned version (EVAL_COPILOT_VERSION, else settings.copilot-version in .github/evals/skills.yaml) is ";
 const slow = { timeout: 120_000 };
 
 let sandbox: Sandbox;

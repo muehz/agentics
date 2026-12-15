@@ -828,7 +828,7 @@ const EXPECTED: Readonly<Record<string, Failure[]>> = {
     {
       rule: "eval-history-footer",
       path: "skills/prototype/SKILL.md",
-      message: `retired '## Validation history' footer found ${EM} record evals in evals/skills.yaml instead`,
+      message: `retired '## Validation history' footer found ${EM} record evals in .github/evals/skills.yaml instead`,
     },
   ],
   "eval-frontmatter-clean": [
@@ -836,7 +836,7 @@ const EXPECTED: Readonly<Record<string, Failure[]>> = {
       rule: "eval-frontmatter-clean",
       path: "skills/prototype/SKILL.md",
       message:
-        "frontmatter holds metadata.eval-status; eval results belong in evals/skills.yaml, not in the skill file",
+        "frontmatter holds metadata.eval-status; eval results belong in .github/evals/skills.yaml, not in the skill file",
     },
   ],
   "orchestration-file-present": [
@@ -1726,9 +1726,12 @@ test("a target with a vertical tab", async () => {
   );
 });
 
-test("a top-level evals tree holding a garbage SKILL.md", async () => {
+test("a .github/evals tree holding a garbage SKILL.md", async () => {
   assert.deepEqual(
-    await auditSlice(METADATA_SLICE, put("evals/a/skills/x/SKILL.md", GARBAGE)),
+    await auditSlice(
+      METADATA_SLICE,
+      put(".github/evals/a/skills/x/SKILL.md", GARBAGE),
+    ),
     CLEAN_RUN,
   );
 });

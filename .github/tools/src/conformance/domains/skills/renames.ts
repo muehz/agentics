@@ -11,7 +11,7 @@ export const ROOTS: readonly string[] = [
   "skills",
   "docs/guide",
   "docs/surfaces",
-  "evals/skills",
+  ".github/evals/skills",
   ".github/scripts",
   ".claude-plugin",
   ".codex-plugin",
@@ -82,7 +82,7 @@ const TEST_ADVISOR = /(?<![A-Za-z0-9_-])test-advisor(?![A-Za-z0-9_-])/u;
 function skillPaths(...names: string[]): string[] {
   return [
     ...names.map((name) => `skills/${name}/`),
-    ...names.map((name) => `evals/skills/${name}.md`),
+    ...names.map((name) => `.github/evals/skills/${name}.md`),
   ];
 }
 
@@ -95,15 +95,15 @@ export const RETIRED_SKILLS: readonly RetiredSkill[] = [
     paths: [
       "skills/ideation/",
       "skills/planning/",
-      "evals/skills/ideation.md",
-      "evals/skills/planning.md",
+      ".github/evals/skills/ideation.md",
+      ".github/evals/skills/planning.md",
     ],
     references: [PLANNING_PATH_OR_NAME, PLANNING_PROSE],
     message:
       "use intent and decompose; retired skill names remain in an active path or reference",
   },
   {
-    paths: ["skills/work/", "evals/skills/work.md"],
+    paths: ["skills/work/", ".github/evals/skills/work.md"],
     references: [WORK_PATH_OR_NAME],
     message:
       "routing is the automatic chain entrance and phase skills are the explicit ones; the retired work skill remains in an active path or reference",
@@ -212,7 +212,7 @@ export function retiredSkillRules(repoRoot: string): Failure[] {
             throw repoFileErrorOf(error, rel);
           }
           let active = text;
-          if (rel.startsWith("evals/")) {
+          if (rel.startsWith(".github/evals/")) {
             const start = active.indexOf("\n## happy");
             if (start >= 0) active = active.slice(start);
           }

@@ -140,13 +140,13 @@ export function writeRoutingFixture(
   if (bank !== "none")
     put(
       repo,
-      "evals/skills/gate.trigger.json",
+      ".github/evals/skills/gate.trigger.json",
       bankText(bank === "mixed" ? mixedQueries() : defaultQueries(), overrides),
     );
   if (options.ghostBank)
     put(
       repo,
-      "evals/skills/ghost.trigger.json",
+      ".github/evals/skills/ghost.trigger.json",
       bankText(defaultQueries(), overrides),
     );
   return { repo, skill: "gate", ghost: "ghost" };

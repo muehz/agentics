@@ -21,7 +21,7 @@ assistants. What lives here:
 | Maintainer tooling and the conformance suite | `.github/tools/src/` (TypeScript)                                                                  |
 | Provider manifests and marketplaces          | `.antigravity-plugin/`, `.claude-plugin/`, `.github/plugin/`, `.codex-plugin/`, `.agents/plugins/` |
 | Repository documentation                     | `docs/` (see [`docs/README.md`](docs/README.md)) and the root documents                            |
-| Eval scenario banks and the eval record      | `evals/` (the eval engine lives in `.github/tools/evals/`)                                         |
+| Eval scenario banks and the eval record      | `.github/evals/` (the eval engine lives in `.github/tools/evals/`)                                 |
 
 What does **not** live here:
 
@@ -39,7 +39,7 @@ Use lowercase kebab-case for documentation, skill, and work-item directories. Go
 short lowercase names without separators, such as `secretpatterns` and `windowsraceverify`. Keep filenames required by
 providers and tools, including `SKILL.md` and `AGENTS.md`, in their required form.
 
-Shared evaluation data lives in root `evals/`; the eval engine lives in `.github/tools/evals/`. Maintainer procedures
+Shared evaluation data lives in `.github/evals/`; the eval engine lives in `.github/tools/evals/`. Maintainer procedures
 live in `docs/maintainers/`, and work items follow `docs/specs/YYYY-MM/<purpose>-<topic>/`.
 
 ## Maintainer scripts
@@ -253,7 +253,7 @@ AGENTICS_CHECKOUT="$PWD" npm --prefix .github/tools/evals test
 ```
 
 See [`.github/tools/evals/README.md`](.github/tools/evals/README.md) and
-[`evals/README.md`](evals/README.md#the-in-repo-eval-engine).
+[`.github/evals/README.md`](.github/evals/README.md#the-in-repo-eval-engine).
 
 **If you changed the release tooling (`.github/tools/src/release/`, `.github/release/`) or the PR metadata jobs or
 release workflow rules:**
@@ -317,7 +317,7 @@ or substantially changed skill also clears the introduction gate in
 before stamping `eval-status: passing`. This requires a token-efficiency pass on the body, a disposition check over any
 `references/`, and a pinned scenario bank in `evals/` with a real baseline eval.
 
-`evals/skills.yaml` holds every skill's eval result: `last-evaluated` (`never` or `YYYY-MM-DD`), `eval-status`
+`.github/evals/skills.yaml` holds every skill's eval result: `last-evaluated` (`never` or `YYYY-MM-DD`), `eval-status`
 (`passing`, `needs-revision`, or `not-run`), and, for a `passing` skill, `eval-digest`. Each directory under `skills/`
 has exactly one entry, and no `SKILL.md` frontmatter holds these fields. A new skill starts at `never` and `not-run`.
 The file also holds `model-ladders-reviewed` and the Copilot `settings`. Conformance rules `eval-record-valid`,
@@ -790,10 +790,10 @@ change to wording, links, or formatting that cannot change behavior needs no eva
 Evaluate the skill with one or both of these:
 
 - **The Agentics eval engine**, which lives in [`.github/tools/evals/`](.github/tools/evals/README.md) and runs directly
-  at the current commit ([`evals/README.md`](evals/README.md#the-in-repo-eval-engine)). Run the skill's pinned scenario
-  bank (`evals/skills/<name>.md`) against the changed skill and against `main` with `evals cycle`; if the description
-  changed, also run its trigger bank with `evals trigger` ([`evals/README.md`](evals/README.md#cli-contract)). Name the
-  commit you ran in the evidence.
+  at the current commit ([`.github/evals/README.md`](.github/evals/README.md#the-in-repo-eval-engine)). Run the skill's
+  pinned scenario bank (`.github/evals/skills/<name>.md`) against the changed skill and against `main` with
+  `evals cycle`; if the description changed, also run its trigger bank with `evals trigger`
+  ([`.github/evals/README.md`](.github/evals/README.md#cli-contract)). Name the commit you ran in the evidence.
 - **A coding tool's own eval tooling**, such as `claude plugin eval` for Claude Code, for behavior the engine cannot
   observe, such as routing or hook interaction inside a real host.
 
@@ -802,12 +802,12 @@ vary. A single passing scenario is not enough. A change to the bank goes in the 
 ([ADR 0022](docs/adr/0022-eval-strategy.md)). In the pull request's `## Verification`, name the tool, model, and
 revision you ran, give the results for the candidate and the base, and explain any criterion that fell below the bar. A
 drop below the bar does not block the merge by itself. The reviewer reads the evidence and decides, and a maintainer
-stamps `evals/skills.yaml` only after reading it.
+stamps `.github/evals/skills.yaml` only after reading it.
 
-Keep `evals/skills/<name>.md` frozen during skill-improvement iterations and never read or modify `evals/holdout/*.md`
-([Holdout blinding rule](evals/holdout/README.md#blinding-rule)). Cap focused revisions at two per frozen bank, revert
-edits that do not beat the baseline, and track bank fixture bugs separately from skill defects
-([Skill improvement loop](skills/forge/references/evals/skill-improvement-loop.md)).
+Keep `.github/evals/skills/<name>.md` frozen during skill-improvement iterations and never read or modify
+`.github/evals/holdout/*.md` ([Holdout blinding rule](.github/evals/holdout/README.md#blinding-rule)). Cap focused
+revisions at two per frozen bank, revert edits that do not beat the baseline, and track bank fixture bugs separately
+from skill defects ([Skill improvement loop](skills/forge/references/evals/skill-improvement-loop.md)).
 
 No workflow in this repository runs evals or writes eval-status stamps. A maintainer reviews the evidence before
 stamping. There is no schedule, automatic PR evaluation, or required eval gate. This is deliberate: provider runs cost
@@ -821,19 +821,19 @@ that order. `--capture` writes the verdicts and scorecards into one directory. `
 reports any criterion that fell below the bar:
 
 ```bash
-node .github/tools/evals/src/cli/main.ts baseline --capture evals/runs/<date>
-node .github/tools/evals/src/cli/main.ts baseline --compare evals/runs/<date>
+node .github/tools/evals/src/cli/main.ts baseline --capture .github/evals/runs/<date>
+node .github/tools/evals/src/cli/main.ts baseline --compare .github/evals/runs/<date>
 ```
 
 The directory comes first and the flags come after it. Run the commands from the repository root. A relative path
 resolves against the repository root, not the working directory. Pass an absolute path if that is easier.
 `--model MODEL` selects the Copilot model, and the default is `EVAL_MODEL`, then `settings.copilot-model` in
-`evals/skills.yaml`. `--rebanked "NAMES"` names the skills whose bank was re-authored after the capture, so compare
-measures them against the absolute bar instead of the old verdict. Its default is `decompose spec`.
+`.github/evals/skills.yaml`. `--rebanked "NAMES"` names the skills whose bank was re-authored after the capture, so
+compare measures them against the absolute bar instead of the old verdict. Its default is `decompose spec`.
 
-Raw local captures belong in ignored `evals/runs/`; do not commit them. The retired historical captures from 2026-08-30
-through 2026-09-06 remain recoverable through Git history at revision `7eb59f532e0cf7dc0fa91950bf02aaf9abd9df40`, under
-`.claude/evals/baselines/`.
+Raw local captures belong in ignored `.github/evals/runs/`; do not commit them. The retired historical captures from
+2026-08-30 through 2026-09-06 remain recoverable through Git history at revision
+`7eb59f532e0cf7dc0fa91950bf02aaf9abd9df40`, under `.claude/evals/baselines/`.
 
 Use `--model` and `--rebanked`, not the retired baseline script's `COPILOT_MODEL=` and `REBANKED=` variables. The
 baseline command does not interpret those variables as options.
@@ -851,8 +851,8 @@ GH_TOKEN=$(gh auth token) node .github/tools/evals/src/cli/main.ts proof --since
 
 It checks four things for each skill.
 
-- The skill's entry in `evals/skills.yaml` has an `eval-status` of `passing` or `needs-revision`. With `--since`, which
-  is optional, `last-evaluated` is a real `YYYY-MM-DD` date on or after that date.
+- The skill's entry in `.github/evals/skills.yaml` has an `eval-status` of `passing` or `needs-revision`. With
+  `--since`, which is optional, `last-evaluated` is a real `YYYY-MM-DD` date on or after that date.
 - A skill's `eval-digest` equals `evals digest`.
 - Each `needs-revision` skill has an open `skill-quality` issue titled `skill-reeval: <name> stamped needs-revision`.
 - No `passing` skill has such an issue open.

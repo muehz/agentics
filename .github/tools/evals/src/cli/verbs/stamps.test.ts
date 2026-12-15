@@ -35,7 +35,7 @@ function record(
 
 function asset(sandbox: Sandbox, name: string): void {
   sandbox.write(`skills/${name}/SKILL.md`, `# ${name}\n`);
-  sandbox.write(`evals/skills/${name}.md`, `# ${name} bank\n`);
+  sandbox.write(`.github/evals/skills/${name}.md`, `# ${name} bank\n`);
 }
 
 function commit(sandbox: Sandbox, name: string, day: number): string {
@@ -56,9 +56,9 @@ test("reports passing resets with exact Markdown and abbreviated commit ids", as
     sandbox.initGit();
     sandbox.write(".claude-plugin/plugin.json", "{}\n");
     asset(sandbox, "alpha");
-    sandbox.write("evals/skills.yaml", record({ alpha: "passing" }));
+    sandbox.write(".github/evals/skills.yaml", record({ alpha: "passing" }));
     const base = commit(sandbox, "base", 1);
-    sandbox.write("evals/skills.yaml", record({ alpha: "not-run" }));
+    sandbox.write(".github/evals/skills.yaml", record({ alpha: "not-run" }));
     const head = commit(sandbox, "head", 2);
     const expected =
       heading(base, head) +
@@ -83,17 +83,17 @@ test("reports edited, new and missing-base-bank assets in Go order", async () =>
     sandbox.initGit();
     asset(sandbox, "alpha");
     asset(sandbox, "gamma");
-    sandbox.remove("evals/skills/gamma.md");
+    sandbox.remove(".github/evals/skills/gamma.md");
     sandbox.write(
-      "evals/skills.yaml",
+      ".github/evals/skills.yaml",
       record({ alpha: "not-run", gamma: "not-run" }),
     );
     const base = commit(sandbox, "base", 1);
     sandbox.write("skills/alpha/SKILL.md", "edited\n");
     asset(sandbox, "beta");
-    sandbox.write("evals/skills/gamma.md", "new bank\n");
+    sandbox.write(".github/evals/skills/gamma.md", "new bank\n");
     sandbox.write(
-      "evals/skills.yaml",
+      ".github/evals/skills.yaml",
       record({ alpha: "not-run", beta: "not-run", gamma: "not-run" }),
     );
     const head = commit(sandbox, "head", 2);
@@ -109,7 +109,7 @@ test("reports edited, new and missing-base-bank assets in Go order", async () =>
         "\n### Content changed while not-run\n\n" +
         "- `skills/alpha/SKILL.md`\n" +
         "- `skills/beta/SKILL.md` (new)\n" +
-        "- `skills/gamma/SKILL.md` (evals/skills/gamma.md missing at the merge base)\n",
+        "- `skills/gamma/SKILL.md` (.github/evals/skills/gamma.md missing at the merge base)\n",
     );
     assert.equal(io.stderrText, "");
   } finally {
@@ -123,7 +123,7 @@ test("negative: a printed non-comparable report exits zero", async () => {
     sandbox.initGit();
     asset(sandbox, "alpha");
     const base = commit(sandbox, "before record", 1);
-    sandbox.write("evals/skills.yaml", record({ alpha: "not-run" }));
+    sandbox.write(".github/evals/skills.yaml", record({ alpha: "not-run" }));
     const head = commit(sandbox, "record added", 2);
     const io = fakeIo({ cwd: sandbox.root, env: {} });
     assert.equal(
@@ -134,7 +134,7 @@ test("negative: a printed non-comparable report exits zero", async () => {
     assert.equal(
       io.stdoutText,
       heading(base, head) +
-        "\nnot comparable: base predates evals/skills.yaml; merge or rebase main\n",
+        "\nnot comparable: base predates .github/evals/skills.yaml; merge or rebase main\n",
     );
     assert.equal(io.stderrText, "");
   } finally {
@@ -253,14 +253,14 @@ test("digest, check and stamps agree on shared guidance, a root template and unr
     const names = ["alpha", "beta", "gamma"];
     const asset = "skills/alpha/SKILL.md";
     const guide = "skills/beta/references/guide.md";
-    const yaml = "evals/skills.yaml";
+    const yaml = ".github/evals/skills.yaml";
     const initial = record({
       alpha: "not-run",
       beta: "not-run",
       gamma: "not-run",
     });
     s.write(yaml, initial);
-    for (const path of [asset, "evals/skills/alpha.md"])
+    for (const path of [asset, ".github/evals/skills/alpha.md"])
       s.write(
         path.replace("alpha", "gamma"),
         s.read(path).toString().replaceAll("alpha", "gamma"),
@@ -300,7 +300,7 @@ test("digest, check and stamps agree on shared guidance, a root template and unr
     // Independently framed bank, entrypoint, both guides and template, in byte order.
     assert.equal(
       before.get("alpha"),
-      "f484935ce79c550a3f7ff4be29c1492bff5e8fad650904d59f0d4bb8f62dc120",
+      "07acd0c3777ec57e9c2066a98554f343ea5d05669d91af5a76f38505953d5bff",
     );
     let day = 1;
     for (const [path, changed] of [
@@ -372,7 +372,7 @@ test("the actual stamps CLI reports cross-method evaluations in byte-sorted skil
     ])
       asset(sandbox, name);
     sandbox.write(
-      "evals/skills.yaml",
+      ".github/evals/skills.yaml",
       record(
         {
           alpha: "passing",
@@ -394,7 +394,7 @@ test("the actual stamps CLI reports cross-method evaluations in byte-sorted skil
     sandbox.write("skills/delta/SKILL.md", "edited delta\n");
     sandbox.write("skills/delta-extra/SKILL.md", "edited delta-extra\n");
     sandbox.write(
-      "evals/skills.yaml",
+      ".github/evals/skills.yaml",
       record(
         {
           alpha: "needs-revision",
@@ -445,14 +445,14 @@ test(
     try {
       sandbox.initGit();
       asset(sandbox, "alpha");
-      sandbox.write("evals/skills.yaml", record({ alpha: "passing" }));
+      sandbox.write(".github/evals/skills.yaml", record({ alpha: "passing" }));
       const stale = commit(sandbox, "stale event base", 1);
       fixtureGit(sandbox, ["checkout", "-b", "feature"]);
       sandbox.write("README.md", "feature work\n");
       commit(sandbox, "feature work", 2);
       fixtureGit(sandbox, ["checkout", "main"]);
       sandbox.write("skills/alpha/SKILL.md", "edited on main\n");
-      sandbox.write("evals/skills.yaml", record({ alpha: "not-run" }));
+      sandbox.write(".github/evals/skills.yaml", record({ alpha: "not-run" }));
       const main = commit(sandbox, "main reset", 3);
       fixtureGit(sandbox, ["checkout", "feature"]);
       fixtureGit(sandbox, ["merge", "--no-edit", "main"]);
@@ -508,10 +508,10 @@ test(
         "last-evaluated: never",
         "last-evaluated: 2026-09-01",
       );
-      sandbox.write("evals/skills.yaml", original);
+      sandbox.write(".github/evals/skills.yaml", original);
       const base = commit(sandbox, "base", 1);
       sandbox.write(
-        "evals/skills.yaml",
+        ".github/evals/skills.yaml",
         original.replace(
           "last-evaluated: 2026-09-01",
           "last-evaluated: 2026-09-29",
@@ -543,29 +543,40 @@ test(
       sandbox.initGit();
       asset(sandbox, "alpha");
       const baseRecord = record({ alpha: "passing" }).replaceAll("\n", "\r\n");
-      sandbox.write("evals/skills.yaml", baseRecord);
+      sandbox.write(".github/evals/skills.yaml", baseRecord);
       const base = commit(sandbox, "CRLF base", 1);
       sandbox.write("skills/alpha/SKILL.md", "edited\n");
       const headRecord = record({ alpha: "not-run" }).replaceAll("\n", "\r\n");
-      sandbox.write("evals/skills.yaml", headRecord);
+      sandbox.write(".github/evals/skills.yaml", headRecord);
       const head = commit(sandbox, "CRLF head", 2);
       assert.deepEqual(
-        fixtureGit(sandbox, ["cat-file", "-p", `${base}:evals/skills.yaml`]),
+        fixtureGit(sandbox, [
+          "cat-file",
+          "-p",
+          `${base}:.github/evals/skills.yaml`,
+        ]),
         Buffer.from(baseRecord),
       );
       assert.deepEqual(
-        fixtureGit(sandbox, ["cat-file", "-p", `${head}:evals/skills.yaml`]),
+        fixtureGit(sandbox, [
+          "cat-file",
+          "-p",
+          `${head}:.github/evals/skills.yaml`,
+        ]),
         Buffer.from(headRecord),
       );
       assert.ok(headRecord.includes("\r\n"));
-      sandbox.write("evals/skills.yaml", "dirty record must not be read\n");
+      sandbox.write(
+        ".github/evals/skills.yaml",
+        "dirty record must not be read\n",
+      );
       assert.equal(
         await actualStamps(sandbox, ["--base", base, "--head", head]),
         heading(base, head) +
           "\n### Moved from passing\n\n- `skills/alpha/SKILL.md`: passing -> not-run\n\n### Content changed while not-run\n\nnone\n",
       );
       assert.equal(
-        sandbox.read("evals/skills.yaml").toString(),
+        sandbox.read(".github/evals/skills.yaml").toString(),
         "dirty record must not be read\n",
       );
       assert.equal(
@@ -586,9 +597,9 @@ test(
     try {
       sandbox.initGit();
       sandbox.write("skills/beta/SKILL.md", "Skill\n");
-      sandbox.write("evals/skills/beta.md", "Bank\n");
+      sandbox.write(".github/evals/skills/beta.md", "Bank\n");
       sandbox.write("skills/beta/references/sub/a.txt", "Reference\r\n");
-      sandbox.write("evals/skills.yaml", record({ beta: "not-run" }));
+      sandbox.write(".github/evals/skills.yaml", record({ beta: "not-run" }));
       const base = commit(sandbox, "reference base", 1);
       const baseDigest = computeRootDigest(sandbox.root, "beta");
       sandbox.write("skills/beta/references/sub/a.txt", "Changed\r\n");

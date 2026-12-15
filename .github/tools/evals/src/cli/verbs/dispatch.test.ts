@@ -53,7 +53,7 @@ const help = `Usage of evals dispatch:
   -copilot-grader-provider value
     \tgrader CLI for copilot (claude|codex|copilot|agy)
   -model string
-    \tCopilot model (default: EVAL_MODEL, then settings.copilot-model in evals/skills.yaml)
+    \tCopilot model (default: EVAL_MODEL, then settings.copilot-model in .github/evals/skills.yaml)
   -out string
     \tnew evidence directory (run only)
   -repo string
@@ -153,7 +153,7 @@ test("select without any model source refuses with the model text", async () => 
   assert.equal(code, 2);
   assert.ok(
     got.stderrText.startsWith(
-      "evals dispatch: no Copilot model: pass --model, set EVAL_MODEL, or record settings.copilot-model in evals/skills.yaml (evals/skills.yaml: open ",
+      "evals dispatch: no Copilot model: pass --model, set EVAL_MODEL, or record settings.copilot-model in .github/evals/skills.yaml (.github/evals/skills.yaml: open ",
     ),
     got.stderrText,
   );
@@ -304,7 +304,7 @@ const bananaRecord =
 
 // oracle: TestDispatchCopilotVersionRefusesUnparsableRecord
 test("negative: only run reads the Copilot version pin", async () => {
-  const box = checkout({ "evals/skills.yaml": bananaRecord });
+  const box = checkout({ ".github/evals/skills.yaml": bananaRecord });
   const selected = io(tempDir());
   assert.equal(
     await run(
@@ -322,7 +322,7 @@ test("negative: only run reads the Copilot version pin", async () => {
   );
   assert.equal(
     ran.stderrText,
-    'evals dispatch: evals/skills.yaml: settings.copilot-version must be a dotted numeric version, got "banana"\n',
+    'evals dispatch: .github/evals/skills.yaml: settings.copilot-version must be a dotted numeric version, got "banana"\n',
   );
   assert.equal(code, 2);
   assert.equal(existsSync(out), false);

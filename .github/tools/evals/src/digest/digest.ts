@@ -4,6 +4,7 @@ import { quoteDiagnostic, simpleFoldKey, sortBytes } from "../encoding/text.ts";
 import { configurationGuidance } from "../packet/references.ts";
 import { skillTarget } from "../packet/target.ts";
 import { isNotExist } from "../platform/fs-error.ts";
+import { EVALS_SKILLS_DIR } from "../repo/eval-paths.ts";
 import { dirTree, type Tree, type TreeKind } from "../repo/tree.ts";
 
 /** Mirror the packet reader's exact spelling policy, refusing even same-owner links. */
@@ -103,7 +104,7 @@ export interface DigestMembership {
 /** Names a skill's required digest files and walked directories; does not validate `name`. */
 export function digestMembership(name: string): DigestMembership {
   return {
-    files: [`skills/${name}/SKILL.md`, `evals/skills/${name}.md`],
+    files: [`skills/${name}/SKILL.md`, `${EVALS_SKILLS_DIR}/${name}.md`],
     directories: [`skills/${name}/references`],
   };
 }

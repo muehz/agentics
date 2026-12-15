@@ -133,7 +133,7 @@ test("the prohibition, the homes, the roots and the window hold their pinned val
   assert.deepEqual(ATTRIBUTION_HOMES, [GIT, COMMIT]);
   assert.deepEqual(ROOTS, [
     "skills",
-    "evals/skills",
+    ".github/evals/skills",
     "docs/guide",
     "docs/surfaces",
   ]);
@@ -340,7 +340,7 @@ for (const text of [
 }
 
 for (const rel of [
-  "evals/skills/git.md",
+  ".github/evals/skills/git.md",
   "docs/guide/05-build.md",
   "docs/surfaces/codex.md",
 ]) {
@@ -434,10 +434,10 @@ test("home findings sort together with walk findings from a later root, by path"
   await withSkillsRepo(async (root) => {
     addSkill(root, "git", { body: "No rule here.\n" });
     writeFile(root, "docs/guide/x.md", "Generated-by: x");
-    writeFile(root, "evals/skills/y.md", "Generated-by: x");
+    writeFile(root, ".github/evals/skills/y.md", "Generated-by: x");
     assert.deepEqual(await findings(root), [
+      stray(".github/evals/skills/y.md"),
       stray("docs/guide/x.md"),
-      stray("evals/skills/y.md"),
       home(GIT),
     ]);
   });
@@ -934,9 +934,9 @@ test("a trailer under the evals skills directory", async () => {
   assert.deepEqual(
     await auditSlice(
       CONTENT_SLICE,
-      put("evals/skills/bank.md", "Assisted-by: Claude\n"),
+      put(".github/evals/skills/bank.md", "Assisted-by: Claude\n"),
     ),
-    { failures: [stray("evals/skills/bank.md")] },
+    { failures: [stray(".github/evals/skills/bank.md")] },
   );
 });
 

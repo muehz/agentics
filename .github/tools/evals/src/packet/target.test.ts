@@ -58,7 +58,7 @@ test("skillTarget resolves the authoritative skill and harness paths", () => {
   assert.equal(target.kind, "skill");
   assert.equal(target.name, "docs");
   assert.equal(target.asset, "skills/docs/SKILL.md");
-  assert.equal(target.bank, "evals/skills/docs.md");
+  assert.equal(target.bank, ".github/evals/skills/docs.md");
   assert.equal(
     target.rubric,
     "skills/forge/references/evals/skill-eval-criteria.md",
@@ -95,7 +95,7 @@ test("skillTarget itself does not validate and cleans joined paths like Go path.
   const target = skillTarget("../x");
   assert.equal(target.name, "../x");
   assert.equal(target.asset, "x/SKILL.md");
-  assert.equal(target.bank, "evals/x.md");
+  assert.equal(target.bank, ".github/evals/x.md");
   assert.equal(target.owns("x/references/a.md"), true);
   assert.equal(target.owns("skills/../x/references/a.md"), false);
 });
@@ -105,7 +105,7 @@ test("targetForAsset recovers the skill target", () => {
     const target = targetForAsset(`skills/${name}/SKILL.md`);
     assert.equal(target.name, name);
     assert.equal(target.asset, `skills/${name}/SKILL.md`);
-    assert.equal(target.bank, `evals/skills/${name}.md`);
+    assert.equal(target.bank, `.github/evals/skills/${name}.md`);
     assert.equal(target.owns(`skills/${name}/references/a.md`), true);
   }
 });

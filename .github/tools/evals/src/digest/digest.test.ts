@@ -19,7 +19,7 @@ import {
 
 test("only eligible destinations enter guidance observations, even when absent or directories", () => {
   const excluded = [
-    "evals/skills.yaml",
+    ".github/evals/skills.yaml",
     "evals/SKILLS.YAML",
     "evals/fixtures/a/file.md",
     "evals/Fixtures/a/file.md",
@@ -29,7 +29,7 @@ test("only eligible destinations enter guidance observations, even when absent o
     "skills/a/references/.git/data",
   ];
   const asset = "skills/a/SKILL.md";
-  const bank = "evals/skills/a.md";
+  const bank = ".github/evals/skills/a.md";
   const tree = treeFromFiles([
     {
       path: asset,
@@ -49,7 +49,10 @@ test("only eligible destinations enter guidance observations, even when absent o
     {
       ...tree,
       lstat(path) {
-        assert.ok(!/\.git|fixtures|skills\.yaml/i.test(path), path);
+        assert.ok(
+          !/(?:^|\/)\.git(?:\/|$)|fixtures|skills\.yaml/i.test(path),
+          path,
+        );
         return tree.lstat(path);
       },
     },
@@ -62,7 +65,7 @@ test("only eligible destinations enter guidance observations, even when absent o
 test("reserved _eval namespace refusal takes precedence over excluded guidance names", () => {
   const tree = treeFromFiles([
     { path: "skills/a/SKILL.md", data: "[bad](../../_eval/.git/config)\n" },
-    { path: "evals/skills/a.md", data: "bank" },
+    { path: ".github/evals/skills/a.md", data: "bank" },
   ]);
   assert.throws(
     () => captureDigest(tree, "a"),
@@ -79,12 +82,28 @@ interface Vector {
 const vectors: Vector[] = JSON.parse(
   readFileSync(new URL("./vectors/digest.json", import.meta.url), "utf8"),
 );
+function adaptVectorFiles(
+  files: Record<string, string>,
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(files).map(([rel, bytes]) => [
+      rel.replace(/^evals\/skills\//, ".github/evals/skills/"),
+      bytes,
+    ]),
+  );
+}
 function fixture(vector: Vector) {
   const sandbox = createSandbox();
-  for (const [path, bytes] of Object.entries(vector.files))
+  for (const [path, bytes] of Object.entries(adaptVectorFiles(vector.files)))
     sandbox.write(path, Buffer.from(bytes, "base64"));
   for (const path of vector.dirs)
-    mkdirSync(join(sandbox.root, path), { recursive: true });
+    mkdirSync(
+      join(
+        sandbox.root,
+        path.replace(/^evals\/skills(?=\/|$)/, ".github/evals/skills"),
+      ),
+      { recursive: true },
+    );
   return sandbox;
 }
 // Latin-1 maps bytes one-to-one so the test can normalize even binary vectors
@@ -122,7 +141,7 @@ test("V2 versions the historical frames even when membership is unchanged", () =
     try {
       const expected = createHash("sha256")
         .update("eval-digest-v2\n")
-        .update(vectorFrames(vector.files))
+        .update(vectorFrames(adaptVectorFiles(vector.files)))
         .digest("hex");
       const actual = computeRootDigest(sandbox.root, "a");
       assert.equal(actual, expected, vector.name);
@@ -184,9 +203,10 @@ test("rejects every symlink component and non-regular digest input", () => {
       "skills/a/SKILL.md",
       "skills/a/references",
       "skills/a/references/x.md",
-      "evals",
-      "evals/skills",
-      "evals/skills/a.md",
+      ".github",
+      ".github/evals",
+      ".github/evals/skills",
+      ".github/evals/skills/a.md",
     ]) {
       const tree: Tree = {
         ...real,
@@ -213,11 +233,11 @@ test("rejects every symlink component and non-regular digest input", () => {
 });
 test("fixed inputs reject case aliases before reading the affected bytes", () => {
   const asset = "skills/a/SKILL.md";
-  const bank = "evals/skills/a.md";
+  const bank = ".github/evals/skills/a.md";
   const unlinked = "skills/a/references/nested/file.md";
   for (const [path, alias, keepExact] of [
-    [bank, "evals/skills/A.md", true],
-    [bank, "evals/Skills/a.md", false],
+    [bank, ".github/evals/skills/A.md", true],
+    [bank, ".github/evals/Skills/a.md", false],
     [asset, "skills/a/skill.md", true],
     [asset, "skills/A/SKILL.md", false],
     [unlinked, "skills/a/references/nested/File.md", true],
@@ -251,12 +271,12 @@ test("required bank errors remain unwrapped and evidence is not input", () => {
   try {
     const tree = dirTree(sandbox.root);
     const before = computeDigest(tree, "a");
-    sandbox.write("evals/skills.yaml", "evidence");
+    sandbox.write(".github/evals/skills.yaml", "evidence");
     assert.equal(computeDigest(tree, "a"), before);
-    sandbox.remove("evals/skills/a.md");
+    sandbox.remove(".github/evals/skills/a.md");
     let expected: unknown;
     try {
-      tree.lstat("evals/skills/a.md");
+      tree.lstat(".github/evals/skills/a.md");
     } catch (error) {
       expected = error;
     }
@@ -268,7 +288,7 @@ test("required bank errors remain unwrapped and evidence is not input", () => {
     const throwing: Tree = {
       ...tree,
       lstat: (path) => {
-        if (path === "evals/skills/a.md") throw sentinel;
+        if (path === ".github/evals/skills/a.md") throw sentinel;
         return tree.lstat(path);
       },
     };
@@ -301,7 +321,7 @@ test("native and in-memory trees digest the same explicit input bytes", () => {
       "---\nname: demo\nmetadata:\n    surfaces: [codex]\n---\nBody\r\n",
     "skills/demo/references/a.md": "Reference A\n",
     "skills/demo/references/sub/b.md": "Reference B\n",
-    "evals/skills/demo.md": "# Synthetic bank\n",
+    ".github/evals/skills/demo.md": "# Synthetic bank\n",
   };
   const sandbox = createSandbox();
   try {
@@ -324,7 +344,7 @@ test("former evaluation stamp lines remain digest input at either indent and new
     for (const newline of ["\n", "\r\n"]) {
       const sandbox = createSandbox();
       try {
-        sandbox.write("evals/skills/demo.md", "# Synthetic bank\n");
+        sandbox.write(".github/evals/skills/demo.md", "# Synthetic bank\n");
         const skill = `---\nname: demo\nmetadata:\n${indent}surfaces: [codex]\n${indent}last-evaluated: old-date\n${indent}eval-status: not-run\n${indent}eval-digest: old-digest\n---\nBody\n`;
         const write = (text: string) =>
           sandbox.write("skills/demo/SKILL.md", text.replaceAll("\n", newline));
@@ -368,7 +388,7 @@ test("frontmatter nested scalar body and later-document bytes all change the dig
           "skills/demo/SKILL.md": skill,
           "skills/demo/references/a.md": "Reference A\n",
           "skills/demo/references/z.md": "Reference Z\n",
-          "evals/skills/demo.md": "# Synthetic bank\n",
+          ".github/evals/skills/demo.md": "# Synthetic bank\n",
         };
         const write = (path: string, text: string) =>
           sandbox.write(path, text.replaceAll("\n", newline));
@@ -422,7 +442,7 @@ test("stamp-like keys in unrelated mappings remain digest input", () => {
   for (const prefix of ["other:\n", "metadata:\n  nested:\n"]) {
     const sandbox = createSandbox();
     try {
-      sandbox.write("evals/skills/demo.md", "# Synthetic bank\n");
+      sandbox.write(".github/evals/skills/demo.md", "# Synthetic bank\n");
       const skill = `---\nname: demo\n${prefix}    eval-status: unrelated\n---\nBody\n`;
       sandbox.write("skills/demo/SKILL.md", skill);
       const before = computeRootDigest(sandbox.root, "demo");
@@ -449,7 +469,7 @@ test("guidance frames count each reachable path once despite cycles and overlap"
     "skills/a/references/guide.md":
       "[cycle](../SKILL.md) [long](../../../shared.md)",
     "skills/a/references/unlinked.md": "[other](../../../ignored.md)",
-    "evals/skills/a.md": "[other](../../ignored.md)",
+    ".github/evals/skills/a.md": "[other](../../ignored.md)",
     "shared.md": "[leaf](é.bin) [again](é.bin)",
     "é.bin": Buffer.from([0xff, 13, 10, 0]),
   };
@@ -487,7 +507,7 @@ test("guidance additions, renames and removals change the digest with the source
   const s = createSandbox();
   t.after(() => s.dispose());
   s.write("skills/a/SKILL.md", "[guide](../../guide.md)");
-  s.write("evals/skills/a.md", "bank");
+  s.write(".github/evals/skills/a.md", "bank");
   s.write("guide.md", "[a](a.txt) [b](b.txt)");
   const digest = () => computeRootDigest(s.root, "a");
   const missing = digest();
@@ -505,9 +525,9 @@ test("guidance additions, renames and removals change the digest with the source
 test("guidance expands the runner only for its owner, and never seeds from the rubric", () => {
   const tree = treeFromFiles([
     { path: "skills/forge/SKILL.md", data: "forge" },
-    { path: "evals/skills/forge.md", data: "bank" },
+    { path: ".github/evals/skills/forge.md", data: "bank" },
     { path: "skills/a/SKILL.md", data: "a" },
-    { path: "evals/skills/a.md", data: "bank" },
+    { path: ".github/evals/skills/a.md", data: "bank" },
     { path: SKILL_RUNNER_FILE, data: "[runner](../../../../runner.md)" },
     { path: RUBRIC_FILE, data: "[rubric](../../../../rubric.md)" },
     { path: "runner.md", data: "runner" },
@@ -521,7 +541,7 @@ test("guidance expands the runner only for its owner, and never seeds from the r
 });
 
 test("guidance rejects unsafe and reserved references, aliases, links and failed reads", () => {
-  const bank = { path: "evals/skills/a.md", data: "bank" };
+  const bank = { path: ".github/evals/skills/a.md", data: "bank" };
   const asset = { path: "skills/a/SKILL.md", data: "[run](scripts/run.sh)" };
   const script = { path: "skills/a/scripts/run.sh", data: "run" };
   for (const [data, error] of [
@@ -576,7 +596,7 @@ test("guidance rejects unsafe and reserved references, aliases, links and failed
 
 test("membership names two required files and one walked directory", () => {
   assert.deepEqual(digestMembership("alpha"), {
-    files: ["skills/alpha/SKILL.md", "evals/skills/alpha.md"],
+    files: ["skills/alpha/SKILL.md", ".github/evals/skills/alpha.md"],
     directories: ["skills/alpha/references"],
   });
 });
@@ -585,7 +605,7 @@ test("each revision discovers its own root template without opening unrelated bl
   const s = createSandbox();
   try {
     s.initGit();
-    s.write("evals/skills/a.md", "bank\n");
+    s.write(".github/evals/skills/a.md", "bank\n");
     s.write("unrelated.txt", "unrelated");
     s.write("one.txt", "first");
     s.write("two.txt", "second");
@@ -622,7 +642,7 @@ test("each revision discovers its own root template without opening unrelated bl
 test("fixtures in the evaluated checkout are not digest input", () => {
   const base = [
     { path: "skills/demo/SKILL.md", data: "Skill\n" },
-    { path: "evals/skills/demo.md", data: "Bank\n" },
+    { path: ".github/evals/skills/demo.md", data: "Bank\n" },
   ];
   const without = computeDigest(treeFromFiles(base), "demo");
   const withFixture = computeDigest(
@@ -648,7 +668,7 @@ test("linked submodule directories agree across disk, load, and revisionTree", (
       "skills/alpha/SKILL.md",
       "[sub](../../vendor/sub) [missing](../../vendor/sub/absent.md)\n",
     );
-    s.write("evals/skills/alpha.md", "bank\n");
+    s.write(".github/evals/skills/alpha.md", "bank\n");
     s.commitAll("base", "2026-01-01T00:00:00Z");
     const base = resolve(s.root, "HEAD");
     const git = (args: string[], input?: string) =>

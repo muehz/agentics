@@ -52,7 +52,7 @@ async function dispatchWorkspace(
 function assertSmokeReport(text: string, bankHash: string) {
   for (const part of [
     "Workspace smoke",
-    "evals/workspace/git.md",
+    ".github/evals/workspace/git.md",
     bankHash,
     "smoke 2/2",
   ])
@@ -72,7 +72,8 @@ function assertSmokeReport(text: string, bankHash: string) {
 for (const canonical of ["conflicting", "absent"]) {
   test(`workspace dispatch runs both cases, supports inspection and refuses stamp when the canonical bank is ${canonical}`, async (t) => {
     const h = workspaceHarness(t);
-    if (canonical === "absent") unlinkSync(join(h.repo, "evals/skills/git.md"));
+    if (canonical === "absent")
+      unlinkSync(join(h.repo, ".github/evals/skills/git.md"));
     execFileSync("git", ["init", "--quiet", "--initial-branch=main"], {
       cwd: h.repo,
       env: isolatedGitEnv({
@@ -82,7 +83,7 @@ for (const canonical of ["conflicting", "absent"]) {
         systemConfigPath: "",
       }),
     });
-    const yaml = join(h.repo, "evals/skills.yaml");
+    const yaml = join(h.repo, ".github/evals/skills.yaml");
     const before = readFileSync(yaml);
     const { exit, calls } = await dispatchWorkspace(h);
     assert.equal(exit, 0, h.io.stderrText + h.io.stdoutText);
@@ -97,7 +98,7 @@ for (const canonical of ["conflicting", "absent"]) {
         skill: "git",
         scenario: "smoke",
         providers: ["codex"],
-        bank: "evals/workspace/git.md",
+        bank: ".github/evals/workspace/git.md",
         bank_sha256: bankHash,
         prompt_sha256: hash(
           "sha256",

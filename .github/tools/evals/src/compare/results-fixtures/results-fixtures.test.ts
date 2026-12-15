@@ -654,17 +654,17 @@ test("a checkout holds the manifest, skills, banks, and record the stamp scenari
   });
   assert.deepEqual(files(root), [
     ".claude-plugin/plugin.json",
-    "evals/skills.yaml",
-    "evals/skills/alpha.md",
-    "evals/skills/beta.md",
-    "evals/skills/gamma.md",
+    ".github/evals/skills.yaml",
+    ".github/evals/skills/alpha.md",
+    ".github/evals/skills/beta.md",
+    ".github/evals/skills/gamma.md",
     "skills/alpha/SKILL.md",
     "skills/beta/SKILL.md",
     "skills/gamma/SKILL.md",
   ]);
   assert.equal(digests.get("alpha"), computeRootDigest(root, "alpha"));
   assert.equal(digests.get("alpha"), checkoutDigest(root, "alpha"));
-  const record = read(root, "evals/skills.yaml").toString();
+  const record = read(root, ".github/evals/skills.yaml").toString();
   assert.match(
     record,
     new RegExp(
@@ -677,7 +677,7 @@ test("a checkout holds the manifest, skills, banks, and record the stamp scenari
 test("a record with CRLF has CRLF on every line and keeps its comment lines", () => {
   const root = temp();
   writeCheckout(root, { lineEnding: "crlf", comments: true });
-  const text = read(root, "evals/skills.yaml").toString();
+  const text = read(root, ".github/evals/skills.yaml").toString();
   assert.equal(text.replace(/\r\n/g, "").includes("\n"), false);
   assert.equal(text.split("\r\n").length - 1, text.split("\n").length - 1);
   assert.ok(
@@ -693,13 +693,13 @@ test("a checkout can omit the record or its skills block", () => {
   const withoutFile = temp();
   writeCheckout(withoutFile, { withoutRecord: true });
   assert.equal(
-    existsSync(path.join(withoutFile, "evals", "skills.yaml")),
+    existsSync(path.join(withoutFile, ".github", "evals", "skills.yaml")),
     false,
   );
   const withoutBlock = temp();
   writeCheckout(withoutBlock, { withoutSkillsBlock: true });
   assert.doesNotMatch(
-    read(withoutBlock, "evals/skills.yaml").toString(),
+    read(withoutBlock, ".github/evals/skills.yaml").toString(),
     /skills:/,
   );
 });

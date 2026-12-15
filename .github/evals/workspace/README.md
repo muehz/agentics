@@ -6,11 +6,11 @@ smoke fixtures bundled in `.github/tools/evals/fixtures/` (`evals/fixtures/<skil
 deterministic post-run file/git checks (`file-exists`, `file-absent`, `file-unchanged`, `file-matches`, `commit-count`,
 `git-clean`, `branch-name`).
 
-## Why these banks live outside `evals/skills/`
+## Why these banks live outside `.github/evals/skills/`
 
-Canonical scenario banks under [`evals/skills/`](../skills/README.md) must stay portable across every provider and host
-OS (`claude`, `codex`, and `copilot` on Linux, macOS, and Windows). Disposable `Workspace:` execution fails closed where
-no verified OS filesystem/network sandbox is active:
+Canonical scenario banks under [`.github/evals/skills/`](../skills/README.md) must stay portable across every provider
+and host OS (`claude`, `codex`, and `copilot` on Linux, macOS, and Windows). Disposable `Workspace:` execution fails
+closed where no verified OS filesystem/network sandbox is active:
 
 | Provider | Linux / macOS                     | Windows (`win32`)                                                               |
 | -------- | --------------------------------- | ------------------------------------------------------------------------------- |
@@ -18,8 +18,9 @@ no verified OS filesystem/network sandbox is active:
 | Claude   | Supported (bubblewrap / Seatbelt) | Refused fail-closed                                                             |
 | Copilot  | Refused fail-closed               | Refused fail-closed                                                             |
 
-Keeping `Workspace:` banks under `evals/workspace/` preserves full cross-provider portability for `evals cycle` while
-giving maintainers deterministic repo-level checks for skills that edit files, run tests, and manipulate Git state.
+Keeping `Workspace:` banks under `.github/evals/workspace/` preserves full cross-provider portability for `evals cycle`
+while giving maintainers deterministic repo-level checks for skills that edit files, run tests, and manipulate Git
+state.
 
 ## Banks and bundled fixtures
 
@@ -34,14 +35,14 @@ giving maintainers deterministic repo-level checks for skills that edit files, r
 
 ## Running a workspace smoke bank
 
-Build a standalone packet targeting the skill, copy the desired `evals/workspace/<skill>.md` over `_eval/bank.md`,
-refresh the `Sub-scenarios under this heading:` block in `prompt.md` so it matches the workspace bank's single
-sub-scenario rather than the canonical bank's sub-scenarios, and invoke the in-repo `evals` CLI on the packet:
+Build a standalone packet targeting the skill, copy the desired `.github/evals/workspace/<skill>.md` over
+`_eval/bank.md`, refresh the `Sub-scenarios under this heading:` block in `prompt.md` so it matches the workspace bank's
+single sub-scenario rather than the canonical bank's sub-scenarios, and invoke the in-repo `evals` CLI on the packet:
 
 ```bash
 # Example on Linux / macOS (both Claude and Codex supported):
 node .github/tools/evals/src/cli/main.ts packet --repo . --skill tdd --scenario happy --configuration with_skill --out /tmp/ws-tdd-packet
-cp evals/workspace/tdd.md /tmp/ws-tdd-packet/_eval/bank.md
+cp .github/evals/workspace/tdd.md /tmp/ws-tdd-packet/_eval/bank.md
 node -e '
 const fs = require("node:fs");
 const bank = fs.readFileSync("/tmp/ws-tdd-packet/_eval/bank.md", "utf8");

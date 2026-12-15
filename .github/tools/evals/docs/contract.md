@@ -53,7 +53,7 @@ before launching any provider process with a `PosixProcessCapabilityError` namin
 | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- | -------------------------------------------------------------------- |
 | `check --repo <agentics> --json`                                                                           | Conformance, the `eval-check` family in local validation | The JSON lines described [below](#evals-check---json)                |
 | `digest --skill <name> --repo <agentics>`                                                                  | Authors, before and after an eval run                    | One line: the 64-character lowercase hex digest                      |
-| `stamp --results <dir> --skill <name> --repo <agentics>`                                                   | Authors, after a cycle                                   | The updated entry in `evals/skills.yaml`                             |
+| `stamp --results <dir> --skill <name> --repo <agentics>`                                                   | Authors, after a cycle                                   | The updated entry in `.github/evals/skills.yaml`                     |
 | `stamps --base <ref> --head <ref> --repo <agentics>`                                                       | Authors and reviewers comparing two revisions            | Markdown on stdout, or a line starting `not comparable:` with exit 0 |
 | `settings --repo <agentics>`                                                                               | Eval runs that need the Copilot model and CLI version    | `copilot-model=<value>` and `copilot-version=<value>` lines          |
 | `dispatch select\|run --repo <agentics> [--model <m>] [--out <dir>]`                                       | Fleet eval runs                                          | The selection JSON, and the results directory                        |
@@ -113,9 +113,9 @@ object per line:
 For example, a checkout with one skill and no eval data prints:
 
 ```text
-{"rule":"eval-record-valid","path":"evals/skills.yaml","message":"missing; every skill's eval result is recorded here"}
-{"rule":"eval-bank-readme","path":"evals/skills/README.md","message":"scenario-bank directory README is missing"}
-{"rule":"eval-bank-present","path":"evals/skills/demo.md","message":"missing pinned scenario bank for skill 'demo'"}
+{"rule":"eval-record-valid","path":".github/evals/skills.yaml","message":"missing; every skill's eval result is recorded here"}
+{"rule":"eval-bank-readme","path":".github/evals/skills/README.md","message":"scenario-bank directory README is missing"}
+{"rule":"eval-bank-present","path":".github/evals/skills/demo.md","message":"missing pinned scenario bank for skill 'demo'"}
 {"done":true,"failures":3}
 ```
 
@@ -208,11 +208,11 @@ differing grader providers as `incompatible: grader provider differs`, differing
 `incompatible: grader model differs` or differing subject/grader effort as
 `incompatible: <provider> <role> effort differs (baseline <...>, candidate <...>)`.
 
-`stamp` requires a verified grading method and records it as `grading-method` in the evaluated `evals/skills.yaml`
-entry. Evaluated entries accept `self-graded-v1` and `separate-provider-v1`. An omitted method on an evaluated entry
-reads as `self-graded-v1`. A `not-run` entry must omit the field. For skills present and evaluated in both revisions,
-`stamps` lists differing methods in its `Incomparable grading methods` table. A cross-method reset still appears in the
-reset section. See the [two-stage grading guide](engine.md#two-stage-grading).
+`stamp` requires a verified grading method and records it as `grading-method` in the evaluated
+`.github/evals/skills.yaml` entry. Evaluated entries accept `self-graded-v1` and `separate-provider-v1`. An omitted
+method on an evaluated entry reads as `self-graded-v1`. A `not-run` entry must omit the field. For skills present and
+evaluated in both revisions, `stamps` lists differing methods in its `Incomparable grading methods` table. A
+cross-method reset still appears in the reset section. See the [two-stage grading guide](engine.md#two-stage-grading).
 
 ### Optional Workspace hooks
 
@@ -232,16 +232,16 @@ denial or healthy `unobserved` result permits grading. Hook or publication failu
 
 Paths are relative to the Agentics checkout root.
 
-| Path                                       | Used for                                                                       |
-| ------------------------------------------ | ------------------------------------------------------------------------------ |
-| `skills/<name>/SKILL.md` and `references/` | Packets, digests, the skill roster                                             |
-| `evals/skills.yaml`                        | The eval record and the Copilot settings ([format](engine.md#the-eval-record)) |
-| `evals/skills/<name>.md`                   | The pinned scenario bank for each skill                                        |
-| `evals/skills/README.md`                   | Required; documents the bank format                                            |
-| `evals/skills/<name>.tolerated.tsv`        | Accepted bank-rule findings; optional                                          |
-| `evals/skills/<name>.trigger.json`         | Trigger eval cases; optional                                                   |
-| `skills/forge/references/evals/`           | The runner prompt and criteria that packets include                            |
-| `.claude-plugin/plugin.json`               | Identifies the repository root and the plugin                                  |
+| Path                                        | Used for                                                                       |
+| ------------------------------------------- | ------------------------------------------------------------------------------ |
+| `skills/<name>/SKILL.md` and `references/`  | Packets, digests, the skill roster                                             |
+| `.github/evals/skills.yaml`                 | The eval record and the Copilot settings ([format](engine.md#the-eval-record)) |
+| `.github/evals/skills/<name>.md`            | The pinned scenario bank for each skill                                        |
+| `.github/evals/skills/README.md`            | Required; documents the bank format                                            |
+| `.github/evals/skills/<name>.tolerated.tsv` | Accepted bank-rule findings; optional                                          |
+| `.github/evals/skills/<name>.trigger.json`  | Trigger eval cases; optional                                                   |
+| `skills/forge/references/evals/`            | The runner prompt and criteria that packets include                            |
+| `.claude-plugin/plugin.json`                | Identifies the repository root and the plugin                                  |
 
 ### Skill digest V2
 

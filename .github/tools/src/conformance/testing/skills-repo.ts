@@ -34,7 +34,7 @@ const ARROW = String.fromCodePoint(0x27a1, 0xfe0f);
 export const FOOTER = "> _Written by an AI agent_";
 
 /** The repo-relative path of the eval record the eval-metadata fixture holds. */
-export const EVAL_RECORD_PATH = "evals/skills.yaml";
+export const EVAL_RECORD_PATH = ".github/evals/skills.yaml";
 
 const TRIAGE_ROOT = "skills/triage";
 const MIN_ROLLUP_EXAMPLES = 3;

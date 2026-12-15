@@ -47,7 +47,7 @@ function makePacket(scenario: string): string {
   const bank = `# Demo\n\n## ${scenario}\n\nTask.\n`;
   mkdirSync(join(packet, "_eval"), { recursive: true });
   writeFileSync(join(packet, "_eval/bank.md"), bank);
-  writeFileSync(join(packet, "evals/skills/demo.md"), bank);
+  writeFileSync(join(packet, ".github/evals/skills/demo.md"), bank);
   writeFileSync(join(packet, "_eval/rubric.md"), "# Rubric\n");
   writeFileSync(join(packet, "prompt.md"), prompt);
   return packet;

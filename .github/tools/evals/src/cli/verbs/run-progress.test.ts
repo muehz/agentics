@@ -148,7 +148,7 @@ interface Setup {
 function setup(): Setup {
   const box = createSandbox();
   sandboxes.push(box);
-  box.write("evals/skills/demo.md", bank);
+  box.write(".github/evals/skills/demo.md", bank);
   const packet = writeRunPacket(box, {
     skill: "demo",
     scenario: "happy",

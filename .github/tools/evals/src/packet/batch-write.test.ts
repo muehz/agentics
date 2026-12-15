@@ -53,7 +53,7 @@ async function createMiniRepo(t: TestContext): Promise<string> {
     "skills/git/references/common.md": "Shared cross-skill reference v1.\n",
     "skills/forge/references/evals/skill-eval-criteria.md": "# Rubric\n",
     "skills/forge/references/evals/skill-eval-runner-prompt.md": "# Runner\n",
-    "evals/skills/docs.md": [
+    ".github/evals/skills/docs.md": [
       "# Docs bank",
       "",
       "## happy",
@@ -486,7 +486,7 @@ test("buildConfigurationBatch and buildLegacyBatch stage depth-3 shared skill re
     [...files.keys()].sort(),
     [
       ...selected,
-      "evals/skills/docs.md",
+      ".github/evals/skills/docs.md",
       "skills/docs/references/guide.md",
       "skills/docs/references/deep.md",
     ].sort(),

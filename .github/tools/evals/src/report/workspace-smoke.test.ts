@@ -18,7 +18,7 @@ async function partialRun(t: TestContext) {
   const { repo } = minimal(t);
   put(
     repo,
-    "evals/workspace/docs.md",
+    ".github/evals/workspace/docs.md",
     "## smoke\n### case\nWorkspace:\n- **fixture:** `empty`\n",
   );
   const io = fakeIo({ cwd: repo, env: {} });
@@ -79,7 +79,7 @@ test("workspace smoke coverage retains a missing subject and the exact captured 
   assert.deepEqual(selections, [[["smoke"], ["claude", "codex"], true, true]]);
   assert.deepEqual(data.WorkspaceSmoke, smoke);
   assert.match(data.Coverage, /workspace smoke/i);
-  assert.ok(data.Coverage.includes("evals/workspace/docs.md"));
+  assert.ok(data.Coverage.includes(".github/evals/workspace/docs.md"));
   assert.ok(data.Coverage.includes(smoke.bank_sha256));
   assert.equal(data.Complete, false);
   assert.deepEqual(
@@ -110,7 +110,7 @@ test("standalone smoke evidence never uses historical coverage or bank materials
   const { outputRoot, packetDir } = await partialRun(t);
   const path = join(packetDir, "prompt.md");
   const prompt = await readFile(path, "utf8");
-  const decoy = "evals/skills/docs.md";
+  const decoy = ".github/evals/skills/docs.md";
   put(packetDir, decoy, "historical bank");
   await writeFile(path, prompt.replace("_eval/bank.md", decoy));
   const { data } = await inspect(outputRoot, ["smoke"], ["codex"]);

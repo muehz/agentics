@@ -10,6 +10,6 @@
 
 # One entry per area. The owner is the same today; a separate owner for an area is a one-line change here.
 /hooks/ @zacharymuehlich
-/evals/ @zacharymuehlich
+/.github/evals/ @zacharymuehlich
 /.github/tools/ @zacharymuehlich
 /skills/ @zacharymuehlich

@@ -37,7 +37,7 @@ import { run } from "../run.ts";
 
 export const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 export const asset = "skills/alpha/SKILL.md";
-export const bank = "evals/skills/alpha.md";
+export const bank = ".github/evals/skills/alpha.md";
 export const model = "claude-test-model";
 export const noEnv: Readonly<Record<string, string | undefined>> = {};
 

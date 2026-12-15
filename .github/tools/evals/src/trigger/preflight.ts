@@ -6,6 +6,7 @@ import { quoteDiagnostic } from "../encoding/text.ts";
 import { validateName } from "../packet/target.ts";
 import { message } from "../platform/error-message.ts";
 import { isNotExist } from "../platform/fs-error.ts";
+import { EVALS_SKILLS_DIR } from "../repo/eval-paths.ts";
 import { openRoot, type Root } from "../storage/root.ts";
 import {
   parseQueries,
@@ -91,7 +92,7 @@ export async function preflight(config: Config): Promise<Plan> {
   let roster: RosterEntry[];
   try {
     queries = parseQueries(
-      await readFile(root, `evals/skills/${config.skill}.trigger.json`),
+      await readFile(root, `${EVALS_SKILLS_DIR}/${config.skill}.trigger.json`),
     );
     roster = await readRoster(root);
   } finally {
@@ -109,16 +110,18 @@ export async function preflight(config: Config): Promise<Plan> {
 async function bankEntries(root: Root): Promise<Set<string>> {
   try {
     // Windows directory enumeration can report a regular file as missing.
-    const info = await root.stat("evals/skills").catch((cause: unknown) => {
+    const info = await root.stat(EVALS_SKILLS_DIR).catch((cause: unknown) => {
       if (isNotExist(cause)) return undefined;
       throw cause;
     });
     if (!info) return new Set();
     if (!info.isDirectory()) throw new Error("not a directory");
-    const entries = await root.readDir("evals/skills");
+    const entries = await root.readDir(EVALS_SKILLS_DIR);
     return new Set(entries.map((entry) => entry.name));
   } catch (cause) {
-    throw new Error(`cannot read evals/skills: ${message(cause)}`, { cause });
+    throw new Error(`cannot read ${EVALS_SKILLS_DIR}: ${message(cause)}`, {
+      cause,
+    });
   }
 }
 
@@ -128,7 +131,7 @@ async function readFleetBank(
   split: FleetSplit,
 ): Promise<FleetBank> {
   validateName(skill);
-  const rel = `evals/skills/${skill}.trigger.json`;
+  const rel = `${EVALS_SKILLS_DIR}/${skill}.trigger.json`;
   const bytes = await readFile(root, rel);
   let set: QuerySet;
   try {
@@ -171,7 +174,7 @@ export async function preflightFleet(
       else missingBanks.push(name);
     }
     if (banks.length === 0)
-      throw new Error("no matching trigger banks in evals/skills");
+      throw new Error(`no matching trigger banks in ${EVALS_SKILLS_DIR}`);
     return {
       config,
       providers: config.providers,

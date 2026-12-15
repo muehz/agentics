@@ -12,6 +12,7 @@ import { message } from "../platform/error-message.ts";
 import { fromNodeError } from "../platform/fs-error.ts";
 import { nodeFsPath } from "../platform/fs-path.ts";
 import { decodeByteString } from "../encoding/byte-string.ts";
+import { EVALS_RECORD_PATH } from "../repo/eval-paths.ts";
 import { indentJson } from "../encoding/json-indent.ts";
 import { fields, marshal, sortedMap } from "../encoding/json-write.ts";
 import { quoteDiagnostic, trimSpace } from "../encoding/text.ts";
@@ -272,7 +273,7 @@ export async function execute(
     pin !== "" &&
     (probeError !== null || !copilotVersionMatches(observed, pin))
   ) {
-    record.error = `Copilot version blocked: the pinned version (EVAL_COPILOT_VERSION, else settings.copilot-version in evals/skills.yaml) is ${pin} but copilot --version reported ${quoteDiagnostic(record.copilotVersionObserved)}`;
+    record.error = `Copilot version blocked: the pinned version (EVAL_COPILOT_VERSION, else settings.copilot-version in ${EVALS_RECORD_PATH}) is ${pin} but copilot --version reported ${quoteDiagnostic(record.copilotVersionObserved)}`;
     if (probeError !== null) record.error += `: ${probeError}`;
     recordAll(3, "preflight-blocked");
     return finish(Status.PreflightRejected);

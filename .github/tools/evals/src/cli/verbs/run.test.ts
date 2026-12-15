@@ -84,7 +84,7 @@ Assertions:
 function packetBox(): { box: Sandbox; packet: string } {
   const box = createSandbox();
   sandboxes.push(box);
-  box.write("evals/skills/demo.md", bank);
+  box.write(".github/evals/skills/demo.md", bank);
   return {
     box,
     packet: writeRunPacket(box, {
@@ -727,7 +727,7 @@ async function prebuiltArtifactPacket() {
   box.write(".claude-plugin/plugin.json", '{"skills":["./skills/forge"]}\n');
   box.write("skills/demo/SKILL.md", "# Demo\n");
   box.write(
-    "evals/skills/demo.md",
+    ".github/evals/skills/demo.md",
     bank +
       "\nArtifacts:\n\n- **D-H01:** turn 1, source `docs/original.md`, output `outputs/copy.md`\n",
   );
@@ -1239,7 +1239,7 @@ async function pairedUsageRuns() {
   source.write(RUBRIC_FILE, "# Rubric\n");
   source.write(SKILL_RUNNER_FILE, "# Runner\n");
   source.write(
-    "evals/skills/explain.md",
+    ".github/evals/skills/explain.md",
     usageCases
       .map(({ scenario, id }) =>
         bank

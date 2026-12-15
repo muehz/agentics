@@ -94,7 +94,7 @@ function files(dir: string, prefix = ""): string[] {
 function packet(): { dir: string; stdin: string } {
   const box = createSandbox();
   sandboxes.push(box);
-  box.write("evals/skills/demo.md", bank);
+  box.write(".github/evals/skills/demo.md", bank);
   const dir = writeRunPacket(box, { skill: "demo", scenario: "happy" });
   return { dir, stdin: readFileSync(join(dir, "prompt.md"), "utf8") };
 }

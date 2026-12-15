@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import test from "node:test";
+import { recordPath } from "../../record/evalrecord.ts";
 import { fakeIo } from "../testing/fake-io.ts";
 import { run } from "./settings.ts";
 
@@ -19,8 +20,8 @@ const valid =
 
 function checkout(record: string | Uint8Array = valid): string {
   const root = mkdtempSync(join(tmpdir(), "agentics-settings-verb-"));
-  mkdirSync(join(root, "evals"));
-  writeFileSync(join(root, "evals/skills.yaml"), record);
+  mkdirSync(join(root, ".github", "evals"), { recursive: true });
+  writeFileSync(join(root, ".github/evals/skills.yaml"), record);
   return root;
 }
 
@@ -60,7 +61,7 @@ test("actual settings CLI matches Go byte and explicit-tag vectors", async () =>
       ? ""
       : `copilot-model=${vector.record!.settings.copilotModel}\ncopilot-version=${vector.record!.settings.copilotVersion}\n`;
     const expectedStderr = vector.error
-      ? `evals settings: ${vector.error}\n`
+      ? `evals settings: ${vector.error.replaceAll("evals/skills.yaml", recordPath)}\n`
       : "";
     try {
       const io = fakeIo({ cwd: root, env: {} });
@@ -105,7 +106,7 @@ test("rejects trailing line terminators with Go's exact record errors", async ()
       assert.equal(io.stdoutText, "", vector.name);
       assert.equal(
         io.stderrText,
-        `evals settings: ${vector.error}\n`,
+        `evals settings: ${vector.error!.replaceAll("evals/skills.yaml", recordPath)}\n`,
         vector.name,
       );
     } finally {
@@ -138,13 +139,13 @@ test("prints only recorded settings and uses the repo value as given", async () 
 test("missing record reports the repository exactly as typed", async () => {
   const root = checkout();
   try {
-    rmSync(join(root, "evals/skills.yaml"));
+    rmSync(join(root, ".github/evals/skills.yaml"));
     const repo = relative(process.cwd(), root);
     const io = fakeIo({ cwd: root, env: {} });
     assert.equal(await run(["--repo", repo], io), 1);
     assert.equal(
       io.stderrText,
-      `evals settings: evals/skills.yaml is missing in ${repo}\n`,
+      `evals settings: .github/evals/skills.yaml is missing in ${repo}\n`,
     );
     assert.equal(io.stdoutText, "");
   } finally {
@@ -156,11 +157,11 @@ test("rejects unsafe settings and renders error controls literally", async () =>
   for (const [record, expected] of [
     [
       valid.replace("gpt-test", "bad model"),
-      'evals settings: evals/skills.yaml: settings.copilot-model must be a model identifier, got "bad model"\n',
+      'evals settings: .github/evals/skills.yaml: settings.copilot-model must be a model identifier, got "bad model"\n',
     ],
     [
       valid + '"bad\\u001bkey": value\n',
-      "evals settings: evals/skills.yaml: yaml: unmarshal errors: line 9: field bad\\x1bkey not found in type evalrecord.Record\n",
+      "evals settings: .github/evals/skills.yaml: yaml: unmarshal errors: line 9: field bad\\x1bkey not found in type evalrecord.Record\n",
     ],
   ]) {
     const root = checkout(record);
@@ -205,7 +206,7 @@ test("routes flag errors and help to their Go-compatible streams", async () => {
   );
   assert.match(
     io.stderrText,
-    /agentics checkout whose evals\/skills.yaml is read \(required\)/,
+    /agentics checkout whose \.github\/evals\/skills.yaml is read \(required\)/,
   );
   assert.equal(io.stdoutText, "");
   const help = fakeIo({ cwd: tmpdir(), env: {} });

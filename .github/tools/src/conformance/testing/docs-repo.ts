@@ -43,8 +43,8 @@ export const PINS = [
 
 /** Fixed model-id sites, independent of the production list. */
 export const FIXED_FILES = [
-  "evals/README.md",
-  "evals/skills.yaml",
+  ".github/evals/README.md",
+  ".github/evals/skills.yaml",
   ".github/workflows/release.md",
   ".github/workflows/backlog-grooming.md",
 ] as const;

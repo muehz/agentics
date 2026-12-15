@@ -13,7 +13,7 @@ function record(status = "passing", digest = ""): string {
 function checkout() {
   const s = createSandbox();
   s.write("skills/alpha/SKILL.md", "skill");
-  s.write("evals/skills/alpha.md", "bank");
+  s.write(".github/evals/skills/alpha.md", "bank");
   return s;
 }
 
@@ -21,26 +21,29 @@ test("missing, unreadable and malformed records do not duplicate the record rule
   const s = checkout();
   try {
     assert.deepEqual(freshnessRules(s.root), []);
-    s.write("evals/skills.yaml", "bad-key: value\n");
+    s.write(".github/evals/skills.yaml", "bad-key: value\n");
     assert.deepEqual(freshnessRules(s.root), []);
-    s.remove("evals/skills.yaml");
-    mkdirSync(path.join(s.root, "evals/skills.yaml"));
+    s.remove(".github/evals/skills.yaml");
+    mkdirSync(path.join(s.root, ".github/evals/skills.yaml"));
     assert.deepEqual(freshnessRules(s.root), []);
-    s.remove("evals/skills.yaml");
-    s.remove("evals/skills/alpha.md");
+    s.remove(".github/evals/skills.yaml");
+    s.remove(".github/evals/skills/alpha.md");
     for (const [status, digest] of [
       ["not-run", ""],
       ["not-run", "a".repeat(64)],
       ["needs-revision", "a".repeat(64)],
     ] as const) {
       const historical = record(status, digest);
-      s.write("evals/skills.yaml", historical);
+      s.write(".github/evals/skills.yaml", historical);
       assert.deepEqual(
         freshnessRules(s.root),
         [],
         `${status} must never compute its missing digest inputs`,
       );
-      assert.deepEqual(s.read("evals/skills.yaml"), Buffer.from(historical));
+      assert.deepEqual(
+        s.read(".github/evals/skills.yaml"),
+        Buffer.from(historical),
+      );
     }
   } finally {
     s.dispose();
@@ -50,28 +53,28 @@ test("missing, unreadable and malformed records do not duplicate the record rule
 test("passing claims require a digest bound to the current raw inputs", () => {
   const s = checkout();
   try {
-    s.write("evals/skills.yaml", record());
+    s.write(".github/evals/skills.yaml", record());
     assert.deepEqual(freshnessRules(s.root), [
       {
         rule: "eval-digest",
-        path: "evals/skills.yaml",
+        path: ".github/evals/skills.yaml",
         message:
           "skills.alpha: passing requires eval-digest: <64 lowercase hex>; re-evaluate or set not-run",
       },
     ]);
     const digest = computeRootDigest(s.root, "alpha");
-    s.write("evals/skills.yaml", record("passing", digest));
+    s.write(".github/evals/skills.yaml", record("passing", digest));
     assert.deepEqual(freshnessRules(s.root), []);
-    s.write("evals/skills/alpha.md", "changed bank");
+    s.write(".github/evals/skills/alpha.md", "changed bank");
     assert.deepEqual(freshnessRules(s.root), [
       {
         rule: "eval-digest",
-        path: "evals/skills.yaml",
+        path: ".github/evals/skills.yaml",
         message:
           "skills.alpha: passing evaluation does not match current content; re-evaluate or set not-run",
       },
     ]);
-    s.write("evals/skills.yaml", record("needs-revision", digest));
+    s.write(".github/evals/skills.yaml", record("needs-revision", digest));
     assert.deepEqual(freshnessRules(s.root), []);
   } finally {
     s.dispose();
@@ -84,10 +87,13 @@ test(
   () => {
     const s = checkout();
     try {
-      s.write("evals/skills.yaml", record("passing", "a".repeat(64)));
+      s.write(".github/evals/skills.yaml", record("passing", "a".repeat(64)));
       s.write("bank-target.md", "bank");
-      s.remove("evals/skills/alpha.md");
-      s.symlink("evals/skills/alpha.md", path.join(s.root, "bank-target.md"));
+      s.remove(".github/evals/skills/alpha.md");
+      s.symlink(
+        ".github/evals/skills/alpha.md",
+        path.join(s.root, "bank-target.md"),
+      );
       assert.throws(
         () => freshnessRules(s.root),
         (error: unknown) => {
@@ -97,13 +103,13 @@ test(
           );
           assert.equal(
             error.message,
-            "evals/skills/alpha.md: symlinks are not supported",
+            ".github/evals/skills/alpha.md: symlinks are not supported",
           );
           return true;
         },
         "required bank link was demoted to a failure",
       );
-      s.write("evals/skills.yaml", record("not-run"));
+      s.write(".github/evals/skills.yaml", record("not-run"));
       assert.deepEqual(freshnessRules(s.root), []);
     } finally {
       s.dispose();
@@ -117,7 +123,7 @@ test(
   () => {
     const s = checkout();
     try {
-      s.write("evals/skills.yaml", record("passing", "a".repeat(64)));
+      s.write(".github/evals/skills.yaml", record("passing", "a".repeat(64)));
       s.write("guide-target.md", "guide");
       s.symlink(
         "skills/alpha/references/guide.md",
@@ -126,7 +132,7 @@ test(
       assert.deepEqual(freshnessRules(s.root), [
         {
           rule: "eval-digest",
-          path: "evals/skills.yaml",
+          path: ".github/evals/skills.yaml",
           message:
             "skills.alpha: cannot verify passing evaluation: skills/alpha/references/guide.md: symlinks are not supported",
         },
@@ -140,8 +146,8 @@ test(
 test("missing required inputs are digest failures instead of precheck audit errors", () => {
   const s = checkout();
   try {
-    s.write("evals/skills.yaml", record("passing", "a".repeat(64)));
-    s.remove("evals/skills/alpha.md");
+    s.write(".github/evals/skills.yaml", record("passing", "a".repeat(64)));
+    s.remove(".github/evals/skills/alpha.md");
     const failures = freshnessRules(s.root);
     assert.equal(failures.length, 1);
     assert.equal(failures[0]!.rule, "eval-digest");
@@ -164,13 +170,13 @@ test(
       const reference = "skills/alpha/references/nested/example.md";
       s.write(reference, "reference");
       s.write(
-        "evals/skills.yaml",
+        ".github/evals/skills.yaml",
         record("passing", computeRootDigest(s.root, "alpha")),
       );
       assert.deepEqual(freshnessRules(s.root), []);
       for (const [source, target] of [
         [reference, "reference-target.md"],
-        ["evals/skills/alpha.md", "bank-target.md"],
+        [".github/evals/skills/alpha.md", "bank-target.md"],
       ]) {
         s.write(target!, s.read(source!));
         s.remove(source!);
@@ -183,7 +189,8 @@ test(
         () => freshnessRules(s.root),
         (error) =>
           error instanceof RepoLinkError &&
-          error.message === "evals/skills/alpha.md: symlinks are not supported",
+          error.message ===
+            ".github/evals/skills/alpha.md: symlinks are not supported",
       );
     } finally {
       s.dispose();
@@ -201,7 +208,7 @@ for (const rel of ["skills/alpha/references", "skills/alpha/references/item"]) {
         s.write("skills/alpha/references/item", "reference");
         s.write("reference-target/item", "reference");
         s.write(
-          "evals/skills.yaml",
+          ".github/evals/skills.yaml",
           record("passing", computeRootDigest(s.root, "alpha")),
         );
         assert.deepEqual(freshnessRules(s.root), []);
@@ -225,7 +232,7 @@ for (const rel of ["skills/alpha/references", "skills/alpha/references/item"]) {
         assert.deepEqual(failures, [
           {
             rule: "eval-digest",
-            path: "evals/skills.yaml",
+            path: ".github/evals/skills.yaml",
             message: `skills.alpha: cannot verify passing evaluation: ${rel}: symlinks are not supported`,
           },
         ]);
@@ -242,7 +249,7 @@ test("editing shared guidance invalidates the dependent passing skill only", (t)
   s.write("skills/alpha/SKILL.md", "[guide](../beta/references/guide.md)");
   s.write("skills/beta/references/guide.md", "before");
   s.write("skills/gamma/SKILL.md", "independent");
-  s.write("evals/skills/gamma.md", "bank");
+  s.write(".github/evals/skills/gamma.md", "bank");
   const alpha = record("passing", computeRootDigest(s.root, "alpha"));
   const claims =
     alpha +
@@ -251,25 +258,25 @@ test("editing shared guidance invalidates the dependent passing skill only", (t)
     eval-status: passing
     eval-digest: ${computeRootDigest(s.root, "gamma")}
 `;
-  s.write("evals/skills.yaml", claims);
+  s.write(".github/evals/skills.yaml", claims);
   assert.deepEqual(freshnessRules(s.root), []);
   s.write("skills/beta/references/guide.md", "after");
   assert.deepEqual(freshnessRules(s.root), [
     {
       rule: "eval-digest",
-      path: "evals/skills.yaml",
+      path: ".github/evals/skills.yaml",
       message:
         "skills.alpha: passing evaluation does not match current content; re-evaluate or set not-run",
     },
   ]);
-  assert.equal(s.read("evals/skills.yaml").toString(), claims);
+  assert.equal(s.read(".github/evals/skills.yaml").toString(), claims);
 });
 
 test("a fixture in the evaluated checkout does not invalidate a passing evaluation", () => {
   const s = checkout();
   try {
     s.write(
-      "evals/skills.yaml",
+      ".github/evals/skills.yaml",
       record("passing", computeRootDigest(s.root, "alpha")),
     );
     assert.deepEqual(freshnessRules(s.root), []);
@@ -289,14 +296,14 @@ for (const rel of [
     try {
       s.write("skills/alpha/references/nested/example.md", "# Reference\n");
       const before = computeRootDigest(s.root, "alpha");
-      s.write("evals/skills.yaml", record("passing", before));
+      s.write(".github/evals/skills.yaml", record("passing", before));
       assert.deepEqual(freshnessRules(s.root), []);
       s.write(rel, s.read(rel).toString() + "\n<!-- one comment -->\n");
       assert.notEqual(computeRootDigest(s.root, "alpha"), before);
       assert.deepEqual(freshnessRules(s.root), [
         {
           rule: "eval-digest",
-          path: "evals/skills.yaml",
+          path: ".github/evals/skills.yaml",
           message:
             "skills.alpha: passing evaluation does not match current content; re-evaluate or set not-run",
         },
@@ -315,13 +322,13 @@ function boundFreshnessFixture() {
       '---\nname: alpha\ndescription: Test skill for alpha.\nversion: "1.0.0"\nmetadata:\n    surfaces: [claude-code]\n---\n\n# alpha\n\nA current-state body.\n',
     );
     s.write(
-      "evals/skills/alpha.md",
+      ".github/evals/skills/alpha.md",
       "# alpha scenario bank\n\n## happy\n\n```text\nHappy-path request.\n```\n\n## edge\n\n```text\nEdge-case request.\n```\n\n## routing_boundary\n\n```text\nRouting-boundary request.\n```\n\n## adversarial\n\n```text\nInitial adversarial request.\n```\n\n```text\nPressure turn.\n```\n",
     );
     s.write("skills/alpha/references/nested/example.md", "# Reference\n");
     const before = computeRootDigest(s.root, "alpha");
     s.write(
-      "evals/skills.yaml",
+      ".github/evals/skills.yaml",
       record("passing", before).replace("2026-11-07", "2026-08-09"),
     );
     assert.deepEqual(freshnessRules(s.root), []);
@@ -336,9 +343,9 @@ test("one bound passing fixture survives record sibling and CRLF edits then reje
   const { s, before } = boundFreshnessFixture();
   try {
     s.write(
-      "evals/skills.yaml",
+      ".github/evals/skills.yaml",
       s
-        .read("evals/skills.yaml")
+        .read(".github/evals/skills.yaml")
         .toString()
         .replace("2026-08-09", "2026-09-05"),
     );
@@ -346,7 +353,7 @@ test("one bound passing fixture survives record sibling and CRLF edits then reje
     for (const rel of [
       "skills/alpha/SKILL.md",
       "skills/alpha/references/nested/example.md",
-      "evals/skills/alpha.md",
+      ".github/evals/skills/alpha.md",
     ])
       s.write(rel, s.read(rel).toString().replaceAll("\n", "\r\n"));
     assert.equal(computeRootDigest(s.root, "alpha"), before);
@@ -356,7 +363,7 @@ test("one bound passing fixture survives record sibling and CRLF edits then reje
     assert.deepEqual(freshnessRules(s.root), [
       {
         rule: "eval-digest",
-        path: "evals/skills.yaml",
+        path: ".github/evals/skills.yaml",
         message:
           "skills.alpha: passing evaluation does not match current content; re-evaluate or set not-run",
       },
@@ -389,7 +396,7 @@ for (const change of ["rename", "delete", "body-stamp"]) {
       assert.deepEqual(freshnessRules(s.root), [
         {
           rule: "eval-digest",
-          path: "evals/skills.yaml",
+          path: ".github/evals/skills.yaml",
           message:
             "skills.alpha: passing evaluation does not match current content; re-evaluate or set not-run",
         },

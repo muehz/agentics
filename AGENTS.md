@@ -40,7 +40,7 @@ Run `npm ci --ignore-scripts` from the repository root.
   the Go and TypeScript test suites.
 
 Both commands print a timing summary and run the in-repo eval conformance rules through
-[`.github/tools/evals/`](evals/README.md#the-in-repo-eval-engine). See
+[`.github/tools/evals/`](.github/evals/README.md#the-in-repo-eval-engine). See
 [host-specific failures](CONTRIBUTING.md#known-host-traps) and [healthy output](CONTRIBUTING.md#healthy-output) for
 troubleshooting.
 
@@ -52,7 +52,7 @@ tool's eval runner, or both. Report the results in the pull request's `## Verifi
 
 - Respect `skill-file-size` (`24,000` B `SKILL.md`, `30,000` B references, shrink-only allowlist; re-check after
   Prettier) and `skill-repo-independence` ([Skill conformance traps](CONTRIBUTING.md#skill-conformance-traps)).
-- Keep `evals/skills/*.md` frozen during skill revisions and never read or modify `evals/holdout/*.md`.
+- Keep `.github/evals/skills/*.md` frozen during skill revisions and never read or modify `.github/evals/holdout/*.md`.
 
 ## Code comments
 

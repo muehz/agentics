@@ -60,7 +60,7 @@ verbs with a fake.
 
 ### Data and records
 
-- **record** reads and writes the Agentics eval record, `evals/skills.yaml`. **digest** computes skill digests.
+- **record** reads and writes the Agentics eval record, `.github/evals/skills.yaml`. **digest** computes skill digests.
 - **packet** builds eval packets from a skill and its bank. **evidence** defines the evidence schema and stream.
 - **results** grades scorecards and aggregates them. **runs** reads run manifests and retained packets.
 - **rules** holds the `check` conformance rules. **metadata** backs `stamp`, `stamps` and `proof`.
@@ -196,13 +196,14 @@ These internal invariants guard against recurring runtime, parser, and cross-pla
 ## Integration points
 
 - **Agentics checkout** (read): `.claude-plugin/plugin.json`, `skills/<name>/SKILL.md`,
-  `skills/forge/references/evals/`, `evals/skills/<name>.md`. `evals/skills.yaml` is read and, by `stamp`, written.
+  `skills/forge/references/evals/`, `.github/evals/skills/<name>.md`. `.github/evals/skills.yaml` is read and, by
+  `stamp`, written.
 - **Bundled fixtures** (read): `fixtures/<skill>/<source>` in this repository, which a bank names
   `evals/fixtures/<skill>/<source>`.
 - **Provider CLIs** (spawned): `claude`, `codex` and `copilot`, resolved on `PATH`.
 - **Git** (spawned): tree reads and source preflight.
 - **Output directories** (written): the directory a verb's `--out` names. Local runs against an Agentics checkout go
-  under that checkout's ignored `evals/runs/`.
+  under that checkout's ignored `.github/evals/runs/`.
 
 ## Repository layout
 

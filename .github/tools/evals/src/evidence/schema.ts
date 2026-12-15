@@ -1,6 +1,7 @@
 import { scanBank } from "../bank/structure.ts";
 import { decodeByteString } from "../encoding/byte-string.ts";
 import { quoteDiagnostic, toLower, trimSpace } from "../encoding/text.ts";
+import { EVALS_DATA_DIR } from "../repo/eval-paths.ts";
 import { portablePath } from "../storage/paths.ts";
 import { maxArtifacts, validateDeclarations } from "./artifacts.ts";
 import type { ArtifactDeclaration, Case } from "./bindings.ts";
@@ -17,7 +18,7 @@ export function artifactSourceAllowed(source: string): boolean {
     return false;
   }
   const key = toLower(source);
-  return !["prompt.md", "_eval", "evals", ".claude/evals"].some(
+  return !["prompt.md", "_eval", EVALS_DATA_DIR, "evals", ".claude/evals"].some(
     (reserved) => key === reserved || key.startsWith(reserved + "/"),
   );
 }

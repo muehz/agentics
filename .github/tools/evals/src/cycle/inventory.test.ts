@@ -29,7 +29,7 @@ async function writeAt(path: string, data: string | Uint8Array) {
 
 const evalBank = (packet: string) => join(packet, "_eval", "bank.md");
 const subjectBank = (packet: string) =>
-  join(packet, "evals", "skills", "demo.md");
+  join(packet, ".github", "evals", "skills", "demo.md");
 const entries = (inventory: Map<string, string> | null) =>
   inventory === null ? null : Object.fromEntries(inventory);
 

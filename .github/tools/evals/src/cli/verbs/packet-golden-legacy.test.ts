@@ -9,7 +9,7 @@ import {
   prepareFixtureCase,
   normalizeRoots,
 } from "../../packet/fixtures/fixture-repo.ts";
-import { child, golden, goldenTree, tree } from "./testing/packet.ts";
+import { child, goldenStdout, goldenTree, tree } from "./testing/packet.ts";
 
 for (const row of fixtureCases.slice(0, 3))
   test(`${row.exit ? "negative: " : ""}child packet golden ${row.name}`, async (t) => {
@@ -20,24 +20,12 @@ for (const row of fixtureCases.slice(0, 3))
     const roots = prepareFixtureCase(base, row);
     const result = await child(roots.argv);
     assert.equal(result.exitCode, row.exit, result.stderr.toString());
-    let expected = fs.readFileSync(path.join(golden, row.name, "stdout.txt"));
+    const legacy = !row.exit && !("configuration" in row);
+    const expected = goldenStdout(row.name, legacy);
     const expectedTree = goldenTree(row.name);
-    if (!row.exit && !("configuration" in row)) {
-      expected = Buffer.from(
-        expected
-          .toString("latin1")
-          .replace(
-            /^prompt\.md\n/,
-            "prompt.md\n_eval/bank.md\n_eval/rubric.md\n",
-          )
-          .replace(
-            /\((\d+) files\)\n$/,
-            (_, count) => `(${Number(count) + 2} files)\n`,
-          ),
-        "latin1",
-      );
+    if (legacy) {
       expectedTree["_eval/bank.md"] =
-        expectedTree[`evals/skills/${row.skill}.md`]!;
+        expectedTree[`.github/evals/skills/${row.skill}.md`]!;
       expectedTree["_eval/rubric.md"] = expectedTree[RUBRIC_FILE]!;
     }
     const actual = row.exit

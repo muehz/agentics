@@ -59,7 +59,7 @@ test("each push is matched against the coverage paths", async (t) => {
     ["tools change", ".github/tools/src/a.ts", "base", "true"],
     ["root package manifest", "package-lock.json", "base", "true"],
     ["workflow change", ".github/workflows/x.yml", "base", "true"],
-    ["evals change", "evals/src/a.ts", "base", "true"],
+    ["evals change", ".github/evals/skills/a.md", "base", "true"],
     ["hooks change", "hooks/go/a.go", "base", "true"],
     ["skills change", "skills/a/SKILL.md", "base", "true"],
     ["release tooling change", ".github/release/a.ts", "base", "true"],

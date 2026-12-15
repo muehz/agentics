@@ -5,6 +5,7 @@ import {
   readRecord,
   recordPath,
 } from "../record/evalrecord.ts";
+import { EVALS_SKILLS_DIR } from "../repo/eval-paths.ts";
 import {
   assetFiles,
   checkRepoPath,
@@ -26,7 +27,7 @@ export function freshnessRules(root: string): Failure[] {
     const problem = freshnessProblem(record, name, () => {
       for (const rel of [
         `skills/${name}/SKILL.md`,
-        `evals/skills/${name}.md`,
+        `${EVALS_SKILLS_DIR}/${name}.md`,
       ]) {
         try {
           checkRepoPath(root, rel);

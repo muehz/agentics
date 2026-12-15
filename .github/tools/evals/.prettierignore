@@ -12,7 +12,7 @@ src/process/vectors/darwin-arm64.json
 /fixtures/
 
 # Run output.
-evals/runs/
+.github/evals/runs/
 
 # Not ours.
 .git/

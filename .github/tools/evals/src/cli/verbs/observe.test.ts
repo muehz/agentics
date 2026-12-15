@@ -775,7 +775,7 @@ test("negative: a packet without _eval falls back to the asset bank, then the le
   const bank = readFileSync(join(fixture.packet, "_eval", "bank.md"));
   const rubricFile = "skills/forge/references/evals/skill-eval-criteria.md";
   for (const [name, bankFile] of [
-    ["standalone-a", "evals/skills/x.md"],
+    ["standalone-a", ".github/evals/skills/x.md"],
     ["standalone-b", ".claude/evals/skills/x.md"],
   ] as const) {
     lookupBox.write(`${name}/skills/x/SKILL.md`, "SUBJECT_GUIDANCE");
@@ -808,7 +808,7 @@ test("negative: a packet without _eval falls back to the asset bank, then the le
   // Neither the bank nor the rubric has a further fallback.
   for (const [name, keep] of [
     ["standalone-c", rubricFile],
-    ["standalone-d", "evals/skills/x.md"],
+    ["standalone-d", ".github/evals/skills/x.md"],
   ] as const) {
     lookupBox.write(`${name}/skills/x/SKILL.md`, "SUBJECT_GUIDANCE");
     lookupBox.write(`${name}/${keep}`, bank);
@@ -899,7 +899,7 @@ test("negative: a case naming an asset that is not a skill is refused", async ()
 function standalonePacket(name: string): string {
   lookupBox.write(`${name}/skills/x/SKILL.md`, "SUBJECT_GUIDANCE");
   lookupBox.write(
-    `${name}/evals/skills/x.md`,
+    `${name}/.github/evals/skills/x.md`,
     readFileSync(join(fixture.packet, "_eval", "bank.md")),
   );
   lookupBox.write(
@@ -968,12 +968,12 @@ test("negative: the asset bank wins over the legacy bank, and an asset bank that
   );
   const blocked = standalonePacket("unsafe-canonical");
   lookupBox.write("unsafe-canonical/.claude/evals/skills/x.md", bank);
-  rmSync(join(blocked, "evals", "skills", "x.md"));
-  mkdirSync(join(blocked, "evals", "skills", "x.md"));
+  rmSync(join(blocked, ".github", "evals", "skills", "x.md"));
+  mkdirSync(join(blocked, ".github", "evals", "skills", "x.md"));
   const second = await refused(blocked, fixture.caseV1, "unsafe-canonical-out");
   assert.ok(
     second.got.stderrText.startsWith("evals observe: ") &&
-      second.got.stderrText.includes("evals/skills/x.md"),
+      second.got.stderrText.includes(".github/evals/skills/x.md"),
     second.got.stderrText,
   );
   assert.equal(second.got.stderrText.trimEnd().split("\n").length, 1);

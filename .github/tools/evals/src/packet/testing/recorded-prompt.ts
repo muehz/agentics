@@ -89,3 +89,108 @@ export function withPagingBase64(recorded: string): string {
 export function withPagingText(recorded: string): string {
   return withPaging(Buffer.from(recorded, "utf8")).toString("utf8");
 }
+
+function comparePreorder(a: Buffer, b: Buffer): number {
+  if (a.equals(b)) return 0;
+  if (a.length === 0) return -1;
+  if (b.length === 0) return 1;
+  const partsA = splitSlash(a);
+  const partsB = splitSlash(b);
+  const min = Math.min(partsA.length, partsB.length);
+  for (let i = 0; i < min; i++) {
+    const cmp = Buffer.compare(partsA[i]!, partsB[i]!);
+    if (cmp !== 0) return cmp;
+  }
+  return partsA.length - partsB.length;
+}
+
+function splitSlash(buf: Buffer): Buffer[] {
+  const parts: Buffer[] = [];
+  let start = 0;
+  for (let i = 0; i < buf.length; i++) {
+    if (buf[i] === 0x2f) {
+      parts.push(buf.subarray(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(buf.subarray(start));
+  return parts;
+}
+
+/**
+ * Normalize an `inputTree()` built against `.github/evals/` back to the legacy
+ * `evals/` layout recorded in frozen Go binary-expectation fixtures.
+ */
+export function legacyRecordedInputTree(
+  entries: readonly TreeEntry[],
+): TreeEntry[] {
+  const byName = new Map<string, { raw: Buffer; entry: TreeEntry }>();
+  for (const entry of entries) {
+    const raw = Buffer.from(entry.name, "base64");
+    const text = raw.toString("latin1");
+    if (text === ".github" && entry.kind === "directory") continue;
+    const mapped =
+      text === ".github/evals" || text.startsWith(".github/evals/")
+        ? Buffer.from(text.slice(".github/".length), "latin1")
+        : raw;
+    const key = mapped.toString("base64");
+    if (!byName.has(key)) {
+      byName.set(key, { raw: mapped, entry: { ...entry, name: key } });
+    }
+  }
+  return [...byName.values()]
+    .sort((a, b) => comparePreorder(a.raw, b.raw))
+    .map((item) => item.entry);
+}
+
+/**
+ * Adapt a recorded legacy packet `TreeEntry[]` from `evals/skills/` to
+ * `.github/evals/skills/`, including `prompt.md` bank references.
+ */
+export function withMovedEvalTree(entries: readonly TreeEntry[]): TreeEntry[] {
+  const byName = new Map<string, { raw: Buffer; entry: TreeEntry }>();
+  let dirMode: number | undefined;
+  let sawMovedBank = false;
+  for (const entry of entries) {
+    const raw = Buffer.from(entry.name, "base64");
+    const text = raw.toString("latin1");
+    if (text === "evals" && entry.kind === "directory") {
+      dirMode = entry.mode;
+      continue;
+    }
+    let mappedRaw = raw;
+    let mappedEntry = entry;
+    if (text === "evals/skills" || text.startsWith("evals/skills/")) {
+      sawMovedBank = true;
+      mappedRaw = Buffer.from(`.github/${text}`, "latin1");
+      mappedEntry = { ...entry, name: mappedRaw.toString("base64") };
+    } else if (text === "prompt.md" && entry.data !== undefined) {
+      const prompt = Buffer.from(entry.data, "base64")
+        .toString("latin1")
+        .replaceAll("evals/skills/", ".github/evals/skills/");
+      mappedEntry = {
+        ...entry,
+        data: Buffer.from(prompt, "latin1").toString("base64"),
+      };
+    }
+    const key = mappedRaw.toString("base64");
+    byName.set(key, { raw: mappedRaw, entry: mappedEntry });
+  }
+  if (sawMovedBank) {
+    for (const dir of [".github", ".github/evals"]) {
+      const raw = Buffer.from(dir, "latin1");
+      const key = raw.toString("base64");
+      if (!byName.has(key)) {
+        const extra: TreeEntry = {
+          name: key,
+          kind: "directory",
+          ...(dirMode !== undefined ? { mode: dirMode } : {}),
+        };
+        byName.set(key, { raw, entry: extra });
+      }
+    }
+  }
+  return [...byName.values()]
+    .sort((a, b) => comparePreorder(a.raw, b.raw))
+    .map((item) => item.entry);
+}

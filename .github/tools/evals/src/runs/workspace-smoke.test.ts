@@ -19,7 +19,7 @@ const record = {
   skill: "Git",
   scenario: "Smoke_2",
   providers: ["claude", "codex"],
-  bank: "evals/workspace/Git.md",
+  bank: ".github/evals/workspace/Git.md",
   bank_sha256:
     "af9ad44d49ba1d36a72d39db65243fbc88fce621bd6bcbd5e23becddb4cb5ed2",
   prompt_sha256:
@@ -95,7 +95,7 @@ test("CLI selection, encoder and decoder refuse unsafe identifiers and reserved 
       ...record,
       skill,
       scenario,
-      bank: `evals/workspace/${skill}.md`,
+      bank: `.github/evals/workspace/${skill}.md`,
     };
     assert.throws(
       () => validateWorkspaceSelection(skill, scenario),
@@ -135,10 +135,10 @@ test("only ordered, unique and supported subjects can appear in the intended pro
 
 test("the bank must exactly match the skill and both hashes must be lowercase SHA-256 hex", () => {
   for (const bank of [
-    "evals/workspace/git.md",
-    "evals/skills/Git.md",
+    ".github/evals/workspace/git.md",
+    ".github/evals/skills/Git.md",
     "../Git.md",
-    "evals\\workspace\\Git.md",
+    ".github\\evals\\workspace\\Git.md",
   ]) {
     const bytes = Buffer.from(JSON.stringify({ ...record, bank }));
     assert.throws(() => decodeWorkspaceSmoke(bytes), /bank/);

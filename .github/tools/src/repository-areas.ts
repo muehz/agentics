@@ -1,7 +1,7 @@
 /** Canonical repository-relative roots, in area order. */
 export const AREA_ROOTS = {
   hooks: "hooks",
-  evals: "evals",
+  evals: ".github/evals",
   tools: ".github/tools",
   skills: "skills",
 } as const;

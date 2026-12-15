@@ -272,7 +272,7 @@ async function withRoot<T>(
 }
 
 const bankPath = (repo: string, skill = "gate") =>
-  join(repo, "evals", "skills", `${skill}.trigger.json`);
+  join(repo, ".github", "evals", "skills", `${skill}.trigger.json`);
 const bankOf = (repo: string, skill = "gate") =>
   parseQueries(readFileSync(bankPath(repo, skill)));
 const markerByQuery = (repo: string) =>
@@ -437,7 +437,7 @@ describe("the fixture", () => {
   test("bank none writes no trigger bank", () => {
     const { root, fixture } = build({ bank: "none" });
     assert.ok(!existsSync(bankPath(fixture.repo)));
-    assert.ok(!existsSync(join(root, "evals", "skills")));
+    assert.ok(!existsSync(join(root, ".github", "evals", "skills")));
   });
 
   test("ghostBank adds a byte copy of the default bank for a skill with no directory", async () => {

@@ -325,7 +325,7 @@ test(
   async (t) => {
     const repo = checkout();
     t.after(() => repo.dispose());
-    repo.write("evals/skills/alpha.md", bank);
+    repo.write(".github/evals/skills/alpha.md", bank);
     const f = fixture(t, "damage");
     const { packetBuilder } = legacyBuilder();
     const cycle = (root = f.env.AGENTICS_EVAL_WORKSPACE_HOOK_ROOT) => {

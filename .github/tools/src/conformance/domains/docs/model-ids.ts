@@ -12,8 +12,8 @@ import { isKnown, type Ladder, loadLadder, PIN_PATH } from "./ladder.ts";
  * purpose: none of them is a copy a rename should rewrite.
  */
 export const MODEL_ID_FILES: readonly string[] = [
-  "evals/README.md",
-  "evals/skills.yaml",
+  ".github/evals/README.md",
+  ".github/evals/skills.yaml",
   ".github/workflows/release.md",
   ".github/workflows/backlog-grooming.md",
 ];

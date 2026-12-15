@@ -1,4 +1,5 @@
 import { posix } from "node:path";
+import { EVALS_SKILLS_DIR } from "../repo/eval-paths.ts";
 import { quoteDiagnostic } from "../encoding/text.ts";
 
 export const RUBRIC_FILE =
@@ -30,7 +31,7 @@ export function skillTarget(name: string): PacketTarget {
     kind: "skill",
     name,
     asset: posix.join("skills", name, "SKILL.md"),
-    bank: posix.join("evals/skills", name + ".md"),
+    bank: posix.join(EVALS_SKILLS_DIR, name + ".md"),
     rubric: RUBRIC_FILE,
     runner: SKILL_RUNNER_FILE,
     owns(rel) {

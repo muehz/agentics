@@ -523,7 +523,7 @@ test(
       ].join("\n");
     }).join("\n");
     sandbox.write(
-      `evals/skills/${skillName}.md`,
+      `.github/evals/skills/${skillName}.md`,
       [
         `# Pinned eval scenarios: ${skillName}`,
         "",
@@ -795,7 +795,7 @@ test(
       ].join("\n");
     }).join("\n");
     sandbox.write(
-      `evals/skills/${skillName}.md`,
+      `.github/evals/skills/${skillName}.md`,
       [
         `# Pinned eval scenarios: ${skillName}`,
         "",
@@ -882,7 +882,7 @@ test(
                       JSON.stringify({
                         ts: "2026-11-25T00:00:02Z",
                         tool: "read_packet_file",
-                        path: `evals/skills/${skillName}.md`,
+                        path: `.github/evals/skills/${skillName}.md`,
                         page: 1,
                         pages: 1,
                         bytes: 10,
