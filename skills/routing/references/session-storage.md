@@ -157,15 +157,23 @@ a work folder's `temp/`, and a decision log are such paths. No skill appends to 
 commits one. `scaffold` edits `.gitignore` with its preview and confirmation; otherwise only the user's explicit request
 allows the edit. When the exclude file cannot be written, the skill reports it and leaves the path untracked.
 
-For a committed work folder, run `git check-ignore -q --no-index -- "<work-folder>/temp/agentics-ignore-probe"` from the
-worktree root before setup or tidy. Use the actual repository-relative folder. The probe path can be absent. Exit 0
-means an existing rule covers the probe. Leave the rules alone. Only exit 1 calls for a local rule.
+Before using `temp/` in a committed work folder, require a real directory inside that folder. If absent, create only the
+empty directory when setup or tidy needs it. If creation fails, report the gap and stop scratch work.
+
+From the worktree root run `git check-ignore -q --no-index -- "<work-folder>/temp"` with the repository-relative folder.
+Omit the trailing slash. A slash or a sample filename can match `**/temp/*` even when `!**/temp/retry.log` exposes the
+trace. Exit 0 on the directory itself preserves the existing rules. Only exit 1 calls for a local rule.
 
 On exit 1, resolve `git rev-parse --path-format=absolute --git-path info/exclude` from that root. Create the parent and
 file if absent. Preserve existing entries and append `/<work-root>/**/temp/` on its own line only if absent, using the
-configured work root. Recheck coverage even if the line already existed. On a probe error, a failure to resolve, read or
-write the file, or an uncovered path after rechecking, report the gap and keep scratch untracked. Never fall back to a
-tracked edit.
+configured work root. Recheck the directory even if the line already existed.
+
+Once the directory passes, run the same quiet check separately on each actual destination before writing or moving
+scratch. Require exit 0 for each path.
+
+On any check error, failure to resolve, read or write the file, or uncovered path after rechecking, report the gap, keep
+scratch untracked and stop before writing or moving it. Use `git check-ignore -v -n --no-index -- "<failed-path>"` to
+identify the file and line of any negation. Never fall back to a tracked edit. Repeat the checks on the next run.
 
 ### Handoffs and resume capsules
 

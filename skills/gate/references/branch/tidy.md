@@ -109,8 +109,9 @@ header names a source that does not exist. The ways on are:
 - The user declines the stop. Gate writes `waive work-folder` with the user's reason or `none given`, skips the rest of
   this step, and continues. Step 8 then reports the trail without that file.
 
-**Before any change, make sure `temp/` can hold scratch.** Parts 5 to 9 change nothing until both checks pass. When one
-fails, the step reports `Work folder: not tidied (<reason>)` and the gate continues with the folder as it was.
+**Before tidying, make sure `temp/` can hold scratch.** Parts 5 to 9 change nothing until both checks pass. On failure,
+report `Work folder: not tidied (<reason>)` and continue the gate. Report any new empty directory or local rule left by
+the checks. Skip parts 5 to 9 and leave the contents and index alone.
 
 First, `temp/` must be absent or a real directory inside the folder, never a symlink, a junction, or a file. A branch
 can commit `temp` as a link into `.git/hooks`, and a move through it would install whatever the folder holds as a hook.
@@ -127,15 +128,17 @@ $T = Get-Item -LiteralPath (Join-Path $F 'temp') -Force -ErrorAction SilentlyCon
 if ($T -and ($T.LinkType -or ($T.Attributes -band [IO.FileAttributes]::ReparsePoint) -or -not $T.PSIsContainer)) { 'not a real directory' } else { 'safe' }
 ```
 
-Second, `temp/` must be ignored. Follow
-[session storage](../../../routing/references/session-storage.md#worktrees-and-ignore-rules) with `$F` as the work
-folder. Keep any covering rule. If coverage is missing, use only the local exclude file and recheck before proceeding.
-On failure report the gap, leave scratch untracked and skip parts 5 to 9. For an unwritable file use
-`temp/ cannot be ignored: the exclude file is not writable`. A negated `.gitignore` rule can override the local
-exclusion. If coverage still fails, use `temp/ cannot be ignored: <rule source>` with the file and line from
-`git check-ignore -v -n --no-index -- "$F/temp/agentics-ignore-probe"` when available.
+Second, follow [session storage](../../../routing/references/session-storage.md#worktrees-and-ignore-rules) with `$F` as
+the work folder. If `temp/` is absent and part 6 needs it, create the empty directory now and repeat the first check.
+Check the existing directory as `"$F/temp"` without a trailing slash, then each planned part 6 destination, including
+numbered names. Recheck any changed destination before moving. Skip the coverage check only when there is no directory
+and no scratch to move.
 
-**Before any change, ask about tracked paths.** Once both checks pass, collect every path the tidy would take out of the
+For an unwritable file use `temp/ cannot be ignored: the exclude file is not writable`. For an uncovered path use
+`temp/ cannot be ignored: <rule source>` with the file and line of the overriding rule when available, otherwise name
+the uncovered path.
+
+**Before any move, ask about tracked paths.** Once both checks pass, collect every path the tidy would take out of the
 index: each tracked or force-added path inside an extra that part 6 would move, and each path under `temp/` that part 7
 would untrack. A committed file is someone's deliberate work, so it leaves the index only on the user's answer. The
 collection skips the exact canonical names, history `*.tsv` files, entries holding `.git`, a wrong-case canonical file
@@ -236,7 +239,6 @@ otherwise. Keep the `moved:` lines: Step 13 reads them.
 
 ```bash
 UNTRACK='<yes or no>'
-mkdir -p -- "$F/temp"
 find "$F" -mindepth 1 -maxdepth 1 -print0 | while IFS= read -r -d '' P; do
   E=${P##*/}
   case $E in intent.md | brief.md | plan.md | spec.md | state.tsv | temp) continue ;; esac
@@ -256,7 +258,6 @@ done
 
 ```powershell
 $Untrack = '<yes or no>'
-New-Item -ItemType Directory -Force -Path (Join-Path $F 'temp') | Out-Null
 foreach ($Item in @(Get-ChildItem -LiteralPath $F -Force)) {
     $E = $Item.Name
     if ($E -cin 'intent.md', 'brief.md', 'plan.md', 'spec.md', 'state.tsv', 'temp') { continue }
