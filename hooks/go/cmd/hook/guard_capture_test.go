@@ -80,15 +80,24 @@ func TestCaptureReplay(t *testing.T) {
 		request := strings.Replace(capturePayloadExample, "git clean -f", original, 1)
 		return strings.Replace(request, `"payload":`, `"synthetic_command":"`+synthetic+`","payload":`, 1)
 	}
+	secrets := strings.NewReplacer("command-guardian", "secrets-guardian", "secrets-guardian", "command-guardian",
+		"destructive_git_ops", "dotenv")
+	release := strings.NewReplacer("command-guardian", "release-guardian", "release-guardian", "command-guardian",
+		"destructive_git_ops", "kubernetes_deploy")
 	for _, tc := range []struct{ name, input, want string }{
-		{"payload", capturePayloadExample, "ok"},
-		{"completed", captureLogExample, "ok"},
-		{"PowerShell", strings.NewReplacer("codex", "copilot", "Bash", "PowerShell", "posix", "powershell").Replace(captureLogExample), "ok"},
+		{"payload", capturePayloadExample, "case: git clean -f"},
+		{"completed", captureLogExample, "case: git clean -f"},
+		{"PowerShell", strings.NewReplacer("codex", "copilot", "Bash", "PowerShell", "posix", "powershell").Replace(captureLogExample), "case: git clean -f"},
+		{"Claude stderr", strings.NewReplacer("codex", "claude-code", "exec_command", "Bash").Replace(capturePayloadExample), "case: git clean -f"},
+		{"dotenv", secrets.Replace(replacement("cat PRIVATE/.env", "cat .env")), "case: cat .env"},
+		{"deploy", release.Replace(replacement("kubectl apply -f PRIVATE/file.yaml", "kubectl apply -f example.yaml")), "case: kubectl apply -f example.yaml"},
+		{"category in path", secrets.Replace(replacement("cat dotenv/example.pem", "cat .env")), "reproduce the reported denial on the originating provider"},
+		{"ambiguous findings", secrets.Replace(replacement("cat .env example.pem", "cat .env")), "reproduce the reported denial on the originating provider"},
 		{"fragment", strings.Replace(captureLogExample, `"synthetic_command":"git clean -f",`, "", 1), "supply a synthetic command for the detection log"},
 		{"reason", strings.ReplaceAll(capturePayloadExample, "destructive_git_ops", "git_hook_bypass"), "reproduce the reported denial on the originating provider"},
 		{"wrong origin", replacement("git status", "git clean -f"), "reproduce the reported denial on the originating provider"},
 		{"lost trigger", replacement("git clean -f", "git status"), "check the synthetic command and all three guard decisions"},
-		{"inert", replacement("git clean -f; echo executed > '"+sentinel+"'", "git clean -f"), "ok"},
+		{"inert", replacement("git clean -f; echo executed > '"+sentinel+"'", "git clean -f"), "case: git clean -f"},
 		{"skipped", capturePayloadExample, "check the synthetic command and all three guard decisions"},
 		{"grouped", capturePayloadExample, "check the synthetic command and all three guard decisions"},
 	} {
@@ -105,7 +114,8 @@ func TestCaptureReplay(t *testing.T) {
 			if strings.Contains(out.String()+diagnostic.String(), "PRIVATE") {
 				t.Fatal("replay leaked input")
 			}
-			if tc.want != "ok" {
+			command, success := strings.CutPrefix(tc.want, "case: ")
+			if !success {
 				if err == nil || strings.Contains(out.String(), "AGX_CAPTURE_OK") || diagnostic.String() != "AGX_CAPTURE_ERROR\t"+tc.want+"\n" {
 					t.Fatalf("expected unsuccessful replay with fixed guidance %q and no case", tc.want)
 				}
@@ -120,7 +130,7 @@ func TestCaptureReplay(t *testing.T) {
 			}
 			var candidate guardRegressionCase
 			if err != nil || diagnostic.Len() != 0 || !ok || !passed || json.Unmarshal([]byte(encoded), &candidate) != nil ||
-				candidate.Command != "git clean -f" || candidate.ID == "" {
+				candidate.Command != command || candidate.ID == "" {
 				t.Fatal("expected one replayed case and no diagnostic")
 			}
 		})
@@ -209,7 +219,23 @@ func (req captureRequest) reproducesDenial(t *testing.T, fixture guardRegression
 	// The usual test assertion prints both streams on failure. Keep the private
 	// invocation in memory and expose only the comparison result.
 	result := hosttest.Read(req.Provider, code, []byte(out), []byte(diagnostic))
-	return result.Decision == hosttest.Deny && strings.Contains(result.Reason, req.Category)
+	if result.Decision != hosttest.Deny {
+		return false
+	}
+	pattern := captureDenialCategory[req.Guard]
+	if pattern == nil {
+		return false
+	}
+	match := pattern.FindStringSubmatch(result.Reason)
+	return len(match) == 2 && match[1] == req.Category
+}
+
+// Match only the guard-generated category field of a single finding. Paths,
+// suggestions and log-write diagnostics can also contain a category name.
+var captureDenialCategory = map[string]*regexp.Regexp{
+	"command-guardian": regexp.MustCompile(`^1 blocking threat\(s\) detected: ([a-z_]+) - `),
+	"release-guardian": regexp.MustCompile(`^kubectl [a-z]+(?: [a-z]+)? is a production-shaped deploy command \(([a-z_]+)\)(?:; | in )`),
+	"secrets-guardian": regexp.MustCompile(`^1 credential file read\(s\) blocked — this content would enter the transcript:\n- [^\r\n]+ \(([a-z_]+), critical\)\n[^\r\n]+\n?$`),
 }
 
 func TestCaptureRequestSources(t *testing.T) {
