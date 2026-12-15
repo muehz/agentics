@@ -2,9 +2,14 @@ package main
 
 import (
 	"bytes"
+	"cmp"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -152,6 +157,145 @@ func TestCaptureOrigin(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCaptureSyntheticCase(t *testing.T) {
+	payload := strings.NewReplacer("/synthetic", "/PRIVATE_CWD", `"command":`,
+		`"env":{"PRIVATE_KEY":"PRIVATE_VALUE"},"metadata":{"nested":"PRIVATE_META"},"command":`,
+		"git clean -f", "git reset --hard origin/PRIVATE_BRANCH").Replace(capturePayloadExample)
+	log := strings.NewReplacer("git clean -f", "git reset --hard origin/PRIVATE_OTHER",
+		`"match":"git clean"`, `"match":"PRIVATE_MATCH","reason":"PRIVATE_REASON"`,
+		"scope it", "PRIVATE_FIX").Replace(captureLogExample)
+	var first []byte
+	for _, input := range []string{payload, log} {
+		req, err := readCaptureRequest([]byte(input))
+		if err != nil {
+			t.Fatal(err)
+		}
+		tc, err := req.syntheticCase()
+		if err != nil || tc.Command != "git reset --hard origin/example" || tc.ID == "" ||
+			tc.Provenance != "redacted" || len(tc.Origins) == 0 || tc.Tool != "Bash" || tc.Dialect != "posix" ||
+			!slices.Equal(tc.Capabilities, []string{"current-pretool-guards"}) || !validCaptureExpectations(tc.Expected) {
+			t.Fatal("missing synthetic regression contract")
+		}
+		req.Expected["command-guardian"] = guardRegressionExpectation{Decision: "deny", Reason: "PRIVATE_PROSE"}
+		encoded, err := json.Marshal(tc)
+		if err != nil || bytes.Contains(encoded, []byte("PRIVATE")) || first != nil && !bytes.Equal(first, encoded) {
+			t.Fatal("equivalent requests must produce identical, independent redacted cases")
+		}
+		first = encoded
+	}
+}
+
+func TestCaptureSyntheticCommands(t *testing.T) {
+	const badCommand = "supply a supported synthetic command and operands"
+	const badShell = "supply a supported synthetic shell selector"
+	powershell := strings.NewReplacer("codex", "copilot", "Bash", "PowerShell", "posix", "powershell").Replace(captureLogExample)
+	secrets := strings.NewReplacer("command-guardian", "secrets-guardian", "secrets-guardian", "command-guardian",
+		"destructive_git_ops", "dotenv").Replace(capturePayloadExample)
+	release := strings.NewReplacer("command-guardian", "release-guardian", "release-guardian", "command-guardian",
+		"destructive_git_ops", "production-shaped deploy command").Replace(capturePayloadExample)
+	for _, tc := range []struct{ input, command, shell, want, refusal string }{
+		{capturePayloadExample, "git clean -f", "", "git clean -f", ""},
+		{capturePayloadExample, "pwsh -Command 'git clean -f'", "pwsh", "pwsh -Command 'git clean -f'", ""},
+		{powershell, "git clean -fdx", "", "git clean -fdx", ""},
+		{secrets, "cat /PRIVATE_PATH/.env", "bash", "cat .env", ""},
+		{release, "kubectl apply -f /PRIVATE_PATH/file.yaml", "", "kubectl apply -f example.yaml", ""},
+		{capturePayloadExample, "git reset --hard origin/PRIVATE_BRANCH; echo PRIVATE", "", "", badCommand},
+		{capturePayloadExample, "git clean -f", "/PRIVATE_PATH/bash", "", badShell},
+		{captureLogExample, "git clean -f $(PRIVATE)", "", "", badCommand},
+		{capturePayloadExample, "git clean -f", "pwsh", "git clean -f", ""},
+	} {
+		input := strings.Replace(tc.input, "git clean -f", tc.command, 1)
+		if tc.shell != "" {
+			input = strings.Replace(input, `"command":`, `"shell":"`+tc.shell+`","command":`, 1)
+		}
+		req, err := readCaptureRequest([]byte(input))
+		if err != nil {
+			t.Fatal(err)
+		}
+		candidate, err := req.syntheticCase()
+		if tc.refusal != "" {
+			if err == nil || err.Error() != tc.refusal || candidate.ID != "" || candidate.Command != "" {
+				t.Fatal("expected only fixed reconstruction guidance")
+			}
+		} else if err != nil || candidate.Command != tc.want || candidate.Shell != tc.shell || candidate.Dialect != req.Dialect {
+			t.Errorf("expected %q with safe selector and original dialect", tc.want)
+		}
+	}
+}
+
+func TestCaptureSyntheticReplacement(t *testing.T) {
+	var previousID string
+	for _, replacement := range []string{"git clean -fdx", "git status", "PRIVATE_COMMAND"} {
+		input := strings.Replace(capturePayloadExample, `"payload":`, `"synthetic_command":"`+replacement+`","payload":`, 1)
+		req, err := readCaptureRequest([]byte(input))
+		if err != nil {
+			t.Fatal(err)
+		}
+		tc, err := req.syntheticCase()
+		if replacement == "PRIVATE_COMMAND" {
+			if err == nil || err.Error() != "supply a supported synthetic command and operands" || tc.Command != "" {
+				t.Fatal("unsafe replacement must be refused without revealing it")
+			}
+			continue
+		}
+		// The next stage needs both commands to detect a lost trigger on replay.
+		if err != nil || tc.Command != replacement || tc.ID == previousID || req.command != "git clean -f" {
+			t.Fatal("replacement should change the candidate but preserve the original for replay")
+		}
+		previousID = tc.ID
+	}
+}
+
+// Recognize whole commands, replacing each variable operand with a constant.
+// Even a caller-supplied replacement passes through this closed vocabulary.
+var captureTemplates = []struct {
+	pattern *regexp.Regexp
+	command string
+}{
+	{regexp.MustCompile(`^git reset --hard origin/[a-zA-Z0-9_./-]+$`), "git reset --hard origin/example"},
+	{regexp.MustCompile(`^cat (?:[a-zA-Z0-9_./-]+/)?\.env$`), "cat .env"},
+	{regexp.MustCompile(`^kubectl apply -f [a-zA-Z0-9_./-]+\.yaml$`), "kubectl apply -f example.yaml"},
+}
+
+func syntheticCaptureCommand(command string) string {
+	switch command {
+	case "git status", "git clean -f", "git clean -fdx", "pwsh -Command 'git clean -f'":
+		return command
+	}
+	for _, template := range captureTemplates {
+		if template.pattern.MatchString(command) {
+			return template.command
+		}
+	}
+	return ""
+}
+
+// Only validated guard decisions and fixed, synthetic fields enter the case.
+// Exclude original bytes even from the identity so metadata cannot track a report.
+func (req captureRequest) syntheticCase() (guardRegressionCase, error) {
+	switch req.shell {
+	case "", "sh", "bash", "pwsh", "powershell":
+	default:
+		return guardRegressionCase{}, errors.New("supply a supported synthetic shell selector")
+	}
+	command := syntheticCaptureCommand(cmp.Or(req.SyntheticCommand, req.command))
+	if command == "" {
+		return guardRegressionCase{}, errors.New("supply a supported synthetic command and operands")
+	}
+	tc := guardRegressionCase{
+		Provenance: "redacted", Origins: []string{"synthetic"},
+		Tool: req.Tool, Dialect: req.Dialect, Command: command, Shell: req.shell,
+		Capabilities: []string{"current-pretool-guards"}, Expected: maps.Clone(req.Expected),
+	}
+	encoded, err := json.Marshal(tc)
+	if err != nil {
+		return guardRegressionCase{}, errors.New("check synthetic case fields")
+	}
+	digest := sha256.Sum256(encoded)
+	tc.ID = "capture-" + hex.EncodeToString(digest[:12])
+	return tc, nil
 }
 
 // The request is private input. Never serialize it as a fixture or include it in diagnostics.
