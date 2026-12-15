@@ -21,6 +21,7 @@
         "test:tools": "npm --prefix .github/tools test",
         "test:tools:coverage": "npm --prefix .github/tools run test:coverage",
         "test:hooks": "go test -C hooks/go ./...",
+        "check:go": "node .github/tools/src/scripts/analysis-go.ts",
         "test:typecheck": "npm run typecheck --workspaces --if-present",
         "test:boundaries": "node .github/tools/src/boundaries/cli.ts --repo .",
         "test:consistency": "node --test .github/tools/src/conformance/domains/skills/structure.test.ts .github/tools/src/conformance/domains/skills/flow-emission.test.ts && claude plugin eval . --eval-dir evals/consistency --model claude-haiku-5-5 --concurrency 1 --runs 1 --threshold 1 --no-publish",
