@@ -18,3 +18,15 @@ ts	session	phase	event	target	status	why	evidence	next
 2026-12-15T05:41:04Z	-	execute	enter	run	ok	Start auto run with two independent lanes and local task commits	mode=auto branch=docs/issue-122-subissues	execute prepare the lane start point
 2026-12-15T05:48:06Z	-	execute	bind	docs/issue-122-subissues-s1	ok	bound docs/issue-122-subissues-s1 to this flow	slice=S1	execute prepare the lane start point
 2026-12-15T05:48:20Z	-	execute	enter	run	ok	Start approved auto lane S1 for offline eval conformance with local signed commits	mode=auto branch=docs/issue-122-subissues-s1	execute review S1 task packets
+2026-12-15T05:50:07Z	-	execute	review	t02	ok	Digest contract matches pin and is independent of bank parser	kind=packet dispatched=2026-12-15T05:49:14Z round=1 blocked=52 by=independent	execute continue S1
+2026-12-15T05:50:12Z	-	execute	review	t01	ok	Record ownership and synthetic CLI filters confirmed	kind=packet dispatched=2026-12-15T05:49:14Z round=1 blocked=57 by=independent	execute continue S1
+2026-12-15T05:50:13Z	-	execute	review	t03	ok	Pinned structure and content rules have distinct scope from fixtures	kind=packet dispatched=2026-12-15T05:49:14Z round=1 blocked=58 by=independent	execute continue S1
+2026-12-15T05:50:43Z	-	execute	review	t04	ok	Exact one-use matching and malformed file behavior confirmed	kind=packet dispatched=2026-12-15T05:50:13Z round=1 blocked=0 by=independent	execute continue S1
+2026-12-15T05:50:53Z	-	execute	review	t05	ok	Immutable history and multiplicity checks are independent of supplemental checks	kind=packet dispatched=2026-12-15T05:50:13Z round=1 blocked=0 by=independent	execute continue S1
+2026-12-15T05:51:25Z	-	execute	review	t06	ok	Failure visibility and explicit configuration cases covered	kind=packet dispatched=2026-12-15T05:50:43Z round=1 blocked=0 by=independent	execute continue S1
+2026-12-15T05:51:26Z	-	execute	review	t07	failed	Add required formatting exclusion for synthetic vector fixture	kind=packet dispatched=2026-12-15T05:50:53Z round=1 blocked=0 by=independent	execute continue S1
+2026-12-15T05:51:51Z	-	execute	diverge	t07 files	ok	Apply the required fixture exclusion to the new vector file only	plan.md entry=3589186167fcb01ab2d39feaa7d4fafbdaa78ddfa468b0cc8b31c978a937c01c	execute recheck t07 packet
+2026-12-15T05:52:05Z	-	execute	review	t08	ok	PR scope confirmed, preserve invocation environment in t06 for history checks	kind=packet dispatched=2026-12-15T05:51:26Z round=1 blocked=0 by=independent	execute continue S1
+2026-12-15T05:52:26Z	-	execute	review	t07	ok	Fixture exclusion scoped to vectors resolves review finding	kind=packet dispatched=2026-12-15T05:51:52Z round=2 blocked=0 by=independent	execute continue S1
+2026-12-15T05:56:10Z	-	execute	verify	t01	pending	Task committed for controller verification and S1 review	commit=aea8deaca206e0c0a3b0a4b5f5d92eb0bc7b653f patch-id=11a7a549ba11210bfcd20dbd066d9b8cfadf7248 slice=S1	execute verify S1 changes
+2026-12-15T05:56:23Z	-	execute	verify	wave-1	ok	Synthetic record checks passed 30 of 30 across family 27, domain 2 and CLI 1	commit=aea8deaca206e0c0a3b0a4b5f5d92eb0bc7b653f slice=S1	execute continue S1
