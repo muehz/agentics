@@ -46,7 +46,7 @@ host-level or project-level config.
 │       ├── validate.yml            # Validation entry point: PR metadata, checks, tests, the summary gate
 │       ├── validate-coverage.yml   # Called by validate.yml: Go and TypeScript coverage, never on a pull request
 │       ├── validate-manual.yml     # Weekly and manual macOS and Windows hook checks
-│       └── validate-mutation.yml   # Called by validate.yml on manual dispatch: report-only mutation testing
+│       └── validate-mutation.yml   # Full weekly and manual mutation matrix and manual report
 ├── bin/                            # The agx launcher; selects hooks/bin/agx-<os>-<arch> under the plugin root
 │   ├── agx                         # POSIX sh launcher (Bash and Git Bash)
 │   └── agx.exe                     # Native Windows launcher, built from hooks/go/cmd/launcher
@@ -432,13 +432,18 @@ The Go coverage report on `main` updates only on a push that runs every shard.
   dispatch.
 - `pr-metadata` and `pr-version-fields`: pull-request-only checks of the title, the description, and the manifest
   version fields. `pr-metadata` passes the release level it previews to `validation-summary`.
-- `coverage`, `manual`, and `mutation`: call jobs for `validate-coverage.yml`, `validate-manual.yml`, and
-  `validate-mutation.yml`. A skipped group shows as one entry. `coverage` runs outside pull requests. `manual` calls the
-  Windows dispatch and native smoke jobs weekly and on manual dispatch. `mutation` runs only on manual dispatch.
+- `coverage` calls `validate-coverage.yml` outside pull requests. `manual` calls the Windows dispatch and native smoke
+  jobs in `validate-manual.yml` weekly and on manual dispatch.
+- `mutation` and `weekly-matrix` call `validate-mutation.yml` on manual dispatch and the weekly schedule respectively.
+  PRs and pushes skip both. Manual runs can reuse cached Stryker results or request `fresh`. Their `Mutation / Summary`
+  reads indexed artifacts and stays outside weekly history. Weekly runs bypass the results cache and force Stryker to
+  test every mutant.
 - `validation-summary`: compares outcomes with the selected job inventory. Missing jobs and unexpected skips fail the
   summary. PRs and pushes can skip suites only with a validated selection and must skip `manual`. Weekly and manual runs
-  require both suites and `manual`. Summary excludes `coverage` and `mutation`. The run page shows the verdict, the
-  release level on PRs and each check under its display name.
+  require both suites and `manual`. Summary excludes coverage and mutation. The run page shows the verdict, the release
+  level on PRs and each check under its display name.
+- `weekly-verdict` runs only on schedule. It requires `validation-summary` and `weekly-mutation` to succeed and checks
+  the publication step's actual outcome. A skip or failure in any of the three fails the verdict.
 
 On schedule, each platform leg uploads its own `receipt.json`. Summary downloads separate artifact directories for the
 run ID and attempt. It checks artifact names and compares the receipts with the independent roster in
@@ -446,9 +451,24 @@ run ID and attempt. It checks artifact names and compares the receipts with the 
 dispatch and both native smoke targets. Summary lists the verified identities or names discrepancies, including missing
 and duplicate legs. A failed download, stale receipt or unsuccessful leg fails weekly validation.
 
-Every display name starts with its group (`Setup`, `PR`, `Check`, `Test`, `Coverage`, `Manual`, `Mutation`, `Summary`)
-and a `/`, the separator GitHub already puts between a call job and the jobs it calls. A matrix job's name carries no
-matrix expression, so GitHub appends the matrix values when it runs and shows the plain name when it is skipped.
+The weekly matrix uploads `mutation-<run>-<attempt>-<target>` even for partial diagnostics. Only successful tools with
+raw output get a `receipt.json` binding the target, attempt and report digest. `weekly-mutation` (**Weekly mutation
+evidence**) runs `.github/tools/src/scripts/mutation-report.ts --weekly` on separate artifact directories from this
+attempt. It checks the five gremlins and four Stryker targets against `mutation-weekly.ts`, including an independent Go
+package listing for `rest`. Missing or invalid evidence fails the job and leaves observed survivors unclassified.
+Complete reports publish unfiltered counts in `weekly-mutation-<run>-<attempt>/record.json`.
+
+Only the comparison job needs read-only Actions history access for mutation testing. It selects the latest earlier
+comparable scheduled run of Validate on this repository's default branch, considering each run's latest completed
+attempt. The evidence job and upload must have succeeded, even if another check failed. Format, versions, targets,
+settings and exclusions must match. Missing, expired or incompatible history can leave survivors unclassified while the
+current record seeds a later comparison. The current ledger filters both runs before the reporter highlights increased
+counts. Survivors are advisory. [Triage](../CONTRIBUTING.md#mutation-testing) starts with the named evidence issues,
+then tests for observable behavior changes before recording equivalents.
+
+Grouped display names use `/`, the separator GitHub already puts between a call job and the jobs it calls. A matrix
+job's name carries no matrix expression, so GitHub appends the matrix values when it runs and shows the plain name when
+it is skipped.
 
 PRs receive read-only cache access; push, scheduled, and manually dispatched runs on `main` may save caches. A manual
 cold run disables caching. Cache identity includes the relevant Go module files, with OS, architecture and toolchain

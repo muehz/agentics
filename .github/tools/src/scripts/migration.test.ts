@@ -228,12 +228,27 @@ const COLD_ENTRIES: ColdEntry[] = [
     ],
   },
   {
+    module: "scripts/mutation-weekly.ts",
+    sites: [
+      {
+        file: ".github/workflows/validate-mutation.yml",
+        job: "mutation-full",
+        step: "Record weekly gremlins success",
+      },
+    ],
+  },
+  {
     module: "scripts/mutation-report.ts",
     sites: [
       {
         file: ".github/workflows/validate-mutation.yml",
         job: "mutation-summary",
         step: "Write the merged survivor report",
+      },
+      {
+        file: VALIDATE,
+        job: "weekly-mutation",
+        step: "Compare weekly mutation results",
       },
     ],
   },
@@ -733,6 +748,14 @@ test("every cold-start module's import closure is built-ins and relative files",
   assert.deepEqual(
     importClosure("scripts/ci-conformance.ts", readSource).files,
     ["plugin/common.ts", "scripts/ci-conformance.ts"],
+  );
+  assert.deepEqual(
+    importClosure("scripts/mutation-weekly.ts", readSource).files,
+    [
+      "scripts/ci-mutation-hooks.ts",
+      "scripts/mutation-source.ts",
+      "scripts/mutation-weekly.ts",
+    ],
   );
   // mutation-report.ts loads mutation-config.ts through createRequire.
   assert.deepEqual(

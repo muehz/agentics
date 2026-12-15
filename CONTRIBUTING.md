@@ -374,17 +374,33 @@ calls it. Assert the distinctive message, then mutate the check and confirm the 
 
 ### Mutation testing
 
-The mutation jobs in [`validate-mutation.yml`](.github/workflows/validate-mutation.yml) change small parts of the code
-(mutants) and runs the tests. A mutant that every test survives shows a test that does not check that behavior. The jobs
-are report-only: it never fails a pull request because a mutant survived. A job fails only when a tool fails, for
-example a Stryker error or a Go package that fails the gremlins baseline.
+The mutation jobs in [`validate-mutation.yml`](.github/workflows/validate-mutation.yml) make small code changes
+(mutants) and run the tests. A survivor means the tests passed with the change. Survivors alone never fail CI. Pull
+requests and pushes skip mutation testing.
 
-- Manual runs only: the full scope, with one merged summary. A full run takes many runner hours, so nothing starts the
-  workflow on a pull request or on a schedule; dispatch it from the Actions tab when you want the report. Each Stryker
-  leg reuses the saved result of a mutant whose file and covering test files are unchanged. A manual run with `fresh`
-  set tests every mutant again.
-- Locally: `npm run test:mutation -- <file>...` for TypeScript, and `make -C hooks/go mutation PKG=./internal/<name>`
-  for Go. This is the quick check for the files a change touches.
+- Every Monday at 06:17 UTC, Validate runs five gremlins and four Stryker targets. Stryker starts fresh because cached
+  results can miss dependency changes. Open **Weekly mutation evidence** for the comparison. Its
+  `weekly-mutation-<run>-<attempt>` artifact contains `record.json` with unfiltered survivor counts.
+- Manual dispatch runs the same targets. Stryker can reuse results for unchanged files and tests unless you select
+  `fresh`. `Mutation / Summary` merges the indexed artifacts and keeps the manual fallback to an empty ledger. Even a
+  fresh manual run stays outside weekly history. The normal `Summary` runs independently.
+
+Check **Evidence issues** first. Missing targets, failed baselines or tools, unfinished mutants and an unreadable or
+invalid ledger make the weekly report incomplete. Inspect `mutation-<run>-<attempt>-<target>` for partial results. Fix
+the cause and rerun all jobs together. Incomplete evidence fails weekly validation and leaves any observed survivors
+unclassified. A failed record upload also fails weekly validation.
+
+The baseline is the latest earlier compatible scheduled result from this repository's default branch, using each run's
+latest completed attempt. The report format, tools, targets, settings and test exclusions must match. An unrelated
+validation failure leaves successfully published mutation evidence eligible. On a first run or when compatible history
+is unavailable, current survivors are unclassified. A complete published record can still seed the next comparison.
+Check both run IDs and commits before interpreting a change.
+
+Start with **New survivors**. The report applies today's equivalence ledger to both runs and counts occurrences of each
+identity. Moving a line adds nothing. A second identical occurrence adds one, and the report cannot tell which copy is
+new. Check the listed test exclusions, then reproduce locally with `npm run test:mutation -- <file>...` for TypeScript
+or `make -C hooks/go mutation PKG=./internal/<name>` for Go. If the change affects observable behavior, add a test that
+passes on the original and fails on the mutant.
 
 A full Stryker run over a large area can take many hours. These options bound one run:
 
@@ -400,8 +416,8 @@ A full Stryker run over a large area can take many hours. These options bound on
 A survivor that cannot change behavior (an equivalent mutant) goes in
 [`.github/mutation/equivalent.json`](.github/mutation/equivalent.json) with `tool`, `file`, `mutator`, the trimmed
 `source` line, and a `reason`. The report matches an entry on `tool`, `file`, `mutator`, and the trimmed source line. An
-edit to that line stops the match. A full run lists each entry that matched no survivor under "Stale ledger entries", so
-update or remove it.
+edit to that line stops the match. Keep the ledger a readable JSON array, using `[]` when empty. Review **Stale ledger
+entries** on a complete run and update or remove entries that no longer apply.
 
 Know these limits when you read a report:
 
@@ -410,8 +426,8 @@ Know these limits when you read a report:
 - gremlins mutates every line of a changed file, not only the changed lines. Its "mutated" cell shows `—`.
 - Stryker skips the test files in `EXCLUDED_TEST_FILES` in [`stryker.config.mjs`](stryker.config.mjs). A mutant that
   only those tests would kill shows as a survivor or as not covered. The report lists the excluded files.
-- The workflow installs gremlins at the version in `GREMLINS_VERSION`. The same pin is in
-  [`hooks/go/Makefile`](hooks/go/Makefile). Dependabot does not update it, so a maintainer changes both by hand.
+- Keep `GREMLINS_VERSION` in `validate-mutation.yml` and `validate.yml` aligned with
+  [`hooks/go/Makefile`](hooks/go/Makefile). The weekly comparison records the installed tool version.
 
 ### Known host traps
 
@@ -628,11 +644,11 @@ Weekly and manual runs select every test area, add macOS and Windows, and includ
 normal caching and run two test files at once on each of the three Windows TypeScript shards. Manual dispatch also
 offers a cold cache, four files at once per shard and a fresh Stryker run.
 
-Each job name starts with its group: `Setup`, `PR`, `Check`, `Test`, `Coverage`, `Manual`, `Mutation`, or `Summary`. The
+Validate groups jobs under `Setup`, `PR`, `Check`, `Test`, `Coverage`, `Manual`, `Mutation` and `Summary`. The
 `Coverage`, `Manual`, and `Mutation` jobs live in the reusable workflows `validate-coverage.yml`, `validate-manual.yml`,
 and `validate-mutation.yml`, which only `validate.yml` calls. A skipped group shows as one entry instead of one per job.
-`Summary` is the single gate: it fails when any job's result differs from what the event and the changed areas call for,
-shows the release level a pull request would ship, and lists every check on the run page.
+`Summary` fails when a required job's result differs from what the event and the changed areas call for. It shows the
+release level a pull request would ship and lists each required check on the run page.
 
 Weekly `Summary` also checks 13 platform receipts for the current run and attempt. It requires five Go legs, five
 TypeScript legs, Windows x64 dispatch and both native smoke targets. Check the named discrepancies if the job fails even
@@ -654,7 +670,9 @@ though the suite jobs passed. Rerun all jobs together so every receipt belongs t
 | Manual / Windows hook dispatch               | Builds the Windows `.exe` from source, then runs `hooks/run-hook.cmd` and that `.exe` through real `cmd.exe`; also covers the Windows fetch path through `fetch-hook.ps1`. Runs weekly and on manual dispatch on Windows x64                                                                                                                                                           |
 | Manual / Native hook smoke (os)              | Weekly and on manual dispatch, on `macos-15-intel` and `windows-11-arm`, rebuilds the runner's own binary and checks it against `hooks/SHA256SUMS`, confirms each runner is really the labeled architecture, runs the native binary directly, then a command-guardian deny/benign dispatch smoke through `run-hook.cmd` with fetching off and the other architecture's binary removed  |
 | Coverage / Go report and upload              | Converts the Ubuntu Go profile to Cobertura and uploads it as code coverage; never on a pull request                                                                                                                                                                                                                                                                                   |
-| Mutation / Mutate (tool, target)             | Report-only mutation testing with Stryker and gremlins, one leg per area, and `Mutation / Summary` merges the survivors; manual dispatch only                                                                                                                                                                                                                                          |
+| Mutation / Mutate and Mutation / Weekly      | Manual and scheduled runs share the full gremlins and Stryker matrix. Only manual runs use `Mutation / Summary`                                                                                                                                                                                                                                                                        |
+| Weekly mutation evidence                     | Scheduled runs check each target, compare survivors and publish the current record                                                                                                                                                                                                                                                                                                     |
+| Summary / Weekly verdict                     | Scheduled runs require both `Summary` and `Weekly mutation evidence` to succeed, including record publication                                                                                                                                                                                                                                                                          |
 | Summary                                      | Compares each job's result with what the event and the changed areas call for, and writes the run page summary                                                                                                                                                                                                                                                                         |
 
 When a fuzz step fails, Go writes the crashing input under that package's `testdata/fuzz/` directory on the runner, and
@@ -663,8 +681,7 @@ you the path and hash but not the bytes. Download it, restore the file at the sa
 `go test -C hooks/go ./internal/shellwords -run 'FuzzParse/<hash>'` replays exactly that input. Commit the file
 alongside the fix: seed corpus entries run on every ordinary `go test`, so the crash stays pinned as a regression.
 
-The mutation jobs run on manual dispatch only. They are report-only, and `Summary` does not wait on them. See
-[Mutation testing](#mutation-testing).
+See [Mutation testing](#mutation-testing) for weekly comparisons, manual controls and survivor triage.
 
 On pull requests, drafts included, the `PR / Title and description` and `PR / Version fields` jobs check the PR title
 against the commit convention, the `## What changed` section, and the manifest version fields. They run on the same

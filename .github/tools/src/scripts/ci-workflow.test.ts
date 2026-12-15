@@ -1342,6 +1342,106 @@ test("only schedule and dispatch widen both suites and run the reusable platform
   assert.deepEqual(jobs.mutation!.with, { fresh: "${{ inputs.fresh }}" });
 });
 
+test("only the comparison job can read mutation history and only on schedule", () => {
+  const { jobs } = parseWorkflow(readFile("validate.yml"));
+  const callers = Object.keys(jobs).filter(
+    (id) => jobs[id]!.uses === "./.github/workflows/validate-mutation.yml",
+  );
+  assert.deepEqual(callers, ["mutation", "weekly-matrix"]);
+  assert.equal(jobs["weekly-matrix"]!.permissions, undefined);
+  assert.deepEqual(jobs["weekly-mutation"]!.permissions, {
+    contents: "read",
+    actions: "read",
+  });
+  assert.equal(jobs.mutation!.permissions, undefined);
+  for (const event_name of [
+    "pull_request",
+    "push",
+    "schedule",
+    "workflow_dispatch",
+  ]) {
+    for (const id of [...callers, "weekly-mutation", "weekly-verdict"]) {
+      assert.equal(
+        actionsExpression(
+          jobs[id]!.if,
+          ["github", "cancelled"],
+          [{ event_name }, () => false],
+        ),
+        event_name === (id === "mutation" ? "workflow_dispatch" : "schedule"),
+        id + " " + event_name,
+      );
+    }
+  }
+});
+
+test("weekly evidence reports even partial attempts and publishes only a successful record", () => {
+  const job = parseWorkflow(readFile("validate.yml")).jobs["weekly-mutation"];
+  assert.ok(job, "missing weekly mutation evidence job");
+  assert.equal(job.name, "Weekly mutation evidence");
+  assert.equal(job["runs-on"], "ubuntu-latest");
+  assert.deepEqual(job.needs, ["weekly-matrix"]);
+  assert.equal(
+    job.if,
+    "${{ !cancelled() && github.event_name == 'schedule' }}",
+  );
+  assert.deepEqual(job.env, {
+    GOTOOLCHAIN: "local",
+    CGO_ENABLED: "0",
+    GREMLINS_VERSION: "v0.6.0",
+  });
+  assert.deepEqual(job.outputs, { published: "${{ steps.publish.outcome }}" });
+  const [checkout, node, go, download, report, publish] = job.steps;
+  assert.equal(job.steps.length, 6);
+  assert.deepEqual(checkout, {
+    uses: CHECKOUT,
+    with: { "persist-credentials": false },
+  });
+  assert.deepEqual(node, {
+    uses: SETUP_NODE,
+    with: { "node-version": "26.12.1" },
+  });
+  assert.deepEqual(go, {
+    uses: SETUP_GO,
+    with: {
+      "go-version-file": "hooks/go/go.mod",
+      "cache-dependency-path": "hooks/go/go.mod",
+    },
+  });
+  assert.deepEqual(download, {
+    name: "Download weekly mutation results",
+    id: "download",
+    uses: "actions/download-artifact@v8.0.2",
+    with: {
+      pattern: "mutation-${{ github.run_id }}-${{ github.run_attempt }}-*",
+      path: "reports/all",
+      "merge-multiple": false,
+    },
+  });
+  assert.deepEqual(report, {
+    name: "Compare weekly mutation results",
+    id: "report",
+    if: "${{ !cancelled() }}",
+    env: {
+      MATRIX_RESULT: "${{ needs.weekly-matrix.result }}",
+      DOWNLOAD_OUTCOME: "${{ steps.download.outcome }}",
+      DEFAULT_BRANCH: "${{ github.event.repository.default_branch }}",
+      GH_TOKEN: "${{ github.token }}",
+    },
+    run: 'node .github/tools/src/scripts/mutation-report.ts --weekly --dir reports/all --record reports/weekly/record.json --matrix-result "$MATRIX_RESULT" --download-outcome "$DOWNLOAD_OUTCOME" >> "$GITHUB_STEP_SUMMARY"',
+  });
+  assert.deepEqual(publish, {
+    name: "Publish weekly mutation record",
+    id: "publish",
+    if: "steps.report.outcome == 'success'",
+    uses: "actions/upload-artifact@v7.0.2",
+    with: {
+      name: "weekly-mutation-${{ github.run_id }}-${{ github.run_attempt }}",
+      path: "reports/weekly/record.json",
+      "if-no-files-found": "error",
+    },
+  });
+});
+
 test("scheduled suite receipts require each matrix leg's actual step outcomes", (t) => {
   const jobs = parseWorkflow(readFile("validate.yml")).jobs;
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "agx-ci-platform-"));
