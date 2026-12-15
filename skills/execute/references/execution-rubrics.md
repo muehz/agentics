@@ -109,6 +109,14 @@ otherwise the `why` reads `none given`. Any reply that declines a process gate a
 resumed run reads the `waive` rows and does not ask again. It skips a `waive` row that an `invalid:` line of
 `flow status` names ([flow-state.md](flow-commands.md#invalid-rows)), so that gate is asked again.
 
+### Closing response
+
+Use [output discipline](../../routing/references/contracts/output-discipline.md#decisions-and-evidence) for completed
+and held work. Carry the full six-part diagnosis and TDD Completion Evidence Report through handoffs when applicable.
+Show the failing reproduction once alongside the red evidence, the change and the actual rerun result. Include
+exceptions, consequential failures and the audit findings or reason the audit could not complete before the next
+decision. If another workflow closes, return the records to it.
+
 **The completion handoff.** When every task is done or dropped and verified, run **The boundary check** once more. Name
 tasks left unverified or unreviewed by waiver. Carry the decision for this branch across handoff and resume.
 

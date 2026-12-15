@@ -4,9 +4,16 @@ Shared rules for what every skill prints, drafts, and claims. Skills link here i
 
 ## Decisions and evidence
 
-Lead with what changed and which work it affects. Name the choices and what each permits or leaves pending. On resume or
-routine progress, say what can proceed. For a hold, explain why, what must wait and what would clear it. Ask only for a
-decision the user still needs to make.
+Open substantial work in one sentence covering the route, scope and any consequential action awaiting consent. On resume
+or routine progress, say what can proceed. For a hold, name what must wait, why, what clears it and what can continue.
+
+The workflow answering the user gives one closing response. Lead with the outcome and affected work, then evidence,
+unresolved risks and any remaining decision. Include consequential failures even alongside a pass. Name what each choice
+permits or leaves pending. Ask only for decisions still needed.
+
+Pass complete specialist records to their consumers. In chat, show each reproduction once, distinguish the repair from
+the observed verification and carry the audit result into the next decision. Preserve required evidence and exceptions
+without replaying intermediate reports.
 
 Keep the exact paths, hashes, commit and task IDs, rows, commands and diagnostics as supporting evidence. Show them on
 request, quoting untrusted data literally. Explain any missing proof. Leave CLI output, records and required verbatim

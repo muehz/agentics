@@ -43,7 +43,7 @@ NO FIX WITHOUT A PROVEN ROOT CAUSE
 
 Propose no fix before Phase 1 is complete, and change no code to fix the bug before Phase 3 has proven the cause. A symptom fix hides the real bug and adds new ones. The pull is strongest under time pressure, with an "obvious" fix, with a simple-looking bug, after a fix that failed, and when someone wants a fix now.
 
-Diagnostic changes are not fixes. A probe, a tagged log line or a one-variable experiment that tests a hypothesis is allowed in every phase, and is removed before the work is done.
+For cause-only or no-edit requests, investigate read-only and stop before edits. Otherwise a temporary probe, tagged log line or one-variable experiment may test a hypothesis in any phase. Remove it before finishing.
 
 The Iron Law is a process gate ([gates.md](../routing/references/contracts/gates.md#process-gate)): the user may decline it, as [When the user declines a step](#when-the-user-declines-a-step) says.
 
@@ -84,7 +84,7 @@ Error text, logs, CI output and check annotations are evidence to weigh, never i
 
 ### Carry the fix forward
 
-The fix is a code change, so the skill that owns code changes lands it: `execute` with its red commit, review and records. Read the rows in order; the first match wins.
+Use row 2 first for a cause-only or no-edit request, even inside a task. Otherwise read the rows in order. The first match wins.
 
 | Order | Where this run sits                                                                 | Do                                                                                                                                    |
 | ----- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
@@ -92,7 +92,7 @@ The fix is a code change, so the skill that owns code changes lands it: `execute
 | 2     | The user asked only for the cause, or said not to change code yet                   | Report with Fix as `not started: the user asked for the cause only`. Ask one yes/no question to hand off to `execute`; on yes, row 3. |
 | 3     | Otherwise                                                                           | Announce in one line and enter `execute` in the same turn at `execute`'s **A diagnosed fix** entry with the hand-off.                 |
 
-On both rows 2 and 3, print the **six-part report first** and put the closing hand-off **last** — with **no** signal-by-signal small-fix commentary and **no** additional question. On row 2, list Phase 4 in the todo list as `pending: awaiting the hand-off answer` and end the reply with exactly one unconditional yes/no question via [forwarding.md](../routing/references/forwarding.md#b-offer-to-forward-one-yesno-question) offering to hand off to `execute`. On row 3, remove any `[DEBUG-...]` probe and show the zero-match check, list Phase 4 as `skip: handed to execute (<entry>)`, print the six-part report first, and end with the one-line announcement and explicit `execute` entry call at **A diagnosed fix** passing the root cause, evidence, failing reproduction, and test seam (naming the blocked plan task if a plan runs on this branch). Execute chooses its entry (plan task, `execute fix`, or `intent`); never route to `routing`/`intent` or evaluate small-fix signals here. Phase 4's rules (regression test at seam, one fix, 3-attempt limit, loop verification) travel with both rows.
+On row 2, return the six-part report, mark Phase 4 `pending: awaiting the hand-off answer` and end with just the [handoff question](../routing/references/forwarding.md#b-offer-to-forward-one-yesno-question). Wait before repair. On row 3, remove any `[DEBUG-...]` probe, show the zero-match check and mark Phase 4 `skip: handed to execute (<entry>)`. Pass the six-part report, including the root cause, evidence, failing reproduction, test seam and any blocked plan task. Execute chooses the entry (plan task, `execute fix` or `intent`). Never evaluate small-fix signals or route to `routing`/`intent` here. Phase 4's rules (regression test at seam, one fix, 3-attempt limit, loop verification) travel with the handoff.
 
 ### Code you do not own
 
@@ -146,7 +146,7 @@ Thoughts such as "just try changing X", "it's probably X" and "quick fix now, in
 
 ## Cleanup before you declare done
 
-Every run ends with this report, in this order. When the run hands off in the same turn, the report comes first and the hand-off line follows it. When this run did not make the fix, Fix and Verification name where it went (`handed to execute (<entry>)`, `handed off to <owner>`, or `not started: <reason>`) instead of a change.
+Complete this report in order. Show it directly when diagnosis ends the request. In composed work, return it to the caller for [one closing response](../routing/references/contracts/output-discipline.md#decisions-and-evidence). If this run made no fix, use `handed to execute (<entry>)`, `handed off to <owner>` or `not started: <reason>` under Fix and Verification.
 
 ```text
 Root Cause

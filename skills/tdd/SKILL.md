@@ -121,7 +121,7 @@ A test for already-working behavior cannot fail against current code. For each t
 
 ## Completion Evidence Report
 
-Always emit the Completion Evidence Report (marking any unrun step `not run` and citing the recorded failing run in place of a red SHA when a hook rejected the red commit). Report evidence, not outcomes alone:
+Complete this report every time. Show it directly for standalone work. In composed work, pass it intact to the caller for [one closing response](../routing/references/contracts/output-discipline.md#decisions-and-evidence). Mark each unrun step `not run`. Cite the recorded failing run once if a hook rejected the red commit. Include consequential failures even if the regression passed.
 
 - **Failing-before artifact:** failing test or substitute check with its failure output, or the deliberate break for existing behavior.
 - **Passing-after run:** same artifact passing, full-suite result, and any nearby checks (types, lint) run.

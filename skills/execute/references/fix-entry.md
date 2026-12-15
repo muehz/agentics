@@ -209,12 +209,13 @@ flow, use step 2 for an admitted fix or let `intent` handle the waiver when it c
    commit or the fix commit, so each recorded patch-id covers only the change. Under `local`, nothing is staged.
 8. **Hand off to `gate`.** Run the [standalone fix commit audit](#standalone-fix-commit-audit) and read its output as
    that section says. Ask the user no question about the commits it lists. Only a failed or misdirected audit holds the
-   handoff. Otherwise make the completion handoff in [Gates](../SKILL.md#gates). The handoff carries the one sentence,
-   the reason, the signals, for a bug fix the red commit's SHA or the recorded failing run, and the audit's finding
-   lines. After a declined test (step 4), it carries instead of the red commit the covering test with its passing run,
-   or the named check with its failing run (from the `waive test-first` row's `why`) and its passing run from step 5.
-   For a [user's change](#a-users-change), include the decision and actual test result. Leave the cause unproven.
-   Execute never pushes.
+   handoff. Otherwise make the completion handoff in [Gates](../SKILL.md#gates). Pass the one sentence, reason, signals,
+   applicable diagnosis and test reports, and audit result. Use the
+   [closing response](execution-rubrics.md#closing-response) for both handoffs and holds. Include the bug fix's red SHA
+   or recorded failing run. After a declined test (step 4), carry the covering test with its passing run in place of the
+   red commit, or the named check with its failing run (from the `waive test-first` row's `why`) and its passing run
+   from step 5. For a [user's change](#a-users-change), include the decision and actual test result. Leave the cause
+   unproven. Execute never pushes.
 
 ## Standalone fix commit audit
 
@@ -235,7 +236,7 @@ When the work root is not `docs/specs`, prefix the call with `FLOW_WORK_ROOT=<di
 [flow-state.md](flow-state.md#where-it-lives) says. When `agx` is unavailable on `PATH`, use the
 [launcher fallback](flow-commands.md#commands).
 
-Read the result and emit the specific completion handoff or hold report for that outcome:
+Use the result below in the completion handoff or hold report. Include each finding or note once:
 
 - Exit 0 with `audit: clean`: make the completion handoff carrying `audit: clean` and any `note:` lines.
 - Exit 0 with `unaccounted:`, `mismatch:` or `invalid:` lines: make the completion handoff carrying each verbatim
