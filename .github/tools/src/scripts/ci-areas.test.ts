@@ -9,8 +9,27 @@ import {
   TS_SHARD_INPUTS,
   RACE_INPUTS,
   areaOf,
+  expectedJobResult,
+  fullSelection,
   planFor,
 } from "./ci-areas.ts";
+
+test("the reusable platform job is required on schedule and dispatch, even if scope fails", () => {
+  for (const [event, expected] of [
+    ["pull_request", "skipped"],
+    ["push", "skipped"],
+    ["schedule", "success"],
+    ["workflow_dispatch", "success"],
+  ] as const) {
+    for (const selection of [fullSelection("event-full"), null]) {
+      assert.equal(
+        expectedJobResult("manual", event, selection),
+        expected,
+        event,
+      );
+    }
+  }
+});
 
 test("the four areas and hook shard are fixed and ordered", () => {
   assert.equal(AREAS, repositoryAreas);

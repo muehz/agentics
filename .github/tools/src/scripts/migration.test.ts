@@ -105,6 +105,12 @@ const COLD_ENTRIES: ColdEntry[] = [
     module: "scripts/ci-platforms.ts",
     sites: [
       { file: VALIDATE, job: "go-suite", step: "Write platform receipt" },
+      {
+        file: VALIDATE,
+        job: "validation-summary",
+        step: "Report expected and actual jobs",
+        via: "scripts/ci-summary.ts",
+      },
     ],
   },
   {
@@ -711,6 +717,13 @@ test("negative: an npm install before a cold-start step is rejected unless its i
 test("every cold-start module's import closure is built-ins and relative files", () => {
   for (const { module } of COLD_ENTRIES)
     assert.deepEqual(importClosure(module, readSource).violations, [], module);
+  assert.deepEqual(importClosure("scripts/ci-summary.ts", readSource).files, [
+    "plugin-manifests.ts",
+    "repository-areas.ts",
+    "scripts/ci-areas.ts",
+    "scripts/ci-platforms.ts",
+    "scripts/ci-summary.ts",
+  ]);
   assert.deepEqual(importClosure("scripts/cloud-setup.ts", readSource).files, [
     "plugin/common.ts",
     "scripts/cloud-setup-steps.ts",

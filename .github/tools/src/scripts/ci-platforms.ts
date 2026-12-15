@@ -1,6 +1,12 @@
 /** Weekly platform receipt contract shared by the CI producers and inventory check. */
 
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 
 /** Decimal strings preserve GitHub run identities without numeric conversion. */
@@ -329,6 +335,55 @@ export function checkPlatformInventory(
     }
   }
   return issues;
+}
+
+/** Verify one unmerged download directory per receipt, including partial downloads. */
+export function checkPlatformDownload(
+  run: PlatformRun,
+  directory: string,
+  outcome: string | undefined,
+): { errors: string[]; verified: string[] } {
+  const errors: string[] = [];
+  if (outcome !== "success") errors.push("platform-download");
+  const receipts: unknown[] = [];
+  try {
+    const artifacts = readdirSync(directory, { withFileTypes: true });
+    for (const [index, artifact] of artifacts.entries()) {
+      const folder = join(directory, artifact.name);
+      let receipt: unknown;
+      try {
+        if (!artifact.isDirectory()) throw new Error();
+        const files = readdirSync(folder, { withFileTypes: true });
+        if (
+          files.length !== 1 ||
+          files[0]?.name !== PLATFORM_RECEIPT_FILE ||
+          !files[0].isFile()
+        )
+          throw new Error();
+        receipt = JSON.parse(
+          readFileSync(join(folder, PLATFORM_RECEIPT_FILE), "utf8"),
+        );
+      } catch {
+        errors.push(`Malformed platform artifact (entry ${index + 1})`);
+        continue;
+      }
+      if (
+        isPlatformReceipt(receipt) &&
+        artifact.name !== platformArtifactName(receipt)
+      ) {
+        errors.push(
+          `Wrong platform artifact name for ${identityLabel(receipt)}`,
+        );
+      }
+      // Even a misnamed receipt can explain a duplicate or stale attempt.
+      receipts.push(receipt);
+    }
+  } catch {
+    errors.push("platform-directory");
+  }
+  for (const issue of checkPlatformInventory(run, receipts))
+    errors.push(issue.message);
+  return { errors, verified: errors.length ? [] : [...EXPECTED.values()] };
 }
 
 if (import.meta.main) {

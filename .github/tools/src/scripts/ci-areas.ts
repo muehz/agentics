@@ -232,7 +232,9 @@ export function expectedJobResult(
     case "pr-only":
       return event === "pull_request" ? "success" : "skipped";
     case "post-merge":
-      return event === "workflow_dispatch" ? "success" : "skipped";
+      return event === "schedule" || event === "workflow_dispatch"
+        ? "success"
+        : "skipped";
     case "native":
       if (
         selection &&

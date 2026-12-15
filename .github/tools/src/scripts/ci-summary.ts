@@ -12,6 +12,7 @@ import {
   type JobId,
   type Selection,
 } from "./ci-areas.ts";
+import { checkPlatformDownload } from "./ci-platforms.ts";
 
 type Needs = Record<string, unknown> & Record<JobId, Job>;
 function record(value: unknown): value is Record<string, unknown> {
@@ -72,16 +73,26 @@ function readNeeds(name: string): Record<string, unknown> {
   return value;
 }
 
-function checkJobs(needs: Record<string, unknown>): asserts needs is Needs {
+function checkJobs(
+  needs: Record<string, unknown>,
+  errors: string[],
+): asserts needs is Needs {
   for (const id of Object.keys(needs)) {
     if (!Object.hasOwn(SUMMARY_JOBS, id)) throw error(`unknown-job:${id}`);
   }
   for (const id of JOB_ORDER) {
-    if (!Object.hasOwn(needs, id)) throw error(`missing-job:${id}`);
     const value = needs[id];
-    if (!record(value)) throw error(`invalid-job:${id}`);
-    if (typeof value.result !== "string" || !RESULTS.has(value.result))
-      throw error(`invalid-job:${id}`);
+    if (
+      !Object.hasOwn(needs, id) ||
+      !record(value) ||
+      typeof value.result !== "string" ||
+      !RESULTS.has(value.result)
+    ) {
+      // Keep rendering the other jobs and inventory when a result is absent.
+      const result = Object.hasOwn(needs, id) ? "invalid" : "missing";
+      errors.push(`${result}-job:${id}`);
+      needs[id] = { result };
+    }
   }
 }
 
@@ -105,6 +116,7 @@ function render(
   event: string,
   selection: Selection | null,
   errors: string[],
+  platforms: readonly string[],
 ): string {
   const rows = JOB_ORDER.map((id) => {
     const expected = expectedJobResult(id, event, selection);
@@ -129,6 +141,9 @@ function render(
     "| --- | --- | --- | --- |",
     ...rows,
     "",
+    ...(platforms.length
+      ? [`Weekly platforms: ${platforms.join(", ")}`, ""]
+      : []),
     "<details><summary>Change selection</summary>",
     "",
     `Event: \`${markdownCell(event)}\`  `,
@@ -149,15 +164,34 @@ function main() {
   const event = process.env[options.eventEnv];
   if (!isSelectionEvent(event)) throw error("event-input");
   const needs = readNeeds(options.needsEnv);
-  checkJobs(needs);
+  const errors: string[] = [];
+  checkJobs(needs, errors);
   const result = assessJobs(needs, event);
-  const summary = render(needs, event, result.selection, result.errors);
+  const platforms =
+    event === "schedule"
+      ? checkPlatformDownload(
+          {
+            run: process.env.GITHUB_RUN_ID ?? "",
+            attempt: process.env.GITHUB_RUN_ATTEMPT ?? "",
+          },
+          process.env.AGX_PLATFORM_DIR ?? "",
+          process.env.AGX_PLATFORM_DOWNLOAD,
+        )
+      : { errors: [], verified: [] };
+  errors.push(...result.errors, ...platforms.errors);
+  const summary = render(
+    needs,
+    event,
+    result.selection,
+    errors,
+    platforms.verified,
+  );
   try {
     fs.appendFileSync(process.env[options.summaryEnv] || "", summary, "utf8");
   } catch {
     throw error("summary-write");
   }
-  if (result.errors.length > 0) throw error(result.errors.join(","));
+  if (errors.length > 0) throw error(errors.join(","));
   process.stdout.write("ci-summary: success\n");
 }
 

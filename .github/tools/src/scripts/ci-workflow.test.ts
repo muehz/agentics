@@ -92,10 +92,9 @@ const PR_ONLY_SELECTOR_CONDITION =
   "${{ !cancelled() && !(github.event_name == 'pull_request' && needs.scope.result == 'success' && needs.scope.outputs.complete == 'true' && needs.scope.outputs.mode == 'asset-only') }}";
 const OLD_SELECTOR_CONDITION =
   "${{ always() && !(github.event_name == 'pull_request' && needs.scope.result == 'success' && needs.scope.outputs.complete == 'true' && needs.scope.outputs.mode == 'asset-only') }}";
-// The macOS and Windows jobs cost several times an Ubuntu minute, so only a manual dispatch runs them. A dispatch is
-// never scoped, so no scope output narrows them.
+// Neither full event narrows the reusable platform checks by area.
 const POST_MERGE_CONDITION =
-  "${{ !cancelled() && github.event_name == 'workflow_dispatch' }}";
+  "${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}";
 const PR_RUNNING_POST_MERGE_CONDITION =
   "${{ !cancelled() && github.event_name != 'pull_request' }}";
 const SHARD_FALLBACK = '["hooks"]';
@@ -129,7 +128,7 @@ const PR_SKIPPING_GO_SUITE_CONDITION = GO_SUITE_CONDITION.replace(
   "!cancelled() && ",
   "!cancelled() && github.event_name != 'pull_request' && ",
 );
-// Only the Ubuntu leg races and fuzzes: macOS and Windows legs on manual dispatch run the tests.
+// Only the Ubuntu leg races and fuzzes.
 const GO_SUITE_EXCLUDES = [
   "          - { os: xcode-27, check: race }\n",
   "          - { os: xcode-27, check: fuzz }\n",
@@ -170,7 +169,7 @@ const FULL_OS = ["ubuntu-latest", "xcode-27", "windows-latest"];
 function osList(list: readonly string[]): string {
   return `'[${list.map((os) => `"${os}"`).join(", ")}]'`;
 }
-const GO_SUITE_OS_LINE = `        os: \${{ fromJSON(github.event_name == 'workflow_dispatch' && ${osList(FULL_OS)} || ${osList(["ubuntu-latest"])}) }}`;
+const GO_SUITE_OS_LINE = `        os: \${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && ${osList(FULL_OS)} || ${osList(["ubuntu-latest"])}) }}`;
 const CHEAP_FAMILIES = [
   "validate-claude-native",
   "validate-antigravity-native",
@@ -206,8 +205,7 @@ const SUMMARY_CONDITION = "    if: ${{ !cancelled() }}";
 const EXPRESSION_CACHE_MODE =
   "cache-mode: ${{ inputs.cache == 'cold' && 'none' || github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'write' || 'read' }}";
 const CACHE_INPUT = "cache: ${{ inputs.cache != 'cold' }}";
-// validate.yml calls these reusable workflows, one per group of jobs that most
-// events skip, so each group shows as one entry on a pull request.
+// Each reusable workflow groups jobs that show as a single skip on a PR.
 const CALLED_WORKFLOWS = {
   coverage: "validate-coverage.yml",
   manual: "validate-manual.yml",
@@ -656,14 +654,14 @@ function assertNativeFamilies(source: string): void {
       manual.includes(
         `\n    uses: ./.github/workflows/${CALLED_WORKFLOWS.manual}\n`,
       ),
-    "manual must run only on manual dispatch, never on a pull request, a push or the schedule",
+    "manual must run only on schedule and manual dispatch",
   );
   // The call job's condition is the only gate; a condition inside would hide a skipped job from validation-summary.
   for (const id of POST_MERGE_FAMILIES) {
     assert.doesNotMatch(
       jobBlock(source, id),
       /^    (?:needs|if):/m,
-      `${id} must run only on manual dispatch, never on a pull request, a push or the schedule`,
+      `${id} must run whenever called`,
     );
   }
 }
@@ -840,7 +838,7 @@ function assertHookBuild(source: string): void {
   );
   assert.ok(
     job.includes(`${GO_SUITE_OS_LINE}\n`),
-    "hooks must retain every supported OS on manual dispatch and only Ubuntu otherwise",
+    "hooks must retain every supported OS on schedule and dispatch and only Ubuntu otherwise",
   );
   assert.match(
     build,
@@ -1301,6 +1299,48 @@ function actionsExpression<T = unknown>(
     : expression;
   return new Function(...parameters, `return (${text});`)(...values);
 }
+
+test("only schedule and dispatch widen both suites and run the reusable platform jobs", () => {
+  const source = readFile("validate.yml");
+  const { jobs } = parseWorkflow(source);
+  for (const [event_name, full] of [
+    ["pull_request", false],
+    ["push", false],
+    ["schedule", true],
+    ["workflow_dispatch", true],
+  ] as const) {
+    for (const id of ["go-suite", "ts-suite"]) {
+      const matrix = jobs[id]!.strategy.matrix;
+      assert.deepEqual(
+        actionsExpression(
+          matrix.os as string,
+          ["github", "fromJSON"],
+          [{ event_name }, JSON.parse],
+        ),
+        full ? FULL_OS : ["ubuntu-latest"],
+        id + " " + event_name,
+      );
+    }
+    for (const cancelled of [true, false]) {
+      assert.equal(
+        actionsExpression(
+          jobs.manual!.if,
+          ["github", "cancelled"],
+          [{ event_name }, () => cancelled],
+        ),
+        full && !cancelled,
+        event_name,
+      );
+    }
+  }
+  const inputs = YAML.parse(source).on.workflow_dispatch.inputs;
+  assert.deepEqual(inputs["windows-test-concurrency"].options, ["2", "4"]);
+  assert.equal(inputs["windows-test-concurrency"].default, "2");
+  assert.equal(inputs.fresh.type, "boolean");
+  assert.equal(inputs.fresh.default, false);
+  assert.deepEqual(jobs.manual!.with, { cache: "${{ inputs.cache }}" });
+  assert.deepEqual(jobs.mutation!.with, { fresh: "${{ inputs.fresh }}" });
+});
 
 test("scheduled suite receipts require each matrix leg's actual step outcomes", (t) => {
   const jobs = parseWorkflow(readFile("validate.yml")).jobs;
@@ -2012,6 +2052,7 @@ test("the deployed publication step supplies the actual job conditions and matri
     ["push", "area-scoped", "skills,tools", ["hooks"], ["ts-tools"], false],
     ["pull_request", "area-scoped", "hooks", ["hooks"], ["ts-tools"], true],
     ["workflow_dispatch", "full", "", ["hooks"], ["ts-tools"], true],
+    ["schedule", "full", "", ["hooks"], ["ts-tools"], true],
   ] as const) {
     const output = path.join(directory, event + "-" + mode + "-" + areas);
     const raw = {
@@ -2798,12 +2839,91 @@ test("the source-only guard rejects allowing tracked outputs or Git failure", ()
   }
 });
 
+function assertPlatformSummary(job: WorkflowJob) {
+  const { steps } = job;
+  const index = steps.findIndex((step) => step.id === "platform-download");
+  assert.ok(
+    index > steps.findIndex((step) => step.uses === SETUP_NODE),
+    "weekly artifact download must follow setup-node",
+  );
+  const download = steps[index]!;
+  assert.equal(download.uses, "actions/download-artifact@v8.0.2");
+  assert.deepEqual(
+    download.with,
+    {
+      pattern: "ci-platform-${{ github.run_id }}-${{ github.run_attempt }}-*",
+      path: "${{ runner.temp }}/ci-platforms",
+      "merge-multiple": false,
+    },
+    "download must isolate the current attempt's platform artifacts",
+  );
+  for (const event_name of [
+    "pull_request",
+    "push",
+    "schedule",
+    "workflow_dispatch",
+  ]) {
+    assert.equal(
+      actionsExpression(download.if!, ["github"], [{ event_name }]),
+      event_name === "schedule",
+      "weekly download condition",
+    );
+  }
+  const report = steps[index + 1]!;
+  assert.equal(report.name, "Report expected and actual jobs");
+  assert.equal(
+    report.if,
+    "${{ !cancelled() }}",
+    "Summary must still run after a failed download",
+  );
+  assert.equal(report["continue-on-error"], undefined);
+  assert.deepEqual(
+    report.env,
+    {
+      AGX_CI_NEEDS_JSON: "${{ toJSON(needs) }}",
+      AGX_PLATFORM_DIR: download.with.path,
+      AGX_PLATFORM_DOWNLOAD: "${{ steps['platform-download'].outcome }}",
+    },
+    "Summary must inspect this download and its outcome",
+  );
+}
+
+test("weekly Summary downloads separate current-attempt receipts and reports failed downloads", () => {
+  const job = parseWorkflow(readFile("validate.yml")).jobs[SUMMARY_JOB]!;
+  assertPlatformSummary(job);
+  const index = job.steps.findIndex((step) => step.id === "platform-download");
+  const changes: [
+    (download: WorkflowStep, report: WorkflowStep) => void,
+    RegExp,
+  ][] = [
+    [
+      (download) => (download.with.pattern = "ci-platform-*"),
+      /isolate the current attempt/,
+    ],
+    [
+      (download) => (download.with["merge-multiple"] = true),
+      /isolate the current attempt/,
+    ],
+    [(download) => (download.if = "true"), /weekly download condition/],
+    [(_, report) => delete report.if, /still run after a failed download/],
+    [
+      (_, report) => (report.env.AGX_PLATFORM_DOWNLOAD = "success"),
+      /inspect this download/,
+    ],
+  ];
+  for (const [change, problem] of changes) {
+    const mutant = structuredClone(job);
+    change(mutant.steps[index]!, mutant.steps[index + 1]!);
+    assert.throws(() => assertPlatformSummary(mutant), problem);
+  }
+});
+
 test("summary condition guard rejects removed and legacy always condition", () => {
   const source = readWorkflow();
   const removed = replaceInJob(
     source,
     SUMMARY_JOB,
-    `${SUMMARY_CONDITION}\n`,
+    `\n${SUMMARY_CONDITION}`,
     "",
   );
   assert.notEqual(
@@ -2819,8 +2939,8 @@ test("summary condition guard rejects removed and legacy always condition", () =
   const legacy = replaceInJob(
     source,
     SUMMARY_JOB,
-    SUMMARY_CONDITION,
-    "    if: always()",
+    `\n${SUMMARY_CONDITION}`,
+    "\n    if: always()",
   );
   assert.notEqual(
     legacy,
@@ -3142,12 +3262,13 @@ test("push trigger guard rejects removed post-merge entrypoint", () => {
   );
 });
 
-test("post-merge guard rejects a run on a pull request, a push or the schedule", () => {
+test("post-merge guard rejects a run on a pull request or push and a missing weekly call", () => {
   const source = readWorkflow();
   // The selector alone would run on every event; the old condition ran on every event but a pull request.
   for (const condition of [
     SELECTOR_CONDITION,
     PR_RUNNING_POST_MERGE_CONDITION,
+    "${{ !cancelled() && github.event_name == 'workflow_dispatch' }}",
   ]) {
     const mutated = replaceInJob(
       source,
@@ -3157,7 +3278,7 @@ test("post-merge guard rejects a run on a pull request, a push or the schedule",
     );
     assert.throws(
       () => assertWorkflow(mutated),
-      /manual must run only on manual dispatch/,
+      /manual must run only on schedule and manual dispatch/,
     );
   }
   // A condition inside the called workflow would hide a skipped job from validation-summary.
@@ -3170,7 +3291,7 @@ test("post-merge guard rejects a run on a pull request, a push or the schedule",
     );
     assert.throws(
       () => assertWorkflow(mutated),
-      new RegExp(`${id} must run only on manual dispatch`),
+      new RegExp(`${id} must run whenever called`),
     );
   }
 });
@@ -3220,7 +3341,7 @@ test("push guards reject the pull-request-only selector, a push that does not ca
   }
 });
 
-test("go-suite-dispatch-only-for-other-oses", () => {
+test("go-suite rejects non-Ubuntu legs on pull requests and pushes", () => {
   const source = readWorkflow();
   const widened = replaceInJob(
     source,
@@ -3230,7 +3351,7 @@ test("go-suite-dispatch-only-for-other-oses", () => {
   );
   assert.throws(
     () => assertWorkflow(widened),
-    /hooks must retain every supported OS on manual dispatch and only Ubuntu otherwise/,
+    /hooks must retain every supported OS on schedule and dispatch and only Ubuntu otherwise/,
   );
 });
 

@@ -469,9 +469,8 @@ jobs:
 
   # Every Go test: the hooks module tests (internal/flow, the agx launcher and the hook binary included) with the 90%
   # statement-coverage floor, the same tests under -race, and the native fuzz targets. It runs whenever a change reaches
-  # the hooks module (ci-areas.ts: hooks or skills), on a pull request too; race and fuzz run only when the hooks
-  # themselves change. A manual dispatch adds macOS and Windows test legs. The Ubuntu test leg records the profile the
-  # Go coverage report reads.
+  # the hooks module (ci-areas.ts: hooks or skills). Hook changes and full runs select race and fuzz on Ubuntu.
+  # Weekly and manual runs add macOS and Windows tests. The Ubuntu test leg records the profile for Go coverage.
   go-suite:
     name: Test / Go
     runs-on: ${{ matrix.os }}
@@ -490,7 +489,7 @@ jobs:
       fail-fast: false
       matrix:
         # xcode-27 is GitHub's public-preview macOS 27 arm64 image. If the label changes, this leg stops queuing.
-        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest", "xcode-27", "windows-latest"]' || '["ubuntu-latest"]') }}
+        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["ubuntu-latest", "xcode-27", "windows-latest"]' || '["ubuntu-latest"]') }}
         # Run every check unless the complete validated selection disables race.
         check: >-
           ${{ fromJSON(needs.scope.result == 'success'
@@ -620,8 +619,8 @@ jobs:
           if-no-files-found: error
 
   # The only job that runs the tools node:test suite, the typecheck of every npm workspace and the area boundaries,
-  # scoped by the areas a change touches (ci-areas.ts). Automatic validation runs on Ubuntu. The ts-coverage job
-  # handles instrumentation separately. Manual dispatch adds the macOS and sharded Windows test runs.
+  # scoped by the areas a change touches (ci-areas.ts). PRs and pushes run on Ubuntu. The ts-coverage job
+  # handles instrumentation separately. Weekly and manual runs add macOS and sharded Windows tests.
   ts-suite:
     name: Test / TypeScript
     runs-on: ${{ matrix.os }}
@@ -642,7 +641,7 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest", "xcode-27", "windows-latest"]' || '["ubuntu-latest"]') }}
+        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["ubuntu-latest", "xcode-27", "windows-latest"]' || '["ubuntu-latest"]') }}
         workspace: >-
           ${{ fromJSON(needs.scope.result == 'success'
           && needs.scope.outputs.effective_selection == format('{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}|{9}',
@@ -884,13 +883,11 @@ jobs:
         env:
           GH_AW_VERSION: v1.4.8
 
-  # The macOS and Windows hook checks in validate-manual.yml run only on manual dispatch, never on a pull request, a
-  # push to main or the weekly schedule. A dispatch is never scoped, so it runs them in full. validation-summary
-  # expects exactly that split.
+  # Both full events run the native checks independently of the selector result.
   manual:
     name: Manual
     needs: [scope]
-    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     uses: ./.github/workflows/validate-manual.yml
     with:
       cache: ${{ inputs.cache }}
@@ -932,7 +929,19 @@ jobs:
         with:
           node-version: 26.12.1
 
+      - name: Download weekly platform receipts
+        id: platform-download
+        if: github.event_name == 'schedule'
+        uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: ci-platform-${{ github.run_id }}-${{ github.run_attempt }}-*
+          path: ${{ runner.temp }}/ci-platforms
+          merge-multiple: false
+
       - name: Report expected and actual jobs
+        if: ${{ !cancelled() }}
         env:
           AGX_CI_NEEDS_JSON: ${{ toJSON(needs) }}
+          AGX_PLATFORM_DIR: ${{ runner.temp }}/ci-platforms
+          AGX_PLATFORM_DOWNLOAD: ${{ steps['platform-download'].outcome }}
         run: node .github/tools/src/scripts/ci-summary.ts --needs-env AGX_CI_NEEDS_JSON --event-name-env GITHUB_EVENT_NAME --summary-env GITHUB_STEP_SUMMARY
