@@ -41,7 +41,8 @@ still takes every step and its own rows.
    nothing to change.
 2. Confirm the artifact is staged, or in the work folder under the `local` storage setting.
 3. Run `agx flow status --folder <work-folder>` and use each artifact's `hashes:` line, `text=<hash>`. Check
-   [review corrections](coverage-check.md#review-corrections) before offering the plan.
+   [review corrections](coverage-check.md#review-corrections) before offering the plan. If a required hash is missing,
+   hold the affected offer and decision rows. Never substitute a placeholder or a later hash.
 4. Summarize each artifact in at most five lines. Include goal, size, delivery order, tier and its
    [plain meaning](../../routing/references/contracts/vocabulary.md), what to inspect, remaining risks, verification and
    normal cadence. Explain it once. Use one local task commit per task, with separate failing-test, correction and
@@ -114,16 +115,24 @@ The commands:
 
     agx flow log decompose approve plan.md ok "<tier>: <signals>; <basis>" auto "execute run the plan" --folder <work-folder> --expect-blob <plan-hash>
     agx flow log decompose approve spec.md ok "<tier>: <signals>; <basis>" auto "<next>" --folder <work-folder> --expect-blob <spec-hash>
-    agx flow log decompose approve plan.md declined "<one line: what the user said>" none "decompose revise the plan" --folder <work-folder>
-    agx flow log decompose approve spec.md declined "<one line: what the user said>" none "spec revise the spec" --folder <work-folder>
+    agx flow log decompose approve plan.md declined "plan.md declined text=<plan-hash> <what the user said>" none "decompose revise the plan" --folder <work-folder>
+    agx flow log decompose approve spec.md declined "spec.md declined text=<spec-hash> <what the user said>" none "spec revise the spec" --folder <work-folder>
 
-The `<next>` of an `approve spec.md` row is `execute run the plan` when the plan row follows in the same answer, and
-`decompose ask for approval` when the separate plan question is due. Otherwise use `decompose await the plan decision`.
-For a no, quote or summarize only what the user said.
+The `<next>` of an `approve spec.md` **ok** row is `execute run the plan` when the plan row follows in the same answer,
+and `decompose ask for approval` when the separate plan question is due. Otherwise use
+`decompose await the plan decision`. For a no, quote or summarize only what the user said alongside the artifact and its
+original offered hash.
 
-After the rows, Step 6 stages `state.tsv` and, on a yes to the plan, commits. A turn that ends with no plan approval
-ends with a `pause plan.md` row whose `next` names what remains. For each deferral or decline include the artifact and
-offered `text=<hash>` in `why` and use `decompose await the user's decision` on the pause. Keep session plans hashless.
+End a turn without plan approval with one `pause plan.md` row naming what remains. The first example defers only the
+plan. The second follows a spec decline row when the combined reply also explicitly defers the plan.
+
+    agx flow log decompose pause plan.md pending "plan.md deferred text=<plan-hash>" none "decompose await the user's decision" --folder <work-folder>
+    agx flow log decompose pause plan.md pending "spec.md declined text=<spec-hash>, plan.md deferred text=<plan-hash>" none "decompose await the user's decision" --folder <work-folder>
+
+Include each deferred or declined artifact with its own offered `text=<hash>` in the pause reason. Use the same waiting
+`next` for either outcome. Label an unanswered offer `unanswered` with its target. A spec-only yes leaves plan readiness
+pending without inferring a plan decision. Session plans keep their absolute path and content without plan rows or
+hashes. A spec keeps its own rows. After the rows, Step 6 stages `state.tsv` and, on a yes to the plan, commits.
 
 ## Asking again
 

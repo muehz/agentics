@@ -67,11 +67,14 @@ agx flow log spec waive direction-review ok "<the user's reason, or none given>"
 agx flow log spec waive "spec-step <step>" ok "<the user's reason, or none given>" none "<next>"
 agx flow log spec review spec.md <ok|failed> "<N> findings, <B> blocking; reviewed text=<hash>" "kind=spec dispatched=<ts> round=<k> blocked=<seconds> rev=<n> by=<independent|self>" "<next>"
 agx flow log spec approve spec.md ok "<tier>: <signals>; <basis>" auto "decompose write the plan" --expect-blob <hash>
-agx flow log spec approve spec.md declined "<the user's reason, or none given>" none "spec revise the spec"
+agx flow log spec approve spec.md declined "<what the user said> text=<hash>" none "spec revise the spec"
+agx flow log spec pause spec.md pending "approval deferred text=<hash>" none "spec await approval"
 agx flow log spec pause spec.md pending "<what is pending>" none "<next>"
 ```
 
-- Use `direction-review` for the declined direction route and `spec-step <step>` for another waived process step. An
+- For a no or “not yet”, use only the offered `spec.md` hash in the matching row. Silence writes no row. Without a hash,
+  hold the offer and decision rows. The generic pause covers other pending work.
+- Use `direction-review` for the waived direction route and `spec-step <step>` for another waived process step. An
   explicit refusal of the solution challenge before answering gets `challenge spec.md declined`. Keep
   [Align](align.md#5-align-mode) separate. It logs `note policy` for a validated version change alone, leaving approval
   and `next` intact, or `revoke spec.md` when it changes approved text.
@@ -88,7 +91,7 @@ agx flow log spec pause spec.md pending "<what is pending>" none "<next>"
   solution blocker, set `<next>` on both challenge and review rows to `spec resume the challenge`. Otherwise use
   `spec review the draft` on the challenge row and `spec revise the spec` (failed), `spec ask for approval`
   (elevated/spec-only/existing `plan.md`) or `decompose write the plan` (routine handoff) on review.
-- `approve` passes the retained hash via `--expect-blob <hash>` ([the approval guard](#approval)).
+- Only `approve` with status `ok` passes the retained hash via `--expect-blob <hash>` ([the approval guard](#approval)).
 
 #### Independent review
 
