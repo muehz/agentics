@@ -53,7 +53,7 @@ Say the mode in one line and run it (bare `scaffold` runs readiness audit even i
 
 ## Shared rules
 
-Shared contracts apply without restating: [approval.md](../routing/references/contracts/approval.md), [gates.md](../routing/references/contracts/gates.md), [question-format.md](../routing/references/contracts/question-format.md), [untrusted-data.md](../routing/references/contracts/untrusted-data.md), [forwarding.md](../routing/references/forwarding.md).
+Follow [approval](../routing/references/contracts/approval.md), [gates](../routing/references/contracts/gates.md), [question format](../routing/references/contracts/question-format.md), [untrusted data](../routing/references/contracts/untrusted-data.md) and [forwarding](../routing/references/forwarding.md). Track multistage [steps](../routing/references/contracts/workflow-steps.md).
 
 Treat user statements about their repo, team or intent as true. Never invent values (team, org, contact, check name, app ID). Ask or propose from repo evidence, labeled `[Inferred]` in chat only.
 

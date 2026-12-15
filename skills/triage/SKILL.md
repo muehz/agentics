@@ -129,6 +129,8 @@ For `/agentics:triage <N>` without `pr`/`issue`, run `gh pr view <N> --json numb
 
 ## `/agentics:triage pr`
 
+Before Phase 0, read the [lifecycle](references/orchestration-lifecycle.md#phase-0--preflight-checks) for dispatch counts and queue limits, including any base-sync specialist.
+
 Load [references/pr-mode.md](references/pr-mode.md), [references/rollup-template.md](references/rollup-template.md), and [references/orchestration-lifecycle.md](references/orchestration-lifecycle.md) before drafting any PR rollup (including blocked syncs); load [checks-triage.md](references/checks/checks-triage.md) for failed checks and [copilot-triage.md](references/pull-requests/copilot/copilot-triage.md) before Copilot dispositions. Render rollups, replies, and Phase 4.2 diffs verbatim with concrete observed values per [output-discipline.md](../routing/references/contracts/output-discipline.md) and [rollup-template.md](references/rollup-template.md). Pipeline: Phases 0–7 (base sync, source detection, isolated subagents, draft decisions, cherry-pick, combined verification, one push, replies, one rollup, posted-formatting check).
 
 - **Open PRs only:** stop on `MERGED`/`CLOSED` in preflight before creating any worktree. Dirty local trees, in-progress ops, or earlier kept branches are notes only.

@@ -20,7 +20,10 @@ Every path is quoted, and lists of paths or worktrees are read as whole lines.
 ## Phase 0 — Preflight Checks
 
 Read [lifecycle-preflight.md § Phase 0 — Preflight Checks](lifecycle-preflight.md#phase-0--preflight-checks) before
-doing this phase.
+doing this phase. Follow [dispatch permission](../../routing/references/surface-dispatch.md#dispatch-permission) and the
+[shared count and queue rules](../../routing/references/surface-dispatch.md#concurrency-and-overlap) from the first
+specialist. Before a Phase 0.4 dispatch, announce one foreground specialist to merge the base and mark the total
+provisional if source discovery is pending. If sync blocks, close the count with no source dispatches.
 
 ## Phase 1 — Detect Sources
 
@@ -163,7 +166,11 @@ Detected: Copilot Review (47 threads), Checkmarx One (12 findings), Checks (3 fa
 
 Use the source's "actionable item" unit (threads, findings, failed runs). The summary always runs, so the user sees the
 run size before any worktree mutation. If any per-source count exceeds the soft threshold, apply the size guards in
-[`source-detection.md`](source-detection.md) ("Size guards"). The guards run between this summary and Phase 2.
+[`source-detection.md`](source-detection.md) ("Size guards"). The guards run between this summary and Phase 2. Once
+scope is known, announce the purpose and total or update the earlier preview. Count the base-sync specialist if
+dispatched and one job per eligible source, including separate Bot Review logins. Exclude forwarded threads, unattended
+draft lanes and sources the guards or user excluded. Count specialists separately from findings. If a worktree fails,
+reduce the total before launching the others.
 
 ### 1.4 — Gate
 
@@ -231,7 +238,8 @@ others.
 
 ## Phase 3 — Parallel Dispatch
 
-Launch one background subagent per detected source.
+Launch one specialist per eligible source in batches that fit. A queued source waits for a slot and its timeout starts
+only at launch.
 
 ### 3.1 — Load contract and specialist workflow
 
@@ -269,8 +277,8 @@ For each detected source still in scope, launch a subagent with the
 
 Dispatch a general-purpose subagent per source, in background where the surface supports it, at the tier
 [pr-mode.md](pr-mode.md#subagent-tier) names. [surface dispatch](../../routing/references/surface-dispatch.md) lists
-exact tool names, identifier forms, background availability, and current limits. If the surface lacks parallel dispatch,
-run the sources sequentially.
+exact tool names, identifier forms, background availability, and current limits. Use sequential dispatch when parallel
+dispatch is unavailable. If dispatch itself is missing or refused, stop the affected work and name what can still run.
 
 Subagent name: `{SOURCE}-triage-{PR_NUM}-{RUN_ID}`.
 

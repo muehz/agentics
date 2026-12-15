@@ -64,7 +64,14 @@ on a load the user did not type.
 
 ## Concurrency and overlap
 
-These rules bound parallel dispatch on every surface. They are the same for every skill.
+Before the first dispatch when you plan or may need multiple agents, tell the user once what the agents will do and how
+many dispatches you plan in total. Include known nested work and later stages, even when jobs must run in sequence. Use
+the existing preview if there is one. Count each job once, including queued jobs. Exclude inline work. If discovery can
+change the total, give a provisional count and name the missing input. Update the total as soon as it changes or becomes
+definite, before launching newly identified work. Account for any difference between planned and actual dispatches.
+
+Apply these limits across the run, including nested jobs. Dispatch each parallel batch together in one message where
+supported. Allow room for known nested jobs when sizing a batch so waiting parents leave slots for their children.
 
 | Surface     | Recorded limit on subagents running at once                                                                                          | Setting                                                                   |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
