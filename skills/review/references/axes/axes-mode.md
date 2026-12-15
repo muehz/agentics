@@ -152,7 +152,8 @@ Present findings under one heading per axis:
 Do **not** merge, rerank, or reconcile findings across axes. The user reads them independently.
 
 When repository guidance defines a per-finding field schema, such as Rule / Evidence / Source, the schema replaces the
-lane's own default finding shape. Carry each finding in that schema verbatim, field for field.
+lane's own default finding shape. Carry each finding in that schema verbatim, field for field. Keep repository labels.
+If the schema omits the shared severity, show it beside the finding outside the schema.
 
 Each finding keeps its lane label and carries the shared severity that
 [severity.md](../../../routing/references/contracts/severity.md#producer-mapping) maps it to: a Standards `[HARD]` is

@@ -44,7 +44,8 @@ Run each pass over the whole change.
 - **Important:** a correctness defect, a security problem, a requirement gap (something the spec or plan requires that
   the change does not do), or a contract break (a change to an interface, data format, or documented behavior that
   callers rely on). Report every Important finding.
-- **Nit:** style, naming, and optional refactors. Show at most five, most useful first, and give the count of the rest.
+- **Minor:** style, naming, and optional refactors. Show at most five, most useful first, and give the count of the
+  rest.
 
 ## Skip
 
@@ -63,5 +64,5 @@ preview before any write. A declined preview writes nothing.
 
 `REVIEW.md` is optional. An absent file is `inapplicable` with `Optional — not configured` evidence in audit and an
 optional offer in init, never a compliance failure. An existing file conforms when it is readable Markdown at the
-repository root. Do not require the starter's headings, severity names, or nit limit. Report a structural problem with
+repository root. Do not require the starter's headings, severity names, or Minor limit. Report a structural problem with
 its path and reason.

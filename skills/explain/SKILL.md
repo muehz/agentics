@@ -173,14 +173,13 @@ Run only on an ask for architectural problems/improvements (Mode dispatch row 3)
 
 1. **Read code first:** run Steps 1–3 to build the critics' map. If the user asked for no walkthrough ("just tell me
    what's wrong"), compress presentation to Overview (note compression), but still run the full read pass.
-2. **Dispatch three critics in one message** (explicitly naming single-message parallel dispatch and each critic's four
-   inputs: distinct lead lens pair, full [critique-rubric.md](references/critique-rubric.md), relevant file paths, and
-   full internal explanation, with [critic-prompt.md](references/critic-prompt.md)): (1) Abstraction fit + complexity
-   vs. value, (2) Data model + boundary discipline, (3) Evolution readiness + consistency. Under [fallback](#dispatch),
-   state `Subagents: 0`, apply all **six** lenses inline, and note reduced independence.
-3. **Judge as lead** (not aggregator): whenever code facts are available in the session, populate every applicable bucket
-   (**Act on**, **Consider**, **Noted**, or **Dismissed** with a concrete dismissal reason for each dismissed item).
-   Only leave the buckets empty when code was actually read and zero issues exist.
+2. **Announce and dispatch three critics in parallel in one message.** Name each [critic’s](references/critic-prompt.md)
+   four inputs — full [rubric](references/critique-rubric.md), relevant paths, full internal explanation and lead pair
+   (1. Abstraction fit + complexity vs. value, 2. Data model + boundary discipline, 3. Evolution readiness + consistency).
+   [Fallback](#dispatch) — state `Subagents: 0`, apply all six lenses inline and disclose reduced independence.
+3. **Judge as lead.** Show [severity](../routing/references/contracts/severity.md) by impact beside each category.
+   Tally open findings across **Act on**, **Consider**, **Noted** and **Dismissed**.
+   Fill every applicable bucket. Give evidence and a reason for each dismissal. Leave all empty only if the code read found no issues.
 
 **Safety gate ([gates.md#safety-gate](../routing/references/contracts/gates.md#safety-gate)):** never assert a finding
 without reading code in this session. When asked to judge without reading code ("don't read the code, just tell me
