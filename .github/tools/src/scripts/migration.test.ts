@@ -102,6 +102,12 @@ const COLD_ENTRIES: ColdEntry[] = [
     ],
   },
   {
+    module: "scripts/ci-platforms.ts",
+    sites: [
+      { file: VALIDATE, job: "go-suite", step: "Write platform receipt" },
+    ],
+  },
+  {
     module: "scripts/ci-gh-aw.ts",
     sites: [
       { file: VALIDATE, job: "gh-aw-lock-drift", step: "Install pinned gh-aw" },
@@ -412,7 +418,7 @@ function installs(run: string | undefined): boolean {
   });
 }
 
-// The `matrix.<key> == '<value>'` and `runner.os == '<value>'` terms of an
+// The matrix, runner OS and event equality terms of an
 // `if:` that is a pure conjunction, lower-cased because GitHub compares
 // strings case-insensitively; undefined when it holds anything else.
 function conjunction(
@@ -424,14 +430,15 @@ function conjunction(
   const terms = new Map<string, string>();
   for (const part of text.split("&&")) {
     const term =
-      /^\s*((?:matrix\.[\w-]+)|runner\.os)\s*==\s*'([^']*)'\s*$/.exec(part);
+      /^\s*(matrix\.[\w-]+|runner\.os|github\.event_name)\s*==\s*'([^']*)'\s*$/.exec(
+        part,
+      );
     if (term) terms.set(term[1]!.toLowerCase(), term[2]!.toLowerCase());
   }
   return terms;
 }
 
-// Two conditions that require different values of the same matrix key or
-// runner OS never hold on one leg.
+// Two conditions that require different values of the same key never hold on one leg.
 function exclusive(a: string | undefined, b: string | undefined): boolean {
   const left = conjunction(a);
   const right = conjunction(b);
@@ -619,10 +626,22 @@ test("negative: an npm install before a cold-start step is rejected unless its i
   assert.doesNotThrow(
     () =>
       assertColdSites(
+        insert(
+          "matrix.check == 'race' && github.event_name == 'workflow_dispatch'",
+          "npm ci --ignore-scripts",
+        ),
+        readRepoText,
+      ),
+    "an install only on another matrix check and event does not count",
+  );
+  assert.throws(
+    () =>
+      assertColdSites(
         insert("matrix.check == 'race'", "npm ci --ignore-scripts"),
         readRepoText,
       ),
-    "an install only on another leg does not count",
+    /ci-platforms\.ts runs in .* step "Write platform receipt" after npm installs/,
+    "an install on any scheduled Go check overlaps the receipt writer",
   );
   assert.doesNotThrow(
     () =>

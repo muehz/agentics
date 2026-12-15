@@ -1,5 +1,8 @@
 /** Weekly platform receipt contract shared by the CI producers and inventory check. */
 
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
 /** Decimal strings preserve GitHub run identities without numeric conversion. */
 export interface PlatformRun {
   run: string;
@@ -175,6 +178,68 @@ export function isPlatformReceipt(value: unknown): value is PlatformReceipt {
   );
 }
 
+const SUITE_RUNNER_OS: Readonly<Record<string, string>> = {
+  "ubuntu-latest": "Linux",
+  "xcode-27": "macOS",
+  "windows-latest": "Windows",
+};
+
+function suiteConclusion(
+  identity: PlatformIdentity,
+  runnerOs: string,
+  outcomes: string,
+): string {
+  if (SUITE_RUNNER_OS[identity.os] !== runnerOs) return "failure";
+  const linux = runnerOs === "Linux";
+  const goCounts: Readonly<Record<string, number>> = {
+    tests: linux ? 3 : 2,
+    race: 1,
+    fuzz: 2,
+  };
+  const required =
+    identity.suite === "ts" ? (linux ? 3 : 1) : goCounts[identity.check];
+  const steps = outcomes.split("|");
+  if (steps.includes("failure")) return "failure";
+  if (steps.includes("cancelled")) return "cancelled";
+  return steps.length === required &&
+    steps.every((outcome) => outcome === "success")
+    ? "success"
+    : "skipped";
+}
+
+function writeReceipt(env: NodeJS.ProcessEnv): void {
+  const identity: PlatformIdentity = {
+    suite: env.AGX_PLATFORM_SUITE ?? "",
+    os: env.AGX_PLATFORM_OS ?? "",
+    check: env.AGX_PLATFORM_CHECK ?? "",
+    workspace: env.AGX_PLATFORM_WORKSPACE ?? "",
+    shard: env.AGX_PLATFORM_SHARD ?? "",
+  };
+  const receipt: PlatformReceipt = {
+    run: env.GITHUB_RUN_ID ?? "",
+    attempt: env.GITHUB_RUN_ATTEMPT ?? "",
+    ...identity,
+    conclusion: suiteConclusion(
+      identity,
+      env.RUNNER_OS ?? "",
+      env.AGX_PLATFORM_OUTCOMES ?? "",
+    ),
+  };
+  if (!isPlatformReceipt(receipt) || !env.RUNNER_TEMP || !env.GITHUB_OUTPUT) {
+    throw new Error("Invalid platform receipt or missing runner output paths");
+  }
+  const directory = join(env.RUNNER_TEMP, "ci-platform");
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(
+    join(directory, PLATFORM_RECEIPT_FILE),
+    JSON.stringify(receipt) + "\n",
+  );
+  appendFileSync(
+    env.GITHUB_OUTPUT,
+    `artifact=${platformArtifactName(receipt)}\n`,
+  );
+}
+
 /** Check decoded receipts against the independent weekly roster for one run and attempt. */
 export function checkPlatformInventory(
   run: PlatformRun,
@@ -264,4 +329,12 @@ export function checkPlatformInventory(
     }
   }
   return issues;
+}
+
+if (import.meta.main) {
+  if (process.argv[2] === "write") writeReceipt(process.env);
+  else {
+    console.error("Usage: ci-platforms.ts write");
+    process.exitCode = 2;
+  }
 }

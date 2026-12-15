@@ -8,6 +8,10 @@ import { createHash } from "node:crypto";
 import YAML from "yaml";
 import { GO_CHECKS, JOB_ORDER, TS_SHARDS, SHARDS } from "./ci-areas.ts";
 import { main as hooksTestMain } from "./ci-hooks-test.ts";
+import {
+  checkPlatformInventory,
+  type PlatformReceipt,
+} from "./ci-platforms.ts";
 import { tsTest as tsTestMain } from "./ci-ts-test.ts";
 import { LOCK_PATHS, LOCK_WORKFLOWS } from "./ci-gh-aw.ts";
 import { SHELLCHECK_PATHSPECS } from "./ci-shellcheck.ts";
@@ -1273,7 +1277,11 @@ function assertTypeScriptSuite(source: string): void {
   });
   assert.doesNotMatch(job.steps[testStep]!.run, /test:coverage/);
   assert.equal(
-    job.steps.some((step) => step.uses?.startsWith("actions/upload-artifact@")),
+    job.steps.some(
+      (step) =>
+        step.name !== "Upload platform receipt" &&
+        step.uses?.startsWith("actions/upload-artifact@"),
+    ),
     false,
     "required tests must not upload coverage",
   );
@@ -1293,6 +1301,281 @@ function actionsExpression<T = unknown>(
     : expression;
   return new Function(...parameters, `return (${text});`)(...values);
 }
+
+test("scheduled suite receipts require each matrix leg's actual step outcomes", (t) => {
+  const jobs = parseWorkflow(readFile("validate.yml")).jobs;
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "agx-ci-platform-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const run = { run: "12345678901234567890", attempt: "2" };
+  const legs = [
+    [
+      "go",
+      "ubuntu-latest",
+      "tests",
+      "",
+      "",
+      "Linux",
+      "go-build",
+      "go-test",
+      "go-floor",
+    ],
+    ["go", "ubuntu-latest", "race", "", "", "Linux", "go-race"],
+    [
+      "go",
+      "ubuntu-latest",
+      "fuzz",
+      "",
+      "",
+      "Linux",
+      "go-fuzz-shell",
+      "go-fuzz-provider",
+    ],
+    ["go", "xcode-27", "tests", "", "", "macOS", "go-build", "go-test"],
+    ["go", "windows-latest", "tests", "", "", "Windows", "go-build", "go-test"],
+    [
+      "ts",
+      "ubuntu-latest",
+      "",
+      "ts-tools",
+      "1",
+      "Linux",
+      "ts-typecheck",
+      "ts-boundaries",
+      "ts-test",
+    ],
+    ["ts", "xcode-27", "", "ts-tools", "1", "macOS", "ts-test"],
+    ...["1", "2", "3"].map(
+      (shard) =>
+        [
+          "ts",
+          "windows-latest",
+          "",
+          "ts-tools",
+          shard,
+          "Windows",
+          "ts-test",
+        ] as const,
+    ),
+  ] as const;
+  const names = new Set<string>();
+  const testedSteps = new Set<string>();
+  for (const [
+    suite,
+    os,
+    check,
+    workspace,
+    shard,
+    runnerOs,
+    ...required
+  ] of legs) {
+    const job = jobs[`${suite}-suite`]!;
+    const writer = job.steps.find((step) => step.id === "platform-receipt");
+    assert.ok(writer, `${suite}-suite must write a platform receipt`);
+    const upload = job.steps.find(
+      (step) => step.name === "Upload platform receipt",
+    );
+    assert.ok(upload, `${suite}-suite must upload its receipt`);
+    assert.equal(upload.uses, "actions/upload-artifact@v7.0.2");
+    assert.equal(upload.with["if-no-files-found"], "error");
+    assert.ok(job.steps.indexOf(upload) > job.steps.indexOf(writer));
+    for (const id of required) {
+      const index = job.steps.findIndex((step) => step.id === id);
+      assert.ok(
+        index >= 0 && index < job.steps.indexOf(writer),
+        `${id} must precede the receipt`,
+      );
+    }
+    const steps = Object.fromEntries(
+      job.steps
+        .filter((step) => step.id)
+        .map((step) => [
+          step.id!,
+          {
+            outcome: required.some((id) => id === step.id)
+              ? "success"
+              : "skipped",
+            conclusion: "success",
+            outputs: {},
+          },
+        ]),
+    );
+    const matrix = { os, check, workspace, shard: Number(shard) };
+    function resolve<T>(
+      expression: string,
+      event = "schedule",
+      cancelled = false,
+    ): T {
+      const context = {
+        github: { event_name: event },
+        matrix,
+        runner: { os: runnerOs, temp: root },
+        steps: new Proxy(steps, {
+          get: (target, key: string) => target[key] ?? {},
+        }),
+        always: () => true,
+        cancelled: () => cancelled,
+        format: (template: string, ...values: unknown[]) =>
+          template.replace(/\{(\d+)\}/g, (_, i: string) =>
+            String(values[Number(i)] ?? ""),
+          ),
+      };
+      return actionsExpression(
+        expression,
+        Object.keys(context),
+        Object.values(context),
+      );
+    }
+    assert.ok(resolve(writer.if!));
+    assert.equal(resolve(writer.if!, "schedule", true), false);
+    assert.equal(resolve(upload.if!), false, "no receipt to upload");
+    assert.equal(
+      writer.run,
+      "node .github/tools/src/scripts/ci-platforms.ts write",
+    );
+    const output = path.join(root, "output");
+    function writeReceipt(overrides: NodeJS.ProcessEnv = {}) {
+      const attempt = overrides.GITHUB_RUN_ATTEMPT ?? run.attempt;
+      fs.writeFileSync(output, "");
+      const env = Object.fromEntries(
+        Object.entries(writer!.env).map(([key, value]) => [
+          key,
+          value.startsWith("${{") ? String(resolve(value) ?? "") : value,
+        ]),
+      );
+      const result = spawnSync(
+        process.execPath,
+        writer!.run.split(" ").slice(1),
+        {
+          cwd: ROOT,
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            ...env,
+            GITHUB_RUN_ID: run.run,
+            GITHUB_RUN_ATTEMPT: attempt,
+            RUNNER_OS: runnerOs,
+            RUNNER_TEMP: root,
+            GITHUB_OUTPUT: output,
+            ...overrides,
+          },
+        },
+      );
+      assert.ifError(result.error);
+      assert.equal(result.status, 0, result.stderr);
+      const file = upload!.with.path.replace("${{ runner.temp }}", root);
+      assert.equal(path.basename(file), "receipt.json");
+      const receipt = JSON.parse(
+        fs.readFileSync(file, "utf8"),
+      ) as PlatformReceipt;
+      const name = fs
+        .readFileSync(output, "utf8")
+        .trim()
+        .match(/^artifact=(.+)$/)?.[1];
+      assert.ok(name, "receipt writer must publish an artifact name");
+      assert.equal(
+        name,
+        `ci-platform-${run.run}-${attempt}-${suite}-${os}-${check || workspace}${shard ? `-${matrix.shard}` : ""}`,
+      );
+      steps["platform-receipt"] = {
+        outcome: "success",
+        conclusion: "success",
+        outputs: { artifact: name },
+      };
+      assert.equal(resolve(upload!.with.name), name);
+      assert.ok(resolve(upload!.if!));
+      return { receipt, name };
+    }
+    const { receipt, name } = writeReceipt();
+    assert.deepEqual(receipt, {
+      ...run,
+      suite,
+      os,
+      check,
+      workspace,
+      shard,
+      conclusion: "success",
+    });
+    assert.ok(!names.has(name), name);
+    names.add(name);
+    for (const event of ["pull_request", "push", "workflow_dispatch"]) {
+      assert.equal(resolve(writer.if!, event), false);
+      assert.equal(resolve(upload.if!, event), false);
+    }
+    assert.equal(resolve(upload.if!, "schedule", true), false);
+    for (const id of required) {
+      if (testedSteps.has(id)) continue;
+      testedSteps.add(id);
+      const identity = [suite, os, check, workspace, shard]
+        .filter(Boolean)
+        .join("/");
+      const outcomes =
+        id === "go-fuzz-provider"
+          ? ["failure", "skipped", "cancelled", ""]
+          : [""];
+      for (const outcome of outcomes) {
+        const original = steps[id]!;
+        if (outcome) steps[id] = { ...original, outcome };
+        else delete steps[id];
+        const observed = writeReceipt().receipt;
+        assert.equal(
+          observed.conclusion,
+          outcome || "skipped",
+          `${identity}: ${id} (${outcome || "missing"})`,
+        );
+        assert.deepEqual(
+          checkPlatformInventory(run, [observed])
+            .filter((issue) => issue.identity === identity)
+            .map((issue) => issue.kind),
+          [
+            outcome === "failure" || outcome === "cancelled"
+              ? "failed"
+              : "skipped",
+          ],
+        );
+        steps[id] = original;
+      }
+    }
+    if (suite === "ts" && shard === "3") {
+      const previous = writeReceipt({ GITHUB_RUN_ATTEMPT: "1" });
+      assert.notEqual(previous.name, name);
+      assert.ok(
+        checkPlatformInventory(run, [previous.receipt]).some(
+          (issue) => issue.kind === "wrong-attempt",
+        ),
+      );
+      matrix.shard = 4;
+      const wrong = writeReceipt();
+      assert.notEqual(wrong.name, name);
+      const issues = checkPlatformInventory(run, [wrong.receipt]);
+      assert.ok(
+        issues.some(
+          (issue) =>
+            issue.kind === "unexpected" &&
+            issue.identity === "ts/windows-latest/ts-tools/4",
+        ),
+      );
+      assert.ok(
+        issues.some(
+          (issue) =>
+            issue.kind === "missing" &&
+            issue.identity === "ts/windows-latest/ts-tools/3",
+        ),
+      );
+    }
+    if (check === "fuzz") {
+      assert.equal(
+        writeReceipt({ AGX_PLATFORM_OUTCOMES: "success" }).receipt.conclusion,
+        "skipped",
+        "one outcome cannot satisfy both fuzz targets",
+      );
+      assert.equal(
+        writeReceipt({ RUNNER_OS: "Windows" }).receipt.conclusion,
+        "failure",
+        "a mismatched runner cannot satisfy the requested OS",
+      );
+    }
+  }
+});
 
 const PROVIDER_STEP = "Report native manifest validation";
 const PROVIDER_RUN =
