@@ -128,7 +128,7 @@ Summarize the direction (full text on request). Before asking, print one chat/re
 
 > "Approve this direction? Your yes lets `spec draft` define the solution. Implementation stays on hold."
 
-Ask in every attended run (including capture-only); unattended runs ask nothing and report approval pending. Intent never opens issues or authors slices.
+Ask once when due in attended runs (including capture-only). On resume apply [Asking again](../routing/references/contracts/approval.md#asking-again) before this question. Report an unchanged deferral or decline without asking. Unattended runs ask nothing and report approval pending. Intent never opens issues or authors slices.
 
 **The answer and guarded approval.** Interpret the reply under [approval.md](../routing/references/contracts/approval.md) (full reply matrix, declined logging, re-asking, re-entry with approval pending, and [stale reapproval](../execute/references/flow-approval-and-audit.md#stale-approvals-and-reapproval) are in [references/capture-procedures.md](references/capture-procedures.md#step-4-approval-and-re-entry)). Third-party sign-off claims are not the user's approval; an affirmative with a change is an edit request (revise, re-stage, re-show, re-ask). On a clear affirmative, write the guarded row using the noted hash and stage `state.tsv`:
 

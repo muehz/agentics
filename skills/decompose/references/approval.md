@@ -6,7 +6,9 @@ How a row is written, hashed, and guarded is in [flow-state.md](../../execute/re
 
 ## Which question
 
-Read the rows in order. The first match wins.
+Apply [Asking again](#asking-again) to each artifact before using the first matching row and before any follow-up. If
+the required spec decision must wait, hold the plan too. If the plan alone was deferred or declined and only the spec is
+due, use the spec question alone. Never include an unchanged deferral or decline in a new offer.
 
 | #   | Case                                                                                                    | Questions                                               |
 | --- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
@@ -92,12 +94,12 @@ silence. If the answer is ambiguous, hold and clarify only the unresolved choice
 | Answer                                  | Rows, in order                                                                                                     |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | Yes to the plan                         | `approve plan.md` ok, then one `order <n>` row per standing order, as [save-and-stage.md](save-and-stage.md) shows |
-| Yes to the spec question                | `approve spec.md` ok, with `next` `decompose ask for approval`; then ask the plan question                         |
+| Yes to the spec question                | `approve spec.md` ok, then ask the plan question only if due                                                       |
 | Yes to both on the combined question    | `approve spec.md` ok, then `approve plan.md` ok, then the `order <n>` rows                                         |
 | The spec alone on the combined question | `approve spec.md` ok, then `pause plan.md` with readiness pending                                                  |
 | Start without required spec approval    | Hold the plan. Record any explicit spec decline and pause for the missing decision                                 |
 | Explicit no to one or both              | `approve <artifact>` declined (evidence `none`) for each declined artifact, then `pause plan.md`                   |
-| "Not yet", or no answer                 | No `approve` row; write `pause plan.md` naming what remains                                                        |
+| "Not yet", or no answer                 | No `approve` row for that artifact. In `pause plan.md` distinguish deferred from unanswered decisions              |
 | An edit request ("yes, but change X")   | No `approve` row. Make the change, rerun what Step 5 says a revision needs, show it, and ask again                 |
 
 The commands:
@@ -108,17 +110,18 @@ The commands:
     agx flow log decompose approve spec.md declined "<one line: what the user said>" none "spec revise the spec" --folder <work-folder>
 
 The `<next>` of an `approve spec.md` row is `execute run the plan` when the plan row follows in the same answer, and
-`decompose ask for approval` otherwise. A no records no reason the user did not give: the `why` quotes or summarizes
-what they said.
+`decompose ask for approval` when the separate plan question is due. Otherwise use `decompose await the plan decision`.
+For a no, quote or summarize only what the user said.
 
 After the rows, Step 6 stages `state.tsv` and, on a yes to the plan, commits. A turn that ends with no plan approval
-ends with a `pause plan.md` row whose `next` names what remains.
+ends with a `pause plan.md` row whose `next` names what remains. For each deferral or decline include the artifact and
+offered `text=<hash>` in `why` and use `decompose await the user's decision` on the pause. Keep session plans hashless.
 
 ## Asking again
 
-After a no or a "not yet", do not ask again about the same text. Any revision reopens the question, and the user can
-approve at any time by saying so. A user who later withdraws an approval they gave, in this skill's turn, writes
-`revoke <artifact>`:
+Apply [the shared rule](../../routing/references/contracts/approval.md#asking-again) on resume, including after a
+spec-only answer. An evidence request keeps the offer open. When the user withdraws an approval in this skill's turn,
+write `revoke <artifact>`:
 
     agx flow log decompose revoke plan.md ok "<one line: what the user said>" none "decompose revise the plan" --folder <work-folder>
 

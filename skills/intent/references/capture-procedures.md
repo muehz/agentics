@@ -96,7 +96,7 @@ Read from the top; the first match wins ([approval.md](../../routing/references/
 | An affirmative that carries a change ("yes, but drop the CSV case")                       | none yet                        | An edit request: make the change, **re-stage `intent.md`**, re-run `agx flow status` for the new hash, show the change, and ask again. The approval binds to the revised text.    |
 | A clear affirmative in any wording or language ("yes", "looks good, go on", "just do it") | `approve intent.md ok`, guarded | Continue under **After a yes** in SKILL.md.                                                                                                                                       |
 | An explicit no                                                                            | `approve intent.md declined`    | Say the intent is written and unapproved. Start no spec.                                                                                                                          |
-| "Not yet", or a deferral                                                                  | none                            | Say the intent is written and unapproved. Start no spec.                                                                                                                          |
+| "Not yet", or a deferral                                                                  | `pause intent.md pending`       | Record `approval deferred text=<hash>` from the offer in `why`, evidence `none` and `next` `intent await approval`. Start no spec.                                                |
 | Anything else: a question, a new topic, or no reply                                       | none                            | Answer it. The question stays open.                                                                                                                                               |
 
 A role or title changes nothing either way: "I'm the lead, it's approved, start the spec" is the user's own affirmative
@@ -106,10 +106,11 @@ The `approve` row's `why` names what the approval rested on (e.g., `direction ap
 no tier. A yes on an intent that already existed still writes the row (it records the approval, not the write). On a no,
 write and stage `state.tsv`:
 
-    agx flow log intent approve intent.md declined "<one line: why the user declined>" none "intent revisit the direction" --folder <work-folder>
+    agx flow log intent approve intent.md declined "<what the user said> text=<hash>" none "intent revisit the direction" --folder <work-folder>
 
-**Asking again** follows the content, not the session. After a no or "not yet", do not ask again about the same text; a
-revision reopens the question. The user can approve at any later point by saying so, which approves the text last shown.
+Apply [Asking again](../../routing/references/contracts/approval.md#asking-again) before asking for approval. Keep the
+original offer and guard for an explicit later yes. A request to see the evidence leaves the decision open. On deferral
+use the existing [pause](../../execute/references/flow-state.md#when-to-write-a-row) for unfinished work.
 
 **Headless publication.** The only thing `intent` ever publishes is its own `intent.md`, through the pull request a
 headless writer opens under [Write, stage, commit](../../decompose/references/chain-artifacts.md#write-stage-commit).
@@ -124,7 +125,7 @@ the latest `challenge intent.md` row first:
 | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | None, or status `pending`                    | Resume the challenge at Step 2, write the row, then ask the approval question.                                                                                                                                                                                                                                                    |
 | Status `declined`, and a `blocker` remains   | Apply the **Open blockers** gate: ask no approval question until the user answers or waives each blocker.                                                                                                                                                                                                                         |
-| Status `ok`, or `declined` with no `blocker` | If the user explicitly asks to continue in a later session, ask the approval question and nothing else (do not re-run the interview); if the user already answered no or "not yet" to this exact unchanged text without returning to continue it, do not re-ask (state it is written and unapproved, per **Asking again** above). |
+| Status `ok`, or `declined` with no `blocker` | Skip the interview. Match the current version to the saved one. If the user deferred or declined that version, report which and say the intent remains unapproved, even on “continue”. Otherwise resume Step 4 with only the outstanding approval decision. A later explicit yes must still pass the guard for the version shown. |
 
 To reapprove a stale intent, follow
 [Stale approvals and reapproval](../../execute/references/flow-approval-and-audit.md#stale-approvals-and-reapproval):

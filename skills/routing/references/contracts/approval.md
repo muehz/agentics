@@ -29,11 +29,16 @@ the original decision without another question or approval row. It never approve
 
 ## Asking again
 
-The limit on asking is per version of the content, not per session:
+Check each decision against the version shown, across phases and sessions.
 
-- After a no or a "not yet", the agent does not ask again about the same text.
-- Reopen the question on revision when approval is required. For plans apply [plan decisions](#plan-decisions).
-- The user can approve later at any time by saying so.
+- “Not yet” defers the decision. A no declines it. Record which answer the user gave and the version it covers. On
+  resume, including “continue”, report that status and what waits. Do not repeat the question for that version, even if
+  an older `next` says to ask again.
+- Silence leaves the offer unanswered. Supply requested [evidence](output-discipline.md#decisions-and-evidence) without
+  consuming the offer. The user may explicitly approve later, including after a deferral or decline. Recheck the
+  original version, its sources and all required guards first.
+- A revision, changed target or source, contradictory evidence or withdrawal reopens only the affected decision.
+  Preserve other decisions. For plans apply [plan decisions](#plan-decisions).
 
 ## "Just do it"
 

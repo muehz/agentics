@@ -159,14 +159,15 @@ optional follow-ups visible. Otherwise use the approval table in [SKILL.md](../S
 3. Ask once: "Approve this spec? Your yes records the decision and permits a handoff to planning." For a spec-only
    request, say instead that approval records the decision and work stops here.
 
-The answer decides what follows, under [approval.md](../../routing/references/contracts/approval.md):
+Apply [Asking again](../../routing/references/contracts/approval.md#asking-again) before offering approval. Treat a
+legacy instruction to ask again after “not yet” as a wait. A request for evidence leaves the offer open.
 
 | Answer                                | What follows                                                                                                                                                                                                                                                                        |
 | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A yes, in any wording                 | Same turn: confirm `spec.md` unchanged against the offer, write `approve spec.md` `--expect-blob <hash>`, stage `state.tsv`, commit both ([commit.md](../../git/references/commit.md#the-commit-contract); committed only after `git log -1 --stat`, else proposed), hand off/stop. |
 | An edit request ("yes, but change X") | Make the change. When it changes reviewed scope, it starts a new review revision. Repeat the offer steps for the revision.                                                                                                                                                          |
-| A no                                  | Write the `approve spec.md` row with status `declined`. Say the spec is written and unapproved. Do not ask again about the same text; a revision reopens the question.                                                                                                              |
-| "Not yet"                             | Write a `pause spec.md` row whose `next` reads `spec ask the approval again`. Do not ask again about the same text.                                                                                                                                                                 |
+| A no                                  | Write the `approve spec.md` row with status `declined`. Say the spec is written and unapproved. Include the offered `text=<hash>` in `why`.                                                                                                                                         |
+| "Not yet"                             | Log `pause spec.md pending` with `why` `approval deferred text=<hash>` from the offer, evidence `none` and `next` `spec await approval`. Report the hold.                                                                                                                           |
 | No answer                             | Write no row.                                                                                                                                                                                                                                                                       |
 
 When [the approval guard](../../execute/references/flow-approval-and-audit.md#the-approval-guard) refuses the row, the
