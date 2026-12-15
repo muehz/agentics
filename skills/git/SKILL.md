@@ -51,13 +51,13 @@ Each row is marked with its kind. A **cannot** row names a deliverable no git mo
 
 **Entry points.** The first word of the argument selects the mode: `commit`, `branch`, `push`, `worktrees`, `resolve`, `rebase`, `stash`, `cherry-pick`, `bisect`, or `guide` (inputs and outputs table: [references/guide.md](references/guide.md#mode-quick-reference)). Ask decision questions in the [shared question format](../routing/references/contracts/question-format.md).
 
-**No mode word.** Infer the mode from the invocation's wording and the conversation, and announce it in one line before you start ("Running `/agentics:git push`: the request names a push of this branch."). Ask only when two modes remain plausible, and then ask about those two.
+**No mode word.** Infer the mode from the invocation's wording and the conversation, and announce it in one line before you start ("Running `/agentics:git push`: the request names a push of this branch."). If two modes remain plausible, offer both, recommend a safe choice from context and wait. Follow [delegated choices](../routing/references/contracts/question-format.md#delegated-choices) for replies. Delegation alone cannot authorize a commit, push or discard.
 
 **Bare invocation.** When the invocation has no argument and the conversation holds no answer, ask the fixed question as a ❓ round. Present exactly this wording, then wait for the answer.
 
 > ❓ **Q1** - **Git operation**: What git operation? Commit (`/agentics:git commit`), branch (`/agentics:git branch`), push (`/agentics:git push`), worktree (`/agentics:git worktrees`), conflict resolution (`/agentics:git resolve`), rebase (`/agentics:git rebase`), stash (`/agentics:git stash`), cherry-pick (`/agentics:git cherry-pick`), bisect (`/agentics:git bisect`), or guidance (`/agentics:git guide`)?
 >
-> ➡️ <the mode the session's state points to (e.g. unmerged paths point to resolve, ahead of any other signal; otherwise uncommitted changes point to commit, and a detached HEAD points to branch); with no signal, guidance>
+> ➡️ <recommend `guide` on resolving unmerged paths first, then on committing uncommitted changes or branching from detached HEAD as applicable. With no signal, recommend general guidance.>
 
 ## Step 0: Preflight
 
@@ -113,9 +113,8 @@ Finding the first bad commit follows `## Bisect` in [references/history-operatio
 Load [references/guide.md](references/guide.md) and go to the relevant section. The guide advises and performs nothing; when the user wants the operation done, run the mode the guide names. If the invocation names no topic, do these steps:
 
 1. Ask a ❓ question that lists these topics: branching strategies, rebase vs. merge, stash, cherry-pick, bisect, tags, undoing changes, log/history.
-2. Base the ➡️ recommendation on the request's wording.
-3. Do not pick a topic for the user.
-4. If the request's wording gives no signal, say so and recommend branching strategies.
+2. Base the ➡️ recommendation on the request and session. With no signal, say so and recommend branching strategies.
+3. Wait for a choice. On “you decide”, name the recommended topic and explain it immediately without running an operation.
 
 If the topic has no section in guide.md, say so. Then answer from general git knowledge and apply the Git Safety Protocol. Do not cite guide.md for content it doesn't contain.
 

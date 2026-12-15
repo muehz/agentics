@@ -3,6 +3,16 @@
 This file holds the format of a decision question and the way its answers are collected. A skill that asks the user a
 decision question uses this format.
 
+## Delegated choices
+
+Keep an established safe default. When several modes fit a bare request, recommend a safe one from context and wait.
+After options, “you decide” selects the recommended low-risk choice. Name it and continue immediately. Choosing a
+guidance topic or local assessment mode grants no permission to publish, discard work or waive a required check. Ask
+only about unresolved targets, authority or material commitments. Never guess an asset, repository or changed action.
+Follow the [approval rules](approval.md#the-two-exceptions) for each effect.
+
+## Decision questions
+
 Use [Decisions and evidence](output-discipline.md#decisions-and-evidence) in chat and in dialogs. Describe choices by
 their effect so the user can answer without an identifier. Keep one-line clarifiers, fixed yes/no confirmations and
 fixed approval questions in their own formats.

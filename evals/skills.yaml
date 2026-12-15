@@ -117,6 +117,5 @@ skills:
     eval-digest: c7c5b3137a675a1944b925bd6b67038a68395126eccaa6b6c93888e19d8c73ae
   zealot:
     last-evaluated: 2026-12-04
-    eval-status: passing
+    eval-status: not-run
     eval-digest: e5dc0df53026f5818be2e2726e395aa506650374c5f188114b035c435f7fa09b
-    grading-method: separate-provider-v1

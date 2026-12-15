@@ -117,11 +117,10 @@ it or names posting.
    If the complete read finds no actionable signal, say so and stop settlement. Hold count-dependent work on gaps.
    Keep any independently requested local assessment and the [named-thread scope](#feedback).
 4. **Match [Don't use when](#dont-use-when)** and act on the row by its kind.
-5. **Bare invocation.** `/agentics:review` with no argument or nothing reviewable asks one question (before running
-   diff or inspection tools): what to review. With a PR, branch, or file in context, offer the fitting modes with a ➡️
-   recommendation (`interactive` for a PR or file; `axes` for a branch or ref). "You decide" takes that recommendation;
-   with nothing in context still ask for a target. Never pick `post` on the user's behalf. A reply re-enters
-   [Which mode?](#which-mode) as a fresh request.
+5. **Bare invocation.** Before diff or inspection tools, ask what to review if the target is missing or ambiguous.
+   For a bare invocation with one clear target, offer the fitting modes and wait. Recommend `interactive` for a PR,
+   file or supplied diff and `axes` for a branch or ref. On “you decide”, name and run that local recommendation.
+   Never guess a target or pick `post` for the user. Apply [Which mode?](#which-mode) to a new request.
 6. **Mode precondition.** `post` needs a PR number and authenticated `gh`. For a supplied diff alone, `interactive`
    reviews that non-empty diff directly. Other `interactive` and `axes` reviews need a non-empty
    `git diff <fixed-point>...HEAD` (a local branch compares against its base from `git`'s

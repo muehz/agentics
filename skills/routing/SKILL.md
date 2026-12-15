@@ -141,7 +141,7 @@ Check the repo glossary and decision records ([repo-conventions.md](references/r
 3. Host general-purpose fallback or higher-reasoning organizational agent with a structured prompt clarifying intent and owner.
 4. **No owner.** State that no Agentics skill owns it, then work directly or ask one clarifying question. The ladder ends here.
 
-**Disambiguation is a process gate.** If the user declines ("just pick one"), name the cost once (mis-route may surface only after work is done), then on the next decline pick the most likely owner, state it, and record the waiver per [gates.md](references/contracts/gates.md#process-gate).
+Honor [delegated choices](references/contracts/question-format.md#delegated-choices). If the user declines disambiguation ([process gate](references/contracts/gates.md#process-gate)), warn once that a wrong route may surface late. On a second decline, name the likeliest owner, record the waiver and route there.
 
 **When no workflow fits, design one.** Route large cross-cutting efforts that no single workflow sequences to `intent` with the brief that the first deliverable is the designed workflow (phase list, verification, fan-out).
 
