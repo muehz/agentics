@@ -7,15 +7,23 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"flag"
+	"fmt"
 	"io"
 	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
 
+	"github.com/muehz/agentics/hooks/go/internal/contract"
+	"github.com/muehz/agentics/hooks/go/internal/hookspec"
 	"github.com/muehz/agentics/hooks/go/internal/hosttest"
+	"github.com/muehz/agentics/hooks/go/internal/provider"
 	"github.com/muehz/agentics/hooks/go/internal/shellwords"
 	"github.com/muehz/agentics/hooks/go/internal/surface"
 	"github.com/muehz/agentics/hooks/go/internal/toolcall"
@@ -34,6 +42,160 @@ const captureLogExample = `{"provider":"codex","tool":"Bash","dialect":"posix",
 	"synthetic_command":"git clean -f",
 	"log":{"event":"threats_detected","mode":"block","tool":"Bash","threat_count":1,
 	"threats":[{"category":"destructive_git_ops","severity":"high","match":"git clean","suggestion":"scope it"}]}}`
+
+func TestCaptureReplay(t *testing.T) {
+	if args := flag.Args(); len(args) == 2 && args[0] == "capture-replay-test" {
+		if args[1] == "grouped" {
+			// Break only the event dispatch. Individual hooks retain their legal argv.
+			configArgs()["codex"]["pre-tool"] = []string{"--invalid"}
+		}
+		input, err := io.ReadAll(os.Stdin)
+		if err != nil {
+			t.Fatal("read test input")
+		}
+		captureFixture(t, input)
+		return
+	}
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sentinel := filepath.ToSlash(filepath.Join(t.TempDir(), "PRIVATE_SENTINEL"))
+	replacement := func(original, synthetic string) string {
+		request := strings.Replace(capturePayloadExample, "git clean -f", original, 1)
+		return strings.Replace(request, `"payload":`, `"synthetic_command":"`+synthetic+`","payload":`, 1)
+	}
+	for _, tc := range []struct{ name, input, want string }{
+		{"payload", capturePayloadExample, "ok"},
+		{"completed", captureLogExample, "ok"},
+		{"PowerShell", strings.NewReplacer("codex", "copilot", "Bash", "PowerShell", "posix", "powershell").Replace(captureLogExample), "ok"},
+		{"fragment", strings.Replace(captureLogExample, `"synthetic_command":"git clean -f",`, "", 1), "supply a synthetic command for the detection log"},
+		{"reason", strings.ReplaceAll(capturePayloadExample, "destructive_git_ops", "git_hook_bypass"), "reproduce the reported denial on the originating provider"},
+		{"wrong origin", replacement("git status", "git clean -f"), "reproduce the reported denial on the originating provider"},
+		{"lost trigger", replacement("git clean -f", "git status"), "check the synthetic command and all three guard decisions"},
+		{"inert", replacement("git clean -f; echo executed > '"+sentinel+"'", "git clean -f"), "ok"},
+		{"skipped", capturePayloadExample, "check the synthetic command and all three guard decisions"},
+		{"grouped", capturePayloadExample, "check the synthetic command and all three guard decisions"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := exec.Command(binary, "-test.run=^TestCaptureReplay$")
+			if tc.name == "skipped" {
+				cmd.Args = append(cmd.Args, "-test.skip=^TestCaptureReplay$/^enabled$/.*$/^codex$/^secrets-guardian$")
+			}
+			cmd.Args = append(cmd.Args, "--", "capture-replay-test", tc.name)
+			cmd.Stdin = strings.NewReader(tc.input)
+			var out, diagnostic bytes.Buffer
+			cmd.Stdout, cmd.Stderr = &out, &diagnostic
+			err := cmd.Run()
+			if strings.Contains(out.String()+diagnostic.String(), "PRIVATE") {
+				t.Fatal("replay leaked input")
+			}
+			if tc.want != "ok" {
+				if err == nil || strings.Contains(out.String(), "AGX_CAPTURE_OK") || diagnostic.String() != "AGX_CAPTURE_ERROR\t"+tc.want+"\n" {
+					t.Fatalf("expected unsuccessful replay with fixed guidance %q and no case", tc.want)
+				}
+				return
+			}
+			encoded, ok := strings.CutPrefix(out.String(), "AGX_CAPTURE_OK\t")
+			encoded, trailer, passed := strings.Cut(encoded, "\nPASS\n")
+			// A coverage-instrumented copy of this test binary prints one
+			// extra line. The dedicated maintainer binary is built without it.
+			if trailer != "" && (testing.CoverMode() == "" || !strings.HasPrefix(trailer, "coverage: ") || strings.Count(trailer, "\n") != 1) {
+				t.Fatal("unexpected replay output")
+			}
+			var candidate guardRegressionCase
+			if err != nil || diagnostic.Len() != 0 || !ok || !passed || json.Unmarshal([]byte(encoded), &candidate) != nil ||
+				candidate.Command != "git clean -f" || candidate.ID == "" {
+				t.Fatal("expected one replayed case and no diagnostic")
+			}
+		})
+	}
+	if _, err := os.Stat(sentinel); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("fixture command ran")
+	}
+}
+
+func captureFixture(t *testing.T, input []byte) {
+	reject := func(reason string) {
+		fmt.Fprintln(os.Stderr, "AGX_CAPTURE_ERROR\t"+reason)
+		t.FailNow()
+	}
+	req, err := readCaptureRequest(input)
+	if err != nil {
+		reject(err.Error())
+	}
+	tc, err := req.syntheticCase()
+	if err != nil {
+		reject(err.Error())
+	}
+	// Resolve the checked-in inputs before moving all hook writes to scratch.
+	fixture := loadGuardRegressions(t)
+	fixture.Cases = []guardRegressionCase{tc}
+	if len(configArgs()) == 0 {
+		reject("check the guard regression configuration")
+	}
+	t.Chdir(t.TempDir())
+	if !req.reproducesDenial(t, fixture, tc) {
+		reject("reproduce the reported denial on the originating provider")
+	}
+	executed, grouped := runGuardRegressions(t, fixture)
+	if t.Failed() || executed != 3*len(surface.All()) || grouped != len(surface.All()) {
+		reject("check the synthetic command and all three guard decisions")
+	}
+	encoded, err := json.Marshal(tc)
+	if err != nil {
+		reject("check synthetic case fields")
+	}
+	fmt.Printf("AGX_CAPTURE_OK\t%s\n", encoded)
+}
+
+func (req captureRequest) reproducesDenial(t *testing.T, fixture guardRegressionFixture, tc guardRegressionCase) bool {
+	root := prepareGuardRegressionCase(t, fixture, tc)
+	// A guard log can contain the original match. A non-regular leaf prevents
+	// any append. Block mode still reports the actual denial on write failure.
+	if err := os.Mkdir(filepath.Join(root, "guard.log"), 0o700); err != nil {
+		return false
+	}
+	t.Setenv("COMMAND_GUARD_LOG_DIR", root)
+	t.Setenv("RELEASE_GUARD_LOG_DIR", root)
+	payload := req.Payload
+	if req.Log != nil {
+		payload = hosttest.Stdin(req.Provider, hosttest.Call{
+			Tool: req.Tool, Input: map[string]any{"command": req.SyntheticCommand}, Cwd: root,
+		})
+	}
+	// Keep the actual normalized tool input, including shell and environment
+	// evidence. Never resolve repository settings relative to a supplied cwd.
+	deps := productionHookDependencies()
+	normalize := deps.normalize
+	deps.normalize = func(id, name string, raw []byte) (hookspec.Event, *provider.Rendered) {
+		event, rejected := normalize(id, name, raw)
+		if rejected != nil {
+			return event, rejected
+		}
+		fields, err := event.Read()
+		if err != nil {
+			t.Fatal("invalid normalized capture")
+		}
+		call, err := toolcall.Read(fields)
+		if err != nil {
+			t.Fatal("invalid normalized tool")
+		}
+		event, err = contract.NewEvent(contract.EventParts{
+			SessionID: fields.SessionID, TurnID: fields.TurnID,
+			Surface: req.Provider, Cwd: &root, Runtime: fields.Runtime, ToolName: call.Name(), ToolInput: call.Input(),
+		})
+		if err != nil {
+			t.Fatal("cannot isolate capture")
+		}
+		return event, nil
+	}
+	code, out, diagnostic := invokeWithLegalArgsAndDependencies(t, deps, string(payload), req.Provider, req.Guard)
+	// The usual test assertion prints both streams on failure. Keep the private
+	// invocation in memory and expose only the comparison result.
+	result := hosttest.Read(req.Provider, code, []byte(out), []byte(diagnostic))
+	return result.Decision == hosttest.Deny && strings.Contains(result.Reason, req.Category)
+}
 
 func TestCaptureRequestSources(t *testing.T) {
 	for _, tc := range []struct {
