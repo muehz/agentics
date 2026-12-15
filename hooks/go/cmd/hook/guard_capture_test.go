@@ -10,7 +10,10 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/muehz/agentics/hooks/go/internal/hosttest"
+	"github.com/muehz/agentics/hooks/go/internal/shellwords"
 	"github.com/muehz/agentics/hooks/go/internal/surface"
+	"github.com/muehz/agentics/hooks/go/internal/toolcall"
 )
 
 const capturePayloadExample = `{"provider":"codex","tool":"Bash","dialect":"posix",
@@ -104,6 +107,53 @@ func TestCaptureRejectsInvalidRequests(t *testing.T) {
 	}
 }
 
+func TestCaptureOrigin(t *testing.T) {
+	const launch = `pwsh -Command 'git clean -f'`
+	codex := strings.Replace(capturePayloadExample, `"command":"git clean -f"`, `"command":"`+launch+`","shell":"pwsh"`, 1)
+	ps := strings.NewReplacer(`"Bash"`, `"PowerShell"`, `"posix"`, `"powershell"`)
+	copilot := strings.Split(ps.Replace(strings.Replace(codex, "codex", "copilot", 1)), `"payload":`)[0] +
+		`"payload":{"toolName":"powershell","toolArgs":{"cmd":"git clean -f"}}}`
+	for _, tc := range []struct{ name, input, command, shell string }{
+		{"Codex launches PowerShell from POSIX", codex, launch, "pwsh"},
+		{"Copilot native PowerShell", copilot, "git clean -f", ""},
+		{"Claude native PowerShell", strings.NewReplacer("codex", "claude-code", "exec_command", "PowerShell").Replace(ps.Replace(codex)), launch, "pwsh"},
+		{"Antigravity native Bash", strings.Replace(captureLogExample, "codex", "antigravity", 1), "git clean -f", ""},
+		{"PowerShell log", strings.Replace(ps.Replace(captureLogExample), "codex", "copilot", 1), "git clean -f", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req, err := readCaptureRequest([]byte(tc.input))
+			if err != nil || req.command != tc.command || req.shell != tc.shell {
+				t.Fatal("native command or selector lost")
+			}
+		})
+	}
+	for _, tc := range []struct{ name, input string }{
+		{"neutral PowerShell", strings.Replace(ps.Replace(codex), "exec_command", "PowerShell", 1)},
+		{"neutral Bash", strings.Replace(codex, "exec_command", "Bash", 1)},
+		{"unknown native tool", strings.Replace(codex, "exec_command", "PRIVATE", 1)},
+		{"selector overrides tool", ps.Replace(codex)},
+		{"wrong provider", strings.Replace(codex, "codex", "claude-code", 1)},
+		{"wrong event", strings.Replace(codex, "PreToolUse", "PostToolUse", 1)},
+		{"conflicting event", strings.Replace(copilot, `"toolName":`, `"hookEventName":"postToolUse","toolName":`, 1)},
+		{"mixed arguments", strings.Replace(copilot, `"toolName":`, `"tool_input":{"command":"PRIVATE"},"toolName":`, 1)},
+		{"mixed envelopes", strings.Replace(codex, `"tool_name":`, `"toolName":"powershell","tool_name":`, 1)},
+		{"no command", strings.Replace(codex, `"command"`, `"PRIVATE"`, 1)},
+		{"invalid selector", strings.Replace(codex, `"pwsh"`, `null`, 1)},
+		{"competing commands", strings.Replace(copilot, `"cmd":`, `"command":"PRIVATE","cmd":`, 1)},
+		{"duplicate string arguments", strings.Replace(copilot, `{"cmd":"git clean -f"}`, `"{\"cmd\":\"PRIVATE\",\"cmd\":\"git clean -f\"}"`, 1)},
+		{"log disagrees", strings.Replace(captureLogExample, `"tool":"Bash","threat_count"`, `"tool":"PowerShell","threat_count"`, 1)},
+		{"unknown log tool", strings.Replace(captureLogExample, `"tool":"Bash","threat_count"`, `"tool":"PRIVATE","threat_count"`, 1)},
+		{"Codex PowerShell log", ps.Replace(captureLogExample)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req, err := readCaptureRequest([]byte(tc.input))
+			if err == nil || err.Error() != "match the native provider call, tool and initial dialect" || req.command != "" || req.shell != "" {
+				t.Fatal("expected a fixed origin rejection")
+			}
+		})
+	}
+}
+
 // The request is private input. Never serialize it as a fixture or include it in diagnostics.
 type captureRequest struct {
 	Provider         surface.ID                            `json:"provider"`
@@ -115,6 +165,7 @@ type captureRequest struct {
 	SyntheticCommand string                                `json:"-"`
 	Payload          json.RawMessage                       `json:"payload,omitempty"`
 	Log              *captureLog                           `json:"-"`
+	command, shell   string
 }
 
 type captureThreat struct {
@@ -184,7 +235,110 @@ func readCaptureRequest(input []byte) (captureRequest, error) {
 		}
 		req.Log = &log
 	}
+	if !req.readOrigin() {
+		return captureRequest{}, errors.New("match the native provider call, tool and initial dialect")
+	}
 	return req, nil
+}
+
+// A detection record names the normalized tool. Reconstruct its native
+// invocation without the neutral passthrough used for cross-surface tests.
+func (req *captureRequest) readOrigin() bool {
+	payload := req.Payload
+	if req.Log != nil {
+		if req.Log.Tool != req.Tool {
+			return false
+		}
+		payload = hosttest.Stdin(req.Provider, hosttest.Call{
+			Tool: req.Tool, Input: map[string]any{"command": req.SyntheticCommand}, Cwd: "/synthetic",
+		})
+	}
+	if !req.nativeToolMatches(payload) {
+		return false
+	}
+	event, rejected := productionHookDependencies().normalize(string(req.Provider), req.Provider.PreToolEvent(), payload)
+	if rejected != nil {
+		return false
+	}
+	fields, err := event.Read()
+	if err != nil {
+		return false
+	}
+	call, err := toolcall.Read(fields)
+	if err != nil || call.Name() != req.Tool || call.Surface() != string(req.Provider) {
+		return false
+	}
+	dialect := call.Execution().Dialect
+	if !(dialect == shellwords.POSIX && req.Dialect == "posix" || dialect == shellwords.PowerShell && req.Dialect == "powershell") {
+		return false
+	}
+	command, ok := call.Command()
+	if !ok || strings.TrimSpace(command) == "" {
+		return false
+	}
+	layers, ok := call.ProofLayers()
+	if !ok || req.Provider == surface.ClaudeCode && len(layers) != 1 {
+		return false
+	}
+	// Check competing aliases before keeping the adapter-selected command.
+	// A selector is guard input even when it cannot establish execution proof.
+	for key, value := range layers[len(layers)-1] {
+		switch strings.ToLower(key) {
+		case "command", "cmd", "commandline":
+			if value != command {
+				return false
+			}
+		case "shell":
+			req.shell, ok = value.(string)
+			if !ok || strings.TrimSpace(req.shell) == "" {
+				return false
+			}
+		}
+	}
+	req.command = command
+	return true
+}
+
+// Adapters pass unknown names through. A normalized name alone therefore
+// cannot prove that this provider actually supplied the declared shell.
+func (req captureRequest) nativeToolMatches(payload []byte) bool {
+	var wire map[string]any
+	if json.Unmarshal(payload, &wire) != nil {
+		return false
+	}
+	native := hosttest.NativeTool(req.Provider, req.Tool)
+	for key, value := range wire {
+		switch key {
+		case "tool_name", "tool_input":
+			if req.Provider != surface.ClaudeCode && req.Provider != surface.Codex {
+				return false
+			}
+		case "toolName", "toolArgs":
+			if req.Provider != surface.Copilot {
+				return false
+			}
+		case "toolCall":
+			if req.Provider != surface.Antigravity {
+				return false
+			}
+		case "hook_event_name", "hookEventName":
+			if value != req.Provider.PreToolEvent() {
+				return false
+			}
+		}
+	}
+	switch req.Provider {
+	case surface.Copilot:
+		if args, ok := wire["toolArgs"].(string); ok && !uniqueCaptureJSON([]byte(args)) {
+			return false
+		}
+		return wire["toolName"] == native
+	case surface.Antigravity:
+		call, _ := wire["toolCall"].(map[string]any)
+		return call["name"] == native
+	default:
+		return wire["tool_name"] == native
+	}
 }
 
 // Only fixed, guard-specific denial fragments may travel into a regression.
