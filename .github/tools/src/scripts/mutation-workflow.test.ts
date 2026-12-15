@@ -31,6 +31,7 @@ function readWorkflow(file = FILE): Workflow {
 }
 import { areaSources } from "./mutation-stryker.ts";
 import { collectWeekly, weeklyTargets } from "./mutation-weekly.ts";
+import { gremlinsResult, strykerReport } from "./testing/mutation-reports.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -355,10 +356,26 @@ test("weekly uploads keep partial results but only a successful tool with a raw 
       tool === "gremlins"
         ? {
             packages: [
-              { pkg, baseline: { pkg, ok: true }, result: { files: [] } },
+              { pkg, baseline: { pkg, ok: true }, result: gremlinsResult() },
             ],
           }
-        : { files: { [areaSources(target)[0]!]: { source: "", mutants: [] } } };
+        : strykerReport(target, {
+            [areaSources(target)[0]!]: {
+              source: "x++;",
+              mutants: [
+                {
+                  id: "0",
+                  mutatorName: "UpdateOperator",
+                  replacement: "x--",
+                  status: "Killed",
+                  location: {
+                    start: { line: 1, column: 1 },
+                    end: { line: 1, column: 4 },
+                  },
+                },
+              ],
+            },
+          });
     fs.writeFileSync(path.join(dir, tool + ".json"), JSON.stringify(raw));
     const result = issue();
     assert.equal(result.status, 0, result.stderr);
