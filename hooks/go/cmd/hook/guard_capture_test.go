@@ -43,6 +43,21 @@ const captureLogExample = `{"provider":"codex","tool":"Bash","dialect":"posix",
 	"log":{"event":"threats_detected","mode":"block","tool":"Bash","threat_count":1,
 	"threats":[{"category":"destructive_git_ops","severity":"high","match":"git clean","suggestion":"scope it"}]}}`
 
+// TestCaptureFixture is the opt-in stdin entry for the local npm helper.
+// Ordinary test runs must never consume the caller's input.
+func TestCaptureFixture(t *testing.T) {
+	if !slices.Equal(flag.Args(), []string{"capture-fixture"}) {
+		return
+	}
+	const limit = 1 << 20
+	input, err := io.ReadAll(io.LimitReader(os.Stdin, limit+1))
+	if err != nil || len(input) > limit {
+		fmt.Fprintln(os.Stderr, "AGX_CAPTURE_ERROR\tprovide one capture request up to 1 MiB")
+		t.FailNow()
+	}
+	captureFixture(t, input)
+}
+
 func TestCaptureReplay(t *testing.T) {
 	if args := flag.Args(); len(args) == 2 && args[0] == "capture-replay-test" {
 		if args[1] == "grouped" {
