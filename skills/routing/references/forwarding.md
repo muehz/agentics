@@ -57,7 +57,8 @@ target's own approval gates.
 A route is already settled when one of these holds:
 
 - the user named the phase skill themselves (`/agentics:gate branch`, or the same request in words);
-- the plan for this item meets [plan readiness](chain-phases.md#plan-readiness) after all required checks;
+- the target is execute for this plan and [plan readiness](chain-phases.md#plan-readiness) holds after all required
+  checks;
 - the user named the step in the request, its turn has come, and it touches what the user named.
 
 That is the answer the offer would ask for. When a route is settled, announce it in one line and run. Do not ask the
