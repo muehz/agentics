@@ -260,7 +260,9 @@ placeholder as a dead link.
 - Put each command in a fenced block. Make it exact and copy-pasteable. Write it once when it is the same in Bash and
   PowerShell, and add a labeled block per shell only where the syntax differs, as the cross-platform rule in
   [shared-principles.md](shared-principles.md#cross-platform-commands) says.
-- Put placeholders in `<angle-brackets>`, never in plain prose.
+- Keep reusable command parameters such as `<region>` in angle brackets. In working drafts mark missing facts with a
+  specific gap such as `[open: runbook owner]`. Preserve required `GAP` labels. Resolve parameters for each action.
+  Withhold the actionable preview, approval request and final action while any required value is missing.
 
 ### Verification
 
