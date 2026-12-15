@@ -23,8 +23,8 @@ Create one verification record for every response actually posted in Phase 6:
 
 Do not include skipped drafts, withheld replies, or push-blocked or fork-skipped per-source replies. Those were not
 posted. A response whose post failed after the fallback retry is not a record either, because there is no posted body to
-fetch. Report it as a verification warning per 7.5, with the target and the posting error, and confirm that the rollup
-details line for its source records the failure.
+fetch. Report it as a verification warning per 7.5, with the target and the posting error, and, for a posted rollup,
+confirm that the details line for its source records the failure.
 
 Rollup sections are checked as part of the rollup body, not as records of their own.
 
@@ -101,8 +101,9 @@ A follow-up is work the developer asks for in the conversation that ran the comm
 
 The work follows whatever rules govern it, for example the `review` skill, the thread-reply rules in 6.2, and the git
 skill's [push workflow](../../git/references/push.md) for any push it makes. Replies a follow-up posts carry their own
-thread markers. Triage adds one duty. When the work changes what the rollup reports, edit the execution's rollup once,
-in place. Do these steps:
+thread markers. Reuse [Authorization](../SKILL.md#authorization) for the same action and PR, respecting any new limits.
+Only when a summary was posted, updates remain authorized and the work changes its contents, edit the execution's rollup
+once in place. Otherwise keep the update local. For an authorized edit, follow these steps.
 
 1. Start from the rollup body that the execution holds. If the body is lost, fetch the comment by its id. If the id is
    lost too, list the PR's top-level comments with `perPage: 100` until every page is exhausted, and find the one that

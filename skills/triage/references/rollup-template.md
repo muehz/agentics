@@ -13,7 +13,7 @@ Its [outbound checks](../../gh/references/posting-envelope.md#outbound-checks) r
 ## Execution
 
 An execution is one `/agentics:triage pr` command plus the follow-ups the developer drives from it in the same
-conversation. Its key is `RUN_ID`, created fresh on every invocation (including `--no-sync` and fork PRs) in Phase 0.4
+conversation. Its key is `RUN_ID`, created fresh on every invocation (including `--no-sync` and fork PRs) in Phase 0.3
 ([`orchestration-lifecycle.md`](orchestration-lifecycle.md)). Re-typing `/agentics:triage pr` starts a new execution. An
 execution ends with the conversation; a later conversation never adopts an earlier rollup, an unattended run has no
 follow-ups, and a run that stops before posting begins no execution.
@@ -26,7 +26,7 @@ comment id (`posted_comment` in Phase 7) and its last written body so follow-ups
 ## Idempotency
 
 Marker convention: `<!-- agentics:triage:rollup -->` ([posting-envelope.md](../../gh/references/posting-envelope.md)).
-Each command creates one new top-level comment under its execution key; only a follow-up edits its own execution's
+With [summary permission](../SKILL.md#authorization), create one comment per execution. Only a follow-up edits its own
 rollup (or creates a replacement under the same key if deleted). Follow-ups start from the held body, fall back to
 fetching by comment id, and search by execution key only if the id was lost.
 
@@ -182,8 +182,12 @@ This alert is the rollup's **only** `@`-mention, and it renders **only** when `{
   preserved branch in the session report, not in the rollup.)
 - **A blocked push** (one item per run, however many rows show `Push Blocked`):
   `> {n}. **Push:** not pushed — {reason in one clause}; fixes for {sources} stay on the local branches named in the session report.`
-- **A skipped push on a fork PR** (one item per run):
+- **A skipped push on a fork PR** (one item per run). For `{FORK}=yes` use
   `> {n}. **Push:** not pushed — this pull request comes from a fork, so nothing from it was built or run, and the proposed changes stay with the maintainer.`
+  For `run-approved` use `> {n}. **Push:** not pushed — fork changes stay with the maintainer.` Report the observed
+  checks and results in Validation. Neither fork mode syncs, pushes or posts thread replies.
+- **A push excluded by scope** (one item per run with unpublished changes) records that the fixes remain local and
+  nothing was pushed. Use `Push Skipped`, omit fresh source sections and unpushed SHAs, and count no landed fixes.
 
 ## Drawers (Tier 2)
 
@@ -371,14 +375,14 @@ If a subagent returned no parseable JSON:
 
 | Status          | Meaning                                                                                                 |
 | --------------- | ------------------------------------------------------------------------------------------------------- |
-| Completed       | Every finding triaged, with any that need you, and the commits pushed                                   |
+| Completed       | Every finding triaged, with any that need you, and any required commits pushed                          |
 | Partial         | Some findings triaged; conflicts or errors on others within the same source                             |
 | Failed          | The subagent produced no parseable output; branch preserved                                             |
 | Skipped         | No actionable findings, or the source was excluded by `--source`                                        |
 | No new findings | A follow-up re-checked a source in the execution's rollup and detected nothing                          |
 | Pending Review  | A draft-lane source in a run with no one present; nothing drafted, nothing posted                       |
 | Push Blocked    | Findings triaged and commits produced, but the push did not happen (see Phase 5.6 and 5.7); branch kept |
-| Push Skipped    | Fork PR: nothing from it ran on this machine, and nothing is pushed to a contributor's fork             |
+| Push Skipped    | Fork PR or push excluded by scope. Changes remain local.                                                |
 
 No other status renders. `Complete`, `Remediated`, `Intervention Needed`, and similar words are never statuses.
 

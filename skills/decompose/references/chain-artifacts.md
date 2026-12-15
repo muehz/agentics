@@ -136,12 +136,12 @@ hand-off, gate may recover a misplaced `intent.md` or `plan.md` from it. Put scr
 written again from the plan. What a reviewer needs goes into the canonical artifact's existing sections
 (`## Plan challenge`, `## Provenance`, `## Divergences`) or the pull request instead.
 
-**The ignore rule.** `temp/` must be ignored by Git. Set the shell tool's working directory to the work folder and run
-`git check-ignore -v --no-index -- temp/agentics-ignore-probe`. The probe path can be absent. The command names the
-covering rule for tracked and untracked paths. When no rule covers it, the default rule in the repository root
-`.gitignore` is `/<plan-parent>/**/temp/`. For the default `docs/specs` parent, that rule is `/docs/specs/**/temp/`. One
-rule covers every month and work folder. An ignore rule never untracks a path already in the index. A tracked or
-force-added path under `temp/` must therefore leave the index while its local contents stay.
+**The ignore rule.** Before using `temp/` in a committed work folder follow
+[session storage](../../routing/references/session-storage.md#worktrees-and-ignore-rules). Reuse existing coverage or
+add the rule once to Git’s local exclude file. Report any gap and leave scratch untracked. An ignore rule leaves
+existing index entries intact. Only [Gate’s tidy step](../../gate/references/branch/tidy.md#step-4-tidy-the-work-folder)
+with the user’s untrack decision removes those entries and keeps the files on disk. A folder under `local` storage needs
+no rule.
 
 **Extras.** Any other root entry, file or directory, tracked or untracked, is an extra. No skill writes one, and a skill
 default or agent preference never creates one. A leftover legacy `slices.md` in an active folder is an extra too. A

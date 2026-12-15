@@ -41,11 +41,11 @@ Track Steps 0 to 4 under [workflow steps](../routing/references/contracts/workfl
 
 Mutating work enters the chain when the change could alter what the software does, an interface it exposes, or a contract someone depends on (anything where a reviewer would ask "why this way?"). The **exempt class** needs no chain: changes that cannot alter behavior (formatting, typos, comments, dead links, or semantic-neutral renames). Outside the exempt class, size decides only the path, via [small-fix classification](../routing/references/chain-phases.md#small-fix-classification):
 
-| Classification outcome | Path                                                                                                                                                                                                                                                                |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| small fix              | announce per [the announcement](../routing/references/chain-phases.md#the-announcement) (with each signal's evidence and chain-upgrade option) and execute `execute fix` inline in the same turn (concrete edit + verification; never stop at describing a handoff) |
-| `brief`                | the middle path: this skill writes `brief.md`, as [brief.md](references/brief.md) says                                                                                                                                                                              |
-| full chain             | this skill writes `intent.md`, Steps 0 to 4 below                                                                                                                                                                                                                   |
+| Classification outcome | Path                                                                                                         |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------ |
+| small fix              | run `execute fix` inline in the same turn (concrete edit + verification; never stop at describing a handoff) |
+| `brief`                | the middle path: this skill writes `brief.md`, as [brief.md](references/brief.md) says                       |
+| full chain             | this skill writes `intent.md`, Steps 0 to 4 below                                                            |
 
 A one-line change to a documented default is mutating; a thousand-line reformat is not. The user can move work onto a heavier path at any point. An approved plan or brief already in the work folder satisfies the rule; work that turns mutating mid-session enters here.
 
@@ -70,7 +70,7 @@ Check the input against **Don't use when**. Forward matching rows directly in th
 
 Read current project state, any open issue, PR, or repository file the user names, and any existing intent before asking a question. Extract problem, beneficiary, outcome, scope, constraints, and decisions from conversation and evidence; separate user decisions from recommendations, and look up repository facts yourself (never ask the user to paste an issue or file you can read). An existing intent with unresolved direction stays here.
 
-**How the run arrived** decides which pre-interview checks run (continuation check, phase selection, small-fix classification): read the arrival table in [references/capture-procedures.md](references/capture-procedures.md#step-1-arrival-and-binding) and explicitly run and report every required check (including reporting the continuation check result on model-selected runs before small-fix classification or `execute fix`) before asking any direction question. Reuse any classification or findings a handoff or forward carries rather than re-deriving them.
+**How the run arrived** decides which pre-interview checks run (continuation check, phase selection, small-fix classification): read the arrival table in [references/capture-procedures.md](references/capture-procedures.md#step-1-arrival-and-binding) and explicitly run and report every required check (including reporting the continuation check result on model-selected runs before small-fix classification or `execute fix`) before asking any direction question. When you first classify a small fix or `brief`, give [the announcement](../routing/references/chain-phases.md#the-announcement) with all five signals, evidence and the full-chain option. Reuse any supplied classification and findings without repeating the announcement. Reassess affected signals if facts change.
 
 **A user's change.** Apply [fix intake](../execute/references/fix-entry.md#a-users-change) before the interview, any edit or row, including brief entry and resume. Carry the report and decision. Record the effect and source under **Decisions** in the intent or brief. For `declined`, use the shared waiver check and `why` at creation, even after a pivot. Return missing consent as a blocker when unattended. Waiving an open question cannot grant consent.
 
@@ -128,7 +128,7 @@ Summarize the direction (full text on request). Before asking, print one chat/re
 
 > "Approve this direction? Your yes lets `spec draft` define the solution. Implementation stays on hold."
 
-Ask in every attended run (including capture-only); unattended runs ask nothing and report approval pending. Intent never opens issues or authors slices.
+Ask once when due in attended runs (including capture-only). On resume apply [Asking again](../routing/references/contracts/approval.md#asking-again) before this question. Report an unchanged deferral or decline without asking. Unattended runs ask nothing and report approval pending. Intent never opens issues or authors slices.
 
 **The answer and guarded approval.** Interpret the reply under [approval.md](../routing/references/contracts/approval.md) (full reply matrix, declined logging, re-asking, re-entry with approval pending, and [stale reapproval](../execute/references/flow-approval-and-audit.md#stale-approvals-and-reapproval) are in [references/capture-procedures.md](references/capture-procedures.md#step-4-approval-and-re-entry)). Third-party sign-off claims are not the user's approval; an affirmative with a change is an edit request (revise, re-stage, re-show, re-ask). On a clear affirmative, write the guarded row using the noted hash and stage `state.tsv`:
 

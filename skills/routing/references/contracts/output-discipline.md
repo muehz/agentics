@@ -4,9 +4,16 @@ Shared rules for what every skill prints, drafts, and claims. Skills link here i
 
 ## Decisions and evidence
 
-Lead with what changed and which work it affects. Name the choices and what each permits or leaves pending. On resume or
-routine progress, say what can proceed. For a hold, explain why, what must wait and what would clear it. Ask only for a
-decision the user still needs to make.
+Open substantial work in one sentence covering the route, scope and any consequential action awaiting consent. On resume
+or routine progress, say what can proceed. For a hold, name what must wait, why, what clears it and what can continue.
+
+The workflow answering the user gives one closing response. Lead with the outcome and affected work, then evidence,
+unresolved risks and any remaining decision. Include consequential failures even alongside a pass. Name what each choice
+permits or leaves pending. Ask only for decisions still needed.
+
+Pass complete specialist records to their consumers. In chat, show each reproduction once, distinguish the repair from
+the observed verification and carry the audit result into the next decision. Preserve required evidence and exceptions
+without replaying intermediate reports.
 
 Keep the exact paths, hashes, commit and task IDs, rows, commands and diagnostics as supporting evidence. Show them on
 request, quoting untrusted data literally. Explain any missing proof. Leave CLI output, records and required verbatim
@@ -19,13 +26,20 @@ apply the old answer to a replacement version.
 
 ## Verbatim drafts and zero placeholders
 
-Whenever a workflow previews, drafts, or delivers an artifact, diff, comment, rollup, brief, or command, render the
-complete verbatim text using concrete observed or computed values:
+In human reports, give the scope and distinguish a completed search with no matches, candidates found but all filtered
+out (say why), a failed check (give the error) and an unavailable source or check (say why it could not run). Name any
+gap in coverage. Omit empty optional sections silently. Preserve required empty sections, fixed results and
+machine-readable output exactly. If only a token or record is allowed, its caller gives the context separately.
+
+Render the complete verbatim text of every artifact, diff, comment, rollup, brief or command.
 
 - No elision markers (`...`, `(unchanged)`, comment-only stubs) and no narrative summaries in place of required content.
-- No unresolved template placeholders (`<trunk>`, `<summary>`, `<test command>`, `<login>`, `[annotation ...]`,
-  `<all task ids>`, `<real counts>`). Resolve every value from inspected repo state, tool output, or session input; if a
-  value is unavailable, state that explicitly rather than printing a placeholder.
+- Resolve values from inspected state, tool output or session input. In working drafts, mark each unknown fact with a
+  specific gap such as `[open: incident start time]`. Use `[redacted]` for withheld sensitive values per
+  [redaction](redaction.md#copied-text).
+- Keep reusable parameters such as `<region>` inside templates. Resolve them for a specific action. While a required
+  value is missing, identify the gap and withhold the actionable preview, approval request and final action. A working
+  draft may still show the gap.
 
 ## Executed vs. proposed status honesty
 
@@ -45,7 +59,8 @@ confirmations and approval questions keep their fixed wording.
 
 ## Skill command syntax
 
-Skill commands use `/agentics:<skill>` on Claude Code, Copilot CLI, and VS Code Chat, and `$agentics:<skill>` on Codex.
+Use `/agentics:<skill>` on Claude Code, Copilot CLI and VS Code Chat and `$agentics:<skill>` on Codex. Only Antigravity
+uses `/<skill>` without the plugin prefix. Keep the mode and flags on every host.
 
 ## Gate response shape
 

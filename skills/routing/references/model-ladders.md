@@ -2,9 +2,11 @@
 
 This file is the only file that maps a tier to a model or an effort. It is the canonical home for the ordered model
 choices, tier offsets, effort defaults, override precedence, and fallback rules. `routing` owns it. A skill names one
-tier for each dispatch role it has, helpers included, and nothing else. Every skill that binds a model for dispatch
-consumes this file: `execute` and its dispatch and review references, `review`, `triage`, `recall`, `explain`,
-`decompose`, `forge`, and `hillclimb`. Change the policy here once. Then reconcile the consumers.
+tier for each dispatch role, helpers included. Resolve [plan task targets](#plan-task-targets) here at planning time and
+all other selections here at dispatch. Keep [evaluation runner pins](#non-consumers) separate. Examples in prompts or
+worked runs illustrate a selection and never supply defaults or user pins. Consumers include `routing`, `challenge`,
+`deepen`, `intent`, `spec`, `decompose`, `execute` and its prompts, `review`, `triage`, `recall`, `explain`, `docs`,
+`forge`, `scaffold`, `zealot` and `hillclimb`.
 
 An identifier that has no row in the order table is not a rung. A rung is a default entry, or on the Copilot CLI and VS
 Code row a backup-only entry named there. Treat any other identifier as an explicit out-of-table pin. Honor the pin
@@ -36,8 +38,9 @@ For a known driver at position `d`, resolve the unpinned tiers as follows. Clamp
 
 The tiers mean this:
 
-- Standard is defined work.
-- Deep is judgment about what to do, including plan, quality, architecture, and security review.
+- Standard is defined work, including reader tests and finder assignments.
+- Deep is judgment about what to do, including alternative designs and independent artifact, quality, architecture and
+  security review.
 - Light is mechanical work whose output is cheap to verify.
 - Max is review of Deep work or an explicit selection.
 - A reviewer of a packet, a plan, or a spec runs at Deep. It runs at Max only on an explicit user selection.
@@ -45,30 +48,49 @@ The tiers mean this:
   **Reviewer selection** (the next position above the actual implementer).
 - A helper that only looks up a fact runs at Light.
 
-A tier for one named skill's role, such as the `zealot` tests finder, is not written here. That skill names it.
+Keep more specific tiers assigned by the skill, such as the `zealot` tests finder’s tier.
 
 A tier is a default selection preference. It does not veto a valid explicit model, effort, or tier pin.
 
 These offsets apply to every row except Copilot CLI and VS Code. That row resolves by role and work class (see **Copilot
 CLI and VS Code: role resolution**).
 
-If the driver changes, resolve defaults again before a later dispatch. Agents that already run keep their recorded
-bindings. A model pin remains that model when the driver changes. A tier pin resolves against the new driver on
-positional surfaces. Copilot defaults do not change with the driver.
+If the driver changes, resolve defaults again before a later dispatch, except for
+[plan task targets](#plan-task-targets). Agents that already run keep their recorded bindings. A model pin remains that
+model when the driver changes. Outside plan targets, a tier pin resolves against the new driver on positional surfaces.
+Copilot defaults do not change with the driver.
+
+### Plan task targets
+
+Resolve each task's implementation model and effort once for the plan's dispatch surface. Use its tier, the planning
+driver on positional surfaces or work class on Copilot CLI and VS Code, and applicable user pins. Record concrete values
+even for Standard. Use `unbound` only for a documented absence of effort control without an effort pin. On positional
+surfaces, if the driver lacks a position and no model pin resolves the target, get a scoped selection. Do the same for
+unresolved effort on any surface. Flat inheritance cannot supply a plan target.
+
+Treat each approved target as an explicit selection through fixes, retries and resume. A new driver, surface, ladder
+default or mode never retargets it. Apply a later explicit user override only within scope. A model-only or effort-only
+override preserves the other field. Resolve a new tier instruction once for the affected task. Keep supported
+out-of-table pins. Reviewers resolve separately by role at dispatch.
+
+If the target is unavailable, try only that task's named, approved model and effort pairs in order. After an override,
+use only fallbacks authorized for that override. `none` allows no substitution. Neither the lower-rung rule nor the
+Copilot fallback chain grants permission. Without a usable authorized selection, hold only this task and its dependents,
+report the reason and request a replacement. Continue independent work.
 
 ### Standard inheritance
 
-On positional surfaces, Standard inherits the current driver model and effort only when the dispatch tool guarantees
-both forms of inheritance. When it does not, bind the known driver and known effort explicitly. An optional `model` or
-effort field alone is not proof of inheritance.
+Outside plan task targets, on positional surfaces Standard inherits the current driver model and effort only when the
+dispatch tool guarantees both forms of inheritance. When it does not, bind the known driver and known effort explicitly.
+An optional `model` or effort field alone is not proof of inheritance.
 
 If the driver model is known but its effort is not observable, do these steps:
 
 - When an explicit binding is required, use the documented base effort.
 - When the host cannot confirm the effort, report the effort as unknown.
 
-On positional surfaces, an unknown, unlisted, or `Auto` driver has no position in the table. For every unpinned tier, do
-these steps:
+On positional surfaces, an unknown, unlisted, or `Auto` driver has no position in the table. For every unpinned tier
+outside plan task targets, do these steps:
 
 - Use flat inheritance where the tool provides it.
 - Disclose the uncertainty.
@@ -119,14 +141,13 @@ where the host supports it. Apply user overrides before these defaults.
     - A change that mixes code and prose is code class.
     - Deep work that is neither a change to code nor a change to prose, such as an investigation, a reconstruction, or
       an analysis, is code class when it reads or runs code to reach its answer. Otherwise it is artifact class.
-- **Reviews and tier labels.** Every unpinned reviewer resolves by review class. A Deep implementer does not change
-  either execute reviewer: spec compliance uses Sonnet and code quality uses Sol. Skill-assigned Max labels on plan,
-  quality, aggregate, or independent reviewers do not promote them to Opus. Non-review work labeled Max by a skill uses
-  the Deep default for its class.
-- **Explicit selections.** A user model pin always wins. A user tier pin at Light or Standard selects Luna; Deep selects
-  Terra for non-review code work, Sol for code review, or Sonnet for artifact work and review. A user Max tier pin
-  selects Opus for any role. An explicit effort pin is preserved separately. These overrides still apply when a skill's
-  normal reviewer preference would be stronger.
+- **Reviews and tier labels.** Resolve every unpinned reviewer by review class regardless of implementer tier.
+  Skill-assigned Max labels on reviewers keep the review default. For non-review work labeled Max by a skill, use the
+  Deep default for its class.
+- **Explicit selections.** A user model pin always wins. A user tier pin at Light or Standard selects the routine row.
+  Deep selects the code work, code review or artifact row according to class and role. A user Max tier pin selects the
+  explicit Max row for any role. Preserve an explicit effort pin separately. These overrides apply even when a skill
+  prefers a stronger reviewer.
 - **Haiku pin.** `claude-haiku-5.5` is supported only as an explicit user pin, with the long-context tier. On Copilot
   CLI the per-dispatch control is the `context_tier` argument of `task`, which takes `default` or `long_context`. The
   `--context long_context` flag, the persisted `contextTier` setting (also the `/model` picker), and a
@@ -241,6 +262,17 @@ it as unbound and reports `unverified`. Here the word describes a dispatch param
 Capabilities come from the actual dispatch surface. Never copy a selector or effort parameter between providers because
 the names look alike. If a parameter is absent, omit it and report the binding as the paragraph above defines.
 
+**Native requests.** Translate prompt templates to the active tool's arguments. Prompt text and session defaults cannot
+bind a request. For every Copilot CLI `task` call, including Standard implementation and separate reviews, pass the
+selected `model` and `reasoning_effort` explicitly. If either control is missing, hold that dispatch. For plan tasks on
+other hosts, pass every permitted and supported selector using the host's aliases. Omit unsupported fields. Proceed
+without a selector only for approved `unbound` effort or guaranteed inheritance of the exact requested value. Otherwise
+treat the target as unavailable.
+
+Compare provider evidence with the effective request before accepting work. Mark unconfirmed actuals as unverified,
+preserving the reporting labels below. On a confirmed mismatch, hold affected work and dependents before commit or
+acceptance, report both bindings and resolve the discrepancy. A mismatch alone does not authorize fallback.
+
 ## Reviewer selection
 
 Always retain a separate quality reviewer and the completion handoff. For an unpinned reviewer, choose the stronger of:
@@ -270,16 +302,14 @@ top clamp, the rules above apply: raise effort where the model supports it; othe
 disclose the shared binding. An unknown, unlisted, or `Auto` driver on those surfaces has no position, so the author and
 the reviewer use flat inheritance and disclose the uncertainty (see **Standard inheritance**).
 
-On Copilot CLI and VS Code every unpinned reviewer follows review class: Sol for code, Sonnet for artifacts. It does not
-follow the position or tier of the implementer, so the `spec.md` and `plan.md` reviewers run on `claude-sonnet-5.5`
-whatever the author's tier. Only an explicit user Max selection chooses Opus (see **Copilot CLI and VS Code: role
-resolution**).
+On Copilot CLI and VS Code, resolve unpinned reviewers by [review class](#copilot-cli-and-vs-code-role-resolution)
+regardless of the author’s or implementer’s tier. This includes the `spec.md` and `plan.md` artifact reviewers.
 
 ## User overrides and scope
 
-Honor the first clear explicit model, effort, or tier instruction for implementation or review immediately. User pins
-override every implementer or reviewer floor, including a below-floor or supported out-of-table selection. Apply the pin
-to its stated scope: task, wave, role, run, or session.
+Honor the first clear explicit model, effort, or tier instruction for any dispatch role immediately. User pins override
+tier preferences and floors, including a below-floor or supported out-of-table selection. Apply the pin only to its
+stated task, wave, role, run or session. Resolve every other dispatch independently.
 
 A task-scoped pin expires with that task. A persistent role, run, or session pin survives driver changes. For an
 affected dispatch, a later task-specific pin overrides an earlier applicable role, run, or session pin for that task.

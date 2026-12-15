@@ -29,11 +29,16 @@ the original decision without another question or approval row. It never approve
 
 ## Asking again
 
-The limit on asking is per version of the content, not per session:
+Check each decision against the version shown, across phases and sessions.
 
-- After a no or a "not yet", the agent does not ask again about the same text.
-- Reopen the question on revision when approval is required. For plans apply [plan decisions](#plan-decisions).
-- The user can approve later at any time by saying so.
+- “Not yet” defers the decision. A no declines it. Record which answer the user gave and the version it covers. On
+  resume, including “continue”, report that status and what waits. Do not repeat the question for that version, even if
+  an older `next` says to ask again.
+- Silence leaves the offer unanswered. Supply requested [evidence](output-discipline.md#decisions-and-evidence) without
+  consuming the offer. The user may explicitly approve later, including after a deferral or decline. Recheck the
+  original version, its sources and all required guards first.
+- A revision, changed target or source, contradictory evidence or withdrawal reopens only the affected decision.
+  Preserve other decisions. For plans apply [plan decisions](#plan-decisions).
 
 ## "Just do it"
 
@@ -68,7 +73,12 @@ Two kinds of step are exceptions both to authorization up front and to confirmat
 **A destructive step.** Deleting a branch, discarding work, a force push, a history rewrite or an irreversible migration
 is confirmed once at the point of action, whether or not it was named up front. The agent first shows the resolved
 target and what will be lost. The reply must name the action or its target in the user's own words; a bare "yes" does
-not confirm it.
+not confirm it. Delegating the decision ("you decide") does not confirm it either.
+
+For every branch deletion, even a merged local branch, apply the owner's protection and eligibility checks first. Show
+the repository, exact ref, tip SHA, merge state and loss, even when only the ref goes away. Recheck before acting. If
+the target or findings change, discard only that confirmation, show the new facts and confirm again only if eligible.
+Leave other decisions separate.
 
 **A write that changes what later agents are told.** This covers an instruction file, a skill, a generated verification
 skill or its helper scripts. Naming the write up front or approving it in advance does not authorize it. It needs the

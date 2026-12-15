@@ -6,8 +6,9 @@ SKILL.md loads this file for every `ops` mode once it dispatches one.
 
 ### Severity (P1 to P4)
 
-This table is the one definition of `P1` to `P4`. Other skills that name an incident priority link here. Read the rows
-from the top; the first row whose reliability or security trigger matches sets the severity.
+This table defines incident priorities `P1` to `P4` only. Other skills that name an incident priority link here. Keep
+external priority labels with their sources. A story priority never sets incident severity. Read from the top. The first
+matching reliability or security trigger sets the severity.
 
 | Level | Reliability trigger                                                                                     | Security trigger                                                        | On-call response                            | Comms                                                               |
 | ----- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------- |

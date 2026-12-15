@@ -20,7 +20,7 @@ A finding is high-confidence only when pattern, entropy, and context align.
 ## Provider patterns
 
 The patterns below are conceptual matchers. Do not paste real credentials anywhere. Replace any captured value with
-`[REDACTED]` in findings.
+`[redacted]` in findings.
 
 ### AWS
 
@@ -147,7 +147,7 @@ lines:
 ```text
 **Critical** (Critical) Hardcoded {provider} {credential type}
 File: `config/production.yml` line 14
-Pattern: `AKIA[REDACTED]` (16-char prefix masked)
+Pattern: `[redacted]` (AWS access key ID)
 Evidence: AWS access key ID committed in production config; the `aws_secret_access_key` line follows on L15.
 
 Remediation:

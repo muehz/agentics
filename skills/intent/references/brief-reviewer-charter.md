@@ -36,5 +36,7 @@ wrong-path finding is Important.
 
 Return:
 
-1. **Findings.** Each with its severity, its kind, its location in the brief, and one sentence on what is wrong.
-2. **Verdict.** `READY` when no Critical or Important finding is open, and `REVISE` otherwise.
+1. **Findings.** Each with its severity, its kind, its location in the brief, and one sentence on what is wrong. Count
+   open Critical, Important and Minor findings. List Informational context separately.
+2. **Verdict.** `READY` when no Critical or Important finding is open, and `REVISE` otherwise. Only the user can
+   approve.

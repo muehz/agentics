@@ -88,7 +88,9 @@ The user approves row by row.
 Route an instruction that a consumer file should drop to `instruction removal: <file>`. An example is an always-on rule
 that changed nothing the agent did. Do not reword it or add a stronger instruction in its place.
 
-If no finding is Accepted or routed to Backlog, output exactly `No findings` and nothing else.
+If required input is missing or a required read failed, return `NEEDS_CONTEXT` with the gap. For a completed synthesis
+with nothing Accepted or routed to Backlog, return exactly `No findings` and nothing else. The parent uses the reviewer
+inputs to distinguish no candidates from candidates filtered out.
 
 ## Rejected
 

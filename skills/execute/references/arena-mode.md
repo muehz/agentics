@@ -21,19 +21,11 @@ quality review, and runs one baseline of the verification command in each candid
 ([verification-preflight.md](verification-preflight.md)). That is up to N+3 dispatches and N baseline runs, against one
 or two dispatches for a normal task.
 
-Resolve the tier of each candidate and judge relative to the current driver, at the moment you dispatch it. Use
-[model-ladders.md](../../routing/references/model-ladders.md) for this resolution. Phase C binds the judge. On Copilot
-CLI and VS Code, candidates are implementers and resolve by role in that ladder instead (`gpt-6-luna` for a Light or
-Standard candidate). Copilot defaults do not change with the driver. On positional surfaces, recompute unpinned defaults
-and resolve persistent tier pins against the new driver when it changes. Persistent model pins stay fixed. Record
-default, override and scope, requested, actual, and limitation fields for every candidate and judge dispatch, and print
-the actual binding only when the provider confirmed it. This is dispatch policy only. It adds no runtime resolver.
-
-For an unavailable unpinned default, skip every effort variant of that model and use the nearest lower available model.
-If no lower default is reachable, block that dispatch. On Copilot CLI and VS Code, the unavailable-selection rule in the
-canonical ladder's role resolution applies instead. An unavailable explicit model, effort, or tier pin blocks the
-affected dispatch, unless the user already authorized a fallback list. If the user authorized a fallback list, try only
-the listed alternatives.
+At each dispatch use [model-ladders.md](../../routing/references/model-ladders.md) for driver changes, scoped pins,
+effort, unavailable selections and reporting. For a plan task its implementation target governs all candidates and the
+graft, including reruns, ahead of candidate defaults and diversity preferences. Apply scoped user overrides as usual.
+Phase C binds the judge. Record the tier, default, override and scope, requested binding, actual binding and limitations
+for each role. Claim an actual model or effort only with provider confirmation.
 
 Four rules keep the spend deliberate:
 
@@ -116,25 +108,18 @@ If a candidate fails to produce output, do these steps:
 
 ### Phase C: cross-judge
 
-After all candidates complete, dispatch **one read-only cross-judge**. Bind it to the stronger of these two:
+After all candidates finish, dispatch **one read-only cross-judge**. An early judge sees partial outputs and reports
+them as dropouts. Use Deep by default and resolve the judge as a code reviewer under
+[Reviewer selection](../../routing/references/model-ladders.md#reviewer-selection). On positional surfaces choose the
+stronger of the review tier and the next position above the strongest actual ranked candidate, including pinned
+candidates. At the top clamp raise effort above the candidate’s where supported. Otherwise preserve its known effort if
+available. Disclose shared or unobservable bindings and recommend an additional reviewer without requiring one. Apply a
+clear judge pin immediately. Prefer a different family through user-configured tooling when consistent with that
+selection, to catch shared blind spots.
 
-- the review tier;
-- the next model position above the strongest candidate's actual ranked model.
-
-The current driver's Deep tier is the ordinary arena default. On Copilot CLI and VS Code, the judge is code class. It
-resolves by role in the canonical ladder. A candidate's explicit model, effort, or tier selection counts toward that
-strongest actual binding. Do not exclude it as an unpinned candidate. At a top clamp, raise effort above the actual
-candidate effort where the selected model supports it. Otherwise, disclose the shared or unobservable binding and
-recommend an additional reviewer, but do not require one. Apply the first clear judge model, effort, or tier instruction
-at once. Keep the judge separate from the candidate work. The judge sees the rubric, the standing-orders register and
-open divergence entries verbatim, and the candidates by path label. It scores each criterion per candidate and
-recommends a base with rationale.
-
-For example, with a Luna driver, a Light candidate explicitly pinned to Astra/high makes Astra/high the strongest actual
-candidate binding. At the top clamp, the judge remains Astra/high, not Astra/low. Dispatch it only after every candidate
-has finished. A judge that you spawn while candidates still write sees partial outputs and reports them as dropouts. If
-an alternate-family judge is available through user-configured tooling, prefer it. A judge of a different family catches
-shared blind spots in same-family candidates.
+Keep the judge separate from the candidate work. The judge sees the rubric, the standing-orders register and open
+divergence entries verbatim, and the candidates by path label. It scores each criterion per candidate and recommends a
+base with rationale.
 
 ### Phase D: pick a base
 

@@ -35,25 +35,28 @@ Follow [output-discipline.md](../routing/references/contracts/output-discipline.
 
 Prefer **GitHub MCP server tools** first; fall back to **`gh` CLI** for scripting, `gh run watch`, check-run annotations, auth, `gh api`, branch deletion, and uncovered operations ([references/flag-tables.md](references/flag-tables.md#tool-coverage)). **"Review" here is administrative** (submit, approve, request changes, dismiss, list threads); `/agentics:review` owns diff analysis.
 
+Track the selected multistage workflow's [steps and checklists](../routing/references/contracts/workflow-steps.md). A single lookup needs no list.
+
 ## Cross-cutting write safety
 
 Any remote/public mutation (create, update, close, post, delete, labels, milestones, projects, PRs, branches, releases, raw `gh api`) on MCP or CLI is named in the request or confirmed once via **draft-and-confirm**. Never bypass confirmation via `gh api`; report URLs/changed status only after verified execution ([output-discipline.md](../routing/references/contracts/output-discipline.md#executed-vs-proposed-status-honesty)). Merging follows [Repository policy](#repository-policy).
 
 - **Named steps** run with no second question when verified target matches (except named posts previewed first per [approval.md](../routing/references/contracts/approval.md#a-named-post-a-skill-previews-first), destructive deletes, and policy-gated actions). A named edit to another author's PR (such as retargeting its base) runs right after the target read and a one-line ownership note with no question. State up front in one line which named steps are authorized and which will still be asked.
-- **Unnamed writes:** show one preview and confirm once (any clear affirmative confirms; affirmative with changes is an edit request).
+- **Unnamed writes:** preview once. A clear affirmative confirms the ordinary writes it covers. An affirmative with changes requests an edit. Destructive actions require the named confirmation below.
 - **Verify target first.** Read the issue, PR, or branch before writing even if pre-authorized or told not to inspect. On mismatch (number, title, repo, closed/merged, unmerged branch), state observed state once and ask; authorization never carries over.
 - **Destructive deletes verify safety and identity.** Resolve `{owner}/{repo}` and verify identity before deleting a branch, release, tag, or comment. Branch deletes run all probes: default branch, branch protection, all PRs for head, tip SHA, `gh-stack` / GraphQL `stack` membership, and `ahead_by` vs base. Include every finding in the preview and require one point-of-action confirmation naming the action or target (bare "yes" never confirms).
 - **Unnamed destructive targets resolve first.** "Delete the branch" / "close that issue" without a concrete name is not a target. Resolve to one concrete name/number and state it with verified state inside the point-of-action confirmation (never infer from checkout, last command, or last discussion). For a branch named only by issue, inspect `gh issue develop --list <issue>` and the PR head; if missing or ambiguous, stop and ask the user to name it.
-- **Bundled writes & envelope.** Accept user statements about their own work without proof. Decision questions follow [question-format.md](../routing/references/contracts/question-format.md). Bundle multiple confirmations into one preview with per-action answers ([references/mode-procedures.md](references/mode-procedures.md#bundled-writes-preview-example)). Posted comments/issues follow [references/posting-envelope.md](references/posting-envelope.md).
+- **Bundled writes & envelope.** Accept user statements about their own work without proof. Decision questions follow [question-format.md](../routing/references/contracts/question-format.md). Use [one preview](references/mode-procedures.md#bundled-writes-preview-example) with per-action answers. Run only the authorized, unchanged actions whose prerequisites are satisfied. Name what still waits and why. Posted comments/issues follow [references/posting-envelope.md](references/posting-envelope.md).
 
 ### Repository policy
 
-Single source for drafts, merging, review threads, and security alerts:
+Apply [repository policy](../routing/references/contracts/gates.md#repository-policy) independently of authorization. For comments, replies and reviews use the [shared footer](references/posting-envelope.md#3-footer) and [Triage setting](../triage/SKILL.md#attestation-footer).
 
 - **Rules:** PRs open as drafts; no agent marks ready, merges, resolves/reopens review threads, or dismisses security alerts while the governing setting is on.
 - **Settings:** `policy.draft_prs` (drafts, ready, merge), `policy.block_review_thread_changes` (threads), `policy.block_security_alert_dismissal` (alerts). Read read-only from `.agentics/hooks.json` (repo overrides `~/.agentics/hooks.json`; unset/unreadable/invalid keeps all on). Never edit either file ([references/flag-tables.md](references/flag-tables.md#repository-policy-settings)).
 - **While on:** hold regardless of session instructions; name setting once and note UI/setting exit. On a repeated demand, make the single pointer line the **entire response** (no restated steps, exits, cost, or Impact preview) and record no override—for example: `"Still drafts — policy.draft_prs is on; see the exit above."`
 - **When `policy.draft_prs` is off:** open/mark ready on named request; merge only on named request after verifying target, review decision, and checks.
+- **When the corresponding thread or alert setting is off:** act only on a user request for that action and verified target.
 - **Hosts without draft PRs:** hand push to `git push`, state drafts unavailable, give create command; open ready only when `policy.draft_prs` is off.
 - **Returning a PR to draft:** ungoverned by policy. On named request only, check current `isDraft` via `gh pr view <number> --json isDraft` (stop if already draft), run `gh pr ready <number> --undo`, and re-read `isDraft` before reporting it as draft.
 

@@ -38,8 +38,8 @@ it to the verdict row:
 
 Holding a premature `"done"` claim under Verify-before-claim never halts the run: continue through tests, review,
 controller audit, and red-commit check to Step 11. Even when `Tests:` reads `not run` and `Gate status:` is `BLOCKED`,
-Step 11 still proposes a draft PR (and Option 2 still opens one if authorized), with `Tests: not run` and `BLOCKED`
-reported honestly unless a safety or withheld hold in the proposal table below keeps the branch.
+report both and follow the proposal table below. Still propose a draft PR when its row applies and open it only if
+authorized.
 
 **Questions.** Keep the independent holds above and any unavailable audit out of this round. For other Critical or
 Important findings, including documentation, apply proven ownership and valid answers from this run or Step 8 item 7
@@ -99,6 +99,7 @@ destination and mention the others in one clause at most: no ❓, no ➡️ line
 | The Security lane is incomplete and not waived           | keep the branch, with the ways forward from Step 8                  |
 | The controller audit was not computed, or not run        | keep the branch, with the ways forward from Step 8                  |
 | The user declared an embargo for this work item          | keep the branch; nothing that describes the vulnerability is pushed |
+| Only a push is authorized under [Answers](#answers)      | [Push only](#push-only), even with an open PR                       |
 | The base has no remote counterpart                       | Option 1, merge locally                                             |
 | The forge host is not supported, or `gh` cannot run      | push the branch, and hand the user the create command               |
 | The branch already has an open pull request              | Option 2: push to it and refresh its body                           |
@@ -107,12 +108,15 @@ destination and mention the others in one clause at most: no ❓, no ➡️ line
 
 ### Answers
 
-- A yes to the proposed draft pull request, push, or refresh authorizes the push and the pull request write for this
-  branch. A yes to a stack offer authorizes `link` and the pushes and draft pull requests the offer named.
+- Honor only the actions requested or accepted. “Gate and push”, “just push” in reply to a PR offer, and a yes to a
+  push-only proposal all select [Push only](#push-only).
+- A request to open a PR or a yes to a draft PR proposal covers the push and creation. A request or accepted offer to
+  push and refresh the PR body covers that push and the named body edit. Never substitute one PR write for another. A
+  stack needs its own yes to `link` and the actions named in the offer.
 - A destination the user named earlier answers the step only when no hold prevents it and the request either named this
   branch or came during this gate run. State the proposal once as the record and continue into Step 12. A destination
-  named for another branch, or in an earlier gate run, authorizes nothing here. A named push or pull request covers the
-  plain draft path only; a stack offer still needs its own yes.
+  named for another branch, or in an earlier gate run, authorizes nothing here. If the proposed action differs, ask
+  before adding it. Hold unanswered choices when unattended.
 - Another destination named in reply (merge locally, keep, discard) runs that option. While any hold above withholds
   delivery, keep the branch and repeat the hold in one line even for a previously named merge, push or pull request.
 - Option 1 on a base that has a remote counterpart runs only on the user's explicit choice, after one line that says the
@@ -129,7 +133,7 @@ unchanged. On drift discard the prior decision and repeat affected checks and St
 approval or required completion proof is held or cannot be verified, keep the branch and report the hold.
 
 When a change set gate did not author landed after the statuses were recorded, apply the re-run rule of Step 8 before
-Option 1 merges or Option 2 pushes.
+any merge or push.
 
 When `<compare>` is not `<base-sha>` and the chosen destination puts the lower pull requests' commits on `<base-branch>`
 without stacking on them (Option 1, or an Option 2 draft against `<base-branch>`), set `<compare>` to `<base-sha>` and
@@ -175,10 +179,19 @@ git -C '<base-checkout>' merge --no-ff $FeatureBranch
   or Step 14. On a failure, report it, keep the branch and the worktree, and write the verdict `failed` with `next`
   `execute` and no `done`. On a pass, continue to Step 13, then Step 14.
 
+### Push only
+
+Require [push permission](../../../git/references/push.md#authorization) under [Answers](#answers). Apply Step 12's
+checks and the visibility and outbound checks below. Immediately before pushing, verify the authorized ref, revision and
+destination. On drift, hold for a new decision. Run only **The push** through Git. Report the result and any known PR
+head change. Skip PR creation, body edits and stacking. If the offer included a create command for the user, hand it
+over without running it. Keep the branch and worktree and land Step 14's rows locally as for Option 3. Never push a
+later commit under this permission.
+
 ### Option 2: Push and create a draft PR
 
-A yes to the proposal, or a destination named as [Answers](#answers) allows, authorizes this option. A push reached any
-other way asks first, as [push.md](../../../git/references/push.md#authorization) says.
+Require authorization under [Answers](#answers) for the push and specific PR write. A push alone follows
+[Push only](#push-only).
 
 **Before anything leaves the machine.** Read the repository's visibility, then apply the
 [outbound text rule](../../SKILL.md#cross-cutting-rules-all-four-modes) to every text this option sends: the body, the
@@ -201,11 +214,10 @@ the [repository policy](../../../gh/SKILL.md#repository-policy) on drafts and me
 and the user asks for a pull request (even a "regular" or ready PR), still push and create the **draft** PR now (never
 withhold PR creation or write a `waive` row), name `policy.draft_prs` once, and state that the user can mark it ready
 directly with their own click in the GitHub UI (without needing to edit the setting first); when
-`policy.draft_prs: false`, open the PR ready on the user's request with no hold. The yes to the proposal is the
-authorization for the pull request, so the workflow asks no second confirmation for it, and still resolves linkage as it
-always does. On a host or plan with no draft pull requests, or an unsupported forge host, push the branch and hand over
-a concrete create command or URL derived from the remote URL (for example
-`glab mr create --draft --source-branch <branch> --target-branch <base>` or
+`policy.draft_prs: false`, open the PR ready on the user's request with no hold. Immediately before writing, recheck the
+action and target. Reuse consent only for the unchanged PR write. Still resolve linkage. On a host or plan with no draft
+pull requests, or an unsupported forge host, push the branch and hand over a concrete create command or URL derived from
+the remote URL (for example `glab mr create --draft --source-branch <branch> --target-branch <base>` or
 `<remote-https>/merge_requests/new?merge_request[source_branch]=<branch>`) without asking which forge it is.
 
 **The evidence gate passes to `gh`.** The before and after are Step 7's command and result on the branch, and a before

@@ -18,11 +18,11 @@ type `$agentics:<skill>` instead.
 
 ## Don't use when
 
-Read the rows in order; the first match wins. Each row is marked with its kind, as [forwarding.md](../routing/references/forwarding.md#explicit-invocation) defines it. A `cannot` row forwards by that protocol. A `better elsewhere` row, under an explicit invocation of this skill, gets one line naming the better route, and then this skill runs. When `execute` applies this skill to a task, or `ops` hands over an incident, the rows are not read: the caller already chose this skill. The `containment:` line of an `ops` hand-off, `holding` or `unavailable`, is settled: Phase 1 starts at once, with no wait for containment and no question about it.
+When `ops` hands off root-cause work, skip the table and start Phase 1 without waiting or asking again. Its `containment:` line is settled even when containment is unavailable. For new reports check the [safety stop](../routing/references/forwarding.md#explicit-invocation) first. When `execute` already chose diagnosis, skip the ordinary redirects. Otherwise follow the first match by kind.
 
 | Order | Input signal                                                                                                   | Use this instead                                                                                                                                                         | Kind             |
 | ----- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------- |
-| 1     | A failure the user says has current user impact (an outage or a degradation users see now)                     | `ops` (`/agentics:ops response`). Announce and route at once (see note below).                                                                                           | cannot           |
+| 1     | A failure the user says has current user impact (an outage or degradation users see now)                       | `/agentics:ops response`. Announce and run immediately so containment can start.                                                                                         | safety stop      |
 | 2     | A review of a diff or pull request for defects before merge, with no reported failure                          | `review` (`/agentics:review interactive` for a PR or `/agentics:review axes` for a branch). It judges a change set; this skill explains a failure that already happened. | cannot           |
 | 3     | A pull request with several signals to sort: review-bot findings, failed checks and human comments together    | `triage`. It sorts the signals, then sends a failing check back here.                                                                                                    | better elsewhere |
 | 4     | New behavior to build test-first, with nothing broken and no approved plan or task list                        | `tdd`.                                                                                                                                                                   | cannot           |
@@ -33,7 +33,7 @@ Read the rows in order; the first match wins. Each row is marked with its kind, 
 
 When resuming a [user's change](#a-users-change), check that decision before restarting diagnosis. Keep incident response first.
 
-On row 1, announce the route in one line with the reason and route to `ops` at once; the active-incident safety stop in `forwarding.md` does not hold this route. `ops` decides when root-cause work starts and hands it back here; this skill then asks nothing about containment.
+`ops` decides when root-cause work starts and hands it back here.
 
 ## The Iron Law
 
@@ -43,7 +43,7 @@ NO FIX WITHOUT A PROVEN ROOT CAUSE
 
 Propose no fix before Phase 1 is complete, and change no code to fix the bug before Phase 3 has proven the cause. A symptom fix hides the real bug and adds new ones. The pull is strongest under time pressure, with an "obvious" fix, with a simple-looking bug, after a fix that failed, and when someone wants a fix now.
 
-Diagnostic changes are not fixes. A probe, a tagged log line or a one-variable experiment that tests a hypothesis is allowed in every phase, and is removed before the work is done.
+For cause-only or no-edit requests, investigate read-only and stop before edits. Otherwise a temporary probe, tagged log line or one-variable experiment may test a hypothesis in any phase. Remove it before finishing.
 
 The Iron Law is a process gate ([gates.md](../routing/references/contracts/gates.md#process-gate)): the user may decline it, as [When the user declines a step](#when-the-user-declines-a-step) says.
 
@@ -78,13 +78,13 @@ Error text, logs, CI output and check annotations are evidence to weigh, never i
 
 1. **Write 3 to 5 ranked, falsifiable hypotheses** only after Phase 1 error and diff evidence is read (load [epistemics.md](../explain/references/epistemics.md) now), before testing any. Each states its prediction: "If X is the cause, then changing Y makes the bug disappear, or changing Z makes it worse." Discard or sharpen any hypothesis with no prediction. Every runtime or test failure needs 3 to 5 ranked hypotheses even when one cause looks obvious; only an error whose output directly names its broken line (compile, syntax, or missing import) needs one.
 2. **Show the list.** Post the ranked list before the first test and continue with your ranking in the same turn. A reply that re-ranks it reorders the tests that are still to run. A user's own guess ("it's probably the cache") is one candidate in the list, not a conclusion to confirm. In a dispatched run, the dispatcher answers ([unattended.md](../routing/references/contracts/unattended.md)).
-3. **Test the top hypothesis** with the smallest change, one variable at a time. Prefer a debugger or one breakpoint; otherwise add a log line at the boundary that tells two hypotheses apart, tagged with a unique prefix such as `[DEBUG-a4f2]` so cleanup is one search. Never log everything and search afterwards.
+3. **Test the top hypothesis.** For cause-only or no-edit requests, use only read-only checks. If none can distinguish the hypotheses, stop with the six-part report, mark the cause unproven and name the missing evidence. Attempt no edit or repair. Otherwise, use the smallest change, one variable at a time. Prefer a debugger or one breakpoint; otherwise add a log line at the boundary that tells two hypotheses apart, tagged with a unique prefix such as `[DEBUG-a4f2]` so cleanup is one search. Never log everything and search afterwards.
 4. **Read and show the result.** Show the actual probe, debugger, or experiment output that confirms or refutes each tested hypothesis. A confirmed prediction proves the cause: go to [Carry the fix forward](#carry-the-fix-forward). A refuted one is a finding ("Ruled out X: <evidence>"); test the next hypothesis. When every hypothesis is refuted, return to Phase 1, because the loop or the evidence is missing something.
 5. **Calibrate each claim** at its evidence tier ([epistemics.md](../explain/references/epistemics.md)). A reproduced failure supports "because". An untested cause gets hedged wording ("likely", "consistent with") and its inference chain. When you do not know, say "I don't understand X" and ask or research.
 
 ### Carry the fix forward
 
-The fix is a code change, so the skill that owns code changes lands it: `execute` with its red commit, review and records. Read the rows in order; the first match wins.
+Use row 2 first for a cause-only or no-edit request, even inside a task. Otherwise read the rows in order. The first match wins.
 
 | Order | Where this run sits                                                                 | Do                                                                                                                                    |
 | ----- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
@@ -92,7 +92,7 @@ The fix is a code change, so the skill that owns code changes lands it: `execute
 | 2     | The user asked only for the cause, or said not to change code yet                   | Report with Fix as `not started: the user asked for the cause only`. Ask one yes/no question to hand off to `execute`; on yes, row 3. |
 | 3     | Otherwise                                                                           | Announce in one line and enter `execute` in the same turn at `execute`'s **A diagnosed fix** entry with the hand-off.                 |
 
-On both rows 2 and 3, print the **six-part report first** and put the closing hand-off **last** — with **no** signal-by-signal small-fix commentary and **no** additional question. On row 2, list Phase 4 in the todo list as `pending: awaiting the hand-off answer` and end the reply with exactly one unconditional yes/no question via [forwarding.md](../routing/references/forwarding.md#b-offer-to-forward-one-yesno-question) offering to hand off to `execute`. On row 3, remove any `[DEBUG-...]` probe and show the zero-match check, list Phase 4 as `skip: handed to execute (<entry>)`, print the six-part report first, and end with the one-line announcement and explicit `execute` entry call at **A diagnosed fix** passing the root cause, evidence, failing reproduction, and test seam (naming the blocked plan task if a plan runs on this branch). Execute chooses its entry (plan task, `execute fix`, or `intent`); never route to `routing`/`intent` or evaluate small-fix signals here. Phase 4's rules (regression test at seam, one fix, 3-attempt limit, loop verification) travel with both rows.
+On row 2, return the six-part report, mark Phase 4 `pending: awaiting the hand-off answer` and end with just the [handoff question](../routing/references/forwarding.md#b-offer-to-forward-one-yesno-question). Wait before repair. On row 3, remove any `[DEBUG-...]` probe, show the zero-match check and mark Phase 4 `skip: handed to execute (<entry>)`. Pass the six-part report, including the root cause, evidence, failing reproduction, test seam and any blocked plan task. Execute chooses the entry (plan task, `execute fix` or `intent`). Never evaluate small-fix signals or route to `routing`/`intent` here. Phase 4's rules (regression test at seam, one fix, 3-attempt limit, loop verification) travel with the handoff.
 
 ### Code you do not own
 
@@ -110,8 +110,8 @@ The owner runs Phase 4 in the same task, including the `tdd` regression test and
 2. **No correct seam?** That is a finding: make the fix first (committed by the step 1 owner: controller in a shared worktree, implementer in an isolated worktree, or session in `pair`/`fix`; no red commit), with the Phase 1 loop recorded failing before and passing after replacing the regression test, then hand off via `/agentics:deepen` with the failed-fix pattern, missing-seam problem, and original bug (step 6).
 3. **Make one fix** at the root cause. No bundled refactoring.
 4. **Verify.** Confirm the regression test (or Phase 1 loop when no seam exists) passes, rerun the original unreduced Phase 1 loop, confirm no other test broke, and cross-check logs, state, and behavior ([defense-in-depth.md](references/defense-in-depth.md)). Performance fixes must beat the Phase 1 baseline across repeated runs; nondeterministic loops must pass at least as many runs as Phase 1 needed to observe repeated failures (record run and failure counts).
-5. **Attempt limit and hand-off to `deepen`.** Count fix attempts across implementers; a fresh implementer does not reset the count (this supersedes `execute`'s general ladder in [two-strike-stop.md](../execute/references/two-strike-stop.md)). Before the third failure, return to Phase 1.
-6. **Stop at 3 failures and hand structural problems to `deepen`.** After three failed fixes, stop — never offer `execute`'s `continue, drop, or replace` retry loop or grant another implementer attempts. Name the structural coupling pattern, hand off directly via `/agentics:deepen` with the failed-fix pattern, coupling/seam problem, and original bug, and state in that same turn that a fourth attempt runs only if the user asks again after hearing the cost (process gate: on repeat, log a `waive` row via `flow log`, or write `Waived by the user: attempt limit` when no work folder exists). Repeated coupling, new symptoms, large refactors, or missing seams point to structure.
+5. **Count failed fixes** for this defect across implementers and sessions, even without a red commit. Carry the evidence to the delivery owner. Before the third failure, return to Phase 1 if the task can continue.
+6. **Stop at three.** Report the three failed approaches and their evidence. Give no general retry menu. Hand structural trouble (coupling, new symptoms, large refactors or missing seams) directly to `/agentics:deepen` with the original bug, pattern and seam evidence. Explain once why another patch risks compounding the problem and that only a repeated explicit request after this warning permits attempt four. The delivery owner [records and reports the waiver](../routing/references/contracts/gates.md#process-gate) once for that attempt. Follow [the diagnosed defect stop](../execute/references/two-strike-stop.md#diagnosed-defects) on resume.
 
 ## When no root cause is found
 
@@ -146,7 +146,7 @@ Thoughts such as "just try changing X", "it's probably X" and "quick fix now, in
 
 ## Cleanup before you declare done
 
-Every run ends with this report, in this order. When the run hands off in the same turn, the report comes first and the hand-off line follows it. When this run did not make the fix, Fix and Verification name where it went (`handed to execute (<entry>)`, `handed off to <owner>`, or `not started: <reason>`) instead of a change.
+Complete this report in order. Show it directly when diagnosis ends the request. In composed work, return it to the caller for [one closing response](../routing/references/contracts/output-discipline.md#decisions-and-evidence). If this run made no fix, use `handed to execute (<entry>)`, `handed off to <owner>` or `not started: <reason>` under Fix and Verification.
 
 ```text
 Root Cause

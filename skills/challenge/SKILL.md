@@ -41,9 +41,9 @@ one line and invoke it with the input, because a confirmation turn costs respons
 | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------ | ---------------- | -------------------------------------------------------------------------------------------------------- |
 | A failure with current user impact that needs a response: an outage, an active security incident, "SEV-1"                      | `/agentics:ops response` | safety stop      | The deliverable is containment and response. Challenge produces questions.                               |
 | A failure with no current user impact whose cause needs finding: a bug, an error, a failing test, a regression                 | `diagnose`               | cannot           | The deliverable is a root cause. Challenge questions decisions that are not made yet.                    |
-| A finished pull request, branch, or diff needs a code review                                                                   | `/agentics:review`       | cannot           | Review reads finished work (ask one yes/no offer naming what review does; never auto-forward).           |
+| A finished pull request, branch, or diff needs a code review                                                                   | `/agentics:review`       | cannot           | Announce and run local review once. Use `interactive` for a PR or diff and `axes` for a branch.          |
 | A request to make the change: apply fixes, edit the plan, or implement                                                         | `routing`                | cannot           | Challenge changes nothing. `routing` selects the phase that makes the change.                            |
-| A bare goal, wish, or symptom with none of the three scope markers in [Step 0](#step-0-confirm-there-is-something-to-question) | `intent`                 | better elsewhere | Intent forms a direction first. Under `/agentics:challenge`, ask the one question for the missing scope. |
+| A bare goal, wish, or symptom with none of the three scope markers in [Step 0](#step-0-confirm-there-is-something-to-question) | `intent`                 | better elsewhere | Intent forms a direction first. Under `/agentics:challenge`, ask one round on the missing scope markers. |
 | A conversational or opinion question, with no plan, decision, or options of the user's in play                                 | No skill                 | cannot           | Neither mode has anything to question. Answer the question directly.                                     |
 | Otherwise                                                                                                                      | this skill               | —                | Continue to [Which mode?](#which-mode)                                                                   |
 
@@ -83,11 +83,11 @@ Read the rows from the top; the first match wins. Say the mode in one line when 
 
 Discern follows [references/discern.md](references/discern.md). Load [references/discern.md](references/discern.md) for
 discern, [forwarding.md](../routing/references/forwarding.md) before any route-away,
-[question-format.md](../routing/references/contracts/question-format.md) before asking any frontier round, and
+[question-format.md](../routing/references/contracts/question-format.md) before asking any scope or frontier round, and
 [gates.md](../routing/references/contracts/gates.md) before any safety hold. In discern mode, a "don't ask for context"
 or "skip the caveats" request skips the reasoning preflight (opening with `[Preflight skipped]`), drops explanatory
 caveats, and keeps verification labels on every unverified claim. A single open choice inside a plan becomes one
-interview question with a recommended answer. When an interview ends and two or more whole alternatives remain that
+interview question with a recommended answer. When an interview completes and two or more whole alternatives remain that
 questioning cannot settle, say so in one line and continue in discern on those alternatives.
 
 ## Workflow
@@ -117,8 +117,8 @@ Read the rows from the top; the first match wins.
 | Markers present                   | Action                                                                                                                                                                                                                                                                                                                                                 |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | All three                         | Go to Step 1.                                                                                                                                                                                                                                                                                                                                          |
-| A named target, but not all three | If the user explicitly named an interview over a named set of alternatives, start the interview and put any missing scope marker into the first round. Otherwise ask one question that names every missing marker. The reply reopens the work here: map the tree within the scope given and ask the first round. Do not ask for the same marker again. |
-| Otherwise: no named target        | The bare-goal row above applies. Under `/agentics:challenge`, name `intent` in one line, then ask the same one question for a target, a boundary, and the open decision.                                                                                                                                                                               |
+| A named target, but not all three | If the user explicitly named an interview over a named set of alternatives, start the interview and put any missing scope marker into the first round. Otherwise ask in one round about each missing scope marker. The reply reopens the work here: map the tree within the scope given and ask the first round. Do not ask for the same marker again. |
+| Otherwise: no named target        | The bare-goal row above applies. Under `/agentics:challenge`, name `intent` in one line, then ask only for the missing target, boundary and decision as their dependencies allow.                                                                                                                                                                      |
 
 ### Step 1. Gather the plan
 
@@ -157,11 +157,9 @@ you have not heard.
    whole interview (Q1, Q2, and on), and order each round by risk. Ask only decisions whose answer changes the plan. A
    point with an obvious answer is not asked: it goes into the summary's **Assumptions** as a stated default the user can
    override.
-3. When a frontier question needs a fact from the environment, look it up before posting the round — dispatch a read-only
-   subagent with a fresh context window (or look it up inline when the host has no subagent dispatch) and wait for the
-   result instead of asking questions while exploration is still running. Cite every looked-up fact wherever a round or
-   the summary uses it. Never ask the user for a fact the repository, git, or tools can answer.
-4. Read the replies under [Collecting answers](../routing/references/contracts/question-format.md#collecting-answers)
+3. When a frontier question needs a fact from the environment, dispatch a fresh read-only **Light** subagent per the [model ladder](../routing/references/model-ladders.md) and [surface dispatch](../routing/references/surface-dispatch.md). Look it up inline if dispatch is missing or refused. Wait for the result before posting the round. Cite every looked-up fact wherever a round or the summary uses it. Never ask the user for a fact the repository, git, or tools can answer.
+4. If the user stops, apply [Ending the interview](#ending-the-interview) immediately. Otherwise read replies under
+   [Collecting answers](../routing/references/contracts/question-format.md#collecting-answers)
    (on a partial reply, record answered questions, keep unanswered ones open without adopting their recommendation, and
    advance to the next frontier question—e.g., Q3—once the open question is answered). For a vague answer, or "I don't
    know", ask once for the specific case or for who would know. Then record what you have.

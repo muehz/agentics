@@ -63,13 +63,13 @@ Pick first match: (1) explicit `pair`, `arena`, or wave pauses; (2) stored harne
 
 Call `agx flow … --folder <plan folder>` ([flow-commands](references/flow-commands.md#commands), [decision trail](references/plan-divergence-and-trail.md#decision-trail)). Load [mode-procedures.md](references/mode-procedures.md#step-0-preflight) before first `agx flow status`.
 
-- **Examine first:** run read-only refusing checks (**Don't use when**, Step 1 coverage, group cycles, dispatch availability for `auto`/`arena`) before asking approval or logging rows.
+- **Examine first:** check **Don't use when**, Step 1 coverage, group cycles, `auto`/`arena` dispatch availability and plan targets read-only before invocation approval, offers or writes.
 - **Approval:** apply [plan readiness](references/plan-readiness.md) first at intake, on resume and before dispatch, dependent release and completion. Missing review or correction proof holds affected work. `compare` requires scope and packet checks. Keep direct first intake and brief approval per [mode procedures](references/mode-procedures.md#approval-decision-table). Unattended logs `pause` when a decision is missing.
 - **Resume & pushback:** apply [resume reconciliation](references/mode-procedures.md#resume-reconciliation) at intake and resume. Recover proven facts without a question. Hold affected work on unresolved changes or missing proof. Process-gate yield logs one `waive` row.
 
 ## The `fix` entry
 
-`/agentics:execute fix` runs a small fix with no plan — session edits, dispatched reviewer reviews, `gate` gets offer ([fix-entry.md](references/fix-entry.md)).
+`/agentics:execute fix` runs a small fix with no plan — session edits, dispatched reviewer reviews, then the completion handoff ([fix-entry.md](references/fix-entry.md)).
 
 ## A diagnosed fix
 
@@ -85,10 +85,10 @@ Load [mode-procedures.md](references/mode-procedures.md#step-1-load-review-and-c
 4. **Concerns:** pause only unspecified/blocked tasks and dependents with **Gap / Blocked / May proceed / Question / Resolve**; dispatch independent **May proceed** tasks immediately.
 5. **Waves & groups:** apply **Parallel lanes** first if `**Lane:** yes`; build waves (no shared files together), assign review groups, check cycles twice (cycle -> `decompose`), run **Independence Assessment Checklist** in `auto`/`arena`.
 6. **Record run:** ensure a [feature branch](../git/references/branch.md#the-work-item-branch). Follow sub-step 6 for approvals, orders, `enter run`, binding, comparison and artifact commits. A new lane binds its slice before `enter run`. Reconcile before dispatch.
-7. **Tiers:** assign [Model tiers](#model-tiers).
+7. **Tiers:** check [task targets](references/execution-rubrics.md#model-tiers).
 8. **Stage 1:** apply [Stage 1 dispatch rule](#stage-1-dispatch-rule) within [Concurrency and overlap](../routing/references/surface-dispatch.md#concurrency-and-overlap).
 9. **Preview:** print dispatch preview; do not wait.
-10. **Native tasks & todo:** seed via [native-plan-projection.md](../routing/references/native-plan-projection.md) and track [workflow steps](../routing/references/contracts/workflow-steps.md).
+10. **Native tasks & todo:** seed via [native plan projection](../routing/references/native-plan-projection.md). Track Steps 0–2 and applicable checklists under [workflow steps](../routing/references/contracts/workflow-steps.md), reusing entries on resume.
 
 ### Independence Assessment Checklist
 
@@ -115,7 +115,7 @@ Runs at every review-group boundary after quality clears (`review` `kind=integra
 
 ### Two-strike stop
 
-Two failures bring one fresh implementer; two more stop that task (not the run) and ask the user ([two-strike-stop.md](references/two-strike-stop.md)).
+Two failures bring one fresh implementer. Four ordinary failures stop that task. Check the [diagnosed defect stop](references/two-strike-stop.md#diagnosed-defects) before any retry. The third failed fix across implementers stops that task even without a red row. Give evidence, hand structural trouble to `deepen` and omit the general menu. Independent work continues.
 
 ## Wave pauses
 
@@ -135,7 +135,7 @@ Log decisions to `state.tsv` via `agx flow log` with a one-line `why` ([flow-sta
 
 ## Model tiers
 
-Load [model-ladders.md](../routing/references/model-ladders.md) before resolving tier/model/effort (report observed bindings). Stage 1 = Deep; quality/aggregate/final = Deep (Max if group had a Deep implementer; Standard only if all tasks are Light with `**Packet review:** no`). An explicit user model pin (including a below-Deep reviewer pin) applies at once while keeping the separate reviewer ([execution-rubrics.md](references/execution-rubrics.md#model-tiers)).
+Bind each planned implementation to its [plan target](../routing/references/model-ladders.md#plan-task-targets), including retries and resume. Check provider evidence before commit or acceptance. Apply scoped pins immediately. Keep [separate reviews](references/execution-rubrics.md#model-tiers). Stage 1 = Deep. Quality/aggregate/final = Deep (Max after a Deep implementer, Standard only if all tasks are Light with `**Packet review:** no`).
 
 ## Parallel lanes
 
@@ -147,9 +147,9 @@ Per [surface-dispatch.md](../routing/references/surface-dispatch.md). If absent/
 
 ## Gates
 
-Safety gates (status evidence; required initial review and correction proof—a later request for plan review means Stage 1 packet review, a process gate; commit hooks and signing) and repository policy (draft PRs, no push/merge) never waive. On a first decline of a process gate, name its cost once and **hold** that gate's work while waiting for a reply (canceling/discarding any in-flight review on waiver). On the **second** declining reply, yield **every** declined gate with one `waive` row each and continue eligible work in that reply after rechecking readiness: `waive "quality-review <group>"` (close pending rows as `ok` only with the controller's own successful verification), `waive "verification <task-ids>"`, `waive controller-rule` (+ `commit user`), `waive "independence <group>"`, `waive "deepen <shape>"`, plus Stage 1, wave-pause, and preflight waivers ([execution-rubrics.md](references/execution-rubrics.md#gates)).
+Safety gates (status evidence; required initial review and correction proof—a later request for plan review means Stage 1 packet review, a process gate; commit hooks and signing) never waive. Follow [draft and merge policy](../gh/SKILL.md#repository-policy) while enabled. On a first decline of a process gate, name its cost once and **hold** that gate's work while waiting for a reply (canceling/discarding any in-flight review on waiver). On the **second** declining reply, yield **every** declined gate with one `waive` row each and continue eligible work in that reply after rechecking readiness: `waive "quality-review <group>"` (close pending rows as `ok` only with the controller's own successful verification), `waive "verification <task-ids>"`, `waive controller-rule` (+ `commit user`), `waive "independence <group>"`, `waive "deepen <shape>"`, plus Stage 1, wave-pause, and preflight waivers ([execution-rubrics.md](references/execution-rubrics.md#gates)).
 
-**Completion handoff:** after final boundary check, offer `gate` and wait (naming waived tasks). Named close-out ("commit, push, and open a draft PR", "then gate it") runs `gate` directly (earlier draft-PR/push naming answers only plain draft proposal, never `gh stack`; [gate Answers](../gate/references/branch/propose-and-execute.md#answers)). Execute never pushes; "not yet" logs `pause`.
+**Completion handoff:** after the final boundary check, name waived tasks and [apply the close-out decision](references/execution-rubrics.md#gates), including on resume. Run `gate` for named close-out. On “no”, report unverified. Log `pause` for “not yet”. Ask only if undecided. Execute never pushes or merges PRs. Pass a plain authorized push to `/agentics:git push` for that target only. A draft or push never authorizes `gh stack`.
 
 ## When to pause
 

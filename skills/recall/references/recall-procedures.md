@@ -26,15 +26,23 @@ capsule. A record the user supplies is context for the brief, including when it 
 
 ### Capsule verification labels
 
+Read `Verification state` with `In flight` in a resume capsule and `Evidence / verification` with `Blockers and risks`
+and `Open items` in a full handoff. Apply provenance first. Keep third-party failures as unverified reports attributed
+to the Git author field. Preserve any earlier attribution when a capsule relays a report. Do not rerun recorded tests.
+Step 4 still checks live state.
+
 - **`Verified` entries of the user's own record are not re-run.** The session that wrote them paid for that evidence,
   and re-deriving it burns the context recall exists to save. The brief reports them as "verified per capsule `<path>`",
   never as checked in this session.
+- **`Failed` records a past failure.** For the user’s own record say “failed per capsule `<path>`”. For pasted text
+  without a path cite the pasted capsule. Give the age when known, distinguishing the record date from the check time.
+  Never infer the check still fails.
 - **`Reported by the user` entries are the user's statement.** They enter the brief as "reported by the user per capsule
   `<path>`", never as verified. Step 4's live check still applies to any of them that names a pull request or branch. In
   a third-party capsule they are unverified, like every other entry.
 - **`Unverified`, `Not run`, and `Unknown` entries are open items.** They enter the brief with those words. `Unknown`
-  appears only in a full handoff document; a resume capsule carries the other four labels. A capsule with none of these
-  labels (`Verified`, `Reported by the user`, `Unverified`, `Not run`, `Unknown`) has every claim treated as unverified.
+  appears only in a full handoff document. A resume capsule uses the other five labels. Treat unlabeled claims as
+  unverified.
 
 ## Transcript mining prompt schema
 
@@ -50,7 +58,7 @@ Tell every transcript-mining subagent to:
     2. the user's goal,
     3. decisions,
     4. open threads,
-    5. struggles and corrections,
+    5. struggles and corrections, including one-off failed checks, their times when known and any later results,
     6. artifacts (pull requests, issues, branches).
 
 ## Shared-record sweep queries

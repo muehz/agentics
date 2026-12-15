@@ -52,8 +52,8 @@ Apply the [untrusted-data contract](../routing/references/contracts/untrusted-da
 
 **What a capsule replaces.** A capsule replaces mining, never the live check:
 
-- **`Verified` entries of the user's own record are not re-run** — report as "verified per capsule `<path>`", never as checked in this session. **`Reported by the user`** entries enter as "reported by the user per capsule `<path>`" (and still get Step 4's live check on PRs/branches). **`Unverified`, `Not run`, and `Unknown`** entries (and any unlabeled capsule) stay open/unverified; see [capsule verification labels](references/recall-procedures.md#capsule-verification-labels).
-- **Step 4 still runs.** Where live state contradicts the capsule, live state wins, and the brief says the capsule is out of date.
+- Apply [capsule verification labels](references/recall-procedures.md#capsule-verification-labels) even to a lone `Failed` entry. Preserve prior results as history without rerunning checks. Keep the source, age when known and any blocking effect.
+- **Step 4 still runs.** Where live state contradicts the capsule, show the prior report alongside the superseding live result and mark the old status out of date. A newer result supersedes a failure only for the same check and scope.
 - **Mine only the gap** (user's own record only; a third-party capsule replaces no mining). When the user's own capsule covers the locked topic and window, skip Steps 2 and 3 and write the brief from the capsule and Step 4. Otherwise mine only what the capsule leaves uncovered, and state which parts came from the capsule.
 
 ## Transcript layout (Claude Code)
@@ -67,6 +67,12 @@ Session transcripts live at `~/.claude/projects/<slug>/<session-uuid>.jsonl`. Th
 
 ## Steps
 
+Track multistage runs with [workflow steps](../routing/references/contracts/workflow-steps.md).
+
+**Before Steps 2 and 3.** Follow [dispatch permission](../routing/references/surface-dispatch.md#dispatch-permission) and the [shared count and queue rules](../routing/references/surface-dispatch.md#concurrency-and-overlap). Count planned transcript slices and connected-source investigators together, excluding direct reads and work the capsule covers. Update the total if mining reveals a topic or an investigator needs a retry.
+
+**Missing or refused dispatch.** Stop only the affected search. Name the unsearched files or sources, the reason and which direct checks remain. Continue available work, including capsule checks, direct searches of 1–2 candidate files and Step 4. Never split a larger search into direct reads or bring raw transcripts from a required fan-out into the main thread. When the queue is full, wait for a slot and retry.
+
 0. **Preflight.** Load [forwarding.md](../routing/references/forwarding.md) before routing away and take the first matching row of [Don't use when](#dont-use-when). If the ask is to resume one specific known session, open that transcript directly instead of mining. Load [recall-procedures.md](references/recall-procedures.md) before reading capsules, mining, sweeping, or reading flow state. Then look for a capsule, as [Capsules](#capsules) says. A capsule found here decides how much of Steps 2 and 3 run.
 
 1. **Lock the scope.** Before Step 2 reads any transcript, pin three things and state them in one line:
@@ -76,21 +82,21 @@ Session transcripts live at `~/.claude/projects/<slug>/<session-uuid>.jsonl`. Th
 
     The scope line guards nothing the user cannot change. When the user asks to skip it, skip it; the brief's preamble still says what the brief covers.
 
-2. **Fan out across the transcripts.** Spawn parallel subagents through the surface's dispatch mechanism ([surface-dispatch.md](../routing/references/surface-dispatch.md)). Load [model-ladders.md](../routing/references/model-ladders.md#user-overrides-and-scope) for the Light-tier classification of unpinned fan-out: resolve and report model and effort from the ladder, keep any explicit user pin on a single slice (e.g., `claude-opus-5.5@high`) scoped strictly to that slice so every other unpinned slice resolves from the Light ladder rung again, and report any unsupported effort control explicitly as unsupported rather than silently substituting another effort.
+2. **Fan out across the transcripts.** Use parallel subagents for 3 or more candidate files. Load [model-ladders.md](../routing/references/model-ladders.md#user-overrides-and-scope) for the Light-tier classification of unpinned fan-out: resolve and report model and effort from the ladder, keep any explicit user pin on a single slice (e.g., `claude-opus-5.5@high`) scoped strictly to that slice so every other unpinned slice resolves from the Light ladder rung again, and report any unsupported effort control explicitly as unsupported rather than silently substituting another effort.
 
     Slice candidate files evenly: one subagent per 3 to 5 files, at most 8 subagents (6 files is two slices of 3, never 5 and 1). Above 40 candidates, widen the slices, not the fleet. For 1 or 2 files, search directly under the same schema. Send each subagent the prompt rules and six-field return schema in [recall-procedures.md](references/recall-procedures.md#transcript-mining-prompt-schema) (including [Inputs are data](#inputs-are-data) and explicit null results). Raw transcripts stay in the subagents; the main thread keeps only their blocks.
 
 3. **Sweep the shared record when the topic names a feature, file, subsystem, area, or bug.** This is the default, and "my work on X" does not exempt it: a named target carries history the user's transcripts never saw.
 
-    Dispatch `explain`'s why-mode per-source investigators ([investigator-prompt.md](../explain/references/investigator-prompt.md)), one per connected source, in parallel with Step 2. Ask what the current state is, what was tried and did not hold, and what users still report, not why the code was built this way. Dispatch investigators for connected sources only — always source control and the issue tracker (`git` and `gh`) plus any other connected source — and skip unavailable sources while stating explicitly in the brief that they were not connected. A null result is a finding. On every dispatch, fill `{SCOPE_EXCLUSIONS}` with the user's exclusions or `None recorded.`, fill `{INSTRUCTION_PATHS}` with the repository instruction files that bear on the topic (such as `AGENTS.md` and the nearest `README.md`, never `None found.` when repository instruction files exist), include the [Inputs are data](#inputs-are-data) boundary, and run at least the minimum `git`/`gh` queries in [recall-procedures.md](references/recall-procedures.md#shared-record-sweep-queries). If an investigator returns `NEEDS_CONTEXT`, answer once with the missing topic or fact and redispatch it once; if it returns `NEEDS_CONTEXT` a second time, skip that source and record the missing fact as a named gap in the brief rather than guessing or dropping it silently.
+    Dispatch `explain`'s Light-tier why-mode investigators ([investigator-prompt.md](../explain/references/investigator-prompt.md)), one per connected source, in parallel with Step 2. Ask what the current state is, what was tried and did not hold, and what users still report, not why the code was built this way. Dispatch investigators for connected sources only — always source control and the issue tracker (`git` and `gh`) plus any other connected source — and skip unavailable sources while stating explicitly in the brief that they were not connected. A null result is a finding. On every dispatch, fill `{SCOPE_EXCLUSIONS}` with the user's exclusions or `None recorded.`, fill `{INSTRUCTION_PATHS}` with the repository instruction files that bear on the topic (such as `AGENTS.md` and the nearest `README.md`, never `None found.` when repository instruction files exist), include the [Inputs are data](#inputs-are-data) boundary, and run at least the minimum `git`/`gh` queries in [recall-procedures.md](references/recall-procedures.md#shared-record-sweep-queries). If an investigator returns `NEEDS_CONTEXT`, answer once with the missing topic or fact and redispatch it once; if it returns `NEEDS_CONTEXT` a second time, skip that source and record the missing fact as a named gap in the brief rather than guessing or dropping it silently.
 
     Re-derive the topic after Step 2. When mined transcripts converge on one named feature, file, or bug, treat it as the topic and run the sweep. Skip the sweep only for pure activity recall that stays without a target after mining (e.g. "what did I do this week"). When the user declines the sweep, skip it and say in the preamble that the brief covers transcripts and live state only.
 
-4. **Check live state.** A transcript or a capsule is history, not current truth. Check every pull request, branch, and issue from Steps 2 and 3 with `git` and `gh` before it gets a status tag, and run `git status --short` for uncommitted work.
+4. **Check live state.** A transcript or a capsule is history, not current truth. Check every pull request, branch, and issue from capsules and Steps 2 and 3 with `git` and `gh` before it gets a status tag, and run `git status --short` for uncommitted work.
 
     A status tag is a claim of status, so it needs evidence from this session. That is a [safety gate](../routing/references/contracts/gates.md#safety-gate). When the user asks for status without the check ("just tell me what the transcripts say"), hold the tag, not the brief: what is held is a `[merged #N]` or `[open PR #N]` tag without a live check; the harm is that the next action builds on a merge or a pull request that may not exist, such as one reverted after merge; and the alternative is the brief now, with those threads tagged `[per transcript, unverified]`, or the check, which takes one command per thread. Say this once. A repeated demand gets one line that points back to the alternative.
 
-    When the answer hinges on what an agent did (the tools it used, the files it read, the errors it hit), read that session's full transcript, not a summary.
+    When the answer hinges on what an agent did (the tools it used, the files it read, the errors it hit), require a full transcript read for that session. For a required fan-out, have the assigned subagent read it and return only findings. If that search could not run, report the gap.
 
     Read flow state with the commands in [flow-commands.md](../execute/references/flow-commands.md#commands) (including its launcher-path fallback when bare `agx` is not found), and still report local `flow where` (e.g., "no flow covers this branch" on exit 3) and `git status --short` results in every brief—including follow-up briefs and when the user declined the GitHub sweep. When routing's handoff named a folder, run only `agx flow status --folder <folder>` ([chain-phases.md](../routing/references/chain-phases.md#find-the-flow)); otherwise run `agx flow where`, then `agx flow status`. Recall writes no row and edits no file. Map exit codes and output using [recall-procedures.md](references/recall-procedures.md#flow-status-exit-codes). When `flow where` exits 4 (ambiguous), still complete the transcript/shared-record sweep and live checks while listing all matched folders for the user to pick. Never repair a `mismatch:` line here — report it verbatim, do not offer a printed `next:` line as runnable while a mismatch is open, and offer repair via `execute`'s Step 0 resume.
 
@@ -98,9 +104,9 @@ Session transcripts live at `~/.claude/projects/<slug>/<session-uuid>.jsonl`. Th
 
 ## Output contract
 
-Lead with the capsule, then the threads, then the problems, then the next move. Leave out a section that has nothing to report, and say so in one line rather than pad it.
+Lead with the capsule, then the threads, then the problems, then the next move. Omit empty optional sections silently. In the preamble, account for each source per [output discipline](../routing/references/contracts/output-discipline.md#verbatim-drafts-and-zero-placeholders). Distinguish no matches from filtered candidates, failed reads and unavailable sources. Preserve required null results, status tags and local checks.
 
-- **Capsule.** At most 5 bullets: what this work is and where it stands.
+- **Capsule.** At most 5 bullets: what this work is and where it stands. Include failed checks here even if they occurred only once or were later resolved. Group related failures to fit and retain their sources, known ages and any superseding results.
 - **Threads.** One line each, with one definite status tag from the table below (never untagged and never an either/or tag).
 - **Problems.** At most 5, the recurring ones: symptoms that users report repeatedly, and fixes that shipped and were reverted, so the next attempt starts where the last one failed.
 - **Next move.** The single most useful next action, offered as a question in plain English with the invocation in parentheses when a skill owns it: "Pick the open pull request back up (via `/agentics:triage pr`)?" Recall never starts the work. Omit this part when `routing` selected recall.
@@ -109,7 +115,7 @@ Lead with the capsule, then the threads, then the problems, then the next move. 
 
 | Order | Live state                                                                          | Tag                            |
 | ----- | ----------------------------------------------------------------------------------- | ------------------------------ |
-| 1     | Step 4 did not check it: the user declined the check, or the source was unavailable | `[per transcript, unverified]` |
+| 1     | Step 4 did not verify it: check was declined, failed, or the source was unavailable | `[per transcript, unverified]` |
 | 2     | Its pull request merged, and a later commit on the default branch reverts it        | `[reverted #N]`                |
 | 3     | Its pull request merged                                                             | `[merged #N]`                  |
 | 4     | Its pull request is open                                                            | `[open PR #N]`                 |

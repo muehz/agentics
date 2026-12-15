@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -8,7 +8,12 @@ import { repoRoot } from "../../check.ts";
 import { writeFile } from "../../testing/files.ts";
 import { applyBaseline } from "./baseline.ts";
 import { parseFrontmatter } from "./frontmatter.ts";
-import { readDeclarations, type SkillDeclaration } from "./skill-meta.ts";
+import {
+  METADATA_RULE,
+  readDeclarations,
+  type SkillDeclaration,
+} from "./skill-meta.ts";
+import { collectStandardFindings } from "./standards.ts";
 import {
   ARGUMENT_HINT_RULE,
   DESCRIPTION_LENGTH_RULE,
@@ -18,7 +23,7 @@ import {
   structureFindings,
   SUMMARY_BLOCK_RULE,
 } from "./structure.ts";
-import { skillDocs, type SkillDoc } from "./xref-md.ts";
+import { boldLeads, proseLines, skillDocs, type SkillDoc } from "./xref-md.ts";
 
 const SKILL = "skills/a/SKILL.md";
 
@@ -156,9 +161,226 @@ test("a Don't use when heading inside a code fence does not satisfy the routing 
   assert.equal(only(body, ROUTING_SECTION_RULE).length, 1);
 });
 
-test("a reference file is not checked", () => {
+test("ordinary references do not have to follow the SKILL.md structure", () => {
   assert.deepEqual(findings("# R\n", "skills/a/references/r.md"), []);
 });
+
+test("the Decompose plan template records the dispatch surface and each task's target", () => {
+  const root = repoRoot(path.dirname(fileURLToPath(import.meta.url)));
+  const template = readFileSync(
+    path.join(root, "skills/decompose/references/plan-template.md"),
+    "utf8",
+  );
+  const [header, ...sections] = proseLines(template)
+    .map((line) => line.text)
+    .join("\n")
+    .split(/^## /m);
+  assert.ok(
+    boldLeads(header ?? "").includes("Dispatch surface:"),
+    "missing Dispatch surface",
+  );
+
+  const index = sections.find((s) => s.startsWith("Task index\n"));
+  const columns = index
+    ?.match(/^\|.*\|$/m)?.[0]
+    .split("|")
+    .map((cell) => cell.trim());
+  for (const column of ["Target model", "Effort"]) {
+    assert.ok(columns?.includes(column), `Task index lacks ${column}`);
+  }
+
+  const tasks = sections
+    .find((s) => s.startsWith("Tasks\n"))
+    ?.split(/^### Task \d+:/m)
+    .slice(1);
+  assert.ok(tasks?.length, "expected at least one task in the template");
+  for (const [i, task] of tasks.entries()) {
+    const fields = boldLeads(task.split("**Files:**")[0] ?? "");
+    for (const field of ["Target model", "Effort", "Fallbacks"]) {
+      assert.ok(fields.includes(`${field}:`), `Task ${i + 1} lacks ${field}`);
+    }
+  }
+});
+
+const GUIDE = "skills/forge/references/forging/forging-skills.md";
+const guide = readFileSync(
+  path.join(repoRoot(path.dirname(fileURLToPath(import.meta.url))), GUIDE),
+  "utf8",
+).replaceAll("\r\n", "\n");
+
+// Exercise the standards family with a disposable copy of the actual guide.
+function guideFindings(text: string) {
+  const root = mkdtempSync(path.join(tmpdir(), "agentics-forge-"));
+  try {
+    writeFile(root, GUIDE, text);
+    return collectStandardFindings(root).filter(
+      (f) =>
+        f.path === GUIDE &&
+        (f.rule === ROUTING_SECTION_RULE || f.rule === METADATA_RULE),
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+const routes = /^\| Input signal .*\n(?:\|.*\n)+/m;
+const list = [
+  "1. Input: P1 outage. Owner: local-responder. Kind: safety stop. Why: Users are affected.",
+  "2. Inspect the diff → `team-check` → cannot →",
+  "   Only a local review is needed.",
+  "",
+].join("\n");
+
+test("Forge accepts leading Order and equivalent ordered lists with local owners", () => {
+  const ordered = guide.replace(routes, (table) =>
+    table
+      .trimEnd()
+      .split("\n")
+      .map(
+        (row, i) => `| ${i === 0 ? "Order" : i === 1 ? "---" : i - 1} ${row}\n`,
+      )
+      .join(""),
+  );
+  assert.notEqual(ordered, guide);
+  for (const copy of [guide, ordered, guide.replace(routes, list)]) {
+    assert.deepEqual(guideFindings(copy), []);
+  }
+});
+
+test("Forge ignores a later section's unrelated table after valid routes", () => {
+  const copy = guide.replace(
+    routes,
+    "$&\n## Steps\n\n| Step | Result |\n| --- | --- |\n| Check | Ready |\n",
+  );
+  assert.notEqual(copy, guide);
+  assert.deepEqual(guideFindings(copy), []);
+});
+
+test("Forge ignores historical examples and custom names outside the declarations", () => {
+  const historical = guide
+    .replace(/^/gm, "> ")
+    .replace("| Kind ", "| Old ")
+    .replaceAll("antigravity", "retired");
+  assert.deepEqual(
+    guideFindings(
+      historical + "\n" + guide + "\nUse the custom label `preview`.",
+    ),
+    [],
+  );
+});
+
+test("Forge reads the list kind from its field even when the input or reason mentions another kind", () => {
+  const examples = [
+    "Input: Users cannot sign in. Owner: ops. Kind: safety stop. Why: Active outage.",
+    "Order: 2. Input signal: Check a PR. Use this instead: review. Kind: cannot. Reason: Better elsewhere is optional.",
+    "Users cannot sign in → ops → safety stop → Active outage.",
+    "Users cannot sign in → ops (safety stop) because customers are affected.",
+    "Review the diff → `/review` (cannot) — The request needs a local assessment.",
+    "Route the outage to ops (safety stop) because customers are affected.",
+    "2 → Review a change → team-review → cannot → The review is local.",
+    "Review a change | team-review | cannot | The input mentions a safety stop.",
+  ];
+  for (const item of examples) {
+    assert.deepEqual(
+      guideFindings(guide.replace(routes, `1. ${item}\n`)),
+      [],
+      item,
+    );
+  }
+});
+
+for (const item of [
+  "Input: Review. Owner: review. Kind: . Why: This skill cannot review diffs.",
+  "Input signal: Review. Use this instead: . Kind: cannot. Why: Review is local.",
+  "Review → review → → This skill cannot review diffs.",
+  "Review | review | unknown | This skill cannot review diffs.",
+  "Review → review → cannot →",
+  "→ review → cannot → Review is local.",
+]) {
+  test(`Forge rejects missing or invalid list fields in ${item}`, () => {
+    const got = guideFindings(guide.replace(routes, `1. ${item}\n`));
+    assert.equal(got.length, 1);
+    assert.equal(got[0]?.rule, ROUTING_SECTION_RULE);
+    assert.match(got[0]?.message ?? "", /incomplete ordered list item/);
+  });
+}
+
+for (const [name, copy, reason] of [
+  [
+    "routes only in a later section",
+    guide.replace(routes, "## Examples\n\n$&"),
+    "no routing table or ordered list",
+  ],
+  [
+    "an incomplete list before a later section's routing table",
+    guide.replace(
+      routes,
+      "1. Review → review → cannot →\n\n  # Examples\n\n$&",
+    ),
+    "incomplete ordered list item",
+  ],
+  [
+    "missing Kind column",
+    guide.replace(/\| Kind +\|/, "|"),
+    "missing or misplaced columns",
+  ],
+  [
+    "misplaced Kind column",
+    guide.replace(/\| Kind +\| Why +\|/, "| Why | Kind |"),
+    "missing or misplaced columns",
+  ],
+  [
+    "missing kind in a row",
+    guide.replace("| safety stop ", "| "),
+    "incomplete row",
+  ],
+  [
+    "unknown kind in a row",
+    guide.replace("| safety stop ", "| sometimes "),
+    'unknown kind "sometimes"',
+  ],
+  [
+    "missing owner in a list item",
+    guide.replace(routes, list.replace("`team-check` → ", "")),
+    "incomplete ordered list item",
+  ],
+  [
+    "missing kind in a list item",
+    guide.replace(routes, list.replace("cannot →", "")),
+    "incomplete ordered list item",
+  ],
+] as const) {
+  test(`Forge rejects a routing example with ${name}`, () => {
+    assert.notEqual(copy, guide);
+    const got = guideFindings(copy);
+    assert.equal(got.length, 1);
+    assert.equal(got[0]?.rule, ROUTING_SECTION_RULE);
+    assert.ok(got[0]?.message.includes(reason));
+    assert.match(
+      got[0]?.message ?? "",
+      /routing example.*Input signal.*Use this instead.*Kind.*Why/,
+    );
+  });
+}
+
+for (const [source, before, after, reason] of [
+  ["example", ", antigravity]", "]", "missing antigravity"],
+  ["example", "antigravity]", "antigravity, preview]", "unknown preview"],
+  ["example", "antigravity]", "antigravity, codex]", "repeated codex"],
+  ["table", ", `antigravity`", "", "missing antigravity"],
+  ["table", "`antigravity`", "`antigravity`, `preview`", "unknown preview"],
+  ["table", "`antigravity`", "`antigravity`, local-only", "unknown local-only"],
+] as const) {
+  test(`Forge metadata.surfaces ${source} rejects ${reason}`, () => {
+    const copy = guide.replace(before, after);
+    assert.notEqual(copy, guide);
+    const got = guideFindings(copy);
+    assert.equal(got.length, 1);
+    assert.equal(got[0]?.rule, METADATA_RULE);
+    assert.ok(got[0]?.message.includes(`metadata.surfaces ${source}`));
+    assert.ok(got[0]?.message.includes(reason));
+  });
+}
 
 interface Declared {
   modes?: string[];

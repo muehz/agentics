@@ -1,7 +1,7 @@
 # Runbook examples
 
-Illustrative examples ship with the skill. They are not Agentics's own operational runbooks. Agentics is a marketplace,
-not an operational repo. Agentics never gains a `runbooks/` directory at its root.
+These examples ship with the skill for practice. For operational runbooks follow
+[Where runbooks live](../../SKILL.md#where-runbooks-live).
 
 ## Available examples
 
@@ -19,7 +19,7 @@ not an operational repo. Agentics never gains a `runbooks/` directory at its roo
 
 ## What examples should NOT be
 
-- Do not copy them to the Agentics repo root.
+- Never copy these examples to the repository root.
 - They are generic and not authoritative for any system in the user's stack.
 - Nobody keeps them fresh. The `Last tested` dates are deliberately old to surface audit findings.
 

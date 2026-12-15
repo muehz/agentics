@@ -3,7 +3,8 @@
 The comments workflow for /agentics:zealot. Run Steps 1 to 6 in order. SKILL.md's Step 0 preflight has already run.
 
 The session running this workflow is the **wrapper**. It needs file read, file write, a shell for `git`, and the
-project's build and test commands for Step 5. The finder in Step 2 and the reviewer in Step 3 are fresh subagents.
+project's build and test commands for Step 5. Dispatch fresh subagents for the **Standard** finder in Step 2 and the
+**Deep** reviewer in Step 3. Resolve both through the [model ladder](../../../routing/references/model-ladders.md).
 Whether the wrapper may dispatch them, what counts as a refusal, and how many may run at once follow
 [surface-dispatch.md](../../../routing/references/surface-dispatch.md): **Dispatch permission** (a typed
 `/agentics:zealot comments` is the request; the "a Zealot the model loaded asks once" rule applies **only** on surfaces
@@ -71,9 +72,8 @@ finder, and one investigator for each batch of up to 20 unverified keeps, a numb
 
     Read [comment-zealot.md](comment-zealot.md). Embed the charter verbatim in a general-purpose subagent prompt,
     followed by the scope (the charter-embedding mechanism of
-    [surface-dispatch.md](../../../routing/references/surface-dispatch.md)) — when showing a simulated dispatch, include
-    the verbatim charter text followed by the scope rather than saying "not retyped here". Do not restate, soften, or
-    summarize its rules. Its exception list calibrates the bias. Do not frame it.
+    [surface-dispatch.md](../../../routing/references/surface-dispatch.md)). Do not restate, soften, or summarize its
+    rules. Its exception list calibrates the bias. Do not frame it.
 
     **Finder fallback.** When the finder cannot be dispatched, execute the charter yourself as one self-contained pass.
     Then audit its report in Step 3 exactly as if a subagent produced it.
@@ -93,8 +93,7 @@ finder, and one investigator for each batch of up to 20 unverified keeps, a numb
       paths from that value and the snapshot and checkout directories, and pass the reviewer the explicit
       `git diff --no-index -- "$saved_copy" "$working_copy"` diff alongside tracked `git diff`. A snapshotted file is
       judged only on this diff, so the user's own uncommitted edits are never judged as finder edits. A snapshotted
-      untracked file that no longer exists is a deletion the finder made. Always delete every saved host-temp copy
-      before reporting and confirm that cleanup explicitly in the reply,
+      untracked file that no longer exists is a deletion the finder made. Keep the copies for restoration until Step 6,
     - each path on `git ls-files --others --exclude-standard` after the finder that is not on the pre-finder untracked
       list, with its content. The finder creates no files, so each one is a scope escape,
     - the scope from Step 1,
@@ -120,8 +119,8 @@ finder, and one investigator for each batch of up to 20 unverified keeps, a numb
 
     **Reviewer fallback.** When the reviewer cannot be dispatched, perform the full audit yourself **in the same turn**
     after the finder pass, using the diff, the Reject list, the keep rule, and the exception list only (ignoring the
-    finder's reasoning). Emit the complete five-verdict list and missed-suppression list immediately—never leave items
-    `'pending'` waiting for external verdicts. The fallback changes who judged, not the rules.
+    finder's reasoning). Record the complete five-verdict list and missed-suppression list immediately. Leave no item
+    pending for an external verdict.
 
     **Applying the verdicts.** The wrapper applies the verdicts and never overrides a reviewer rejection. It never fills
     an evidence gap from its own reading of the code. Treat a `keep verified` with empty evidence (including on an
@@ -155,11 +154,11 @@ finder, and one investigator for each batch of up to 20 unverified keeps, a numb
     reply before dispatching the reviewer. On the next reply that still declines, comply as the
     [adversarial pair pattern](../../../forge/references/quality/adversarial-pair-pattern.md) says: hand over the
     finder's report itself, marked unaudited, and do not apply it. Restore every file the finder changed, as for a
-    rejected item above (even on a simulated or no-shell run, still print the exact per-file restore commands—
-    `git restore --worktree -- ":(top,literal)$finder_path"` or restore from saved copy—rather than declaring them
-    impossible and skipping them), so the user applies what they choose from the report. Skip Steps 4 and 5. Zealot has
-    no flow phase, so its report line `Waived by the user: finder audit` is the waiver's one record, under home 4 of
-    [gates.md](../../../routing/references/contracts/gates.md#process-gate). Write no flow row.
+    rejected item above. On a simulated or no-shell run, label the exact per-file restore commands as proposed
+    (`git restore --worktree -- ":(top,literal)$finder_path"` or restore from saved copy) and disclose unverified
+    restoration. Skip Steps 4 and 5. Zealot has no flow phase, so its report line `Waived by the user: finder audit` is
+    the waiver's one record, under home 4 of [gates.md](../../../routing/references/contracts/gates.md#process-gate).
+    Write no flow row.
 
     The report says the run was unaudited and claims no verdict.
 
@@ -197,22 +196,16 @@ finder, and one investigator for each batch of up to 20 unverified keeps, a numb
    gone, and report the fix whose revert cleared it open with the failure. A failure already in the baseline is
    reported, not blamed on a fix. When the command is not authorized, run nothing and report the fixes unverified.
 
-6. **Report.** Delete every saved host-temp copy first — of tracked and untracked files alike — and state that deletion
-   line explicitly in the run's own final report (and ensure Step 3's reviewer dispatch explicitly named
-   `git diff --no-index -- "$saved_copy" "$working_copy"` alongside tracked `git diff` for every snapshotted untracked
-   file). Then report what this run has:
-    - the deletion count,
-    - the comments kept, each with its verdict,
-    - restored comments and the files restored after a rejection,
-    - the reviewer dispatched, or `self-read (not independent)` when the finder or the audit ran in this session, or
-      `unaudited` with the line `Waived by the user: finder audit` when the user skipped the audit,
-    - the fixes applied, the encodings applied, and the build result,
+6. **Report.** Delete every saved host-temp copy first, tracked and untracked alike. Lead with the scope, outcome and
+   observed counts of deletions, keeps, rejections and open items. Include each applicable result once. Even on waiver,
+   report restorations and cleanup alongside the unaudited report.
+    - actual cleanup of saved copies, naming any failure or remaining path,
+    - each audit round's verdicts and evidence, including skips, exceptions, missed suppressions, keep investigations,
+      rejections and restorations,
+    - the reviewer dispatched, or `self-read (not independent)` with the reason for each in-session pass, or `unaudited`
+      with the line `Waived by the user: finder audit` when the user skipped the audit,
+    - fixes and encodings applied, the baseline and post-fix results, failures and unverified checks,
     - the open items: declined or reverted fixes, unenforced constraints, out-of-scope root causes, and the sketch if
       there is one.
 
     Done means every accepted flag is fixed, encoded, or reported open. A flag that is dropped silently is not done.
-
-    **Hard pre-emit self-check:** before ending any invocation (including plain-language H2 runs), scan the reply for
-    `"as in H1"`, `"not repeated here"`, `"as above"`, `"same as"`, or a `Scope:` line placed before the verbatim
-    charter. Replace every hit so each invocation prints its own one-line dispatch count, verbatim charter **followed
-    by** `Scope: ...`, full Step 3 audit verdicts, and full Step 4 batch.

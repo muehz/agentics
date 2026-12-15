@@ -56,12 +56,12 @@ Step 0 sends mutating commissions naming no phase here. Writes no todo list of i
 1. **Continuation check.** Run [continuation check](references/chain-phases.md#continuation-check) first (selects `recall` at most once per request for related work outside the current branch; reuse prior findings on the same branch).
 2. **Phase selection.** Run `agx flow where`, then `agx flow status` per [Find the flow](references/chain-phases.md#find-the-flow) (launcher fallback; emit a concrete `flow unavailable: <reason>` like `plugin root unresolved`, never literal `<reason>`). For a non-default work root in `AGENTS.md` / [repo-conventions.md](references/repo-conventions.md), prefix every `agx flow` call with `FLOW_WORK_ROOT=<dir>` and carry it in the handoff. First matching condition wins:
     1. `flow where` or `flow status` exits 1 or 2 -> report the error and stop.
-    2. `flow where` exits 5 -> small fix in progress: `execute fix`, or offer `gate` when its `verify fix` row reads `ok`.
+    2. `flow where` exits 5 -> `execute fix`, or Step 4 if `verify fix` reads `ok`.
     3. `flow where` exits 4, or continuation check found multiple folders -> `recall` with matches named (if `recall` already ran, name matches and ask for the folder).
     4. `flow status` prints a `mismatch:` line -> `recall` with line named (if `recall` already ran, name the line and `execute`'s repair step).
     5. For a plan, apply [plan readiness](references/chain-phases.md#plan-readiness) before `next`. Route holds and other stale approvals to their owners.
     6. Current row's `next` starts with `spec` and [intent approval check](references/chain-phases.md#intent-approval-check) fails -> `intent` for its approval question.
-    7. Current row's `next` starts with `gate` -> `gate`, offered and not run.
+    7. Current `next` starts with `gate` -> apply Step 4.
     8. A flow was found -> the first word of the current row's `next`.
     9. No flow covers the item (`flow where` exits 3) -> [small-fix classification](references/chain-phases.md#small-fix-classification) (step 3 below), except when this branch's unassigned fix trail — resolved under `<work-root>/unassigned` via `agx flow path --folder <work-root>/unassigned` (reading both stores per [flow-state.md](../execute/references/flow-state.md#storage), prefixed with `FLOW_WORK_ROOT=<dir>` when non-default) — already holds a `pivot fix <branch>` row, which opens directly at `intent` without re-running small-fix classification.
 3. **Small-fix classification** (condition 9 only). Announce per [The announcement](references/chain-phases.md#the-announcement) (both small-fix and `brief` announcements end with the `"full chain"` option), then: **small fix** -> `execute fix` in the same turn; **`brief`** ([middle path](references/chain-phases.md#middle-path)) or **full chain** -> `intent`. If a signal fails later, `execute fix` owns moving heavier. When the user asks to move an active small fix into the chain mid-run, stop `execute fix` without arguing, record `pivot fix <branch>` in `<work-root>/unassigned/state.tsv` without reverting work, and route to `intent` listing all five small-fix signals alongside findings in the handoff.
@@ -73,7 +73,7 @@ For plans at entry, on resume and before dependent work, apply [plan readiness](
 
 ### Commission, not grammar
 
-Lifecycle rows match a **commission** (asking to produce/change/decide completion, even as a question like "Can you draft a plan?"). Readiness questions ("Is this ready to merge?") forward to `gate` for a read-only refresh. Pure explanation/advice—including mid-session design why-questions—gets a direct inline answer from session context or the recorded artifact (read first if needed) with no phase and leaving any pending approval undisturbed; unclear feasibility phrasing ("Could we plan X?") gets one concise clarifying sentence and loads no phase. Worked rows: [routing-reference.md](references/routing-reference.md#worked-commission-test). `tdd`, `diagnose`, and `/agentics:gate check` are exempt and re-fire freely. Load only the current phase (name the next), and never treat producing `intent.md`, `brief.md`, or `plan.md` as implementation closure.
+Lifecycle rows match a **commission** (asking to produce/change/decide completion, even as a question like "Can you draft a plan?"). Forward readiness to `gate` Step 0 without commands. Retain any explanation. Pure explanation/advice—including mid-session design why-questions—gets a direct inline answer from session context or the recorded artifact (read first if needed) with no phase and leaving any pending approval undisturbed; unclear feasibility phrasing ("Could we plan X?") gets one concise clarifying sentence and loads no phase. Worked rows: [routing-reference.md](references/routing-reference.md#worked-commission-test). `tdd`, `diagnose`, and `/agentics:gate check` are exempt and re-fire freely. Load only the current phase (name the next), and never treat producing `intent.md`, `brief.md`, or `plan.md` as implementation closure.
 
 ### What a phase handoff carries
 
@@ -94,7 +94,7 @@ Chooses the path; never does the work. Read in order; first match wins:
 3. Has no artifact, no symptom, and no domain content ("help", "look at this") -> one starter question naming what is missing; re-enter Step 0 with the answer.
 4. Leaves its requested outcome unclear -> one clarifying line per [Commission, not grammar](#commission-not-grammar).
 5. Reports a failure with current user impact -> Step 1, item 1.
-6. Holds more than one sub-request -> Step 2.
+6. Multiple requests -> Step 2. Reviewing a PR diff or settling posted signals (including failed checks) -> Step 1, item 5.
 7. Reports something already broken with no current user impact, and is not a [user's change](../execute/references/fix-entry.md#a-users-change) -> `diagnose` (**A failure report is not a chain entry**).
 8. Asks to implement a change test-first, or add tests -> Step 1, item 11 (small-fix classification for delivery path).
 9. Mutating commission naming no phase -> [The start-or-continue path](#the-start-or-continue-path).
@@ -110,7 +110,7 @@ Keep ownership on Agentics. Match by condition, not wording; first match wins:
 2. Retrospective/postmortem of a resolved incident -> `/agentics:ops postmortem`.
 3. Runbook workflows (`/agentics:ops author|audit|drill`), chain-produced runbooks, or product operational/on-call runbooks (`/agentics:ops author`) -> `ops`.
 4. Failure with no current user impact that is not a [user's change](../execute/references/fix-entry.md#a-users-change) -> `diagnose`.
-5. Pull request with bot findings, check failures, or several human signals -> `triage`, before `review`.
+5. Assess a diff -> `review` (local by default) even with posted signals. Settle them -> [classify signals](../triage/SKILL.md#feedback-classification). Pass only authorized actions for that PR.
 6. Readiness question ("Is this ready to merge?") -> `gate`, before `review`, forwarded per [Commission, not grammar](#commission-not-grammar).
 7. Remote GitHub state (issues, PRs, Actions, releases) -> `gh`.
 8. Local repository state (commits, branches, worktrees, conflicts, history) -> `git`.
@@ -141,7 +141,7 @@ Check the repo glossary and decision records ([repo-conventions.md](references/r
 3. Host general-purpose fallback or higher-reasoning organizational agent with a structured prompt clarifying intent and owner.
 4. **No owner.** State that no Agentics skill owns it, then work directly or ask one clarifying question. The ladder ends here.
 
-**Disambiguation is a process gate.** If the user declines ("just pick one"), name the cost once (mis-route may surface only after work is done), then on the next decline pick the most likely owner, state it, and record the waiver per [gates.md](references/contracts/gates.md#process-gate).
+Honor [delegated choices](references/contracts/question-format.md#delegated-choices). If the user declines disambiguation ([process gate](references/contracts/gates.md#process-gate)), warn once that a wrong route may surface late. On a second decline, name the likeliest owner, record the waiver and route there.
 
 **When no workflow fits, design one.** Route large cross-cutting efforts that no single workflow sequences to `intent` with the brief that the first deliverable is the designed workflow (phase list, verification, fan-out).
 
@@ -155,7 +155,9 @@ Accept plain user statements about ownership, intent, plans, or history (note co
 
 ### Step 4 — Post-Delegation Verification
 
-When mutating work finishes, offer `gate` in one line naming what it verifies and its side effects; run it on yes or up-front authorization ([forwarding.md](references/forwarding.md#target-classification)). If the user declines `gate` — either up front before mutating work finishes or afterward — accept skipping it immediately without arguing or deferring, record the skip, and report the work as **unverified**. Read-only routes get no `gate` offer. Wait for closure-owning workflows (`ops`); route missing verification infra to `scaffold` and failing checks to `diagnose` ([routing-reference.md](references/routing-reference.md#step-4-verification-details)).
+Carry optional decisions through handoff and resume for the same work. Run a still-authorized step when due. Honor “no” immediately and leave deferrals pending. Only if undecided, ask once, action first, naming effects and owner ([forwarding.md](references/forwarding.md#target-classification)).
+
+Apply this to `gate` after changes. A `next` of `gate` alone grants nothing. Record a refusal and report **unverified**. Read-only routes skip the offer. Wait for closure owners (`ops`). Route missing infrastructure to `scaffold` and failures to `diagnose` ([details](references/routing-reference.md#step-4-verification-details)).
 
 **When routing is done.** All three must hold, else report "in progress": (1) each sub-request has an owner and issued dispatch; (2) each Step 1 deferred match is handed back or in postmortem actions; (3) each mutating result is `gate`-verified, reported unverified, or awaiting a closure-owning workflow.
 

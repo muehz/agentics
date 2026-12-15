@@ -1,7 +1,7 @@
 # Severity
 
-Every finding that leaves the skill that produced it carries one of four severities. A producer may print its own scale
-beside the shared one. A consumer reads only the shared one.
+Give every published finding one shared severity. Keep its local or repository label alongside it. Consumers use the
+shared severity for counts and verdicts.
 
 | Severity      | Meaning                                                                        | Effect                                 |
 | ------------- | ------------------------------------------------------------------------------ | -------------------------------------- |
@@ -12,37 +12,43 @@ beside the shared one. A consumer reads only the shared one.
 
 ## Producer mapping
 
-The word Nit is retired in favour of Minor. Each producer maps as follows.
+Use Minor in new review templates. Keep existing repository terms such as `Nit` and assign the shared severity by
+consequence.
 
 | Producer                                                           | Critical   | Important          | Minor           | Informational |
 | ------------------------------------------------------------------ | ---------- | ------------------ | --------------- | ------------- |
 | Security lane                                                      | Critical   | High               | Medium, Low     | context       |
 | Standards lane                                                     |            | `HARD`             | `SOFT`          |               |
-| Spec lane (its status decides; it has no separate severity column) |            | `MISSING`, `WRONG` |                 | `ADDED`       |
+| Spec lane (each status sets severity in the per-requirement table) |            | `MISSING`, `WRONG` |                 | `ADDED`       |
 | Check-weakening, controller audit, red-commit check                |            | Important          | Minor           |               |
 | `execute` quality and aggregate reviewers                          | critical   | important          | minor           |               |
-| A source with `CRITICAL`, `HIGH`, `MEDIUM`, `LOW`, as in `triage`  | `CRITICAL` | `HIGH`             | `MEDIUM`, `LOW` |               |
+| `ops` audit, `triage` and other sources using these ratings        | `CRITICAL` | `HIGH`             | `MEDIUM`, `LOW` |               |
 | CI, Copilot or a person, which state no severity                   | by meaning | by meaning         | by meaning      |               |
 
-For the last row, the skill that records the finding assigns the severity from the meanings above.
+For the last row and for `explain` critiques, use the consequence in the first table. Judge impact independently of the
+critic’s `structural`, `concern` or `observation` label and recommendation bucket.
 
 ## Rules
 
-- A review bucket says what the lead recommends; it does not rename the severity. A Standards `HARD` finding moved to
-  Consider is still Important for `review` and for `gate`.
+- Count open Critical, Important and Minor findings by severity across recommendation buckets. List Informational
+  context separately. A bucket alone never changes severity or closes a finding. Even in Dismissed, a blocker stays open
+  without cited evidence disproving it or a disposition the workflow permits and documents.
 - A Minor finding from the Security lane goes into the pull-request body where it may be posted. Where it is withheld
   (an unfixed finding on a public repository, or an embargo), it goes to the user in the session. Other Minor findings
   stay in the report.
-- A blocking finding of a spec or plan review is the exception to "accepted, deferred" in the Important row: it is
-  closed only by a fix or a revision of the artifact.
-- `P1` to `P4` name only an `ops` incident priority. No other skill uses those labels.
-- A consumer reads the open tally, never a verdict word. Verdicts are derived from it.
+- A blocking finding of a brief, spec or plan review is the exception to "accepted, deferred" in the Important row: it
+  is closed only by a fix or a revision of the artifact.
+- Reserve `P1` to `P4` for [incident priority](../../../ops/references/shared-principles.md#severity-p1-to-p4) in new
+  text. Preserve attributed external labels and interpret
+  [existing story priorities](../../../decompose/references/coverage-check.md#inventory-units) in place.
+- Derive verdicts from the open tally. When a producer returns a fixed token, lane counts or a specialist verdict,
+  preserve that format. The caller computes the shared tally and any applicable readiness. No verdict grants approval.
 
 ## Verdicts
 
 | Producer                                     | No open Critical or Important | Open Important, each a bounded fix | Anything else   |
 | -------------------------------------------- | ----------------------------- | ---------------------------------- | --------------- |
-| Packet, plan and spec reviewers              | `READY`                       | `REVISE`                           | `REVISE`        |
+| Brief, packet, plan and spec reviewers       | `READY`                       | `REVISE`                           | `REVISE`        |
 | Quality and aggregate reviewers              | `CLEAR`                       | `FINDINGS`                         | `FINDINGS`      |
 | `review` interactive                         | Approve                       | Approve with fixes                 | Request changes |
 | `review` axes (tallies per lane, no verdict) | none                          | none                               | none            |

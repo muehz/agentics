@@ -19,20 +19,12 @@ The `## Standing Orders` field carries the run's standing-orders register verbat
 per task. See the SKILL's **Standing orders**. The `## Open Divergences` field carries the open divergence entries the
 same way.
 
-Use the tier the SKILL's **Model tiers** gives a review group: Deep by default, raised by the ladder's **Reviewer
-selection** when an implementer in the group ran at Deep. Resolve it with the current driver and the canonical policy in
-[model-ladders.md](../../routing/references/model-ladders.md).
-
-For an unpinned reviewer, choose the stronger of these two:
-
-- the review tier
-- the next model position above the strongest actual ranked model among the group's implementers
-
-On Copilot CLI and VS Code, resolve the reviewer as a code review under the canonical ladder's
-[role rules](../../routing/references/model-ladders.md#copilot-cli-and-vs-code-role-resolution), including when an
-implementer in the group ran at Deep. At a top clamp, raise effort only where supported. A shared, clamped, unranked, or
-unobservable binding keeps the separate reviewer. The controller discloses it. You may recommend an additional reviewer.
-It is never mandatory only because the model or effort is the same.
+Use the SKILL's **Model tiers** for the group. Resolve the code reviewer through
+[Reviewer selection](../../routing/references/model-ladders.md#reviewer-selection) at dispatch. The default is Deep,
+raised to Max when a group implementer ran at Deep. On positional surfaces choose the stronger of the review tier and
+the next position above the group's strongest actual ranked implementer. At a top clamp raise effort only where
+supported. Keep the separate reviewer and disclose shared, clamped, unranked or unobservable bindings. You may recommend
+an additional reviewer. It is never mandatory only because the model or effort is the same.
 
 Apply at once the first clear explicit model, effort, or tier instruction whose scope includes this review. The same
 holds for a supported below-floor or out-of-table selection.
@@ -45,9 +37,7 @@ If the surface offers no per-subagent model choice, do these steps:
 Do not fabricate a parameter the host ignores. See the SKILL's Model tiers section.
 
 A group may use the **Standard** review tier only when the SKILL's **Model tiers** rule allows it: every task in the
-group is Light and carries `**Packet review:** no`. The stronger-of-actual-implementer rule still applies. Example: on
-Claude Code with an opus/medium driver, the Light implementer resolves to sonnet/medium and the Standard reviewer to
-opus/medium.
+group is Light and carries `**Packet review:** no`. The ladder's reviewer selection still applies.
 
 ```text
 Agent:

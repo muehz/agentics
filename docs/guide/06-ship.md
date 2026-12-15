@@ -3,6 +3,21 @@
 Close out the work: run the completion gate, do the GitHub mechanics, settle the docs, and leave a capsule for the next
 session.
 
+## Ask about merge readiness
+
+```text
+Explain this PR and tell me whether it's ready to merge.
+```
+
+You get both the explanation and a readiness answer. When routing or another skill forwards the question,
+[Gate's preflight](../../skills/gate/SKILL.md#step-0-preflight) uses recorded evidence and runs no commands. To request
+fresh verification of the current `HEAD`, ask Gate directly, for example `/agentics:gate Is this ready to merge?`. Gate
+names the verification command it ran or explains why tests remain unverified.
+
+Either way, Gate distinguishes recorded results from fresh ones and flags pending, failed, stale or unavailable checks.
+It makes no branch decision, writes no workflow record and publishes nothing. Only an explicit checkpoint (`gate check`)
+needs an artifact and pass criteria.
+
 ## Run the completion gate
 
 ```text

@@ -86,11 +86,11 @@ In a work folder under the `local` storage setting, write the files in the direc
 | The first write of `spec.md`                                    | `create spec.md`                                                                                                  |
 | The solution challenge ran, was declined, or was left pending   | `challenge spec.md` with status `ok`, `declined`, or `pending`                                                    |
 | The scan found nothing to challenge                             | `challenge spec.md` with status `ok` and evidence `scan=clear`                                                    |
-| The user declined a process step, such as the route to `intent` | one `waive` row                                                                                                   |
+| The user declined the same process step twice for the same work | one `waive` row                                                                                                   |
 | A reviewer returned                                             | `review spec.md` with evidence `kind=spec`, the revision, and whether it was independent                          |
 | The user approved                                               | `approve spec.md` with status `ok` and evidence `auto`, through the approval guard                                |
 | The user said no                                                | `approve spec.md` with status `declined` and evidence `none`                                                      |
-| A routine hand-off, a "not yet", or an unattended/blocked stop  | `pause spec.md` (`"not yet"` sets `next` to `spec ask the approval again`; unanswered approval asks write no row) |
+| A routine hand-off, a "not yet", or an unattended/blocked stop  | `pause spec.md` ("not yet" sets `next` to `spec await approval`). Write no row for unanswered approval questions. |
 | `spec align` changed an approved spec                           | `revoke spec.md`                                                                                                  |
 | `spec align` found only a changed policy skill version          | `note policy`, which leaves the approval current                                                                  |
 
@@ -98,7 +98,7 @@ After staging the first draft, log `create spec.md` once, then the challenge res
 
 ### Approval
 
-What counts as an approval, an edit request, and asking again is defined once, in [approval.md](../routing/references/contracts/approval.md). In short: any clear yes approves; "yes, but change X" is an edit request, so make the change, show it, and ask again; after a no or a "not yet" the same text is not asked about again, and any revision reopens the question.
+Apply [approval.md](../routing/references/contracts/approval.md) before the table. On resume, if this version was deferred or declined, report that status and stop before a separate or combined offer. A later explicit approval still needs the guard. Treat "yes, but change X" as an edit request.
 
 Apply the first matching row before any approval question or handoff, including explicit requests, revisions and stale approvals. A blocker overrides any instruction to ask or hand off immediately. Respect an ended round or refusal by reporting blockers without repeating the questions.
 

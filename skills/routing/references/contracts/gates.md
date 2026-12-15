@@ -28,36 +28,37 @@ not restate the harm, the conditions, or the hold rationale.
 
 ## Repository policy
 
-A repository policy is a rule a settings file switches. It is held while the setting is on, whatever is said in the
-session. Its exit is the settings change, which the agent names once. It writes no `waive` row, because nothing was
-waived. A repeated demand gets a single-line pointer back to the setting and the user's own click—do not re-explain the
-rule.
+A repository policy holds while its setting is enabled. Read the governing settings without editing them. A request
+cannot switch them off. Name the setting and the user's manual alternative, where available, once. On repetition, point
+back in one line. Record no `waive` row.
 
-Three pull-request rules are repository policy:
+- [GitHub policy](../../../gh/SKILL.md#repository-policy) owns the
+  [hook settings](../../../gh/references/flag-tables.md#repository-policy-settings). `policy.draft_prs` governs draft
+  creation, marking ready and merging. `policy.block_review_thread_changes` covers resolving and reopening threads.
+  `policy.block_security_alert_dismissal` covers dismissing security alerts.
+- [Triage](../../../triage/SKILL.md#attestation-footer) owns `footer: false` in the default branch's `.triage.yml`. The
+  [posting envelope](../../../gh/references/posting-envelope.md#3-footer) defines the shared footer for comments,
+  replies and reviews.
 
-- Pull requests open as drafts.
-- Agents never merge.
-- Agents never resolve review threads.
-
-They are on by default and are turned off only in the hook settings file, which carries the two switches
-`policy.draft_prs` and `policy.block_review_thread_changes`. The skills say "draft by default" and follow the setting.
-
-A request in the session does not turn the rules off and writes no `waive` row. The agent says once how to change the
-setting, and the user's own click remains available for marking ready, merging and resolving.
-
-The merge rule has no switch of its own and follows `policy.draft_prs`. No agent merges while that setting is on. When
-it is off, a merge is an outward, irreversible effect that still needs the user's named request under the authorization
-rule in [approval.md](approval.md).
+These policies default to on. A disabled policy grants no permission. Apply [authorization](approval.md) separately. For
+missing consent, ask about the specific action and target or hold [when unattended](unattended.md). For a different
+[owner](../forwarding.md#job-owners), pass only that scope and existing permission. The owner still verifies the target
+and enforces its own checks.
 
 ## Process gate
 
-Every other gate is a process gate: a gate is a process gate unless it is on the safety list or a settings file switches
-it.
+Honor a declined optional question or next step immediately without a waiver. A request to stop also takes effect
+immediately and leaves unfinished work pending. A request to skip a required check while proceeding is different. Unless
+the safety list or repository policy applies, use a process gate.
 
-A process gate names its cost once in one concise sentence and yields on the next reply that still declines, in any
-wording—complying without repeating the cost or arguing again. The waiver has one record, in the first of these homes
-that applies: a `waive` row in homes 1 to 3, whose head comes from
-[Operands](../../../execute/references/flow-state.md#operands), or the artifact or report line in home 4.
+On the first plain-language decline, state the cost in one sentence and wait. Preserve pending work. Carry the warning
+and its scope in the existing handoff or pause record. On the next reply that still declines that check for the same
+work, even after resume, yield without repeating the warning. Only an explicit skip flag the workflow defines as
+preselected takes effect after stating the cost once without waiting. Keep all remaining checks.
+
+Record each waiver once, reusing a valid decision on resume. Use the first applicable home below. Use a `waive` row in
+homes 1 to 3 with its head from [Operands](../../../execute/references/flow-state.md#operands), or the artifact or
+report line in home 4.
 
 1. the work folder's `state.tsv`, when a work folder covers the item and the skill has a flow phase;
 2. otherwise `<work-root>/unassigned/state.tsv`, for a skill with a flow phase, as part of the branch's fix record (the
@@ -66,4 +67,12 @@ that applies: a `waive` row in homes 1 to 3, whose head comes from
 4. otherwise the artifact or the closing report, for a skill that writes neither, such as docs' draft marker or the
    `Waived by the user: <gate>` report line of deepen and zealot.
 
-The session's report names the waiver in every case.
+For the [diagnosed fix limit](../../../execute/references/two-strike-stop.md#diagnosed-defects), the delivery owner
+checks for a valid decision for this work, defect and attempt before asking or writing. In homes 1 and 2 log
+`waive rule attempt-limit` with target `"rule attempt-limit"` and status `ok`. Identify the task, defect, fourth attempt
+and repeated request in `why`. Use evidence `none` in the covering flow or `branch=<branch>` in the current branch's fix
+record. Check both stores for that record. Ignore other branches and older fixes. Use the same scope in homes 3 and 4.
+Name the waived attempt limit and the risk in the report. Reuse the decision only for that attempt, without a new
+question or duplicate record.
+
+Report “Waived by the user” with the check and what remains unverified. Preserve required status lines.

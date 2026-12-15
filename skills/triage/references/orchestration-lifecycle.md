@@ -20,7 +20,10 @@ Every path is quoted, and lists of paths or worktrees are read as whole lines.
 ## Phase 0 — Preflight Checks
 
 Read [lifecycle-preflight.md § Phase 0 — Preflight Checks](lifecycle-preflight.md#phase-0--preflight-checks) before
-doing this phase.
+doing this phase. Follow [dispatch permission](../../routing/references/surface-dispatch.md#dispatch-permission) and the
+[shared count and queue rules](../../routing/references/surface-dispatch.md#concurrency-and-overlap) from the first
+specialist. Before a Phase 0.4 dispatch, announce one foreground specialist to merge the base and mark the total
+provisional if source discovery is pending. If sync blocks, close the count with no source dispatches.
 
 ## Phase 1 — Detect Sources
 
@@ -33,7 +36,9 @@ PR's head revision as configuration.
 
 ### 1.2 — Run source detection
 
-Load `source-detection.md` for bot signatures, detection commands, lanes, and edge cases.
+Use the [PR signal read](source-detection.md#pr-signal-read) for all adapters. Reuse complete preflight data for the
+same PR and revision. If coverage is incomplete, hold affected sources before counting, forwarding or dispatch. Never
+treat missing data as an empty result in Phase 1.4.
 
 Run detection for **every** source adapter listed in `source-detection.md` in parallel. A new adapter joins
 automatically once its detection entry exists.
@@ -86,10 +91,10 @@ posts.
 
 **Single-thread Human Feedback forwarding (every invocation shape).**
 
-When someone is present and Human Feedback detection yields exactly 1 unresolved human thread, remove the
-`human-feedback` entry from `detected_sources` before dispatch. Do this whether the run is bare, `--source`-filtered, or
-mixed with bot signal. The lone thread is out of triage's scope, not a smaller workload. Run this sequence before Phase
-2:
+When someone is present and the complete read finds exactly one unresolved human thread and Human Feedback is in scope,
+remove `human-feedback` from `detected_sources` before dispatch. Apply the sequence once for that thread, whether alone
+or alongside bot findings, failed checks or base sync. If preflight already handled it, reuse that result. Continue any
+remaining work in triage.
 
 1. Announce the local safety scope:
    `Forwarding 1 already-fetched human thread to /agentics:review feedback (drafts only, nothing posts).`
@@ -161,7 +166,11 @@ Detected: Copilot Review (47 threads), Checkmarx One (12 findings), Checks (3 fa
 
 Use the source's "actionable item" unit (threads, findings, failed runs). The summary always runs, so the user sees the
 run size before any worktree mutation. If any per-source count exceeds the soft threshold, apply the size guards in
-[`source-detection.md`](source-detection.md) ("Size guards"). The guards run between this summary and Phase 2.
+[`source-detection.md`](source-detection.md) ("Size guards"). The guards run between this summary and Phase 2. Once
+scope is known, announce the purpose and total or update the earlier preview. Count the base-sync specialist if
+dispatched and one job per eligible source, including separate Bot Review logins. Exclude forwarded threads, unattended
+draft lanes and sources the guards or user excluded. Count specialists separately from findings. If a worktree fails,
+reduce the total before launching the others.
 
 ### 1.4 — Gate
 
@@ -169,8 +178,8 @@ run size before any worktree mutation. If any per-source count exceeds the soft 
 - If `detected_sources` is **empty** and Phase 0.4's `SYNC_OUTCOME` is `merged cleanly` or
   `merged — N conflicts resolved`, do not stop. The sync merge is itself a change that the PR branch needs. Do these
   steps:
-    1. Go straight to the push (Phase 5.1, 5.5–5.8). There is nothing to cherry-pick, so Phase 5.2 is a no-op.
-    2. Post the rollup that holds only the Base sync section.
+    1. Apply Phase 0.3 to the sync push and summary independently. Run 5.1 and 5.5–5.8. No cherry-pick is needed.
+    2. Only with summary permission, post the rollup with the Base sync section and actual push outcome.
 - If `detected_sources` is **empty** and Phase 0.4 recorded no merge (`skipped — --no-sync`, `skipped — fork PR`, or
   `up to date`), stop with this message template. Set `{HUMAN_STATUS}` conditionally: use
   `no unresolved human review threads remain in triage scope` when none were observed,
@@ -229,7 +238,8 @@ others.
 
 ## Phase 3 — Parallel Dispatch
 
-Launch one background subagent per detected source.
+Launch one specialist per eligible source in batches that fit. A queued source waits for a slot and its timeout starts
+only at launch.
 
 ### 3.1 — Load contract and specialist workflow
 
@@ -267,8 +277,8 @@ For each detected source still in scope, launch a subagent with the
 
 Dispatch a general-purpose subagent per source, in background where the surface supports it, at the tier
 [pr-mode.md](pr-mode.md#subagent-tier) names. [surface dispatch](../../routing/references/surface-dispatch.md) lists
-exact tool names, identifier forms, background availability, and current limits. If the surface lacks parallel dispatch,
-run the sources sequentially.
+exact tool names, identifier forms, background availability, and current limits. Use sequential dispatch when parallel
+dispatch is unavailable. If dispatch itself is missing or refused, stop the affected work and name what can still run.
 
 Subagent name: `{SOURCE}-triage-{PR_NUM}-{RUN_ID}`.
 
@@ -334,8 +344,8 @@ a defect that a Bot Review thread repeats. Bot Review made no fix for it.
 ### 4.2 — The developer decides each draft
 
 Draft-lane responses are never posted and their commits never integrated until the developer accepts them. This loop
-runs before integration, so every accepted fix goes out in the run's one push. It runs only when someone is present; in
-an unattended run, no draft-lane source was dispatched (3.2), and a held shown-first commit stays held.
+runs before integration, so accepted fixes can join an authorized push. It runs only when someone is present; in an
+unattended run, no draft-lane source was dispatched (3.2), and a held shown-first commit stays held.
 
 Name the "accept all" option once when the loop starts, for example "3 drafts to review — accept / edit / skip each, or
 'accept all'". Honor it at any per-response prompt.

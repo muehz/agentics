@@ -116,7 +116,7 @@ guard quote. `state-tsv-shape` accepts exactly `-` in that column and nowhere el
 | `na`        | a gate checklist item that does not apply                                                                                                                                    |
 | `enter`     | a run's start; `target` is `run` and `evidence` is `mode=<auto, pair, or arena> branch=<branch>`                                                                             |
 | `bind`      | a branch bound to this flow; `target` is the branch                                                                                                                          |
-| `review`    | a reviewer returned; `target` is `plan`, a task id, a group name, `final`, or `fix` for an `execute fix` review                                                              |
+| `review`    | a reviewer returned; `target` is `spec.md`, `plan`, a task id, a group name, `final`, or `fix` for an `execute fix` review                                                   |
 | `escape`    | a Critical or Important defect that passed a review and was found later; `target` is the task, group, or `final`                                                             |
 | `pause`     | a turn that ends with flow work unfinished; `next` says where to pick up                                                                                                     |
 | `done`      | the work is complete: gate's destination was a local merge or a discard, or `routing` closed a local-store flow whose work is complete                                       |
@@ -125,7 +125,7 @@ guard quote. `state-tsv-shape` accepts exactly `-` in that column and nowhere el
 | `drop`      | a task dropped from the run; `target` is the task id; status `cancelled`                                                                                                     |
 | `note`      | a fact the workflow used to write into approved text; `target` is `slices`, `slice-S<n>`, `lane-S<n>`, `coverage`, or `policy`; status `ok` or `failed`                      |
 
-The `review` row also accepts the kind `spec` and three optional pairs, described under
+The `review spec.md` row uses `kind=spec`. The three optional review pairs are described under
 [Evidence forms](flow-evidence.md#evidence-forms). The `escape` row accepts an optional fourth pair, `word=`. Its
 `severity` stays `critical` or `important`.
 
@@ -142,6 +142,11 @@ A `note` row's evidence depends on its target:
 | `coverage`    | a coverage re-check result                 | `none`, or a pointer             |
 | `policy`      | a policy version stamp                     | `skill=<name> version=<version>` |
 
+For a plan correction `note coverage` points to `plan.md#provenance`. Its `why` names the review revision, round,
+corrected text hash and check results. Apply
+[review corrections](../../decompose/references/coverage-check.md#review-corrections) to the latest `review plan` in
+trail order.
+
 The skills' review and retry budgets in the table below are counted from these rows. The helper accepts the rows and
 counts nothing; the skills count.
 
@@ -152,7 +157,7 @@ counts nothing; the skills count.
 | Failures against a task                     | `verify <task>` rows with status `failed`; the evidence may add `cause=<word>` to name the kind |
 | A replaced packet, which resets the counter | `pivot <task>`                                                                                  |
 | The user's grant of one more fresh dispatch | `unblock <task>`                                                                                |
-| Fix attempts per defect                     | `verify <task>` rows with status `failed` and `cause=fix-attempt`                               |
+| Fix attempts per defect                     | Failed `verify <task>` or `verify fix` rows with `cause=fix-attempt`                            |
 | The arena re-run                            | `pivot arena`                                                                                   |
 | Gate changes or Execute lane setup          | `commit housekeeping`                                                                           |
 
@@ -254,10 +259,13 @@ Write a row at one of these checkpoints:
 - a gate verdict
 - a small fix's start
 
-A turn that leaves flow work unfinished ends with a `pause` row. A correction is a new row. Never edit a row. Write
-`create` only for an artifact's first write. In a committed work folder, stage `state.tsv` with its own `git add`, after
-you confirm that the artifact it describes is in the index. A row never says `ok` for a file nobody staged. A work
-folder in the local store is never staged.
+End unfinished flow work with the [writer’s pause](flow-evidence.md#rows-each-skill-writes). An unanswered approval
+question alone writes no row for Intent or Spec. Decompose distinguishes unanswered and deferred decisions in
+`pause plan.md`.
+
+A correction is a new row. Never edit a row. Write `create` only for an artifact's first write. In a committed work
+folder, stage `state.tsv` with its own `git add`, after you confirm that the artifact it describes is in the index. A
+row never says `ok` for a file nobody staged. A work folder in the local store is never staged.
 
 ## Approval and verification
 
@@ -295,17 +303,17 @@ Moved to [flow-commands.md § Reading the state](flow-commands.md#reading-the-st
 
 The phase to run is the first word of the current row's `next`. These take precedence over it:
 
-- `flow where` exit 5 resumes the small fix. Continue with `execute fix`, or hand to `gate` when its `verify fix` row is
-  `ok`.
+- `flow where` exit 5 resumes the small fix. Continue with `execute fix`, or apply
+  [routing Step 4](../../routing/SKILL.md#step-4--post-delegation-verification) when `verify fix` reads `ok`.
 - A `mismatch:` line selects `recall`.
 - For plans and required sources use [plan readiness](plan-readiness.md) before any generic stale response. Check review
   corrections and source approvals even with unchanged plan text. `compare` alone never starts a phase.
 - Other required stale or unconfirmed approvals need fresh approval. `spec` requires current `intent.md`.
 - Exit 3 gets the response its caller states under [Commands](flow-commands.md#commands).
 
-A `next` whose first word is `gate` is offered, not run, because completion is an explicit request. Selection never
-creates approval. An `approve` row with status `ok` exists only because the user said yes. Gate writes one for an
-artifact it reconciled only on the user's yes in
+For a `next` starting with `gate`, follow [routing Step 4](../../routing/SKILL.md#step-4--post-delegation-verification).
+Selection never creates approval. An `approve` row with status `ok` exists only because the user said yes. Gate writes
+one for an artifact it reconciled only on the user's yes in
 [Step 5](../../gate/references/branch/branch-workflow.md#step-5-reconcile-divergences), and never carries an earlier
 approval forward. Like every `approve` row with evidence `auto`, it passes
 [the approval guard](flow-approval-and-audit.md#the-approval-guard): the call needs `--expect-blob` with the `text=`

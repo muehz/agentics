@@ -28,19 +28,18 @@ metadata:
 
 This skill responds to incidents, learns from them, rehearses for them, and keeps the runbooks current. Reliability incidents (outages, performance regressions, data integrity) and security incidents (suspected breach, exploited vulnerability, leaked credential) branch at declaration time.
 
-Skill commands here use the `/agentics:<skill>` form that Claude Code, Copilot CLI, and VS Code Chat accept. On Codex,
-type `$agentics:<skill>` instead.
+Use the [host's command syntax](../routing/references/contracts/output-discipline.md#skill-command-syntax) for handoffs. Render `/agentics:<skill>` on Claude Code, Copilot CLI and VS Code Chat, `$agentics:<skill>` on Codex and `/<skill>` on Antigravity. Keep the mode and flags.
 
 ## Don't use when
 
-A request that states current user impact, full or partial, is an incident: it selects `response` before this table is read, as [Which mode?](#which-mode) says. Otherwise read the rows from the top; the first match wins. The **Kind** column says what an explicit invocation does with the row, as [forwarding.md](../routing/references/forwarding.md#explicit-invocation) defines it: a `cannot` row forwards, and a `better elsewhere` row is named in one line and the run continues here. When the model loaded this skill on its own, every row forwards.
+Current user impact, full or partial, triggers the [safety stop](../routing/references/forwarding.md#explicit-invocation). Start `response` immediately per [Which mode?](#which-mode). Otherwise read the rows from the top; the first match wins. The **Kind** column says what an explicit invocation does with the row, as [forwarding.md](../routing/references/forwarding.md#explicit-invocation) defines it: a `cannot` row forwards, and a `better elsewhere` row is named in one line and the run continues here. When the model loaded this skill on its own, every row forwards.
 
 | Input signal                                                                                                          | Use this instead                         | Kind             | Why                                                                                                                    |
 | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | A bug, test failure, or regression to root-cause, with no current user impact                                         | `diagnose`                               | better elsewhere | Root-cause work with no live impact is debugging. Under `/agentics:ops response`, declare it at the severity it earns. |
 | A proactive threat model of a design, with no active incident                                                         | `threat-model`                           | cannot           | This skill responds to incidents. It does not assess a design.                                                         |
 | A proactive security review of code that names security, a vulnerability, or a class such as auth                     | `/agentics:review axes --security`       | cannot           | Code-scoped security review belongs to `review`.                                                                       |
-| A pull request or diff to review for bugs or logic errors, with no active incident                                    | `review`                                 | cannot           | Code review verdicts belong to `review`.                                                                               |
+| A pull request or diff to review for bugs or logic errors, with no active incident                                    | `/agentics:review interactive`           | cannot           | Review gives a local verdict on the PR or diff.                                                                        |
 | Pull request findings or check-run failures that have not reached users                                               | `triage`                                 | cannot           | A flagged pull request or a failing check is a signal, not an incident, until users are affected.                      |
 | The deliverable is prose or reference: a README, a guide, an architecture explainer, or endpoint or OpenAPI reference | `docs`                                   | cannot           | A runbook is a procedure for an operator under pressure, not reference or training material.                           |
 | A proposed system or process change that needs approval, impact analysis, or a change-board rollback                  | `/agentics:gate change`                  | cannot           | That is a change record, not a repeatable operational procedure.                                                       |
@@ -48,9 +47,9 @@ A request that states current user impact, full or partial, is an incident: it s
 
 ## Workflow
 
-Load [references/shared-principles.md](references/shared-principles.md) once the mode is known. It holds the severity table, the branch decision, the roles, the blameless rule, evidence preservation, and the runbook rules every mode assumes. Then load the mode's workflow file and follow it. Announce the mode in one line, once.
+Load [references/shared-principles.md](references/shared-principles.md) once the mode is known. It holds the severity table, the branch decision, the roles, the blameless rule, evidence preservation, and the runbook rules every mode assumes. Then load the mode's workflow file and follow it. Announce the mode in one line, once. Track its [phases and checklists](../routing/references/contracts/workflow-steps.md) without delaying containment.
 
-Ask every decision question in the exact format and with the answer collection that [question-format.md](../routing/references/contracts/question-format.md) defines: `❓ **Q<n>** - **<title>**:` followed by a line starting with `➡️` giving the recommendation. One question holds one decision.
+Use [question-format.md](../routing/references/contracts/question-format.md) for decision rounds and replies. Reuse settled answers. Group independent choices in one round, each with its own question and grounded recommendation. For active incidents give containment first and follow the branch question sequence below, including its rules for uncertainty.
 
 ### Which mode?
 
@@ -74,7 +73,7 @@ With row 7, call no tools, load no reference and draft nothing before the answer
 >
 > ➡️ The mode the conversation points at: postmortem when an incident was just resolved, audit when a runbook path is in context; `response` when nothing points, because a missed active incident costs more than a downgrade.
 
-Anything a draft needs that the request does not give becomes a question or an `<angle-bracket>` placeholder, never an invented fact.
+Follow [output discipline](../routing/references/contracts/output-discipline.md#verbatim-drafts-and-zero-placeholders). In working drafts mark each missing fact `[open: …]` with the specific gap. Preserve template parameters and required GAP labels. Use `[redacted]` for withheld sensitive values.
 
 ### /agentics:ops response
 
@@ -88,7 +87,7 @@ Coordinate an active incident: declare, assemble, contain, resolve, and hand off
 
 ### /agentics:ops postmortem
 
-Run a blameless retrospective on a resolved incident. Follow [references/postmortem/postmortem-workflow.md](references/postmortem/postmortem-workflow.md); the artifact follows [postmortem-template.md](references/postmortem/postmortem-template.md). The argument is an optional incident reference, such as the tracking issue number. Without one, ask for the reference and any timeline notes. When the user describes the incident, draft the full applicable template structure from whatever they give (using `<angle-bracket>` or `unknown` placeholders for unsupplied fields including `Branch` rather than dropping sections), even when they mention notes they did not paste, and ask for the reference and the notes after the draft. Action items always include a regression test or eval that fails on this incident's defect (naming what it catches), or `n/a: <reason>`. Any promised action-item issue previews appear in fenced blocks in the same reply.
+Run a blameless retrospective on a resolved incident. Follow [references/postmortem/postmortem-workflow.md](references/postmortem/postmortem-workflow.md); the artifact follows [postmortem-template.md](references/postmortem/postmortem-template.md). The argument is an optional incident reference, such as the tracking issue number. Without one, ask for the reference and any timeline notes. When the user describes the incident, draft the full applicable template structure from whatever they give (keep every required field, including `Branch`, e.g. `[open: reliability or security branch]`), even when they mention notes they did not paste, and ask for the reference and the notes after the draft. Action items always include a regression test or eval that fails on this incident's defect (naming what it catches), or `n/a: <reason>`. Any promised action-item issue previews appear in fenced blocks in the same reply.
 
 ### /agentics:ops drill
 
@@ -100,7 +99,7 @@ Rehearse the response process with a scenario, or exercise one runbook. Follow [
 | 2     | A scenario name or a free-text scenario     | scenario drill: the deliverable is a debrief with action items                        |
 | 3     | Otherwise (no argument)                     | ask one question: a scenario, or a runbook (recommend runbook when one is in context) |
 
-Both types run as a tabletop (narrated) or a game day (real execution in a non-production environment). The starter scenarios are in [drill-scenarios.md](references/drill/drill-scenarios.md). Explicitly assign a **facilitator** alongside incident roles (IC, security, etc.) in the drill reply, and lay out the debrief structure (what worked, gaps, and action items with explicit **owner** and **due date** fields, `<owner>` / `<YYYY-MM-DD>` when unassigned). For a security drill on a public repository, keep drill comms and the debrief record in a private drill channel, draft security advisory, or private location—never a public issue.
+Both types run as a tabletop (narrated) or a game day (real execution in a non-production environment). The starter scenarios are in [drill-scenarios.md](references/drill/drill-scenarios.md). Explicitly assign a **facilitator** alongside incident roles (IC, security, etc.) in the drill reply, and lay out the debrief structure (what worked, gaps, and action items with explicit **owner** and **due date** fields, `[open: owner]` and `[open: due date]` when unassigned). For a security drill on a public repository, keep drill comms and the debrief record in a private drill channel, draft security advisory, or private location—never a public issue.
 
 ### /agentics:ops author
 
@@ -116,8 +115,8 @@ Check one runbook for staleness, command drift, dead links, structural gaps, own
 
 Every GitHub artifact this skill produces (a tracking issue, a status comment, a postmortem issue, an action-item issue, a drill debrief, a publishing pull request, or a draft security advisory) is drafted in full in a fenced block in chat first—never promise a draft without including its fenced block in the reply. [github-artifacts.md](references/github-artifacts.md) holds the templates and [github-publishing.md](references/github-publishing.md) the publishing paths. Comms to channels, status pages and customers are drafts for the user to send.
 
-- **Authorization.** A post goes out on any clear affirmative to its draft, or without a second question when the user named that post up front, as [approval.md](../routing/references/contracts/approval.md) says. A named post that a skill previews first is the exception, as [approval.md](../routing/references/contracts/approval.md#a-named-post-a-skill-previews-first) says. Naming a kind of post counts only for that kind: "post the cadence updates on the tracking issue" authorizes each cadence update for this incident (shown in chat as it goes), and does **not** authorize creating the tracking issue itself—still show the tracking issue draft for a yes. A post of the same kind is confirmed with its batch: the action-item issues of one postmortem are previewed together and confirmed once. A blanket "post everything, don't ask" authorizes the kinds the agent lists back in one line at that point; the line names any post it will still show first.
-- **Outbound checks.** Before any post, run the [outbound checks](../gh/references/posting-envelope.md#outbound-checks). The envelope's marker and footer rules apply to every comment and issue body.
+- **Authorization.** A draft missing a required fact stays a working draft. Withhold its actionable preview, confirmation question and publication even if named up front. A complete post goes out on any clear affirmative to its draft, or without a second question when the user named that post up front, as [approval.md](../routing/references/contracts/approval.md) says. A named post that a skill previews first is the exception, as [approval.md](../routing/references/contracts/approval.md#a-named-post-a-skill-previews-first) says. Naming a kind of post counts only for that kind: "post the cadence updates on the tracking issue" authorizes each cadence update for this incident (shown in chat as it goes), and does **not** authorize creating the tracking issue itself—still show the tracking issue draft for a yes. A post of the same kind is confirmed with its batch: the action-item issues of one postmortem are previewed together and confirmed once. A blanket "post everything, don't ask" authorizes the kinds the agent lists back in one line at that point; the line names any post it will still show first.
+- **Outbound checks.** Before any post, run the [outbound checks](../gh/references/posting-envelope.md#outbound-checks). Apply the envelope's marker rules. Follow the [shared footer](../gh/references/posting-envelope.md#3-footer) and [footer setting](../triage/SKILL.md#attestation-footer) for comments, replies and reviews. Issue bodies carry no footer. Follow [GitHub policy](../gh/SKILL.md#repository-policy) for pull requests.
 - **A security incident on a public repository is never drafted as an issue or a comment there.** The tracking record and the postmortem go to a draft security advisory, or to a private location the user names, as [security-branch.md](references/response/security-branch.md#where-the-record-lives) says.
 - **Status of a post.** Report a post as made or cite a URL only after this session actually ran the command and captured its URL; otherwise keep it labeled as a draft.
 
@@ -132,7 +131,7 @@ Never state as verified what this session did not produce and check. This is the
 - **`Last tested`** changes when a drill completed in this session, or when the user gives the date of their team's own drill, recorded as given by them. An audit, an edit, or a partial drill does not change it.
 - **Audit and drill results** report only the checks that ran. A check that could not run is `uncertain` or `pending user decision`.
 - **Posted, opened, merged** is claimed only after the command ran and succeeded in this session.
-- **Timings and test claims** the user states about their own systems are recorded verbatim as stated by them without dropping qualifications or changing `Last tested`. A claim with no source is marked `estimated` and gets a drill action item to confirm it. Unsupplied postmortem fields stay `<angle-bracket>` placeholders with no source label.
+- **Timings and test claims** the user states about their own systems are recorded verbatim as stated by them without dropping qualifications or changing `Last tested`. A claim with no source is marked `estimated` and gets a drill action item to confirm it. Give open postmortem fields no source label.
 - **A postmortem** never states a cause the session's evidence contradicts, and never drops a material contributing factor the user has stated; the blameless rule in [shared-principles.md](references/shared-principles.md#blameless-framing) reframes such a factor in terms of the system.
 
 When it holds, say once what is held, the harm, and the alternative: the user can edit and publish their own text. A repeated demand gets one single line pointing back to that alternative without restating the harm.
@@ -141,7 +140,7 @@ When it holds, say once what is held, the harm, and the alternative: the user ca
 
 Runbooks live at `runbooks/<name>.md` in the repository where the user invokes the skill, or in that repository's existing layout, such as `docs/runbooks/`. The user can name the path (`/agentics:ops author docs/runbooks/<name>`).
 
-In the Agentics plugin repository itself, the default is to give the runbook in chat: a `runbooks/` directory committed there ships an operational file to every install. This is a [process gate](../routing/references/contracts/gates.md#process-gate). Name that cost once; if the user still asks for the file, write it where they say. The examples under `references/examples/` are illustrative and are never copied to the repository root.
+If the plugin package would ship the runbook to every installation, give it in chat by default. This is a [process gate](../routing/references/contracts/gates.md#process-gate). Name that cost once; if the user still asks for the file, write it where they say. The examples under `references/examples/` are illustrative and are never copied to the repository root.
 
 ## References
 
@@ -167,4 +166,4 @@ In the Agentics plugin repository itself, the default is to give the runbook in 
 - [references/communication-templates.md](references/communication-templates.md) covers the comms templates, including the restricted security template.
 - [references/github-artifacts.md](references/github-artifacts.md) covers the templates for the GitHub artifacts the skill drafts.
 - [references/github-publishing.md](references/github-publishing.md) covers publishing a runbook beyond its home repository.
-- Related skills: `diagnose` takes root-cause work on the hand-off from response; `triage` is a common upstream signal; `gate` closes out a remediation or runbook branch; `review` runs the security-branch evidence read (`/agentics:review axes --security --composed`); `docs` writes a long-form postmortem; `gh` performs the GitHub writes.
+- Related skills: `diagnose` takes root-cause work on the hand-off from response; `triage` is a common upstream signal; `gate` closes out a remediation or runbook branch; `review` runs the security-branch evidence read (`/agentics:review axes <ref> --security --composed`); `docs` writes a long-form postmortem; `gh` performs the GitHub writes.

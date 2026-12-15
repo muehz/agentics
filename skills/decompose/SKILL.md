@@ -60,7 +60,7 @@ Apply in order. Structure: [plan-template.md](references/plan-template.md); walk
 - **Dependency-first ordering:** order slices by usefulness/dependency, tasks by concrete prerequisites; translate slice edges into task edges.
 - **Parallel-safe grouping:** require ALL three: **different files**, **no shared state**, **independent verification**; label group and state why.
 - **Parallel lanes:** mark qualifying slices `**Lane:** yes` after **Dependencies** ([Lanes](references/chain-artifacts.md#slices-inside-planmd)) — disqualify only on a file shared with another open lane (never a later dependent slice) or in a consolidated single-path plan; never edit an approved plan when a lane merges.
-- **Model selection:** tag each task **Deep** (judgment), **Standard** (default), or **Light** (mechanical); [model-ladders.md](../routing/references/model-ladders.md) resolves tiers (**Max** is reviewer-only).
+- **Model selection:** classify each task as **Deep** (judgment), **Standard** (default) or **Light** (mechanical). Resolve [implementation targets](references/step-procedures.md#implementation-targets) while planning.
 - **Bespoke workflow design:** present phase list before decomposing large cross-cutting efforts ([bespoke-workflow-design](references/step-procedures.md#bespoke-workflow-design)).
 - **Test-first task sizing:** one agent turn (2–5 min): failing test, implementation, single-command verification. One-task plans are valid.
 
@@ -138,7 +138,7 @@ Run and report items 1–7 in exact order before any approval question:
 
 ### Step 6: Save and Hand Off
 
-**Offer gate (safety-gated).** An open resize question or `[unresolved]` path precludes `pass` and approval. Never combine resize and approval. Save the draft, log `pause plan.md` and list missing checks if the checklist lacks a pass or waiver, challenge is incomplete, a blocker remains, coverage has an unwaived blocking item, or the required review or [correction evidence](references/coverage-check.md#review-corrections) is missing or invalid. The failed-plan override below applies only to checklist failures. Never offer before a successful save and a real `text=<hash>` (session plans use their absolute path). On "plan only", save, skip the question and report the artifact-validator result.
+**Offer gate (safety-gated).** An open resize question, `[unresolved]` path or invalid implementation target blocks `pass` and approval even after a checklist waiver or override. Never combine resize and approval. Save the draft, log `pause plan.md` and list missing checks if the checklist lacks a pass or waiver, challenge is incomplete, a blocker remains, coverage has an unwaived blocking item, or the required review or [correction evidence](references/coverage-check.md#review-corrections) is missing or invalid. The failed-plan override below applies only to checklist failures. Never offer before a successful save and a real `text=<hash>` (session plans use their absolute path). On "plan only", save, skip the question and report the artifact-validator result.
 
 **Save, stage, log, project, and ask (exact sequence).** [session-plan.md](references/session-plan.md) only if explicitly asked; else repo storage with `derived-from:` per [save-and-stage.md](references/save-and-stage.md):
 
@@ -168,7 +168,7 @@ Run every check and record real results; never mark `[x]` on unrun checks ([step
 1. **Clear acceptance criteria:** `- [ ]` items command-testable.
 2. **No circular dependencies:** task, slice, and review-group graphs acyclic.
 3. **No oversized tasks:** each fits one turn (2–5 min).
-4. **Explicit dependencies:** task IDs or "none"; Task index matches tasks.
+4. **Explicit dependencies:** task IDs or "none". Check each target model, effort and fallback list. Match the Task index to the tasks.
 5. **Independent parallel groups:** different files, no shared state, `**Lane:**` matches lane rule.
 6. **Top failure modes covered:** 1 row for a one-task plan (extra rows only for real risks); multi-task plans: >= 3 rows (or 1/task when < 3 tasks).
 7. **Exact file paths:** repo-relative paths (no "somewhere in src/").

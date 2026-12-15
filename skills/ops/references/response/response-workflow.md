@@ -54,11 +54,12 @@ customers are drafts the user sends.
        Otherwise render the fenced tracking issue draft from
        [../github-artifacts.md](../github-artifacts.md#tracking-issue-response-mode-declaration). Every draft named in a
        reply (incident record, first internal update, customer status-page draft) appears in a fenced block in that same
-       reply, never promised for later. Post it on the user's yes, or at once when they named it up front.
+       reply, never promised for later. For a complete draft, post on the user's yes, or at once when they named it up
+       front.
     5. **Defaults and initial comms (every first reply, P1–P4):** in one line each, name the responder channel, wider
        engineering channel, and the cadence offer ("Say 'post the cadence updates' and each one goes on the tracking
-       issue as it falls due, shown here."), using `<angle-bracket>` placeholders when channel names are not supplied.
-       When the user already named cadence posting up front, replace that offer with one single line stating the cadence
+       issue as it falls due, shown here."), marking any missing name, e.g. `[open: responder channel]`. When the user
+       already named cadence posting up front, replace that offer with one single line stating the cadence
        authorization, that creating the tracking issue itself still needs a yes, and when the next update falls due.
        Include the fenced first internal update draft (labeled `Draft (not posted)`) in every active response first
        reply, and for settled non-security P1/P2 active outages also include the customer status-page draft from

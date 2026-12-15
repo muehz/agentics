@@ -93,5 +93,5 @@ Return a numbered list. Each finding has six lines:
   allowed kind it fails.
 - **Consequence:** what the plan would guess or what would ship wrong if it stays.
 
-End with one line, `Findings: <N> (<C> Critical, <I> Important, <M> Minor)`. Give no verdict on approval. The user
-approves the spec, not you.
+For a nonempty list, end with `Findings: <N> (<C> Critical, <I> Important, <M> Minor)`. Otherwise return only
+`No findings`. The caller derives readiness from the counts. Only the user can approve.

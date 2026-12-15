@@ -6,7 +6,9 @@ How a row is written, hashed, and guarded is in [flow-state.md](../../execute/re
 
 ## Which question
 
-Read the rows in order. The first match wins.
+Apply [Asking again](#asking-again) to each artifact before using the first matching row and before any follow-up. If
+the required spec decision must wait, hold the plan too. If the plan alone was deferred or declined and only the spec is
+due, use the spec question alone. Never include an unchanged deferral or decline in a new offer.
 
 | #   | Case                                                                                                    | Questions                                               |
 | --- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
@@ -23,6 +25,12 @@ names the tool for each host. Every mechanism writes the same rows.
 
 ## Before a question
 
+Recheck [solution questions](../../spec/references/draft.md#solution-questions) for a source spec and
+[plan gaps](step-procedures.md#step-4b-challenge-resolutions-blockers-and-unattended) for the plan. Ending a round
+leaves unanswered choices open. Report blockers and their effects. A scope blocker still prevents both separate and
+combined approval. Keep any active [decision round](../../routing/references/contracts/question-format.md) apart from
+the fixed approval questions.
+
 Follow [Decisions and evidence](../../routing/references/contracts/output-discipline.md#decisions-and-evidence). A
 [session plan](session-plan.md) has no work folder. Skip steps 2 and 3 for it. Retain its absolute path and offered
 content without a hash. A yes writes no `approve plan.md` or `order <n>` row here and nothing is staged or committed.
@@ -33,17 +41,20 @@ still takes every step and its own rows.
    nothing to change.
 2. Confirm the artifact is staged, or in the work folder under the `local` storage setting.
 3. Run `agx flow status --folder <work-folder>` and use each artifact's `hashes:` line, `text=<hash>`. Check
-   [review corrections](coverage-check.md#review-corrections) before offering the plan.
+   [review corrections](coverage-check.md#review-corrections) before offering the plan. If a required hash is missing,
+   hold the affected offer and decision rows. Never substitute a placeholder or a later hash.
 4. Summarize each artifact in at most five lines. Include goal, size, delivery order, tier and its
    [plain meaning](../../routing/references/contracts/vocabulary.md), what to inspect, remaining risks, verification and
    normal cadence. Explain it once. Use one local task commit per task, with separate failing-test, correction and
    revert commits when needed. In committed storage save plan and trail separately from code at wave and run boundaries
    and before handoff. Local storage never stages them. Identify standing orders covered by the decision. Give full text
    on request.
-5. Show what the reviews left open. For the plan: each presented plan review finding, each coverage warning, and
-   `self-read (not independent)` when the plan review was a self-read. For a spec: each finding the spec records under
-   **Further Notes** as `Spec review finding (presented)`, the `**Spec review:**` line's counts, and
-   `self-read (not independent)` when that line records a self-read.
+5. Show each presented plan review finding and coverage warning. For a spec show each `Spec review finding (presented)`
+   in **Further Notes** and the **Spec review** counts. A review verdict never grants approval.
+6. On each offer, including on resume, read each artifact's review line and the corresponding review row when present.
+   For each [self-read](../../routing/references/surface-dispatch.md#any-other-surface-generic-fallback), preface the
+   fixed question with the artifact, `self-read (not independent)` and its recorded reason. For a plan self-read, say
+   that `execute` will review every task at Stage 1.
 
 On Copilot, when the combined question goes through the question tool, show the summary and the findings in a chat
 message first. The load writes the first lines of the Copilot plan file, so it runs after the tier check, and those
@@ -92,33 +103,42 @@ silence. If the answer is ambiguous, hold and clarify only the unresolved choice
 | Answer                                  | Rows, in order                                                                                                     |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | Yes to the plan                         | `approve plan.md` ok, then one `order <n>` row per standing order, as [save-and-stage.md](save-and-stage.md) shows |
-| Yes to the spec question                | `approve spec.md` ok, with `next` `decompose ask for approval`; then ask the plan question                         |
+| Yes to the spec question                | `approve spec.md` ok, then ask the plan question only if due                                                       |
 | Yes to both on the combined question    | `approve spec.md` ok, then `approve plan.md` ok, then the `order <n>` rows                                         |
 | The spec alone on the combined question | `approve spec.md` ok, then `pause plan.md` with readiness pending                                                  |
 | Start without required spec approval    | Hold the plan. Record any explicit spec decline and pause for the missing decision                                 |
 | Explicit no to one or both              | `approve <artifact>` declined (evidence `none`) for each declined artifact, then `pause plan.md`                   |
-| "Not yet", or no answer                 | No `approve` row; write `pause plan.md` naming what remains                                                        |
+| "Not yet", or no answer                 | No `approve` row for that artifact. In `pause plan.md` distinguish deferred from unanswered decisions              |
 | An edit request ("yes, but change X")   | No `approve` row. Make the change, rerun what Step 5 says a revision needs, show it, and ask again                 |
 
 The commands:
 
     agx flow log decompose approve plan.md ok "<tier>: <signals>; <basis>" auto "execute run the plan" --folder <work-folder> --expect-blob <plan-hash>
     agx flow log decompose approve spec.md ok "<tier>: <signals>; <basis>" auto "<next>" --folder <work-folder> --expect-blob <spec-hash>
-    agx flow log decompose approve plan.md declined "<one line: what the user said>" none "decompose revise the plan" --folder <work-folder>
-    agx flow log decompose approve spec.md declined "<one line: what the user said>" none "spec revise the spec" --folder <work-folder>
+    agx flow log decompose approve plan.md declined "plan.md declined text=<plan-hash> <what the user said>" none "decompose revise the plan" --folder <work-folder>
+    agx flow log decompose approve spec.md declined "spec.md declined text=<spec-hash> <what the user said>" none "spec revise the spec" --folder <work-folder>
 
-The `<next>` of an `approve spec.md` row is `execute run the plan` when the plan row follows in the same answer, and
-`decompose ask for approval` otherwise. A no records no reason the user did not give: the `why` quotes or summarizes
-what they said.
+The `<next>` of an `approve spec.md` **ok** row is `execute run the plan` when the plan row follows in the same answer,
+and `decompose ask for approval` when the separate plan question is due. Otherwise use
+`decompose await the plan decision`. For a no, quote or summarize only what the user said alongside the artifact and its
+original offered hash.
 
-After the rows, Step 6 stages `state.tsv` and, on a yes to the plan, commits. A turn that ends with no plan approval
-ends with a `pause plan.md` row whose `next` names what remains.
+End a turn without plan approval with one `pause plan.md` row naming what remains. The first example defers only the
+plan. The second follows a spec decline row when the combined reply also explicitly defers the plan.
+
+    agx flow log decompose pause plan.md pending "plan.md deferred text=<plan-hash>" none "decompose await the user's decision" --folder <work-folder>
+    agx flow log decompose pause plan.md pending "spec.md declined text=<spec-hash>, plan.md deferred text=<plan-hash>" none "decompose await the user's decision" --folder <work-folder>
+
+Include each deferred or declined artifact with its own offered `text=<hash>` in the pause reason. Use the same waiting
+`next` for either outcome. Label an unanswered offer `unanswered` with its target. A spec-only yes leaves plan readiness
+pending without inferring a plan decision. Session plans keep their absolute path and content without plan rows or
+hashes. A spec keeps its own rows. After the rows, Step 6 stages `state.tsv` and, on a yes to the plan, commits.
 
 ## Asking again
 
-After a no or a "not yet", do not ask again about the same text. Any revision reopens the question, and the user can
-approve at any time by saying so. A user who later withdraws an approval they gave, in this skill's turn, writes
-`revoke <artifact>`:
+Apply [the shared rule](../../routing/references/contracts/approval.md#asking-again) on resume, including after a
+spec-only answer. An evidence request keeps the offer open. When the user withdraws an approval in this skill's turn,
+write `revoke <artifact>`:
 
     agx flow log decompose revoke plan.md ok "<one line: what the user said>" none "decompose revise the plan" --folder <work-folder>
 

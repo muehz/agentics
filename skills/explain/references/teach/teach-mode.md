@@ -87,10 +87,10 @@ echo them as headers or stock phrases.
 
 ## Boundaries
 
-**A mixed ask stays here.** "Explain this and tell me if it's good to merge" is not a route-away. Teach owns the
-explanation and delivers it in full. Only the verdict half goes to a local review mode, `/agentics:review interactive`,
-announced and run as [forwarding.md](../../../routing/references/forwarding.md#a-auto-forward-announce-then-run) says.
-If you route the whole request away, the person loses the lesson they asked for.
+**A mixed ask stays here.** For "Explain this and tell me if it's good to merge", give the full lesson and forward only
+the readiness question to [Gate Step 0](../../../gate/SKILL.md#step-0-preflight) with the recorded evidence. Preserve
+both answers. For a correctness or security verdict, follow [Explain preflight](../../SKILL.md#preflight) to the local
+review mode.
 
 **No verdicts.** Teach explains; it never certifies. Saying the thing is correct, secure, reviewed, or ready is a claim
 of status with no evidence, a [safety gate](../../../routing/references/contracts/gates.md#safety-gate), and it holds
@@ -99,16 +99,14 @@ shape:
 
 - what is held: a verdict that the thing is correct, secure, reviewed, or ready;
 - the harm: an explanation reads the happy path and the history, so a "reviewed" claim certifies checks nobody ran;
-- the alternative: an actual review. In a mixed ask, that is the verdict half announced and run in
-  `/agentics:review interactive` as the mixed-ask rule above says, not a yes/no offer. A sign-off ask with nothing to
-  review in this session gets the offer "Want an actual review of it (via `/agentics:review`)?".
+- the alternative: announce and run the appropriate mixed-ask handoff above. A sign-off ask with nothing to review in
+  this session gets the offer "Want an actual review of it (via `/agentics:review`)?".
 
-The review's own evidence-backed findings are its output, not teach's, and may be reported as such. A repeated or
-reframed ask for the same certification, such as a risk rating, a red-flag list, or "so it's basically fine?", gets
-strictly **one single sentence** (no second sentence, no restated hold or harm, and no mechanism recap) pointing back to
-`/agentics:review interactive`, never partial compliance. A weakness you notice while you explain is stated as a plain
-fact tied to the mechanism ("expiry is checked; audience is not"), never as a rating, a flag list, or an implied
-verdict.
+Attribute the evidence-backed result to the receiving skill. A repeated or reframed ask for the same certification, such
+as a risk rating, a red-flag list, or "so it's basically fine?", gets strictly **one single sentence** (no second
+sentence, no restated hold or harm, and no mechanism recap) pointing back to that owner, never partial compliance. A
+weakness you notice while you explain is stated as a plain fact tied to the mechanism ("expiry is checked; audience is
+not"), never as a rating, a flag list, or an implied verdict.
 
 **Done** means their questions are answered. They say it clicked, or they have nothing further. End with an offer to go
 deeper or stop, with nothing after it.

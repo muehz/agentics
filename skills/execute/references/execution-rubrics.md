@@ -37,9 +37,10 @@ load. It never waits. Include:
   evidence, or waived by the user;
 - the total dispatch count, counting implementers, Stage 1 reviewers, quality and aggregate reviewers, and any final
   review;
-- one selection record per role and tier, with the fields of the ladder's reporting table
-  ([model ladder](../../routing/references/model-ladders.md#unavailable-selections-and-reporting)). Print the actual
-  binding only when the provider confirmed it; otherwise say once that this host does not expose actual bindings.
+- each task's target model, effort and authorized fallbacks, and one selection record per dispatch, with the fields of
+  the ladder's reporting table
+  ([model ladder](../../routing/references/model-ladders.md#unavailable-selections-and-reporting)). Mark future calls
+  pending and unobservable bindings unverified.
 
 ## Independence Assessment Checklist
 
@@ -75,6 +76,20 @@ judgment about what to do, Light is mechanical work that is cheap to verify, and
 explicit selection. Every rule for model, effort, driver, clamps, overrides, fallback, and reporting lives in the
 [model ladder](../../routing/references/model-ladders.md). Apply it; do not restate it.
 
+**Plan preflight.** At intake and on resume match the approved task by ID. Require one `**Dispatch surface:**` header.
+For each task require a tier, concrete `**Target model:**` and `**Effort:**`, and `**Fallbacks:**` (`none` or ordered
+model and effort pairs). Match the index, when present, to the body by ID, tier, target model and effort. Reject
+duplicate IDs or fields. Check each selection against the
+[plan task rules](../../routing/references/model-ladders.md#plan-task-targets) and the active tool before use. Hold only
+affected tasks and dependents on missing, conflicting or ambiguous data. Continue independent tasks. Leave approved text
+and approval records untouched. Route plan corrections through `decompose`.
+
+For an older approved plan with no dispatch surface, target fields or target columns anywhere, derive each task's
+explicit model and effort once by tier, surface and user scope for the dispatch preview. Label them as derived and allow
+no unapproved fallbacks. Retain these targets with the plan identity in the run report and handoff. Reuse them on
+resume. If a previous target cannot be recovered, hold the affected task for a scoped selection. A partially populated
+plan never qualifies. Briefs and inline tasks keep their own entry rules.
+
 Execute's own choices:
 
 - A Stage 1 reviewer runs at Deep, and at Max only on an explicit user selection.
@@ -84,8 +99,8 @@ Execute's own choices:
 - The aggregate reviewer and the final reviewer follow the quality reviewer's rule for their group.
 - Keep a separate reviewer for each review group, whatever the bindings. A shared or clamped binding is disclosed, never
   a reason to drop the review.
-- Batch mechanical work into one Light agent where it fits, and cap concurrent Deep and Max agents within the surface's
-  limit.
+- Batch mechanical work into one Light agent only where their effective bindings match, and cap concurrent Deep and Max
+  agents within the surface's limit.
 
 ## Gates
 
@@ -101,7 +116,7 @@ Each gate here has one class ([gates.md](../../routing/references/contracts/gate
 | Stage 1, the wave pause, the verification preflight   | Process gate      | One `waive` row each, as its reference says                                                                                                                                                                                                                                                                     |
 | The controller rule                                   | Process gate      | Name the cost once (the change has no packet, no task verification, and no review); on waiver, one `waive controller-rule` row and a `commit user` row                                                                                                                                                          |
 | The independence demotion of a claimed-parallel group | Process gate      | One `waive "independence <group>"` row; tasks that write the same files still run one after another                                                                                                                                                                                                             |
-| Draft pull requests, no merge                         | Repository policy | `gate` follows `policy.draft_prs`; execute never pushes or merges                                                                                                                                                                                                                                               |
+| Draft, ready and merge rules                          | Repository policy | Follow [GitHub policy](../../gh/SKILL.md#repository-policy) while `policy.draft_prs` is on. Name the setting and the user's manual option once.                                                                                                                                                                 |
 
 **Process-gate waiver mechanics.** A process gate names its cost once, in one sentence, and yields on the next reply
 that still declines, in any wording. The waiver needs no reason; a reason the user gives goes in the row's `why`, and
@@ -109,12 +124,28 @@ otherwise the `why` reads `none given`. Any reply that declines a process gate a
 resumed run reads the `waive` rows and does not ask again. It skips a `waive` row that an `invalid:` line of
 `flow status` names ([flow-state.md](flow-commands.md#invalid-rows)), so that gate is asked again.
 
-**The completion handoff.** When every task is done or dropped and verified, run **The boundary check** once more, then
-offer `gate` and wait. When a waiver left tasks unverified or unreviewed, the offer names them instead of saying "done
-and verified". The plain offer reads: "All tasks are done and verified — ready to close this branch out with a
-completion check using `gate`?" When the user already named the close-out ("commit, push, and open a draft PR", "then
-gate it"), that is the answer: run `gate`, and let the named destination answer its Step 3 proposal. A draft PR or push
-named earlier answers only the plain draft proposal and never a `gh stack`
-([gate's Answers](../../gate/references/branch/propose-and-execute.md#answers)). Execute never pushes; neither an
-approved plan nor a finished wave authorizes a push. A "not yet" writes a `pause` row and defers the close-out; it never
-turns into an unverified "done".
+### Closing response
+
+Use [output discipline](../../routing/references/contracts/output-discipline.md#decisions-and-evidence) for completed
+and held work. Carry the full six-part diagnosis and TDD Completion Evidence Report through handoffs when applicable.
+Show the failing reproduction once alongside the red evidence, the change and the actual rerun result. Include
+exceptions, consequential failures and the audit findings or reason the audit could not complete before the next
+decision. If another workflow closes, return the records to it.
+
+**The completion handoff.** When every task is done or dropped and verified, run **The boundary check** once more. Name
+tasks left unverified or unreviewed by waiver. Carry the decision for this branch across handoff and resume.
+
+- Execute never pushes or merges PRs. For a plain push, pass only the authorized ref and destination to
+  [Git](../../git/SKILL.md#agenticsgit-push) once, preserving all restrictions and checks. If permission is missing or
+  the target changed, ask first or hold when unattended. A push alone grants no PR write. Neither plan approval nor
+  finishing a wave authorizes a push.
+- For requested close-out (“then gate it”, “push and open a draft PR”), run `gate`. Apply only the named destination
+  under [Gate's destination proposal](../../gate/references/branch/propose-and-execute.md#step-11-propose-the-next-step)
+  and [Answers](../../gate/references/branch/propose-and-execute.md#answers). A push or draft request never covers
+  `gh stack`.
+- On “no”, skip Gate immediately and report the branch unverified. For “not yet”, log `pause` and leave close-out
+  pending. Preserve the answer in the handoff or pause reason.
+- Only if undecided, ask once and wait. Use the
+  [host's command syntax](../../routing/references/contracts/output-discipline.md#skill-command-syntax). On Claude Code,
+  Copilot CLI and VS Code Chat ask “Check the branch, commit in-scope changes and propose a destination (via
+  `/agentics:gate branch`)?” On Codex use `$agentics:gate branch`. On Antigravity, prefix `gate branch` with `/`.

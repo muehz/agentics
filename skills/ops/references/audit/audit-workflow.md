@@ -169,7 +169,9 @@ After all six checks, produce a report with two parts:
     - stale (a finding; cite the changed source)
     - uncertain (give the reason it could not be checked)
 - **Findings.** The severity-ranked finding list from the six checks. Section-level findings (rollback, escalation,
-  owner, structure) appear only here, not in the step status.
+  owner, structure) appear only here, not in the step status. Keep the audit rating and give each finding its
+  [shared severity](../../../routing/references/contracts/severity.md#producer-mapping). Count open findings once across
+  all six checks. List Informational context separately.
 
 ```markdown
 # Audit: <runbook path>
@@ -185,22 +187,24 @@ threshold <M> days)
 
 ## Findings
 
+**Open:** <C> Critical, <I> Important, <M> Minor
+
 ### CRITICAL
 
-- <finding 1: check name, specific location, and recommended action>
+- **Critical** <finding 1: check name, specific location, and recommended action>
 
 ### HIGH
 
-- <finding 2>
-- <finding 3>
+- **Important** <finding 2>
+- **Important** <finding 3>
 
 ### MEDIUM
 
-- <finding 4>
+- **Minor** <finding 4>
 
 ### LOW
 
-- <finding 5>
+- **Minor** <finding 5>
 
 ## Recommended next steps
 

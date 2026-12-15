@@ -40,5 +40,6 @@ reviewer.
 The wave pause is a process gate ([gates.md](../../routing/references/contracts/gates.md#process-gate)). On "run all
 waves, don't stop", name the cost once: feedback then arrives only after everything has shipped, so rework found late
 spans every wave. On the next reply that still declines, run the remaining waves with no stop, post each boundary's
-report as you pass it, and write one `waive wave-pauses` row with the user's reason or `none given`. The run report
-shows `Wave pauses waived by user`, taken from that row. A resumed run reads the row and does not pause.
+report as you pass it, and write one `waive wave-pauses` row with the user's reason or `none given`. From that row,
+begin the waiver line in the run report with “Waived by the user: wave pauses” and explain that late feedback may
+require rework across waves. A resumed run reads the row and does not pause.

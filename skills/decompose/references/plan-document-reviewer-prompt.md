@@ -14,8 +14,10 @@ You run at the Deep tier, or at Max when the user selected Max for this review.
 - **The sources:** `<spec.md, intent.md, legacy design path, or "inline requirements in the plan's ## Requirements">`.
   Read only what a criterion below needs.
 - **The rules the author followed:** `skills/decompose/SKILL.md` (Plan Validation Checklist),
-  `skills/decompose/references/plan-template.md`, and `skills/decompose/references/proportionality-check.md`. Judge the
-  plan against these and the criteria below, nothing else.
+  `skills/decompose/references/plan-template.md`, `skills/decompose/references/proportionality-check.md`,
+  [implementation targets](step-procedures.md#implementation-targets) and the
+  [model ladder](../../routing/references/model-ladders.md). Judge the plan against these and the criteria below,
+  nothing else.
 - **Tasks in scope:** `<"every task", or on a pre-4.22 plan the task IDs the update adds or changes>`.
 - **Waivers:** `<"none", or the task IDs a recorded no-code waiver covers>`. Report no code block in those tasks.
 
@@ -28,8 +30,11 @@ workflow. Return findings; the author fixes them.
 
 - Every task has exact, repository-relative file paths and concrete acceptance criteria.
 - Every dependency between tasks is explicit, by task ID or `none`.
-- When the plan has a `## Task index`, each row matches its task's `ID`, title, `Role`, `Tier`, `Dependencies`, and
-  `Parallel group` fields, and, on a sliced plan, its slice.
+- Check the dispatch surface and every task’s target model, effort and fallbacks against the implementation target
+  rules, even for a legacy layout or a waived checklist. Any defect is Important.
+- Except for a legacy layout without an index, `## Task index` has one row per task matching its `ID`, title, `Role`,
+  `Tier`, `Target model`, `Effort`, `Dependencies`, `Parallel group` and, on a sliced plan, its slice. A missing or
+  mismatched target or effort is Important.
 - A risky operation has a Risk Notes row that says how to recover from it.
 - Every task carries a `**Packet review:**` field: `no`, or `yes` with a one-line reason. A missing field is Important,
   except on a plan where no task carries the field, where it is Minor.

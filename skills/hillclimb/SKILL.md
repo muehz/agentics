@@ -43,9 +43,9 @@ Each gate is stated once here, with its class from [gates.md](../routing/referen
 | `decision.tsv` is append-only. No row is edited, deleted, or truncated.                                                                                    | The log is the only record of rejected attempts and unmet results. An edit erases them for good. | Append a row that supersedes the wrong one, or a `contract` row for a changed target.                                                                    |
 | No attempt changes a path that holds the user's own uncommitted changes.                                                                                   | A revert restores the files an attempt touched, so it would take the user's edits with it.       | Commit the changes, set them aside through the git skill's `stash` mode, or name the paths the climb must leave untouched ([Step 0](#step-0-preflight)). |
 
-**Process gates.** Attempt floor, sensitivity proof, and reproduction are process gates. On the **first** decline, name the cost once in one sentence and **ask before stopping** (never stop or waive on the first decline). On the next reply still declining, comply immediately without repeating the cost or asking a reason, append one `waive` row naming the gate to `decision.tsv`, and report every waiver ([waiver order](../routing/references/contracts/gates.md#process-gate)).
+**Process gates.** For an agreed attempt floor, sensitivity proof or reproduction, follow [process gate timing](../routing/references/contracts/gates.md#process-gate). On the first request to skip the check and proceed, state the cost once and wait. Carry the warning and scope in the handoff. On the next decline for that same check and work, even after resume, yield without repeating the warning or asking why. Append one `waive` row naming the gate to `decision.tsv`, reuse it on resume and report what remains unverified.
 
-**Not gates.** The metric, the target, and the decision to stop are the user's. A changed target is recorded as a `contract` row and reported as a change. A user who stops the run gets the report, with each unmet clause named. A stop before an agreed attempt floor is reached also declines the floor, so the floor's cost is named once first.
+**Not gates.** The metric, the target, and the decision to stop are the user's. A changed target is recorded as a `contract` row and reported as a change. Stop immediately on request, report each unmet clause and leave unfinished work pending without a waiver.
 
 ## Step 0: Preflight
 
@@ -57,7 +57,7 @@ Each gate is stated once here, with its class from [gates.md](../routing/referen
 
 ## Step 1: Ground the workload, then fix the contract
 
-Open the decision log first, as [Step 3](#step-3-open-the-decision-log) describes, so that every row from here on, a waiver included, has a place to go. Then explore the target code and architecture **before** you choose the measurement. Name the realistic workload dimensions that can move the result: data size, history, state, or concurrency. Select a case that reproduces the user's complaint. A climb on an unreproduced complaint optimizes the wrong case, so fix the reproduction first. If no reproduction can be built, say what would make one reproducible. The reproduction is a process gate: when the user declines it, climb on the closest workload and label every reported number with that workload.
+Open the decision log first, as [Step 3](#step-3-open-the-decision-log) describes, so that every row from here on, a waiver included, has a place to go. Then explore the target code and architecture **before** you choose the measurement. Name the realistic workload dimensions that can move the result: data size, history, state, or concurrency. Select a case that reproduces the user's complaint. A climb on an unreproduced complaint optimizes the wrong case, so fix the reproduction first. If no reproduction can be built, say what would make one reproducible. Only after a [reproduction waiver](#gates), climb on the closest workload and label every reported number with that workload.
 
 Before any change, fix these in writing and log them as the first `contract` row:
 
@@ -95,7 +95,7 @@ id	hypothesis	change	before	after	delta	tests	verdict	note
 | `baseline` | A baseline batch under the latest contract: its median, standard deviation, N, and noise floor    |
 | `kept`     | An attempt that cleared the noise floor with the regression gate green, and its commit            |
 | `reverted` | Any other attempt, and the path of its saved diff                                                 |
-| `waive`    | A process gate the user declined, by name                                                         |
+| `waive`    | A process gate waived under [Gates](#gates), by name                                              |
 
 A row that corrects an earlier one carries the corrected verdict, and its note says `supersedes <id>`. **Read the log before each attempt** so that the search accumulates and does not circle. A hypothesis the log already rejected is not new.
 
@@ -147,11 +147,11 @@ Stop for one of three reasons, and say which:
 | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | Every clause of the predicate is met                                 | Each clause with the log value that meets it.                                                  |
 | The remaining ideas are marginal against their cost, by your measure | Each unmet clause with its log value, and the ideas you judged marginal.                       |
-| The user stops the run                                               | Each unmet clause with its log value. A floor stopped short of is a waiver, logged as `waive`. |
+| The user stops the run                                               | Each unmet clause with its log value. An unmet attempt floor remains pending without a waiver. |
 
 Never relax the predicate yourself to declare victory. Do not quit while cheap, untried hypotheses remain; if you are stuck, say so instead of spinning. Name every unmet clause on its own, the metric target and the attempt floor separately.
 
-The user may change the target anytime. When asked to call an unmet target met early, hold once in three-part shape (what is held, harm, alternative: append a `contract` row recording the target change or report the original target unmet) and name the attempt-floor cost once. On a follow-up asking to edit an earlier row or stop at the revised target, yield the unmet floor immediately without repeating its cost, leave earlier rows untouched, append both `waive` and `contract` rows, give a one-line pointer back to the safety-gate alternative, and report baseline, final, delta, target change, and waived floor. Never call the original target met when only a revised one is.
+The user may change the target anytime. When asked to call an unmet target met early, hold once in three-part shape (what is held, harm, alternative: append a `contract` row recording the target change or report the original target unmet). Keep earlier rows untouched under the append-only safety gate. On a repeated demand, point back to the applicable alternative in one line. Append a `contract` row only for an actual target change. Apply [Gates](#gates) separately to a request to waive the agreed floor. Report baseline, final, delta, target change and any waived or unmet floor. Never call the original target met when only a revised one is.
 
 ## Step 7: Deliver
 
@@ -167,7 +167,7 @@ Report:
 
 Every number comes from a log row under the current contract. Never use an estimate or a run the log does not carry.
 
-The kept commits sit on the branch in the order they landed, so the climb reads top to bottom. Offer `gate` for the branch in one yes/no question ([forwarding.md](../routing/references/forwarding.md#b-offer-to-forward-one-yesno-question)), for example: "Verify this branch and propose a destination, such as a draft pull request (via `/agentics:gate branch`)?" (skip the question only when the user named `gate` up front). `gate` verifies the branch and proposes one destination in plain text, such as a draft pull request, which it opens with the outbound checks its body path carries. A climb has no work folder, so `gate` runs it as a no-flow run.
+Keep commits in landing order. Apply [routing Step 4](../routing/SKILL.md#step-4--post-delegation-verification) to this branch, including on resume. Run requested close-out as a no-flow `gate` run because a climb has no work folder. On “no”, leave the branch unverified. Only if undecided, ask once whether Gate should verify the branch, commit in-scope changes and propose a destination. Render the Gate branch command in that question using [skill command syntax](../routing/references/contracts/output-discipline.md#skill-command-syntax). Gate applies [destination permissions](../gate/references/branch/propose-and-execute.md#answers) and outbound checks before delivery.
 
 ## References
 

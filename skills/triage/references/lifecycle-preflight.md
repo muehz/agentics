@@ -42,9 +42,8 @@ Print the notes in one block before anything else:
 - `dirty:` lines: "Working tree has uncommitted changes; triage leaves them untouched:" and the paths.
 - `in-progress:` lines: "A git operation is in progress in this checkout; triage works in its own worktrees and leaves
   it alone."
-- `kept-branch:` and `kept-worktree:` lines: "An earlier triage run of this PR kept these branches and worktrees." Name
-  them, and say that `/agentics:git worktrees prune` removes them once their work is no longer wanted. The branch prefix
-  `triage/pr-{PR_NUM}/` matches this PR's branches and no other PR's.
+- Name the `kept-branch:` and `kept-worktree:` entries from earlier runs of this PR. The prefix `triage/pr-{PR_NUM}/`
+  selects only this PR. Worktree removal leaves branch refs intact.
 
 Branches an older triage version kept under `triage/{source}-{PR_NUM}-…` are not listed; they never collide with this
 run's names.
@@ -127,17 +126,17 @@ holds for both `yes` and `run-approved` unless it names one value.
 [source-detection.md](source-detection.md) shows, once, and record its `footer` and `checkmarx_accounts` values. The
 PR's head never supplies them.
 
-**Decide what the run may do.** Pushing the fixes and posting the replies and the rollup are outward effects. They are
-authorized when the invocation or the request named them, as
-[approval.md](../../routing/references/contracts/approval.md#steps-named-up-front) says. The first row that matches
-decides.
+**Record scope now, without pausing.** Apply [Authorization](../SKILL.md#authorization) to the push, thread replies and
+summary separately. Direct or scheduled Triage PR commands cover all three unless restricted. Carry only the user's
+actual grants through a handoff. Do the permitted local work even when publication is undecided.
 
-| The run was started by                                                           | Push and post                                                                                                                      |
-| -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `/agentics:triage pr <N>`, typed or in a scheduled run's invocation              | Authorized. Both are named.                                                                                                        |
-| A request in words that names the push, the replies, or the PR's comments        | Authorized, for what it named.                                                                                                     |
-| A request in words that names neither (for example "can you get it cleaned up?") | Ask one question first: "This pushes the fixes to `{PR_BRANCH}` and posts replies and one summary comment on #{PR_NUM}. Go ahead?" |
-| An unattended run whose invocation named neither                                 | Not authorized. The run does its local work and reports in the session.                                                            |
+**One offer for unspecified publication.** Only for the attended cleanup case in Authorization, after local checks and
+before the first outward action, show the complete proposed rollup and replies verbatim with concrete values, markers,
+header, table, full sections and applicable footer. Use the blocked variant when required. Label projected outcomes as
+conditional on a verified push. Name only eligible actions and their targets, for example “This pushes the fixes to
+`{BASE_REMOTE}/{PR_BRANCH}` and posts replies and one summary comment on #{PR_NUM}. Go ahead?” Ask once for the bundle.
+Use the answer throughout, including in the git push workflow. Skip the question if nothing can go out. Never ask again
+for a settled action.
 
 **No one in a triage run re-runs a check**, in any form and under any authorization: no `gh run rerun`, no
 `gh workflow run`, no re-run or re-request call to the Actions or Checks API, and no empty commit or push made to start
@@ -145,24 +144,30 @@ CI again. The Checks adapter states the same rule as [No re-runs](checks/checks-
 looks transient is its `intervention`, as the [tier policy](checks/checks-tier-policy.md) says; the developer decides
 whether to re-run it.
 
-On a no, or with no authorization, the run still detects, fixes and integrates locally, and it reports the result and
-the reply drafts in the session. It pushes nothing and posts nothing, and Phases 5.6 to 7 do not run.
-
-**The opening line.** Say in one line what the run will do, before Phase 0.4: the PR, whether it will push and post,
-and, for fork code, that nothing from the fork will run on this machine.
+**The opening line.** Before Phase 0.4 name the PR and say which actions will run, wait for the offer or stay local. For
+fork code, state whether execution is permitted. With no publication permission after any offer, keep the local results
+and drafts in the session, skip push and posting, and follow the applicable cleanup or abort rules.
 
 **Fetch the PR head.** Resolve the base remote with the git skill's [resolver](../../git/references/base-and-remote.md)
 and take its `base-remote` line as `{BASE_REMOTE}`. The pull request's head ref lives on the base repository for
-same-repo and fork PRs alike.
+same-repo and fork PRs alike. Use a fresh `{RUN_ID}` from 0.3 for this run alone, including both fetches. If a
+destination is occupied or unreadable, leave it alone and stop the fetch. On a confirmed collision, clean up only this
+run's refs and restart 0.3 with a fresh ID before any worktree creation. Record only refs created by successful fetches
+and their printed SHAs for [cleanup](lifecycle-publish.md#58--cleanup) on every exit.
 
 ```bash
-git fetch --no-tags "{BASE_REMOTE}" "+refs/pull/{PR_NUM}/head:refs/remotes/triage/pr-{PR_NUM}" || { echo 'fetch: failed'; exit 1; }
-printf 'fetched: %s\n' "$(git rev-parse refs/remotes/triage/pr-{PR_NUM})"
+ref="refs/remotes/triage/pr-{PR_NUM}-{RUN_ID}/head"
+state=0
+git show-ref --verify --quiet "$ref" || state=$?
+[ "$state" = 1 ] || { echo 'fetch: occupied or unreadable'; exit 1; }
+git fetch --no-tags --no-prune --no-write-fetch-head --refmap= "{BASE_REMOTE}" "refs/pull/{PR_NUM}/head:$ref" || { echo 'fetch: failed'; exit 1; }
+sha=$(git rev-parse --verify "$ref") || exit 1
+printf 'fetched: %s\n' "$sha"
 ```
 
-A `fetch: failed` stops the run and reports git's message. When `fetched:` differs from `{PR_REMOTE_SHA}`, the PR moved
-between the two reads: run 0.3's first block again and use its values. Then set `{PR_HEAD_SHA}` to `{PR_REMOTE_SHA}`.
-Every worktree starts from `{PR_HEAD_SHA}`, never from `HEAD`.
+A `fetch: failed` or unreadable destination stops the run and reports git's message. When `fetched:` differs from
+`{PR_REMOTE_SHA}`, the PR moved between reads. Clean up this run's temporary refs and restart 0.3 with a fresh ID. On a
+match set `{PR_HEAD_SHA}` to `{PR_REMOTE_SHA}`. Every worktree starts from `{PR_HEAD_SHA}`, never from `HEAD`.
 
 ### 0.4 — Sync with the base branch
 
@@ -181,13 +186,18 @@ the PR would still have to merge past.
 
 The rows are exclusive in this order: `--no-sync` first, then fork code, then the ancestry check. The two `skipped` rows
 end this step before the block below: it does not run, so nothing fetches the base, creates a sync worktree, or
-dispatches the base-sync specialist. Fork code creates no sync worktree and runs no setup, baseline, check, formatter,
-generator or other command from the PR's head.
+dispatches the base-sync specialist. Neither fork mode syncs. Only `{FORK}=yes` forbids all execution from the PR head.
+For `run-approved`, later phases run setup, baseline and verification.
 
 ```bash
-git fetch --no-tags "{BASE_REMOTE}" "+refs/heads/{BASE_BRANCH}:refs/remotes/triage/pr-{PR_NUM}-base" || { echo 'fetch: failed'; exit 1; }
-printf 'base-sha: %s\n' "$(git rev-parse refs/remotes/triage/pr-{PR_NUM}-base)"
-if git merge-base --is-ancestor refs/remotes/triage/pr-{PR_NUM}-base "{PR_HEAD_SHA}"; then
+ref="refs/remotes/triage/pr-{PR_NUM}-{RUN_ID}/base"
+state=0
+git show-ref --verify --quiet "$ref" || state=$?
+[ "$state" = 1 ] || { echo 'fetch: occupied or unreadable'; exit 1; }
+git fetch --no-tags --no-prune --no-write-fetch-head --refmap= "{BASE_REMOTE}" "refs/heads/{BASE_BRANCH}:$ref" || { echo 'fetch: failed'; exit 1; }
+sha=$(git rev-parse --verify "$ref") || exit 1
+printf 'base-sha: %s\n' "$sha"
+if git merge-base --is-ancestor "$sha" "{PR_HEAD_SHA}"; then
   echo 'sync: up to date'
 else
   git worktree add -b "triage/pr-{PR_NUM}/sync-{RUN_ID}" "{WT_PARENT}/triage-pr-{PR_NUM}-sync-{RUN_ID}" "{PR_HEAD_SHA}" \
@@ -221,7 +231,7 @@ later; an older git stops the run with its error. One that touches a path in
 2. Push nothing.
 3. Dispatch no source.
 4. Keep the sync worktree and branch intact per the abort contract below, and name both in the session report.
-5. When posting is authorized, post the blocked rollup (`## Triage summary`,
+5. Apply 0.3 to the summary alone. Only with summary permission post the blocked rollup (`## Triage summary`,
    `**Verdict:** Blocked on base sync · **1 needs you** | **Run:** {RUN_DATE}`, and the open `> [!CAUTION]` block inside
    `<!-- agentics:triage:section:base-sync -->` mentioning `@{PR_AUTHOR}`; see `rollup-template.md`, "Blocked base sync
    variant").
@@ -235,9 +245,9 @@ treat line numbers as possibly stale. Thread replies target thread IDs, not line
 **Re-runs** after a successful push find the PR `up to date`, since the pushed head already contains the prior sync.
 
 **`--source merge-conflicts`.** Merge Conflicts is not a Phase 1 detection source, so this step handles this invocation
-shape entirely. Run Phase 0 and 0.4 only: no source detection, no per-source worktree, no subagent. The orchestrator
-pushes a merged sync (5.1, 5.5–5.8). The rollup renders the table header with no rows and the Base sync block. A fresh
-command holds no earlier rows to list (see 6.4). A `blocked` sync posts that block open under the header. On
+shape entirely. Skip source detection, source worktrees and source dispatch. For a merged sync, run 5.1 and 5.5–5.8
+under the same permissions and offer as any push. The authorized summary renders the table header with no rows and the
+Base sync block. A fresh command has no earlier rows to list (6.4). Follow the blocked rule above on `blocked`. On
 `up to date` or `skipped — fork PR` there is nothing to push, so do these steps:
 
 1. Say so in the session.
@@ -256,6 +266,6 @@ Phase 3 dispatch, and the Phase 5 push.
 1. Leave every worktree and branch of this run (`{WT_PARENT}/triage-pr-{PR_NUM}-*-{RUN_ID}` and
    `triage/pr-{PR_NUM}/*-{RUN_ID}`) intact for inspection or a rerun.
 2. Print the exact branch names so the user knows where their work lives.
-3. Remove nothing and delete no branch.
+3. Remove only the run's temporary fetch refs per Phase 5.8. Keep all branches and worktrees.
 
 A later triage run lists the kept branches and worktrees in its Phase 0.1 notes.

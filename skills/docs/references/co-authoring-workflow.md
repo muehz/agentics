@@ -3,8 +3,9 @@
 # Co-authoring workflow (build mode)
 
 Full detail for the three-stage build workflow in the `docs` skill. Questions use the decision-question format in
-[question-format.md](../../routing/references/contracts/question-format.md). Ask a question only when its answer changes
-the document.
+[question-format.md](../../routing/references/contracts/question-format.md). Reuse prior answers. Ask only what changes
+the document. Give each independent decision its own question in the same round. Leave dependent choices open until
+their inputs are known. If the user ends the round, stop asking and mark the remaining gaps with their effect.
 
 ---
 
@@ -83,9 +84,10 @@ your surface's `str_replace` / `Edit` equivalent. Never reprint the file.
 
 ### Step 2: one full-draft review
 
-Present the complete draft. Ask one review question: which sections need work, and what are the answers to the
-`[open: …]` markers. Flag any section you drafted with low confidence and recommend it for drill-down. The user may edit
-the file directly or tell you what to change. When they edit it, read it again before your next edit.
+Present the complete draft and one review round. Ask which sections need work, recommending any you drafted with low
+confidence. Give each independent decision behind an `[open: …]` marker its own question and recommendation. Keep
+unanswered markers visible. The user may edit the file directly or tell you what to change. When they edit it, read it
+again before your next edit.
 
 ### Step 3: section drill-down (on request only)
 
@@ -133,15 +135,16 @@ stage** rule covers that.
 **Goal:** Test the document with a fresh subagent that has no context from this conversation. Verify that the document
 works for readers.
 
-**Dispatch mechanism:** Dispatch one subagent for the whole stage through the session's native dispatch path (see
-[surface-dispatch.md](../../routing/references/surface-dispatch.md)). Pass only the document content, the Step 1
-questions, and the Step 3 checklist in the task prompt. A re-test after fixes is one more dispatch of the same shape.
+**Dispatch mechanism.** Dispatch one **Standard** reader for the whole stage using the
+[model ladder](../../routing/references/model-ladders.md) and
+[native dispatch](../../routing/references/surface-dispatch.md). Pass only the document content, the Step 1 questions,
+and the Step 3 checklist in the task prompt. A re-test after fixes is one more dispatch of the same shape.
 
-**Fallback when no isolated dispatch is available.** Do not skip Stage 3. Do not answer the questions in the authoring
-conversation as if a fresh reader had answered them. Run a **simulated fresh-read**. Answer each Step 1 question and
-each Step 3 check from the document text alone. Label the result `Simulated fresh-read: no isolated subagent available`
-in the Stage 3 report and wherever you cite the result. State that a simulated read is weaker, because the author cannot
-fully forget their context. Never report it as testing by a fresh subagent.
+**Fallback when isolated dispatch is unavailable or refused.** Do not skip Stage 3. Answer each Step 1 question and each
+Step 3 check from the document text alone. In the report and wherever you cite this result, including approval prompts,
+give the [fallback label](../../routing/references/surface-dispatch.md#any-other-surface-generic-fallback)
+`self-read (not independent)` and the reason. Explain that the author cannot fully forget their context. Treat an
+existing `Simulated fresh-read` the same way. Neither counts as testing by a fresh subagent.
 
 ### Step 1: predict reader questions
 
@@ -151,8 +154,8 @@ Generate 5–10 questions that real readers would ask when they first find this 
 
 The subagent answers every question from the document content alone. It has no context from the authoring conversation.
 
-In the Stage 3 report (whether from a fresh subagent or a `Simulated fresh-read`), explicitly summarize **both** what
-the reader got **right** and what it got **wrong** (or could not answer) across the predicted questions.
+In the Stage 3 report (whether from a fresh subagent or a self-read), explicitly summarize **both** what the reader got
+**right** and what it got **wrong** (or could not answer) across the predicted questions.
 
 ### Step 3: additional checks
 

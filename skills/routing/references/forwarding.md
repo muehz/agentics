@@ -20,19 +20,19 @@ explicit implementation exception below. Otherwise, use the behavior that the
 
 ## Explicit invocation
 
-An explicit invocation is the user naming the skill for this request, as a slash command or in plain words. Under an
-explicit invocation, each `## Don't use when` row of the named skill is one of two kinds. Each row is marked with its
-kind.
+An explicit invocation is the user naming the skill for this request, as a slash command or in plain words. Check for a
+**safety stop** first, even on explicit invocation. If users are affected now, announce and run `/agentics:ops response`
+at once so containment can begin. Skip the handoff question. This grants no extra permissions. A drill or past incident
+follows normal routing. A failure without current impact follows the usual diagnosis rules.
+
+Mark each redirect with its kind. For ordinary redirects under explicit invocation:
 
 - A **cannot** row names a deliverable that no mode of the skill produces, such as `/agentics:git` asked to open a pull
   request. The skill forwards by this protocol.
 - A **better elsewhere** row names work the skill can do but another skill does better, such as a one-line edit under
   `/agentics:forge`. The skill says so in one line, names the other skill, and runs.
 
-When the model loads a skill on its own, from a description match or a forward, every row applies.
-
-A stop that protects safety rather than ownership, such as an active incident, is not a route-away. This protocol does
-not carry it anywhere.
+When the model loads a skill from a description match or a forward, both ordinary kinds follow the protocol.
 
 ## Explicit implementation request
 
@@ -57,7 +57,8 @@ target's own approval gates.
 A route is already settled when one of these holds:
 
 - the user named the phase skill themselves (`/agentics:gate branch`, or the same request in words);
-- the plan for this item meets [plan readiness](chain-phases.md#plan-readiness) after all required checks;
+- the target is execute for this plan and [plan readiness](chain-phases.md#plan-readiness) holds after all required
+  checks;
 - the user named the step in the request, its turn has come, and it touches what the user named.
 
 That is the answer the offer would ask for. When a route is settled, announce it in one line and run. Do not ask the
@@ -68,11 +69,11 @@ posting a named comment or issue. It is settled in every skill, with no second q
 named. A named post that a skill previews first is the exception, as
 [approval.md](contracts/approval.md#a-named-post-a-skill-previews-first) says.
 
-The target's consent gates for anything the user did not name still fire, such as gate's push boundary and execute's own
-gates. Gate's Step 3 proposes a draft PR against the base. It proposes a `gh stack` layer instead when the branch builds
-on one open PR or a linear chain of them. An open spec gap withholds both. A draft PR or push named earlier answers only
-the plain draft proposal. It never authorizes a stack. A stack needs its own yes
-([gate's Answers](../../gate/references/branch/propose-and-execute.md#answers)).
+The target still checks consent for anything the user did not name. For branch close-out, follow
+[Gate's destination proposal](../../gate/references/branch/propose-and-execute.md#step-11-propose-the-next-step) and
+[Answers](../../gate/references/branch/propose-and-execute.md#answers). An open spec gap withholds delivery. A push
+alone covers only the named ref and destination. Creating a PR or refreshing its body requires consent for that action.
+A `gh stack` proposal needs its own yes.
 
 Naming execution up front settles the handoff only. Require [the plan decision](contracts/approval.md#plan-decisions)
 and check [plan readiness](chain-phases.md#plan-readiness) before implementing a plan, including on explicit invocation.
@@ -96,8 +97,8 @@ current approval alone cannot settle changed sources.
 
 ## Target classification
 
-The one list of how a route-out reaches its target. A caller passes the input, the authorization the user already gave,
-and the requested scope. It never reclassifies the target.
+The one list of how a route-out reaches its target. A caller passes the request, target, restrictions, decisions,
+evidence and any permission already granted for that action and target. It never reclassifies the target.
 
 Read the rows in order: the first match wins. Check [the settled route](#the-route-is-already-settled) before the table:
 a settled route removes an offer's question and changes no other row.
@@ -105,7 +106,7 @@ a settled route removes an offer's question and changes no other row.
 | Target                                                                                                                                                      | Behavior                 | Why                                                                                                                    |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
 | `/agentics:review feedback`, `/agentics:review interactive`, `/agentics:review axes`, `/agentics:challenge`, `/agentics:diagnose`, `/agentics:zealot tests` | A. auto-forward          | Local only. See the note on `/agentics:zealot tests` below the table.                                                  |
-| `/agentics:gate` for a readiness question ("Is this ready to merge?")                                                                                       | A. auto-forward          | Its Step 0 refreshes the evidence read-only, answers, and runs nothing                                                 |
+| `/agentics:gate` for a readiness question ("Is this ready to merge?")                                                                                       | A. auto-forward          | Step 0 reads recorded evidence only and runs no command.                                                               |
 | `routing`, `/agentics:intent`, `/agentics:spec`, `/agentics:decompose`                                                                                      | A. auto-forward          | They select a phase or write local lifecycle artifacts. Their own approval questions still fire.                       |
 | `/agentics:execute` with missing or invalid required sources                                                                                                | to the source owner      | Resolve intent, specification and coverage first.                                                                      |
 | `/agentics:execute` with missing required review, unresolved corrections or unwaived blocking coverage                                                      | to `/agentics:decompose` | Name the gap.                                                                                                          |
@@ -150,7 +151,7 @@ the [target classification](#target-classification) above.
 | A request no skill owns after the ambiguity ladder                | No skill                                  |
 | Writing a decision record                                         | `docs`                                    |
 | Implementing test-first, or adding tests                          | `tdd`                                     |
-| A readiness question asked as `/agentics:gate`                    | `gate check`                              |
+| Merge readiness, direct or forwarded                              | `gate` Step 0                             |
 | A wording, typo, link or one-line correction to an Agentics asset | `forge`                                   |
 | A request worded as creation of standard files                    | `scaffold init`                           |
 | Push and force-push                                               | `git`                                     |
@@ -159,9 +160,6 @@ the [target classification](#target-classification) above.
 
 A "No skill" owner is a boundary statement: the skill says it has no workflow for the job, and the session may do the
 work directly.
-
-A readiness question that a skill forwards goes to `/agentics:gate` by the target classification above, which answers
-from its read-only refresh.
 
 The last three rows are pointer rows, decided by the rules on who writes to Git: the [git skill](../../git/SKILL.md)
 states the rule for a push and a force-push, and [session-storage.md](session-storage.md#worktrees-and-ignore-rules)
@@ -181,23 +179,24 @@ not count.
 
 - Consent questions inside the target still fire. Auto-forward hands over the input. It never pre-answers the target's
   own gates.
-- A forward to `/agentics:review` names one of the local modes above explicitly. Never use `post`, which posts a public
-  PR comment.
+- For finished work name the [local review mode](../../review/SKILL.md#which-mode) before dispatch. Use `interactive`
+  for a PR, file or supplied diff and `axes` for a branch, tag or commit. Keep `axes --security` for a security review
+  and `feedback` for a reviewer thread. Never forward to `post`.
 
 ## B. Offer-to-forward: one yes/no question
 
-Use this behavior when the table marks the target as an offer. Examples are `/agentics:triage pr` (auto-posts
-bot-finding replies and pushes once) and `/agentics:gate` (can merge locally or push a draft PR). `/agentics:execute` is
-never an offer: the table gives each `/agentics:execute` case its own row. Ask one yes/no question that names the
-target's side-effect scope. Forward only on yes:
+When the table marks a target as an offer, ask one yes/no question naming the effects. Forward only on yes. Use the
+specific rows for `/agentics:execute`, which is never an offer. For [PR triage](../../triage/SKILL.md#authorization),
+carry only authorized actions. Naming the skill grants no push or post.
 
-> This PR has 3 unresolved threads plus bot findings. Settle them all in one coordinated pass (via
-> `/agentics:triage pr`)? It integrates fixes, pushes once, and posts bot-finding replies (human replies stay drafts).
+> This PR has three unresolved threads and bot findings. Prepare local fixes and draft replies without pushing or
+> posting (via `/agentics:triage pr`)?
 
 Name what runs and what does or does not post. A phase-boundary question reads as natural English. Describe the step in
-plain English first. Put the invocation in parentheses at the end. The parenthetical carries the leading slash and names
-the skill and mode only, never argument placeholders. Never lead with the command. For example: "Ready to close this out
-(via `/agentics:gate branch`)?"
+plain English first. Put the invocation in parentheses at the end. Use the
+[host's command syntax](contracts/output-discipline.md#skill-command-syntax) with only the skill and mode. Omit argument
+placeholders. For example, ask “Ready to close this out (via `$agentics:gate branch`)?” on Codex. Use
+`/agentics:gate branch` on Claude Code, Copilot CLI and VS Code Chat. On Antigravity, prefix `gate branch` with `/`.
 
 **On "no", stay where you are.** A declined forward does not become permission to do the target's work under another
 heading. Stay inside the forwarding skill's own read-only scope. Report what it already fetched. Ask what the user wants

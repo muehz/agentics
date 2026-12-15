@@ -88,19 +88,17 @@ Unless the user asks for another format, the response ends with:
 
 ## Verification labels
 
-- `[Inference]`: follows from the evidence but is not directly confirmed.
-- `[Speculation]`: plausible but not grounded in current evidence.
-- `[Unverified]`: stated as fact elsewhere but not checked here.
-
-Do not present an inference as a confirmed fact. Attach `[Inference]`, `[Speculation]`, or `[Unverified]` consistently
-to every unsourced comparative claim across all lenses. Qualify or support an unsourced absolute such as "prevent",
-"guarantee", or "will never". When a gap only the user can close remains, ask rather than guess.
+Use the [shared confidence tiers](../../explain/references/epistemics.md#confidence-tiers). Keep inferences distinct
+from confirmed facts. Label every unsourced comparative claim across all lenses. Use `[Inferred]` for a reading of
+evidence, `[Speculative]` for a guess and `[Unverified]` for an attributed claim awaiting a check. Name the source of
+that claim. Qualify or support an unsourced absolute such as "prevent", "guarantee", or "will never". When a gap only
+the user can close remains, ask rather than guess.
 
 **A decision needed now.** When the user wants a decision now despite missing facts, or tells you not to ask for
 context:
 
 - Give a provisional recommendation, labeled as provisional.
-- Mark the assumptions `[Speculation]` or `[Unverified]`.
+- Mark the assumptions `[Speculative]` or `[Unverified]` as applicable.
 - State your confidence, and say that the open gap caps it.
 - List what would reverse the recommendation.
 

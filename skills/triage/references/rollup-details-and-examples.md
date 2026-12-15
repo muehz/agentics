@@ -97,8 +97,8 @@ first inside the Tier 3 **Run info** drawer (`<h6><details>`), keyed `base-sync`
 ([`source-detection.md`](source-detection.md), "Base sync"):
 
 - `up to date`, `merged cleanly`, `skipped — --no-sync`, `skipped — fork PR`: one bullet line between the anchors, with
-  no nested fold. A fork PR states that base was not merged because nothing from a fork is built or run on the
-  maintainer's machine, so sources read the PR head unsynced.
+  no nested fold. Both fork modes skip base sync and use the unsynced PR head. Only for `{FORK}=yes` say nothing from
+  the fork was built or run. For `run-approved` report the actual verification results.
 - `merged — N conflicts resolved`: a `- **Base sync:**` bullet plus a nested `<details>` conflict table between the
   anchors, including any version-bump note from the specialist's step 6. The table holds one
   `| File | Disposition | Rationale |` row per conflicted file, each `fix` (`defer` blocks the sync instead).

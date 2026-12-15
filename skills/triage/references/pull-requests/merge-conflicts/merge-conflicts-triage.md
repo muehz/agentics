@@ -25,8 +25,9 @@ not in this file.
 ## Inputs
 
 From Phase 0.4, the orchestrator passes the base branch name (`{BASE_BRANCH}`), the PR branch name (`{PR_BRANCH}`),
-`{PR_HEAD_SHA}`, and `{BASE_SHA}`, the base commit it fetched to `refs/remotes/triage/pr-{PR_NUM}-base`. There is no
-conflicted-file list, because this specialist runs before detection and discovers conflicts itself, from the merge.
+`{PR_HEAD_SHA}`, and `{BASE_SHA}`, the base commit it fetched to `refs/remotes/triage/pr-{PR_NUM}-{RUN_ID}/base`. There
+is no conflicted-file list, because this specialist runs before detection and discovers conflicts itself, from the
+merge.
 
 ## Workflow
 

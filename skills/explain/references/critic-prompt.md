@@ -52,7 +52,7 @@ needs to do and how it will need to evolve.
 
 For each finding:
 
-1. **Severity**: `structural` | `concern` | `observation`
+1. **Category**: `structural` | `concern` | `observation`
     - `structural`: a fundamental architectural problem. Wrong abstraction boundary, broken data model, coupling that
       will block future work
     - `concern`: a real issue that makes the system harder to work with or reason about, but not fundamentally broken
@@ -63,6 +63,8 @@ For each finding:
    dependency chain.
 4. **Impact**: what the issue costs. Harder to test? Harder to change? Performance cliff at scale? Be concrete about the
    consequence.
+5. Give the [shared severity](../../routing/references/contracts/severity.md) by impact, independent of category and
+   recommendation.
 
 ## What to Avoid
 
@@ -78,12 +80,12 @@ If the architecture is sound, say so. An empty critique is a valid outcome.
 ```
 ## Findings
 
-### 1. [Severity] Short title
+### 1. [Shared severity] [Category] Short title
 **Components**: Which parts of the system are involved
 **Finding**: What's wrong architecturally
 **Evidence**: Concrete code references
 **Impact**: What this costs in practice
 
-### 2. [Severity] Short title
+### 2. [Shared severity] [Category] Short title
 ...
 ```

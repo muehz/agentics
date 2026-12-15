@@ -61,29 +61,32 @@ and no exception. A task with neither a red row nor a test that covers it is rep
 This step runs once Step 7 passed, found no tests, could not run, or the user accepted its failure. Nothing here asks
 the user to opt in, and nothing posts.
 
-**1. Review.** The review is a process gate. `--no-review`, or a plain-language skip, declines it: say once what goes
-unseen ("Standards, Spec and Security will not see this diff"), write `waive review`, and record `Review: waived`. On a
-security-sensitive diff (auth, crypto, input handling, IaC, or a dependency manifest), a declined review still runs the
-fast Security lane alone, composed from
-[security-fast-scan.md](../../../review/references/security/security-fast-scan.md) over the same target, and its line
-says "Standards and Spec will not see this diff; the fast Security lane still runs". Even when the review is declined,
-always still run the controller audit (item 3) and the red-commit check (item 4) alongside any fast Security lane, and
-never record `Security: waived` or `Review: run`.
+**1. Review.** Branch review is a process gate. Apply [waiver timing](../emission.md#the-waive-row). For a plain skip,
+explain once which lanes will not see this diff and wait. Yield on a second decline, even after resume. Explicit
+`--no-review` preselects the skip after stating the cost once. In either waiver path write `waive review` once and
+record `Review: waived`.
+
+On waiver, normally omit Standards, Spec and Security. For auth, crypto, input handling, IaC or dependency manifest
+changes, name only Standards and Spec as omitted and still run the
+[fast Security lane](../../../review/references/security/security-fast-scan.md) alone on the pinned target. Always run
+the controller audit (item 3) and red-commit check (item 4). A review waiver never records `Security: waived` or
+`Review: run`.
 
 Pin the target first. Both must hold: `git -C "$FEATURE_WORKTREE" rev-parse HEAD` equals
 `git rev-parse "refs/heads/$FEATURE_BRANCH"`, and `git -C "$FEATURE_WORKTREE" diff --name-only <compare>...HEAD` lists
-at least one file. Then run `/agentics:review axes <compare> --security --fast` with the feature worktree as the working
-directory, and name the Spec lane's source in the same invocation: the session folder's `spec.md`, else its `brief.md`,
-else its `intent.md`, else its `plan.md`. Deep security runs only when the user asks for it. After the review returns,
-read `HEAD` again. A result counts only when `HEAD` still equals the pinned SHA; otherwise discard it and run the review
-again from the feature worktree.
+at least one file. For an unwaived full review run `/agentics:review axes <compare> --security --fast` with the feature
+worktree as the working directory, and name the Spec lane's source in the same invocation: the session folder's
+`spec.md`, else its `brief.md`, else its `intent.md`, else its `plan.md`. Deep security runs only when the user asks for
+it. After the review returns, read `HEAD` again. A result counts only when `HEAD` still equals the pinned SHA; otherwise
+discard it and run the review again from the feature worktree.
 
-Read the closing `Lanes:` line. When Standards, Spec with a source, or Security shows `skipped` or `failed`, or the line
-is absent, record `Review: incomplete (<lane> not run)`, with the lane names from that line, or `Lanes line absent`.
+For a full review, read the closing `Lanes:` line. When Standards, Spec with a source, or Security shows `skipped` or
+`failed`, or the line is absent, record `Review: incomplete (<lane> not run)`, with the lane names from that line, or
+`Lanes line absent`.
 
 A small-fix hand-off whose `review fix` row names the current `HEAD` in its `commit=` pair runs only the fast Security
-lane, because the fix's own review already covered Standards. When the diff changed after that review, the full review
-runs.
+lane, because the fix's own review already covered Standards. When the diff changed after that review, apply the full
+review rule above, including any applicable waiver.
 
 **An incomplete Security lane.** The fast Security lane marks its tally
 `incomplete: <U> unsettled, settle with full depth` when it could not settle a candidate, so zeros from it are no clean
@@ -93,8 +96,9 @@ across helper files can ship with no finding. The ways forward are full depth, w
 `/agentics:review axes <compare> --security` on the same pinned target and runs only on the user's yes, and its result
 replaces the fast one; or a decline. Until then the lane is an open item. The gate status reads
 `NOT READY: Security lane incomplete (<U> unsettled)`, and, as for a converge gap, Step 11 offers no merge and no pull
-request. A decline in any wording writes `waive security-depth` with the user's reason or `none given`. The `Security:`
-line then keeps the tally with its mark and adds `; full depth waived`, and Step 11 proposes as usual.
+request. After the cost warning and a second decline, write `waive security-depth` once with the user's reason or
+`none given`. The `Security:` line then keeps the tally with its mark and adds `; full depth waived`, and Step 11
+proposes as usual.
 
 **2. Decision trail.** Read `flow status --folder <folder>` and the rows as
 [What a reader sees](../../../execute/references/flow-state.md#what-a-reader-sees) defines them. Each failure is an
@@ -305,10 +309,10 @@ pull request description alone cannot cover a gap.
 
 **4. Withheld destinations.** While `G > 0`, the proposal offers no merge and no pull request. This is a process gate:
 the cost is that the branch ships without what the spec asks. It names the gap count and the ways forward: route the
-gaps to `decompose` to add tasks for them, keep the branch, or decline the hold. A decline in any wording writes
-`waive converge` with the user's reason or `none given`, records `Converge: <G> gaps (waived)`, and lifts only this
-process hold. Step 11 still enforces independent holds, including blocking spec or plan review findings. A gap closes
-when a converge pass that saw its fix reports it satisfied.
+gaps to `decompose` to add tasks for them, keep the branch, or decline the hold. After the cost warning, a second
+decline writes `waive converge` with the user's reason or `none given`, records `Converge: <G> gaps (waived)`, and lifts
+only this process hold. Step 11 still enforces independent holds, including blocking spec or plan review findings. A gap
+closes when a converge pass that saw its fix reports it satisfied.
 
 **5. Re-runs.** Converge re-runs under the same rule as the review: once automatically after a fix that touches a gap,
 and whenever the user says "review it again". While a gap is withheld, gate may offer a converge re-run.

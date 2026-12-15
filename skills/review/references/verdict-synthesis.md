@@ -21,10 +21,9 @@ not print the buckets.
 
 ## Severity and buckets
 
-Every finding keeps the severity its producer gave it, on the shared scale in
-[severity.md](../../routing/references/contracts/severity.md). A bucket says what the lead recommends; it never renames
-the severity. A Standards `HARD` finding moved to Consider is still Important, and a caller such as `gate` tallies it as
-Important.
+Keep each producer's [shared severity](../../routing/references/contracts/severity.md) beside any repository or lane
+label. Count open findings by shared severity across buckets and list Informational context separately. A Standards
+`HARD` in Consider still counts as Important for `gate`.
 
 ## Dismissal filters
 
@@ -88,7 +87,7 @@ reviewer who raised it:
 - **Noted:** technically valid but not actionable: context-dependent, premature optimization, or low-impact at the
   current stage.
 - **Dismissed:** factually wrong, or caught by one of the [dismissal filters](#dismissal-filters). The reason goes on
-  one line. A Dismissed finding is not counted in any tally.
+  one line. Exclude only valid dismissals from the open tally. Return unsupported dismissals to an open bucket.
 
 **The Dismissed list is always shown.** It shows what was rejected and why, so the user can override the lead judgment.
 When nothing was dismissed, say so in one line.
@@ -142,7 +141,7 @@ Each finding appears once, in its bucket, with its severity in front.
 
 ### Dismissed
 
-- <finding> — the filter or evidence that rejected it
+- **<severity>** <finding> — the filter or evidence that rejected it
 
 ### Agreement Map
 
@@ -225,4 +224,4 @@ not a human (`type User`), returns `no draft produced` with the reason and never
 | `triage`       | Settles a PR's posted signals, and forwards one human thread to `feedback` as a draft-only leg.                      |
 | `gh`           | Owns the posting envelope, its outbound checks, and comment ownership.                                               |
 | `threat-model` | Owns design-time STRIDE work with no code. Both skills load the same security principles.                            |
-| `ops`          | Collects security evidence through `/agentics:review axes --composed`.                                               |
+| `ops`          | Collects security evidence through `/agentics:review axes <ref> --security --composed`.                              |

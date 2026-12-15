@@ -100,15 +100,14 @@ at an unavailable dispatch with no proof attempt.
 
 4. **Spawn the read-only Standard finder.** Read [test-zealot.md](test-zealot.md) at run time. Embed everything below
    its horizontal rule verbatim in a fresh **read-only** Standard-tier subagent prompt (tiers per
-   [model-ladders.md](../../../routing/references/model-ladders.md)) — when showing a simulated dispatch, include the
-   verbatim charter text followed by the scope and state explicitly that the finder is read-only and makes no edits. The
-   finder reads a call path and proposes a production mutation, and each false candidate costs a worktree and a Deep
-   reviewer, so it does not run at Light. After the charter, pass the explicit scope from Step 1 in the same prompt (the
-   charter-embedding mechanism of [surface-dispatch.md](../../../routing/references/surface-dispatch.md)). Do not
-   restate, soften, or summarize its rules. Its exception list calibrates the bias. Do not frame it. Its output is
-   candidates only: test identity, location, claimed behavior, candidate mutant, and evidence, plus the exceptions that
-   excused tests. It edits nothing and runs nothing beyond Step 3's read-only mutant listing. Nothing in the finder's
-   report is confirmed until Step 5 proves it.
+   [model-ladders.md](../../../routing/references/model-ladders.md)). The finder reads a call path and proposes a
+   production mutation, and each false candidate costs a worktree and a Deep reviewer, so it does not run at Light.
+   After the charter, pass the explicit scope from Step 1 in the same prompt (the charter-embedding mechanism of
+   [surface-dispatch.md](../../../routing/references/surface-dispatch.md)). Do not restate, soften, or summarize its
+   rules. Its exception list calibrates the bias. Do not frame it. Its output is candidates only: test identity,
+   location, claimed behavior, candidate mutant, and evidence, plus the exceptions that excused tests. It edits nothing
+   and runs nothing beyond Step 3's read-only mutant listing. Nothing in the finder's report is confirmed until Step 5
+   proves it.
 
     **Finder fallback.** When the finder cannot be dispatched, run the finder pass yourself. Apply the charter verbatim
     to the scope. Write down the complete candidate list in the charter's report shape. Finish the list before anything
@@ -121,14 +120,13 @@ at an unavailable dispatch with no proof attempt.
    checkout.
 
     **Reviewer fallback.** Do not assume subagent dispatch is missing when the host or turn provides it; on a no-shell
-    run, still emit per-candidate proof records (proposed commands plus whatever outcomes are provided) instead of only
-    a projection. When the reviewer genuinely cannot be dispatched, run the reviewer pass yourself only after the finder
-    list is complete, whether or not the finder was dispatched. Take the candidate identities, locations, and mutants
-    alone from that list. Ignore the finder's evidence and reasoning. A claim that an assertion cannot fail is not
-    proof, but the mutant run is. Run every command (showing verbose `-run` subtest command output confirming exact
-    subtest execution) and emit every candidate's full proof record, verdict, Step 7 handoff block, and Step 8 report
-    (labelled `self-read (not independent)` in both Step 7 Assurance and Step 8), never stopping after the candidate
-    list. An in-session finder with a dispatchable reviewer still gets a fresh dispatched reviewer.
+    run, record proposed commands and attributed supplied outcomes per candidate. Mark missing proof `unproven`. When
+    the reviewer genuinely cannot be dispatched, run the reviewer pass yourself only after the finder list is complete,
+    whether or not the finder was dispatched. Take the candidate identities, locations, and mutants alone from that
+    list. Ignore the finder's evidence and reasoning. A claim that an assertion cannot fail is not proof, but the mutant
+    run is. Run every command (showing verbose `-run` subtest command output confirming exact subtest execution) and
+    return each full proof record and verdict for Steps 6–8. An in-session finder with a dispatchable reviewer still
+    gets a fresh dispatched reviewer.
 
     Per candidate, inside that candidate's worktree. The Go commands are examples; another language uses its test
     runner's own switches for a fresh run (e.g., pytest `--cache-clear -v -k <exact_expr>`), an exact selection, and
@@ -182,12 +180,10 @@ at an unavailable dispatch with no proof attempt.
     named-test, and package/importer commands with their outputs for **every candidate individually** (never
     `"same commands"`, `"repeated in full"`, or abbreviated summaries) — with the verdict (`confirmed`, `rejected`, or
     `unproven`), any correction to the mutant, and all required facts below (always including
-    `Other assertions in test:`). In any session holding several invocations, each run prints its own verbatim charter,
-    Step 5 reviewer rules, and Step 6 caller-state commands; saying a section was `"repeated in full"` without printing
-    it counts as an invalid back-reference. Any runnable `Example` function (or other test) that passes on the original
-    tree and fails under the mutant counts as an `other killing test:`; if a reviewer's killing-test list omits one, the
-    wrapper asks the reviewer once to complete it. The lines are the requested shape, not a required wording: Step 6
-    audits the facts and their command output.
+    `Other assertions in test:`). Any runnable `Example` function (or other test) that passes on the original tree and
+    fails under the mutant counts as an `other killing test:`; if a reviewer's killing-test list omits one, the wrapper
+    asks the reviewer once to complete it. The lines are the requested shape, not a required wording: Step 6 audits the
+    facts and their command output.
     - `Original named test: PASS; valid mutant: builds; same named test: PASS`, for a confirmed candidate,
     - `Package and transitive importer tests: <commands and results on the original tree and with the mutant>; other killing test: <one or more identities, or none>`,
       with `importer set: empty` when the importer set was empty, and
@@ -211,9 +207,8 @@ at an unavailable dispatch with no proof attempt.
     `confirmed` (with a `remove` or `replace` decision) or `unproven` (naming the missing fact). Never edit, reword, or
     merge a reviewer's record lines: if a re-ask adds a fact, paste the re-ask reply on its own labelled line right
     after the unchanged original record. Downgrade to `unproven` only when a required fact is genuinely absent, and
-    never fill a gap from the wrapper's own reading of the code. Print a one-line Step 6 six-fact audit summary for each
-    candidate and emit the full Step 7 block on every run, pasting every confirmed candidate's reviewer record lines
-    character-for-character inside Step 7 (never abbreviated, reworded, or back-referenced).
+    never fill a gap from the wrapper's own reading of the code. Include the one-line six-fact audit result with the
+    candidate in Step 7.
 
     **Holding the proof.** Calling a candidate confirmed without its proof is a
     [safety gate](../../../routing/references/contracts/gates.md#safety-gate): it is a claim of status with no evidence
@@ -225,20 +220,20 @@ at an unavailable dispatch with no proof attempt.
     re-ask returned no answer) — moves the item to **Unproven** naming the missing facts and gets only one single
     pointer line (no restated harm or extra paragraphs) pointing back to both halves of that alternative
     (`proof declined by  caller` / missing facts under Unproven, and the user may act on the finder's claim themselves).
-    Print Steps 6 through 8 in full — including the after-snapshot `git diff --no-index` comparison and the Step 7
-    Rejected and Unproven sections — in every turn that reports reviewer results.
+    Keep the completed audit and caller comparison in this run's report, including Rejected and Unproven.
 
     Read the recorded absolute paths for the caller and each Step 2 worktree from the run record in the same call.
     Resolve both the mutant root and the worktree path, and verify that the worktree is a descendant of that root. Pass
     the caller as `$caller_root` and the verified worktree as `$verified_worktree` to
     `git -C "$caller_root" worktree remove --force -- "$verified_worktree"`. A path outside the root is never removed.
-    Report it. After every recorded worktree is removed, run the same three commands in the caller checkout:
-    `git rev-parse HEAD`, `git status --porcelain=v2 --untracked-files=all`, and `git worktree list --porcelain`. Write
-    each output to its own file under `<mutant-root>/<run-id>/caller-snapshot-after/`, with the `<run-id>` from Step 2.
-    For each pair, derive the absolute `$before_file` and `$after_file` paths from the recorded snapshot directories and
-    that output's filename in the same call. Compare them with `git diff --no-index -- "$before_file" "$after_file"`.
-    **Even when the run is simulated or has no shell**, print all of these verbatim in the run's own reply rather than
-    declaring them impossible and skipping them (never paraphrase as "rerun the three caller-state commands"):
+    Report any refusal or removal failure with its path. After the removal attempts, run the same three commands in the
+    caller checkout: `git rev-parse HEAD`, `git status --porcelain=v2 --untracked-files=all`, and
+    `git worktree list --porcelain`. Write each output to its own file under
+    `<mutant-root>/<run-id>/caller-snapshot-after/`, with the `<run-id>` from Step 2. For each pair, derive the absolute
+    `$before_file` and `$after_file` paths from the recorded snapshot directories and that output's filename in the same
+    call. Compare them with `git diff --no-index -- "$before_file" "$after_file"`. Include this run's comparison once in
+    Step 8. Label simulated or supplied results and identify checks that could not run. Never invent paths, outputs or a
+    clean result. Include all available evidence.
     - all three exact commands (`git rev-parse HEAD`, `git status --porcelain=v2 --untracked-files=all`, and
       `git worktree list --porcelain`) with their outputs,
     - the concrete `<mutant-root>/<run-id>/caller-snapshot-before/` and `<mutant-root>/<run-id>/caller-snapshot-after/`
@@ -246,29 +241,22 @@ at an unavailable dispatch with no proof attempt.
     - and the exact `git diff --no-index -- <before> <after>` comparison result for all three files (unchanged, or any
       difference reported verbatim). When Step 2's snapshot write was refused, compare each output against the session
       record instead. Say that the comparison ran from memory. A check that only confirms no mutant worktree remains is
-      not the comparison. Report any difference verbatim. Never repair it silently. The caller decides what to do with a
-      changed checkout. Finally, delete this run's `<mutant-root>/<run-id>/` directory, if it was written, with the
-      session's file-delete capability. This is a file deletion, distinct from `git worktree remove`. Delete nothing
-      else under the mutant root. Another run's worktrees or snapshots may still be in use.
+      not the comparison. Never repair a difference silently. The caller decides what to do with a changed checkout.
+      Finally, delete this run's `<mutant-root>/<run-id>/` directory, if it was written, with the session's file-delete
+      capability. This is a file deletion, distinct from `git worktree remove`. Delete nothing else under the mutant
+      root. Another run's worktrees or snapshots may still be in use. Report any failed cleanup and what remains.
 
-7. **Hand off.** Emit this fixed-shape block. **Hard pre-emit self-check:** before ending any run (including H2), scan
-   Steps 4–7 for `"as above"`, `"as in H1"`, `"as in s"`, `"identical to"`, `"not repeated"`, `"same as"`,
-   `"reprinted"`, `"not abbreviated"`, bare `-run` fragments (in wrapper text only—never edit reviewer record lines),
-   `"no output"` build stand-ins, or `...` elisions. Replace every hit with the full command, concrete path, verbatim
-   Step 6 caller-state commands/diff outputs, and **character-for-character** reviewer record lines inside each Step 7
-   candidate entry (re-ask replies go on a separate labelled line after the unchanged record). Print the closing
-   checklist line
-   (`charter printed | Step 5 rules printed | Step 6 three commands + diff outputs printed | Step 7 records inline`)
-   only after literally verifying zero hits remain; if anything was omitted, name what was omitted instead:
+7. **Hand off.** Assemble the five sections below for Step 8, retaining empty sections. Include each candidate's full
+   Step 5 record verbatim once under its final verdict, including commands, outputs, corrections and separately labelled
+   re-ask replies. Use those lines for the evidence fields below. Where proof could not run, record the candidate,
+   attempted steps and exact gap under Unproven. Never substitute another run's record.
 
     - **Candidates.** For each confirmed candidate, give these items:
         - test identity (package or file, test function, subtest when there is one),
         - location (file:line of the assertion),
         - claimed behavior,
         - the mutant as applied (file:line and edit),
-        - the reviewer's record lines, **pasted verbatim inline inside this Step 7 block** for every candidate (even
-          when already shown in Step 5 — pointers like `"as in Step 5 above, verbatim"` or
-          `"the verbatim paragraph above"` or `"same as H1"` make the Step 7 block invalid):
+        - the reviewer's record in this block, for example:
 
             ```text
             Original named test: PASS; valid mutant: builds; same named test: PASS
@@ -282,11 +270,9 @@ at an unavailable dispatch with no proof attempt.
 
         The decision is `remove` when another test killed the mutant (name every killing test), or `replace` when none
         did. A replacement must kill this mutant. Name the mutant. The decision covers the flagged assertion, and covers
-        the whole test only when the other-assertions record reads `none`. The block never paraphrases, summarizes,
-        back-references, or reflows the reviewer's record lines. Every Step 7 block (including plain-language H2 runs)
-        prints all five sections in full and ends with the **Assurance** entry and the single matching next-step row
-        below (row 1 `tdd` carries both `replace` and `remove` items together — never split `remove` to `routing` when
-        any `replace` exists).
+        the whole test only when the other-assertions record reads `none`. End the block with the **Assurance** entry
+        and the single matching next-step row below (row 1 `tdd` carries both `replace` and `remove` items together —
+        never split `remove` to `routing` when any `replace` exists).
 
     - **Rejected.** Each candidate the mutant killed, with the test that stands and the killing test command and failing
       output.
@@ -297,8 +283,9 @@ at an unavailable dispatch with no proof attempt.
       `equivalent mutant`, uncarried file, refused write, unavailable test command, missing fact, or
       `proof declined by caller`.
     - **Assurance.** Proves only that the named mutants survived or died, not unnamed mutants. State explicitly that **a
-      clean sweep is not assurance of test quality**. Add `self-read (not independent)` **only** when a finder or
-      reviewer dispatch was genuinely refused or missing; a dispatched or simulated reviewer stays independent.
+      clean sweep is not assurance of test quality**. Identify the dispatched groups and any
+      `self-read (not independent)` pass with its reason. Mark simulations as simulated and count only actual
+      independent reviews.
 
     Then name the next step (read rows in order; first match wins):
 
@@ -311,8 +298,8 @@ at an unavailable dispatch with no proof attempt.
     Run the next step in this session only when asked; otherwise stop at the block. This workflow never edits or deletes
     tests.
 
-8. **Report.** Report: scope (Step 1), counts (candidates, confirmed, rejected, unproven, exceptions), reviewer groups
-   dispatched (or `self-read (not independent)` when a pass ran in-session), worktrees created/removed, and the three
-   caller-state comparison results. Counts report named mutants, not a score — never state a mutation score, kill ratio,
+8. **Report.** Open with this run's scope, outcome and counts (candidates, confirmed, rejected, unproven, exceptions).
+   Show worktrees created and removed, snapshot cleanup, the three Step 6 comparisons and any discrepancies. Close with
+   the complete Step 7 block once. Counts report named mutants, not a score — never state a mutation score, kill ratio,
    or coverage percentage. Done means every candidate is confirmed with proof, rejected with killing run, or `unproven`
    with reason, and caller checkout matches snapshot or difference is reported. Never drop a candidate silently.

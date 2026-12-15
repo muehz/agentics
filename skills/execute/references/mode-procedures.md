@@ -74,6 +74,11 @@ Read the rows in order; the first match wins.
 
 ### Approval decision table
 
+For each plan under [input classification](#input-classification) row 4, including a standalone file or pasted
+`### Task` plan, check [targets before approval](plan-readiness.md#targets-before-approval) before the invocation can
+approve it, even without a folder. Never reclassify an incomplete plan as inline tasks. Briefs and inline tasks keep
+their own rules.
+
 Read `agx flow status --folder <plan folder>`. Use the first matching row. For an in-repo plan outside
 `<work-folder>/plan.md` use its parent or a derived work folder referencing the plan in place. An explicit `--folder`
 with no `state.tsv` starts an empty flow on its first row without a pre-existing `hashes:` line.
@@ -96,6 +101,11 @@ with no `state.tsv` starts an empty flow on its first row without a pre-existing
 - An unattended run ([unattended.md](../../routing/references/contracts/unattended.md)) cannot ask: it writes a `pause`
   row and reports the artifact as unapproved.
 
+For [guarded decisions](../../routing/references/contracts/output-discipline.md#decisions-and-evidence), keep each path,
+version and original `text=` hash available on request. Supplying evidence leaves the offer open. A missing required
+hash blocks the question and write. Preserve direct intake and
+[session plan](../../decompose/references/session-plan.md) materialization.
+
 Before offering routine combined approval and again before each guarded write, apply
 [solution questions](../../spec/references/draft.md#solution-questions). Read the latest `challenge spec.md` row with
 field 4 of the challenge record and **Further Notes** together. Return to `spec` on `pending` or any open question
@@ -106,10 +116,12 @@ no approval.
 **The spec on the routine tier.** A brief reads only `approve brief.md`. For initial plan readiness with a pending
 specification, resolve any required intent approval first. On the routine tier
 ([vocabulary](../../routing/references/contracts/vocabulary.md)) ask once, distinguishing approval of the spec from
-permission to start the plan. Record only what the answer covers. Guard each write separately with its shown hash and
-recheck the offer before each. Never approve a plan without required source approvals. Elevated work goes to `spec` for
-separate approval first. After readiness resolve a changed source with its owner, then repeat
-[plan readiness](plan-readiness.md).
+permission to start the plan. Record only what the answer covers. Recheck the offer before each write and use that
+artifact's original hash with `--expect-blob`. Guard the spec first. If it changed before approval, discard the combined
+offer and write neither approval. Spec-only consent leaves the plan pending. If the plan changes after spec approval,
+keep that approval, discard the plan offer and write no plan approval. Never approve a plan without required source
+approvals. Elevated work goes to `spec` for separate approval first. After readiness resolve a changed source with its
+owner, then repeat [plan readiness](plan-readiness.md).
 
 ### Resume reconciliation
 
@@ -132,12 +144,13 @@ seam. Read the rows in order; the first match wins:
    On yes, append a `## Divergences` entry to `plan.md` that adds the task with its packet, write its `diverge` row with
    `--entry last`, and run it through Step 1 sub-steps 7 to 10 and Step 2 like any task, with the reproduction as its
    red test. On no, the blocked task stays `blocked:`.
-2. **Every small-fix signal holds and no flow covers the branch.** Run [The `fix` entry](../SKILL.md#the-fix-entry); the
-   reproduction is its red test.
+2. **Every small-fix signal holds and no flow covers the branch.** Run [The `fix` entry](../SKILL.md#the-fix-entry) with
+   the reproduction, including [step 4's fallback](fix-entry.md#steps) if the regression test is declined.
 3. **Otherwise.** Forward to `intent` with the findings, which writes a brief when the middle path applies and starts
    the chain when it does not. Pass the findings so nothing is derived again.
 
-Diagnose's three-attempt limit holds across implementers: see [two-strike-stop.md](two-strike-stop.md).
+Carry the defect, failed attempts and any warning or waiver through each route. Check
+[the diagnosed defect stop](two-strike-stop.md#diagnosed-defects) before dispatch and on resume, even without a red row.
 
 ## Step 1: Load, review, and compute waves
 
@@ -188,7 +201,9 @@ Diagnose's three-attempt limit holds across implementers: see [two-strike-stop.m
     and every later wave shifts after them. The placement loses no parallelism, because a task that depends on another
     group waits for that whole group to clear anyway.
 
-6. **Record the run.** Everything that could refuse the plan has now passed. In order:
+6. **Record the run.** For plans, before any write here recheck
+   [targets before approval](plan-readiness.md#targets-before-approval) against the exact persisted plan. On drift
+   return to Step 0. In order:
     1. Apply [The work-item branch](../../git/references/branch.md#the-work-item-branch): on a detached HEAD or a branch
        on the resolver's `protected` line, create the feature branch with no question and announce its name.
     2. Load [the decision trail](plan-divergence-and-trail.md#decision-trail). For a
@@ -197,8 +212,9 @@ Diagnose's three-attempt limit holds across implementers: see [two-strike-stop.m
        this branch now, as the first row after binding. Keep preflight read-only until then. Reuse that entry if
        interrupted during startup.
     3. When the invocation approved the artifact or Step 0 obtained a yes, use **Plan approval record**
-       ([standing-orders.md](standing-orders.md)) with the hash shown. For a brief write `approve brief.md`. Confirm
-       unrecorded orders under the same reference. A brief's orders are inside its approved text.
+       ([standing-orders.md](standing-orders.md)) with the original hash of the approved version. For a brief write
+       `approve brief.md`. Confirm unrecorded orders under the same reference. A brief's orders are inside its approved
+       text.
     4. Write this run's `enter run` if still due. Outside a lane follow it with `agx flow bind --folder <plan folder>`
        (an existing binding writes nothing). Recheck readiness after approvals and orders. Record any verified
        adjustment once, after entry and binding, then recheck. Finish [reconciliation](#resume-reconciliation) before
@@ -208,12 +224,12 @@ Diagnose's three-attempt limit holds across implementers: see [two-strike-stop.m
 
     When a write or the commit fails, stop before the first dispatch and report it.
 
-7. **Tiers.** Assign each task a model tier ([execution-rubrics.md](execution-rubrics.md#model-tiers)) and apply the
-   first clear model, effort, or tier instruction within its scope.
+7. **Tiers.** Assign missing legacy or inline tiers and run [plan preflight](execution-rubrics.md#model-tiers). Apply
+   scoped user selections. Exclude held tasks and their dependents from dispatch.
 8. **Stage 1.** Apply [stage-1-dispatch-rule.md](stage-1-dispatch-rule.md) to every task. For an inline task, a tier
    this run assigned at sub-step 7 counts as its stated **Tier**; a task of an untrusted plan still takes Stage 1. Run
-   the self-containment check for each skip. Dispatch every required Stage 1 reviewer now, for every wave, in batches no
-   larger than the surface's limit
+   the self-containment check for each skip. Dispatch required Stage 1 reviewers for eligible tasks now, for every wave,
+   in batches no larger than the surface's limit
    ([Concurrency and overlap](../../routing/references/surface-dispatch.md#concurrency-and-overlap)). A packet is
    reviewed against the plan, not a diff, so later waves do not wait.
 9. **Preview.** Print the [dispatch preview](execution-rubrics.md#dispatch-preview). Do not wait.

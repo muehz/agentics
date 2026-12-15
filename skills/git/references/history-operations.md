@@ -27,10 +27,9 @@ command text. Verify that a commit ID is hexadecimal or a stash ordinal is decim
   When it prints paths, stop and report them. The user chooses whether to commit them through
   [the commit contract](commit.md#the-commit-contract) or to save them with [Stash](#stash). Do not let git stash them
   for you with `--autostash`, because that entry carries no message.
-- **Destructive steps.** A step marked destructive runs only after one confirmation. First show the target and what will
-  be lost, taken from the output of the commands in that step. Then ask once. The reply must name the action or its
-  target in the user's own words. A request that already named them still gets this one confirmation, and gets no second
-  one.
+- **Destructive steps.** Use the [Git Safety Protocol](../SKILL.md#git-safety-protocol) for one shared preview. Show
+  each target and loss from the commands below. A reply naming only a rebase never confirms a stash drop or authorizes a
+  force-push. Hold any step that needs an unconfirmed prerequisite.
 - **Abort.** Abort a stopped operation only when the user asks for the abort. An abort discards the resolution work, so
   it is a destructive step and gets the one confirmation described above.
 - **No push.** None of these workflows pushes. A push is its own request and follows [push.md](push.md).
@@ -116,10 +115,9 @@ git branch -r --contains "<pushed-commit>"
 
 Show the pushed commits from step 3 and the remote branches this command lists. Say what is lost: each of those commits
 gets a new identity, the local branch no longer matches those remote branches, and anyone who has pulled them must
-reconcile. Say that updating the remote branch afterwards needs `push force` under its own request. Then ask once. A
-confirmation covers **only** the branch and rewritten commit list actually displayed from step 3; if the resolved branch
-or rewritten commit list differs from what was shown (or was not yet displayed), show the new branch and commit list
-from git output and ask once before rebasing.
+reconcile. Say that updating the remote branch afterwards needs `push force` under its own request. Confirm the rebase
+against the displayed branch, resolved base and commit list. If any differs or was missing, show the full rebase preview
+from current git output and confirm that step again before rebasing.
 
 ### 5. Rebase
 
@@ -312,15 +310,16 @@ after a conflict. Removing it is step 4.
 Dropping an entry is a destructive step. Show the entry's line from the list and what it holds:
 
 ```bash
-git stash list
+git stash list --format='%gd %H %gs'
 git stash show --include-untracked --stat 'stash@{<n>}'
 ```
 
-Say that the changes in those files exist nowhere else once the entry is gone. Ask once. Then read the list again and
-drop the entry by its current name:
+Explain what would be lost and confirm the drop. Read the list again immediately before each drop. Match the confirmed
+entry by name and commit ID. If either changed, repeat the full preview and confirmation. Hold missing or ambiguous
+entries.
 
 ```bash
-git stash list
+git stash list --format='%gd %H %gs'
 git stash drop 'stash@{<n>}'
 ```
 
@@ -331,10 +330,11 @@ Keep the commit that git prints in its `Dropped` line for the report.
 Clearing the stack is a destructive step. It removes every entry, including entries saved from other worktrees.
 
 ```bash
-git stash list
+git stash list --format='%gd %H %gs'
 ```
 
-Show the whole list. Say that every entry in it is removed for every worktree. Ask once. Then clear:
+Show the whole list. Say that every entry in it is removed for every worktree. Confirm the clear and repeat the list
+command. If the list changed, show the new preview and confirm again. Clear only an unchanged, confirmed stack.
 
 ```bash
 git stash clear

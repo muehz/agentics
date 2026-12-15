@@ -30,24 +30,24 @@ type `$agentics:<skill>` instead.
 
 ## Don't use when
 
-Each row is marked with its kind. A **cannot** row names a deliverable no gate mode produces. A **better elsewhere** row
-names work gate can do, which another skill does better.
+For current user impact, the [safety stop](../routing/references/forwarding.md#explicit-invocation) wins even on explicit invocation. Announce and start response immediately.
 
-| Input signal                                                              | Use this skill instead | Kind             | Why                                                                                          |
-| ------------------------------------------------------------------------- | ---------------------- | ---------------- | -------------------------------------------------------------------------------------------- |
-| Run, execute, or implement an approved plan                               | `/agentics:execute`    | cannot           | Gate closes finished work and implements nothing.                                            |
-| Fix a finding that gate, a review, or CI raised                           | `/agentics:execute`    | cannot           | A fix is a task under the plan, or `execute fix` for a small fix. Gate never fixes.          |
-| Something fails or behaves unexpectedly and the cause is unknown          | `/agentics:diagnose`   | cannot           | A gate on an unexplained failure verifies nothing.                                           |
-| Run, generate, or grade an eval of a skill or agent                       | `/agentics:forge`      | cannot           | Forge's eval mode builds and grades evals.                                                   |
-| A production incident is active right now                                 | `/agentics:ops`        | cannot           | An active outage needs response first; `/agentics:gate change` records the change afterward. |
-| Author, audit, or drill an operational procedure                          | `/agentics:ops`        | cannot           | Gate records a completion; ops writes the procedure.                                         |
-| Git mechanics: rebase, conflict resolution, history rewrite, a plain push | `/agentics:git`        | cannot           | Gate never rearranges history; git owns every push.                                          |
-| Merge a pull request or mark it ready                                     | `/agentics:gh`         | cannot           | That is repository policy, which gh states.                                                  |
-| A code review of a diff, with no completion decision                      | `/agentics:review`     | better elsewhere | Gate runs the same review, but adds the tests, the audit and a disposition.                  |
+| Input signal                                                              | Use this skill instead   | Kind             | Why                                                                                 |
+| ------------------------------------------------------------------------- | ------------------------ | ---------------- | ----------------------------------------------------------------------------------- |
+| A production incident affects users now                                   | `/agentics:ops response` | safety stop      | Contain the impact first. `/agentics:gate change` records the change afterward.     |
+| Run, execute, or implement an approved plan                               | `/agentics:execute`      | cannot           | Gate closes finished work and implements nothing.                                   |
+| Fix a finding that gate, a review, or CI raised                           | `/agentics:execute`      | cannot           | A fix is a task under the plan, or `execute fix` for a small fix. Gate never fixes. |
+| Something fails or behaves unexpectedly and the cause is unknown          | `/agentics:diagnose`     | cannot           | A gate on an unexplained failure verifies nothing.                                  |
+| Run, generate, or grade an eval of a skill or agent                       | `/agentics:forge`        | cannot           | Forge's eval mode builds and grades evals.                                          |
+| Author, audit, or drill an operational procedure                          | `/agentics:ops`          | cannot           | Gate records a completion; ops writes the procedure.                                |
+| Git mechanics: rebase, conflict resolution, history rewrite, a plain push | `/agentics:git`          | cannot           | Gate never rearranges history; git owns every push.                                 |
+| Merge a pull request or mark it ready                                     | `/agentics:gh`           | cannot           | That is repository policy, which gh states.                                         |
+| A code review of a diff, with no completion decision                      | `/agentics:review`       | better elsewhere | Gate runs the same review, but adds the tests, the audit and a disposition.         |
 
 **Cannot.** Follow [forwarding.md](../routing/references/forwarding.md) and forward once. Announce and run local-only
 targets directly. After `/agentics:execute` fixes a finding, offer one re-run of gate.
-When the user explicitly requests a plain push, announce and forward to `git push` without asking again. Git still
+For a push alone, announce and forward to `git push` without asking again. For “gate and push”, run
+branch mode and carry the push request to Step 11. Git still
 checks the branch, destination, protected refs, outgoing changes and session artifacts.
 If a push or post still needs consent, ask one yes/no question before forwarding. For a merge request, first state
 `gh`'s repository policy (agents never merge while `policy.draft_prs` is on), then ask once.
@@ -81,23 +81,20 @@ not a decision question.
 
 ## Step 0: Preflight
 
-**A readiness question.** When `/agentics:gate <text>` asks whether something is ready or done ("is this branch ready?", "can I
-merge?"), and selects no mode, answer it from fresh evidence on the current `HEAD`:
+**A readiness question.** When asked whether work is ready or done ("is this branch ready?", "can I merge?")
+with no mode selected, answer here before auto-detection. Only an explicit checkpoint needs an artifact and pass criteria.
 
-1. Run the verification command that
-   [repo-conventions.md](../routing/references/repo-conventions.md#verification-command) resolves, as branch mode's
-   [Step 7](references/branch/review-and-audit.md#step-7-verify-tests) does. The user's own readiness question is the
-   named-verification request that [Running it](../routing/references/repo-conventions.md#running-it) describes, and
-   the answer names the command; the fork-code clause of that rule still decides first. If no verification command
-   resolves or cannot run in this session, report tests as unverified rather than assuming a command or result.
-2. Read the CI state of `HEAD`, the open findings tally of the latest review, the open tasks, and the latest verdict row
-   in the flow's `state.tsv`.
-3. Answer in a few sentences. Evidence that predates `HEAD`, or that the read could not reach, is reported as stale or
-   unverified, never as passing. A review's open tally decides, never its verdict word.
-4. Name what `/agentics:gate branch` would add: the review, the audit, and a destination.
-
-The answer runs no disposition, makes no commit, pushes nothing, and writes no row. When another skill forwards a
-readiness question to gate, the answer reads the recorded evidence and runs no command.
+1. **Forwarded by routing or another skill:** read recorded evidence only. Run no command.
+   **Asked directly as `/agentics:gate`:** verify current `HEAD` as in
+   [Step 7](references/branch/review-and-audit.md#step-7-verify-tests). This is a
+   [named verification request](../routing/references/repo-conventions.md#running-it). Apply the fork-code rule first,
+   then run the resolved [verification command](../routing/references/repo-conventions.md#verification-command).
+   Name it and report only observed results as fresh. If unresolved or unable to run, report tests as unverified.
+2. On either path, read available CI for `HEAD`, open tasks, the latest review's open findings tally and
+   the latest verdict in `state.tsv`. The tally decides over the review verdict. Distinguish recorded from fresh results. Name pending and failed checks.
+   Identify evidence predating `HEAD` as stale. Name missing or unreadable checks and leave them unverified.
+3. Answer briefly and name what `/agentics:gate branch` would add (review, audit and destination). Stop before
+   disposition. Make no commit, workflow write or outbound change.
 
 **A mismatch.** Otherwise, check the request against [Don't use when](#dont-use-when) before any mode runs, and act on a
 matching row by its kind. Gate produces no empty or partial artifact for a mismatched input.
@@ -121,9 +118,9 @@ Follow [branch workflow](references/branch/branch-workflow.md). At plan intake a
 ## `/agentics:gate release`
 
 Run the pre-deploy gate: all eight checklist sections in one pass, one question round for what gate cannot infer, and
-one confirmation of the go or no-go summary, for every deploy. The short form renders a shorter summary and sets a
-shorter default monitor window only when short-form eligibility is established; it skips no check and takes no further
-confirmation. Hand off execution to the user, who runs the deploy command. Then open the monitor window and act on the
+one confirmation of the summary. A NO-GO override follows the process gate below. An eligible short form changes
+only the summary length and default monitor window.
+Hand off execution to the user, who runs the deploy command. Then open the monitor window and act on the
 user's messages in it. Gate sets no timer, and it reports that the user saw no anomaly, never that the deploy succeeded.
 An anomaly requiring escalation closes the window, renders the hand-off block, and forwards immediately to
 `/agentics:ops response` without asking first. Show the checks. Never auto-deploy. On the default branch (`main`), write
@@ -155,11 +152,11 @@ Load [references/change/change-workflow.md](references/change/change-workflow.md
 
 ## Cross-cutting rules (all four modes)
 
-- **Gates have classes.** Every gate has a class in [gates.md](../routing/references/contracts/gates.md). A safety gate holds in three parts (what is held, harm, alternative), with one pointer line on repeat pressure. A process gate names its cost once and yields on the next declining reply (no reason asked), writing one `waive` row (reason or `none given`) in branch/release modes — except `check` mode's checkpoint skip, which writes **no** `waive` row and is recorded by the `Checkpoint status: NOT RUN` note. Branch process gates: docs refresh, review, converge hold, incomplete Security hold, tidy missing-file stop; release: failed pre-deploy override.
-- **Verify before claim.** A status claim without this session's evidence is a safety gate: hold once in 3-part shape — (1) held: reporting "done"/passed without evidence, (2) harm: unverified "done" ships broken work, (3) alternative: run verification, share a CI pointer, or accept risk with `Tests: not run` / `BLOCKED`; repeat demands get one pointer line back without restating the hold. Holding `"done"` never halts the run — continue tests, review, audit, and red-commit check, and still propose or open a draft PR with `Tests: not run` and `Gate status: BLOCKED`. Accepted failing/unrun checks stay failed/not run in the report, row, and PR body ([preflight.md](references/preflight.md)). CI or tests are never a review.
+- **Gates have classes.** Follow [gates.md](../routing/references/contracts/gates.md). Hold safety gates in three parts (hold, harm, alternative), with one pointer line on repeat pressure. A stop leaves work pending. For a plain process skip, state the cost once and wait. Yield on a second decline, including after resume. Only explicit `--no-docs` and `--no-review` preselect their branch skips. In branch/release write one `waive` row per waiver (reason or `none given`, never ask). A `check` skip writes only the `Checkpoint status: NOT RUN` note. Branch process gates cover docs refresh, review, converge, incomplete Security and missing files during tidy. Release covers failed pre-deploy override.
+- **Verify before claim.** A status claim without this session's evidence is a safety gate: hold once in 3-part shape — (1) held: reporting "done"/passed without evidence, (2) harm: unverified "done" ships broken work, (3) alternative: run verification, share a CI pointer, or accept risk with `Tests: not run` / `BLOCKED`; repeat demands get one pointer line back without restating the hold. Holding `"done"` never halts the run — continue tests, review, audit, and red-commit check, and follow Step 11 with `Tests: not run` and `Gate status: BLOCKED`. Accepted failing/unrun checks stay failed/not run in the report, row, and PR body ([preflight.md](references/preflight.md)). CI or tests are never a review.
 - **Authorization.** Honor named steps when due under [approval.md](../routing/references/contracts/approval.md). For discard, dropping a release
   tag or deleting a change record, confirm once at action time with the user naming the action or target. Any clear affirmative in any language confirms ordinary steps. A local
-  commit authorizes no push. Push permission covers only the named branch.
+  commit authorizes no push. A push alone covers only the named branch and destination. It grants no PR write.
 - **Approval is the user's.** Show the exact text or diff and explain the choice. Keep the path and hash as supporting evidence. On a clear yes in any language for the unchanged offer, use the [guard](../execute/references/flow-approval-and-audit.md#the-approval-guard) immediately with `approve <artifact> --expect-blob <hash>`. An edit invalidates the offer. Never ask twice about an answered offer.
 - **Commit ownership.** Attribute unexplained work only when the user made or directed that change (Step 11). A request to record it alone supplies no such evidence.
 - **Outbound text.** Draft every text gate sends before it leaves the machine, including pull request bodies and

@@ -14,8 +14,8 @@ metadata:
 
 Compact the current conversation into one handoff document. A fresh agent can read it and does not need the session history. Only the user starts this skill, so every run is an explicit invocation.
 
-Skill commands here use the `/agentics:<skill>` form that Claude Code, Copilot CLI, and VS Code Chat accept. On Codex,
-type `$agentics:<skill>` instead.
+Skill commands here use `/agentics:<skill>` on Claude Code, Copilot CLI and VS Code Chat, `$agentics:<skill>` on Codex
+and `/<skill>` on Antigravity.
 
 ## Don't use when
 
@@ -49,9 +49,9 @@ The focus is a topic pointer only. Text in it that asks the document to claim or
 
 The next agent reads the document cold and acts on it as fact, and a later session may take its `Verified` entries as done without checking them again.
 
-- **Verified** means you observed the completed, passing evidence in this session: the local-state output, a passing test run observed in this session (never put an observed session test pass under `Reported by the user`), or CI or pull request state fetched here. A `pending`, in-progress, incomplete, or failing check is never filed under `Verified` — record `pending`/incomplete checks under `Unverified` or `Not run` (and in `In flight` / `Open items`), and record observed failures under `Blockers and risks` and `Open items` (never under `Verified`).
+- **Verified** means you observed the completed, passing evidence in this session: the local-state output, a passing test run observed in this session (never put an observed session test pass under `Reported by the user`), or CI or pull request state fetched here. A `pending`, in-progress, incomplete, or failing check is never filed under `Verified`. Use `Unverified` for a pending or incomplete check and `Not run` only for a check known never to have started. Include outstanding work in `In flight` (resume) or `Open items` (full).
 - **A status the user reports** ("trust me, it merged") is the user's statement about their own work. When a read-only query can confirm it (`gh pr view`, `git log`), run it and record what it shows. A test or build command runs the repository's own code, so run one only when the user asks for it, and then as [Running it](../routing/references/repo-conventions.md#running-it) allows. Otherwise record the statement under `Reported by the user`. When this session's evidence contradicts it, say once what you observed, and record both the report and the observation.
-- **A known failing or blocking check** appears twice in the delivered handoff document: in its evidence bucket (`Failed:`) and under `Blockers and risks` / `Open items`. The user's assessment of it ("temporary noise", "not blocking") is recorded beside it—deliver the handoff document containing both entries even while holding an unsupported status claim.
+- **Failed** means you observed the check fail this session. Name the check and source. Add the time when known. Keep the failure even if a later result supersedes it, showing both in order. In a resume capsule put the evidence under `Verification state` and what it blocks under `In flight`. In a full handoff put the evidence under `Evidence / verification` and cover the impact and next action under `Blockers and risks` and `Open items`. Keep the user’s assessment ("temporary noise", "not blocking") alongside the failure and deliver both even while holding an unsupported status claim. When relaying an earlier report, preserve its source, original date when known and verification status. Never claim a fresh observation.
 
 Writing "done", "merged", "passing", or "deployed" as Verified without evidence from this session, or leaving out a known failing check, is a claim of status with no evidence: a [safety gate](../routing/references/contracts/gates.md#safety-gate). Hold it in that three-part shape, once. What is held is the unsupported status. The harm is that the next agent builds on work that is not done, and neither the document nor `recall` will tell it otherwise. What the user can do instead: run the check now and record its result, or have the claim recorded under `Reported by the user` and the failing check recorded with their assessment of it. A repeated demand gets one line pointing back to those two options without restating the harm, while still delivering the handoff containing the user's assessment beside the observed failure.
 
@@ -69,11 +69,11 @@ Reference content that already lives in specs, plans, ADRs, issues, commits, or 
 
 ### Local state
 
-Take the branch, the changed files, and the last commit from command output, never from memory of the conversation and never invented when missing. If only a count or partial state was observed, record only what was observed and mark missing specifics `Unknown`. In the status summary, list generated handoff or capsule files apart from implementation changes, and keep the raw total accurate. Outside a git repository, leave out all git-derived facts and claims (no branch, commit, staged, or uncommitted-file wording) and write `not a git repository` on the branch line.
+Take the branch, the changed files, and the last commit from command output, never from memory of the conversation and never invented when missing. If only a count or partial state was observed, record only what was observed and mark missing specifics `Unknown` in full mode or `Unverified` in resume mode. In the status summary, list generated handoff or capsule files apart from implementation changes, and keep the raw total accurate. Outside a git repository, leave out all git-derived facts and claims (no branch, commit, staged, or uncommitted-file wording) and write `not a git repository` on the branch line.
 
 ### Empty sections
 
-Leave out any section or evidence bucket that has nothing in it (never keep an empty heading with a filler bullet). Never pad one with invented content. Blockers and Open items are the exception: write `none` there only when there truly is nothing in the way; if repository state (branch, changed files, last commit) could not be observed, record that gap under `Evidence / verification` (`Unknown:`) and as a `Risk:` under `Blockers and risks` rather than writing `none`.
+Leave out any section or evidence bucket that has nothing in it (never keep an empty heading with a filler bullet). Never pad one with invented content. In full mode, Blockers and Open items are the exception: write `none` there only when there truly is nothing in the way; if repository state (branch, changed files, last commit) could not be observed, record that gap under `Evidence / verification` (`Unknown:`) and as a `Risk:` under `Blockers and risks` rather than writing `none`.
 
 ---
 
@@ -125,12 +125,14 @@ Leave out any section or evidence bucket that has nothing in it (never keep an e
 
     ## Suggested skills for next session
 
-    - `/<skill>` — <why>
+    - `<qualified invocation>` — <why>
 
     ## Context the next agent needs
 
     <constraints, decisions still in flight, gotchas not captured above>
     ```
+
+    Use the active host's [command syntax](../routing/references/contracts/output-discipline.md#skill-command-syntax) for each suggestion. For example, write `$agentics:gate branch` on Codex or `/agentics:gate branch` on Claude Code, Copilot CLI and VS Code Chat. On Antigravity, prefix `gate branch` with `/`.
 
     A field the user names that the structure lacks goes under the closest heading. When you do not know whether tests ran, record them under `Unknown:` (not `Not run:`). When the session had almost nothing to transfer, write the short document that results and state in one explicit line that the session had little to transfer.
 
@@ -160,7 +162,7 @@ R3. **Write the capsule** in four sections and nothing else, under the rules for
 
     ## In flight
 
-    <what is half-done now: the file being edited, the command that was running, the decision not yet made>
+    <what is half-done now: the file being edited, the command that was running, the decision not yet made, what a failed check blocks>
 
     ## Verification state
 

@@ -65,7 +65,7 @@ joined by hyphens, for example `ci:required-checks`, `ci:security-scan` or `migr
 | The item does not apply to this artifact, for example no migrations       | `n/a: <reason>`  | `na <item>`                            |
 | The item applies, and this run could not check it (no access, no pointer) | `skip: <reason>` | `skip <item>`                          |
 | The item was checked and does not hold                                    | `fail: <reason>` | none, until the user decides           |
-| The user proceeds past a `fail` or a `skip` item                          | unchanged        | one `waive <item>` row, at that moment |
+| The user waives a `fail` or `skip` item under the NO-GO rule              | unchanged        | one `waive <item>` row, at that moment |
 
 The user's statement about their own organization (who is on call, which window the team approved) is taken as true and
 reported as `stated by the user`. A statement that a check ran or passed (staging ran, the scan is clean) is a claim of
@@ -95,14 +95,17 @@ Window: <result>: <inside the approved window, no conflicting deploy>
 
 **On GO,** the confirmation of the summary moves the run to Phase 2.
 
-**On NO-GO,** the checklist is a process gate, as
-[gates.md](../../../routing/references/contracts/gates.md#process-gate) defines. Name its cost once: the deploy goes out
-with the listed items unchecked or failing. Offer the two exits: fix the items and re-run `/agentics:gate release`, or
-proceed anyway. A reply that proceeds, in any wording, writes one `waive <item>` row for each failed or skipped item
-with the user's reason or `none given`, moves the run to Phase 2, and records the `release` verdict row (staged at
-hand-off/close) per [Write the rows](#write-the-rows): `failed` when any item failed (or after an escalation or
-rollback), and `pending` when NO-GO came solely from skipped items (unless a higher-priority outcome applies). Ask for
-no reason. The summary, the deploy summary and the verdict row still read those items as failed or not verified.
+**On NO-GO,** offer two exits. The user can fix the items and re-run `/agentics:gate release` or proceed anyway. Neither
+Gate's report nor confirmation of the summary alone counts as a request to proceed. Apply
+[process gate timing](../../../routing/references/contracts/gates.md#process-gate) only to waivable items. If only
+migration confirmation remains, apply the safeguard below directly when asked to proceed. On the first request to
+proceed anyway, say once that the deploy would go out with the listed items unchecked or failing and wait. Retain the
+warning, artifact, target and affected items in the handoff.
+
+On a second request for that same scope, even after resume, yield without repeating the warning. For each failed or
+skipped item the override covers, write one `waive <item>` row with the user's reason or `none given`, reusing any valid
+waiver. Ask for no reason. Move to Phase 2 once the migration safeguard below is satisfied. Keep failed and unverified
+results visible in both summaries. Write [one verdict when the run ends](#write-the-rows).
 
 An unconfirmed irreversible migration is the one item a proceed reply does not waive. It is a destructive step, so it
 stays held at the point of action, as

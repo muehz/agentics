@@ -22,12 +22,13 @@ parallel.
 
 ### 2. Spawn sub-agents
 
-Spawn two to four sub-agents in parallel with this session's native dispatch path (see
-[surface dispatch](../../routing/references/surface-dispatch.md)), one for each constraint below. Agents 1 and 2 always
-run, and two meet the design-it-twice floor. Add Agent 3 when the module has several callers with different needs, and
-Agent 4 when a dependency crosses a seam. Each must produce a **radically different** interface for the module. A
-sub-agent starts no sub-agents of its own. Where the session has no dispatch path, draft one design per constraint
-yourself, one at a time.
+Resolve each designer at **Deep** through the [model ladder](../../routing/references/model-ladders.md). Dispatch two to
+four in parallel under [surface dispatch](../../routing/references/surface-dispatch.md#concurrency-and-overlap), one per
+applicable constraint. Agents 1 and 2 always run, and two meet the design-it-twice floor. Add Agent 3 when the module
+has several callers with different needs, and Agent 4 when a dependency crosses a seam. Each must produce a **radically
+different** interface for the module. A sub-agent starts no sub-agents of its own. If dispatch is missing or refused,
+draft one design per constraint yourself, one at a time, with the
+[fallback label](../../routing/references/surface-dispatch.md#any-other-surface-generic-fallback).
 
 Prompt each sub-agent with a separate technical brief. For an existing candidate, include file paths and coupling
 details. For a module not yet written, include where it will live and the callers it serves. For both, include the

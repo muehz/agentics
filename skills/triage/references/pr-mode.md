@@ -1,8 +1,8 @@
 # `/agentics:triage pr`: PR triage orchestrator
 
 This mode detects every automated review source on a PR. It dispatches subagents in isolated git worktrees to assess and
-remediate each source. It integrates the results, pushes once, and posts the PR responses with correct commit
-references.
+remediate each source. [Authorization](../SKILL.md#authorization) governs each push, reply and summary below. Verify
+remote commit references before posting.
 
 ## When to use
 
@@ -29,7 +29,7 @@ Load these references for every invocation:
 | 0     | Preflight                | Note the caller's checkout. Read the PR once: host, state, fork code, authorization. Fetch the PR head.                     |
 | 0.4   | Base Sync                | Merge the base into the PR in a dedicated sync worktree before detection. Merge only. Never rebase. Never for fork code.    |
 | 1     | Detect Sources           | Run detection for all known sources. Record each source's lane.                                                             |
-| 2     | Worktree Setup           | Create one worktree per source. Run setup and the baseline, except for fork code.                                           |
+| 2     | Worktree Setup           | Create a worktree per source. Run setup and the baseline unless `{FORK}=yes`.                                               |
 | 3     | Parallel Dispatch        | Launch one subagent per source with the specialist workflow.                                                                |
 | 4     | Collect Results          | Read the subagent output. Apply lanes and path rules. The developer decides each draft.                                     |
 | 5     | Integrate & Push         | Cherry-pick each source's fixes. Verify, inspect, stop on a moved tip, push once. The push carries the base-sync merge too. |
@@ -74,17 +74,10 @@ describes. `--source merge-conflicts --no-sync` is a contradiction, and the orch
 records `SYNC_OUTCOME: skipped — --no-sync`. Use it when the PR is known to be behind and you want to triage its current
 signal without waiting on a merge, or to debug the base sync itself.
 
-**`--source human-feedback` with exactly 1 unresolved human thread forwards to `/agentics:review feedback`.** The
-[feedback classification](../SKILL.md#feedback-classification) is required, not advisory. When Phase 1 finds exactly 1
-unresolved human thread and the invocation uses `--source human-feedback`, explicitly or because the filter leaves no
-other source, the orchestrator does not run triage's orchestration on the thread. It forwards it per
-[the forwarding convention](../../routing/references/forwarding.md), announcing one line that names the safety scope:
-
-_"This PR has 1 unresolved human thread — running `/agentics:review feedback` on it (drafts only, nothing posts)."_
-
-It runs `/agentics:review feedback <PR-number>` with the thread data that Phase 1 already fetched, at most once. If
-`/agentics:review feedback` routes the input back, it stops and explains the bounce. It never loops. A run with no one
-present never forwards: Human Feedback is recorded as `Pending Review`, with its one needs-you bullet.
+**Human Feedback.** Apply [feedback classification](../SKILL.md#feedback-classification) to the full signal read. A
+source filter cannot establish that the PR has only one thread. For in-scope human feedback, use
+[Phase 1.3](orchestration-lifecycle.md#13--combine-detection-results) once, including with `--source human-feedback`.
+Leave excluded sources alone.
 
 **Use `--source` when:**
 
@@ -129,7 +122,7 @@ Detection patterns for all sources are in [source-detection.md](source-detection
 
 ## Response routing
 
-After the push, the orchestrator posts responses in the format appropriate to each source:
+For each authorized response, use the source's format.
 
 | Source               | Response Type                                                                                                                                      | Method                                                                                                                                             | Idempotency Marker                                                                  |
 | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
@@ -150,10 +143,9 @@ The orchestrator leaves untouched the comments that earlier versions posted unde
 the rollup says it supersedes them. The details, including the one exception for a deleted rollup, are in
 [orchestration-lifecycle.md](lifecycle-publish.md#phase-6--post-pr-responses).
 
-**Posting the replies is part of the job.** After a successful push, every automatic-lane reply and every accepted draft
-is posted, and the Base sync, Checkmarx, and Checks content goes in the rollup. Only the three cases in
-[Phase 6.2](lifecycle-publish.md#62--post-the-thread-replies) withhold a reply: a push that did not land, the outbound
-checks, and a posting failure that survives the fallback. Each is reported.
+**Post all eligible replies when authorized.** Follow [Phase 6.2](lifecycle-publish.md#62--post-the-thread-replies) for
+automatic-lane and accepted draft replies, including when no commit is needed. Report withheld replies. Base sync,
+Checkmarx and Checks sections appear only in an authorized summary.
 
 Thread **resolution** stays with the developer, because resolving a thread hides the reply and is
 [repository policy](../../gh/SKILL.md#repository-policy). Drafts never reach the PR until the developer accepts them in
@@ -174,7 +166,7 @@ data, never through a double-quoted shell string. See [Phase 6.2](lifecycle-publ
 - Cherry-pick one commit at a time. Record the SHA mapping (old to new).
 - Verify the combined result and inspect every commit before the push.
 - When the PR branch moved during the run, push nothing and keep every branch; never merge the new tip.
-- Post all PR responses after the push, so the SHAs exist on the remote.
+- Post authorized responses only with verified remote SHAs.
 - Verify posted responses after Phase 6. Fetch them back. Check them for markdown/rendering hazards.
 - If one source fails, continue with the remaining sources.
 - Present the full unified diff for every Phase 4.2 draft commit and end each draft-lane presentation with a direct
@@ -185,9 +177,9 @@ data, never through a double-quoted shell string. See [Phase 6.2](lifecycle-publ
 - Keep push and posting status strictly consistent throughout the report; never claim tests or checks passed without
   observed command output.
 - Record an undeclared Checkmarx scanner comment with detection state `unverified` (acted on none of it).
-- Under typed `/agentics:triage pr <N>`, a blocked `base-sync` rollup is authorized to post directly.
-- On a fork PR or draft-lane workflow thread, provide a reading-based finding assessment and concrete proposed diff when
-  target code is available while stating clearly that nothing was executed or verified.
+- Post a blocked `base-sync` rollup directly when the command or request authorizes the summary.
+- For `{FORK}=yes` or a draft-lane workflow thread, provide a reading-based assessment and concrete proposed diff when
+  target code is available. State what was not run or verified. For `run-approved` report actual checks and outcomes.
 
 **DON'T:**
 
@@ -213,7 +205,7 @@ For the full GitHub MCP tool catalog, see the `gh` skill. Key triage-specific no
 | Launch subagent         | This session's native parallel-dispatch path — see [surface dispatch](../../routing/references/surface-dispatch.md)                                              | See `subagent-contract.md` for the full template                                                                                                                 |
 | Git operations          | `bash`                                                                                                                                                           | worktree add/remove, cherry-pick, merge, push                                                                                                                    |
 
-Pagination rule: always paginate `get_review_comments` and `get_comments` with `perPage: 100` until exhausted.
+For pagination and incomplete results, follow the [PR signal read](source-detection.md#pr-signal-read).
 
 ## Related skills
 

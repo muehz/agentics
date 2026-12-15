@@ -20,6 +20,8 @@ With a spec present:
 
 - Each `## Success Criteria` item.
 - Each `## User Stories` story, every priority, together with its **Independent test** line.
+    - Read existing story priorities `P1`, `P2` and `P3` as `must ship`, `ships degraded` and `follow-up` respectively.
+      Leave the source unchanged.
     - User Stories is an optional section. Its absence means none, never a gap, and Success Criteria carry the
       inventory.
 - `## Scope Decisions` entries, checked for contradiction against the plan, never for coverage. A decision is a
@@ -66,7 +68,7 @@ Read the rows in order. The first match wins.
 | --- | ------------------------------------------------------------------------------------------------------------- | ---------- |
 | 1   | An `uncovered` or `partial` item whose text carries align's `(policy: <skill>: <id>)` suffix, for a `must` id | `blocking` |
 | 2   | A contradiction                                                                                               | `blocking` |
-| 3   | An `uncovered` user story whose priority is P3, a follow-up nobody blocks on                                  | `warning`  |
+| 3   | An `uncovered` user story with priority `follow-up`                                                           | `warning`  |
 | 4   | Any other `uncovered` item                                                                                    | `blocking` |
 | 5   | Otherwise: a `partial` item or an orphan task                                                                 | `warning`  |
 
@@ -113,11 +115,14 @@ the line always reflects the whole plan. Items the source assigns outside the se
 
 Use this check before offering a corrected draft, on resume and after approved reconciliation. In a work folder read the
 latest `review plan` in trail order. Match the proposal, verdict, revision, round and findings to
-[Provenance](plan-template.md#provenance). Never reach past a newer review. If that review returned `REVISE`, keep
-`review plan failed` and require the proof below. A correction check never writes a review or approval row. For a
-session plan retain checks in Provenance and verify the exact session text on handoff without writing rows.
+[Provenance](plan-template.md#provenance). Hold work on missing required review evidence or any mismatch. Never reach
+past a newer review. A matching `review plan ok` supersedes earlier failures and needs no correction note for them. Only
+if the latest review failed (`REVISE`), retain `review plan failed` and require the proof below. A correction check
+never writes a review or approval row. For a session plan retain checks in Provenance and verify the exact session text
+on handoff without writing rows.
 
-On resume verify existing proof first. Record a result only for a new check.
+On resume verify existing proof first. When it holds, continue ordinary preflight without repeating the initial review
+or logging another note. Record a result only for a new check.
 
 ### Record a correction
 
@@ -135,10 +140,10 @@ On resume verify existing proof first. Record a result only for a new check.
 
 ### Verify existing proof
 
-1. Require the latest `note coverage` after that review to be `ok`, point to the correction record and match all three
-   values. Check its results against every finding and final coverage. An earlier success cannot override a later
-   failure. Missing, partial, stale or inconsistent proof holds work for Decompose to recover and recheck. Reuse a
-   verified result without another row.
+1. Take the latest `note coverage` after that failed review. Require `ok`, the `plan.md#provenance` pointer, matching
+   `rev=`, `round=` and `text=`, and evidence of a successful check for each blocker. Verify the linked fixes and final
+   coverage. An earlier success cannot override a later failure. Missing, partial, stale or inconsistent proof holds
+   work for Decompose to recover and recheck. Reuse a verified result without another row.
 2. Before readiness match the current draft. After readiness match the version that received guarded approval **before**
    comparing any later edits. Use the approved hash and verified provenance. Never substitute a changed working copy for
    missing proof.

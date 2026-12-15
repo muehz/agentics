@@ -8,10 +8,8 @@ The `## Standing Orders` field carries the run's standing-orders register verbat
 task. See the SKILL's **Standing orders**. The `## Open Divergences` field carries the open divergence entries the same
 way.
 
-Run the reviewer at the **Deep tier**, whatever the task's own tier, and at Max only on an explicit user selection, as
-the [model ladder](../../routing/references/model-ladders.md) says for a packet reviewer. Resolve that tier relative to
-the current driver. On Copilot CLI and VS Code the packet reviewer resolves by role in that ladder instead of by tier
-label: `claude-sonnet-5.5` (artifact class). Only an explicit user model, effort, or tier instruction changes it.
+Run the packet reviewer at **Deep** by default regardless of the task tier. Use Max only on explicit user selection.
+Resolve this artifact review through the [model ladder](../../routing/references/model-ladders.md) at dispatch.
 
 Apply the first clear explicit model, effort, or tier instruction whose scope includes this review. Apply it
 immediately, including a supported below-floor or out-of-table selection. Never refuse it because of a normal reviewer

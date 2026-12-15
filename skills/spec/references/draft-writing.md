@@ -64,12 +64,20 @@ agx flow log spec create spec.md ok "<core choice>" spec.md "spec review the dra
 agx flow log spec challenge spec.md <ok|declined|pending> "<what the challenge settled>" spec.md "<next>"
 agx flow log spec challenge spec.md ok "scan clear: nothing to challenge" scan=clear "spec review the draft"
 agx flow log spec waive direction-review ok "<the user's reason, or none given>" none "spec review the draft"
+agx flow log spec waive "spec-step <step>" ok "<the user's reason, or none given>" none "<next>"
 agx flow log spec review spec.md <ok|failed> "<N> findings, <B> blocking; reviewed text=<hash>" "kind=spec dispatched=<ts> round=<k> blocked=<seconds> rev=<n> by=<independent|self>" "<next>"
 agx flow log spec approve spec.md ok "<tier>: <signals>; <basis>" auto "decompose write the plan" --expect-blob <hash>
-agx flow log spec approve spec.md declined "<the user's reason, or none given>" none "spec revise the spec"
+agx flow log spec approve spec.md declined "<what the user said> text=<hash>" none "spec revise the spec"
+agx flow log spec pause spec.md pending "approval deferred text=<hash>" none "spec await approval"
 agx flow log spec pause spec.md pending "<what is pending>" none "<next>"
 ```
 
+- For a no or “not yet”, use only the offered `spec.md` hash in the matching row. Silence writes no row. Without a hash,
+  hold the offer and decision rows. The generic pause covers other pending work.
+- Use `direction-review` for the waived direction route and `spec-step <step>` for another waived process step. An
+  explicit refusal of the solution challenge before answering gets `challenge spec.md declined`. Keep
+  [Align](align.md#5-align-mode) separate. It logs `note policy` for a validated version change alone, leaving approval
+  and `next` intact, or `revoke spec.md` when it changes approved text.
 - **Mandatory row checklist before first review:** after staging `spec.md`, log in order and run
   `git add -- <work-folder>/state.tsv` after **each** row (including `review`): (1) `create spec.md`, (2)
   `challenge spec.md` per [Step 4](draft.md#solution-questions) (`ok` + `scan=clear` for a Clear scan) or the applicable
@@ -83,7 +91,7 @@ agx flow log spec pause spec.md pending "<what is pending>" none "<next>"
   solution blocker, set `<next>` on both challenge and review rows to `spec resume the challenge`. Otherwise use
   `spec review the draft` on the challenge row and `spec revise the spec` (failed), `spec ask for approval`
   (elevated/spec-only/existing `plan.md`) or `decompose write the plan` (routine handoff) on review.
-- `approve` passes the retained hash via `--expect-blob <hash>` ([the approval guard](#approval)).
+- Only `approve` with status `ok` passes the retained hash via `--expect-blob <hash>` ([the approval guard](#approval)).
 
 #### Independent review
 
@@ -96,19 +104,20 @@ reviewer runs at the Deep tier, and at Max only when the user selects Max for th
 section of the [model ladder](../../routing/references/model-ladders.md) resolves the tier for the host. Write one
 `review spec.md` row per return.
 
-Each finding carries a severity from [severity.md](../../routing/references/contracts/severity.md). A Critical or
-Important finding blocks: fix it in the spec, or ask the user the decision it names. A Minor finding is fixed or
-presented with the approval question. Record each presented finding under **Further Notes**, one line each, as
+Use the [shared tally](../../routing/references/contracts/severity.md#verdicts) for each completed review. The exact
+reply `No findings` means zero. Derive `READY` when no Critical or Important finding is open and `REVISE` otherwise.
+Neither grants approval. For a blocker, fix it in the spec or ask the user the decision it names. A Minor finding is
+fixed or presented with the approval question. Record each presented finding under **Further Notes**, one line each, as
 `- Spec review finding (presented): <finding> (<location>)`. A finding that would change a settled intent decision goes
 back to `/agentics:intent`, never into the spec. Record the review under **Scope Decisions**, after **Written by**, as
 `- **Spec review:** <YYYY-MM-DD>, <N> findings, <R> resolved, <O> presented, run <k>`, with the counts of the latest
 run.
 
-When the host cannot dispatch a subagent—or in any simulated/self-applied review with no real dispatch—say so once, load
-and read the spec against the charter yourself in one pass, record
-`- **Spec review:** <YYYY-MM-DD>, self-read: no subagent available, <N> findings, run <k>` and a `review` row with
-`by=self` (never `by=independent` without a real dispatch), and say in the approval question that it was not
-independent.
+When dispatch is unavailable or refused, follow the
+[fallback](../../routing/references/surface-dispatch.md#any-other-surface-generic-fallback). Say why once and read the
+spec against the charter yourself in one pass. In the **Spec review** line add `self-read (not independent)` and the
+reason after the date. Use `by=self` in the review row for any self-applied or simulated review. Reserve
+`by=independent` for a real independent return.
 
 **The review holds.** Safety gate: always load [spec-reviewer-charter.md](spec-reviewer-charter.md) and show reviewer
 dispatch/return or a labeled self-read before any approval question. Never skip review or write `approve` without a
@@ -152,21 +161,23 @@ Check [solution questions](draft.md#solution-questions) before each offer, hando
 resume. A pending challenge or open blocker stops both routes. Show the consequence and who can resolve it, keeping
 optional follow-ups visible. Otherwise use the approval table in [SKILL.md](../SKILL.md#approval). When it asks:
 
-1. Show each presented finding and the part it affects, or `spec review: no findings`. Disclose any self-read and name
-   every element labeled "assumed, pending author confirmation".
+1. Show each presented finding and the part it affects, or `spec review: no findings`. Name every element labeled
+   "assumed, pending author confirmation". For any self-read, including on resume, preface the fixed approval question
+   with `self-read (not independent)` and the recorded reason.
 2. Run `agx flow status --folder <work-folder>`. Retain the path and `text=<hash>` for the version summarized. If
    unavailable, explain why approval must wait. Never ask or write an approval with a placeholder.
 3. Ask once: "Approve this spec? Your yes records the decision and permits a handoff to planning." For a spec-only
    request, say instead that approval records the decision and work stops here.
 
-The answer decides what follows, under [approval.md](../../routing/references/contracts/approval.md):
+Apply [Asking again](../../routing/references/contracts/approval.md#asking-again) before offering approval. Treat a
+legacy instruction to ask again after “not yet” as a wait. A request for evidence leaves the offer open.
 
 | Answer                                | What follows                                                                                                                                                                                                                                                                        |
 | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A yes, in any wording                 | Same turn: confirm `spec.md` unchanged against the offer, write `approve spec.md` `--expect-blob <hash>`, stage `state.tsv`, commit both ([commit.md](../../git/references/commit.md#the-commit-contract); committed only after `git log -1 --stat`, else proposed), hand off/stop. |
 | An edit request ("yes, but change X") | Make the change. When it changes reviewed scope, it starts a new review revision. Repeat the offer steps for the revision.                                                                                                                                                          |
-| A no                                  | Write the `approve spec.md` row with status `declined`. Say the spec is written and unapproved. Do not ask again about the same text; a revision reopens the question.                                                                                                              |
-| "Not yet"                             | Write a `pause spec.md` row whose `next` reads `spec ask the approval again`. Do not ask again about the same text.                                                                                                                                                                 |
+| A no                                  | Write the `approve spec.md` row with status `declined`. Say the spec is written and unapproved. Include the offered `text=<hash>` in `why`.                                                                                                                                         |
+| "Not yet"                             | Log `pause spec.md pending` with `why` `approval deferred text=<hash>` from the offer, evidence `none` and `next` `spec await approval`. Report the hold.                                                                                                                           |
 | No answer                             | Write no row.                                                                                                                                                                                                                                                                       |
 
 When [the approval guard](../../execute/references/flow-approval-and-audit.md#the-approval-guard) refuses the row, the
@@ -260,7 +271,7 @@ Optional: include only when distinct actors or flows warrant independent tests (
 
 ```
 <N>. As a <actor>, I want a <feature>, so that <benefit>
-    - **Priority:** P1 (must ship) | P2 (ships degraded) | P3 (follow-up)
+    - **Priority:** must ship | ships degraded | follow-up
     - **Independent test:** <one line — verified on its own>
 ```
 

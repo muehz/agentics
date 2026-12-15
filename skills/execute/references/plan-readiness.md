@@ -5,6 +5,19 @@ dependent work, at each wave or group boundary and at completion. Recompute from
 folder. A launch packet, a prior comparison or a completed wave grants no permission. Briefs and small fixes keep their
 own checks.
 
+## Targets before approval
+
+Before any new plan approval or reapproval, including direct invocation, check the exact proposal against
+[implementation targets](../../decompose/references/step-procedures.md#implementation-targets). Check the dispatch
+surface, planning basis, each task's tier, target model, effort and fallbacks, and matching index where applicable.
+Repeat before each offer and approval write. A defect blocks approval of that version. Name the gap and return it to
+`decompose` before persistence or run setup. Never fill gaps from the driver. Valid direct intake needs no extra
+question.
+
+When continuing under a verified prior approval, preserve [legacy handling](execution-rubrics.md#model-tiers) without
+retrofitting the plan. Check runtime availability separately at Step 1 sub-step 7 and before use. Only the affected task
+and its dependents wait for an unavailable selection.
+
 ## Decide from the evidence
 
 First check [review corrections](../../decompose/references/coverage-check.md#review-corrections) and coverage. A

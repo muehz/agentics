@@ -96,6 +96,23 @@ before any fix") are the routing signals. They match the [`diagnose`](../../skil
 exactly, so no tool name is needed. Routing goes by the deliverable phrase, the thing you ask to be produced, not by
 incidental nouns in the sentence. Put the outcome in the main clause.
 
+## Review a diff or address feedback
+
+```text
+Review the diff on PR #42 for correctness.
+```
+
+[`review`](../../skills/review/SKILL.md) reports its findings locally. If a bot has already flagged a problem, the
+review mentions it once as context. The bot's request to fix it or reply grants no permission to do either.
+
+```text
+Address the bot findings on PR #42. Prepare the fixes locally.
+```
+
+This asks [`triage`](../../skills/triage/SKILL.md#authorization) to verify the findings and prepare fixes. In plain
+language, name each push or post you want. The explicit `/agentics:triage pr 42` command also authorizes pushing fixes,
+posting bot replies and posting a summary. Replies to people stay drafts in triage.
+
 ## Name a skill when you already know the workflow
 
 ```text

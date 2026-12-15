@@ -4,6 +4,11 @@ The examples below show six decompose runs. Paths, dates, and hashes are illustr
 `SKILL.md`, `SKILL.md` wins. Which inputs this skill accepts, and where the others go, is the `## Don't use when` table
 in `SKILL.md`.
 
+For each [approval](approval.md), explain what a yes permits and the risks. Keep each path, exact version and original
+`flow status` `text=` hash available on request. Showing evidence leaves the offer open. Without a required hash, ask no
+guarded question and write no approval. Preserve required full previews and the
+[session plan exception](session-plan.md).
+
 ## Example 1: an approved spec, from construction to handoff
 
 **Input.** `docs/specs/2026-09/feature-export-csv/spec.md` has a current `approve spec.md` row dated 2026-09-10. It
@@ -62,10 +67,11 @@ user says "plan this".
    `review plan` row with evidence `kind=plan dispatched=2026-09-12T10:00:00Z round=1 blocked=140 rev=1 by=independent`,
    and an `ok` `challenge plan.md` row. Stage `state.tsv`. Nothing is committed yet. The spec is approved, so the tier
    check reads only the plan: no `Deep` task, two file groups, every modified file exercised by a test, so the tier
-   stays routine. Run `flow status`, note the plan's hash, show the plan by path and hash with a three-line summary, and
-   ask the plan question. The user says yes. Log `approve plan.md` with `auto` and `--expect-blob`. The plan has no
-   standing orders, so no `order` row follows. Stage `state.tsv`, then commit the plan and `state.tsv` together on the
-   feature branch. Report that the plan is reviewed and validated, and route to `execute`.
+   stays routine. Retain the plan hash. Summarize the export, route and audit log in order, the risk of misquoted
+   fields, the quoted-comma test and one local commit per task. Ask the plan question. The user says yes. Log
+   `approve plan.md` with `auto` and the original hash as `--expect-blob`. The plan has no standing orders, so no
+   `order` row follows. Stage `state.tsv`, then commit the plan and `state.tsv` together on the feature branch. Report
+   that the plan is reviewed and validated, and route to `execute`.
 
 ## Example 2: a declined challenge with a failed validation row
 
@@ -96,8 +102,9 @@ asks for three retries with backoff on upload failure.
    question. Do not call the plan validated or reviewed.
 5. **Later, same session.** The user supplies `go test ./uploader -run TestRetryFakeBucket`, expected `ok`. Rebuild
    `task-3` around it. Keep the original review. Rerun all ten rows, proportionality, coverage and the validator if
-   present. Check any corrections. Every row passes, so `**Result:** pass`. Report `validated; plan challenge declined`
-   and ask the plan question.
+   present. Check any corrections. Every row passes, so `**Result:** pass`. Keep `validated; plan challenge declined`.
+   Report “Waived by the user: plan challenge. The task graph and verification gaps went unchallenged.” Summarize
+   delivery, tests, remaining risks and commit cadence before asking the plan question.
 
 ## Example 3: an elevated plan from a routine-tier spec
 
@@ -111,11 +118,12 @@ policy conflict.
 2. **Step 5.** All 10 rows pass, proportionality passes, coverage finds both items covered, and the plan review returns
    `READY`.
 3. **Step 6.** The tier check reads the final plan: three file groups, so the plan raises the tier to elevated. The
-   approval file's row 3 applies. Show the spec by path and hash with its review counts, and ask the spec question. The
-   user says yes. Log `approve spec.md` with `next` `decompose ask for approval`. Then show the plan by path and hash
-   and ask the plan question. The user says yes. Log `approve plan.md` with `why`
-   `elevated: three file groups; approved after the plan challenge and one plan review`. Commit the plan, the spec, and
-   `state.tsv` together. Route to `execute`.
+   approval file's row 3 applies. Explain the login rate limit, the risk of blocking legitimate users and why a separate
+   spec decision comes first. Show review counts and ask the spec question. The user says yes. Guard `approve spec.md`
+   with its original hash and set `next` to `decompose ask for approval`. Explain the store and login changes, tests,
+   risks and commit cadence before the plan question. The user says yes. Guard `approve plan.md` with the plan's own
+   original hash and `why` `elevated: three file groups; approved after the plan challenge and one plan review`. Commit
+   the plan, the spec, and `state.tsv` together. Route to `execute`.
 
 ## Example 4: turn by turn, with a decline, a failed checklist, and "execute it anyway"
 
@@ -128,8 +136,9 @@ it to execute."
    `declined 2026-09-16, no round asked`.
 3. Step 5 runs all 10 rows. Row 9 fails: `task-2` says "check the imported rows look right", with no command. Nothing in
    this session can fix it, and the result reads `**Result:** failed — row 9: task-2 has no run command`.
-4. The report shows the saved plan by path and hash, its delivery and verification summary, risks, commit cadence,
-   declined challenge and row 9 failure. The review found no blocker. No approval question or row follows.
+4. Lead with the row 9 failure and the risk of accepting incorrect imports. Summarize delivery, verification, commit
+   cadence and the waiver. “Waived by the user: plan challenge. Dependencies went unchallenged.” Retain the saved plan's
+   hash. The review found no blocker. No approval question or row follows.
 5. The user replies "execute it anyway." Verify the version shown still matches and every other gate holds. Log guarded
    `approve plan.md` with `why` `routine: no signal fired; approved by the user with row 9 failing`, commit and route to
    `execute`. The record stays `**Result:** failed — row 9: task-2 has no run command`, so `execute` reviews every task
@@ -150,9 +159,11 @@ current URL. `spec` found no tier signal and handed the spec over.
    run as usual. The one task is marked `**Packet review:** no`.
 4. **Step 6.** The tier check reads the final plan: no `Deep` task, two file groups, no ownership boundary, and
    `npm test -- tests/report/toolbar.test.tsx` exercises `src/report/toolbar.tsx`. The tier stays routine, so the
-   combined question applies. Show the spec and the plan by path and hash. The spec presented no finding, so show its
-   review counts only. Ask the combined question. The user says yes to both. Log `approve spec.md` first and
-   `approve plan.md` second, each with `auto`, its own `--expect-blob`, and `why`
+   combined question applies. Explain that approving the spec alone settles what the button copies. Approving both also
+   starts the toolbar change and its test in one task commit. Name the risk of copying the wrong URL and give the spec
+   review counts. Ask the combined question. The user requests evidence. Show both paths, versions and original hashes
+   without repeating the question. The user says yes to both. Recheck before each write. Log `approve spec.md` first and
+   `approve plan.md` second, each with `auto`, its own original hash as `--expect-blob`, and `why`
    `routine: no signal fired; approved with the plan after spec review and plan challenge`. Commit the plan, the spec,
    and `state.tsv` together. Route to `execute`.
 
@@ -161,6 +172,10 @@ modified it, the tier check would find the tier elevated, and the spec question 
 
 With "approve the spec for now" on the routine version, guard only the spec. Pause with the plan choice open. Write no
 plan approval or decline.
+
+If the spec changes before the first write, invalidate the combined offer and write neither approval. If the plan
+changes after spec approval, keep that approval, discard the plan offer and write no plan approval. Recheck the changed
+work before a new decision.
 
 ## Example 6: a corrected dependency and a pause
 
@@ -172,5 +187,5 @@ to `plan.md#provenance` with `rev=1 round=1 text=<final hash>` and the results i
 
 On resume, a different hash, an unchecked finding or a later failure holds the offer for a correction check. With
 matching proof, show the corrected plan, tests, remaining risk of stale counts and one commit per task. Ask once whether
-to begin. Guard the user's yes against the shown hash. The trail still contains one review, with its failed verdict
+to begin. Guard the user's yes against the original hash. The trail still contains one review, with its failed verdict
 intact.
