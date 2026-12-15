@@ -7,14 +7,6 @@ import { syncBuiltinESMExports } from "node:module";
 import test from "node:test";
 import { darwinPsDeps } from "../process/darwin-ps.ts";
 import { childEnvironment } from "./child-environment.ts";
-import {
-  executeWindowsPowerShellQuery,
-  executeWindowsPowerShellQueryAsync,
-  type WindowsQueryRunner,
-  prepareWindowsPowerShellQuery,
-  runWindowsNativeQuery,
-  runWindowsNativeQueryAsync,
-} from "./windows-native-worker.ts";
 
 const reserved = {
   AGENTICS_EVAL_WORKSPACE_HOOK_ROOT: "private-hook",
@@ -86,107 +78,6 @@ await isolated("Darwin ps excludes only operator inputs", async () => {
   assert.ifError(result.error);
   assert.deepEqual(JSON.parse(Buffer.concat(output).toString()), ordinary);
 });
-
-const restricted = { AGENTICS_READDIR_LIMIT: "42" };
-const explicit = Object.freeze({ ...restricted, ...variants, ...reserved });
-
-for (const run of [runWindowsNativeQuery, runWindowsNativeQueryAsync]) {
-  await isolated(
-    `${run.name} filters inherited and explicit child environments`,
-    async () => {
-      for (const env of [undefined, explicit]) {
-        const settings = Object.freeze({ input: "", env });
-        const result = await run(
-          "C:\\Windows",
-          process.execPath,
-          ["-e", report],
-          settings,
-        );
-        assert.equal(result.status, 0, result.error?.message ?? result.stderr);
-        assert.deepEqual(
-          JSON.parse(result.stdout),
-          env ? restricted : ordinary,
-        );
-      }
-    },
-  );
-}
-
-await isolated(
-  "Windows query preparation preserves restricted settings",
-  async () => {
-    for (const env of [undefined, explicit]) {
-      const prepared = prepareWindowsPowerShellQuery({
-        root: "C:\\Windows",
-        script: "ignored",
-        input: "{}",
-        timeout: 1234,
-        maxBuffer: 4096,
-        env,
-      });
-      const { env: child = process.env, ...settings } = prepared.settings;
-      assert.deepEqual(settings, {
-        input: "{}",
-        encoding: "utf8",
-        shell: false,
-        windowsHide: true,
-        timeout: 1234,
-        maxBuffer: 4096,
-      });
-      if (env) assert.deepEqual(child, restricted);
-      else {
-        for (const key of Object.keys(reserved))
-          assert.equal(child[key], undefined);
-        for (const [key, value] of Object.entries(ordinary))
-          assert.equal(child[key], value);
-      }
-    }
-  },
-);
-
-const queryRunner: WindowsQueryRunner = (command, args, settings) =>
-  spawnSync(command, args, settings);
-for (const [label, query, run] of [
-  ["direct", executeWindowsPowerShellQuery, undefined],
-  ["sync runner", executeWindowsPowerShellQuery, queryRunner],
-  ["async runner", executeWindowsPowerShellQueryAsync, queryRunner],
-] as const) {
-  await isolated(
-    `Windows ${label} launch filters caller-supplied settings`,
-    async () => {
-      for (const env of [undefined, explicit]) {
-        const result = await query(
-          {
-            root: "C:\\Windows",
-            command: process.execPath,
-            args: ["-e", report],
-            settings: {
-              input: "",
-              encoding: "utf8",
-              shell: false,
-              windowsHide: true,
-              timeout: 10_000,
-              maxBuffer: 4096,
-              env,
-            },
-          },
-          {
-            run,
-            useWorker: false,
-            onStartError: (cause) => {
-              throw cause;
-            },
-          },
-        );
-        assert.equal(result.status, 0, result.error?.message ?? result.stderr);
-        assert.deepEqual(
-          JSON.parse(result.stdout),
-          env ? restricted : ordinary,
-        );
-      }
-    },
-  );
-}
 
 await isolated(
   "dispatch Git helpers keep arguments and policy without operator inputs",

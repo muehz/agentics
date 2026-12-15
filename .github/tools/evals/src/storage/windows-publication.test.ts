@@ -15,128 +15,14 @@ import { expectedJson } from "../testing/binary-expectations.ts";
 import { runOwnedProcess } from "../testing/owned-process.ts";
 import { inputTree } from "../encoding/vectors/fixture-inputs.ts";
 import { withWindowsHandle } from "../platform/testing/fs-fixtures.ts";
-import { windowsPathUnits } from "../platform/fs-path.ts";
-import { decodeByteString } from "../encoding/byte-string.ts";
 import { publishMetadata } from "./publication.ts";
 import { FilesystemError } from "../platform/fs-error.ts";
-
-test("negative: publication passes normalized WTF8 source and destination units", () => {
-  const raw = decodeByteString(Buffer.from("edb3be", "hex")),
-    invalid = decodeByteString(Buffer.from([0xfe]));
-  for (const publish of [windowsRename, windowsLink])
-    publish(raw, invalid, {
-      systemRoot: "C:\\Windows",
-      run: (_command, _args, settings) => {
-        const request = JSON.parse(settings.input as string);
-        assert.deepEqual(request.sourceUnits, [0xdcfe]);
-        assert.deepEqual(request.destinationUnits, [0xfffd]);
-        return { status: 0, stdout: '{"code":0,"message":""}', stderr: "" };
-      },
-    });
-});
 import {
   windowsRename,
   windowsLink,
   WindowsPublicationCapabilityError,
   WindowsPublicationError,
 } from "./windows-publication.ts";
-import { windowsPublicationEnvironment } from "./windows-publication.ts";
-
-test("negative: native rename capability failure is explicit", () => {
-  assert.throws(
-    () =>
-      windowsRename("C:\\source", "C:\\final", {
-        systemRoot: "C:\\Windows",
-        run: () => ({ status: 1, stdout: "", stderr: "native failed" }),
-      }),
-    WindowsPublicationCapabilityError,
-  );
-});
-
-test("native publication transport bounds execution and keeps Unicode paths in JSON", () => {
-  const source = "C:\\føø';throw 'injected';#",
-    destination = "C:\\终点";
-  let request: unknown;
-  windowsRename(source, destination, {
-    systemRoot: "C:\\Windows",
-    run(command, args, options) {
-      assert.equal(
-        command,
-        "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
-      );
-      assert.equal(options.timeout, 10000);
-      assert.equal(options.maxBuffer, 1024 * 1024);
-      assert.equal(options.shell, false);
-      assert.equal(options.windowsHide, true);
-      assert.equal(args.includes("-NonInteractive"), true);
-      assert.equal(
-        Buffer.from(args.at(-1)!, "base64")
-          .toString("utf16le")
-          .includes(source),
-        false,
-      );
-      request = JSON.parse(options.input as string);
-      return { status: 0, stdout: '{"code":0,"message":""}', stderr: "" };
-    },
-  });
-  assert.deepEqual(request, {
-    operation: "rename",
-    sourceUnits: windowsPathUnits(source),
-    destinationUnits: windowsPathUnits(destination),
-  });
-});
-
-test("negative: malformed native responses and transport errors cannot report publication success", () => {
-  for (const stdout of [
-    "no",
-    "null",
-    // A primitive would make the `in` checks throw a TypeError.
-    "5",
-    "[]",
-    "{}",
-    '{"code":-1,"message":"bad"}',
-    '{"code":4294967296,"message":"bad"}',
-    '{"code":0,"message":"bad"}',
-    '{"code":5,"message":""}',
-    '{"code":"0","message":""}',
-  ])
-    assert.throws(
-      () =>
-        windowsRename("C:\\a", "C:\\b", {
-          systemRoot: "C:\\Windows",
-          run: () => ({ status: 0, stdout, stderr: "" }),
-        }),
-      WindowsPublicationCapabilityError,
-    );
-  const cause = new Error("deadline");
-  assert.throws(
-    () =>
-      windowsRename("C:\\a", "C:\\b", {
-        systemRoot: "C:\\Windows",
-        run: () => ({ status: null, stdout: "", stderr: "", error: cause }),
-      }),
-    (error) =>
-      error instanceof WindowsPublicationCapabilityError &&
-      error.cause === cause,
-  );
-  assert.throws(
-    () =>
-      windowsLink("C:\\a", "C:\\b", {
-        systemRoot: "C:\\Windows",
-        run: () => ({
-          status: 0,
-          stdout:
-            '{"code":183,"message":"Cannot create a file when that file already exists."}',
-          stderr: "",
-        }),
-      }),
-    (error) =>
-      error instanceof WindowsPublicationError &&
-      error.nativeCode === 183 &&
-      error.message === "Cannot create a file when that file already exists.",
-  );
-});
-
 test(
   "native Windows Go overlay verifies held handles, reparse destinations and exact filesystem failures",
   { skip: process.platform !== "win32" && "Native Windows API contract" },
@@ -471,76 +357,13 @@ test(
   },
 );
 
-function todaysPublicationEnvironment(systemRoot: string) {
-  return {
-    SystemRoot: systemRoot,
-    WINDIR: systemRoot,
-    PATH: `${systemRoot}\\System32`,
-    ...(process.env.TEMP ? { TEMP: process.env.TEMP } : {}),
-    ...(process.env.TMP ? { TMP: process.env.TMP } : {}),
-  };
-}
-
-test("publication PowerShell child environment is today's entries when the host reports nothing", () => {
-  assert.deepEqual(
-    windowsPublicationEnvironment("C:\\Windows", () => undefined),
-    todaysPublicationEnvironment("C:\\Windows"),
+test("negative: invalid SystemRoot throws WindowsPublicationCapabilityError", () => {
+  assert.throws(
+    () => windowsRename("C:\\a", "C:\\b", { systemRoot: "relative" }),
+    WindowsPublicationCapabilityError,
   );
-});
-
-test("publication PowerShell child environment forwards the host's PSMODULEANALYSISCACHEPATH", () => {
-  assert.deepEqual(
-    windowsPublicationEnvironment("C:\\Windows", (name) =>
-      name === "PSMODULEANALYSISCACHEPATH" ? "C:\\cache\\analysis" : undefined,
-    ),
-    {
-      ...todaysPublicationEnvironment("C:\\Windows"),
-      PSModuleAnalysisCachePath: "C:\\cache\\analysis",
-    },
+  assert.throws(
+    () => windowsLink("C:\\a", "C:\\b", { systemRoot: "" }),
+    WindowsPublicationCapabilityError,
   );
-});
-
-test("publication query hands the injected host's cache path to the run in the PowerShell child environment", () => {
-  const seen: Record<string, unknown>[] = [];
-  const run = (
-    _command: string,
-    _args: string[],
-    options: Record<string, unknown>,
-  ) => {
-    seen.push(options.env as Record<string, unknown>);
-    return { status: 1, stdout: "", stderr: "recorded" };
-  };
-  const systemRoot = "C:\\Windows";
-  for (const publish of [windowsRename, windowsLink]) {
-    seen.length = 0;
-    assert.throws(
-      () =>
-        publish("C:\\source", "C:\\final", {
-          systemRoot,
-          run,
-          host: (name) =>
-            name === "PSMODULEANALYSISCACHEPATH"
-              ? "C:\\cache\\analysis"
-              : undefined,
-        }),
-      WindowsPublicationCapabilityError,
-    );
-    assert.throws(
-      () =>
-        publish("C:\\source", "C:\\final", {
-          systemRoot,
-          run,
-          host: () => undefined,
-        }),
-      WindowsPublicationCapabilityError,
-    );
-    assert.deepEqual(seen[0], {
-      ...todaysPublicationEnvironment(systemRoot),
-      PSModuleAnalysisCachePath: "C:\\cache\\analysis",
-    });
-    assert.deepEqual(
-      seen[1],
-      windowsPublicationEnvironment(systemRoot, () => undefined),
-    );
-  }
 });

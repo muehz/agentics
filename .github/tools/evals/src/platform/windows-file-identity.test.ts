@@ -2,116 +2,21 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
 import { test } from "node:test";
-import { decodeByteString, encodeByteString } from "../encoding/byte-string.ts";
-import { windowsPathUnits } from "./fs-path.ts";
-import type { WindowsNativeOptions } from "./windows-lstat.ts";
+import { decodeByteString } from "../encoding/byte-string.ts";
+import {
+  windowsSameFile as sameFile,
+  WindowsFileIdentityCapabilityError,
+} from "./windows-file-identity.ts";
 
-type IdentityOptions = WindowsNativeOptions & { cwd?: string };
-type SameFile = (
-  left: string,
-  right: string,
-  options?: IdentityOptions,
-) => boolean;
-const moduleURL = new URL("./windows-file-identity.ts", import.meta.url);
-const implementation = fs.existsSync(moduleURL)
-  ? await import(moduleURL.href)
-  : {};
-function sameFile(
-  left: string,
-  right: string,
-  options?: IdentityOptions,
-): boolean {
-  assert.equal(
-    typeof implementation.windowsSameFile,
-    "function",
-    "Windows ErrDot exceptions require both native Lstat observations and Go file identity",
-  );
-  return (implementation.windowsSameFile as SameFile)(left, right, options);
-}
-
-test("negative: native identity carries both original Go byte paths and explicit cwd only as data", () => {
-  const left = decodeByteString(
-    Buffer.from([0x61, 0xed, 0xa0, 0x80, 0xff, 0x00]),
-  );
-  const right = "right/../link/";
-  const cwd = decodeByteString(
-    Buffer.concat([Buffer.from("C:\\cwd-"), Buffer.from([0xed, 0xa0, 0x80])]),
-  );
-  const previous = process.cwd();
-  let calls = 0;
-  assert.equal(
-    sameFile(left, right, {
-      cwd,
-      systemRoot: "C:\\Windows",
-      run: (command, args, options) => {
-        calls++;
-        assert.equal(
-          command,
-          "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
-        );
-        assert.equal(
-          options.cwd,
-          undefined,
-          "Node cwd would replace raw WTF8 units",
-        );
-        assert.equal(options.timeout, 10000);
-        assert.equal(options.maxBuffer, 1024 * 1024);
-        assert.equal(options.shell, false);
-        assert.equal(options.windowsHide, true);
-        const request = JSON.parse(options.input as string);
-        assert.deepEqual(request.nameUnits, windowsPathUnits(left));
-        assert.deepEqual(request.right.nameUnits, windowsPathUnits(right));
-        assert.deepEqual(request.cwdUnits, windowsPathUnits(cwd));
-        assert.equal(request.bytes, encodeByteString(left).length);
-        assert.equal(request.right.bytes, encodeByteString(right).length);
-        const script = Buffer.from(args.at(-1)!, "base64").toString("utf16le");
-        assert.ok(script.includes("SetCurrentDirectoryW"));
-        assert.ok(script.includes("GetFileAttributesExW"));
-        assert.ok(script.includes("GetFileInformationByHandle"));
-        assert.ok(!script.includes(right));
-        return { status: 0, stdout: '{"same":true}', stderr: "" };
-      },
-    }),
-    true,
-  );
-  assert.equal(calls, 1);
-  assert.equal(process.cwd(), previous);
-});
-
-test("negative: native not-same and unavailable transport have different outcomes", () => {
-  const options = { systemRoot: "C:\\Windows" };
-  assert.equal(
-    sameFile("missing", "missing", {
-      ...options,
-      run: () => ({ status: 0, stdout: '{"same":false}', stderr: "" }),
-    }),
-    false,
-  );
-  for (const result of [
-    { status: null, stdout: "", stderr: "", error: new Error("timeout") },
-    { status: 1, stdout: "", stderr: "compiler unavailable" },
-    { status: 0, stdout: "garbage", stderr: "" },
-    { status: 0, stdout: "null", stderr: "" },
-    { status: 0, stdout: "{}", stderr: "" },
-    { status: 0, stdout: '{"same":0}', stderr: "" },
-    { status: 0, stdout: '{"same":true,"errorCode":5}', stderr: "" },
-  ])
-    assert.throws(
-      () => sameFile("a", "b", { ...options, run: () => result }),
-      (error) =>
-        error instanceof Error && error.name.endsWith("CapabilityError"),
-    );
+test("negative: invalid SystemRoot throws WindowsFileIdentityCapabilityError", () => {
   assert.throws(
-    () =>
-      sameFile("a", "b", {
-        ...options,
-        run: () => {
-          throw new Error("start failed");
-        },
-      }),
-    (error) => error instanceof Error && error.name.endsWith("CapabilityError"),
+    () => sameFile("a", "b", { systemRoot: "relative" }),
+    WindowsFileIdentityCapabilityError,
+  );
+  assert.throws(
+    () => sameFile("a", "b", { systemRoot: "" }),
+    WindowsFileIdentityCapabilityError,
   );
 });
 
@@ -293,73 +198,6 @@ test(
     assert.equal(process.cwd(), previous);
     assert.equal(
       sameFile("file", "hardlink", { cwd: join(cwd, "absent") }),
-      false,
-    );
-  },
-);
-
-test(
-  "negative: native lazy identity failures return not-same after both Lstats, with Go open flags",
-  {
-    skip:
-      process.platform !== "win32"
-        ? "Windows file identity requires native Windows APIs"
-        : false,
-  },
-  () => {
-    assert.equal(
-      sameFile("first", "second", {
-        run: (command, args, options) => {
-          const original = Buffer.from(args.at(-1)!, "base64").toString(
-            "utf16le",
-          );
-          let script = original.replace(
-            /\[DllImport\("kernel32\.dll"[^\]]*\)\]\s*static extern bool GetFileAttributesExW\(string name, int level, out AgenticsAttributeData data\);/,
-            `static int observations;
-      static bool GetFileAttributesExW(string name, int level, out AgenticsAttributeData data) { observations++; data=new AgenticsAttributeData(); return true; }`,
-          );
-          assert.notEqual(
-            script,
-            original,
-            "fake metadata must bind the native Lstat observation",
-          );
-          const withMetadata = script;
-          script = script.replace(
-            /\[DllImport\("kernel32\.dll"[^\]]*\)\]\s*static extern IntPtr CreateFileW\([^;]+;/,
-            `static IntPtr CreateFileW(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template) {
-        if (observations != 2 || access != 0 || share != 0 || disposition != 3 || flags != 0x02200000) throw new Exception("identity acquisition order or flags differ from Go");
-        return new IntPtr(-1);
-      }`,
-          );
-          assert.notEqual(
-            script,
-            withMetadata,
-            "failure control must bind the lazy native identity open",
-          );
-          const child = spawnSync(
-            command,
-            [
-              ...args.slice(0, -1),
-              Buffer.from(script, "utf16le").toString("base64"),
-            ],
-            options,
-          );
-          try {
-            return {
-              status: child.status,
-              stdout: String(child.stdout ?? ""),
-              stderr: String(child.stderr ?? ""),
-              error: child.error,
-            };
-          } finally {
-            if (child.pid)
-              spawnSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], {
-                timeout: 10000,
-                windowsHide: true,
-              });
-          }
-        },
-      }),
       false,
     );
   },

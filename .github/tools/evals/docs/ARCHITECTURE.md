@@ -82,9 +82,10 @@ verbs with a fake.
   calls through `koffi`, with PowerShell scripts as a fallback.
 - **gittree** reads Git trees through the `git` CLI. **flags**, **progress** and **fence** parse CLI options, report
   progress, and track Markdown code fences.
-- **platform** maps filesystem errors and paths for each OS. On Windows it resolves paths, reads metadata, compares file
-  identities, and performs regular-file bounded I/O in-process through `koffi`, falling back to compiled/PowerShell
-  workers for relative explicit-`cwd` queries and potentially blocking devices, pipes, or reparse points.
+- **platform** maps filesystem errors and paths for each OS. On Windows it resolves paths (including explicit-`cwd`
+  queries), reads metadata, compares file identities, and performs regular-file bounded I/O in-process through `koffi`,
+  using a dedicated `koffi` child worker (`src/provider/windows-native-io-worker.ts`) only for potentially blocking
+  devices, pipes, or reparse points.
 
 ### encoding
 
