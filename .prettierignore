@@ -10,6 +10,7 @@ hooks/go/**/testdata/
 hooks/go/surfaces/*/payloads/
 # The TypeScript conformance goldens are compared byte for byte.
 .github/tools/src/conformance/testing/fixtures/
+.github/tools/src/conformance/domains/skills/eval-vectors.json
 
 evals/runs/
 
