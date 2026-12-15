@@ -173,6 +173,8 @@ Two initial lanes can ship independently. S1 → S3 and S2 join at S4, then S4 �
 
 - **2026-12-15, execute wave 5, t07 files** — Include the exact `.github/tools/src/conformance/domains/skills/eval-vectors.json` path in `.prettierignore` with its fixture commit. Reason: CONTRIBUTING.md requires fixture exclusions in the same commit. No other task owns this path. Reconciled: 2026-12-15.
 
+- **2026-12-15, execute wave 19, t28 files** — Include `docs/ARCHITECTURE.md` for the event matrix and reporting paths required by the approved specification. At `cfc1281` the guide still limits mutation to manual dispatch. Keep the existing Summary independent from manual mutation. The separate weekly verdict can use workflow conditions directly, so `ci-areas.ts` and `ci-summary.ts` need no edits if the existing job registry stays unchanged. Keep all t28 checks and review obligations. Reconciled: 2026-12-15.
+
 ## Documentation impact
 
 | Doc                            | Affected by             | Change needed                                                      |
