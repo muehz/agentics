@@ -161,7 +161,7 @@ test("source positions exclude nested initializers and retain separate same-line
 
 test("scanner ignores braces in literals/comments and uses byte columns", () => {
   const input =
-    'package x\n/* Ω { */ func F[T any](x T) string { _ = `}`; _ = "{\\\"}"; _ = \'{\'; return "x" }\n';
+    'package x\n/* Ω { */ func F[T any](x T) string { _ = `}`; _ = "{\\"}"; _ = \'{\'; return "x" }\n';
   const found = sourceFunctions(input, "test.go");
   assert.equal(found.length, 1);
   assert.equal(found[0]!.name, "F");

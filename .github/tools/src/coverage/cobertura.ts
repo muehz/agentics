@@ -1,7 +1,7 @@
 import { posix } from "node:path";
 import type { Coverage } from "./lcov.ts";
 
-export interface CoberturaCount {
+interface CoberturaCount {
   covered: number;
   valid: number;
 }
@@ -22,7 +22,7 @@ export interface CoberturaMethod extends CoberturaMetrics {
   lines: readonly CoberturaLine[];
 }
 
-export interface CoberturaClass extends CoberturaMetrics {
+interface CoberturaClass extends CoberturaMetrics {
   name: string;
   filename: string;
   methods: readonly CoberturaMethod[];
