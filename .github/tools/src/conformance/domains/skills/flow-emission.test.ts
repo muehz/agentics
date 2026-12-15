@@ -1,9 +1,15 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, renameSync, rmSync, symlinkSync } from "node:fs";
+import {
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import type { RunOptions } from "../../check.ts";
+import { repoRoot, type RunOptions } from "../../check.ts";
 import { auditEveryFamily, breaker } from "../../testing/skills-seeds.ts";
 import {
   addSkill,
@@ -87,6 +93,112 @@ test("a fixture whose six roster skills declare the helper and the link is clean
     assert.deepEqual(await found(root), []);
   });
 });
+
+const INVENTORY = "skills/execute/references/flow-evidence.md";
+const inventory = readFileSync(
+  path.join(repoRoot(import.meta.dirname), INVENTORY),
+  "utf8",
+).replaceAll("\r\n", "\n");
+
+async function inventoryFindings(copy: string) {
+  const root = mkdtempSync(path.join(tmpdir(), "agentics-writers-"));
+  try {
+    writeFile(root, INVENTORY, copy);
+    return await found(root);
+  } finally {
+    removeTree(root);
+  }
+}
+
+const heading = "## Rows each skill writes";
+const historical = "| `triage` | `escape` only, with no `bind` row. |";
+
+test("the scoped writer inventory permits historical examples and limits on escapes", async () => {
+  assert.deepEqual(await inventoryFindings(inventory), []);
+  const scoped = inventory.replace(
+    "record `escape` in phase",
+    "record `escape` only in phase",
+  );
+  assert.notEqual(scoped, inventory);
+  const examples = [
+    "> " + historical,
+    "```md",
+    historical,
+    "```",
+    "<!--",
+    historical,
+    "-->",
+  ].join("\n");
+  const copy = scoped.replace(heading, heading + "\n\n" + examples);
+  assert.deepEqual(await inventoryFindings(copy.replaceAll("\n", "\r\n")), []);
+});
+
+for (const [writer, event] of [
+  ["spec", "review spec.md"],
+  ["spec", "waive direction-review"],
+  ["spec", "waive spec-step <step>"],
+  ["spec", "note policy"],
+  ["decompose", "note coverage"],
+  ["triage", "commit triage"],
+  ["triage", "escape"],
+] as const) {
+  test(`the ${writer} row must declare ${event} itself`, async () => {
+    const token = `\`${event}\``;
+    const row = inventory
+      .split("\n")
+      .find((line) => line.startsWith(`| \`${writer}\``));
+    assert.ok(row && row.includes(token));
+    const copy = inventory
+      .replace(row, row.replace(token, "`other`"))
+      .replace("`create intent.md`", token + " and `create intent.md`")
+      .replace(heading, `${heading}\n\n> ${row}\n\n~~~md\n${row}\n~~~`);
+    assert.deepEqual(await inventoryFindings(copy), [
+      [INVENTORY, `${writer} row does not declare ${token}`],
+    ]);
+  });
+}
+
+test("a writer in another table cannot supply a missing inventory row", async () => {
+  const row = /^\| `decompose` .*$/m.exec(inventory)?.[0];
+  assert.ok(row);
+  const copy = inventory
+    .replace(row + "\n", "")
+    .replace(
+      "## Files written before version 2",
+      `History\n\n| Skill | Rows |\n| --- | --- |\n${row}\n\n## Files written before version 2`,
+    );
+  assert.deepEqual(await inventoryFindings(copy), [
+    [INVENTORY, "missing decompose row under Rows each skill writes"],
+  ]);
+});
+
+test("a second triage row cannot hide an escape-only declaration", async () => {
+  const copy = inventory.replace(/^\| `triage`/m, historical + "\n| `triage`");
+  assert.notEqual(copy, inventory);
+  assert.deepEqual(await inventoryFindings(copy), [
+    [INVENTORY, "duplicate triage row under Rows each skill writes"],
+  ]);
+});
+
+for (const claim of [
+  "`escape` only,",
+  "Write only `escape`.",
+  "Triage writes only `escape` rows.",
+]) {
+  test(`triage contradicts commit accounting with ${claim}`, async () => {
+    const copy = inventory.replace(
+      "Record `commit triage`",
+      claim + " Record `commit triage`",
+    );
+    assert.notEqual(copy, inventory);
+    assert.deepEqual(await inventoryFindings(copy), [
+      [
+        INVENTORY,
+        "triage row limits writes to `escape` despite `commit triage`",
+      ],
+    ]);
+  });
+}
 
 test("a skill that does not name the helper path is one failure at its own path", async () => {
   await withRoster(async (root) => {

@@ -1,7 +1,13 @@
 import type { Failure } from "../../check.ts";
-import { assetFiles, auditFileError, readRepoFile } from "./files.ts";
+import {
+  assetFiles,
+  auditFileError,
+  isFileErrorOfKind,
+  readRepoFile,
+} from "./files.ts";
 import { skillName } from "./frontmatter.ts";
-import type { Family } from "./index.ts";
+import type { Family, ResolvedSkillsContext } from "./index.ts";
+import { SkillsTreeModel } from "./tree-model.ts";
 
 const RULE = "flow-emission-declared";
 
@@ -17,6 +23,71 @@ const FLOW_ROSTER: readonly string[] = [
 
 const FLOW_HELPER_CALL = "agx flow";
 const FLOW_STATE_REF_TARGET = "execute/references/flow-state.md";
+const INVENTORY = "skills/execute/references/flow-evidence.md";
+const WRITER_EVENTS = {
+  spec: [
+    "review spec.md",
+    "waive direction-review",
+    "waive spec-step <step>",
+    "note policy",
+  ],
+  decompose: ["note coverage"],
+  triage: ["commit triage", "escape"],
+};
+
+/** Only the named writer's Rows cell declares its events. Examples and other tables cannot supply them. */
+function inventoryFailures(tree: SkillsTreeModel): Failure[] {
+  let text: string;
+  try {
+    text = tree.read(INVENTORY);
+  } catch (error) {
+    if (isFileErrorOfKind(error, "missing")) return [];
+    throw auditFileError("reading", INVENTORY, error);
+  }
+  const lines = tree
+    .contractProse(text)
+    .split("\n")
+    .map((line) => line.trim());
+  const heading = lines.indexOf("## Rows each skill writes");
+  const rows: string[][] = [];
+  if (heading >= 0) {
+    for (const line of lines.slice(heading + 1)) {
+      if (!line && !rows.length) continue;
+      if (!line.startsWith("|")) break;
+      rows.push(line.split("|").map((cell) => cell.trim()));
+    }
+  }
+  const failures: Failure[] = [];
+  function report(message: string) {
+    failures.push({ rule: RULE, path: INVENTORY, message });
+  }
+  for (const [writer, events] of Object.entries(WRITER_EVENTS)) {
+    const matches = rows.filter((row) => row[1] === `\`${writer}\``);
+    if (matches.length !== 1) {
+      report(
+        `${matches.length ? "duplicate" : "missing"} ${writer} row under Rows each skill writes`,
+      );
+      continue;
+    }
+    const cell = matches[0]?.[2] ?? "";
+    for (const event of events) {
+      const token = `\`${event}\``;
+      if (!cell.includes(token))
+        report(`${writer} row does not declare ${token}`);
+    }
+    // "Only for an authorized push" and "escape only for ..." restrict scope, not the event list.
+    if (
+      writer === "triage" &&
+      cell.includes("`commit triage`") &&
+      /(?:\bonly\s+`escape`|`escape`\s+only)(?:\s+rows?)?\s*(?:[,.;:]|$)/i.test(
+        cell,
+      )
+    ) {
+      report("triage row limits writes to `escape` despite `commit triage`");
+    }
+  }
+  return failures;
+}
 
 /**
  * Every markdown link destination `](dest)` in `text`, in order. The scan is plain: it knows nothing of fences or
@@ -41,7 +112,10 @@ function linkDestinations(text: string): string[] {
  * by the `name:` value its file declares, the later sorted file winning a duplicate, and reported at
  * `skills/<name>/SKILL.md` whatever file held it. A roster skill that is absent is not a finding.
  */
-function flowEmissionRules(root: string): Failure[] {
+function flowEmissionRules(
+  root: string,
+  { tree = new SkillsTreeModel(root) }: ResolvedSkillsContext,
+): Failure[] {
   const byName = new Map<string, string>();
   for (const rel of assetFiles(root)) {
     if (!rel.endsWith("/SKILL.md")) continue;
@@ -77,10 +151,10 @@ function flowEmissionRules(root: string): Failure[] {
         message: `${name} does not link the record contract ${JSON.stringify(FLOW_STATE_REF_TARGET)}`,
       });
   }
-  return failures;
+  return failures.concat(inventoryFailures(tree));
 }
 
-/** The `flow-emission` family: the skills that write flow state declare the helper and link its contract. */
+/** The `flow-emission` family checks helper calls, contract links and the shared writer inventory. */
 export const FAMILY: Family = {
   name: "flow-emission",
   rules: [RULE],
