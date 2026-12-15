@@ -3,7 +3,8 @@
 The comments workflow for /agentics:zealot. Run Steps 1 to 6 in order. SKILL.md's Step 0 preflight has already run.
 
 The session running this workflow is the **wrapper**. It needs file read, file write, a shell for `git`, and the
-project's build and test commands for Step 5. The finder in Step 2 and the reviewer in Step 3 are fresh subagents.
+project's build and test commands for Step 5. Dispatch fresh subagents for the **Standard** finder in Step 2 and the
+**Deep** reviewer in Step 3. Resolve both through the [model ladder](../../../routing/references/model-ladders.md).
 Whether the wrapper may dispatch them, what counts as a refusal, and how many may run at once follow
 [surface-dispatch.md](../../../routing/references/surface-dispatch.md): **Dispatch permission** (a typed
 `/agentics:zealot comments` is the request; the "a Zealot the model loaded asks once" rule applies **only** on surfaces

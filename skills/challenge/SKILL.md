@@ -157,10 +157,7 @@ you have not heard.
    whole interview (Q1, Q2, and on), and order each round by risk. Ask only decisions whose answer changes the plan. A
    point with an obvious answer is not asked: it goes into the summary's **Assumptions** as a stated default the user can
    override.
-3. When a frontier question needs a fact from the environment, look it up before posting the round — dispatch a read-only
-   subagent with a fresh context window (or look it up inline when the host has no subagent dispatch) and wait for the
-   result instead of asking questions while exploration is still running. Cite every looked-up fact wherever a round or
-   the summary uses it. Never ask the user for a fact the repository, git, or tools can answer.
+3. When a frontier question needs a fact from the environment, dispatch a fresh read-only **Light** subagent per the [model ladder](../routing/references/model-ladders.md) and [surface dispatch](../routing/references/surface-dispatch.md). Look it up inline if dispatch is missing or refused. Wait for the result before posting the round. Cite every looked-up fact wherever a round or the summary uses it. Never ask the user for a fact the repository, git, or tools can answer.
 4. If the user stops, apply [Ending the interview](#ending-the-interview) immediately. Otherwise read replies under
    [Collecting answers](../routing/references/contracts/question-format.md#collecting-answers)
    (on a partial reply, record answered questions, keep unanswered ones open without adopting their recommendation, and

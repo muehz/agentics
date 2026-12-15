@@ -135,9 +135,10 @@ stage** rule covers that.
 **Goal:** Test the document with a fresh subagent that has no context from this conversation. Verify that the document
 works for readers.
 
-**Dispatch mechanism:** Dispatch one subagent for the whole stage through the session's native dispatch path (see
-[surface-dispatch.md](../../routing/references/surface-dispatch.md)). Pass only the document content, the Step 1
-questions, and the Step 3 checklist in the task prompt. A re-test after fixes is one more dispatch of the same shape.
+**Dispatch mechanism.** Dispatch one **Standard** reader for the whole stage using the
+[model ladder](../../routing/references/model-ladders.md) and
+[native dispatch](../../routing/references/surface-dispatch.md). Pass only the document content, the Step 1 questions,
+and the Step 3 checklist in the task prompt. A re-test after fixes is one more dispatch of the same shape.
 
 **Fallback when isolated dispatch is unavailable or refused.** Do not skip Stage 3. Answer each Step 1 question and each
 Step 3 check from the document text alone. In the report and wherever you cite this result, including approval prompts,

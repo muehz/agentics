@@ -14,17 +14,12 @@ build or tests to run, `authorized: <command>` listing each command the user app
 rule says a dispatching prompt carries it. It covers only the commands it lists; apply Running it to any other command
 on its own.
 
-Classify defined implementation work as **Standard** by default. Resolve Standard, or an explicitly requested tier,
-relative to the current driver with the canonical policy in
-[model-ladders.md](../../routing/references/model-ladders.md). On Copilot CLI and VS Code the implementer resolves by
-role in that ladder instead (`gpt-6-luna` for a Light or Standard task, `gpt-6.1-terra` for a Deep code task, and
-`claude-sonnet-5.5` for any other Deep task).
+Classify defined implementation work as **Standard** by default. Drop to Light only for wholly mechanical packets.
+Resolve the task’s tier, model, effort and inheritance as an implementer through
+[model-ladders.md](../../routing/references/model-ladders.md) at dispatch.
 
 Apply the first clear explicit model, effort, or tier instruction whose scope includes this task immediately. The same
 holds for a supported below-floor or out-of-table selection. Preserve the override and its scope in the dispatch record.
-
-Elsewhere, Standard keeps the driver's known model and effort where the host guarantees inheritance. Where the host does
-not guarantee it, bind the known resolved model and effort explicitly. Drop to Light only for wholly mechanical packets.
 
 If the surface offers no per-subagent model choice, do these steps:
 

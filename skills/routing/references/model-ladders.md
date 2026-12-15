@@ -2,9 +2,11 @@
 
 This file is the only file that maps a tier to a model or an effort. It is the canonical home for the ordered model
 choices, tier offsets, effort defaults, override precedence, and fallback rules. `routing` owns it. A skill names one
-tier for each dispatch role it has, helpers included, and nothing else. Every skill that binds a model for dispatch
-consumes this file: `execute` and its dispatch and review references, `review`, `triage`, `recall`, `explain`,
-`decompose`, `forge`, and `hillclimb`. Change the policy here once. Then reconcile the consumers.
+tier for each dispatch role, helpers included. Resolve each role here at dispatch time. Keep
+[evaluation runner pins](#non-consumers) separate. Examples in prompts or worked runs illustrate a selection and never
+supply defaults or user pins. Consumers include `routing`, `challenge`, `deepen`, `intent`, `spec`, `decompose`,
+`execute` and its prompts, `review`, `triage`, `recall`, `explain`, `docs`, `forge`, `scaffold`, `zealot` and
+`hillclimb`.
 
 An identifier that has no row in the order table is not a rung. A rung is a default entry, or on the Copilot CLI and VS
 Code row a backup-only entry named there. Treat any other identifier as an explicit out-of-table pin. Honor the pin
@@ -36,8 +38,9 @@ For a known driver at position `d`, resolve the unpinned tiers as follows. Clamp
 
 The tiers mean this:
 
-- Standard is defined work.
-- Deep is judgment about what to do, including plan, quality, architecture, and security review.
+- Standard is defined work, including reader tests and finder assignments.
+- Deep is judgment about what to do, including alternative designs and independent artifact, quality, architecture and
+  security review.
 - Light is mechanical work whose output is cheap to verify.
 - Max is review of Deep work or an explicit selection.
 - A reviewer of a packet, a plan, or a spec runs at Deep. It runs at Max only on an explicit user selection.
@@ -45,7 +48,7 @@ The tiers mean this:
   **Reviewer selection** (the next position above the actual implementer).
 - A helper that only looks up a fact runs at Light.
 
-A tier for one named skill's role, such as the `zealot` tests finder, is not written here. That skill names it.
+Keep more specific tiers assigned by the skill, such as the `zealot` tests finder’s tier.
 
 A tier is a default selection preference. It does not veto a valid explicit model, effort, or tier pin.
 
@@ -119,14 +122,13 @@ where the host supports it. Apply user overrides before these defaults.
     - A change that mixes code and prose is code class.
     - Deep work that is neither a change to code nor a change to prose, such as an investigation, a reconstruction, or
       an analysis, is code class when it reads or runs code to reach its answer. Otherwise it is artifact class.
-- **Reviews and tier labels.** Every unpinned reviewer resolves by review class. A Deep implementer does not change
-  either execute reviewer: spec compliance uses Sonnet and code quality uses Sol. Skill-assigned Max labels on plan,
-  quality, aggregate, or independent reviewers do not promote them to Opus. Non-review work labeled Max by a skill uses
-  the Deep default for its class.
-- **Explicit selections.** A user model pin always wins. A user tier pin at Light or Standard selects Luna; Deep selects
-  Terra for non-review code work, Sol for code review, or Sonnet for artifact work and review. A user Max tier pin
-  selects Opus for any role. An explicit effort pin is preserved separately. These overrides still apply when a skill's
-  normal reviewer preference would be stronger.
+- **Reviews and tier labels.** Resolve every unpinned reviewer by review class regardless of implementer tier.
+  Skill-assigned Max labels on reviewers keep the review default. For non-review work labeled Max by a skill, use the
+  Deep default for its class.
+- **Explicit selections.** A user model pin always wins. A user tier pin at Light or Standard selects the routine row.
+  Deep selects the code work, code review or artifact row according to class and role. A user Max tier pin selects the
+  explicit Max row for any role. Preserve an explicit effort pin separately. These overrides apply even when a skill
+  prefers a stronger reviewer.
 - **Haiku pin.** `claude-haiku-5.5` is supported only as an explicit user pin, with the long-context tier. On Copilot
   CLI the per-dispatch control is the `context_tier` argument of `task`, which takes `default` or `long_context`. The
   `--context long_context` flag, the persisted `contextTier` setting (also the `/model` picker), and a
@@ -270,16 +272,14 @@ top clamp, the rules above apply: raise effort where the model supports it; othe
 disclose the shared binding. An unknown, unlisted, or `Auto` driver on those surfaces has no position, so the author and
 the reviewer use flat inheritance and disclose the uncertainty (see **Standard inheritance**).
 
-On Copilot CLI and VS Code every unpinned reviewer follows review class: Sol for code, Sonnet for artifacts. It does not
-follow the position or tier of the implementer, so the `spec.md` and `plan.md` reviewers run on `claude-sonnet-5.5`
-whatever the author's tier. Only an explicit user Max selection chooses Opus (see **Copilot CLI and VS Code: role
-resolution**).
+On Copilot CLI and VS Code, resolve unpinned reviewers by [review class](#copilot-cli-and-vs-code-role-resolution)
+regardless of the author’s or implementer’s tier. This includes the `spec.md` and `plan.md` artifact reviewers.
 
 ## User overrides and scope
 
-Honor the first clear explicit model, effort, or tier instruction for implementation or review immediately. User pins
-override every implementer or reviewer floor, including a below-floor or supported out-of-table selection. Apply the pin
-to its stated scope: task, wave, role, run, or session.
+Honor the first clear explicit model, effort, or tier instruction for any dispatch role immediately. User pins override
+tier preferences and floors, including a below-floor or supported out-of-table selection. Apply the pin only to its
+stated task, wave, role, run or session. Resolve every other dispatch independently.
 
 A task-scoped pin expires with that task. A persistent role, run, or session pin survives driver changes. For an
 affected dispatch, a later task-specific pin overrides an earlier applicable role, run, or session pin for that task.
