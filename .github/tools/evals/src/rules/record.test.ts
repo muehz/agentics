@@ -100,7 +100,7 @@ test("non-missing read failures are audit errors", () => {
 test("a regular-file evals parent retains the host Go read classification", () => {
   const s = createSandbox();
   try {
-    s.write("evals", "file");
+    s.write(".github/evals", "file");
     if (process.platform === "win32") {
       assert.deepEqual(recordRules(s.root), [
         {

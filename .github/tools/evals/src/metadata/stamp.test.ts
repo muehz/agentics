@@ -462,8 +462,8 @@ describe("stamp refuses runs it cannot record", () => {
 
   test("negative: a record below a file reports the stat error Go reports", async () => {
     const root = path.join(base, "file-parent");
-    mkdirSync(root);
-    writeFileSync(path.join(root, "evals"), "not a directory\n");
+    mkdirSync(path.join(root, ".github"), { recursive: true });
+    writeFileSync(path.join(root, ".github", "evals"), "not a directory\n");
     const { error } = await stamp(
       request(root),
       deps(evalRun({ digest: "0".repeat(64) }), {

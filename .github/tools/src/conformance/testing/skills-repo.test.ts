@@ -219,7 +219,7 @@ const PINS: Record<string, readonly Pin[]> = {
   ],
   evalMetadata: [
     [
-      "evals/skills.yaml",
+      ".github/evals/skills.yaml",
       "ca7aa0bf6d46f8360f27f6ce490694321ee7ae3def19d9dc216c07e7d4e8084d",
     ],
     [

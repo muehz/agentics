@@ -128,11 +128,21 @@ export function legacyRecordedInputTree(
   for (const entry of entries) {
     const raw = Buffer.from(entry.name, "base64");
     const text = raw.toString("latin1");
-    if (text === ".github" && entry.kind === "directory") continue;
-    const mapped =
-      text === ".github/evals" || text.startsWith(".github/evals/")
-        ? Buffer.from(text.slice(".github/".length), "latin1")
-        : raw;
+    if (
+      entry.kind === "directory" &&
+      (text === ".github" || text.endsWith("/.github"))
+    ) {
+      continue;
+    }
+    let mapped = raw;
+    if (text === ".github/evals" || text.startsWith(".github/evals/")) {
+      mapped = Buffer.from(text.slice(".github/".length), "latin1");
+    } else if (
+      text.endsWith("/.github/evals") ||
+      text.includes("/.github/evals/")
+    ) {
+      mapped = Buffer.from(text.replace("/.github/evals", "/evals"), "latin1");
+    }
     const key = mapped.toString("base64");
     if (!byName.has(key)) {
       byName.set(key, { raw: mapped, entry: { ...entry, name: key } });

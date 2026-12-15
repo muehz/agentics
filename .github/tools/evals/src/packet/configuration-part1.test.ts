@@ -27,7 +27,10 @@ import { expectedJson } from "../testing/binary-expectations.ts";
 import { inputTree, jsonPaths } from "../encoding/vectors/fixture-inputs.ts";
 import { probeRawNames } from "../platform/testing/fs-fixtures.ts";
 import { catalog } from "./catalog.ts";
-import { withAgenticsPrompt } from "./testing/recorded-prompt.ts";
+import {
+  legacyRecordedInputTree,
+  withAgenticsPrompt,
+} from "./testing/recorded-prompt.ts";
 
 if (process.platform !== "win32") {
   const originalUmask = process.umask(0o022);
@@ -114,7 +117,9 @@ test(
         },
         roots,
       ),
-      trees: inputTree(scratch, { exclude: ["raw-output-oracle"] }),
+      trees: legacyRecordedInputTree(
+        inputTree(scratch, { exclude: ["raw-output-oracle"] }),
+      ),
       paths: { base64: ["Cases.*.Output", "Cases.*.Error"] },
     });
     assert.equal(expected.Version, "go1.27.4");
