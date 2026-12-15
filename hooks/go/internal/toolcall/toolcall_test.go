@@ -244,7 +244,7 @@ func TestLayersReturnsAFreshSliceOverTheSameMaps(t *testing.T) {
 	if second[0] == nil {
 		t.Fatal("two Layers calls share one slice")
 	}
-	if reflect.ValueOf(call.Layers()[1]).Pointer() != reflect.ValueOf(call.Layers()[1]).Pointer() {
+	if reflect.ValueOf(first[1]).Pointer() != reflect.ValueOf(second[1]).Pointer() {
 		t.Fatal("Layers copies the value map")
 	}
 }

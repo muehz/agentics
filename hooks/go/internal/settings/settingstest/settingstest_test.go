@@ -75,7 +75,8 @@ func TestCallsCountsResolverCallsAcrossDirectories(t *testing.T) {
 func TestSourceReturnsTheSameSourceEachTime(t *testing.T) {
 	t.Parallel()
 	stub := settingstest.Policy()
-	if stub.Source() != stub.Source() {
+	first, second := stub.Source(), stub.Source()
+	if first != second {
 		t.Fatal("Source returned different values")
 	}
 }
