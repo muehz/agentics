@@ -16,7 +16,7 @@ import { errorMessage } from "../../check.ts";
 
 export type Env = Record<string, string | undefined>;
 
-export interface ExecSpec {
+interface ExecSpec {
   dir: string;
   bin: string;
   args: string[];
@@ -24,7 +24,7 @@ export interface ExecSpec {
 }
 
 /** `code` is null when the process never started or was killed by a signal; `spawnError` then says why. */
-export interface ExecResult {
+interface ExecResult {
   code: number | null;
   output: string;
   spawnError?: string;

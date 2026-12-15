@@ -38,7 +38,7 @@ export const INDEPENDENCE_EXEMPT_FILE = "skills/README.md";
 export type VisitResult = "skip" | void;
 
 /** The names a directory read produced, in default sort order, together with any error that cut it short. */
-export type DirectoryNames = { names: string[]; error?: unknown };
+type DirectoryNames = { names: string[]; error?: unknown };
 
 /**
  * The replaceable file-system operations. Every helper reads them at call time, so a test replaces members through

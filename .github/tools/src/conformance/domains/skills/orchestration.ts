@@ -162,7 +162,7 @@ export function checkOrchestrationFile(
  * does is appended to the scan list, which already holds the adapters (they are shared markdown), so an adapter is
  * scanned twice and a stale phrase in one is reported twice.
  */
-export function orchestrationRules(repoRoot: string): Failure[] {
+function orchestrationRules(repoRoot: string): Failure[] {
   const failures: Failure[] = [];
   const exempt = new Set([...ADAPTER_FILES, ...SURFACE_FILES]);
   const all = sharedSet(repoRoot);

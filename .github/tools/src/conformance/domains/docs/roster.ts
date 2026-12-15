@@ -14,11 +14,11 @@ function onRel<T>(repoRoot: string, rel: string, read: (abs: string) => T): T {
 }
 
 /** The counts a prose claim can be checked against, derived from the checkout. */
-export type RosterCount = "shipped skills" | "Copilot-registered skills";
+type RosterCount = "shipped skills" | "Copilot-registered skills";
 
-export type RosterCounts = Readonly<Record<RosterCount, number>>;
+type RosterCounts = Readonly<Record<RosterCount, number>>;
 
-export interface RosterClaim {
+interface RosterClaim {
   path: string;
   label: string;
   /** Matches the claim in whitespace-collapsed text; its one capture is the number claimed. */
@@ -30,7 +30,7 @@ export interface RosterClaim {
  * Limited to current-state prose. Dated probe evidence, plans, and rename history preserve the counts observed at the
  * time and must not be rewritten to today's roster.
  */
-export const ROSTER_CLAIMS: readonly RosterClaim[] = [
+const ROSTER_CLAIMS: readonly RosterClaim[] = [
   {
     path: "docs/ARCHITECTURE.md",
     label: "canonical skill roster",
@@ -83,7 +83,7 @@ class ManifestSyntaxError extends Error {}
 const COPILOT_MANIFEST = ".github/plugin/plugin.json";
 
 /** Checks every claim against `counts`. A claim site that is missing or no longer matches is itself a failure. */
-export function checkRosterClaims(
+function checkRosterClaims(
   repoRoot: string,
   counts: RosterCounts,
 ): AuditResult {
@@ -141,7 +141,7 @@ export function checkRosterClaims(
 }
 
 /** The shipped-skill count (directories under skills/) and the Copilot manifest's registered-skill count. */
-export function deriveRosterCounts(repoRoot: string): RosterCounts {
+function deriveRosterCounts(repoRoot: string): RosterCounts {
   let skills: number;
   let manifest: string;
   try {

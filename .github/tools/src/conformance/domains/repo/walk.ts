@@ -17,7 +17,7 @@ export {
  * the entries without a slash match at any depth. Each is walk scope, not an exemption: in a checkout a tracked file
  * under one is still read.
  */
-export const SKIP_DIRS: ReadonlySet<string> = new Set([
+const SKIP_DIRS: ReadonlySet<string> = new Set([
   ".git",
   ".claude/worktrees",
   "node_modules",

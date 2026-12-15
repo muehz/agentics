@@ -11,7 +11,7 @@ import { isKnown, type Ladder, loadLadder, PIN_PATH } from "./ladder.ts";
  * The docs/specs history, captured hook payloads, frozen eval banks, and the generated *.lock.yml files stay out on
  * purpose: none of them is a copy a rename should rewrite.
  */
-export const MODEL_ID_FILES: readonly string[] = [
+const MODEL_ID_FILES: readonly string[] = [
   "evals/README.md",
   "evals/skills.yaml",
   ".github/workflows/release.md",
@@ -19,7 +19,7 @@ export const MODEL_ID_FILES: readonly string[] = [
 ];
 
 /** The Go module whose non-test string literals are read. Comments and _test.go files record history, not defaults. */
-export const MODEL_ID_GO_ROOTS: readonly string[] = ["hooks/go"];
+const MODEL_ID_GO_ROOTS: readonly string[] = ["hooks/go"];
 
 /**
  * The identifier families the ladder uses: API identifiers and display names. Claude Code's bare aliases are ordinary

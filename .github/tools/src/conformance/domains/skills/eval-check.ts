@@ -385,7 +385,7 @@ export function tailLines(text: string, n: number): string {
 }
 
 /** The readable side of a child's output pipe, as far as the runner uses it. */
-export interface OutputStream {
+interface OutputStream {
   on(event: "data", listener: (chunk: Buffer) => void): unknown;
 }
 

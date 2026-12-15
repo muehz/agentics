@@ -82,7 +82,7 @@ export function auditDocs(
  * Copilot, the roster claims that say so, a four-surface ledger with a stamped doc per row, a model ladder and pin
  * table, and a scanned copy of every identifier. A test that sees a rule fire therefore knows what it changed.
  */
-export function cloneDocsRepo(): string {
+function cloneDocsRepo(): string {
   const root = mkdtempSync(path.join(tmpdir(), "agentics-docsrepo-"));
   writeFile(root, MARKER, "{}");
   for (const skill of ["alpha", "beta", "gamma"])
