@@ -179,6 +179,8 @@ Two initial lanes can ship independently. S1 → S3 and S2 join at S4, then S4 �
 
 - **2026-12-15, execute wave 19, t22 files** — Add `.github/tools/src/scripts/testing/mutation-reports.ts` for shared pinned-tool fixtures in the t22, t24, t27 and t28 tests. At `afaccdd`, the tests used abbreviated reports that could not prove the producer checks required by criterion 5. Keep the four production and test owners separate. Reconciled: 2026-12-15.
 
+- **2026-12-15, execute wave 24, t33 files** — Add `.github/tools/src/scripts/ci-scope.test.ts` to t33 edits and run `node --test .github/tools/src/scripts/ci-scope.test.ts` in addition to the planned checks. Its full PR fixture at `5eab480` enumerates all Summary jobs and must expect selected analyses and a skipped weekly report. No change to selection or authority. Reconciled: 2026-12-15.
+
 ## Documentation impact
 
 | Doc                            | Affected by             | Change needed                                                      |
