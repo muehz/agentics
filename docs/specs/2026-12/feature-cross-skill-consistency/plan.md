@@ -360,6 +360,7 @@ serial group per task. Quality review defaults to each slice.
 - **2026-12-14, execute wave 10, task-10 files** — Include `skills/routing/references/forwarding.md` for the settled-route condition. Reason: a ready plan may settle its execution handoff but cannot supply an undecided Gate choice.
 - **2026-12-14, execute Step 1, task-17 files** — Include `skills/ops/references/author/author-workflow.md`, `skills/ops/references/postmortem/postmortem-workflow.md` and `skills/ops/references/response/response-workflow.md` for unknown draft facts. Reason: the specific drafting instructions must honor the shared open marker while retaining reusable operator parameters.
 - **2026-12-14, execute Step 1, task-21 files** — Include `skills/execute/references/wave-execution.md` to route failed diagnosed repairs through the defect limit before retry. Reason: the controller otherwise retries before checking the count and can miss the attempt evidence.
+- **2026-12-14, execute Step 1, task-24 files** — Include `skills/ops/references/author/author-workflow.md` and `skills/ops/references/examples/README.md` for the runbook packaging rule. Reason: the detailed workflow and examples repeat a named repository condition and an absolute prohibition that contradict the packaging exception.
 
 ## Documentation impact
 
