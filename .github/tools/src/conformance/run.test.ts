@@ -21,7 +21,12 @@ import {
 import { SKIP_LINE } from "./domains/skills/eval-check.ts";
 import { main, SHORT_ANNOUNCEMENT } from "./run.ts";
 import { fakeHost } from "./testing/fake-host.ts";
-import { withSkillsRepo } from "./testing/skills-repo.ts";
+import {
+  EVAL_RECORD_PATH,
+  remove,
+  withSkillsRepo,
+  writeFile,
+} from "./testing/skills-repo.ts";
 import { writeStandardsBaseline } from "./testing/standards-baseline.ts";
 
 const passing: DomainRun = async () => ({ failures: [] });
@@ -110,6 +115,28 @@ test("the usage text lists all domains and identifies opt-in probes", () => {
     usage({ tools: passing }).split("\n")[1],
     "domains: tools, all; probes (opt-in)",
   );
+});
+
+test("offline eval contract CLI reports a missing record even with a clean comparison from options", async () => {
+  await withSkillsRepo(async (root) => {
+    writeStandardsBaseline(root);
+    writeFile(root, MARKER, "{}\n");
+    remove(root, EVAL_RECORD_PATH);
+    await withCheckout(async (scratch) => {
+      const script = path.join(scratch, "compare.mjs");
+      writeFileSync(
+        script,
+        `console.log(JSON.stringify({done:true,failures:0}));\n`,
+      );
+      const host = fakeHost({ env: { AGX_CONFORMANCE_EVALS_CLI: script } });
+      assert.equal(await main(["skills", "--repo", root], host), 1);
+      assert.match(
+        host.stderr(),
+        /^FAIL skills \[eval-record-valid\] evals\/skills\.yaml: missing/m,
+      );
+      assert.doesNotMatch(host.stderr(), /skipped:|ERROR skills/);
+    });
+  });
 });
 
 test("the registered skills domain hands its evals runner the run's environment, not process.env", async () => {

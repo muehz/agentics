@@ -21,7 +21,12 @@ import {
   STUB_ONE,
   stubFailure,
 } from "../../testing/skills-seeds.ts";
-import { cloneSkillsRepo, writeFile } from "../../testing/skills-repo.ts";
+import {
+  cloneSkillsRepo,
+  EVAL_RECORD_PATH,
+  mutateFile,
+  writeFile,
+} from "../../testing/skills-repo.ts";
 import {
   EVALS_CLI_ENV,
   EVALS_ROOT_ENV,
@@ -1008,34 +1013,161 @@ const context = (
   evalsCheck: ResolvedSkillsContext["evalsCheck"],
 ): ResolvedSkillsContext => ({ families: [], evalsCheck });
 
+test("offline eval contract rejects an unknown key before supplemental comparison", async (t) => {
+  const root = scratch("agentics-record-");
+  t.after(() => removeTree(root));
+  linkedBankRepo(root);
+  mutateFile(root, EVAL_RECORD_PATH, "not-run", "not-run\n    unknown: value");
+  const findings = await FAMILY.run(
+    root,
+    context(() => {
+      // A later writer cannot repair the input retroactively.
+      linkedBankRepo(root);
+      return [];
+    }),
+  );
+  assert.deepEqual(
+    findings.map(({ rule, path }) => [rule, path]),
+    [["eval-record-valid", EVAL_RECORD_PATH]],
+  );
+  assert.match(findings[0]!.message, /unknown/);
+});
+
 test("FAMILY names eval-check and lists no rules", () => {
   assert.equal(FAMILY.name, "eval-check");
   assert.deepEqual(FAMILY.rules, []);
 });
 
-test("FAMILY.run returns what the runner returns, in order", async () => {
+for (const [label, from, to] of [
+  ["unknown root key", "settings:", "extra: 1\nsettings:"],
+  ["duplicate skill", "  tdd:", "  tdd: {}\n  tdd:"],
+  ["duplicate key", "not-run", "not-run\n    eval-status: passing"],
+  ["duplicate merge key", "  tdd:", "  tdd:\n    <<: {}\n    <<: {}"],
+  ["second document", "not-run", "not-run\n---\n{}"],
+  [
+    "missing settings",
+    "settings:\n  copilot-model: gpt-6-luna\n  copilot-version: 1.0.83\n",
+    "",
+  ],
+  [
+    "missing skills",
+    "skills:\n  tdd:\n    last-evaluated: 2026-08-09\n    eval-status: not-run",
+    "",
+  ],
+  ["invalid review date", "2026-10-07", "2026-02-29"],
+  ["missing review date", "model-ladders-reviewed: 2026-10-07\n", ""],
+  ["unknown setting", "settings:", "settings:\n  hidden: text"],
+  ["missing model", "  copilot-model: gpt-6-luna\n", ""],
+  ["invalid model", "gpt-6-luna", "model with spaces"],
+  ["missing version", "  copilot-version: 1.0.83\n", ""],
+  ["invalid version", "1.0.83", "latest"],
+  ["invalid skill name", "  tdd:", "  Bad_Name:"],
+  [
+    "empty skills",
+    "skills:\n  tdd:\n    last-evaluated: 2026-08-09\n    eval-status: not-run",
+    "skills: {}",
+  ],
+  ["missing date", "    last-evaluated: 2026-08-09\n", ""],
+  ["impossible date", "2026-08-09", "2026-04-31"],
+  ["missing status", "    eval-status: not-run", ""],
+  ["invalid status", "not-run", "passed"],
+  [
+    "malformed digest",
+    "not-run",
+    "not-run\n    eval-digest: " + "A".repeat(64),
+  ],
+  ["non-scalar digest", "not-run", "not-run\n    eval-digest: []"],
+  [
+    "method without a run",
+    "not-run",
+    "not-run\n    grading-method: self-graded-v1",
+  ],
+  ["unknown method", "not-run", "needs-revision\n    grading-method: manual"],
+] as const) {
+  test(`offline eval contract rejects ${label}`, async (t) => {
+    const root = scratch("agentics-record-");
+    t.after(() => removeTree(root));
+    linkedBankRepo(root);
+    mutateFile(root, EVAL_RECORD_PATH, from, to);
+    const findings = await FAMILY.run(
+      root,
+      context(() => []),
+    );
+    assert.deepEqual(
+      findings.map(({ rule, path }) => [rule, path]),
+      [["eval-record-valid", EVAL_RECORD_PATH]],
+    );
+  });
+}
+
+test("offline eval contract rejects invalid encoding even in an ignored YAML comment", async (t) => {
+  const root = scratch("agentics-record-");
+  t.after(() => removeTree(root));
+  linkedBankRepo(root);
+  writeFileSync(
+    path.join(root, EVAL_RECORD_PATH),
+    Buffer.from([35, 32, 255, 10]),
+    { flag: "a" },
+  );
+  const findings = await FAMILY.run(
+    root,
+    context(() => []),
+  );
+  assert.deepEqual(
+    findings.map(({ rule, path }) => [rule, path]),
+    [["eval-record-valid", EVAL_RECORD_PATH]],
+  );
+});
+
+test("offline eval contract keeps a historical non-passing entry with a valid method", async (t) => {
+  const root = scratch("agentics-record-");
+  t.after(() => removeTree(root));
+  linkedBankRepo(root);
+  mutateFile(
+    root,
+    EVAL_RECORD_PATH,
+    "not-run",
+    "needs-revision\n    grading-method: separate-provider-v1\n    eval-digest: " +
+      "0".repeat(64),
+  );
+  assert.deepEqual(
+    await FAMILY.run(
+      root,
+      context(() => []),
+    ),
+    [],
+  );
+});
+
+test("FAMILY.run returns what the runner returns, in order", async (t) => {
+  const fixture = scratch("agentics-record-");
+  t.after(() => removeTree(fixture));
+  linkedBankRepo(fixture);
   const found: Failure[] = [
     { rule: "b", path: "y", message: "2" },
     { rule: "a", path: "x", message: "1" },
   ];
   let seen = "";
   const got = await FAMILY.run(
-    "the-root",
+    fixture,
     context(async (root) => {
       seen = root;
       return found;
     }),
   );
-  assert.equal(seen, "the-root");
+  assert.equal(seen, fixture);
   assert.deepEqual(got, found);
 });
 
-test("FAMILY.run propagates a runner's error unchanged", async () => {
+test("FAMILY.run propagates a runner's error unchanged", async (t) => {
+  const fixture = scratch("agentics-record-");
+  t.after(() => removeTree(fixture));
+  linkedBankRepo(fixture);
   const sentinel = new Error("eval-check sentinel error");
   await assert.rejects(
     async () =>
       FAMILY.run(
-        "root",
+        fixture,
         context(async () => {
           throw sentinel;
         }),

@@ -1,7 +1,9 @@
 import {
   appendFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -15,11 +17,11 @@ import {
   type EvalsCheck,
   type Family,
 } from "../domains/skills/index.ts";
-import { mutateFile, writeFile } from "./files.ts";
+import { mutateFile, writeFile as putFile } from "./files.ts";
 import { fixtureGitEnv } from "./git-checkout.ts";
 import { removeTree } from "./host.ts";
 
-export { mutateFile, writeFile };
+export { mutateFile };
 
 // The skills domain's fixture builders. They copy the literals the family modules pin instead of importing them, so a
 // pin changed in a family module fails a test rather than moving the fixture along with it.
@@ -35,6 +37,34 @@ export const FOOTER = "> _Written by an AI agent_";
 
 /** The repo-relative path of the eval record the eval-metadata fixture holds. */
 export const EVAL_RECORD_PATH = "evals/skills.yaml";
+
+const recordHeader =
+  "model-ladders-reviewed: 2026-10-07\nsettings:\n  copilot-model: example\n  copilot-version: 1.2.3\nskills:\n";
+const recordEntry = (name: string) =>
+  `  ${name}:\n    last-evaluated: never\n    eval-status: not-run\n`;
+const sampleBank = ["happy", "edge", "routing_boundary", "adversarial"]
+  .map(
+    (category) =>
+      `## ${category}\n\n\`\`\`text\nHandle the ${category} request.\n\`\`\`\n\nCorrect behavior: handles the request.\n`,
+  )
+  .join("\n");
+
+/** Writes a fixture file. New skills in the shared checkout start with their own unevaluated entry and bank. */
+export function writeFile(root: string, rel: string, content: string): void {
+  const name = /^skills\/([a-z0-9-]+)\/SKILL\.md$/.exec(rel)?.[1];
+  if (
+    name &&
+    !existsSync(absolute(root, rel)) &&
+    existsSync(absolute(root, EVAL_RECORD_PATH))
+  ) {
+    const record = readExisting(root, EVAL_RECORD_PATH);
+    if (record.startsWith(recordHeader) && !record.includes(`  ${name}:\n`)) {
+      appendFileSync(absolute(root, EVAL_RECORD_PATH), recordEntry(name));
+      putFile(root, `evals/skills/${name}.md`, sampleBank);
+    }
+  }
+  putFile(root, rel, content);
+}
 
 const TRIAGE_ROOT = "skills/triage";
 const MIN_ROLLUP_EXAMPLES = 3;
@@ -786,6 +816,19 @@ export function cloneSkillsRepo({
   if (sharedContracts !== "absent")
     writeSharedContractFixtures(root, sharedContracts === "linked");
   if (sharedContracts === "linked") linkFixtureDecisionQuestions(root);
+  const names = readdirSync(absolute(root, "skills")).sort();
+  writeFile(root, "evals/skills/README.md", "# Synthetic banks\n");
+  for (const name of names)
+    writeFile(root, `evals/skills/${name}.md`, sampleBank);
+  writeFile(
+    root,
+    EVAL_RECORD_PATH,
+    recordHeader +
+      names
+        .filter((name) => existsSync(absolute(root, `skills/${name}/SKILL.md`)))
+        .map(recordEntry)
+        .join(""),
+  );
   return root;
 }
 
@@ -898,6 +941,13 @@ export function mkdir(root: string, rel: string): void {
 /** Removes a file or a directory tree from a fixture; nothing happens when it is already gone. */
 export function remove(root: string, rel: string): void {
   rmSync(absolute(root, rel), { recursive: true, force: true });
+  // A deliberate record mutation survives unrelated fixture edits.
+  const name = /^skills\/([a-z0-9-]+)(?:\/SKILL\.md)?$/.exec(rel)?.[1];
+  if (name && existsSync(absolute(root, EVAL_RECORD_PATH))) {
+    const record = readExisting(root, EVAL_RECORD_PATH);
+    if (record.startsWith(recordHeader) && record.includes(recordEntry(name)))
+      putFile(root, EVAL_RECORD_PATH, record.replace(recordEntry(name), ""));
+  }
 }
 
 /**
@@ -965,7 +1015,10 @@ export function auditSkills(
  */
 export const BREAKERS: Readonly<Record<string, (root: string) => void>> = {
   // metadata slice: inline
-  "skill-md-present": (root) => mkdir(root, "skills/empty"),
+  "skill-md-present": (root) => {
+    mkdir(root, "skills/empty");
+    writeFile(root, "evals/skills/empty.md", sampleBank);
+  },
   "skill-frontmatter": (root) =>
     mutateFile(root, "skills/docs/SKILL.md", 'version: "1.0.0"\n', ""),
   "skill-name-unique": (root) =>

@@ -87,6 +87,7 @@ import {
 import {
   BREAKERS,
   contractFixtureMD,
+  EVAL_RECORD_PATH,
   evalsCheck as cleanEvalsCheck,
   FOOTER,
   link,
@@ -1136,6 +1137,36 @@ for (const [rule, mutate] of Object.entries(BREAKERS)) {
 
 // --- the eval-check seam -----------------------------------------------------------------------------------------
 
+test("offline eval contract compares the complete skill set in both directions", async () => {
+  await withSkillsRepo(async (root) => {
+    assert.deepEqual(await run(root, options, CLEAN), { failures: [] });
+    mutateFile(root, EVAL_RECORD_PATH, "  docs:", "  retired:");
+    const result = await run(root, options, CLEAN);
+    assert.equal(result.error, undefined);
+    assert.deepEqual(pairs(result.failures), [
+      ["eval-record-entry", EVAL_RECORD_PATH],
+      ["eval-record-entry", EVAL_RECORD_PATH],
+    ]);
+    assert.match(result.failures[0]!.message, /docs/);
+    assert.match(result.failures[1]!.message, /retired/);
+  });
+});
+
+test("offline eval contract distinguishes a missing record from an unreadable one", async () => {
+  await withSkillsRepo(async (root) => {
+    remove(root, EVAL_RECORD_PATH);
+    const missing = await run(root, options, CLEAN);
+    assert.equal(missing.error, undefined);
+    assert.deepEqual(pairs(missing.failures), [
+      ["eval-record-valid", EVAL_RECORD_PATH],
+    ]);
+    mkdir(root, EVAL_RECORD_PATH);
+    const unreadable = await run(root, options, CLEAN);
+    assert.match(unreadable.error ?? "", /reading evals\/skills\.yaml/);
+    assert.deepEqual(unreadable.failures, []);
+  });
+});
+
 const RUNNER_FAILURE: Failure = {
   rule: "eval-stub-rule",
   path: "evals/skills.yaml",
@@ -1280,7 +1311,7 @@ const DEPS_SKIP =
   HAVE_DEPS || process.env["CI"] === "true"
     ? false
     : "this checkout has no node_modules/yaml; run npm ci --ignore-scripts";
-/** The evals clone the suite runs the eval rules from. CI has none, so there the eval rules are skipped. */
+/** The optional engine checkout used for supplemental comparison. */
 const CLONE = evalsRoot(CHECKOUT, process.env);
 const HAVE_CLONE = isDirectory(CLONE);
 const CLONE_SKIP = HAVE_CLONE
@@ -1346,6 +1377,7 @@ test(
   async () => {
     assert.ok(HAVE_DEPS, "CI must install node_modules before this test runs");
     await withSkillsRepo(async (root) => {
+      remove(root, EVAL_RECORD_PATH);
       const marker = path.join(root, "planted-ran.txt");
       for (const file of ["src/cli/main.ts", "evals/src/cli/main.ts"]) {
         writeFile(
@@ -1364,10 +1396,13 @@ test(
       const child = runSkillsCli(root, root, env);
       const output = `${child.stdout}${child.stderr}`;
       assert.match(output, /^(PASS|FAIL|ERROR) skills/m, output);
-      // With the clone, its evals CLI audited the fixture, which holds no eval record, so eval-check reports eval
-      // rules. Without it, the eval rules are skipped.
-      if (HAVE_CLONE) assert.match(output, /^FAIL skills \[eval-/m, output);
-      else assert.match(child.stderr, /^skipped: no sibling evals clone$/m);
+      assert.match(
+        output,
+        /^FAIL skills \[eval-record-valid\] evals\/skills\.yaml/m,
+        output,
+      );
+      if (!HAVE_CLONE)
+        assert.match(child.stderr, /^skipped: no sibling evals clone$/m);
       assert.equal(existsSync(marker), false, "the planted evals CLI ran");
     });
   },

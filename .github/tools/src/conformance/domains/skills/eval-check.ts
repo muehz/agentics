@@ -10,6 +10,7 @@ import {
   type Env,
 } from "../tools/exec.ts";
 import type { Family } from "./index.ts";
+import { checkEvalRecord } from "./eval-record.ts";
 
 // Trust rule: the checkout being audited never supplies the code that audits it. The evals CLI this family runs is
 // the engine in the muehz/evals clone beside the suite's own checkout root (`<root>/../evals`), or in the directory
@@ -26,7 +27,7 @@ export const EVALS_CLI_ENV = "AGX_CONFORMANCE_EVALS_CLI";
 /** The environment variable that names the muehz/evals clone in place of the sibling `../evals`. */
 export const EVALS_ROOT_ENV = "AGX_EVALS_ROOT";
 
-/** The one diagnostic line printed when there is no evals clone, so the eval rules did not run. */
+/** The diagnostic when only the optional engine comparison is skipped. */
 export const SKIP_LINE = "skipped: no sibling evals clone";
 
 /** The flags node runs the evals CLI with, before the script. */
@@ -82,7 +83,7 @@ export type EvalsCommand = { script: string; args: string[] };
  * Builds the `evals check` invocation for `repoRoot`, or returns null when there is no evals clone to run it from. The
  * repository path is made absolute, because the child sets no working directory. The script is
  * `AGX_CONFORMANCE_EVALS_CLI` when it is set and not empty, made absolute, and the main entry of the evals clone
- * (`evalsRoot`) otherwise. A missing clone directory means the eval rules are skipped. A clone that exists is expected
+ * (`evalsRoot`) otherwise. A missing clone directory skips the comparison. A clone that exists is expected
  * to be whole, so the script must exist after following links and be a file; otherwise this throws the audit error.
  */
 export function evalsCheckCommand(
@@ -449,7 +450,7 @@ function collect(
 
 /**
  * Runs `evals check --json` on `repoRoot` with the evals clone's CLI and returns its failures. With no evals clone it
- * writes `SKIP_LINE` to `diagnostics` and returns no failures, so a checkout without the clone still passes. The child
+ * writes `SKIP_LINE` to `diagnostics` and returns no supplemental failures. The child
  * is `node` with `NODE_FLAGS`, gets `env` with undefined values dropped, sets no working directory, ignores stdin, and
  * has no timeout. Stdout and stderr are captured apart and only stdout is parsed. A parse error becomes the audit error
  * `<parse error> (run: <run state>)`, followed by a newline and the last 30 stderr lines when stderr holds any text.
@@ -492,5 +493,8 @@ export async function runEvalsCheck(
 export const FAMILY: Family = {
   name: "eval-check",
   rules: [],
-  run: (root, context) => context.evalsCheck(root),
+  async run(root, context) {
+    const { failures } = checkEvalRecord(root);
+    return failures.concat(await context.evalsCheck(root));
+  },
 };
