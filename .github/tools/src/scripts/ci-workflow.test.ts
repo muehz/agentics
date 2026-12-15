@@ -1443,11 +1443,23 @@ test("weekly evidence reports even partial attempts and publishes only a success
   });
 });
 
-test("scheduled suite receipts require each matrix leg's actual step outcomes", (t) => {
+const weeklyRun = { run: "12345678901234567890", attempt: "2" };
+
+test("scheduled suite receipts require each matrix leg's actual step outcomes", async (t) => {
   const jobs = parseWorkflow(readFile("validate.yml")).jobs;
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "agx-ci-platform-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const run = { run: "12345678901234567890", attempt: "2" };
+  const run = weeklyRun;
+  const artifacts = path.join(root, "ci-platforms");
+  const windowsShards = new Map<string, string>();
+  function download(name: string, receipt: PlatformReceipt) {
+    const folder = path.join(artifacts, name);
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(
+      path.join(folder, "receipt.json"),
+      JSON.stringify(receipt),
+    );
+  }
   const legs = [
     [
       "go",
@@ -1638,6 +1650,9 @@ test("scheduled suite receipts require each matrix leg's actual step outcomes", 
     });
     assert.ok(!names.has(name), name);
     names.add(name);
+    download(name, receipt);
+    if (suite === "ts" && os === "windows-latest")
+      windowsShards.set(shard, path.join(artifacts, name, "receipt.json"));
     for (const event of ["pull_request", "push", "workflow_dispatch"]) {
       assert.equal(resolve(writer.if!, event), false);
       assert.equal(resolve(upload.if!, event), false);
@@ -1716,6 +1731,63 @@ test("scheduled suite receipts require each matrix leg's actual step outcomes", 
       );
     }
   }
+
+  // Render the native jobs' receipt templates with synthetic outcomes. This
+  // exercises the download contract without claiming a native runner executed.
+  const manual = parseWorkflow(readFile(CALLED_WORKFLOWS.manual));
+  for (const job of Object.values(manual.jobs)) {
+    const writer = job.steps.find((step) => step.id === "receipt")!;
+    const upload = job.steps.find(
+      (step) => step.name === "Upload platform receipt",
+    )!;
+    const systems = (job.strategy?.matrix.os ?? [job["runs-on"]]) as string[];
+    for (const system of systems) {
+      const expand = (template: string) =>
+        template
+          .replaceAll("${{ github.run_id }}", run.run)
+          .replaceAll("${{ github.run_attempt }}", run.attempt)
+          .replaceAll("${{ matrix.os }}", system);
+      download(
+        expand(upload.with.name),
+        JSON.parse(expand(writer.env.RECEIPT!)),
+      );
+    }
+  }
+  const scope = {
+    result: "success",
+    outputs: {
+      mode: "full",
+      complete: "false",
+      reason: "event-full",
+      shards: JSON.stringify(SHARDS),
+      ts_shards: JSON.stringify(TS_SHARDS),
+      race: "true",
+    },
+  };
+  await t.test("schedule requires the weekly advisory result", () => {
+    checkSummaryEdge(jobs, scope, "schedule", "weekly-advisories", root);
+  });
+  await t.test(
+    "weekly Summary names both a missing and a duplicated shard",
+    () => {
+      const third = windowsShards.get("3")!;
+      const original = fs.readFileSync(third);
+      fs.copyFileSync(windowsShards.get("2")!, third);
+      const result = runSummary(jobs, scope, "schedule", root);
+      fs.writeFileSync(third, original);
+      assert.equal(result.status, 1, result.stderr);
+      assert.match(
+        result.stderr,
+        /Duplicate weekly platform receipt for ts\/windows-latest\/ts-tools\/2/,
+      );
+      assert.match(
+        result.stderr,
+        /Missing weekly platform receipt for ts\/windows-latest\/ts-tools\/3/,
+      );
+      const restored = runSummary(jobs, scope, "schedule", root);
+      assert.equal(restored.status, 0, restored.stderr);
+    },
+  );
 });
 
 const PROVIDER_STEP = "Report native manifest validation";
@@ -1989,15 +2061,94 @@ test("analysis uses the suite proofs and only the scheduled job reads advisory e
   );
 });
 
-function scheduleFor(
-  jobs: Record<string, WorkflowJob>,
-  scope: { result: string; outputs: Record<string, unknown> },
+function formatExpression(template: string, ...values: unknown[]) {
+  return template.replace(/\{(\d+)\}/g, (_, index: string) =>
+    String(values[Number(index)] ?? ""),
+  );
+}
+
+type PublishedScope = { result: string; outputs: Record<string, unknown> };
+
+// Assume selected jobs completed successfully. The workflow chooses what ran,
+// and the deployed Summary independently determines what should have run.
+function runSummary(
+  jobs: WorkflowDocument["jobs"],
+  scope: PublishedScope,
+  event: string,
+  root: string,
 ) {
+  const summary = jobs[SUMMARY_JOB]!;
+  const report = summary.steps.at(-1)!;
+  const needs = Object.fromEntries(
+    summary.needs.map((id) => {
+      if (id === "scope") return [id, scope];
+      const job = jobs[id]!;
+      const selected =
+        !job.if ||
+        actionsExpression<boolean>(
+          job.if,
+          ["github", "needs", "cancelled", "format"],
+          [{ event_name: event }, { scope }, () => false, formatExpression],
+        );
+      return [id, { result: selected ? "success" : "skipped" }];
+    }),
+  );
+  const [node, script, ...args] = report.run.split(" ");
+  assert.equal(node, "node");
+  assert.equal(script, ".github/tools/src/scripts/ci-summary.ts");
+  const result = spawnSync(process.execPath, [script, ...args], {
+    cwd: ROOT,
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      GITHUB_EVENT_NAME: event,
+      GITHUB_STEP_SUMMARY: path.join(root, "summary.md"),
+      GITHUB_RUN_ID: weeklyRun.run,
+      GITHUB_RUN_ATTEMPT: weeklyRun.attempt,
+      AGX_PLATFORM_DOWNLOAD: "success",
+      AGX_PLATFORM_DIR: report.env.AGX_PLATFORM_DIR!.replace(
+        "${{ runner.temp }}",
+        root,
+      ),
+      AGX_CI_NEEDS_JSON: actionsExpression<string>(
+        report.env.AGX_CI_NEEDS_JSON!,
+        ["needs", "toJSON"],
+        [needs, JSON.stringify],
+      ),
+    },
+  });
+  assert.ifError(result.error);
+  return { ...result, needs };
+}
+
+function checkSummaryEdge(
+  jobs: WorkflowDocument["jobs"],
+  scope: PublishedScope,
+  event: string,
+  id: string,
+  root: string,
+) {
+  const original = runSummary(jobs, scope, event, root);
+  assert.equal(original.status, 0, original.stderr);
+  assert.equal(
+    original.needs[id]?.result,
+    "success",
+    `${event} must select ${id}`,
+  );
+  const copy = structuredClone(jobs);
+  const summary = copy[SUMMARY_JOB]!;
+  summary.needs = summary.needs.filter((name) => name !== id);
+  const damaged = runSummary(copy, scope, event, root);
+  assert.equal(damaged.status, 1, damaged.stderr);
+  assert.ok(
+    damaged.stderr.startsWith(`ci-summary: missing-job:${id},`),
+    damaged.stderr,
+  );
+}
+
+function scheduleFor(jobs: Record<string, WorkflowJob>, scope: PublishedScope) {
   const needs = { scope };
-  const format = (template: string, ...values: unknown[]) =>
-    template.replace(/\{(\d+)\}/g, (_, index: string) =>
-      String(values[Number(index)] ?? ""),
-    );
+  const format = formatExpression;
   const go = jobs["go-suite"]!;
   const ts = jobs["ts-suite"]!;
   const goAnalysis = jobs["go-analysis"];
@@ -2208,19 +2359,27 @@ test("losing raw evidence after valid publication forces the full deployed sched
   }
 });
 
-test("the deployed publication step supplies the actual job conditions and matrices", (t) => {
+test("the deployed publication step supplies the actual job conditions and matrices", async (t) => {
   const jobs = parseWorkflow(readFile("validate.yml")).jobs;
   const directory = fs.mkdtempSync(
     path.join(os.tmpdir(), "agentics-ci-schedule-"),
   );
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
-  for (const [event, mode, areas, goShards, tsShards, race] of [
-    ["pull_request", "asset-only", "", [], [], false],
+  for (const [event, mode, areas, goShards, tsShards, race, edge] of [
+    ["pull_request", "asset-only", "", [], [], false, "conformance"],
     ["pull_request", "area-scoped", "tools", [], ["ts-tools"], false],
     ["pull_request", "area-scoped", "skills", ["hooks"], [], false],
-    ["push", "area-scoped", "skills,tools", ["hooks"], ["ts-tools"], false],
+    [
+      "push",
+      "area-scoped",
+      "skills,tools",
+      ["hooks"],
+      ["ts-tools"],
+      false,
+      "tools-analysis",
+    ],
     ["pull_request", "area-scoped", "hooks", ["hooks"], ["ts-tools"], true],
-    ["workflow_dispatch", "full", "", ["hooks"], ["ts-tools"], true],
+    ["workflow_dispatch", "full", "", ["hooks"], ["ts-tools"], true, "manual"],
     ["schedule", "full", "", ["hooks"], ["ts-tools"], true],
   ] as const) {
     const output = path.join(directory, event + "-" + mode + "-" + areas);
@@ -2250,21 +2409,23 @@ test("the deployed publication step supplies the actual job conditions and matri
     const bytes = fs.readFileSync(output, "utf8");
     const effective_selection = expectedProof(raw);
     assert.equal(bytes, `effective_selection=${effective_selection}\n`);
-    assert.deepEqual(
-      scheduleFor(jobs, {
-        result: "success",
-        outputs: { ...raw, effective_selection },
-      }),
-      {
-        go: goShards.length > 0,
-        goAnalysis: goShards.length > 0,
-        toolsAnalysis: tsShards.length > 0,
-        checks: race ? GO_CHECKS : ["tests"],
-        ts: tsShards.length > 0,
-        workspaces: tsShards,
-        coverageShards: raw.shards,
-      },
-    );
+    const scope = {
+      result: "success",
+      outputs: { ...raw, effective_selection },
+    };
+    assert.deepEqual(scheduleFor(jobs, scope), {
+      go: goShards.length > 0,
+      goAnalysis: goShards.length > 0,
+      toolsAnalysis: tsShards.length > 0,
+      checks: race ? GO_CHECKS : ["tests"],
+      ts: tsShards.length > 0,
+      workspaces: tsShards,
+      coverageShards: raw.shards,
+    });
+    if (edge)
+      await t.test(`${event} requires ${edge} in Summary`, () => {
+        checkSummaryEdge(jobs, scope, event, edge, directory);
+      });
   }
   const job = jobs["ts-suite"]!;
   assert.equal(

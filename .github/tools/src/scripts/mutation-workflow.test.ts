@@ -188,7 +188,30 @@ test("weekly and manual runs share all nine targets and the 360-minute limit", (
     "stryker tools-rest",
   ]);
   const summary = workflow.jobs["mutation-summary"]!;
-  assert.deepEqual(summary.needs, ["mutation-full"]);
+  assertManualSummary(summary, targets.length);
+  const disconnected = structuredClone(summary);
+  delete disconnected.needs;
+  assert.throws(
+    () => assertManualSummary(disconnected, targets.length),
+    /manual Summary needs the mutation matrix/,
+  );
+  const partial = structuredClone(summary);
+  const report = partial.steps.find((step) =>
+    step.run?.includes("mutation-report.ts"),
+  )!;
+  report.run = report.run!.replace(" --full", "");
+  assert.throws(
+    () => assertManualSummary(partial, targets.length),
+    /manual Summary must report the full matrix/,
+  );
+});
+
+function assertManualSummary(summary: Job, count: number) {
+  assert.deepEqual(
+    summary.needs,
+    ["mutation-full"],
+    "manual Summary needs the mutation matrix",
+  );
   assert.equal(
     summary.if,
     "${{ !cancelled() && github.event_name == 'workflow_dispatch' }}",
@@ -202,8 +225,12 @@ test("weekly and manual runs share all nine targets and the 360-minute limit", (
   const report = summary.steps.find((step) =>
     /mutation-report\.ts/.test(step.run ?? ""),
   )!;
-  assert.match(report.run!, new RegExp(`--expect ${entries.length} >>`));
-});
+  assert.equal(
+    report.run,
+    `node .github/tools/src/scripts/mutation-report.ts --dir reports/all --full --expect ${count} >> "$GITHUB_STEP_SUMMARY"`,
+    "manual Summary must report the full matrix",
+  );
+}
 
 test("every Stryker matrix leg selects existing source files", () => {
   const entries =
@@ -389,6 +416,17 @@ test("weekly uploads keep partial results but only a successful tool with a raw 
   assert.deepEqual(issueList(), []);
   const hook = path.join(artifacts, "mutation-417-2-hook");
   const receipt = path.join(hook, "receipt.json");
+  const original = fs.readFileSync(receipt);
+  fs.copyFileSync(
+    path.join(artifacts, "mutation-417-2-shellwords", "receipt.json"),
+    receipt,
+  );
+  const swapped = issueList();
+  fs.writeFileSync(receipt, original);
+  assert.deepEqual(swapped, [
+    "gremlins ./cmd/hook: wrong receipt for ./internal/shellwords",
+  ]);
+  assert.deepEqual(issueList(), []);
   const stale = JSON.parse(fs.readFileSync(receipt, "utf8"));
   fs.writeFileSync(receipt, JSON.stringify({ ...stale, attempt: "1" }));
   assert.match(issueList().join("\n"), /gremlins \.\/cmd\/hook: wrong receipt/);

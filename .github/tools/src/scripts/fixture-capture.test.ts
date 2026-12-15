@@ -31,7 +31,7 @@ const request = {
   },
 };
 
-function runCapture(t: test.TestContext, input: unknown) {
+function runCapture(t: test.TestContext, input: unknown, cwd = root) {
   const npm = findCommand("npm");
   assert.ok(npm);
   const plan = spawnPlan(
@@ -43,7 +43,7 @@ function runCapture(t: test.TestContext, input: unknown) {
   t.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
   const before = fs.readFileSync(corpus);
   const result = spawnSync(plan.file, plan.args, {
-    cwd: root,
+    cwd,
     env: {
       ...process.env,
       TEMP: scratch,
@@ -62,15 +62,53 @@ function runCapture(t: test.TestContext, input: unknown) {
   return result;
 }
 
-test("npm capture emits one replayed case and removes scratch", (t) => {
-  const result = runCapture(t, request);
+function assertReplay(
+  result: ReturnType<typeof runCapture>,
+  example: { tool: string; dialect: string },
+) {
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stderr, "");
   const tc = JSON.parse(result.stdout);
   assert.equal(result.stdout, JSON.stringify(tc) + "\n");
+  assert.deepEqual(
+    tc,
+    {
+      id: tc.id,
+      provenance: "redacted",
+      origins: ["synthetic"],
+      tool: example.tool,
+      dialect: example.dialect,
+      command: "git clean -f",
+      capabilities: ["current-pretool-guards"],
+      expected: request.expected,
+    },
+    "fixture:capture must emit only the replayed case",
+  );
   assert.match(tc.id, /^capture-[0-9a-f]{24}$/);
-  assert.equal(tc.command, "git clean -f");
-  assert.deepEqual(tc.expected, request.expected);
+}
+
+test("npm capture emits one replayed case and removes scratch", (t) => {
+  const result = runCapture(t, request);
+  assertReplay(result, request);
+
+  const copy = fs.mkdtempSync(path.join(os.tmpdir(), "capture-binding-"));
+  t.after(() => fs.rmSync(copy, { recursive: true, force: true }));
+  const manifest = JSON.parse(
+    fs.readFileSync(path.join(root, "package.json"), "utf8"),
+  );
+  manifest.scripts["fixture:capture"] =
+    "node -p \"JSON.stringify(require('./unverified.json'))\"";
+  fs.writeFileSync(path.join(copy, "package.json"), JSON.stringify(manifest));
+  fs.writeFileSync(
+    path.join(copy, "unverified.json"),
+    JSON.stringify({ ...JSON.parse(result.stdout), payload: "unexpected" }),
+  );
+  const rebound = runCapture(t, request, copy);
+  assert.equal(rebound.status, 0, rebound.stderr);
+  assert.throws(
+    () => assertReplay(rebound, request),
+    /fixture:capture must emit only the replayed case/,
+  );
 
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "capture-failure-"));
   t.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
@@ -184,20 +222,7 @@ test("documented payload and completed log replay identically within each dialec
     [log, native],
   ]) {
     const first = runCapture(t, example);
-    assert.equal(first.status, 0, first.stderr);
-    assert.equal(first.stderr, "");
-    const tc = JSON.parse(first.stdout);
-    assert.match(tc.id, /^capture-[0-9a-f]{24}$/);
-    assert.deepEqual(tc, {
-      id: tc.id,
-      provenance: "redacted",
-      origins: ["synthetic"],
-      tool: example.tool,
-      dialect: example.dialect,
-      command: "git clean -f",
-      capabilities: ["current-pretool-guards"],
-      expected: request.expected,
-    });
+    assertReplay(first, example);
     const second = runCapture(t, other);
     assert.equal(second.status, 0, second.stderr);
     assert.equal(second.stderr, "");
