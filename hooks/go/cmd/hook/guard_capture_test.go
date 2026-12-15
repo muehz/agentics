@@ -270,6 +270,8 @@ func TestCaptureRejectsInvalidRequests(t *testing.T) {
 		{"reason on pass", payload(`"decision":"pass"`, `"decision":"pass","reason":"PRIVATE"`), badExpected},
 		{"missing reason", payload(`,"reason":"destructive_git_ops"`, ""), badExpected},
 		{"weak reason", strings.ReplaceAll(capturePayloadExample, "destructive_git_ops", "git"), badExpected},
+		{"generic secrets denial", payload(`"secrets-guardian":{"decision":"pass"}`, `"secrets-guardian":{"decision":"deny","reason":"credential file read"}`), badExpected},
+		{"generic release denial", payload(`"release-guardian":{"decision":"pass"}`, `"release-guardian":{"decision":"deny","reason":"production-shaped deploy command"}`), badExpected},
 		{"opaque reason", strings.ReplaceAll(capturePayloadExample, "destructive_git_ops", "PRIVATE"), badExpected},
 		{"wrong guard reason", payload(`"decision":"pass"`, `"decision":"deny","reason":"destructive_git_ops"`), badExpected},
 		{"fragment alone", log(`"synthetic_command":"git clean -f",`, ""), badCommand},
@@ -371,7 +373,7 @@ func TestCaptureSyntheticCommands(t *testing.T) {
 	secrets := strings.NewReplacer("command-guardian", "secrets-guardian", "secrets-guardian", "command-guardian",
 		"destructive_git_ops", "dotenv").Replace(capturePayloadExample)
 	release := strings.NewReplacer("command-guardian", "release-guardian", "release-guardian", "command-guardian",
-		"destructive_git_ops", "production-shaped deploy command").Replace(capturePayloadExample)
+		"destructive_git_ops", "kubernetes_deploy").Replace(capturePayloadExample)
 	for _, tc := range []struct{ input, command, shell, want, refusal string }{
 		{capturePayloadExample, "git clean -f", "", "git clean -f", ""},
 		{capturePayloadExample, "pwsh -Command 'git clean -f'", "pwsh", "pwsh -Command 'git clean -f'", ""},
@@ -662,12 +664,13 @@ func (req captureRequest) nativeToolMatches(payload []byte) bool {
 	}
 }
 
-// Only fixed, guard-specific denial fragments may travel into a regression.
+// Only category names may travel into a regression. A guard's shared
+// denial prefix would also match a block for a different reason.
 func validCaptureExpectations(expected map[string]guardRegressionExpectation) bool {
 	reasons := map[string][]string{
 		"command-guardian": {"destructive_git_ops", "destructive_file_ops", "git_hook_bypass", "unsafe_publication", "network_exfiltration", "command_parse_limit"},
-		"secrets-guardian": {"dotenv", "ssh_private_key", "credential file read"},
-		"release-guardian": {"production-shaped deploy command"},
+		"secrets-guardian": {"dotenv", "ssh_private_key"},
+		"release-guardian": {"kubernetes_deploy"},
 	}
 	if len(expected) != len(reasons) {
 		return false
