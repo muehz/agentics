@@ -125,12 +125,14 @@ Leave out any section or evidence bucket that has nothing in it (never keep an e
 
     ## Suggested skills for next session
 
-    - `/<skill>` — <why>
+    - `<qualified invocation>` — <why>
 
     ## Context the next agent needs
 
     <constraints, decisions still in flight, gotchas not captured above>
     ```
+
+    For each suggestion use the active host's [qualified invocation](../routing/references/contracts/output-discipline.md#skill-command-syntax), for example `$agentics:gate branch` on Codex or `/agentics:gate branch` on slash-command hosts.
 
     A field the user names that the structure lacks goes under the closest heading. When you do not know whether tests ran, record them under `Unknown:` (not `Not run:`). When the session had almost nothing to transfer, write the short document that results and state in one explicit line that the session had little to transfer.
 

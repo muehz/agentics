@@ -224,4 +224,4 @@ not a human (`type User`), returns `no draft produced` with the reason and never
 | `triage`       | Settles a PR's posted signals, and forwards one human thread to `feedback` as a draft-only leg.                      |
 | `gh`           | Owns the posting envelope, its outbound checks, and comment ownership.                                               |
 | `threat-model` | Owns design-time STRIDE work with no code. Both skills load the same security principles.                            |
-| `ops`          | Collects security evidence through `/agentics:review axes --composed`.                                               |
+| `ops`          | Collects security evidence through `/agentics:review axes <ref> --security --composed`.                              |

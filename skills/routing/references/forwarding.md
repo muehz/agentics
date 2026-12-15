@@ -69,11 +69,11 @@ posting a named comment or issue. It is settled in every skill, with no second q
 named. A named post that a skill previews first is the exception, as
 [approval.md](contracts/approval.md#a-named-post-a-skill-previews-first) says.
 
-The target's consent gates for anything the user did not name still fire, such as gate's push boundary and execute's own
-gates. Gate's Step 3 proposes a draft PR against the base. It proposes a `gh stack` layer instead when the branch builds
-on one open PR or a linear chain of them. An open spec gap withholds both. A draft PR or push named earlier answers only
-the plain draft proposal. It never authorizes a stack. A stack needs its own yes
-([gate's Answers](../../gate/references/branch/propose-and-execute.md#answers)).
+The target still checks consent for anything the user did not name. For branch close-out, follow
+[Gate's destination proposal](../../gate/references/branch/propose-and-execute.md#step-11-propose-the-next-step) and
+[Answers](../../gate/references/branch/propose-and-execute.md#answers). An open spec gap withholds delivery. A push or
+draft PR named earlier can settle only the plain draft path for the covered branch. A `gh stack` proposal needs its own
+yes.
 
 Naming execution up front settles the handoff only. Require [the plan decision](contracts/approval.md#plan-decisions)
 and check [plan readiness](chain-phases.md#plan-readiness) before implementing a plan, including on explicit invocation.
@@ -193,9 +193,10 @@ carry only authorized actions. Naming the skill grants no push or post.
 > posting (via `/agentics:triage pr`)?
 
 Name what runs and what does or does not post. A phase-boundary question reads as natural English. Describe the step in
-plain English first. Put the invocation in parentheses at the end. The parenthetical carries the leading slash and names
-the skill and mode only, never argument placeholders. Never lead with the command. For example: "Ready to close this out
-(via `/agentics:gate branch`)?"
+plain English first. Put the invocation in parentheses at the end. Use the
+[host's qualified command](contracts/output-discipline.md#skill-command-syntax) with only the skill and mode. Omit
+argument placeholders. For example, ask “Ready to close this out (via `$agentics:gate branch`)?” on Codex. On
+slash-command hosts use `/agentics:gate branch`.
 
 **On "no", stay where you are.** A declined forward does not become permission to do the target's work under another
 heading. Stay inside the forwarding skill's own read-only scope. Report what it already fetched. Ask what the user wants

@@ -125,9 +125,12 @@ tasks left unverified or unreviewed by waiver. Carry the decision for this branc
   the target changed, ask first or hold when unattended. A push alone grants no PR write. Neither plan approval nor
   finishing a wave authorizes a push.
 - For requested close-out (“then gate it”, “push and open a draft PR”), run `gate`. Apply only the named destination
-  under [Gate Step 11](../../gate/references/branch/propose-and-execute.md#answers). A push or draft request never
-  covers `gh stack`.
+  under [Gate's destination proposal](../../gate/references/branch/propose-and-execute.md#step-11-propose-the-next-step)
+  and [Answers](../../gate/references/branch/propose-and-execute.md#answers). A push or draft request never covers
+  `gh stack`.
 - On “no”, skip Gate immediately and report the branch unverified. For “not yet”, log `pause` and leave close-out
   pending. Preserve the answer in the handoff or pause reason.
-- Only if undecided, ask once and wait. “Check the branch, commit in-scope changes and propose a destination (via
-  `/agentics:gate branch`)?”
+- Only if undecided, ask once and wait. Use the
+  [host's qualified command](../../routing/references/contracts/output-discipline.md#skill-command-syntax). On
+  slash-command hosts ask “Check the branch, commit in-scope changes and propose a destination (via
+  `/agentics:gate branch`)?” On Codex use `$agentics:gate branch`.
