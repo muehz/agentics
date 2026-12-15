@@ -3,7 +3,7 @@
 // Turns mutation results into the job summary.
 //   node .github/tools/src/scripts/mutation-report.ts --scope <scope.json> [--stryker <stryker.json> ...] [--gremlins <gremlins.json> ...]
 //   node .github/tools/src/scripts/mutation-report.ts --dir <folder> --full [--expect <entries>]
-//   node .github/tools/src/scripts/mutation-report.ts --weekly --dir <folder> --record <record.json>
+//   node .github/tools/src/scripts/mutation-report.ts --weekly --dir <folder> --record <record.json> [--ledger <file>] [--matrix-result <result>] [--download-outcome <outcome>]
 
 import fs from "node:fs";
 import path from "node:path";
@@ -16,7 +16,14 @@ import {
   SCOPE_FILE,
 } from "./mutation-artifacts.ts";
 import { EXCLUDED_TEST_FILES } from "./mutation-config-values.ts";
-import { createWeeklyRecord, writeWeeklyRecord } from "./mutation-record.ts";
+import { classifyWeeklySurvivors, readWeeklyLedger } from "./mutation-delta.ts";
+import { lookupHistory, type MutationHistory } from "./mutation-history.ts";
+import {
+  createWeeklyRecord,
+  writeWeeklyRecord,
+  type SurvivorGroup,
+  type WeeklyRecord,
+} from "./mutation-record.ts";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(import.meta.dirname, "../../../..");
@@ -427,15 +434,214 @@ function entriesMarkdown(entries: readonly MatrixEntry[], expected: number) {
   return `${lines.join("\n")}\n`;
 }
 
-function main(argv: string[]) {
-  if (argv.includes("--weekly")) {
-    const [dir] = filesAfter(argv, "--dir");
-    const [file] = filesAfter(argv, "--record");
-    if (!dir || !file) throw new Error("--weekly requires --dir and --record");
-    const record = createWeeklyRecord(dir);
-    writeWeeklyRecord(file, record);
-    return record.complete ? 0 : 1;
+const WEEKLY_HEADING = "## Weekly mutation testing";
+const SUMMARY_ROWS = 30;
+
+function summaryText(value: string) {
+  const flat = value.replace(/[\s\p{Cc}\p{Cf}]+/gu, " ").trim();
+  const limited = flat.length > 180 ? flat.slice(0, 179) + "…" : flat;
+  return limited.replace(/[&<>\\`*_\[\]~|!]/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
+function boundedRows<T>(items: readonly T[], row: (item: T) => string) {
+  return [
+    ...items.slice(0, SUMMARY_ROWS).map(row),
+    ...(items.length > SUMMARY_ROWS
+      ? [
+          "",
+          `${items.length - SUMMARY_ROWS} more entries omitted from this summary.`,
+        ]
+      : []),
+  ];
+}
+
+function coordinates(group: SurvivorGroup) {
+  const lines = [...new Set(group.lines)].sort((a, b) => a - b);
+  return [
+    group.tool,
+    summaryText(group.file),
+    lines.slice(0, 10).join(", ") + (lines.length > 10 ? ", …" : ""),
+    summaryText(group.mutator),
+    summaryText(group.source),
+  ].join(" | ");
+}
+
+function runIdentity(record: WeeklyRecord) {
+  return `run ${record.run}, attempt ${record.attempt}, commit \`${record.sha}\``;
+}
+
+function weeklyMarkdown(
+  current: WeeklyRecord,
+  ledger: ReturnType<typeof readWeeklyLedger>,
+  history: MutationHistory,
+) {
+  const counts = current.counts;
+  const prior = "baseline" in history ? history.baseline : undefined;
+  const classification = current.complete
+    ? classifyWeeklySurvivors(current, ledger, prior)
+    : undefined;
+  const parts = [
+    WEEKLY_HEADING,
+    "",
+    `Current ${runIdentity(current)}.`,
+    "",
+    current.complete
+      ? "### Terminal outcomes"
+      : "### Observed terminal outcomes (partial)",
+    "",
+    `Killed ${counts.killed}, survived ${counts.survived}, timed out ${counts.timedOut}, uncovered ${counts.uncovered}, excluded ${counts.excluded}, nonviable ${counts.nonviable}.`,
+    "",
+  ];
+  if (current.issues.length)
+    parts.push(
+      "### Evidence issues",
+      "",
+      ...boundedRows(current.issues, (issue) => `- ${summaryText(issue)}`),
+      "",
+    );
+  parts.push("### Survivor classification", "");
+  const columns = "| Tool | File | Lines | Mutator | Source |";
+  const rules = "| --- | --- | --- | --- | --- |";
+
+  if (classification?.status === "compared" && prior) {
+    const groups = [...classification.groups].sort(
+      (a, b) => b.newCount - a.newCount,
+    );
+    const newCount = groups.reduce((total, group) => total + group.newCount, 0);
+    const existing = groups.reduce(
+      (total, group) => total + group.existingCount,
+      0,
+    );
+    parts.push(
+      `Baseline ${runIdentity(prior)}.`,
+      "",
+      `**New survivors: ${newCount}** · Existing survivors: ${existing}`,
+      "",
+    );
+    if (groups.length)
+      parts.push(
+        columns + " New | Existing |",
+        rules + " --- | --- |",
+        ...boundedRows(
+          groups,
+          (group) =>
+            `| ${coordinates(group)} | ${group.newCount ? `**${group.newCount}**` : 0} | ${group.existingCount} |`,
+        ),
+        "",
+      );
+  } else {
+    const groups = classification?.groups ?? current.survivors;
+    const equivalents =
+      classification?.status === "unclassified" ? classification.equivalent : 0;
+    const unclassified =
+      !current.complete && counts.survived === 0
+        ? "none observed in partial evidence"
+        : counts.survived - equivalents;
+    parts.push(
+      current.complete
+        ? `No baseline: ${summaryText("reason" in history ? history.reason : "no comparable earlier weekly record")}.`
+        : "Incomplete weekly result. All observed survivors are unclassified.",
+      "",
+      `Unclassified survivors: ${unclassified}`,
+      "",
+    );
+    if (!current.complete) {
+      const unresolved =
+        counts.survived -
+        groups.reduce((total, group) => total + group.count, 0);
+      if (unresolved > 0)
+        parts.push(
+          `${unresolved} observed survivors lack a verified source identity.`,
+          "",
+        );
+    }
+    if (groups.length)
+      parts.push(
+        columns + " Count |",
+        rules + " --- |",
+        ...boundedRows(
+          groups,
+          (group) => `| ${coordinates(group)} | ${group.count} |`,
+        ),
+        "",
+      );
   }
+
+  if (classification && classification.status !== "invalid-ledger") {
+    parts.push(`Matched equivalents: ${classification.equivalent}`, "");
+    const stale = classification.stale ?? [];
+    if (stale.length)
+      parts.push(
+        `### Stale ledger entries (${stale.length})`,
+        "",
+        ...boundedRows(
+          stale,
+          ({ tool, file, mutator, source, reason }) =>
+            `- ${tool} ${summaryText(file)} · ${summaryText(mutator)} · ${summaryText(source)} · ${summaryText(reason)}`,
+        ),
+        "",
+      );
+  }
+  parts.push(
+    "### Configured test exclusions",
+    "",
+    ...boundedRows(
+      current.exclusions,
+      (file) =>
+        `- ${summaryText(file)} · ${summaryText(EXCLUDED_TEST_FILES[file] ?? "Excluded from Stryker")}`,
+    ),
+    "",
+  );
+  return parts.join("\n");
+}
+
+function weekly(argv: string[]) {
+  try {
+    const option = (flag: string) => {
+      const at = argv.indexOf(flag);
+      if (at === -1) return undefined;
+      const value = argv[at + 1];
+      if (
+        value === undefined ||
+        value.startsWith("--") ||
+        argv.lastIndexOf(flag) !== at
+      )
+        throw new Error(`${flag} requires one value`);
+      return value;
+    };
+    const dir = option("--dir");
+    const file = option("--record");
+    if (!dir || !file) throw new Error("--weekly requires --dir and --record");
+    const matrix = option("--matrix-result");
+    const download = option("--download-outcome");
+    const ledger = readWeeklyLedger(option("--ledger") ?? LEDGER);
+    const record = createWeeklyRecord(dir);
+    if (matrix !== undefined && matrix !== "success")
+      record.issues.unshift("mutation matrix did not succeed");
+    if (download !== undefined && download !== "success")
+      record.issues.unshift("mutation artifact download did not succeed");
+    if (ledger.status === "invalid") record.issues.unshift(ledger.issue);
+    record.complete = record.issues.length === 0;
+
+    writeWeeklyRecord(file, record);
+    const history = record.complete
+      ? lookupHistory(record, process.env)
+      : { reason: "incomplete current result" };
+    process.stdout.write(weeklyMarkdown(record, ledger, history));
+    return record.complete ? 0 : 1;
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "weekly report failed";
+    process.stderr.write(`${summaryText(message)}\n`);
+    process.stdout.write(
+      `${WEEKLY_HEADING}\n\nWeekly report failed: ${summaryText(message)}. Survivor classification unavailable.\n`,
+    );
+    return 1;
+  }
+}
+
+function main(argv: string[]) {
+  if (argv.includes("--weekly")) return weekly(argv);
   const full = argv.includes("--full");
   const scope = full
     ? { stryker: true, gremlins: true }
@@ -484,7 +690,7 @@ function main(argv: string[]) {
   return 0;
 }
 
-if (import.meta.main) process.exit(main(process.argv.slice(2)));
+if (import.meta.main) process.exitCode = main(process.argv.slice(2));
 
 export {
   strykerSection,
