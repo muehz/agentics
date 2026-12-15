@@ -738,11 +738,15 @@ test("every cold-start module's import closure is built-ins and relative files",
   assert.deepEqual(
     importClosure("scripts/mutation-report.ts", readSource).files,
     [
+      "scripts/ci-mutation-hooks.ts",
       "scripts/mutation-artifacts.ts",
       "scripts/mutation-config-values.ts",
       "scripts/mutation-config.ts",
+      "scripts/mutation-gremlins.ts",
+      "scripts/mutation-record.ts",
       "scripts/mutation-report.ts",
       "scripts/mutation-source.ts",
+      "scripts/mutation-weekly.ts",
     ],
   );
 });

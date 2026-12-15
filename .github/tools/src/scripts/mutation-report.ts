@@ -3,6 +3,7 @@
 // Turns mutation results into the job summary.
 //   node .github/tools/src/scripts/mutation-report.ts --scope <scope.json> [--stryker <stryker.json> ...] [--gremlins <gremlins.json> ...]
 //   node .github/tools/src/scripts/mutation-report.ts --dir <folder> --full [--expect <entries>]
+//   node .github/tools/src/scripts/mutation-report.ts --weekly --dir <folder> --record <record.json>
 
 import fs from "node:fs";
 import path from "node:path";
@@ -15,6 +16,7 @@ import {
   SCOPE_FILE,
 } from "./mutation-artifacts.ts";
 import { EXCLUDED_TEST_FILES } from "./mutation-config-values.ts";
+import { createWeeklyRecord, writeWeeklyRecord } from "./mutation-record.ts";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(import.meta.dirname, "../../../..");
@@ -426,6 +428,14 @@ function entriesMarkdown(entries: readonly MatrixEntry[], expected: number) {
 }
 
 function main(argv: string[]) {
+  if (argv.includes("--weekly")) {
+    const [dir] = filesAfter(argv, "--dir");
+    const [file] = filesAfter(argv, "--record");
+    if (!dir || !file) throw new Error("--weekly requires --dir and --record");
+    const record = createWeeklyRecord(dir);
+    writeWeeklyRecord(file, record);
+    return record.complete ? 0 : 1;
+  }
   const full = argv.includes("--full");
   const scope = full
     ? { stryker: true, gremlins: true }
