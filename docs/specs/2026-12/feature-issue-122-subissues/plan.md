@@ -177,6 +177,8 @@ Two initial lanes can ship independently. S1 → S3 and S2 join at S4, then S4 �
 
 - **2026-12-15, execute wave 18, t27 files** — At `193ef5c`, the reporter used the existing `mutation-weekly.ts` interface from t22 and t23 without editing it again. All 87 required cases passed, including the unchanged intake tests. Reconciled: 2026-12-15.
 
+- **2026-12-15, execute wave 19, t22 files** — Add `.github/tools/src/scripts/testing/mutation-reports.ts` for shared pinned-tool fixtures in the t22, t24, t27 and t28 tests. At `afaccdd`, the tests used abbreviated reports that could not prove the producer checks required by criterion 5. Keep the four production and test owners separate. Reconciled: 2026-12-15.
+
 ## Documentation impact
 
 | Doc                            | Affected by             | Change needed                                                      |
