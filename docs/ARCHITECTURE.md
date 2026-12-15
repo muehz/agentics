@@ -346,14 +346,16 @@ it exports as `AGX_HOOK_VERIFIER`. It then runs `npm run test:typecheck` over th
 and the `node:test` suite of the TypeScript dev tools in `.github/tools/`, which need Node in the `engines.node` range
 (as does the TypeScript conformance suite). The typecheck runs only when TypeScript is installed, which
 `npm ci --ignore-scripts` does; otherwise the step reports it as skipped. The eval engine lives in `muehz/evals`, and
-Agentics runs none of its tests. The conformance `skills` domain runs `evals check` through a sibling clone at
-`../evals` (or `AGX_EVALS_ROOT`) and prints `skipped: no sibling evals clone` when there is none, which is always the
-case in CI. Each run ends with a `=== Timing summary ===` of every stage. `npm run plugin:validate:fast` is the
-edit-loop mode: it passes `--fast` to the `hooks` run (the domain then calls `hooktool audit --skip-tests`) and sets
-`AGX_CONFORMANCE_SHORT=1` for the `all --exclude hooks` run, and it skips the tools test suite. It still needs Go (for
-the hook verifier) and Node in the `engines.node` range. A pull request needs the full `--validate`. Installing the
-plugin does not need a Go toolchain: the install paths run `cli.ts manifests`, the fast `manifests` domain only, and the
-CLI setup path stops with one line naming the range when Node is outside it.
+Agentics runs none of its tests. The conformance `skills` domain checks the record, digests, banks and tolerated
+exceptions offline. A clone at `../evals` or `AGX_EVALS_ROOT` adds an `evals check` comparison. A local run without
+`AGX_EVAL_BASE` reports that only the snapshot was checked. The [offline checks](../evals/README.md#offline-checks)
+guide covers local history and the evidence required for changes to the mirror, vectors or engine pin. Each run ends
+with a `=== Timing summary ===` of every stage. `npm run plugin:validate:fast` is the edit-loop mode: it passes `--fast`
+to the `hooks` run (the domain then calls `hooktool audit --skip-tests`) and sets `AGX_CONFORMANCE_SHORT=1` for the
+`all --exclude hooks` run, and it skips the tools test suite. It still needs Go (for the hook verifier) and Node in the
+`engines.node` range. A pull request needs the full `--validate`. Installing the plugin does not need a Go toolchain:
+the install paths run `cli.ts manifests`, the fast `manifests` domain only, and the CLI setup path stops with one line
+naming the range when Node is outside it.
 
 `.github/workflows/validate.yml` defines the validation jobs. PRs run the cheap checks and the conformance rule legs
 every time. The `scope` job reads the immutable Git base, head and merge trees: only a complete, allowlisted asset-only
@@ -380,8 +382,10 @@ groups. The Go coverage report on `main` updates only on a push that runs every 
   `Manifests`, `Docs`, `Repo` and `Hooks`. The hooks leg passes `--fast` through the action's `skip-module-tests` input,
   so the hook auditor checks gofmt, vet, the schema, freshness, the byte-for-byte rebuild of the six hook binaries and
   the launcher, and the dispatch smoke, and leaves the module tests to `go-suite`. The skills leg also tests the code
-  examples in forge's MCP security checklist, including on skill-only changes. Maintainers still run full validation
-  locally.
+  examples in forge's MCP security checklist and replays synthetic eval vectors. On every PR, including forks and
+  asset-only changes, Skills fetches the merge and its parents. It verifies the merge ID and first parent against the
+  event and rejects new tolerated rows by full row, path and occurrence count. Unavailable history fails the audit.
+  Maintainers still run full validation locally.
 - `go-suite` (`Test / Go`): every Go test of the `hooks/go` module, as matrix legs. `tests` runs the full non-short
   tests, enforces the 90% statement-coverage floor and records the coverage profile on Ubuntu, and rebuilds the six hook
   binaries and launcher and checks the resulting diff; `race` reruns them under `-race`; `fuzz` runs each fuzz target

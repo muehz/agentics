@@ -1143,6 +1143,28 @@ for (const [rule, mutate] of Object.entries(BREAKERS)) {
 
 // --- the eval-check seam -----------------------------------------------------------------------------------------
 
+const historyWarning =
+  "eval history: no comparison base, checking the snapshot only\n";
+
+test("offline eval contract a missing explicit engine is an audit error even with a valid snapshot", async () => {
+  await withSkillsRepo(async (root) => {
+    const lines: string[] = [];
+    const result = await run(root, options, {
+      families: FAMILIES,
+      evalsInvocation: {
+        env: { [EVALS_ROOT_ENV]: path.join(root, "absent") },
+        diagnostics: (line) => lines.push(line),
+      },
+    });
+    assert.match(
+      result.error ?? "",
+      /AGX_EVALS_ROOT .* is not an accessible directory/,
+    );
+    assert.deepEqual(result.failures, []);
+    assert.deepEqual(lines, [historyWarning]);
+  });
+});
+
 test("offline eval contract compares the complete skill set in both directions", async () => {
   await withSkillsRepo(async (root) => {
     assert.deepEqual(await run(root, options, CLEAN), { failures: [] });
@@ -1207,7 +1229,7 @@ test("offline eval contract merges matching engine findings and retains distinct
       families: FAMILIES,
       evalsInvocation: {
         env: { [EVALS_CLI_ENV]: script },
-        diagnostics: assert.fail,
+        diagnostics: (line) => assert.equal(line, historyWarning),
       },
     });
     assert.deepEqual(result, {
@@ -1229,7 +1251,7 @@ test("offline eval contract keeps the offline finding when the comparison cannot
       families: FAMILIES,
       evalsInvocation: {
         env: { [EVALS_CLI_ENV]: path.join(root, "compare.mjs") },
-        diagnostics: assert.fail,
+        diagnostics: (line) => assert.equal(line, historyWarning),
       },
     });
     assert.equal(
@@ -1390,9 +1412,10 @@ const DEPS_SKIP =
 /** The optional engine checkout used for supplemental comparison. */
 const CLONE = evalsRoot(CHECKOUT, process.env);
 const HAVE_CLONE = isDirectory(CLONE);
-const CLONE_SKIP = HAVE_CLONE
-  ? DEPS_SKIP
-  : `${SKIP_LINE} at ${CLONE}; set ${EVALS_ROOT_ENV} to a muehz/evals clone to run this test`;
+const CLONE_SKIP =
+  HAVE_CLONE || process.env[EVALS_ROOT_ENV]
+    ? DEPS_SKIP
+    : `${SKIP_LINE} at ${CLONE}; set ${EVALS_ROOT_ENV} to a muehz/evals clone to run this test`;
 const NO_CLONE_SKIP = isDirectory(evalsRoot(CHECKOUT, {}))
   ? "the checkout has an implicit evals sibling"
   : DEPS_SKIP;
@@ -1403,6 +1426,14 @@ function runSkillsCli(
   cwd: string,
   env: Record<string, string | undefined>,
 ) {
+  // These subprocesses exercise local snapshots, even when the test suite runs in the PR job.
+  for (const key of [
+    "GITHUB_EVENT_NAME",
+    "GITHUB_SHA",
+    "AGX_EVAL_PR_BASE",
+    "AGX_EVAL_BASE",
+  ])
+    delete env[key];
   return spawnSync(
     process.execPath,
     ["--disable-warning=ExperimentalWarning", CLI, "skills", "--repo", repo],
@@ -1411,7 +1442,7 @@ function runSkillsCli(
 }
 
 test(
-  "the registered skills domain passes this checkout through every family with the evals clone: PASS on stdout, nothing on stderr, exit 0",
+  "the registered skills domain passes this checkout with the evals clone and only a history warning",
   { skip: CLONE_SKIP },
   () => {
     const env: Record<string, string | undefined> = { ...process.env };
@@ -1419,13 +1450,13 @@ test(
     delete env[ENV_SHORT];
     const child = runSkillsCli(CHECKOUT, CHECKOUT, env);
     assert.equal(child.stdout, "PASS skills\n");
-    assert.equal(child.stderr, "");
+    assert.equal(child.stderr, historyWarning);
     assert.equal(child.status, 0);
   },
 );
 
 test(
-  "the registered skills domain passes this checkout with no evals clone: PASS on stdout, only the skip line on stderr, exit 0",
+  "the registered skills domain passes this checkout with no evals clone and reports both omitted comparisons",
   { skip: NO_CLONE_SKIP },
   () => {
     assert.ok(HAVE_DEPS, "CI must install node_modules before this test runs");
@@ -1435,7 +1466,7 @@ test(
     delete env[ENV_SHORT];
     const child = runSkillsCli(CHECKOUT, CHECKOUT, env);
     assert.equal(child.stdout, "PASS skills\n");
-    assert.equal(child.stderr, `${SKIP_LINE}\n`);
+    assert.equal(child.stderr, `${historyWarning}${SKIP_LINE}\n`);
     assert.equal(child.status, 0);
   },
 );
@@ -1470,7 +1501,7 @@ test(
         /^FAIL skills \[eval-record-valid\] evals\/skills\.yaml/m,
         output,
       );
-      if (!HAVE_CLONE)
+      if (!HAVE_CLONE && !env[EVALS_ROOT_ENV])
         assert.match(child.stderr, /^skipped: no sibling evals clone$/m);
       assert.equal(existsSync(marker), false, "the planted evals CLI ran");
     });

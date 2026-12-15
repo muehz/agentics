@@ -123,6 +123,29 @@ test("the usage text lists all domains and identifies opt-in probes", () => {
   );
 });
 
+const historyWarning =
+  "eval history: no comparison base, checking the snapshot only\n";
+
+test("offline eval contract CLI refuses a PR without its event base even with a local base", async () => {
+  await withSkillsRepo(async (root) => {
+    writeStandardsBaseline(root);
+    writeFile(root, MARKER, "{}\n");
+    const host = fakeHost({
+      env: {
+        GITHUB_EVENT_NAME: "pull_request",
+        GITHUB_SHA: "a".repeat(40),
+        AGX_EVAL_BASE: "b".repeat(40),
+        AGX_CONFORMANCE_EVALS_CLI: path.join(root, "absent.mjs"),
+      },
+    });
+    assert.equal(await main(["skills", "--repo", root], host), 1);
+    assert.equal(
+      host.stderr(),
+      "ERROR skills: audit could not run: eval history: missing PR base or merge\n",
+    );
+  });
+});
+
 test("offline eval contract CLI reports a missing record even with a clean comparison from options", async () => {
   await withSkillsRepo(async (root) => {
     writeStandardsBaseline(root);
@@ -168,7 +191,6 @@ test("offline eval contract CLI gives the supplemental runner the run environmen
       const argv = ["skills", "--repo", root];
       const host = fakeHost({
         env: {
-          ...process.env,
           AGX_CONFORMANCE_SHORT: "",
           AGX_CONFORMANCE_EVALS_CLI: script,
           AGX_RUN_ONLY: "from-options",
@@ -176,7 +198,7 @@ test("offline eval contract CLI gives the supplemental runner the run environmen
       });
       assert.equal(await main(argv, host), 0);
       assert.equal(host.stdout(), "PASS skills\n");
-      assert.equal(host.stderr(), "");
+      assert.equal(host.stderr(), historyWarning);
       assert.equal(readFileSync(out, "utf8"), "from-options");
     });
   } finally {
@@ -223,7 +245,7 @@ test(
       const passing = fakeHost({ env: {} });
       assert.equal(await main(argv, passing), 0);
       assert.equal(passing.stdout(), "PASS skills\n");
-      assert.equal(passing.stderr(), `${SKIP_LINE}\n`);
+      assert.equal(passing.stderr(), `${historyWarning}${SKIP_LINE}\n`);
 
       remove(root, EVAL_RECORD_PATH);
       const failing = fakeHost({ env: {} });

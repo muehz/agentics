@@ -3817,6 +3817,60 @@ test("no conformance leg runs a suite that another job does not also run", () =>
   assertFastConformance(readWorkflow());
 });
 
+function assertOfflineSkills(job: WorkflowJob) {
+  assert.equal(job.if, undefined);
+  assert.equal(job.needs, undefined);
+  assert.deepEqual(job.strategy.matrix.include, CONFORMANCE_LEGS);
+  assert.deepEqual(job.permissions, { contents: "read" });
+  const checkout = job.steps.find((step) => step.uses === CHECKOUT)!;
+  assert.equal(checkout.if, undefined);
+  assert.equal(checkout.with.ref, "${{ github.sha }}");
+  assert.equal(checkout.with["persist-credentials"], false);
+  assert.equal(
+    checkout.with["fetch-depth"],
+    "${{ matrix.domain == 'skills' && github.event_name == 'pull_request' && 2 || 1 }}",
+  );
+  const audit = job.steps.find(
+    (step) => step.uses === "$/.github/actions/conformance",
+  )!;
+  assert.equal(audit.if, undefined);
+  assert.equal(audit.with.domain, "${{ matrix.domain }}");
+  assert.equal(
+    audit.env.AGX_EVAL_PR_BASE,
+    "${{ github.event.pull_request.base.sha }}",
+  );
+  const parity = job.steps.find(
+    (step) =>
+      step.run ===
+      "node --test .github/tools/src/conformance/domains/skills/eval-parity.test.ts",
+  );
+  assert.ok(parity, "Skills must replay offline eval vectors");
+  assert.equal(parity.if, "always() && matrix.domain == 'skills'");
+  assert.ok(job.steps.indexOf(checkout) < job.steps.indexOf(audit));
+  assert.ok(job.steps.indexOf(audit) < job.steps.indexOf(parity));
+  assert.doesNotMatch(
+    JSON.stringify(job),
+    /secrets\.|AGX_COMPARE_EVALS|AGX_EVALS_ROOT/,
+  );
+}
+
+test("offline eval contract fork and asset-only PRs get Skills history and parity without scope or secrets", () => {
+  const workflow = YAML.parse(readFile("validate.yml"));
+  assert.deepEqual(workflow.on.pull_request, {
+    branches: ["main"],
+    types: ["opened", "synchronize", "reopened", "edited"],
+  });
+  const job: WorkflowJob = workflow.jobs.conformance;
+  assertOfflineSkills(job);
+  job.steps = job.steps.filter(
+    (step) => !step.run?.includes("eval-parity.test.ts"),
+  );
+  assert.throws(
+    () => assertOfflineSkills(job),
+    /Skills must replay offline eval vectors/,
+  );
+});
+
 test("skill examples run even when scope omits the tools suite", () => {
   const job = (YAML.parse(readWorkflow()) as WorkflowDocument).jobs
     .conformance!;

@@ -87,14 +87,18 @@ absolute, or the domain ends in an audit error. `probes` installs the checkout i
 `review-age`, and `1` for any other failure, an audit error, or a mix. `AGX_LEDGER_MAX_AGE_DAYS` arms the ledger's age
 check: unset or empty is off, a negative value is off, and a value that is not an integer is an audit error.
 
-The `eval-check` family of `skills` runs `evals check` as a child process from the `muehz/evals` clone beside the
-suite's own checkout: `../evals`, found from this module's location and never from `--repo`, or the directory
-`AGX_EVALS_ROOT` names. The checkout being audited therefore cannot supply the script. When that directory does not
-exist the family prints `skipped: no sibling evals clone` to stderr and reports nothing, so CI, which has no clone,
-never runs the eval rules. A clone that exists but lacks `src/cli/main.ts` or its `node_modules` is an audit error: run
-`npm ci --ignore-scripts` in the clone. `evals/engine-commit.txt` records the engine commit Agentics was last validated
-against. `AGX_CONFORMANCE_EVALS_CLI` replaces the script with the path it names, resolved against the working directory.
-It is a test seam; the audited checkout cannot set it and CI does not.
+The `eval-check` family of `skills` checks the record, digests, banks and tolerated rows offline. On a PR, the
+conformance action inherits `AGX_EVAL_PR_BASE` from the calling step and `GITHUB_SHA` from the runner. The audit
+requires the checkout at that merge with the event base as first parent. Missing or inconsistent IDs fail the audit.
+Locally, set `AGX_EVAL_BASE` to a full commit ID to compare with committed `HEAD`. Without it, the CLI warns that it
+checks only the snapshot. See [offline checks](../../evals/README.md#offline-checks) for commands and the required
+maintainer comparison when the engine pin, synthetic vectors or offline rules change.
+
+The optional `evals check` subprocess uses the `muehz/evals` clone beside the suite's own checkout, found from this
+module's location, or the directory `AGX_EVALS_ROOT` names. The audited checkout cannot supply the script.
+`skipped: no sibling evals clone` means only this supplemental comparison was skipped. A missing configured directory or
+an incomplete clone fails the audit. Run `npm ci --ignore-scripts` in the clone to install its dependencies.
+`AGX_CONFORMANCE_EVALS_CLI` supplies a replacement script for tests, resolved against the working directory.
 
 ### Skill standards baseline
 

@@ -405,7 +405,7 @@ jobs:
   # `$/` is GitHub's self-repository reference: it resolves the action from this repository at the exact commit the
   # run is on, so the action source can never drift from the workflow that calls it. `$/` needs runner 2.336.0+
   # (github.com only, not GHES). The hooks leg cross-builds all six platform targets, so it runs on ubuntu-latest; the
-  # other legs fit on ubuntu-slim. No rule reads Git history, so every leg takes a shallow checkout.
+  # other legs fit on ubuntu-slim. On PRs Skills needs the tested merge and its first parent for eval history.
   conformance:
     name: Check / ${{ matrix.label }}
     runs-on: ${{ matrix.runner }}
@@ -426,6 +426,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
+          ref: ${{ github.sha }}
+          fetch-depth: ${{ matrix.domain == 'skills' && github.event_name == 'pull_request' && 2 || 1 }}
           persist-credentials: false
 
       - name: Reject tracked hook binaries and Windows launcher
@@ -434,6 +436,8 @@ jobs:
         run: 'tracked=$(git ls-files -- hooks/bin bin/agx.exe) && test -z "$tracked"'
 
       - uses: $/.github/actions/conformance
+        env:
+          AGX_EVAL_PR_BASE: ${{ github.event.pull_request.base.sha }}
         with:
           domain: ${{ matrix.domain }}
           skip-module-tests: ${{ matrix.domain == 'hooks' }}
@@ -444,6 +448,10 @@ jobs:
       - name: Test the forge MCP safe-write examples
         if: matrix.domain == 'skills'
         run: node --test .github/tools/src/skill-examples/mcp-safe-write.test.ts
+
+      - name: Replay offline eval vectors
+        if: always() && matrix.domain == 'skills'
+        run: node --test .github/tools/src/conformance/domains/skills/eval-parity.test.ts
 
   # Every Go test: the hooks module tests (internal/flow, the agx launcher and the hook binary included) with the 90%
   # statement-coverage floor, the same tests under -race, and the native fuzz targets. It runs whenever a change reaches

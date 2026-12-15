@@ -28,11 +28,39 @@ directory; `settings` and `dispatch` require `--repo`. In this README, `evals <v
 `node ../evals/src/cli/main.ts <verb>`, run from the Agentics root, and a path under `src/` names a file in the engine
 clone. The [CLI contract](#cli-contract) below covers packet creation, cycles, dispatch, and baseline comparison.
 
-`npm run plugin:validate` runs `evals check` through the clone as part of the conformance `skills` domain. Without a
-clone it prints `skipped: no sibling evals clone` and the eval rules do not run; the rest of the validation is
-unaffected. CI has no clone, so CI never runs the eval rules.
+## Offline checks
 
-No CI job runs these evaluations. The author of a pull request that adds or changes a skill runs them with this engine
+`npm run plugin:validate` checks the eval record, digests, development banks and tolerated exceptions offline. A sibling
+engine adds a second check. `skipped: no sibling evals clone` applies only to that comparison. An invalid explicit
+engine path fails the audit.
+
+Every PR, including forks and documentation-only changes, runs `Check / Skills` without engine credentials. It replays
+synthetic vectors and compares the tested merge with the event base. Each new row in a `*.tolerated.tsv` file fails,
+including a copy, a changed field or a row moved to another file. Removing rows is allowed. The remaining bank and
+exceptions must still pass the snapshot checks.
+
+To compare committed `HEAD` with a local base, resolve the base to a full commit ID first. Run from the Agentics root.
+
+```sh
+AGX_EVAL_BASE="$(git rev-parse --verify 'origin/main^{commit}')" node .github/tools/src/conformance/cli.ts skills --repo .
+```
+
+Without `AGX_EVAL_BASE`, a local run reports `eval history: no comparison base, checking the snapshot only`. An
+unreadable explicit base fails the audit. The snapshot checks read the working tree even with a base.
+
+When changing the engine pin, the offline rules or the synthetic vectors, maintainers must compare the vectors with a
+clean clone at the pinned revision. Update the vector pin and expected results together with any rule changes.
+
+```sh
+AGX_COMPARE_EVALS=1 AGX_EVALS_ROOT="$(cd ../evals && pwd)" node --test .github/tools/src/conformance/domains/skills/eval-parity.test.ts
+```
+
+Record the engine commit, command and results in the PR's `## Verification`, including the verdicts, rule and path
+counts, and digest comparisons. CI replays only the checked-in expectations.
+
+## Running evaluations
+
+No CI job runs model evaluations. The author of a pull request that adds or changes a skill runs them with this engine
 or with a coding tool's own eval tooling, then reports the results in the pull request, as
 [Evaluate a proposed skill change](../CONTRIBUTING.md#evaluate-a-proposed-skill-change) describes.
 
@@ -50,8 +78,8 @@ staged artifact sources separately from each skill's digest.
 against a checkout. It exits 0 when no rule fails, 1 when rule failures are found, and 2 when the audit cannot run. With
 `--json` it prints one `{"rule","path","message"}` object per failure, then exactly one closing line:
 `{"done":true,"failures":N}` for a completed audit, or `{"error":"<cause>"}` when it cannot run. A flag error prints
-only a stderr diagnostic and no closing line. The conformance skills domain runs it as a subprocess. The rules live in
-`src/rules`.
+only a stderr diagnostic and no closing line. The conformance skills domain runs it as a supplemental subprocess when
+the engine is available.
 
 Evaluation digests include input paths. Moving a bank invalidates its previous stamp even when the scenarios are
 unchanged. Mark a previously passing evaluation `not-run` and retain its old digest and date until a new evaluation
@@ -1315,11 +1343,11 @@ Symlink inputs are rejected. A paired run whose `--baseline` commit predates the
 lines into its control digest, so its control digest differs from one recorded before the move or taken on a later
 baseline, and `decide` refuses to pair the two runs.
 
-The `eval-digest` rule, which conformance's skills-domain `eval-check` family runs through `evals check`, fails a
-`passing` claim with a missing or mismatched digest or a missing input; `eval-record-valid` rejects a malformed digest.
-`not-run` and `needs-revision` require no current digest. After editing an evaluated skill without running its
-scenarios, set `not-run` and preserve its historical date and any prior digest. Existing passing claims without a
-content digest take the same path; calculating a digest today cannot establish what an earlier evaluation read.
+Both the offline Skills audit and `evals check` enforce `eval-digest`. It rejects a `passing` claim with a missing or
+mismatched digest or a missing input. The `eval-record-valid` rule rejects a malformed digest. `not-run` and
+`needs-revision` require no current digest. After editing an evaluated skill without running its scenarios, set
+`not-run` and preserve its historical date and any prior digest. Existing passing claims without a content digest take
+the same path; calculating a digest today cannot establish what an earlier evaluation read.
 
 By design, V1 excludes cross-skill transitive references, even though `evals packet` follows links to depth 2. Editing
 `deepen/references/design-red-flags.md` can change `intent`'s behavior without changing its digest. Files outside the
