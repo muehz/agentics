@@ -68,6 +68,20 @@ test("rest rewrites the module prefix and drops the four excluded packages, and 
   assert.equal(calls[1]!.cwd, undefined);
 });
 
+test("rest rejects duplicate inventory before launching gremlins", () => {
+  const messages: string[] = [];
+  const { run, calls } = fakes({
+    status: 0,
+    stdout: LISTING + MODULE + "/internal/alpha\n",
+  });
+  assert.equal(
+    mutateHooks({ TARGET: "rest" }, run, (m) => messages.push(m)),
+    1,
+  );
+  assert.match(messages.join("\n"), /duplicate package .\/internal\/alpha/);
+  assert.equal(calls.length, 1);
+});
+
 test("any other target is the one package and go list is not run", () => {
   const { calls, run } = fakes({ status: 0, stdout: LISTING });
   assert.equal(mutateHooks({ TARGET: "./internal/hooktool" }, run), 0);
