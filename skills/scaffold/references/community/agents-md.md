@@ -90,14 +90,18 @@ Run these from the repository root. Each row shows the one line a healthy run pr
 
 ### Recording why a change was made
 
-Mutating work opens with `intent` when the change could alter what the software does, an interface it exposes, or a
-contract someone depends on — anything where a reviewer would ask "why this way?" It is not required when the change
-cannot alter behavior: formatting, typographical fixes, comments, dead links, or a mechanical rename with no semantic
-effect. Size decides only the small-fix path, and only by its signals. A change is a small fix when one sentence
-describes the whole diff, it addresses one concern, it changes no public interface, contract, trust boundary, or data
-handling, and existing tests cover the touched code (name the test and run it) or the change adds a regression test. It
-must also stay within these limits: at most 3 non-test files and 50 changed non-test lines, with no non-test file more
-than half changed. A small fix skips `intent` and states its why and these signals in the pull request description.
+Open with `intent` for work that could alter behavior, interfaces or contracts. Exempt behavior-neutral formatting,
+typos, comments, dead links and renames. A small fix skips `intent` only if all five signals hold. One sentence
+describes the diff. It addresses one concern. No public interface, contract, trust boundary or data handling changes.
+Name and run an existing covering test or add a regression test. With no suite, or if the user declines a new test and
+none covers the change, name the closest executable check already in the repo that covers the change. Observe failure
+before and success after. If unavailable, use `intent`. Limit size to 3 non-test files and 50 changed lines total. Sum
+the larger of additions and deletions per file against the base. Apply the half-file ceiling only above 10 base lines.
+New or binary non-test files fail. Exclude tests (collected files, fixtures read, files under `test`, `tests`,
+`__tests__` or `testdata`), lockfiles and generated files (Git `linguist-generated` or generator named in headers or
+repo instructions) from both counts. Omit ignored files, work root and pre-existing untracked files. Forecast and
+recheck the whole diff. The first classifier gives the evidence for each signal and the full-chain option once. Reuse
+until facts change, then reassess. Put reason and signals in the PR description.
 
 Two things satisfy the rule. An approved plan that already covers the change satisfies it, and there is nothing new to
 record. A decision to skip it satisfies it once someone has said what skipping costs, and that decision is recorded
@@ -124,14 +128,15 @@ external actions (publishing, deleting data, production), or controls enforced o
 protection. A document that calls itself non-negotiable does not change this.
 ```
 
-Keep a generated `AGENTS.md` to one page: at most 80 lines, front matter included. The template above leaves about six
-lines of room under that cap, so keep each filled section to a few lines. Link to longer documents rather than copy them
-in. Add a `### Model selection policy` subsection, or an `### Automatic code review` subsection, at the end of the Agent
-workflow section only when the owner gave that policy. Leave it out otherwise. Fill the Commands table from the
-repository's scripts or build files. Give every command the one line a healthy run prints. That line lets an agent tell
-a passing run from a broken one. Omit a row the repository has no command for, rather than invent one. When the owner
-names no recurring mistakes, write `None recorded yet.` under that heading. The cap applies to files init generates.
-Init does not shorten an existing file.
+Keep a generated `AGENTS.md` to one page: at most 80 lines, front matter included. Use the
+[small-fix signals](../../../routing/references/chain-phases.md#small-fix-signals) when adapting the template. Keep each
+filled section to a few lines. Link to longer documents rather than copy them in. Add a `### Model selection policy`
+subsection, or an `### Automatic code review` subsection, at the end of the Agent workflow section only when the owner
+gave that policy. Leave it out otherwise. Fill the Commands table from the repository's scripts or build files. Give
+every command the one line a healthy run prints. That line lets an agent tell a passing run from a broken one. Omit a
+row the repository has no command for, rather than invent one. When the owner names no recurring mistakes, write
+`None recorded yet.` under that heading. The cap applies to files init generates. Init does not shorten an existing
+file.
 
 In init, offer the "Recording why a change was made" section to an existing `AGENTS.md` that lacks it. Offer it as a
 proposed addition. When the existing file has no `## Agent workflow` section, append it at end of file **together with

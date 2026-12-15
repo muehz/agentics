@@ -210,12 +210,11 @@ immediately with no classification question. A small fix and a `brief` outcome a
 2. **One concern.** The change addresses one concern.
 3. **No contract change.** It changes no public interface, contract, trust boundary, or
    [data handling](contracts/vocabulary.md#data-handling), judged from the paths and symbols the diff touches.
-4. **Covered.** Existing tests cover the touched code, and the covering test is named and run, or the fix adds a
-   regression test. In a repository with no test suite, the signal holds when the fix names the closest executable check
-   already in the repository, and that check is seen to fail before the change and pass after it. When the user declines
-   `tdd`'s test and no existing test covers the touched code, the signal holds only when an existing executable check in
-   the repository covers the code and fails before / passes after the change; an ad-hoc command written for this change
-   does not satisfy signal 4—if no existing check runs the code, signal 4 fails and routes to `intent`.
+4. **Covered.** Name and run an existing test covering the touched code or add a regression test. With no test suite, or
+   when the user declines the new test and no existing test covers the code, name the closest executable check already
+   in the repository that exercises the change. Observe that check fail before the change and pass after it. An ad hoc
+   command cannot substitute. If the required check is missing or cannot run, signal 4 fails and the work moves to
+   `intent`.
 5. **Size.** Before any code changes, state signal 5's counts as a forecast from the files and lines the change will
    touch (`git diff --numstat` runs only on an existing diff). On an existing diff, count from `git diff --numstat`
    against the branch's base as the rules below say:
@@ -304,16 +303,21 @@ change that grows past one task stops and enters the chain.
 
 ### The announcement
 
-The classification never moves work out of the chain silently. Before `execute fix` starts, say in one message the one
-sentence and each signal with its evidence. The evidence is:
+For a small fix or `brief`, the first classifier announces the outcome once before handing off. Give the one sentence
+and all five signals with their evidence in one message. Label forecasts and pending runs. Never claim an unobserved
+result. Pass the outcome, evidence and announcement to the next skill. Reuse them without repeating the announcement
+while the facts hold. When facts change, reassess affected signals and report the change. Still check every signal on
+the real diff in `execute fix`.
+
+Give the following evidence.
 
 - for signal 3, the paths and symbols judged;
 - for signal 4, the test named and its run result, or the regression test the fix adds, or the closest executable check
   with its failing and passing runs;
 - for signal 5, the counts.
 
-Say that the user can move the work into the chain. For a small fix, invoke `execute fix` in the same turn. The
-announcement is not a question. For example:
+End with the “full chain” option. For a small fix, invoke `execute fix` in the same turn. The announcement is not a
+question. For example:
 
 > Small fix: `parseLimit` rejects a zero limit instead of treating it as no limit. Signals: one sentence; one concern
 > (limit parsing); no interface, contract, trust-boundary, or data-handling change (`src/limits.go`, unexported
