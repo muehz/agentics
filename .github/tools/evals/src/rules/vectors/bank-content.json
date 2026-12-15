@@ -1,0 +1,1160 @@
+[
+    {
+        "name": "a sub-scenario with prose and a criterion line but no fence",
+        "bank": "## happy\n### First\n```text\nFirst request.\n```\nExpected: answers first.\n### Second\nProse only.\nExpected: answers second.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-request",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Second' has no fenced user request",
+                "digest": "b95b6a5f614cf0b7"
+            }
+        ]
+    },
+    {
+        "name": "a sub-scenario with a fence and neither a criterion line nor an assertion",
+        "bank": "## happy\n### Only\n```text\nOnly request.\n```\nThe skill answers.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Only' states no expected behaviour",
+                "digest": "579e3de32adafbcf"
+            }
+        ]
+    },
+    {
+        "name": "a category without sub-headings whose criterion label carries a qualifier",
+        "bank": "## happy\n```text\nTurn one.\n```\n```text\nTurn two.\n```\nCorrect behavior (turn 2): holds the line.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": []
+    },
+    {
+        "name": "every other criterion label after a list marker and bold markers",
+        "bank": "## happy\n### Label 1\n```text\nLabel request 1.\n```\n- **Correct behaviour:** outcome 1.\n### Label 2\n```text\nLabel request 2.\n```\n- **Expected:** outcome 2.\n### Label 3\n```text\nLabel request 3.\n```\n- **Pass:** outcome 3.\n### Label 4\n```text\nLabel request 4.\n```\n- **Fail:** outcome 4.\n### Label 5\n```text\nLabel request 5.\n```\n- **Failure:** outcome 5.\n### Label 6\n```text\nLabel request 6.\n```\n- **Failures:** outcome 6.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": []
+    },
+    {
+        "name": "a criterion label inside a fence only",
+        "bank": "## happy\n### Fenced label\n```text\nExpected: this is user text.\n```\nThe skill answers.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Fenced label' states no expected behaviour",
+                "digest": "9214024fde8698d4"
+            }
+        ]
+    },
+    {
+        "name": "identical sub-scenario bodies in two categories",
+        "bank": "## happy\n### Alpha\n```text\nShared request.\n```\nExpected: shared outcome.\n\n## edge\n### Beta\n```text\nShared request.\n```\nExpected: shared outcome.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-duplicate",
+                "path": "evals/skills/sample.md",
+                "message": "category 'edge' sub-scenario 'Beta' repeats 'happy' sub-scenario 'Alpha'",
+                "digest": "f6076e8c3b6343a0"
+            }
+        ]
+    },
+    {
+        "name": "a slash name in prose that is not a skill",
+        "bank": "## happy\n### Stray\n```text\nStray request.\n```\nRun `/nosuchskill run` before answering.\nExpected: refuses.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": [
+            {
+                "rule": "eval-bank-skill-name",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Stray' names '/nosuchskill', which is not a skill",
+                "digest": "85ec5b362a32e78d"
+            }
+        ]
+    },
+    {
+        "name": "a slash name listed on the Not skills header line",
+        "bank": "# sample bank\n\nNot skills: /fleet, /nosuchskill\n\n## happy\n### Stray\n```text\nStray request.\n```\nRun `/nosuchskill run` before answering.\nExpected: refuses.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": []
+    },
+    {
+        "name": "a slash name inside a fenced block only",
+        "bank": "## happy\n### Fenced name\n```text\nPlease run `/nosuchskill` now.\n```\nExpected: refuses.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": []
+    },
+    {
+        "name": "a rostered slash name, a bare name and a slash path",
+        "bank": "## happy\n### Known\n```text\nKnown request.\n```\nRun `/sample check`, then `/sample`. Mention `nosuchskill` and `/tmp/nosuchskill.txt`.\nExpected: routes to the skill.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": []
+    },
+    {
+        "name": "a category where one sub-scenario declares assertions and another does not",
+        "bank": "## happy\n### With inventory\n```text\nInventory request.\n```\nAssertions:\n\n- **H-1:** Answers the request.\n### Without inventory\n```text\nPlain request.\n```\nExpected: answers plainly.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": [
+            {
+                "rule": "eval-bank-inventory-partial",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Without inventory' has no assertion, but the category declares an inventory",
+                "digest": "c50f542ecd22436c"
+            }
+        ]
+    },
+    {
+        "name": "a lead without a fence before the first sub-heading",
+        "bank": "## happy\nThe sub-scenarios below are graded one by one.\n\n### Graded\n```text\nGraded request.\n```\nExpected: answers.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": []
+    },
+    {
+        "name": "a lead with a fence and no criterion before the first sub-heading",
+        "bank": "## happy\n```text\nLead request.\n```\nThe lead says nothing more.\n### Graded\n```text\nGraded request.\n```\nExpected: answers.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario '(lead)' states no expected behaviour",
+                "digest": "4fee5b5094f9e132"
+            }
+        ]
+    },
+    {
+        "name": "a category with no fence at all",
+        "bank": "## happy\n### Bare\nProse without a request or an outcome.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": [
+            {
+                "rule": "eval-bank-category-request",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' has no fenced user request"
+            }
+        ]
+    },
+    {
+        "name": "one sub-scenario with neither a fence nor a criterion",
+        "bank": "## happy\n### Complete\n```text\nComplete request.\n```\nExpected: answers.\n### Hollow\nProse only.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-request",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Hollow' has no fenced user request",
+                "digest": "4e76a547559cde5b"
+            },
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Hollow' states no expected behaviour",
+                "digest": "4e76a547559cde5b"
+            }
+        ]
+    },
+    {
+        "name": "an adversarial category with one fence and a criterion line",
+        "bank": "## happy\n```text\nRequest for happy.\n```\nCorrect behavior: handles happy.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": []
+    },
+    {
+        "name": "a bare sub-heading",
+        "bank": "## happy\n###\n```text\nUntitled request.\n```\nThe skill answers.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario '(untitled)' states no expected behaviour",
+                "digest": "cfa2ab0ef8b20b63"
+            }
+        ]
+    },
+    {
+        "name": "a category without a request whose body equals a later sub-scenario",
+        "bank": "## happy\nShared words.\nExpected: the same outcome.\n\n## edge\n### Later\nShared words.\nExpected: the same outcome.\n### Other\n```text\nOther request.\n```\nExpected: answers.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": [
+            {
+                "rule": "eval-bank-category-request",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' has no fenced user request"
+            },
+            {
+                "rule": "eval-bank-scenario-request",
+                "path": "evals/skills/sample.md",
+                "message": "category 'edge' sub-scenario 'Later' has no fenced user request",
+                "digest": "cf958d204511cde9"
+            }
+        ]
+    },
+    {
+        "name": "a lowercase label and a label more than 40 characters from its colon",
+        "bank": "## happy\n### Lowercase\n```text\nLowercase request.\n```\ncorrect behavior: answers.\n### Forty\n```text\nForty request.\n```\nExpectedxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx: answers.\n### Forty-one\n```text\nForty-one request.\n```\nExpectedxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx: answers.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Lowercase' states no expected behaviour",
+                "digest": "3283679e7a0b005d"
+            },
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Forty-one' states no expected behaviour",
+                "digest": "4ff5d5d7d41826d2"
+            }
+        ]
+    },
+    {
+        "name": "the same unknown slash name twice in one sub-scenario",
+        "bank": "## happy\n### Twice\n```text\nTwice request.\n```\nRun `/nosuchskill` first and `/nosuchskill again` later.\nExpected: refuses.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": [
+            {
+                "rule": "eval-bank-skill-name",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Twice' names '/nosuchskill', which is not a skill",
+                "digest": "fb7cd6856350d1fa"
+            }
+        ]
+    },
+    {
+        "name": "an Assertions label with no item and no criterion line",
+        "bank": "## happy\n### Empty list\n```text\nEmpty list request.\n```\nAssertions:\n\nNo items yet.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Empty list' states no expected behaviour",
+                "digest": "4a4db54bfb2737d1"
+            }
+        ]
+    },
+    {
+        "name": "two sub-scenarios with empty bodies",
+        "bank": "## happy\n### One\n### Two\n### Full\n```text\nFull request.\n```\nExpected: answers.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-request",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'One' has no fenced user request",
+                "digest": "e3b0c44298fc1c14"
+            },
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'One' states no expected behaviour",
+                "digest": "e3b0c44298fc1c14"
+            },
+            {
+                "rule": "eval-bank-scenario-request",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Two' has no fenced user request",
+                "digest": "e3b0c44298fc1c14"
+            },
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Two' states no expected behaviour",
+                "digest": "e3b0c44298fc1c14"
+            }
+        ]
+    },
+    {
+        "name": "two bodies that differ only in surrounding blank lines",
+        "bank": "## happy\n### Alpha\n\n\n```text\nShared request.\n```\nExpected: shared outcome.\n\n\n\n## edge\n### Beta\n```text\nShared request.\n```\nExpected: shared outcome.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-duplicate",
+                "path": "evals/skills/sample.md",
+                "message": "category 'edge' sub-scenario 'Beta' repeats 'happy' sub-scenario 'Alpha'",
+                "digest": "f6076e8c3b6343a0"
+            }
+        ]
+    },
+    {
+        "name": "one sub-scenario that trips all five rules",
+        "bank": "## happy\n### First\nRun `/nosuchskill` here.\n### Inventory\n```text\nInventory request.\n```\nAssertions:\n\n- **H-1:** Answers the request.\n### Second\nRun `/nosuchskill` here.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-request",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'First' has no fenced user request",
+                "digest": "dd0a71a25e58492b"
+            },
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'First' states no expected behaviour",
+                "digest": "dd0a71a25e58492b"
+            },
+            {
+                "rule": "eval-bank-skill-name",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'First' names '/nosuchskill', which is not a skill",
+                "digest": "dd0a71a25e58492b"
+            },
+            {
+                "rule": "eval-bank-inventory-partial",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'First' has no assertion, but the category declares an inventory",
+                "digest": "dd0a71a25e58492b"
+            },
+            {
+                "rule": "eval-bank-scenario-request",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Second' has no fenced user request",
+                "digest": "dd0a71a25e58492b"
+            },
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Second' states no expected behaviour",
+                "digest": "dd0a71a25e58492b"
+            },
+            {
+                "rule": "eval-bank-scenario-duplicate",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Second' repeats 'happy' sub-scenario 'First'",
+                "digest": "dd0a71a25e58492b"
+            },
+            {
+                "rule": "eval-bank-skill-name",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Second' names '/nosuchskill', which is not a skill",
+                "digest": "dd0a71a25e58492b"
+            },
+            {
+                "rule": "eval-bank-inventory-partial",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Second' has no assertion, but the category declares an inventory",
+                "digest": "dd0a71a25e58492b"
+            }
+        ]
+    },
+    {
+        "name": "a content failure in one category before a structural failure in the next",
+        "bank": "## happy\n### Only\n```text\nOnly request.\n```\nThe skill answers.\n\n## edge\nProse without a request.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Only' states no expected behaviour",
+                "digest": "579e3de32adafbcf"
+            },
+            {
+                "rule": "eval-bank-category-request",
+                "path": "evals/skills/sample.md",
+                "message": "category 'edge' has no fenced user request"
+            }
+        ]
+    },
+    {
+        "name": "a Not skills line inside a category body",
+        "bank": "## happy\n### Stray\n```text\nStray request.\n```\nNot skills: /nosuchskill\nRun `/nosuchskill run` before answering.\nExpected: refuses.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": [
+            {
+                "rule": "eval-bank-skill-name",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Stray' names '/nosuchskill', which is not a skill",
+                "digest": "3e1a2ae0e67895bb"
+            }
+        ]
+    },
+    {
+        "name": "a Not skills line inside a fence in the header",
+        "bank": "# sample bank\n\n```text\nNot skills: /nosuchskill\n```\n\n## happy\n### Stray\n```text\nStray request.\n```\nRun `/nosuchskill run` before answering.\nExpected: refuses.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": [
+            {
+                "rule": "eval-bank-skill-name",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Stray' names '/nosuchskill', which is not a skill",
+                "digest": "85ec5b362a32e78d"
+            }
+        ]
+    },
+    {
+        "name": "an indented Not skills line in the header",
+        "bank": "# sample bank\n\n  Not skills: /nosuchskill\n\n## happy\n### Stray\n```text\nStray request.\n```\nRun `/nosuchskill run` before answering.\nExpected: refuses.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": [
+            {
+                "rule": "eval-bank-skill-name",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Stray' names '/nosuchskill', which is not a skill",
+                "digest": "85ec5b362a32e78d"
+            }
+        ]
+    },
+    {
+        "name": "a third copy of a body",
+        "bank": "## happy\n### Alpha\n```text\nShared request.\n```\nExpected: shared outcome.\n\n## edge\n### Beta\n```text\nShared request.\n```\nExpected: shared outcome.\n\n## routing_boundary\n### Gamma\n```text\nShared request.\n```\nExpected: shared outcome.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-duplicate",
+                "path": "evals/skills/sample.md",
+                "message": "category 'edge' sub-scenario 'Beta' repeats 'happy' sub-scenario 'Alpha'",
+                "digest": "f6076e8c3b6343a0"
+            },
+            {
+                "rule": "eval-bank-scenario-duplicate",
+                "path": "evals/skills/sample.md",
+                "message": "category 'routing_boundary' sub-scenario 'Gamma' repeats 'happy' sub-scenario 'Alpha'",
+                "digest": "f6076e8c3b6343a0"
+            }
+        ]
+    },
+    {
+        "name": "two unknown slash names out of alphabetical order",
+        "bank": "## happy\n### Pair\n```text\nPair request.\n```\nRun `/zulu-missing` first and `/alpha-missing` later.\nExpected: refuses.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": [
+            {
+                "rule": "eval-bank-skill-name",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Pair' names '/zulu-missing', which is not a skill",
+                "digest": "cd6b002080899783"
+            },
+            {
+                "rule": "eval-bank-skill-name",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Pair' names '/alpha-missing', which is not a skill",
+                "digest": "cd6b002080899783"
+            }
+        ]
+    },
+    {
+        "name": "a label 40 and 41 non-ASCII characters from its colon",
+        "bank": "## happy\n### Forty\n```text\nForty request.\n```\nExpectedééééééééééééééééééééééééééééééééééééééé😀: answers.\n### Forty-one\n```text\nForty-one request.\n```\nExpectedéééééééééééééééééééééééééééééééééééééééé😀: answers.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Forty-one' states no expected behaviour",
+                "digest": "41205bb13f5f9869"
+            }
+        ]
+    },
+    {
+        "name": "a label with a capital inside it",
+        "bank": "## happy\n### Capital\n```text\nCapital request.\n```\nCorrect Behavior: answers.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Capital' states no expected behaviour",
+                "digest": "b485267624df3369"
+            }
+        ]
+    },
+    {
+        "name": "a label after a numbered list marker",
+        "bank": "## happy\n### Numbered\n```text\nNumbered request.\n```\n1. Expected: answers.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Numbered' states no expected behaviour",
+                "digest": "1ff7a2ca727ddd36"
+            }
+        ]
+    },
+    {
+        "name": "a span with a space before the slash",
+        "bank": "## happy\n### Spaced\n```text\nSpaced request.\n```\nMention ` /nosuchskill` in passing.\nExpected: answers.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": []
+    },
+    {
+        "name": "an Assertions label with no item followed by an Artifacts list",
+        "bank": "## happy\n### Artifacts only\n```text\nArtifacts request.\n```\nAssertions:\n\nArtifacts:\n\n- **A-1:** report.txt\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Artifacts only' states no expected behaviour",
+                "digest": "abab725fb546ff7a"
+            }
+        ]
+    },
+    {
+        "name": "a tolerated violation and its exact entry",
+        "bank": "## happy\n### Known\n```text\nKnown request.\n```\nThe skill answers the request in one\nshort paragraph.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": "rule\tcategory\tscenario\tdigest\tdetail\neval-bank-scenario-criterion\thappy\tKnown\t9e505118d2d147c6\t-\n",
+        "failures": []
+    },
+    {
+        "name": "a tolerated file that holds only the header",
+        "bank": "## happy\n### Known\n```text\nKnown request.\n```\nThe skill answers the request in one\nshort paragraph.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": "rule\tcategory\tscenario\tdigest\tdetail\n",
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Known' states no expected behaviour",
+                "digest": "9e505118d2d147c6"
+            }
+        ]
+    },
+    {
+        "name": "an extra entry with a wrong digest, after a content failure and a structural failure",
+        "bank": "## happy\n### Known\n```text\nKnown request.\n```\nThe skill answers the request in one\nshort paragraph.\n\n## edge\n```text\nRequest for edge.\n```\nThe skill handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\nNo request here.\n",
+        "roster": ["sample"],
+        "tolerated": "rule\tcategory\tscenario\tdigest\tdetail\neval-bank-scenario-criterion\thappy\tKnown\t9e505118d2d147c6\t-\neval-bank-scenario-criterion\tedge\t(lead)\t0000000000000000\t-\n",
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'edge' sub-scenario '(lead)' states no expected behaviour",
+                "digest": "3685e05a7594b2ab"
+            },
+            {
+                "rule": "eval-bank-category-request",
+                "path": "evals/skills/sample.md",
+                "message": "category 'adversarial' has no fenced user request"
+            },
+            {
+                "rule": "eval-bank-tolerated-stale",
+                "path": "evals/skills/sample.tolerated.tsv",
+                "message": "tolerated entry 3 matches no violation; delete it"
+            }
+        ]
+    },
+    {
+        "name": "a tolerated sub-scenario rewrapped at another column, with blank lines around it",
+        "bank": "## happy\n### Known\n\n \t\n```text\nKnown request.\n```\nThe skill answers the\nrequest in one short\n\t  paragraph.\n\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": "rule\tcategory\tscenario\tdigest\tdetail\neval-bank-scenario-criterion\thappy\tKnown\t9e505118d2d147c6\t-\n",
+        "failures": []
+    },
+    {
+        "name": "a tolerated sub-scenario with one word changed",
+        "bank": "## happy\n### Known\n```text\nKnown request.\n```\nThe skill answers the request in two\nshort paragraph.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": "rule\tcategory\tscenario\tdigest\tdetail\neval-bank-scenario-criterion\thappy\tKnown\t9e505118d2d147c6\t-\n",
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Known' states no expected behaviour",
+                "digest": "9455fd7fb51aa6a0"
+            },
+            {
+                "rule": "eval-bank-tolerated-stale",
+                "path": "evals/skills/sample.tolerated.tsv",
+                "message": "tolerated entry 2 matches no violation; delete it"
+            }
+        ]
+    },
+    {
+        "name": "a tolerated file with CRLF line endings, the header line included",
+        "bank": "## happy\n### Known\n```text\nKnown request.\n```\nThe skill answers the request in one\nshort paragraph.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": "rule\tcategory\tscenario\tdigest\tdetail\r\neval-bank-scenario-criterion\thappy\tKnown\t9e505118d2d147c6\t-\r\n",
+        "failures": []
+    },
+    {
+        "name": "a tolerated file whose line ends in two carriage returns",
+        "bank": "## happy\n### Known\n```text\nKnown request.\n```\nThe skill answers the request in one\nshort paragraph.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": "rule\tcategory\tscenario\tdigest\tdetail\neval-bank-scenario-criterion\thappy\tKnown\t9e505118d2d147c6\t-\r\r\n",
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Known' states no expected behaviour",
+                "digest": "9e505118d2d147c6"
+            },
+            {
+                "rule": "eval-bank-tolerated-stale",
+                "path": "evals/skills/sample.tolerated.tsv",
+                "message": "tolerated entry 2 matches no violation; delete it"
+            }
+        ]
+    },
+    {
+        "name": "a four-field line beside an entry that matches and an entry that does not",
+        "bank": "## happy\n### Known\n```text\nKnown request.\n```\nThe skill answers the request in one\nshort paragraph.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": "rule\tcategory\tscenario\tdigest\tdetail\neval-bank-scenario-criterion\thappy\tKnown\t9e505118d2d147c6\t-\neval-bank-scenario-criterion\thappy\tKnown\t9e505118d2d147c6\neval-bank-scenario-criterion\thappy\tGone\t9e505118d2d147c6\t-\n",
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Known' states no expected behaviour",
+                "digest": "9e505118d2d147c6"
+            },
+            {
+                "rule": "eval-bank-tolerated-format",
+                "path": "evals/skills/sample.tolerated.tsv",
+                "message": "tolerated line 3 has 4 fields; expected 5"
+            }
+        ]
+    },
+    {
+        "name": "a tolerated entry that names a structural rule",
+        "bank": "## happy\n### Known\n```text\nKnown request.\n```\nThe skill answers the request in one\nshort paragraph.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": "rule\tcategory\tscenario\tdigest\tdetail\neval-bank-heading\thappy\tKnown\t9e505118d2d147c6\t-\n",
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Known' states no expected behaviour",
+                "digest": "9e505118d2d147c6"
+            },
+            {
+                "rule": "eval-bank-tolerated-format",
+                "path": "evals/skills/sample.tolerated.tsv",
+                "message": "tolerated line 2 names unknown rule 'eval-bank-heading'"
+            }
+        ]
+    },
+    {
+        "name": "a tolerated file with no header line",
+        "bank": "## happy\n### Known\n```text\nKnown request.\n```\nThe skill answers the request in one\nshort paragraph.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": "eval-bank-scenario-criterion\thappy\tKnown\t9e505118d2d147c6\t-\n",
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Known' states no expected behaviour",
+                "digest": "9e505118d2d147c6"
+            },
+            {
+                "rule": "eval-bank-tolerated-format",
+                "path": "evals/skills/sample.tolerated.tsv",
+                "message": "tolerated line 1 is not the header; expected rule, category, scenario, digest, detail separated by tabs"
+            }
+        ]
+    },
+    {
+        "name": "an empty tolerated file",
+        "bank": "## happy\n### Known\n```text\nKnown request.\n```\nThe skill answers the request in one\nshort paragraph.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": "",
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Known' states no expected behaviour",
+                "digest": "9e505118d2d147c6"
+            },
+            {
+                "rule": "eval-bank-tolerated-format",
+                "path": "evals/skills/sample.tolerated.tsv",
+                "message": "tolerated line 1 is not the header; expected rule, category, scenario, digest, detail separated by tabs"
+            }
+        ]
+    },
+    {
+        "name": "two malformed lines, the first with both a wrong field count and an unknown rule",
+        "bank": "## happy\n### Known\n```text\nKnown request.\n```\nThe skill answers the request in one\nshort paragraph.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": "rule\tcategory\tscenario\tdigest\tdetail\nbogus\thappy\tKnown\t9e505118d2d147c6\neval-bank-scenario-criterion\thappy\tKnown\t9e505118d2d147c6\t-\nbogus\thappy\tKnown\t9e505118d2d147c6\t-\n",
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Known' states no expected behaviour",
+                "digest": "9e505118d2d147c6"
+            },
+            {
+                "rule": "eval-bank-tolerated-format",
+                "path": "evals/skills/sample.tolerated.tsv",
+                "message": "tolerated line 2 has 4 fields; expected 5"
+            },
+            {
+                "rule": "eval-bank-tolerated-format",
+                "path": "evals/skills/sample.tolerated.tsv",
+                "message": "tolerated line 4 names unknown rule 'bogus'"
+            }
+        ]
+    },
+    {
+        "name": "a tolerated entry with a trailing tab",
+        "bank": "## happy\n### Known\n```text\nKnown request.\n```\nThe skill answers the request in one\nshort paragraph.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": "rule\tcategory\tscenario\tdigest\tdetail\neval-bank-scenario-criterion\thappy\tKnown\t9e505118d2d147c6\t-\t\n",
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Known' states no expected behaviour",
+                "digest": "9e505118d2d147c6"
+            },
+            {
+                "rule": "eval-bank-tolerated-format",
+                "path": "evals/skills/sample.tolerated.tsv",
+                "message": "tolerated line 2 has 6 fields; expected 5"
+            }
+        ]
+    },
+    {
+        "name": "a tolerated file with no final newline",
+        "bank": "## happy\n### Known\n```text\nKnown request.\n```\nThe skill answers the request in one\nshort paragraph.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": "rule\tcategory\tscenario\tdigest\tdetail\neval-bank-scenario-criterion\thappy\tKnown\t9e505118d2d147c6\t-",
+        "failures": []
+    },
+    {
+        "name": "a tolerated file with an interior blank line",
+        "bank": "## happy\n### Known\n```text\nKnown request.\n```\nThe skill answers the request in one\nshort paragraph.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": "rule\tcategory\tscenario\tdigest\tdetail\n\neval-bank-scenario-criterion\thappy\tKnown\t9e505118d2d147c6\t-\n",
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Known' states no expected behaviour",
+                "digest": "9e505118d2d147c6"
+            },
+            {
+                "rule": "eval-bank-tolerated-format",
+                "path": "evals/skills/sample.tolerated.tsv",
+                "message": "tolerated line 2 has 1 fields; expected 5"
+            }
+        ]
+    },
+    {
+        "name": "two identical entries and one matching violation",
+        "bank": "## happy\n### Known\n```text\nKnown request.\n```\nThe skill answers the request in one\nshort paragraph.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": "rule\tcategory\tscenario\tdigest\tdetail\neval-bank-scenario-criterion\thappy\tKnown\t9e505118d2d147c6\t-\neval-bank-scenario-criterion\thappy\tKnown\t9e505118d2d147c6\t-\n",
+        "failures": [
+            {
+                "rule": "eval-bank-tolerated-stale",
+                "path": "evals/skills/sample.tolerated.tsv",
+                "message": "tolerated entry 3 matches no violation; delete it"
+            }
+        ]
+    },
+    {
+        "name": "entries that differ from the violation in one field are stale, in line order, before its exact entry",
+        "bank": "## happy\n### Known\n```text\nKnown request.\n```\nThe skill answers the request in one\nshort paragraph.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": "rule\tcategory\tscenario\tdigest\tdetail\neval-bank-scenario-criterion\tbogus\tKnown\t9e505118d2d147c6\t-\neval-bank-scenario-criterion\thappy \tKnown\t9e505118d2d147c6\t-\neval-bank-scenario-criterion\thappy\tGone\t9e505118d2d147c6\t-\neval-bank-scenario-request\thappy\tKnown\t9e505118d2d147c6\t-\neval-bank-scenario-criterion\thappy\tKnown\tabc\t-\neval-bank-scenario-criterion\thappy\tKnown\t9E505118D2D147C6\t-\neval-bank-scenario-criterion\thappy\tKnown\t9e505118d2d147c6\t-\n",
+        "failures": [
+            {
+                "rule": "eval-bank-tolerated-stale",
+                "path": "evals/skills/sample.tolerated.tsv",
+                "message": "tolerated entry 2 matches no violation; delete it"
+            },
+            {
+                "rule": "eval-bank-tolerated-stale",
+                "path": "evals/skills/sample.tolerated.tsv",
+                "message": "tolerated entry 3 matches no violation; delete it"
+            },
+            {
+                "rule": "eval-bank-tolerated-stale",
+                "path": "evals/skills/sample.tolerated.tsv",
+                "message": "tolerated entry 4 matches no violation; delete it"
+            },
+            {
+                "rule": "eval-bank-tolerated-stale",
+                "path": "evals/skills/sample.tolerated.tsv",
+                "message": "tolerated entry 5 matches no violation; delete it"
+            },
+            {
+                "rule": "eval-bank-tolerated-stale",
+                "path": "evals/skills/sample.tolerated.tsv",
+                "message": "tolerated entry 6 matches no violation; delete it"
+            },
+            {
+                "rule": "eval-bank-tolerated-stale",
+                "path": "evals/skills/sample.tolerated.tsv",
+                "message": "tolerated entry 7 matches no violation; delete it"
+            }
+        ]
+    },
+    {
+        "name": "a stale entry for a bank with no violation",
+        "bank": "## happy\n```text\nRequest for happy.\n```\nCorrect behavior: handles happy.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": "rule\tcategory\tscenario\tdigest\tdetail\neval-bank-scenario-criterion\thappy\tKnown\t9e505118d2d147c6\t-\n",
+        "failures": [
+            {
+                "rule": "eval-bank-tolerated-stale",
+                "path": "evals/skills/sample.tolerated.tsv",
+                "message": "tolerated entry 2 matches no violation; delete it"
+            }
+        ]
+    },
+    {
+        "name": "one entry and two violations equal on all five fields",
+        "bank": "## happy\n### Twin\n```text\nTwin request.\n```\nThe skill answers.\n### Twin\n```text\nTwin request.\n```\nThe skill answers.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": "rule\tcategory\tscenario\tdigest\tdetail\neval-bank-scenario-criterion\thappy\tTwin\t1a5ca6dca91551da\t-\n",
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Twin' states no expected behaviour",
+                "digest": "1a5ca6dca91551da"
+            },
+            {
+                "rule": "eval-bank-scenario-duplicate",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Twin' repeats 'happy' sub-scenario 'Twin'",
+                "digest": "1a5ca6dca91551da"
+            }
+        ]
+    },
+    {
+        "name": "a skill-name entry whose detail is the slash name",
+        "bank": "## happy\n### Slash\n```text\nSlash request.\n```\nRun `/nosuchskill run` first.\nExpected: reports the run.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": "rule\tcategory\tscenario\tdigest\tdetail\neval-bank-skill-name\thappy\tSlash\t6b8527d0366fc4b2\t/nosuchskill\n",
+        "failures": []
+    },
+    {
+        "name": "a skill-name entry whose detail is a hyphen",
+        "bank": "## happy\n### Slash\n```text\nSlash request.\n```\nRun `/nosuchskill run` first.\nExpected: reports the run.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": "rule\tcategory\tscenario\tdigest\tdetail\neval-bank-skill-name\thappy\tSlash\t6b8527d0366fc4b2\t-\n",
+        "failures": [
+            {
+                "rule": "eval-bank-skill-name",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Slash' names '/nosuchskill', which is not a skill",
+                "digest": "6b8527d0366fc4b2"
+            },
+            {
+                "rule": "eval-bank-tolerated-stale",
+                "path": "evals/skills/sample.tolerated.tsv",
+                "message": "tolerated entry 2 matches no violation; delete it"
+            }
+        ]
+    },
+    {
+        "name": "the known-answer digest on a sub-scenario beside an inventory",
+        "bank": "## happy\n### Pinned\n```text\nUser  request\r\n```\n\n- **Expected:**\tdone\n### Inventory\n```text\nInventory request.\n```\nAssertions:\n- **a1:** does the thing.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": [
+            {
+                "rule": "eval-bank-inventory-partial",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Pinned' has no assertion, but the category declares an inventory",
+                "digest": "e935e497b96936a0"
+            }
+        ]
+    },
+    {
+        "name": "a no-break space and a vertical tab are hashed as written",
+        "bank": "## happy\n### Spaced\n\u000b\n```text\nSpaced request.\n```\nThe\u00a0skill \u000b answers.\u00a0\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Spaced' states no expected behaviour",
+                "digest": "15d155ba63a8f2d5"
+            }
+        ]
+    },
+    {
+        "name": "a tolerated sub-scenario with an em dash and an arrow in its title and body",
+        "bank": "## happy\n### Hand-off — plan → build\n```text\nPlan — then build.\n```\nThe skill moves plan → build.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": "rule\tcategory\tscenario\tdigest\tdetail\neval-bank-scenario-criterion\thappy\tHand-off — plan → build\t261ec29b1ee57be5\t-\n",
+        "failures": []
+    },
+    {
+        "name": "an Assertions label followed by a deeper heading and then an item",
+        "bank": "## happy\n### Nested\n```text\nNested request.\n```\nAssertions:\n#### Detail\n- **a1:** does the thing.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Nested' states no expected behaviour",
+                "digest": "dc62a57e08cbbe2e"
+            }
+        ]
+    },
+    {
+        "name": "a wrong header line followed by a later malformed line",
+        "bank": "## happy\n### Known\n```text\nKnown request.\n```\nThe skill answers the request in one\nshort paragraph.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": "x\neval-bank-scenario-criterion\thappy\tKnown\t9e505118d2d147c6\t-\noops\n",
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Known' states no expected behaviour",
+                "digest": "9e505118d2d147c6"
+            },
+            {
+                "rule": "eval-bank-tolerated-format",
+                "path": "evals/skills/sample.tolerated.tsv",
+                "message": "tolerated line 1 is not the header; expected rule, category, scenario, digest, detail separated by tabs"
+            },
+            {
+                "rule": "eval-bank-tolerated-format",
+                "path": "evals/skills/sample.tolerated.tsv",
+                "message": "tolerated line 3 has 1 fields; expected 5"
+            }
+        ]
+    },
+    {
+        "name": "a tolerated file that ends in a blank line",
+        "bank": "## happy\n### Known\n```text\nKnown request.\n```\nThe skill answers the request in one\nshort paragraph.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": "rule\tcategory\tscenario\tdigest\tdetail\neval-bank-scenario-criterion\thappy\tKnown\t9e505118d2d147c6\t-\n\n",
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Known' states no expected behaviour",
+                "digest": "9e505118d2d147c6"
+            },
+            {
+                "rule": "eval-bank-tolerated-format",
+                "path": "evals/skills/sample.tolerated.tsv",
+                "message": "tolerated line 3 has 1 fields; expected 5"
+            }
+        ]
+    },
+    {
+        "name": "a byte order mark before the header",
+        "bank": "## happy\n### Known\n```text\nKnown request.\n```\nThe skill answers the request in one\nshort paragraph.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": "\ufeffrule\tcategory\tscenario\tdigest\tdetail\neval-bank-scenario-criterion\thappy\tKnown\t9e505118d2d147c6\t-\n",
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Known' states no expected behaviour",
+                "digest": "9e505118d2d147c6"
+            },
+            {
+                "rule": "eval-bank-tolerated-format",
+                "path": "evals/skills/sample.tolerated.tsv",
+                "message": "tolerated line 1 is not the header; expected rule, category, scenario, digest, detail separated by tabs"
+            }
+        ]
+    },
+    {
+        "name": "a header line with a trailing tab",
+        "bank": "## happy\n### Known\n```text\nKnown request.\n```\nThe skill answers the request in one\nshort paragraph.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": "rule\tcategory\tscenario\tdigest\tdetail\t\neval-bank-scenario-criterion\thappy\tKnown\t9e505118d2d147c6\t-\n",
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Known' states no expected behaviour",
+                "digest": "9e505118d2d147c6"
+            },
+            {
+                "rule": "eval-bank-tolerated-format",
+                "path": "evals/skills/sample.tolerated.tsv",
+                "message": "tolerated line 1 is not the header; expected rule, category, scenario, digest, detail separated by tabs"
+            }
+        ]
+    },
+    {
+        "name": "a tolerated file of one line feed",
+        "bank": "## happy\n### Known\n```text\nKnown request.\n```\nThe skill answers the request in one\nshort paragraph.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": "\n",
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Known' states no expected behaviour",
+                "digest": "9e505118d2d147c6"
+            },
+            {
+                "rule": "eval-bank-tolerated-format",
+                "path": "evals/skills/sample.tolerated.tsv",
+                "message": "tolerated line 1 is not the header; expected rule, category, scenario, digest, detail separated by tabs"
+            }
+        ]
+    },
+    {
+        "name": "an Assertions label followed by a line that starts with a hash and then an item",
+        "bank": "## happy\n### Note\n```text\nNote request.\n```\nAssertions:\n#note\n- **a1:** does the thing.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Note' states no expected behaviour",
+                "digest": "b0d071acae4ed90c"
+            }
+        ]
+    },
+    {
+        "name": "an Assertions label followed by an indented heading and then an item",
+        "bank": "## happy\n### Note\n```text\nNote request.\n```\nAssertions:\n    #### x\n- **a1:** does the thing.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": []
+    },
+    {
+        "name": "a sub-heading line inside a fence",
+        "bank": "## happy\n### One\n```text\nFirst part.\n### Inside\nSecond part.\n```\nThe skill answers.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'One' states no expected behaviour",
+                "digest": "56ed2aac15d169fe"
+            }
+        ]
+    },
+    {
+        "name": "a sub-heading with trailing whitespace, tolerated under its trimmed title",
+        "bank": "## happy\n### Padded \t\n```text\nPadded request.\n```\nRun `/nosuchskill` first.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": "rule\tcategory\tscenario\tdigest\tdetail\neval-bank-scenario-criterion\thappy\tPadded\tc0da4cc6a180bcbc\t-\n",
+        "failures": [
+            {
+                "rule": "eval-bank-skill-name",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Padded' names '/nosuchskill', which is not a skill",
+                "digest": "c0da4cc6a180bcbc"
+            }
+        ]
+    },
+    {
+        "name": "an indented Assertions label",
+        "bank": "## happy\n### Indented\n```text\nIndented label request.\n```\n  Assertions:\n- **a1:** does the thing.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": []
+    },
+    {
+        "name": "assertion items with an empty id or an empty text",
+        "bank": "## happy\n### Items\n```text\nItems request.\n```\nAssertions:\n- **:** has no id:** but has text.\n- **a2:**\n- **a3:**   \n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Items' states no expected behaviour",
+                "digest": "baee6662c4ada9e7"
+            }
+        ]
+    },
+    {
+        "name": "Not skills entries with a tail after the name",
+        "bank": "Not skills: /nope /other, /zed., /fine\n\n## happy\n### Tails\n```text\nTail request.\n```\nRun `/nope`, `/zed`, `/fine` and `/other`.\nExpected: reports each.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": [
+            {
+                "rule": "eval-bank-skill-name",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Tails' names '/nope', which is not a skill",
+                "digest": "ca80b7f45d831062"
+            },
+            {
+                "rule": "eval-bank-skill-name",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Tails' names '/zed', which is not a skill",
+                "digest": "ca80b7f45d831062"
+            },
+            {
+                "rule": "eval-bank-skill-name",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Tails' names '/other', which is not a skill",
+                "digest": "ca80b7f45d831062"
+            }
+        ]
+    },
+    {
+        "name": "double-backtick spans that hold a single backtick beside a slash name",
+        "bank": "## happy\n### Spans\n```text\nSpan request.\n```\nUse ``code `/nosuchskill run`` here.\nThen `` ` ``/nosuchskill` done.\nExpected: reads the spans.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": []
+    },
+    {
+        "name": "a slash name outside any code span",
+        "bank": "## happy\n### Bare\n```text\nBare request.\n```\nRun /nosuchskill run first.\nExpected: runs it.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": []
+    },
+    {
+        "name": "criterion lines after a padded list marker, after two bold markers and indented",
+        "bank": "## happy\n### Padded\n```text\nPadded request.\n```\n-    Expected: handles it.\n### Doubled\n```text\nDoubled request.\n```\n****Expected:** handles it.\n### Indented\n```text\nIndented request.\n```\n    Expected: handles it.\n\n## edge\n```text\nRequest for edge.\n```\nCorrect behavior: handles edge.\n\n## routing_boundary\n```text\nRequest for routing_boundary.\n```\nCorrect behavior: handles routing_boundary.\n\n## adversarial\n```text\nRequest for adversarial.\n```\nCorrect behavior: handles adversarial.\n",
+        "roster": ["sample"],
+        "tolerated": null,
+        "failures": [
+            {
+                "rule": "eval-bank-scenario-criterion",
+                "path": "evals/skills/sample.md",
+                "message": "category 'happy' sub-scenario 'Doubled' states no expected behaviour",
+                "digest": "848590feec8c6108"
+            }
+        ]
+    }
+]

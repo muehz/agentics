@@ -1,0 +1,175 @@
+[
+  {
+    "request": {
+      "version": 1,
+      "id": "storage/directories-raw",
+      "platform": "linux",
+      "roots": [
+        "case"
+      ],
+      "argv": [
+        {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              }
+            ]
+          }
+        }
+      ],
+      "cwd": {
+        "$path": {
+          "root": "case",
+          "encoding": "bytes",
+          "relative": ""
+        }
+      },
+      "environment": {},
+      "inputs": {
+        "names": [
+          "/i1kaXIvY2hpbGQ=",
+          "/y1kaXIvY2hpbGQ=",
+          "4oItZGlyL2NoaWxk",
+          "77+9LWRpci9jaGlsZA==",
+          "8J+YgC1kaXIvY2hpbGQ="
+        ],
+        "mode": 493,
+        "capability": [
+          {
+            "name": "/i1kaXI=",
+            "file": "preserved",
+            "directory": "preserved",
+            "symlink": "preserved"
+          },
+          {
+            "name": "/y1kaXI=",
+            "file": "preserved",
+            "directory": "preserved",
+            "symlink": "preserved"
+          },
+          {
+            "name": "4oItZGly",
+            "file": "preserved",
+            "directory": "preserved",
+            "symlink": "preserved"
+          },
+          {
+            "name": "77+9LWRpcg==",
+            "file": "preserved",
+            "directory": "preserved",
+            "symlink": "preserved"
+          },
+          {
+            "name": "8J+YgC1kaXI=",
+            "file": "preserved",
+            "directory": "preserved",
+            "symlink": "preserved"
+          }
+        ]
+      },
+      "trees": {
+        "go": [
+          {
+            "name": "",
+            "kind": "directory",
+            "mode": 493
+          }
+        ],
+        "ts": [
+          {
+            "name": "",
+            "kind": "directory",
+            "mode": 493
+          }
+        ]
+      },
+      "controls": {
+        "umask": 18
+      },
+      "codec": "storage/directories-raw-v1",
+      "exits": [
+        {
+          "code": 0,
+          "signal": null
+        }
+      ]
+    },
+    "expected": {
+      "Rows": [
+        {
+          "Name": "/i1kaXIvY2hpbGQ=",
+          "Error": null,
+          "Missing": false
+        },
+        {
+          "Name": "/y1kaXIvY2hpbGQ=",
+          "Error": null,
+          "Missing": false
+        },
+        {
+          "Name": "4oItZGlyL2NoaWxk",
+          "Error": null,
+          "Missing": false
+        },
+        {
+          "Name": "77+9LWRpci9jaGlsZA==",
+          "Error": null,
+          "Missing": false
+        },
+        {
+          "Name": "8J+YgC1kaXIvY2hpbGQ=",
+          "Error": null,
+          "Missing": false
+        }
+      ],
+      "Tree": [
+        {
+          "Name": "4oItZGly",
+          "Mode": 493
+        },
+        {
+          "Name": "4oItZGlyL2NoaWxk",
+          "Mode": 493
+        },
+        {
+          "Name": "77+9LWRpcg==",
+          "Mode": 493
+        },
+        {
+          "Name": "77+9LWRpci9jaGlsZA==",
+          "Mode": 493
+        },
+        {
+          "Name": "8J+YgC1kaXI=",
+          "Mode": 493
+        },
+        {
+          "Name": "8J+YgC1kaXIvY2hpbGQ=",
+          "Mode": 493
+        },
+        {
+          "Name": "/i1kaXI=",
+          "Mode": 493
+        },
+        {
+          "Name": "/i1kaXIvY2hpbGQ=",
+          "Mode": 493
+        },
+        {
+          "Name": "/y1kaXI=",
+          "Mode": 493
+        },
+        {
+          "Name": "/y1kaXIvY2hpbGQ=",
+          "Mode": 493
+        }
+      ]
+    },
+    "exit": {
+      "code": 0,
+      "signal": null
+    }
+  }
+]

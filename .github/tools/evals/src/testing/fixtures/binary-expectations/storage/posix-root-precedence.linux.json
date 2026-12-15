@@ -1,0 +1,254 @@
+[
+  {
+    "request": {
+      "version": 1,
+      "id": "storage/posix-root-precedence",
+      "platform": "linux",
+      "roots": [
+        "case"
+      ],
+      "argv": [
+        {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              },
+              {
+                "literal": "L3Jvb3Q="
+              }
+            ]
+          }
+        }
+      ],
+      "cwd": {
+        "$path": {
+          "root": "case",
+          "encoding": "bytes",
+          "relative": ""
+        }
+      },
+      "environment": {},
+      "inputs": {
+        "openAndCandidate": [
+          "missing/a\u0000b",
+          "file/a\u0000b",
+          "../a\u0000b",
+          "dest/a\u0000b"
+        ],
+        "destinations": [
+          "dest/",
+          "link/",
+          "missing/",
+          "outside/"
+        ],
+        "outsideTarget": "/tmp"
+      },
+      "trees": {
+        "root": [
+          {
+            "name": "",
+            "kind": "absent"
+          }
+        ]
+      },
+      "controls": {
+        "umask": 18
+      },
+      "codec": "storage/posix-root-precedence-v1",
+      "exits": [
+        {
+          "code": 0,
+          "signal": null
+        }
+      ]
+    },
+    "expected": {
+      "candidate:../a\u0000b": {
+        "Error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "b3BlbmF0IC4uL2EAYjogcGF0aCBlc2NhcGVzIGZyb20gcGFyZW50"
+              }
+            ]
+          }
+        },
+        "Candidate": ""
+      },
+      "candidate:dest/a\u0000b": {
+        "Error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "b3BlbmF0IGRlc3QvYQBiOiBpbnZhbGlkIGFyZ3VtZW50"
+              }
+            ]
+          }
+        },
+        "Candidate": ""
+      },
+      "candidate:file/a\u0000b": {
+        "Error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "b3BlbmF0IGZpbGUvYQBiOiBub3QgYSBkaXJlY3Rvcnk="
+              }
+            ]
+          }
+        },
+        "Candidate": ""
+      },
+      "candidate:missing/a\u0000b": {
+        "Error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "b3BlbmF0IG1pc3NpbmcvYQBiOiBubyBzdWNoIGZpbGUgb3IgZGlyZWN0b3J5"
+              }
+            ]
+          }
+        },
+        "Candidate": ""
+      },
+      "destination:dest/": {
+        "Error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "cHVibGlzaCBkZXN0LzogY29tcGxldGUgY2FuZGlkYXRlIHJldGFpbmVkIGF0IA=="
+              },
+              {
+                "root": "case"
+              },
+              {
+                "literal": "L3Jvb3QvLmNhbmRpZGF0ZTogcmVuYW1lYXQgLmNhbmRpZGF0ZSBkZXN0Lzogbm90IGEgZGlyZWN0b3J5"
+              }
+            ]
+          }
+        },
+        "Candidate": "new"
+      },
+      "destination:link/": {
+        "Error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "cHVibGlzaCBsaW5rLzogY29tcGxldGUgY2FuZGlkYXRlIHJldGFpbmVkIGF0IA=="
+              },
+              {
+                "root": "case"
+              },
+              {
+                "literal": "L3Jvb3QvLmNhbmRpZGF0ZTogcmVuYW1lYXQgLmNhbmRpZGF0ZSBsaW5rLzogbm90IGEgZGlyZWN0b3J5"
+              }
+            ]
+          }
+        },
+        "Candidate": "new"
+      },
+      "destination:missing/": {
+        "Error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "cHVibGlzaCBtaXNzaW5nLzogY29tcGxldGUgY2FuZGlkYXRlIHJldGFpbmVkIGF0IA=="
+              },
+              {
+                "root": "case"
+              },
+              {
+                "literal": "L3Jvb3QvLmNhbmRpZGF0ZTogcmVuYW1lYXQgLmNhbmRpZGF0ZSBtaXNzaW5nLzogbm90IGEgZGlyZWN0b3J5"
+              }
+            ]
+          }
+        },
+        "Candidate": "new"
+      },
+      "destination:outside/": {
+        "Error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "cHVibGlzaCBvdXRzaWRlLzogY29tcGxldGUgY2FuZGlkYXRlIHJldGFpbmVkIGF0IA=="
+              },
+              {
+                "root": "case"
+              },
+              {
+                "literal": "L3Jvb3QvLmNhbmRpZGF0ZTogcmVuYW1lYXQgLmNhbmRpZGF0ZSBvdXRzaWRlLzogcGF0aCBlc2NhcGVzIGZyb20gcGFyZW50"
+              }
+            ]
+          }
+        },
+        "Candidate": "new"
+      },
+      "open:../a\u0000b": {
+        "Error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "b3BlbmF0IC4uL2EAYjogcGF0aCBlc2NhcGVzIGZyb20gcGFyZW50"
+              }
+            ]
+          }
+        },
+        "Candidate": ""
+      },
+      "open:dest/a\u0000b": {
+        "Error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "b3BlbmF0IGRlc3QvYQBiOiBpbnZhbGlkIGFyZ3VtZW50"
+              }
+            ]
+          }
+        },
+        "Candidate": ""
+      },
+      "open:file/a\u0000b": {
+        "Error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "b3BlbmF0IGZpbGUvYQBiOiBub3QgYSBkaXJlY3Rvcnk="
+              }
+            ]
+          }
+        },
+        "Candidate": ""
+      },
+      "open:missing/a\u0000b": {
+        "Error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "b3BlbmF0IG1pc3NpbmcvYQBiOiBubyBzdWNoIGZpbGUgb3IgZGlyZWN0b3J5"
+              }
+            ]
+          }
+        },
+        "Candidate": ""
+      }
+    },
+    "exit": {
+      "code": 0,
+      "signal": null
+    }
+  }
+]

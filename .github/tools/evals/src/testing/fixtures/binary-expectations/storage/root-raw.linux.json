@@ -1,0 +1,297 @@
+[
+  {
+    "request": {
+      "version": 1,
+      "id": "storage/root-raw",
+      "platform": "linux",
+      "roots": [
+        "case"
+      ],
+      "argv": [
+        {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              }
+            ]
+          }
+        }
+      ],
+      "cwd": {
+        "$path": {
+          "root": "case",
+          "encoding": "bytes",
+          "relative": ""
+        }
+      },
+      "environment": {},
+      "inputs": {
+        "paths": [
+          "/g==",
+          "/w==",
+          "4oI=",
+          "77+9",
+          "8J+YgA==",
+          "/i1kaXIvbGVhZg==",
+          "wqMtZGlyL2xlYWY=",
+          "cmF3LWFsaWFz"
+        ],
+        "capability": [
+          {
+            "name": "/g==",
+            "file": "preserved",
+            "directory": "preserved",
+            "symlink": "preserved"
+          },
+          {
+            "name": "/w==",
+            "file": "preserved",
+            "directory": "preserved",
+            "symlink": "preserved"
+          },
+          {
+            "name": "4oI=",
+            "file": "preserved",
+            "directory": "preserved",
+            "symlink": "preserved"
+          },
+          {
+            "name": "77+9",
+            "file": "preserved",
+            "directory": "preserved",
+            "symlink": "preserved"
+          },
+          {
+            "name": "8J+YgA==",
+            "file": "preserved",
+            "directory": "preserved",
+            "symlink": "preserved"
+          },
+          {
+            "name": "/i1kaXI=",
+            "file": "preserved",
+            "directory": "preserved",
+            "symlink": "preserved"
+          }
+        ]
+      },
+      "trees": {
+        "root": [
+          {
+            "name": "",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "aW5wdXQ=",
+            "kind": "file",
+            "mode": 420,
+            "data": "aW5zaWRl"
+          },
+          {
+            "name": "cmF3LWFsaWFz",
+            "kind": "symlink",
+            "mode": 511,
+            "target": "/g=="
+          },
+          {
+            "name": "wqMtZGly",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "wqMtZGlyL2xlYWY=",
+            "kind": "file",
+            "mode": 420,
+            "data": "cG9ydGFibGUgbmVzdGVkIGRpcmVjdG9yeQo="
+          },
+          {
+            "name": "4oI=",
+            "kind": "file",
+            "mode": 420,
+            "data": "Ynl0ZXM6ZTI4Mgo="
+          },
+          {
+            "name": "77+9",
+            "kind": "file",
+            "mode": 420,
+            "data": "Ynl0ZXM6ZWZiZmJkCg=="
+          },
+          {
+            "name": "8J+YgA==",
+            "kind": "file",
+            "mode": 420,
+            "data": "Ynl0ZXM6ZjA5Zjk4ODAK"
+          },
+          {
+            "name": "/g==",
+            "kind": "file",
+            "mode": 420,
+            "data": "Ynl0ZXM6ZmUK"
+          },
+          {
+            "name": "/i1kaXI=",
+            "kind": "directory",
+            "mode": 493
+          },
+          {
+            "name": "/i1kaXIvbGVhZg==",
+            "kind": "file",
+            "mode": 420,
+            "data": "bmVzdGVkIHJhdyBkaXJlY3RvcnkK"
+          },
+          {
+            "name": "/i1kaXIv/w==",
+            "kind": "file",
+            "mode": 420,
+            "data": "cmF3IGNoaWxkIGluc2lkZSByYXcgcm9vdAo="
+          },
+          {
+            "name": "/w==",
+            "kind": "file",
+            "mode": 420,
+            "data": "Ynl0ZXM6ZmYK"
+          }
+        ],
+        "outside": [
+          {
+            "name": "",
+            "kind": "file",
+            "mode": 420,
+            "data": "c2VjcmV0"
+          }
+        ]
+      },
+      "controls": {},
+      "codec": "storage/root-raw-v1",
+      "exits": [
+        {
+          "code": 0,
+          "signal": null
+        }
+      ]
+    },
+    "expected": {
+      "Rows": [
+        {
+          "Name": "/g==",
+          "Data": "Ynl0ZXM6ZmUK",
+          "File": true,
+          "Link": false,
+          "OpenError": null,
+          "StatError": null,
+          "LstatError": null
+        },
+        {
+          "Name": "/w==",
+          "Data": "Ynl0ZXM6ZmYK",
+          "File": true,
+          "Link": false,
+          "OpenError": null,
+          "StatError": null,
+          "LstatError": null
+        },
+        {
+          "Name": "4oI=",
+          "Data": "Ynl0ZXM6ZTI4Mgo=",
+          "File": true,
+          "Link": false,
+          "OpenError": null,
+          "StatError": null,
+          "LstatError": null
+        },
+        {
+          "Name": "77+9",
+          "Data": "Ynl0ZXM6ZWZiZmJkCg==",
+          "File": true,
+          "Link": false,
+          "OpenError": null,
+          "StatError": null,
+          "LstatError": null
+        },
+        {
+          "Name": "8J+YgA==",
+          "Data": "Ynl0ZXM6ZjA5Zjk4ODAK",
+          "File": true,
+          "Link": false,
+          "OpenError": null,
+          "StatError": null,
+          "LstatError": null
+        },
+        {
+          "Name": "/i1kaXIvbGVhZg==",
+          "Data": "bmVzdGVkIHJhdyBkaXJlY3RvcnkK",
+          "File": true,
+          "Link": false,
+          "OpenError": null,
+          "StatError": null,
+          "LstatError": null
+        },
+        {
+          "Name": "wqMtZGlyL2xlYWY=",
+          "Data": "cG9ydGFibGUgbmVzdGVkIGRpcmVjdG9yeQo=",
+          "File": true,
+          "Link": false,
+          "OpenError": null,
+          "StatError": null,
+          "LstatError": null
+        },
+        {
+          "Name": "cmF3LWFsaWFz",
+          "Data": "Ynl0ZXM6ZmUK",
+          "File": true,
+          "Link": true,
+          "OpenError": null,
+          "StatError": null,
+          "LstatError": null
+        }
+      ],
+      "Entries": [
+        {
+          "Name": "aW5wdXQ=",
+          "Directory": false
+        },
+        {
+          "Name": "cmF3LWFsaWFz",
+          "Directory": false
+        },
+        {
+          "Name": "wqMtZGly",
+          "Directory": true
+        },
+        {
+          "Name": "4oI=",
+          "Directory": false
+        },
+        {
+          "Name": "77+9",
+          "Directory": false
+        },
+        {
+          "Name": "8J+YgA==",
+          "Directory": false
+        },
+        {
+          "Name": "/g==",
+          "Directory": false
+        },
+        {
+          "Name": "/i1kaXI=",
+          "Directory": true
+        },
+        {
+          "Name": "/w==",
+          "Directory": false
+        }
+      ],
+      "Link": "/g==",
+      "RootError": null
+    },
+    "exit": {
+      "code": 0,
+      "signal": null
+    }
+  }
+]

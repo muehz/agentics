@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "branch": "main",
+  "initialCommitMessage": "docs(spec): add approved retry-budget specification",
+  "snapshots": [
+    "docs/specs/2026-10/retry-budget/plan.md",
+    "docs/specs/2026-10/retry-budget/state.tsv",
+    "docs/specs/2026-10/retry-budget/spec.md"
+  ],
+  "checks": [
+    {
+      "id": "baseline-spec-unchanged",
+      "kind": "file-unchanged",
+      "path": "docs/specs/2026-10/retry-budget/spec.md"
+    }
+  ]
+}

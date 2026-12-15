@@ -21,7 +21,7 @@ assistants. What lives here:
 | Maintainer tooling and the conformance suite | `.github/tools/src/` (TypeScript)                                                                  |
 | Provider manifests and marketplaces          | `.antigravity-plugin/`, `.claude-plugin/`, `.github/plugin/`, `.codex-plugin/`, `.agents/plugins/` |
 | Repository documentation                     | `docs/` (see [`docs/README.md`](docs/README.md)) and the root documents                            |
-| Eval scenario banks and the eval record      | `evals/` (the engine is in [`muehz/evals`](https://github.com/muehz/evals))                        |
+| Eval scenario banks and the eval record      | `evals/` (the eval engine lives in `.github/tools/evals/`)                                         |
 
 What does **not** live here:
 
@@ -39,8 +39,8 @@ Use lowercase kebab-case for documentation, skill, and work-item directories. Go
 short lowercase names without separators, such as `secretpatterns` and `windowsraceverify`. Keep filenames required by
 providers and tools, including `SKILL.md` and `AGENTS.md`, in their required form.
 
-Shared evaluation data lives in root `evals/`; the eval engine is a sibling clone of `muehz/evals`. Maintainer
-procedures live in `docs/maintainers/`, and work items follow `docs/specs/YYYY-MM/<purpose>-<topic>/`.
+Shared evaluation data lives in root `evals/`; the eval engine lives in `.github/tools/evals/`. Maintainer procedures
+live in `docs/maintainers/`, and work items follow `docs/specs/YYYY-MM/<purpose>-<topic>/`.
 
 ## Maintainer scripts
 
@@ -243,10 +243,17 @@ exercises installed provider CLIs.
 npm run test:hooks
 ```
 
-**The eval engine is not changed here.** The engine lives in [`muehz/evals`](https://github.com/muehz/evals); this
-repository keeps only the eval data under `evals/`. Fix an engine bug there, and file an issue in that repository for
-one you cannot fix. Agentics runs the engine from a sibling clone
-([`evals/README.md`](evals/README.md#the-engine-is-a-sibling-clone)).
+**If you changed anything under `.github/tools/evals/`:**
+
+```bash
+npm --prefix .github/tools/evals ci --ignore-scripts
+npm --prefix .github/tools/evals run typecheck
+npm --prefix .github/tools/evals run format:check
+AGENTICS_CHECKOUT="$PWD" npm --prefix .github/tools/evals test
+```
+
+See [`.github/tools/evals/README.md`](.github/tools/evals/README.md) and
+[`evals/README.md`](evals/README.md#the-in-repo-eval-engine).
 
 **If you changed the release tooling (`.github/tools/src/release/`, `.github/release/`) or the PR metadata jobs or
 release workflow rules:**
@@ -415,7 +422,7 @@ unreachable:
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `npm run plugin:validate`             | Requires the hook toolchain and installed npm dependencies; on native Windows, `hooks/go/internal/flow` `TestStalePointerQuotedSafeCharactersStayBareCommand` can fail and `cmd/hook` skips | Run one domain with `node .github/tools/src/conformance/cli.ts <domain> --repo .`; `hooks` requires a trusted verifier. Fast mode skips tests and does not replace full validation. |
 | `npm run test:tools` (native Windows) | `setup-worktree.test.ts` fails when local `npm` is below `12.2.2`, and the symlink test in `.github/tools/src/release/tar.test.ts` (`extractTar`) can fail on native Windows hosts          | Upgrade global `npm` to `>= 12.2.2` ([Prerequisites](#prerequisites)), run targeted tests with `node --test <file>`, and let Linux CI validate the full suite                       |
-| `npx prettier --write <paths>`        | Passing unsupported extensions such as `.txt` (for example, `evals/engine-commit.txt`) errors with `No parser could be inferred`                                                            | Pass only Prettier-supported files (for example, `.md`, `.ts`, `.json`, `.yaml`), then confirm with `npm run format:check`                                                          |
+| `npx prettier --write <paths>`        | Passing unsupported extensions such as `.txt` errors with `No parser could be inferred`                                                                                                     | Pass only Prettier-supported files (for example, `.md`, `.ts`, `.json`, `.yaml`), then confirm with `npm run format:check`                                                          |
 | `npm run format:check`                | Nothing known; an offender is a real finding                                                                                                                                                | `npx prettier --check <paths>` for the paths the change touched                                                                                                                     |
 
 The hooks module tests run on Linux for selected pull requests, pushes and weekly runs, and on all supported operating
@@ -782,11 +789,11 @@ change to wording, links, or formatting that cannot change behavior needs no eva
 
 Evaluate the skill with one or both of these:
 
-- **The Agentics eval engine**, which lives in [`muehz/evals`](https://github.com/muehz/evals) and runs from a sibling
-  clone ([`evals/README.md`](evals/README.md#the-engine-is-a-sibling-clone)). Run the skill's pinned scenario bank
-  (`evals/skills/<name>.md`) against the changed skill and against `main` with `evals cycle`; if the description
+- **The Agentics eval engine**, which lives in [`.github/tools/evals/`](.github/tools/evals/README.md) and runs directly
+  at the current commit ([`evals/README.md`](evals/README.md#the-in-repo-eval-engine)). Run the skill's pinned scenario
+  bank (`evals/skills/<name>.md`) against the changed skill and against `main` with `evals cycle`; if the description
   changed, also run its trigger bank with `evals trigger` ([`evals/README.md`](evals/README.md#cli-contract)). Name the
-  engine commit you ran in the evidence.
+  commit you ran in the evidence.
 - **A coding tool's own eval tooling**, such as `claude plugin eval` for Claude Code, for behavior the engine cannot
   observe, such as routing or hook interaction inside a real host.
 
@@ -814,8 +821,8 @@ that order. `--capture` writes the verdicts and scorecards into one directory. `
 reports any criterion that fell below the bar:
 
 ```bash
-node ../evals/src/cli/main.ts baseline --capture evals/runs/<date>
-node ../evals/src/cli/main.ts baseline --compare evals/runs/<date>
+node .github/tools/evals/src/cli/main.ts baseline --capture evals/runs/<date>
+node .github/tools/evals/src/cli/main.ts baseline --compare evals/runs/<date>
 ```
 
 The directory comes first and the flags come after it. Run the commands from the repository root. A relative path
@@ -839,7 +846,7 @@ whose path the command prints.
 `evals proof` checks that every stamp agrees with its evidence and with the issue tracker:
 
 ```bash
-GH_TOKEN=$(gh auth token) node ../evals/src/cli/main.ts proof --since 2026-09-25
+GH_TOKEN=$(gh auth token) node .github/tools/evals/src/cli/main.ts proof --since 2026-09-25
 ```
 
 It checks four things for each skill.

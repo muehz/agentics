@@ -1,0 +1,568 @@
+[
+  {
+    "name": "sweep",
+    "parser": "cycle",
+    "input": "IyBzd2VlcAoKLS1za2lsbCBmaXh0dXJlIC0tY2xhdWRlIGMgLS1jb2RleCBkCi0tY29kZXg9ZCAtLWNsYXVkZSBjIC0tc2tpbGw9Zml4dHVyZQotLXNraWxsIGZpeHR1cmUgLS1jbGF1ZGUgYwotLXNraWxsIHVzZXIgLS1jbGF1ZGUgYyAtLXRpbWVvdXQgNW0K",
+    "ids": [
+      "skill-fixture-abdd4f54",
+      "skill-fixture-abdd4f54-2",
+      "skill-fixture-4ed9f8ce",
+      "skill-user-4049f7a6"
+    ],
+    "lines": [
+      3,
+      4,
+      5,
+      6
+    ],
+    "error": ""
+  },
+  {
+    "name": "hosts-lf",
+    "parser": "cycle",
+    "input": "IyBzd2VlcAoKLS1za2lsbCB1c2VyIC0tY2xhdWRlIGMgLS1iYXNlbGluZSBzbmFwL29sZAotLXNraWxsIGZpeHR1cmUgLS1jb2RleCBkCg==",
+    "ids": [
+      "skill-user-eee381cb",
+      "skill-fixture-86ce5a72"
+    ],
+    "lines": [
+      3,
+      4
+    ],
+    "error": ""
+  },
+  {
+    "name": "hosts-crlf",
+    "parser": "cycle",
+    "input": "IyBzd2VlcA0KDQotLXNraWxsIHVzZXIgLS1jbGF1ZGUgYyAtLWJhc2VsaW5lIHNuYXAvb2xkDQotLXNraWxsIGZpeHR1cmUgLS1jb2RleCBkDQo=",
+    "ids": [
+      "skill-user-eee381cb",
+      "skill-fixture-86ce5a72"
+    ],
+    "lines": [
+      3,
+      4
+    ],
+    "error": ""
+  },
+  {
+    "name": "refuse-double-quote",
+    "parser": "cycle",
+    "input": "LS1za2lsbCBmaXh0dXJlIC0tY2xhdWRlIGMKLS1za2lsbCAiZml4dHVyZSIgLS1jbGF1ZGUgYwo=",
+    "ids": null,
+    "lines": null,
+    "error": "line 2: quotes are not supported; write cycle flags as plain words"
+  },
+  {
+    "name": "refuse-single-quote",
+    "parser": "cycle",
+    "input": "LS1za2lsbCAnZml4dHVyZScgLS1jbGF1ZGUgYwo=",
+    "ids": null,
+    "lines": null,
+    "error": "line 1: quotes are not supported; write cycle flags as plain words"
+  },
+  {
+    "name": "refuse-out",
+    "parser": "cycle",
+    "input": "LS1za2lsbCBmaXh0dXJlIC0tY2xhdWRlIGMgLS1vdXQgeAo=",
+    "ids": null,
+    "lines": null,
+    "error": "line 1: --out is set by queue; remove it from the line"
+  },
+  {
+    "name": "refuse-output-equals",
+    "parser": "cycle",
+    "input": "IyBjCi0tc2tpbGwgZml4dHVyZSAtLWNsYXVkZSBjIC0tb3V0cHV0PXgK",
+    "ids": null,
+    "lines": null,
+    "error": "line 2: --output is set by queue; remove it from the line"
+  },
+  {
+    "name": "refuse-repo-one-dash",
+    "parser": "cycle",
+    "input": "LS1za2lsbCBmaXh0dXJlIC0tY2xhdWRlIGMgLXJlcG8geAo=",
+    "ids": null,
+    "lines": null,
+    "error": "line 1: --repo is set by queue; remove it from the line"
+  },
+  {
+    "name": "refuse-bad-flag",
+    "parser": "cycle",
+    "input": "LS1za2lsbCBmaXh0dXJlIC0tY2xhdWRlIGMgLS1ib2d1cyB4Cg==",
+    "ids": null,
+    "lines": null,
+    "error": "line 1: flag provided but not defined: -bogus"
+  },
+  {
+    "name": "refuse-no-provider",
+    "parser": "cycle",
+    "input": "LS1za2lsbCBmaXh0dXJlCg==",
+    "ids": null,
+    "lines": null,
+    "error": "line 1: select at least one provider"
+  },
+  {
+    "name": "refuse-help",
+    "parser": "cycle",
+    "input": "LS1za2lsbCBmaXh0dXJlIC0tY2xhdWRlIGMgLWgK",
+    "ids": null,
+    "lines": null,
+    "error": "line 1: help is not a cycle flag"
+  },
+  {
+    "name": "refuse-trailing-comment",
+    "parser": "cycle",
+    "input": "LS1za2lsbCBmaXh0dXJlIC0tY2xhdWRlIGMgIyBub3RlCg==",
+    "ids": null,
+    "lines": null,
+    "error": "line 1: comments must start the line"
+  },
+  {
+    "name": "refuse-bom-then-bad-line",
+    "parser": "cycle",
+    "input": "77u/IyBzd2VlcAotLXNraWxsIGZpeHR1cmUgLS1jbGF1ZGUgYyAtLWJvZ3VzIHgK",
+    "ids": null,
+    "lines": null,
+    "error": "line 2: flag provided but not defined: -bogus"
+  },
+  {
+    "name": "refuse-comment-only",
+    "parser": "cycle",
+    "input": "IyBvbmx5IGEgY29tbWVudAoK",
+    "ids": null,
+    "lines": null,
+    "error": "queue file has no cycle lines"
+  },
+  {
+    "name": "bom",
+    "parser": "cycle",
+    "input": "77u/LS1za2lsbCBmb3JnZSAtLWNsYXVkZSBtCg==",
+    "ids": [
+      "skill-forge-9fe32d50"
+    ],
+    "lines": [
+      1
+    ],
+    "error": ""
+  },
+  {
+    "name": "bom-double",
+    "parser": "cycle",
+    "input": "77u/77u/LS1za2lsbCBmb3JnZSAtLWNsYXVkZSBtCg==",
+    "ids": null,
+    "lines": null,
+    "error": "line 1: unexpected positional arguments"
+  },
+  {
+    "name": "bom-line-2",
+    "parser": "cycle",
+    "input": "LS1za2lsbCBmb3JnZSAtLWNsYXVkZSBtCu+7vy0tc2tpbGwgZm9yZ2UgLS1jbGF1ZGUgbQo=",
+    "ids": null,
+    "lines": null,
+    "error": "line 2: unexpected positional arguments"
+  },
+  {
+    "name": "bom-free",
+    "parser": "cycle",
+    "input": "LS1za2lsbCBmb3JnZSAtLWNsYXVkZSBtCg==",
+    "ids": [
+      "skill-forge-9fe32d50"
+    ],
+    "lines": [
+      1
+    ],
+    "error": ""
+  },
+  {
+    "name": "nel-between",
+    "parser": "cycle",
+    "input": "LS1za2lsbCBmb3JnZcKFLS1jbGF1ZGUgbQo=",
+    "ids": [
+      "skill-forge-9fe32d50"
+    ],
+    "lines": [
+      1
+    ],
+    "error": ""
+  },
+  {
+    "name": "nel-trailing",
+    "parser": "cycle",
+    "input": "LS1za2lsbCBmb3JnZSAtLWNsYXVkZSBtwoUK",
+    "ids": [
+      "skill-forge-9fe32d50"
+    ],
+    "lines": [
+      1
+    ],
+    "error": ""
+  },
+  {
+    "name": "nel-only-line",
+    "parser": "cycle",
+    "input": "woUKLS1za2lsbCBmb3JnZSAtLWNsYXVkZSBtCg==",
+    "ids": [
+      "skill-forge-9fe32d50"
+    ],
+    "lines": [
+      2
+    ],
+    "error": ""
+  },
+  {
+    "name": "ideographic-space-only-line",
+    "parser": "cycle",
+    "input": "44CACi0tc2tpbGwgZm9yZ2UgLS1jbGF1ZGUgbQo=",
+    "ids": [
+      "skill-forge-9fe32d50"
+    ],
+    "lines": [
+      2
+    ],
+    "error": ""
+  },
+  {
+    "name": "bom-in-value",
+    "parser": "cycle",
+    "input": "LS1za2lsbCBmb3JnZSAtLWNsYXVkZSBt77u/Cg==",
+    "ids": [
+      "skill-forge-b299382b"
+    ],
+    "lines": [
+      1
+    ],
+    "error": ""
+  },
+  {
+    "name": "order-a",
+    "parser": "cycle",
+    "input": "LS1za2lsbCBmb3JnZSAtLWNsYXVkZSBtCg==",
+    "ids": [
+      "skill-forge-9fe32d50"
+    ],
+    "lines": [
+      1
+    ],
+    "error": ""
+  },
+  {
+    "name": "order-b",
+    "parser": "cycle",
+    "input": "LS1jbGF1ZGUgbSAtLXNraWxsIGZvcmdlCg==",
+    "ids": [
+      "skill-forge-9fe32d50"
+    ],
+    "lines": [
+      1
+    ],
+    "error": ""
+  },
+  {
+    "name": "order-equals",
+    "parser": "cycle",
+    "input": "LS1za2lsbD1mb3JnZSAtLWNsYXVkZT1tCg==",
+    "ids": [
+      "skill-forge-9fe32d50"
+    ],
+    "lines": [
+      1
+    ],
+    "error": ""
+  },
+  {
+    "name": "skill-one-dash-equals",
+    "parser": "cycle",
+    "input": "LXNraWxsPWZvcmdlIC0tY2xhdWRlIG0K",
+    "ids": [
+      "skill-forge-9fe32d50"
+    ],
+    "lines": [
+      1
+    ],
+    "error": ""
+  },
+  {
+    "name": "owned-out-one-dash",
+    "parser": "cycle",
+    "input": "LS1za2lsbCBmb3JnZSAtLWNsYXVkZSBtIC1vdXQgeAo=",
+    "ids": null,
+    "lines": null,
+    "error": "line 1: --out is set by queue; remove it from the line"
+  },
+  {
+    "name": "owned-out-one-dash-equals",
+    "parser": "cycle",
+    "input": "LS1za2lsbCBmb3JnZSAtLWNsYXVkZSBtIC1vdXQ9eAo=",
+    "ids": null,
+    "lines": null,
+    "error": "line 1: --out is set by queue; remove it from the line"
+  },
+  {
+    "name": "owned-out-two-dash-equals",
+    "parser": "cycle",
+    "input": "LS1za2lsbCBmb3JnZSAtLWNsYXVkZSBtIC0tb3V0PXgK",
+    "ids": null,
+    "lines": null,
+    "error": "line 1: --out is set by queue; remove it from the line"
+  },
+  {
+    "name": "owned-out-two-dash",
+    "parser": "cycle",
+    "input": "LS1za2lsbCBmb3JnZSAtLWNsYXVkZSBtIC0tb3V0IHgK",
+    "ids": null,
+    "lines": null,
+    "error": "line 1: --out is set by queue; remove it from the line"
+  },
+  {
+    "name": "owned-output-one-dash",
+    "parser": "cycle",
+    "input": "LS1za2lsbCBmb3JnZSAtLWNsYXVkZSBtIC1vdXRwdXQgeAo=",
+    "ids": null,
+    "lines": null,
+    "error": "line 1: --output is set by queue; remove it from the line"
+  },
+  {
+    "name": "owned-output-one-dash-equals",
+    "parser": "cycle",
+    "input": "LS1za2lsbCBmb3JnZSAtLWNsYXVkZSBtIC1vdXRwdXQ9eAo=",
+    "ids": null,
+    "lines": null,
+    "error": "line 1: --output is set by queue; remove it from the line"
+  },
+  {
+    "name": "owned-output-two-dash-equals",
+    "parser": "cycle",
+    "input": "LS1za2lsbCBmb3JnZSAtLWNsYXVkZSBtIC0tb3V0cHV0PXgK",
+    "ids": null,
+    "lines": null,
+    "error": "line 1: --output is set by queue; remove it from the line"
+  },
+  {
+    "name": "owned-output-two-dash",
+    "parser": "cycle",
+    "input": "LS1za2lsbCBmb3JnZSAtLWNsYXVkZSBtIC0tb3V0cHV0IHgK",
+    "ids": null,
+    "lines": null,
+    "error": "line 1: --output is set by queue; remove it from the line"
+  },
+  {
+    "name": "owned-repo-one-dash",
+    "parser": "cycle",
+    "input": "LS1za2lsbCBmb3JnZSAtLWNsYXVkZSBtIC1yZXBvIHgK",
+    "ids": null,
+    "lines": null,
+    "error": "line 1: --repo is set by queue; remove it from the line"
+  },
+  {
+    "name": "owned-repo-one-dash-equals",
+    "parser": "cycle",
+    "input": "LS1za2lsbCBmb3JnZSAtLWNsYXVkZSBtIC1yZXBvPXgK",
+    "ids": null,
+    "lines": null,
+    "error": "line 1: --repo is set by queue; remove it from the line"
+  },
+  {
+    "name": "owned-repo-two-dash-equals",
+    "parser": "cycle",
+    "input": "LS1za2lsbCBmb3JnZSAtLWNsYXVkZSBtIC0tcmVwbz14Cg==",
+    "ids": null,
+    "lines": null,
+    "error": "line 1: --repo is set by queue; remove it from the line"
+  },
+  {
+    "name": "owned-repo-two-dash",
+    "parser": "cycle",
+    "input": "LS1za2lsbCBmb3JnZSAtLWNsYXVkZSBtIC0tcmVwbyB4Cg==",
+    "ids": null,
+    "lines": null,
+    "error": "line 1: --repo is set by queue; remove it from the line"
+  },
+  {
+    "name": "owned-before-comment",
+    "parser": "cycle",
+    "input": "LS1za2lsbCBmb3JnZSAtLWNsYXVkZSBtIC0tb3V0IHggIyBjCg==",
+    "ids": null,
+    "lines": null,
+    "error": "line 1: --out is set by queue; remove it from the line"
+  },
+  {
+    "name": "comment-before-owned",
+    "parser": "cycle",
+    "input": "LS1za2lsbCBhICNjIC0tb3V0IHgK",
+    "ids": null,
+    "lines": null,
+    "error": "line 1: comments must start the line"
+  },
+  {
+    "name": "quotes-before-owned-and-comment",
+    "parser": "cycle",
+    "input": "LS1vdXQgeCAjICdjJwo=",
+    "ids": null,
+    "lines": null,
+    "error": "line 1: quotes are not supported; write cycle flags as plain words"
+  },
+  {
+    "name": "owned-before-help",
+    "parser": "cycle",
+    "input": "LWggLS1vdXQgeAo=",
+    "ids": null,
+    "lines": null,
+    "error": "line 1: --out is set by queue; remove it from the line"
+  },
+  {
+    "name": "triple-dash-out",
+    "parser": "cycle",
+    "input": "LS1za2lsbCBmb3JnZSAtLWNsYXVkZSBtIC0tLW91dCB4Cg==",
+    "ids": null,
+    "lines": null,
+    "error": "line 1: bad flag syntax: ---out"
+  },
+  {
+    "name": "empty-flag-name",
+    "parser": "cycle",
+    "input": "LS1za2lsbCBmb3JnZSAtLWNsYXVkZSBtIC0tPXgK",
+    "ids": null,
+    "lines": null,
+    "error": "line 1: bad flag syntax: --=x"
+  },
+  {
+    "name": "trailing-double-dash",
+    "parser": "cycle",
+    "input": "LS1za2lsbCBmb3JnZSAtLWNsYXVkZSBtIC0tCg==",
+    "ids": null,
+    "lines": null,
+    "error": "line 1: unexpected positional arguments"
+  },
+  {
+    "name": "repeated-flag",
+    "parser": "cycle",
+    "input": "LS1za2lsbCBhIC0tc2tpbGwgYiAtLWNsYXVkZSBtCg==",
+    "ids": null,
+    "lines": null,
+    "error": "line 1: invalid value \"b\" for flag -skill: flag specified more than once"
+  },
+  {
+    "name": "value-looks-like-flag",
+    "parser": "cycle",
+    "input": "LS1jbGF1ZGUgLS1jb2RleCAtLXNraWxsIGZvcmdlCg==",
+    "ids": [
+      "skill-forge-5c15f70e"
+    ],
+    "lines": [
+      1
+    ],
+    "error": ""
+  },
+  {
+    "name": "three-identical",
+    "parser": "cycle",
+    "input": "LS1za2lsbCBmb3JnZSAtLWNsYXVkZSBtCi0tc2tpbGwgZm9yZ2UgLS1jbGF1ZGUgbQotLXNraWxsIGZvcmdlIC0tY2xhdWRlIG0K",
+    "ids": [
+      "skill-forge-9fe32d50",
+      "skill-forge-9fe32d50-2",
+      "skill-forge-9fe32d50-3"
+    ],
+    "lines": [
+      1,
+      2,
+      3
+    ],
+    "error": ""
+  },
+  {
+    "name": "curly-quotes",
+    "parser": "cycle",
+    "input": "LS1za2lsbCBmb3JnZSAtLWNsYXVkZSDigJxt4oCdCg==",
+    "ids": [
+      "skill-forge-088fabbc"
+    ],
+    "lines": [
+      1
+    ],
+    "error": ""
+  },
+  {
+    "name": "empty",
+    "parser": "cycle",
+    "input": "",
+    "ids": null,
+    "lines": null,
+    "error": "queue file has no cycle lines"
+  },
+  {
+    "name": "comments-only",
+    "parser": "cycle",
+    "input": "IyBvbmUKICAjIHR3bwo=",
+    "ids": null,
+    "lines": null,
+    "error": "queue file has no cycle lines"
+  },
+  {
+    "name": "crlf-only",
+    "parser": "cycle",
+    "input": "DQo=",
+    "ids": null,
+    "lines": null,
+    "error": "queue file has no cycle lines"
+  },
+  {
+    "name": "permissive-byte-order",
+    "parser": "permissive",
+    "input": "LS3vvaE9YSAtLfCfmIA9Ygo=",
+    "ids": [
+      "skill-x-59e461c0"
+    ],
+    "lines": [
+      1
+    ],
+    "error": ""
+  },
+  {
+    "name": "permissive-case-order",
+    "parser": "permissive",
+    "input": "LS1hPTEgLS1CPTIK",
+    "ids": [
+      "skill-x-52140f51"
+    ],
+    "lines": [
+      1
+    ],
+    "error": ""
+  },
+  {
+    "name": "permissive-invalid-byte",
+    "parser": "permissive",
+    "input": "LS1hPf8K",
+    "ids": [
+      "skill-x-3611ae36"
+    ],
+    "lines": [
+      1
+    ],
+    "error": ""
+  },
+  {
+    "name": "permissive-non-flag-word",
+    "parser": "permissive",
+    "input": "c3RyYXkgLS1hPTEK",
+    "ids": [
+      "skill-x-ed38f28a"
+    ],
+    "lines": [
+      1
+    ],
+    "error": ""
+  },
+  {
+    "name": "permissive-last-flag-no-value",
+    "parser": "permissive",
+    "input": "LS1hPTEgLS1iCg==",
+    "ids": [
+      "skill-x-e5a3156a"
+    ],
+    "lines": [
+      1
+    ],
+    "error": ""
+  }
+]

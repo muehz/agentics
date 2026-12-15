@@ -1,0 +1,156 @@
+[
+  {
+    "request": {
+      "version": 1,
+      "id": "packet/root-volume-policy",
+      "platform": "win32",
+      "roots": [
+        "case"
+      ],
+      "argv": [
+        {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              },
+              {
+                "literal": "XHJlZmVyZW5jZQ=="
+              }
+            ]
+          }
+        }
+      ],
+      "cwd": {
+        "$path": {
+          "root": "case",
+          "encoding": "bytes",
+          "relative": ""
+        }
+      },
+      "environment": {},
+      "inputs": {
+        "targets": [
+          "\\input",
+          "/input",
+          "C:input",
+          "\\\\server",
+          "\\\\server\\share\\input",
+          "\\\\?\\C:\\input"
+        ],
+        "bytes": "inside"
+      },
+      "trees": {
+        "reference": [
+          {
+            "name": "",
+            "kind": "directory",
+            "mode": 438
+          },
+          {
+            "name": "cm9vdA==",
+            "kind": "directory",
+            "mode": 438
+          }
+        ]
+      },
+      "controls": {},
+      "codec": "packet/root-volume-policy-v1",
+      "exits": [
+        {
+          "code": 0,
+          "signal": null
+        }
+      ]
+    },
+    "expected": [
+      {
+        "Alias": "volume0",
+        "Target": "\\input",
+        "Bytes": "inside",
+        "Error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        }
+      },
+      {
+        "Alias": "volume1",
+        "Target": "/input",
+        "Bytes": "inside",
+        "Error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        }
+      },
+      {
+        "Alias": "volume2",
+        "Target": "C:input",
+        "Bytes": "",
+        "Error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "dm9sdW1lMjogcGF0aCBlc2NhcGVzIGZyb20gcGFyZW50"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "Alias": "volume3",
+        "Target": "\\\\server",
+        "Bytes": "",
+        "Error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "dm9sdW1lMzogcGF0aCBlc2NhcGVzIGZyb20gcGFyZW50"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "Alias": "volume4",
+        "Target": "\\\\server\\share\\input",
+        "Bytes": "",
+        "Error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "dm9sdW1lNDogcGF0aCBlc2NhcGVzIGZyb20gcGFyZW50"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "Alias": "volume5",
+        "Target": "\\\\?\\C:\\input",
+        "Bytes": "",
+        "Error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "dm9sdW1lNTogcGF0aCBlc2NhcGVzIGZyb20gcGFyZW50"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "exit": {
+      "code": 0,
+      "signal": null
+    }
+  }
+]

@@ -1,0 +1,22 @@
+# Keep fixture directories covered here so formatting preserves the test inputs.
+
+# Captured CLI usage, goldens, and other fixtures are compared byte for byte. Some are malformed on purpose.
+src/**/fixtures/
+# Recorded encoding expectations retain the exact input and output bytes.
+src/encoding/vectors/*.json
+# Compiler-captured Darwin ABI manifests retain their artifact SHA-256 hashes.
+src/process/vectors/darwin-x64.json
+src/process/vectors/darwin-arm64.json
+
+# The fixtures the engine ships are staged byte for byte and compared with the bytes a run staged.
+/fixtures/
+
+# Run output.
+evals/runs/
+
+# Not ours.
+.git/
+node_modules/
+
+# npm generates this with its own 2-space style.
+package-lock.json

@@ -1,0 +1,540 @@
+[
+  {
+    "request": {
+      "version": 1,
+      "id": "storage/root-metadata",
+      "platform": "win32",
+      "roots": [
+        "case"
+      ],
+      "argv": [
+        {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              }
+            ]
+          }
+        }
+      ],
+      "cwd": {
+        "$path": {
+          "root": "case",
+          "encoding": "bytes",
+          "relative": ""
+        }
+      },
+      "environment": {},
+      "inputs": {
+        "names": [
+          "input",
+          "dir",
+          "link",
+          "link/",
+          "input/",
+          "missing",
+          "input/child",
+          "../outside",
+          "junction"
+        ],
+        "operations": [
+          "lstat",
+          "readlink",
+          "closed-stat"
+        ]
+      },
+      "trees": {
+        "root": [
+          {
+            "name": "",
+            "kind": "directory",
+            "mode": 438
+          },
+          {
+            "name": "ZGly",
+            "kind": "directory",
+            "mode": 438
+          },
+          {
+            "name": "aW5wdXQ=",
+            "kind": "file",
+            "mode": 438,
+            "data": "aW5zaWRl"
+          },
+          {
+            "name": "anVuY3Rpb24=",
+            "kind": "symlink",
+            "mode": 438,
+            "target": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "XHJvb3RcZGly"
+                  }
+                ]
+              }
+            },
+            "reparseTag": 2684354563
+          },
+          {
+            "name": "bGluaw==",
+            "kind": "symlink",
+            "mode": 438,
+            "target": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "literal": "ZGly"
+                  }
+                ]
+              }
+            },
+            "reparseTag": 2684354572
+          }
+        ],
+        "outside": [
+          {
+            "name": "",
+            "kind": "file",
+            "mode": 438,
+            "data": "c2VjcmV0"
+          }
+        ]
+      },
+      "controls": {},
+      "codec": "storage/root-metadata-v1",
+      "exits": [
+        {
+          "code": 0,
+          "signal": null
+        }
+      ]
+    },
+    "expected": [
+      {
+        "Name": "input",
+        "Op": "lstat",
+        "Flags": [
+          true,
+          false,
+          false,
+          false
+        ],
+        "Target": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "Error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        }
+      },
+      {
+        "Name": "input",
+        "Op": "readlink",
+        "Flags": null,
+        "Target": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "Error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "cmVhZGxpbmthdCBpbnB1dDogVGhlIGZpbGUgb3IgZGlyZWN0b3J5IGlzIG5vdCBhIHJlcGFyc2UgcG9pbnQu"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "Name": "dir",
+        "Op": "lstat",
+        "Flags": [
+          false,
+          true,
+          false,
+          false
+        ],
+        "Target": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "Error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        }
+      },
+      {
+        "Name": "dir",
+        "Op": "readlink",
+        "Flags": null,
+        "Target": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "Error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "cmVhZGxpbmthdCBkaXI6IFRoZSBmaWxlIG9yIGRpcmVjdG9yeSBpcyBub3QgYSByZXBhcnNlIHBvaW50Lg=="
+              }
+            ]
+          }
+        }
+      },
+      {
+        "Name": "link",
+        "Op": "lstat",
+        "Flags": [
+          false,
+          false,
+          true,
+          false
+        ],
+        "Target": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "Error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        }
+      },
+      {
+        "Name": "link",
+        "Op": "readlink",
+        "Flags": null,
+        "Target": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "ZGly"
+              }
+            ]
+          }
+        },
+        "Error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        }
+      },
+      {
+        "Name": "link\\",
+        "Op": "lstat",
+        "Flags": [
+          false,
+          true,
+          false,
+          false
+        ],
+        "Target": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "Error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        }
+      },
+      {
+        "Name": "link\\",
+        "Op": "readlink",
+        "Flags": null,
+        "Target": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "ZGly"
+              }
+            ]
+          }
+        },
+        "Error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        }
+      },
+      {
+        "Name": "input\\",
+        "Op": "lstat",
+        "Flags": null,
+        "Target": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "Error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "c3RhdGF0IGlucHV0XDogVGhlIHN5c3RlbSBjYW5ub3QgZmluZCB0aGUgcGF0aCBzcGVjaWZpZWQu"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "Name": "input\\",
+        "Op": "readlink",
+        "Flags": null,
+        "Target": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "Error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "cmVhZGxpbmthdCBpbnB1dFw6IFRoZSBzeXN0ZW0gY2Fubm90IGZpbmQgdGhlIHBhdGggc3BlY2lmaWVkLg=="
+              }
+            ]
+          }
+        }
+      },
+      {
+        "Name": "missing",
+        "Op": "lstat",
+        "Flags": null,
+        "Target": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "Error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "c3RhdGF0IG1pc3Npbmc6IFRoZSBzeXN0ZW0gY2Fubm90IGZpbmQgdGhlIGZpbGUgc3BlY2lmaWVkLg=="
+              }
+            ]
+          }
+        }
+      },
+      {
+        "Name": "missing",
+        "Op": "readlink",
+        "Flags": null,
+        "Target": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "Error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "cmVhZGxpbmthdCBtaXNzaW5nOiBUaGUgc3lzdGVtIGNhbm5vdCBmaW5kIHRoZSBmaWxlIHNwZWNpZmllZC4="
+              }
+            ]
+          }
+        }
+      },
+      {
+        "Name": "input\\child",
+        "Op": "lstat",
+        "Flags": null,
+        "Target": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "Error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "c3RhdGF0IGlucHV0XGNoaWxkOiBUaGUgc3lzdGVtIGNhbm5vdCBmaW5kIHRoZSBwYXRoIHNwZWNpZmllZC4="
+              }
+            ]
+          }
+        }
+      },
+      {
+        "Name": "input\\child",
+        "Op": "readlink",
+        "Flags": null,
+        "Target": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "Error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "cmVhZGxpbmthdCBpbnB1dFxjaGlsZDogVGhlIHN5c3RlbSBjYW5ub3QgZmluZCB0aGUgcGF0aCBzcGVjaWZpZWQu"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "Name": "..\\outside",
+        "Op": "lstat",
+        "Flags": null,
+        "Target": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "Error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "c3RhdGF0IC4uXG91dHNpZGU6IHBhdGggZXNjYXBlcyBmcm9tIHBhcmVudA=="
+              }
+            ]
+          }
+        }
+      },
+      {
+        "Name": "..\\outside",
+        "Op": "readlink",
+        "Flags": null,
+        "Target": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "Error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "cmVhZGxpbmthdCAuLlxvdXRzaWRlOiBwYXRoIGVzY2FwZXMgZnJvbSBwYXJlbnQ="
+              }
+            ]
+          }
+        }
+      },
+      {
+        "Name": "junction",
+        "Op": "lstat",
+        "Flags": [
+          false,
+          false,
+          false,
+          true
+        ],
+        "Target": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "Error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        }
+      },
+      {
+        "Name": "junction",
+        "Op": "readlink",
+        "Flags": null,
+        "Target": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              },
+              {
+                "literal": "XHJvb3RcZGly"
+              }
+            ]
+          }
+        },
+        "Error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        }
+      },
+      {
+        "Name": "",
+        "Op": "closed-stat",
+        "Flags": null,
+        "Target": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "Error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "R2V0RmlsZVR5cGUg"
+              },
+              {
+                "root": "case"
+              },
+              {
+                "literal": "XHJvb3RcaW5wdXQ6IFRoZSBoYW5kbGUgaXMgaW52YWxpZC4="
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "exit": {
+      "code": 0,
+      "signal": null
+    }
+  }
+]

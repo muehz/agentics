@@ -1,0 +1,180 @@
+[
+  {
+    "request": {
+      "version": 1,
+      "id": "packet/legacy-invalid-output",
+      "platform": "win32",
+      "roots": [
+        "case"
+      ],
+      "argv": [
+        {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              }
+            ]
+          }
+        }
+      ],
+      "cwd": {
+        "$path": {
+          "root": "case",
+          "encoding": "bytes",
+          "relative": ""
+        }
+      },
+      "environment": {},
+      "inputs": {
+        "repo": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              },
+              {
+                "literal": "XG1pbmltYWwtcmVwbw=="
+              }
+            ]
+          }
+        },
+        "out": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              },
+              {
+                "literal": "XHBhY2tldHNcYmFkPG5hbWU="
+              }
+            ]
+          }
+        }
+      },
+      "trees": {
+        "repo": [
+          {
+            "name": "",
+            "kind": "directory",
+            "mode": 438
+          },
+          {
+            "name": "ZXZhbHM=",
+            "kind": "directory",
+            "mode": 438
+          },
+          {
+            "name": "ZXZhbHMvc2tpbGxz",
+            "kind": "directory",
+            "mode": 438
+          },
+          {
+            "name": "ZXZhbHMvc2tpbGxzL2RvY3MubWQ=",
+            "kind": "file",
+            "mode": 438,
+            "data": "IyMgaGFwcHkKUmVhZCB0aGUgdGFyZ2V0Lgo="
+          },
+          {
+            "name": "c2tpbGxz",
+            "kind": "directory",
+            "mode": 438
+          },
+          {
+            "name": "c2tpbGxzL2RvY3M=",
+            "kind": "directory",
+            "mode": 438
+          },
+          {
+            "name": "c2tpbGxzL2RvY3MvU0tJTEwubWQ=",
+            "kind": "file",
+            "mode": 438,
+            "data": "IyBEb2NzCg=="
+          },
+          {
+            "name": "c2tpbGxzL2Zvcmdl",
+            "kind": "directory",
+            "mode": 438
+          },
+          {
+            "name": "c2tpbGxzL2ZvcmdlL3JlZmVyZW5jZXM=",
+            "kind": "directory",
+            "mode": 438
+          },
+          {
+            "name": "c2tpbGxzL2ZvcmdlL3JlZmVyZW5jZXMvZXZhbHM=",
+            "kind": "directory",
+            "mode": 438
+          },
+          {
+            "name": "c2tpbGxzL2ZvcmdlL3JlZmVyZW5jZXMvZXZhbHMvc2tpbGwtZXZhbC1jcml0ZXJpYS5tZA==",
+            "kind": "file",
+            "mode": 438,
+            "data": "IyBSdWJyaWMK"
+          }
+        ],
+        "output": [
+          {
+            "name": "",
+            "kind": "directory",
+            "mode": 438
+          },
+          {
+            "name": "c2VudGluZWwuYmlu",
+            "kind": "file",
+            "mode": 438,
+            "data": "AP7/DQo="
+          }
+        ]
+      },
+      "controls": {},
+      "codec": "packet/legacy-invalid-output-v1",
+      "exits": [
+        {
+          "code": 0,
+          "signal": null
+        }
+      ]
+    },
+    "expected": {
+      "Error": {
+        "$pathText": {
+          "encoding": "bytes",
+          "parts": [
+            {
+              "literal": "bWtkaXIg"
+            },
+            {
+              "root": "case"
+            },
+            {
+              "literal": "XHBhY2tldHNcYmFkPG5hbWU6IFRoZSBmaWxlbmFtZSwgZGlyZWN0b3J5IG5hbWUsIG9yIHZvbHVtZSBsYWJlbCBzeW50YXggaXMgaW5jb3JyZWN0Lg=="
+            }
+          ]
+        }
+      },
+      "Op": "mkdir",
+      "Path": {
+        "$pathText": {
+          "encoding": "bytes",
+          "parts": [
+            {
+              "root": "case"
+            },
+            {
+              "literal": "XHBhY2tldHNcYmFkPG5hbWU="
+            }
+          ]
+        }
+      },
+      "Code": 123
+    },
+    "exit": {
+      "code": 0,
+      "signal": null
+    }
+  }
+]

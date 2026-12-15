@@ -1,0 +1,230 @@
+{
+  "goVersion": "go1.27.4",
+  "sourceCommit": "5b18b29cdab637b56f5088b796884caa1545a406",
+  "rows": {
+    "win32": {
+      "absolute-path": {
+        "path": "tool.exe",
+        "error": "exec: \"tool\": cannot run executable found relative to current directory",
+        "errDot": true
+      },
+      "empty-path": {
+        "path": "tool.exe",
+        "error": "exec: \"tool\": cannot run executable found relative to current directory",
+        "errDot": true
+      },
+      "dot-path": {
+        "path": "tool.exe",
+        "error": "exec: \"tool\": cannot run executable found relative to current directory",
+        "errDot": true
+      },
+      "dot-disabled": {
+        "path": "tool.exe",
+        "error": "",
+        "errDot": false
+      },
+      "relative-before-absolute": {
+        "path": "tool.exe",
+        "error": "exec: \"tool\": cannot run executable found relative to current directory",
+        "errDot": true
+      },
+      "no-default-current-directory": {
+        "path": "@DIR@\\bin\\tool.exe",
+        "error": "",
+        "errDot": false
+      },
+      "same-file-absolute": {
+        "path": "@DIR@\\same-bin\\tool.exe",
+        "error": "",
+        "errDot": false
+      },
+      "same-file-relative-before-absolute": {
+        "path": "tool.exe",
+        "error": "exec: \"tool\": cannot run executable found relative to current directory",
+        "errDot": true
+      },
+      "bare-dot": {
+        "path": "",
+        "error": "exec: \".\": executable file not found in %PATH%",
+        "errDot": false
+      },
+      "bare-empty": {
+        "path": "",
+        "error": "exec: \"\": executable file not found in %PATH%",
+        "errDot": false
+      },
+      "bare-dot-dot": {
+        "path": "",
+        "error": "exec: \"..\": executable file not found in %PATH%",
+        "errDot": false
+      },
+      "absolute-missing": {
+        "path": "",
+        "error": "exec: \"@QUOTED_DIR@\\\\bin\\\\missing\": executable file not found in %PATH%",
+        "errDot": false
+      },
+      "absolute-directory": {
+        "path": "",
+        "error": "exec: \"@QUOTED_DIR@\\\\bin\\\\directory.exe\": file does not exist",
+        "errDot": false
+      },
+      "absolute-noexec": {
+        "path": "@DIR@\\bin\\noexec.exe",
+        "error": "",
+        "errDot": false
+      },
+      "explicit-relative": {
+        "path": ".\\tool.exe",
+        "error": "",
+        "errDot": false
+      },
+      "embedded-nul": {
+        "path": "",
+        "error": "exec: \"./bad\\x00name\": executable file not found in %PATH%",
+        "errDot": false
+      },
+      "embedded-quote-and-newline": {
+        "path": "",
+        "error": "exec: \"./bad\\\"\\nname\": executable file not found in %PATH%",
+        "errDot": false
+      },
+      "quoted-path-bare-pathext": {
+        "path": "@DIR@\\bin\\tool.exe",
+        "error": "",
+        "errDot": false
+      },
+      "empty-pathext-entries": {
+        "path": "",
+        "error": "exec: \"tool\": executable file not found in %PATH%",
+        "errDot": false
+      }
+    },
+    "posix": {
+      "absolute-path": {
+        "path": "@DIR@/bin/tool",
+        "error": "",
+        "errDot": false
+      },
+      "empty-path": {
+        "path": "",
+        "error": "exec: \"tool\": executable file not found in $PATH",
+        "errDot": false
+      },
+      "dot-path": {
+        "path": "tool",
+        "error": "exec: \"tool\": cannot run executable found relative to current directory",
+        "errDot": true
+      },
+      "dot-disabled": {
+        "path": "tool",
+        "error": "",
+        "errDot": false
+      },
+      "relative-before-absolute": {
+        "path": "bin/tool",
+        "error": "exec: \"tool\": cannot run executable found relative to current directory",
+        "errDot": true
+      },
+      "no-default-current-directory": {
+        "path": "@DIR@/bin/tool",
+        "error": "",
+        "errDot": false
+      },
+      "same-file-absolute": {
+        "path": "@DIR@/same-bin/tool",
+        "error": "",
+        "errDot": false
+      },
+      "same-file-relative-before-absolute": {
+        "path": "same-bin/tool",
+        "error": "exec: \"tool\": cannot run executable found relative to current directory",
+        "errDot": true
+      },
+      "bare-dot": {
+        "path": "",
+        "error": "exec: \".\": executable file not found in $PATH",
+        "errDot": false
+      },
+      "bare-empty": {
+        "path": "",
+        "error": "exec: \"\": executable file not found in $PATH",
+        "errDot": false
+      },
+      "bare-dot-dot": {
+        "path": "",
+        "error": "exec: \"..\": executable file not found in $PATH",
+        "errDot": false
+      },
+      "absolute-missing": {
+        "path": "",
+        "error": "exec: \"@QUOTED_DIR@/bin/missing\": stat @DIR@/bin/missing: no such file or directory",
+        "errDot": false
+      },
+      "absolute-directory": {
+        "path": "",
+        "error": "exec: \"@QUOTED_DIR@/bin/directory\": is a directory",
+        "errDot": false
+      },
+      "absolute-noexec": {
+        "path": "",
+        "error": "exec: \"@QUOTED_DIR@/bin/noexec\": permission denied",
+        "errDot": false
+      },
+      "explicit-relative": {
+        "path": "./tool",
+        "error": "",
+        "errDot": false
+      },
+      "embedded-nul": {
+        "path": "",
+        "error": "exec: \"./bad\\x00name\": stat ./bad\u0000name: invalid argument",
+        "errDot": false
+      },
+      "embedded-quote-and-newline": {
+        "path": "",
+        "error": "exec: \"./bad\\\"\\nname\": stat ./bad\"\nname: no such file or directory",
+        "errDot": false
+      },
+      "raw-path-search": {
+        "path": "@DIR@/bin/r\udcfe",
+        "error": "",
+        "errDot": false
+      },
+      "raw-relative-missing": {
+        "path": "",
+        "error": "exec: \"./r\\xfe\": stat ./r\udcfe: no such file or directory",
+        "errDot": false
+      },
+      "relative-alias": {
+        "path": "./alias/../tool",
+        "error": "",
+        "errDot": false
+      },
+      "cwd-alias": {
+        "path": "./tool",
+        "error": "",
+        "errDot": false
+      },
+      "search-only-path": {
+        "path": "tool",
+        "error": "exec: \"tool\": cannot run executable found relative to current directory",
+        "errDot": true
+      },
+      "search-only-relative": {
+        "path": "./tool",
+        "error": "",
+        "errDot": false
+      },
+      "overlong-name": {
+        "path": "",
+        "error": "exec: \"./@LONG_NAME@\": stat ./@LONG_NAME@: file name too long",
+        "errDot": false
+      },
+      "raw-cwd-path": {
+        "path": "r\udcfe",
+        "error": "exec: \"r\\xfe\": cannot run executable found relative to current directory",
+        "errDot": true
+      }
+    }
+  }
+}

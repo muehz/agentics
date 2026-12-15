@@ -1,0 +1,102 @@
+{
+    "profile": "linux-glibc-x64-le",
+    "layouts": {
+        "pointer": {
+            "size": 8,
+            "alignment": 8
+        },
+        "int": {
+            "size": 4,
+            "alignment": 4
+        },
+        "pid_t": {
+            "size": 4,
+            "alignment": 4
+        },
+        "sigset_t": {
+            "size": 128,
+            "alignment": 8
+        },
+        "spawnAttributes": {
+            "size": 336,
+            "alignment": 8
+        },
+        "spawnFileActions": {
+            "size": 80,
+            "alignment": 8
+        },
+        "siginfo_t": {
+            "size": 128,
+            "alignment": 8
+        },
+        "sigaction": {
+            "size": 152,
+            "alignment": 8
+        }
+    },
+    "offsets": {
+        "siginfoSigno": 0,
+        "siginfoCode": 8,
+        "siginfoPid": 16,
+        "siginfoStatus": 24,
+        "sigactionHandler": 0,
+        "sigactionFlags": 136
+    },
+    "constants": {
+        "spawnSetpgroup": 2,
+        "spawnSetsigdef": 4,
+        "spawnSetsigmask": 8,
+        "pidIdType": 1,
+        "waitExited": 4,
+        "waitNoHang": 1,
+        "waitNoWait": 16777216,
+        "childExited": 1,
+        "childKilled": 2,
+        "childDumped": 3,
+        "sigchld": 17,
+        "sigkill": 9,
+        "sigDefault": 0,
+        "sigIgnore": 1,
+        "saNoChildWait": 2,
+        "openCloseOnExec": 524288,
+        "openReadOnly": 0,
+        "dupCloseOnExec": 1030,
+        "errnoInterrupted": 4,
+        "errnoNoChild": 10,
+        "errnoNoProcess": 3
+    },
+    "waitStatusVectors": [
+        {
+            "status": 0,
+            "exited": true,
+            "exitCode": 0,
+            "signaled": false,
+            "signal": null,
+            "coreDumped": false
+        },
+        {
+            "status": 5888,
+            "exited": true,
+            "exitCode": 23,
+            "signaled": false,
+            "signal": null,
+            "coreDumped": false
+        },
+        {
+            "status": 9,
+            "exited": false,
+            "exitCode": null,
+            "signaled": true,
+            "signal": 9,
+            "coreDumped": false
+        },
+        {
+            "status": 139,
+            "exited": false,
+            "exitCode": null,
+            "signaled": true,
+            "signal": 11,
+            "coreDumped": true
+        }
+    ]
+}

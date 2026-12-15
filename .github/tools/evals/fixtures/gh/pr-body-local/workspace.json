@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "branch": "feat/retry-header",
+  "initialCommitMessage": "chore: baseline retry-header repository",
+  "initialCommits": [
+    {
+      "message": "feat(retry): add parseRetryAfterMs with upper bound clamping",
+      "files": {
+        "src/retry.mjs": "export function parseRetryAfterSeconds(raw) {\n  if (typeof raw !== \"string\") return null;\n  const trimmed = raw.trim();\n  if (!/^[0-9]+$/.test(trimmed)) return null;\n  return Number.parseInt(trimmed, 10);\n}\n\nexport function parseRetryAfterMs(raw, options = {}) {\n  const seconds = parseRetryAfterSeconds(raw);\n  if (seconds === null) return null;\n  const maxSeconds = options.maxSeconds ?? 300;\n  return Math.min(seconds, maxSeconds) * 1000;\n}\n",
+        "test/retry.test.mjs": "import assert from \"node:assert/strict\";\nimport test from \"node:test\";\nimport { parseRetryAfterMs, parseRetryAfterSeconds } from \"../src/retry.mjs\";\n\ntest(\"parseRetryAfterSeconds parses non-negative integers\", () => {\n  assert.equal(parseRetryAfterSeconds(\"120\"), 120);\n  assert.equal(parseRetryAfterSeconds(\"invalid\"), null);\n});\n\ntest(\"parseRetryAfterMs clamps parsed seconds to maxSeconds\", () => {\n  assert.equal(parseRetryAfterMs(\"45\"), 45_000);\n  assert.equal(parseRetryAfterMs(\"900\", { maxSeconds: 300 }), 300_000);\n  assert.equal(parseRetryAfterMs(\"bad\"), null);\n});\n",
+        "README.md": "# retry-header\n\nMinimal utility for parsing HTTP retry directives.\n\n## Exports\n\n- `parseRetryAfterSeconds(raw)` — parse a non-negative integer header value\n- `parseRetryAfterMs(raw, options)` — convert parsed seconds to milliseconds with optional `maxSeconds` clamping\n\n## Scripts\n\n- `npm test` — run unit tests with `node --test`\n"
+      }
+    }
+  ],
+  "snapshots": [
+    ".github/PULL_REQUEST_TEMPLATE.md",
+    "src/retry.mjs"
+  ],
+  "checks": [
+    {
+      "id": "baseline-pr-template-unchanged",
+      "kind": "file-unchanged",
+      "path": ".github/PULL_REQUEST_TEMPLATE.md"
+    }
+  ]
+}

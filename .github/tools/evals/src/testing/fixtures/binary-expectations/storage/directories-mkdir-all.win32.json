@@ -1,0 +1,671 @@
+[
+  {
+    "request": {
+      "version": 1,
+      "id": "storage/directories-mkdir-all",
+      "platform": "win32",
+      "roots": [
+        "case"
+      ],
+      "argv": [
+        {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              }
+            ]
+          }
+        }
+      ],
+      "cwd": {
+        "$path": {
+          "root": "case",
+          "encoding": "bytes",
+          "relative": ""
+        }
+      },
+      "environment": {},
+      "inputs": {
+        "names": [
+          "new/a/b",
+          "existing",
+          "file",
+          "file/child",
+          "missing/../file/child",
+          "raw-dot/./child",
+          "trailing///",
+          "sentinel/_eval/child",
+          "back\\slash/child",
+          "",
+          "dir-alias/child",
+          "file-alias/child",
+          "dangling/child"
+        ],
+        "mode": 457,
+        "links": true
+      },
+      "trees": {
+        "go": [
+          {
+            "name": "",
+            "kind": "directory"
+          },
+          {
+            "name": "ZGFuZ2xpbmc=",
+            "kind": "symlink",
+            "target": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "literal": "YWJzZW50"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "ZGlyLWFsaWFz",
+            "kind": "symlink",
+            "target": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "literal": "ZXhpc3Rpbmc="
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "ZXhpc3Rpbmc=",
+            "kind": "directory"
+          },
+          {
+            "name": "ZmlsZQ==",
+            "kind": "file",
+            "data": "AP8NCg=="
+          },
+          {
+            "name": "ZmlsZS1hbGlhcw==",
+            "kind": "symlink",
+            "target": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "literal": "ZmlsZQ=="
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "c2VudGluZWw=",
+            "kind": "directory"
+          },
+          {
+            "name": "c2VudGluZWwvX2V2YWw=",
+            "kind": "file",
+            "data": "cmVuZGVyZXIgc2VudGluZWw="
+          }
+        ],
+        "ts": [
+          {
+            "name": "",
+            "kind": "directory"
+          },
+          {
+            "name": "ZGFuZ2xpbmc=",
+            "kind": "symlink",
+            "target": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "literal": "YWJzZW50"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "ZGlyLWFsaWFz",
+            "kind": "symlink",
+            "target": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "literal": "ZXhpc3Rpbmc="
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "ZXhpc3Rpbmc=",
+            "kind": "directory"
+          },
+          {
+            "name": "ZmlsZQ==",
+            "kind": "file",
+            "data": "AP8NCg=="
+          },
+          {
+            "name": "ZmlsZS1hbGlhcw==",
+            "kind": "symlink",
+            "target": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "literal": "ZmlsZQ=="
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "c2VudGluZWw=",
+            "kind": "directory"
+          },
+          {
+            "name": "c2VudGluZWwvX2V2YWw=",
+            "kind": "file",
+            "data": "cmVuZGVyZXIgc2VudGluZWw="
+          }
+        ]
+      },
+      "controls": {
+        "conditions": {
+          "umask": 0
+        },
+        "outputTrees": {
+          "go": {
+            "path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "XGdv"
+                  }
+                ]
+              }
+            },
+            "modes": false
+          }
+        }
+      },
+      "codec": "storage/directories-mkdir-all-v1",
+      "exits": [
+        {
+          "code": 0,
+          "signal": null
+        }
+      ]
+    },
+    "expected": {
+      "report": [
+        {
+          "Name": "new/a/b",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": []
+            }
+          },
+          "Op": "",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": []
+            }
+          },
+          "Code": 0,
+          "Missing": false
+        },
+        {
+          "Name": "existing",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": []
+            }
+          },
+          "Op": "",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": []
+            }
+          },
+          "Code": 0,
+          "Missing": false
+        },
+        {
+          "Name": "file",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "bWtkaXIg"
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "XGdvXGZpbGU6IFRoZSBzeXN0ZW0gY2Fubm90IGZpbmQgdGhlIHBhdGggc3BlY2lmaWVkLg=="
+                }
+              ]
+            }
+          },
+          "Op": "mkdir",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "XGdvXGZpbGU="
+                }
+              ]
+            }
+          },
+          "Code": 3,
+          "Missing": true
+        },
+        {
+          "Name": "file/child",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "bWtkaXIg"
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "XGdvXGZpbGU6IFRoZSBzeXN0ZW0gY2Fubm90IGZpbmQgdGhlIHBhdGggc3BlY2lmaWVkLg=="
+                }
+              ]
+            }
+          },
+          "Op": "mkdir",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "XGdvXGZpbGU="
+                }
+              ]
+            }
+          },
+          "Code": 3,
+          "Missing": true
+        },
+        {
+          "Name": "missing/../file/child",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "bWtkaXIg"
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "XGdvXG1pc3NpbmcvLi4vZmlsZTogVGhlIHN5c3RlbSBjYW5ub3QgZmluZCB0aGUgcGF0aCBzcGVjaWZpZWQu"
+                }
+              ]
+            }
+          },
+          "Op": "mkdir",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "XGdvXG1pc3NpbmcvLi4vZmlsZQ=="
+                }
+              ]
+            }
+          },
+          "Code": 3,
+          "Missing": true
+        },
+        {
+          "Name": "raw-dot/./child",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": []
+            }
+          },
+          "Op": "",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": []
+            }
+          },
+          "Code": 0,
+          "Missing": false
+        },
+        {
+          "Name": "trailing///",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": []
+            }
+          },
+          "Op": "",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": []
+            }
+          },
+          "Code": 0,
+          "Missing": false
+        },
+        {
+          "Name": "sentinel/_eval/child",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "bWtkaXIg"
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "XGdvXHNlbnRpbmVsL19ldmFsOiBUaGUgc3lzdGVtIGNhbm5vdCBmaW5kIHRoZSBwYXRoIHNwZWNpZmllZC4="
+                }
+              ]
+            }
+          },
+          "Op": "mkdir",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "XGdvXHNlbnRpbmVsL19ldmFs"
+                }
+              ]
+            }
+          },
+          "Code": 3,
+          "Missing": true
+        },
+        {
+          "Name": "back\\slash/child",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": []
+            }
+          },
+          "Op": "",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": []
+            }
+          },
+          "Code": 0,
+          "Missing": false
+        },
+        {
+          "Name": "",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "bWtkaXIgOiBUaGUgc3lzdGVtIGNhbm5vdCBmaW5kIHRoZSBwYXRoIHNwZWNpZmllZC4="
+                }
+              ]
+            }
+          },
+          "Op": "mkdir",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": []
+            }
+          },
+          "Code": 3,
+          "Missing": true
+        },
+        {
+          "Name": "dir-alias/child",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": []
+            }
+          },
+          "Op": "",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": []
+            }
+          },
+          "Code": 0,
+          "Missing": false
+        },
+        {
+          "Name": "file-alias/child",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "bWtkaXIg"
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "XGdvXGZpbGUtYWxpYXM6IFRoZSBzeXN0ZW0gY2Fubm90IGZpbmQgdGhlIHBhdGggc3BlY2lmaWVkLg=="
+                }
+              ]
+            }
+          },
+          "Op": "mkdir",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "XGdvXGZpbGUtYWxpYXM="
+                }
+              ]
+            }
+          },
+          "Code": 3,
+          "Missing": true
+        },
+        {
+          "Name": "dangling/child",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "bWtkaXIg"
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "XGdvXGRhbmdsaW5nOiBDYW5ub3QgY3JlYXRlIGEgZmlsZSB3aGVuIHRoYXQgZmlsZSBhbHJlYWR5IGV4aXN0cy4="
+                }
+              ]
+            }
+          },
+          "Op": "mkdir",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "XGdvXGRhbmdsaW5n"
+                }
+              ]
+            }
+          },
+          "Code": 183,
+          "Missing": false
+        }
+      ],
+      "effects": {
+        "go": [
+          {
+            "name": "",
+            "kind": "directory"
+          },
+          {
+            "name": "YmFjaw==",
+            "kind": "directory"
+          },
+          {
+            "name": "YmFjay9zbGFzaA==",
+            "kind": "directory"
+          },
+          {
+            "name": "YmFjay9zbGFzaC9jaGlsZA==",
+            "kind": "directory"
+          },
+          {
+            "name": "ZGFuZ2xpbmc=",
+            "kind": "symlink",
+            "target": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "literal": "YWJzZW50"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "ZGlyLWFsaWFz",
+            "kind": "symlink",
+            "target": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "literal": "ZXhpc3Rpbmc="
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "ZXhpc3Rpbmc=",
+            "kind": "directory"
+          },
+          {
+            "name": "ZXhpc3RpbmcvY2hpbGQ=",
+            "kind": "directory"
+          },
+          {
+            "name": "ZmlsZQ==",
+            "kind": "file",
+            "data": "AP8NCg=="
+          },
+          {
+            "name": "ZmlsZS1hbGlhcw==",
+            "kind": "symlink",
+            "target": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "literal": "ZmlsZQ=="
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "bmV3",
+            "kind": "directory"
+          },
+          {
+            "name": "bmV3L2E=",
+            "kind": "directory"
+          },
+          {
+            "name": "bmV3L2EvYg==",
+            "kind": "directory"
+          },
+          {
+            "name": "cmF3LWRvdA==",
+            "kind": "directory"
+          },
+          {
+            "name": "cmF3LWRvdC9jaGlsZA==",
+            "kind": "directory"
+          },
+          {
+            "name": "c2VudGluZWw=",
+            "kind": "directory"
+          },
+          {
+            "name": "c2VudGluZWwvX2V2YWw=",
+            "kind": "file",
+            "data": "cmVuZGVyZXIgc2VudGluZWw="
+          },
+          {
+            "name": "dHJhaWxpbmc=",
+            "kind": "directory"
+          }
+        ]
+      }
+    },
+    "exit": {
+      "code": 0,
+      "signal": null
+    }
+  }
+]

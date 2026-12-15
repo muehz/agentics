@@ -1,0 +1,196 @@
+[
+  {
+    "request": {
+      "version": 1,
+      "id": "storage/directories-raw",
+      "platform": "darwin",
+      "roots": [
+        "case"
+      ],
+      "argv": [
+        {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              }
+            ]
+          }
+        }
+      ],
+      "cwd": {
+        "$path": {
+          "root": "case",
+          "encoding": "bytes",
+          "relative": ""
+        }
+      },
+      "environment": {},
+      "inputs": {
+        "names": [
+          "/i1kaXIvY2hpbGQ=",
+          "/y1kaXIvY2hpbGQ=",
+          "4oItZGlyL2NoaWxk",
+          "77+9LWRpci9jaGlsZA==",
+          "8J+YgC1kaXIvY2hpbGQ="
+        ],
+        "mode": 493,
+        "capability": [
+          {
+            "name": "/i1kaXI=",
+            "file": "EILSEQ",
+            "directory": "EILSEQ",
+            "symlink": "EILSEQ"
+          },
+          {
+            "name": "/y1kaXI=",
+            "file": "EILSEQ",
+            "directory": "EILSEQ",
+            "symlink": "EILSEQ"
+          },
+          {
+            "name": "4oItZGly",
+            "file": "EILSEQ",
+            "directory": "EILSEQ",
+            "symlink": "EILSEQ"
+          },
+          {
+            "name": "77+9LWRpcg==",
+            "file": "preserved",
+            "directory": "preserved",
+            "symlink": "preserved"
+          },
+          {
+            "name": "8J+YgC1kaXI=",
+            "file": "preserved",
+            "directory": "preserved",
+            "symlink": "preserved"
+          }
+        ]
+      },
+      "trees": {
+        "go": [
+          {
+            "name": "",
+            "kind": "directory",
+            "mode": 493
+          }
+        ],
+        "ts": [
+          {
+            "name": "",
+            "kind": "directory",
+            "mode": 493
+          }
+        ]
+      },
+      "controls": {
+        "umask": 18
+      },
+      "codec": "storage/directories-raw-v1",
+      "exits": [
+        {
+          "code": 0,
+          "signal": null
+        }
+      ]
+    },
+    "expected": {
+      "Rows": [
+        {
+          "Name": "/i1kaXIvY2hpbGQ=",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "bWtkaXIg"
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L3Jhdy1nby/+LWRpcjogaWxsZWdhbCBieXRlIHNlcXVlbmNl"
+                }
+              ]
+            }
+          },
+          "Missing": false
+        },
+        {
+          "Name": "/y1kaXIvY2hpbGQ=",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "bWtkaXIg"
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L3Jhdy1nby//LWRpcjogaWxsZWdhbCBieXRlIHNlcXVlbmNl"
+                }
+              ]
+            }
+          },
+          "Missing": false
+        },
+        {
+          "Name": "4oItZGlyL2NoaWxk",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "bWtkaXIg"
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "L3Jhdy1nby/igi1kaXI6IGlsbGVnYWwgYnl0ZSBzZXF1ZW5jZQ=="
+                }
+              ]
+            }
+          },
+          "Missing": false
+        },
+        {
+          "Name": "77+9LWRpci9jaGlsZA==",
+          "Error": null,
+          "Missing": false
+        },
+        {
+          "Name": "8J+YgC1kaXIvY2hpbGQ=",
+          "Error": null,
+          "Missing": false
+        }
+      ],
+      "Tree": [
+        {
+          "Name": "77+9LWRpcg==",
+          "Mode": 493
+        },
+        {
+          "Name": "77+9LWRpci9jaGlsZA==",
+          "Mode": 493
+        },
+        {
+          "Name": "8J+YgC1kaXI=",
+          "Mode": 493
+        },
+        {
+          "Name": "8J+YgC1kaXIvY2hpbGQ=",
+          "Mode": 493
+        }
+      ]
+    },
+    "exit": {
+      "code": 0,
+      "signal": null
+    }
+  }
+]

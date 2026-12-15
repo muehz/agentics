@@ -1,0 +1,114 @@
+[
+  {
+    "request": {
+      "version": 1,
+      "id": "storage/windows-file-info-nul",
+      "platform": "win32",
+      "roots": [
+        "case"
+      ],
+      "argv": [
+        {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              }
+            ]
+          }
+        }
+      ],
+      "cwd": {
+        "$path": {
+          "root": "case",
+          "encoding": "bytes",
+          "relative": ""
+        }
+      },
+      "environment": {},
+      "inputs": {
+        "suffix": "\u0000suffix",
+        "operations": [
+          "metadata",
+          "directory",
+          "fullpath",
+          "rename-source",
+          "rename-destination",
+          "link-source",
+          "link-destination"
+        ]
+      },
+      "trees": [
+        {
+          "name": "",
+          "kind": "directory",
+          "mode": 438
+        },
+        {
+          "name": "ZGVzdGluYXRpb24=",
+          "kind": "file",
+          "mode": 438,
+          "data": "REVTVElOQVRJT04tU0VOVElORUw="
+        },
+        {
+          "name": "c291cmNl",
+          "kind": "file",
+          "mode": 438,
+          "data": "U09VUkNFLVNFTlRJTkVM"
+        }
+      ],
+      "controls": {},
+      "codec": "storage/windows-file-info-nul-v1",
+      "exits": [
+        {
+          "code": 0,
+          "signal": null
+        }
+      ]
+    },
+    "expected": {
+      "Rows": [
+        {
+          "Name": "metadata",
+          "Detail": "invalid argument",
+          "Code": 536870951
+        },
+        {
+          "Name": "directory",
+          "Detail": "invalid argument",
+          "Code": 536870951
+        },
+        {
+          "Name": "fullpath",
+          "Detail": "invalid argument",
+          "Code": 536870951
+        },
+        {
+          "Name": "rename-source",
+          "Detail": "invalid argument",
+          "Code": 536870951
+        },
+        {
+          "Name": "rename-destination",
+          "Detail": "invalid argument",
+          "Code": 536870951
+        },
+        {
+          "Name": "link-source",
+          "Detail": "invalid argument",
+          "Code": 536870951
+        },
+        {
+          "Name": "link-destination",
+          "Detail": "invalid argument",
+          "Code": 536870951
+        }
+      ]
+    },
+    "exit": {
+      "code": 0,
+      "signal": null
+    }
+  }
+]

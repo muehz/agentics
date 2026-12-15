@@ -188,13 +188,7 @@ export async function run(
       context.evalsCheck ??
       (evalsInvocation === undefined
         ? runEvalsCheck
-        : (root) =>
-            runEvalsCheck(
-              root,
-              evalsInvocation.env,
-              undefined,
-              evalsInvocation.diagnostics,
-            )),
+        : (root) => runEvalsCheck(root, evalsInvocation.env)),
     tracked: context.tracked ?? skillsTrackedLookup(repoRoot, options.env),
     tree: new SkillsTreeModel(repoRoot, context.parseLines),
   };

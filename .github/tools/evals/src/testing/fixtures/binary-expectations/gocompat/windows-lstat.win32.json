@@ -1,0 +1,904 @@
+[
+  {
+    "request": {
+      "version": 1,
+      "id": "gocompat/windows-lstat",
+      "platform": "win32",
+      "roots": [
+        "case"
+      ],
+      "argv": [
+        {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              }
+            ]
+          }
+        }
+      ],
+      "cwd": {
+        "$path": {
+          "root": "case",
+          "encoding": "bytes",
+          "relative": ""
+        }
+      },
+      "environment": {
+        "AGENTICS_LSTAT_NAMES": [
+          {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "XGRpcmVjdG9yeQ=="
+                }
+              ]
+            }
+          },
+          {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "XGZpbGU="
+                }
+              ]
+            }
+          },
+          {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "XGZpbGUu"
+                }
+              ]
+            }
+          },
+          {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "XGZpbGUg"
+                }
+              ]
+            }
+          },
+          {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "XG1pc3Npbmc="
+                }
+              ]
+            }
+          },
+          {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "XG1pc3NpbmdcY2hpbGQ="
+                }
+              ]
+            }
+          },
+          {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "XGZpbGVcY2hpbGQ="
+                }
+              ]
+            }
+          },
+          {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "XGp1bmN0aW9u"
+                }
+              ]
+            }
+          },
+          {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "XGp1bmN0aW9uXA=="
+                }
+              ]
+            }
+          },
+          {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "XHN5bWxpbms="
+                }
+              ]
+            }
+          },
+          {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "XHN5bWxpbmtc"
+                }
+              ]
+            }
+          },
+          {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "XFw/XA=="
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "XGRpcmVjdG9yeQ=="
+                }
+              ]
+            }
+          },
+          {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "XFw/XEM6XA=="
+                }
+              ]
+            }
+          },
+          {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "XFw/XFVOQw=="
+                }
+              ]
+            }
+          },
+          {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "XFwuXE5VTA=="
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "inputs": [
+        {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              },
+              {
+                "literal": "XGRpcmVjdG9yeQ=="
+              }
+            ]
+          }
+        },
+        {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              },
+              {
+                "literal": "XGZpbGU="
+              }
+            ]
+          }
+        },
+        {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              },
+              {
+                "literal": "XGZpbGUu"
+              }
+            ]
+          }
+        },
+        {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              },
+              {
+                "literal": "XGZpbGUg"
+              }
+            ]
+          }
+        },
+        {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              },
+              {
+                "literal": "XG1pc3Npbmc="
+              }
+            ]
+          }
+        },
+        {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              },
+              {
+                "literal": "XG1pc3NpbmdcY2hpbGQ="
+              }
+            ]
+          }
+        },
+        {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              },
+              {
+                "literal": "XGZpbGVcY2hpbGQ="
+              }
+            ]
+          }
+        },
+        {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              },
+              {
+                "literal": "XGp1bmN0aW9u"
+              }
+            ]
+          }
+        },
+        {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              },
+              {
+                "literal": "XGp1bmN0aW9uXA=="
+              }
+            ]
+          }
+        },
+        {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              },
+              {
+                "literal": "XHN5bWxpbms="
+              }
+            ]
+          }
+        },
+        {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              },
+              {
+                "literal": "XHN5bWxpbmtc"
+              }
+            ]
+          }
+        },
+        {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "XFw/XA=="
+              },
+              {
+                "root": "case"
+              },
+              {
+                "literal": "XGRpcmVjdG9yeQ=="
+              }
+            ]
+          }
+        },
+        {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "XFw/XEM6XA=="
+              }
+            ]
+          }
+        },
+        {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "XFw/XFVOQw=="
+              }
+            ]
+          }
+        },
+        {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "XFwuXE5VTA=="
+              }
+            ]
+          }
+        }
+      ],
+      "trees": [
+        {
+          "name": "",
+          "kind": "directory",
+          "mode": 438
+        },
+        {
+          "name": "ZGlyZWN0b3J5",
+          "kind": "directory",
+          "mode": 438
+        },
+        {
+          "name": "ZmlsZQ==",
+          "kind": "file",
+          "mode": 438,
+          "data": "eA=="
+        },
+        {
+          "name": "anVuY3Rpb24=",
+          "kind": "symlink",
+          "mode": 438,
+          "target": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "XGRpcmVjdG9yeQ=="
+                }
+              ]
+            }
+          },
+          "reparseTag": 2684354563
+        },
+        {
+          "name": "c3ltbGluaw==",
+          "kind": "symlink",
+          "mode": 438,
+          "target": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "XGRpcmVjdG9yeQ=="
+                }
+              ]
+            }
+          },
+          "reparseTag": 2684354572
+        }
+      ],
+      "controls": {
+        "driveEnvironment": {
+          "=A:": "A:\\",
+          "=B:": "B:\\",
+          "=C:": "C:\\",
+          "=D:": "D:\\",
+          "=E:": "E:\\",
+          "=F:": "F:\\",
+          "=G:": "G:\\",
+          "=H:": "H:\\",
+          "=I:": "I:\\",
+          "=J:": "J:\\",
+          "=K:": "K:\\",
+          "=L:": "L:\\",
+          "=M:": "M:\\",
+          "=N:": "N:\\",
+          "=O:": "O:\\",
+          "=P:": "P:\\",
+          "=Q:": "Q:\\",
+          "=R:": "R:\\",
+          "=S:": "S:\\",
+          "=T:": "T:\\",
+          "=U:": "U:\\",
+          "=V:": "V:\\",
+          "=W:": "W:\\",
+          "=X:": "X:\\",
+          "=Y:": "Y:\\",
+          "=Z:": "Z:\\"
+        },
+        "fixtureDrive": "C:",
+        "symlinkAvailable": true
+      },
+      "codec": "gocompat/windows-lstat-v1",
+      "exits": [
+        {
+          "code": 0,
+          "signal": null
+        }
+      ]
+    },
+    "expected": [
+      {
+        "directory": true,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "name": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              },
+              {
+                "literal": "XGRpcmVjdG9yeQ=="
+              }
+            ]
+          }
+        },
+        "notExist": false,
+        "symlink": false
+      },
+      {
+        "directory": false,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "name": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              },
+              {
+                "literal": "XGZpbGU="
+              }
+            ]
+          }
+        },
+        "notExist": false,
+        "symlink": false
+      },
+      {
+        "directory": false,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "name": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              },
+              {
+                "literal": "XGZpbGUu"
+              }
+            ]
+          }
+        },
+        "notExist": false,
+        "symlink": false
+      },
+      {
+        "directory": false,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "name": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              },
+              {
+                "literal": "XGZpbGUg"
+              }
+            ]
+          }
+        },
+        "notExist": false,
+        "symlink": false
+      },
+      {
+        "directory": false,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "R2V0RmlsZUF0dHJpYnV0ZXNFeCA="
+              },
+              {
+                "root": "case"
+              },
+              {
+                "literal": "XG1pc3Npbmc6IFRoZSBzeXN0ZW0gY2Fubm90IGZpbmQgdGhlIGZpbGUgc3BlY2lmaWVkLg=="
+              }
+            ]
+          }
+        },
+        "name": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              },
+              {
+                "literal": "XG1pc3Npbmc="
+              }
+            ]
+          }
+        },
+        "notExist": true,
+        "symlink": false
+      },
+      {
+        "directory": false,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "R2V0RmlsZUF0dHJpYnV0ZXNFeCA="
+              },
+              {
+                "root": "case"
+              },
+              {
+                "literal": "XG1pc3NpbmdcY2hpbGQ6IFRoZSBzeXN0ZW0gY2Fubm90IGZpbmQgdGhlIHBhdGggc3BlY2lmaWVkLg=="
+              }
+            ]
+          }
+        },
+        "name": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              },
+              {
+                "literal": "XG1pc3NpbmdcY2hpbGQ="
+              }
+            ]
+          }
+        },
+        "notExist": true,
+        "symlink": false
+      },
+      {
+        "directory": false,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "R2V0RmlsZUF0dHJpYnV0ZXNFeCA="
+              },
+              {
+                "root": "case"
+              },
+              {
+                "literal": "XGZpbGVcY2hpbGQ6IFRoZSBzeXN0ZW0gY2Fubm90IGZpbmQgdGhlIHBhdGggc3BlY2lmaWVkLg=="
+              }
+            ]
+          }
+        },
+        "name": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              },
+              {
+                "literal": "XGZpbGVcY2hpbGQ="
+              }
+            ]
+          }
+        },
+        "notExist": true,
+        "symlink": false
+      },
+      {
+        "directory": false,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "name": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              },
+              {
+                "literal": "XGp1bmN0aW9u"
+              }
+            ]
+          }
+        },
+        "notExist": false,
+        "symlink": false
+      },
+      {
+        "directory": true,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "name": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              },
+              {
+                "literal": "XGp1bmN0aW9uXA=="
+              }
+            ]
+          }
+        },
+        "notExist": false,
+        "symlink": false
+      },
+      {
+        "directory": false,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "name": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              },
+              {
+                "literal": "XHN5bWxpbms="
+              }
+            ]
+          }
+        },
+        "notExist": false,
+        "symlink": true
+      },
+      {
+        "directory": true,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "name": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              },
+              {
+                "literal": "XHN5bWxpbmtc"
+              }
+            ]
+          }
+        },
+        "notExist": false,
+        "symlink": false
+      },
+      {
+        "directory": true,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "name": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "XFw/XA=="
+              },
+              {
+                "root": "case"
+              },
+              {
+                "literal": "XGRpcmVjdG9yeQ=="
+              }
+            ]
+          }
+        },
+        "notExist": false,
+        "symlink": false
+      },
+      {
+        "directory": true,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "name": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "XFw/XEM6XA=="
+              }
+            ]
+          }
+        },
+        "notExist": false,
+        "symlink": false
+      },
+      {
+        "directory": false,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "R2V0RmlsZVR5cGUgXFw/XFVOQzogaW52YWxpZCBhcmd1bWVudA=="
+              }
+            ]
+          }
+        },
+        "name": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "XFw/XFVOQw=="
+              }
+            ]
+          }
+        },
+        "notExist": false,
+        "symlink": false
+      },
+      {
+        "directory": false,
+        "error": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": []
+          }
+        },
+        "name": {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "literal": "XFwuXE5VTA=="
+              }
+            ]
+          }
+        },
+        "notExist": false,
+        "symlink": false
+      }
+    ],
+    "exit": {
+      "code": 0,
+      "signal": null
+    }
+  }
+]

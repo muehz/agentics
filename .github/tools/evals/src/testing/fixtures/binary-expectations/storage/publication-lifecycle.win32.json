@@ -1,0 +1,230 @@
+[
+  {
+    "request": {
+      "version": 1,
+      "id": "storage/publication-lifecycle",
+      "platform": "win32",
+      "roots": [
+        "case"
+      ],
+      "argv": [
+        {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              }
+            ]
+          }
+        }
+      ],
+      "cwd": {
+        "$path": {
+          "root": "case",
+          "encoding": "bytes",
+          "relative": ""
+        }
+      },
+      "environment": {},
+      "inputs": {
+        "cases": [
+          "short",
+          "write",
+          "write-close-remove",
+          "close",
+          "close-remove",
+          "chmod",
+          "chmod-remove",
+          "rename",
+          "candidate"
+        ],
+        "initial": "old",
+        "replacement": "new",
+        "mode": 384
+      },
+      "trees": [
+        {
+          "name": "",
+          "kind": "directory",
+          "mode": 438
+        },
+        {
+          "name": "ZmluYWw=",
+          "kind": "file",
+          "mode": 438,
+          "data": "b2xk"
+        }
+      ],
+      "controls": {},
+      "codec": "storage/publication-lifecycle-v1",
+      "exits": [
+        {
+          "code": 0,
+          "signal": null
+        }
+      ]
+    },
+    "expected": {
+      "Rows": [
+        {
+          "Case": "short",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "cHVibGljYXRpb24gZmFpbGVkOiBzaG9ydCB3cml0ZQ=="
+                }
+              ]
+            }
+          },
+          "Candidate": "ABSENT",
+          "Final": "old",
+          "Closes": 1,
+          "Removes": 1
+        },
+        {
+          "Case": "write",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "cHVibGljYXRpb24gZmFpbGVkOiB3cml0ZQ=="
+                }
+              ]
+            }
+          },
+          "Candidate": "ABSENT",
+          "Final": "old",
+          "Closes": 1,
+          "Removes": 1
+        },
+        {
+          "Case": "write-close-remove",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "cHVibGljYXRpb24gZmFpbGVkOiBpbmNvbXBsZXRlIGNhbmRpZGF0ZSByZXRhaW5lZCBhdCA8ZGlyPlxjYW5kaWRhdGU6IHdyaXRlCmNsb3NlCnJlbW92ZQ=="
+                }
+              ]
+            }
+          },
+          "Candidate": "n",
+          "Final": "old",
+          "Closes": 1,
+          "Removes": 1
+        },
+        {
+          "Case": "close",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "cHVibGljYXRpb24gZmFpbGVkOiBjbG9zZQ=="
+                }
+              ]
+            }
+          },
+          "Candidate": "ABSENT",
+          "Final": "old",
+          "Closes": 1,
+          "Removes": 1
+        },
+        {
+          "Case": "close-remove",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "cHVibGljYXRpb24gZmFpbGVkOiBpbmNvbXBsZXRlIGNhbmRpZGF0ZSByZXRhaW5lZCBhdCA8ZGlyPlxjYW5kaWRhdGU6IGNsb3NlCnJlbW92ZQ=="
+                }
+              ]
+            }
+          },
+          "Candidate": "new",
+          "Final": "old",
+          "Closes": 1,
+          "Removes": 1
+        },
+        {
+          "Case": "chmod",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "cHVibGljYXRpb24gZmFpbGVkOiBjaG1vZA=="
+                }
+              ]
+            }
+          },
+          "Candidate": "ABSENT",
+          "Final": "old",
+          "Closes": 1,
+          "Removes": 1
+        },
+        {
+          "Case": "chmod-remove",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "cHVibGljYXRpb24gZmFpbGVkOiBpbmNvbXBsZXRlIGNhbmRpZGF0ZSByZXRhaW5lZCBhdCA8ZGlyPlxjYW5kaWRhdGU6IGNobW9kCnJlbW92ZQ=="
+                }
+              ]
+            }
+          },
+          "Candidate": "new",
+          "Final": "old",
+          "Closes": 1,
+          "Removes": 1
+        },
+        {
+          "Case": "rename",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "cHVibGlzaCBmaW5hbDogY29tcGxldGUgY2FuZGlkYXRlIHJldGFpbmVkIGF0IDxkaXI+XGNhbmRpZGF0ZTogcmVuYW1l"
+                }
+              ]
+            }
+          },
+          "Candidate": "new",
+          "Final": "old",
+          "Closes": 1,
+          "Removes": 0
+        },
+        {
+          "Case": "candidate",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "Y2FuZGlkYXRl"
+                }
+              ]
+            }
+          },
+          "Candidate": "ABSENT",
+          "Final": "old",
+          "Closes": 0,
+          "Removes": 0
+        }
+      ]
+    },
+    "exit": {
+      "code": 0,
+      "signal": null
+    }
+  }
+]

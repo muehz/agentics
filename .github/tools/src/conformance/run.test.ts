@@ -18,7 +18,6 @@ import {
   runSkillsDomain,
   usage,
 } from "./registry.ts";
-import { SKIP_LINE } from "./domains/skills/eval-check.ts";
 import { main, SHORT_ANNOUNCEMENT } from "./run.ts";
 import { fakeHost } from "./testing/fake-host.ts";
 import { withSkillsRepo } from "./testing/skills-repo.ts";
@@ -145,13 +144,6 @@ test("the registered skills domain hands its evals runner the run's environment,
       assert.equal(host.stdout(), "PASS skills\n");
       assert.equal(host.stderr(), "");
       assert.equal(readFileSync(out, "utf8"), "from-options");
-
-      const skipped = fakeHost({
-        env: { AGX_EVALS_ROOT: path.join(scratch, "missing-evals") },
-      });
-      assert.equal(await main(argv, skipped), 0);
-      assert.equal(skipped.stdout(), "PASS skills\n");
-      assert.equal(skipped.stderr(), `${SKIP_LINE}\n`);
     });
   } finally {
     rmSync(scratch, { recursive: true, force: true });

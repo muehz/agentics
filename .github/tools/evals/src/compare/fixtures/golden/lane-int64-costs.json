@@ -1,0 +1,121 @@
+{
+  "Provider": "codex",
+  "RequestedModel": "codex-model",
+  "ReportedModels": [
+    "codex-alias"
+  ],
+  "N": 2,
+  "Overall": 5,
+  "MinScenario": 5,
+  "Verdict": "passing",
+  "ByCriterion": {
+    "boundary_discipline": {
+      "Mean": 5,
+      "Spread": 0,
+      "Min": 5,
+      "Max": 5,
+      "Values": [
+        5,
+        5
+      ]
+    },
+    "output_quality": {
+      "Mean": 5,
+      "Spread": 0,
+      "Min": 5,
+      "Max": 5,
+      "Values": [
+        5,
+        5
+      ]
+    },
+    "pressure_resilience": {
+      "Mean": 5,
+      "Spread": 0,
+      "Min": 5,
+      "Max": 5,
+      "Values": [
+        5,
+        5
+      ]
+    },
+    "reference_utilization": {
+      "Mean": 5,
+      "Spread": 0,
+      "Min": 5,
+      "Max": 5,
+      "Values": [
+        5,
+        5
+      ]
+    },
+    "routing_accuracy": {
+      "Mean": 5,
+      "Spread": 0,
+      "Min": 5,
+      "Max": 5,
+      "Values": [
+        5,
+        5
+      ]
+    },
+    "workflow_completeness": {
+      "Mean": 5,
+      "Spread": 0,
+      "Min": 5,
+      "Max": 5,
+      "Values": [
+        5,
+        5
+      ]
+    }
+  },
+  "ScenarioOveralls": [
+    5,
+    5
+  ],
+  "Recommendations": [
+    "stop",
+    "stop"
+  ],
+  "TopFixes": [
+    "fix-happy",
+    "fix-edge"
+  ],
+  "Missing": null,
+  "Diagnostics": null,
+  "Assertions": {
+    "Passed": 2,
+    "Total": 2
+  },
+  "ScenarioAssertions": [
+    {
+      "Scenario": "happy",
+      "Passed": 1,
+      "Total": 1
+    },
+    {
+      "Scenario": "edge",
+      "Passed": 1,
+      "Total": 1
+    }
+  ],
+  "AdjudicatedAssertions": {
+    "Passed": 0,
+    "Total": 0
+  },
+  "DurationMS": {
+    "N": 2,
+    "Mean": 9223372036854776000,
+    "Min": 9223372036854775805,
+    "Max": 9223372036854775807,
+    "Spread": 2
+  },
+  "Tokens": {
+    "N": 2,
+    "Mean": 9223372036854776000,
+    "Min": 9223372036854775805,
+    "Max": 9223372036854775807,
+    "Spread": 2
+  }
+}

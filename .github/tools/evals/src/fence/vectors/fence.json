@@ -1,0 +1,2072 @@
+[
+    {
+        "name": "marker-`-indent-0-length-2",
+        "lines": ["``", "code", "``", "outside"],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [false, false, false, false]
+    },
+    {
+        "name": "marker-`-indent-0-length-3",
+        "lines": ["```", "code", "```", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, false]
+    },
+    {
+        "name": "marker-`-indent-0-length-4",
+        "lines": ["````", "code", "````", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, false]
+    },
+    {
+        "name": "marker-`-indent-0-length-5",
+        "lines": ["`````", "code", "`````", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, false]
+    },
+    {
+        "name": "marker-`-indent-1-length-2",
+        "lines": [" ``", "code", " ``", "outside"],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [false, false, false, false]
+    },
+    {
+        "name": "marker-`-indent-1-length-3",
+        "lines": [" ```", "code", " ```", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, false]
+    },
+    {
+        "name": "marker-`-indent-1-length-4",
+        "lines": [" ````", "code", " ````", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, false]
+    },
+    {
+        "name": "marker-`-indent-1-length-5",
+        "lines": [" `````", "code", " `````", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, false]
+    },
+    {
+        "name": "marker-`-indent-2-length-2",
+        "lines": ["  ``", "code", "  ``", "outside"],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [false, false, false, false]
+    },
+    {
+        "name": "marker-`-indent-2-length-3",
+        "lines": ["  ```", "code", "  ```", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, false]
+    },
+    {
+        "name": "marker-`-indent-2-length-4",
+        "lines": ["  ````", "code", "  ````", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, false]
+    },
+    {
+        "name": "marker-`-indent-2-length-5",
+        "lines": ["  `````", "code", "  `````", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, false]
+    },
+    {
+        "name": "marker-`-indent-3-length-2",
+        "lines": ["   ``", "code", "   ``", "outside"],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [false, false, false, false]
+    },
+    {
+        "name": "marker-`-indent-3-length-3",
+        "lines": ["   ```", "code", "   ```", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, false]
+    },
+    {
+        "name": "marker-`-indent-3-length-4",
+        "lines": ["   ````", "code", "   ````", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, false]
+    },
+    {
+        "name": "marker-`-indent-3-length-5",
+        "lines": ["   `````", "code", "   `````", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, false]
+    },
+    {
+        "name": "marker-`-indent-4-length-2",
+        "lines": ["    ``", "code", "    ``", "outside"],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [false, false, false, false]
+    },
+    {
+        "name": "marker-`-indent-4-length-3",
+        "lines": ["    ```", "code", "    ```", "outside"],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [false, false, false, false]
+    },
+    {
+        "name": "marker-`-indent-4-length-4",
+        "lines": ["    ````", "code", "    ````", "outside"],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [false, false, false, false]
+    },
+    {
+        "name": "marker-`-indent-4-length-5",
+        "lines": ["    `````", "code", "    `````", "outside"],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [false, false, false, false]
+    },
+    {
+        "name": "marker-~-indent-0-length-2",
+        "lines": ["~~", "code", "~~", "outside"],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [false, false, false, false]
+    },
+    {
+        "name": "marker-~-indent-0-length-3",
+        "lines": ["~~~", "code", "~~~", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, false]
+    },
+    {
+        "name": "marker-~-indent-0-length-4",
+        "lines": ["~~~~", "code", "~~~~", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, false]
+    },
+    {
+        "name": "marker-~-indent-0-length-5",
+        "lines": ["~~~~~", "code", "~~~~~", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, false]
+    },
+    {
+        "name": "marker-~-indent-1-length-2",
+        "lines": [" ~~", "code", " ~~", "outside"],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [false, false, false, false]
+    },
+    {
+        "name": "marker-~-indent-1-length-3",
+        "lines": [" ~~~", "code", " ~~~", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, false]
+    },
+    {
+        "name": "marker-~-indent-1-length-4",
+        "lines": [" ~~~~", "code", " ~~~~", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, false]
+    },
+    {
+        "name": "marker-~-indent-1-length-5",
+        "lines": [" ~~~~~", "code", " ~~~~~", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, false]
+    },
+    {
+        "name": "marker-~-indent-2-length-2",
+        "lines": ["  ~~", "code", "  ~~", "outside"],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [false, false, false, false]
+    },
+    {
+        "name": "marker-~-indent-2-length-3",
+        "lines": ["  ~~~", "code", "  ~~~", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, false]
+    },
+    {
+        "name": "marker-~-indent-2-length-4",
+        "lines": ["  ~~~~", "code", "  ~~~~", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, false]
+    },
+    {
+        "name": "marker-~-indent-2-length-5",
+        "lines": ["  ~~~~~", "code", "  ~~~~~", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, false]
+    },
+    {
+        "name": "marker-~-indent-3-length-2",
+        "lines": ["   ~~", "code", "   ~~", "outside"],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [false, false, false, false]
+    },
+    {
+        "name": "marker-~-indent-3-length-3",
+        "lines": ["   ~~~", "code", "   ~~~", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, false]
+    },
+    {
+        "name": "marker-~-indent-3-length-4",
+        "lines": ["   ~~~~", "code", "   ~~~~", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, false]
+    },
+    {
+        "name": "marker-~-indent-3-length-5",
+        "lines": ["   ~~~~~", "code", "   ~~~~~", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, false]
+    },
+    {
+        "name": "marker-~-indent-4-length-2",
+        "lines": ["    ~~", "code", "    ~~", "outside"],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [false, false, false, false]
+    },
+    {
+        "name": "marker-~-indent-4-length-3",
+        "lines": ["    ~~~", "code", "    ~~~", "outside"],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [false, false, false, false]
+    },
+    {
+        "name": "marker-~-indent-4-length-4",
+        "lines": ["    ~~~~", "code", "    ~~~~", "outside"],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [false, false, false, false]
+    },
+    {
+        "name": "marker-~-indent-4-length-5",
+        "lines": ["    ~~~~~", "code", "    ~~~~~", "outside"],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [false, false, false, false]
+    },
+    {
+        "name": "info-backtick",
+        "lines": ["``` lang`code", "outside"],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [false, false]
+    },
+    {
+        "name": "info-backtick-separated",
+        "lines": ["``` lang `code`", "outside"],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [false, false]
+    },
+    {
+        "name": "tilde-info-backtick",
+        "lines": ["~~~ lang`code", "inside", "~~~", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, false]
+    },
+    {
+        "name": "short-closer",
+        "lines": ["````", "```", "inside", "````", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, true, false]
+    },
+    {
+        "name": "long-closer",
+        "lines": ["```", "inside", "`````", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, false]
+    },
+    {
+        "name": "tilde-short-closer",
+        "lines": ["~~~~", "~~~", "inside", "~~~~", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, true, false]
+    },
+    {
+        "name": "other-char-closer",
+        "lines": ["```", "~~~~", "inside", "```", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, true, false]
+    },
+    {
+        "name": "other-char-closer-tilde",
+        "lines": ["~~~", "````", "inside", "~~~", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, true, false]
+    },
+    {
+        "name": "closer-info",
+        "lines": ["```", "``` text", "inside", "```", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, true, false]
+    },
+    {
+        "name": "closer-backtick-info",
+        "lines": ["```", "``` `", "inside", "```", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, true, false]
+    },
+    {
+        "name": "four-spaces",
+        "lines": ["    ```", "outside"],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [false, false]
+    },
+    {
+        "name": "four-space-closer",
+        "lines": ["```", "    ```", "inside", "```", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, true, false]
+    },
+    {
+        "name": "tab-indent",
+        "lines": ["\t```", "inside", "\t```", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [false, false, false, false]
+    },
+    {
+        "name": "space-tab-indent",
+        "lines": ["   \t~~~", "inside", "~~~", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [false, false, true, true]
+    },
+    {
+        "name": "tab-four-spaces",
+        "lines": ["\t    ```", "inside", "```", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [false, false, true, true]
+    },
+    {
+        "name": "trim-unicode",
+        "lines": ["\u00a0```\u0085", "inside", "```\u0085", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, false]
+    },
+    {
+        "name": "bom-not-trimmed",
+        "lines": ["\ufeff```", "outside"],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [false, false]
+    },
+    {
+        "name": "unicode-space-closer",
+        "lines": ["```", "```\u2003", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, false]
+    },
+    {
+        "name": "unicode-space-before-marker",
+        "lines": ["\u3000~~~", "inside", "~~~", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, false]
+    },
+    {
+        "name": "unclosed-backtick",
+        "lines": ["```", "code", ""],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            }
+        ],
+        "container": [true, true, true]
+    },
+    {
+        "name": "unclosed-tilde",
+        "lines": ["~~~ language", "code", ""],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            }
+        ],
+        "container": [true, true, true]
+    },
+    {
+        "name": "crlf",
+        "lines": ["```\r\n", "inside\r\n", "```\r\n", "outside\r\n"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, false]
+    },
+    {
+        "name": "crlf-split",
+        "lines": ["```\r", "inside\r", "```\r", "outside\r"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, false]
+    },
+    {
+        "name": "empty-and-prose",
+        "lines": ["", "plain", " ` ` ` ", "~~", ""],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [false, false, false, false, false]
+    },
+    {
+        "name": "reopen-different-marker",
+        "lines": ["```", "```", "~~~", "inside", "~~~", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, true, true, false]
+    },
+    {
+        "name": "list-fence",
+        "lines": ["1. step", "    ```bash", "    code", "    ```", "outside"],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [false, true, true, true, false]
+    },
+    {
+        "name": "list-tab",
+        "lines": ["1. step", "\t~~~", "\tcode", "\t~~~", "outside"],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [false, true, true, true, false]
+    },
+    {
+        "name": "list-inline",
+        "lines": ["- ```", "  code", "  ```", "outside"],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            }
+        ],
+        "container": [true, true, true, false]
+    },
+    {
+        "name": "list-inline-tilde",
+        "lines": ["+ ~~~", "  code", "  ~~~", "outside"],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            }
+        ],
+        "container": [true, true, true, false]
+    },
+    {
+        "name": "nested-list",
+        "lines": [
+            "- a",
+            "  - b",
+            "",
+            "      ```",
+            "      code",
+            "      ```",
+            "outside"
+        ],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [false, false, false, true, true, true, false]
+    },
+    {
+        "name": "nested-ordered-list",
+        "lines": [
+            "1. a",
+            "   2. b",
+            "      ~~~",
+            "      code",
+            "      ~~~",
+            "outside"
+        ],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [false, false, true, true, true, false]
+    },
+    {
+        "name": "lazy-list-continuation",
+        "lines": ["- a", "  ```", "  code", "lazy", "outside"],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            }
+        ],
+        "container": [false, true, true, false, false]
+    },
+    {
+        "name": "list-outdent",
+        "lines": ["- a", "", "para", "", "    ```", "outside"],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [false, false, false, false, false, false]
+    },
+    {
+        "name": "list-blank-inside",
+        "lines": ["- ```", "", "  code", "  ```", "outside"],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            }
+        ],
+        "container": [true, true, true, true, false]
+    },
+    {
+        "name": "quote-fence",
+        "lines": ["\u003e ```", "\u003e code", "\u003e ```", "outside"],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, false]
+    },
+    {
+        "name": "quote-ends-fence",
+        "lines": ["\u003e ```", "\u003e code", "outside"],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, false]
+    },
+    {
+        "name": "nested-quote",
+        "lines": [
+            "\u003e \u003e ~~~",
+            "\u003e \u003e code",
+            "\u003e \u003e ~~~",
+            "outside"
+        ],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, false]
+    },
+    {
+        "name": "nested-quote-outdent",
+        "lines": [
+            "\u003e \u003e ```",
+            "\u003e \u003e code",
+            "\u003e outside",
+            "outside"
+        ],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, false, false]
+    },
+    {
+        "name": "quoted-list",
+        "lines": [
+            "\u003e 1. step",
+            "\u003e    ```",
+            "\u003e    code",
+            "\u003e    ```",
+            "outside"
+        ],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [false, true, true, true, false]
+    },
+    {
+        "name": "list-ends-with-quote",
+        "lines": ["\u003e - a", "", "    ```", "outside"],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [false, false, false, false]
+    },
+    {
+        "name": "quoted-four-spaces",
+        "lines": ["\u003e para", "\u003e     ```", "\u003e outside"],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [false, false, false]
+    },
+    {
+        "name": "quote-inside-fence",
+        "lines": ["```", "\u003e quote", "x", "```", "outside"],
+        "state": [
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, true, false]
+    },
+    {
+        "name": "extra-quote-inside-fence",
+        "lines": [
+            "\u003e ```",
+            "\u003e \u003e literal",
+            "\u003e ```",
+            "outside"
+        ],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, false]
+    },
+    {
+        "name": "list-marker-width",
+        "lines": [
+            "123456789. ```",
+            "           code",
+            "           ```",
+            "outside"
+        ],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, true, true, false]
+    },
+    {
+        "name": "overlong-list-marker",
+        "lines": ["1234567890. ```", "outside"],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [false, false]
+    },
+    {
+        "name": "list-five-spaces",
+        "lines": ["-     ```", "outside"],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [true, false]
+    },
+    {
+        "name": "bare-list-marker",
+        "lines": ["-", " ```", " code", " ```", "outside"],
+        "state": [
+            {
+                "step": false,
+                "open": false
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": true
+            },
+            {
+                "step": true,
+                "open": false
+            },
+            {
+                "step": false,
+                "open": false
+            }
+        ],
+        "container": [false, true, true, true, false]
+    }
+]

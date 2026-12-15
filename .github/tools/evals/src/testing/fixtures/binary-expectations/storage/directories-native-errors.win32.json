@@ -1,0 +1,405 @@
+[
+  {
+    "request": {
+      "version": 1,
+      "id": "storage/directories-native-errors",
+      "platform": "win32",
+      "roots": [
+        "case"
+      ],
+      "argv": [
+        {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              }
+            ]
+          }
+        }
+      ],
+      "cwd": {
+        "$path": {
+          "root": "case",
+          "encoding": "bytes",
+          "relative": ""
+        }
+      },
+      "environment": {},
+      "inputs": {
+        "names": [
+          "bad<name",
+          "bad|name",
+          "bad:name",
+          "bad\u0000name",
+          "NUL",
+          "sentinel",
+          "",
+          "existing"
+        ],
+        "mode": 493
+      },
+      "trees": {
+        "go": [
+          {
+            "name": "",
+            "kind": "directory",
+            "mode": 438
+          },
+          {
+            "name": "ZXhpc3Rpbmc=",
+            "kind": "directory",
+            "mode": 438
+          },
+          {
+            "name": "c2VudGluZWw=",
+            "kind": "file",
+            "mode": 438,
+            "data": "AP8NCg=="
+          }
+        ],
+        "ts": [
+          {
+            "name": "",
+            "kind": "directory",
+            "mode": 438
+          },
+          {
+            "name": "ZXhpc3Rpbmc=",
+            "kind": "directory",
+            "mode": 438
+          },
+          {
+            "name": "c2VudGluZWw=",
+            "kind": "file",
+            "mode": 438,
+            "data": "AP8NCg=="
+          }
+        ]
+      },
+      "controls": {
+        "conditions": {},
+        "outputTrees": {
+          "go": {
+            "path": {
+              "$pathText": {
+                "encoding": "bytes",
+                "parts": [
+                  {
+                    "root": "case"
+                  },
+                  {
+                    "literal": "XG5hdGl2ZS1nbw=="
+                  }
+                ]
+              }
+            },
+            "modes": true
+          }
+        }
+      },
+      "codec": "storage/directories-native-errors-v1",
+      "exits": [
+        {
+          "code": 0,
+          "signal": null
+        }
+      ]
+    },
+    "expected": {
+      "report": [
+        {
+          "Name": "bad<name",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "bWtkaXIg"
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "XG5hdGl2ZS1nb1xiYWQ8bmFtZTogVGhlIGZpbGVuYW1lLCBkaXJlY3RvcnkgbmFtZSwgb3Igdm9sdW1lIGxhYmVsIHN5bnRheCBpcyBpbmNvcnJlY3Qu"
+                }
+              ]
+            }
+          },
+          "Detail": "The filename, directory name, or volume label syntax is incorrect.",
+          "Op": "mkdir",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "XG5hdGl2ZS1nb1xiYWQ8bmFtZQ=="
+                }
+              ]
+            }
+          },
+          "Code": 123,
+          "Missing": false,
+          "Permission": false
+        },
+        {
+          "Name": "bad|name",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "bWtkaXIg"
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "XG5hdGl2ZS1nb1xiYWR8bmFtZTogVGhlIGZpbGVuYW1lLCBkaXJlY3RvcnkgbmFtZSwgb3Igdm9sdW1lIGxhYmVsIHN5bnRheCBpcyBpbmNvcnJlY3Qu"
+                }
+              ]
+            }
+          },
+          "Detail": "The filename, directory name, or volume label syntax is incorrect.",
+          "Op": "mkdir",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "XG5hdGl2ZS1nb1xiYWR8bmFtZQ=="
+                }
+              ]
+            }
+          },
+          "Code": 123,
+          "Missing": false,
+          "Permission": false
+        },
+        {
+          "Name": "bad:name",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "bWtkaXIg"
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "XG5hdGl2ZS1nb1xiYWQ6bmFtZTogVGhlIGRpcmVjdG9yeSBuYW1lIGlzIGludmFsaWQu"
+                }
+              ]
+            }
+          },
+          "Detail": "The directory name is invalid.",
+          "Op": "mkdir",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "XG5hdGl2ZS1nb1xiYWQ6bmFtZQ=="
+                }
+              ]
+            }
+          },
+          "Code": 267,
+          "Missing": false,
+          "Permission": false
+        },
+        {
+          "Name": "bad\u0000name",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "bWtkaXIg"
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "XG5hdGl2ZS1nb1xiYWQAbmFtZTogaW52YWxpZCBhcmd1bWVudA=="
+                }
+              ]
+            }
+          },
+          "Detail": "invalid argument",
+          "Op": "mkdir",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "XG5hdGl2ZS1nb1xiYWQAbmFtZQ=="
+                }
+              ]
+            }
+          },
+          "Code": 536870951,
+          "Missing": false,
+          "Permission": false
+        },
+        {
+          "Name": "NUL",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "bWtkaXIg"
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "XG5hdGl2ZS1nb1xOVUw6IFRoZSBzeXN0ZW0gY2Fubm90IGZpbmQgdGhlIHBhdGggc3BlY2lmaWVkLg=="
+                }
+              ]
+            }
+          },
+          "Detail": "The system cannot find the path specified.",
+          "Op": "mkdir",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "XG5hdGl2ZS1nb1xOVUw="
+                }
+              ]
+            }
+          },
+          "Code": 3,
+          "Missing": true,
+          "Permission": false
+        },
+        {
+          "Name": "sentinel",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "bWtkaXIg"
+                },
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "XG5hdGl2ZS1nb1xzZW50aW5lbDogVGhlIHN5c3RlbSBjYW5ub3QgZmluZCB0aGUgcGF0aCBzcGVjaWZpZWQu"
+                }
+              ]
+            }
+          },
+          "Detail": "The system cannot find the path specified.",
+          "Op": "mkdir",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "root": "case"
+                },
+                {
+                  "literal": "XG5hdGl2ZS1nb1xzZW50aW5lbA=="
+                }
+              ]
+            }
+          },
+          "Code": 3,
+          "Missing": true,
+          "Permission": false
+        },
+        {
+          "Name": "",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "bWtkaXIgOiBUaGUgc3lzdGVtIGNhbm5vdCBmaW5kIHRoZSBwYXRoIHNwZWNpZmllZC4="
+                }
+              ]
+            }
+          },
+          "Detail": "The system cannot find the path specified.",
+          "Op": "mkdir",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": []
+            }
+          },
+          "Code": 3,
+          "Missing": true,
+          "Permission": false
+        },
+        {
+          "Name": "existing",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": []
+            }
+          },
+          "Detail": "",
+          "Op": "",
+          "Path": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": []
+            }
+          },
+          "Code": 0,
+          "Missing": false,
+          "Permission": false
+        }
+      ],
+      "effects": {
+        "go": [
+          {
+            "name": "",
+            "kind": "directory",
+            "mode": 438
+          },
+          {
+            "name": "ZXhpc3Rpbmc=",
+            "kind": "directory",
+            "mode": 438
+          },
+          {
+            "name": "c2VudGluZWw=",
+            "kind": "file",
+            "mode": 438,
+            "data": "AP8NCg=="
+          }
+        ]
+      }
+    },
+    "exit": {
+      "code": 0,
+      "signal": null
+    }
+  }
+]

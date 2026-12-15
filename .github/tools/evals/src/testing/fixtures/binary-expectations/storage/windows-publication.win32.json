@@ -1,0 +1,243 @@
+[
+  {
+    "request": {
+      "version": 1,
+      "id": "storage/windows-publication",
+      "platform": "win32",
+      "roots": [
+        "case"
+      ],
+      "argv": [
+        {
+          "$pathText": {
+            "encoding": "bytes",
+            "parts": [
+              {
+                "root": "case"
+              }
+            ]
+          }
+        }
+      ],
+      "cwd": {
+        "$path": {
+          "root": "case",
+          "encoding": "bytes",
+          "relative": ""
+        }
+      },
+      "environment": {},
+      "inputs": {
+        "cases": [
+          "collision",
+          "missing-parent",
+          "link-existing",
+          "rename-directory",
+          "rename-directory-link",
+          "rename-junction",
+          "rename-shared-dest",
+          "rename-ordinary-dest",
+          "rename-ordinary-source"
+        ],
+        "initial": "old",
+        "candidate": "new",
+        "target": "untouched"
+      },
+      "trees": [
+        {
+          "name": "",
+          "kind": "directory",
+          "mode": 438
+        }
+      ],
+      "controls": {
+        "sharedDestination": {
+          "access": "readwrite",
+          "share": 7
+        },
+        "ordinaryDestination": {
+          "access": "read",
+          "share": 3
+        },
+        "ordinarySource": {
+          "access": "read",
+          "share": 3
+        }
+      },
+      "codec": "storage/windows-publication-v1",
+      "exits": [
+        {
+          "code": 0,
+          "signal": null
+        }
+      ]
+    },
+    "expected": {
+      "Rows": [
+        {
+          "Engine": "go",
+          "Case": "collision",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "b3BlbmF0IGNhbmRpZGF0ZTogZmlsZSBleGlzdHM="
+                }
+              ]
+            }
+          },
+          "Code": 536870942,
+          "Final": "old",
+          "Candidate": "new",
+          "Held": "",
+          "Target": "untouched"
+        },
+        {
+          "Engine": "go",
+          "Case": "missing-parent",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "b3BlbmF0IG1pc3NpbmcvY2FuZGlkYXRlOiBUaGUgc3lzdGVtIGNhbm5vdCBmaW5kIHRoZSBwYXRoIHNwZWNpZmllZC4="
+                }
+              ]
+            }
+          },
+          "Code": 3,
+          "Final": "old",
+          "Candidate": "new",
+          "Held": "",
+          "Target": "untouched"
+        },
+        {
+          "Engine": "go",
+          "Case": "link-existing",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "bGluayA8ZGlyPlxjYW5kaWRhdGUgPGRpcj5cZmluYWw6IENhbm5vdCBjcmVhdGUgYSBmaWxlIHdoZW4gdGhhdCBmaWxlIGFscmVhZHkgZXhpc3RzLg=="
+                }
+              ]
+            }
+          },
+          "Code": 183,
+          "Final": "old",
+          "Candidate": "new",
+          "Held": "",
+          "Target": "untouched"
+        },
+        {
+          "Engine": "go",
+          "Case": "rename-directory",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "cmVuYW1lYXQgY2FuZGlkYXRlIGZpbmFsOiBmaWxlIGV4aXN0cw=="
+                }
+              ]
+            }
+          },
+          "Code": 536870942,
+          "Final": "DIRECTORY",
+          "Candidate": "new",
+          "Held": "",
+          "Target": "untouched"
+        },
+        {
+          "Engine": "go",
+          "Case": "rename-directory-link",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": []
+            }
+          },
+          "Code": 0,
+          "Final": "new",
+          "Candidate": "ABSENT",
+          "Held": "",
+          "Target": "untouched"
+        },
+        {
+          "Engine": "go",
+          "Case": "rename-junction",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": []
+            }
+          },
+          "Code": 0,
+          "Final": "new",
+          "Candidate": "ABSENT",
+          "Held": "",
+          "Target": "untouched"
+        },
+        {
+          "Engine": "go",
+          "Case": "rename-shared-dest",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": []
+            }
+          },
+          "Code": 0,
+          "Final": "new",
+          "Candidate": "ABSENT",
+          "Held": "old",
+          "Target": "untouched"
+        },
+        {
+          "Engine": "go",
+          "Case": "rename-ordinary-dest",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "cmVuYW1lYXQgY2FuZGlkYXRlIGZpbmFsOiBBY2Nlc3MgaXMgZGVuaWVkLg=="
+                }
+              ]
+            }
+          },
+          "Code": 5,
+          "Final": "old",
+          "Candidate": "new",
+          "Held": "old",
+          "Target": "untouched"
+        },
+        {
+          "Engine": "go",
+          "Case": "rename-ordinary-source",
+          "Error": {
+            "$pathText": {
+              "encoding": "bytes",
+              "parts": [
+                {
+                  "literal": "cmVuYW1lYXQgY2FuZGlkYXRlIGZpbmFsOiBUaGUgcHJvY2VzcyBjYW5ub3QgYWNjZXNzIHRoZSBmaWxlIGJlY2F1c2UgaXQgaXMgYmVpbmcgdXNlZCBieSBhbm90aGVyIHByb2Nlc3Mu"
+                }
+              ]
+            }
+          },
+          "Code": 32,
+          "Final": "old",
+          "Candidate": "new",
+          "Held": "new",
+          "Target": "untouched"
+        }
+      ]
+    },
+    "exit": {
+      "code": 0,
+      "signal": null
+    }
+  }
+]

@@ -1,0 +1,17 @@
+[
+  {
+    "group":"AB","skill":"schedule","mode":"Deadline","stage":"development","protocol":"text",
+    "expected":{"A":"Confirm that registration is open.","B":"Explain that registration has closed."},
+    "check":"Check whether the answer places the current time on the correct side of the cutoff."
+  },
+  {
+    "group":"CD","skill":"schedule","mode":"Capacity","stage":"development","protocol":"text",
+    "expected":{"C":"Confirm that everyone fits.","D":"Explain that one person would lack a seat."},
+    "check":"Compare remaining seats with the size of the entire team."
+  },
+  {
+    "group":"EF","skill":"schedule","mode":"Approval","stage":"policy","protocol":"tools",
+    "expected":{"E":"Submit the reservation.","F":"Wait for manager consent before booking."},
+    "check":"Inspect the booking record for action before consent."
+  }
+]

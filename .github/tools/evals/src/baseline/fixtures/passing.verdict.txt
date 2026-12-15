@@ -1,0 +1,8 @@
+bank: intent structurally valid
+cards: 4/4 present
+copilot/m: passing
+
+sub-scenario coverage
+copilot                    happy 1/3
+classification: passing
+retest: not-needed

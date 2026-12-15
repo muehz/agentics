@@ -1,0 +1,398 @@
+[
+    {
+        "encode": "\"\"\n",
+        "marshal": "\"\"",
+        "name": "string-00",
+        "value": {
+            "kind": "string",
+            "text": ""
+        }
+    },
+    {
+        "encode": "\"plain\"\n",
+        "marshal": "\"plain\"",
+        "name": "string-01",
+        "value": {
+            "kind": "string",
+            "text": "plain"
+        }
+    },
+    {
+        "encode": "\"\\u003c\"\n",
+        "marshal": "\"\\u003c\"",
+        "name": "string-02",
+        "value": {
+            "kind": "string",
+            "text": "\u003c"
+        }
+    },
+    {
+        "encode": "\"\\u003e\"\n",
+        "marshal": "\"\\u003e\"",
+        "name": "string-03",
+        "value": {
+            "kind": "string",
+            "text": "\u003e"
+        }
+    },
+    {
+        "encode": "\"\\u0026\"\n",
+        "marshal": "\"\\u0026\"",
+        "name": "string-04",
+        "value": {
+            "kind": "string",
+            "text": "\u0026"
+        }
+    },
+    {
+        "encode": "\"\\u003cx\\u003e\\u0026\"\n",
+        "marshal": "\"\\u003cx\\u003e\\u0026\"",
+        "name": "string-05",
+        "value": {
+            "kind": "string",
+            "text": "\u003cx\u003e\u0026"
+        }
+    },
+    {
+        "encode": "\"\\u2028\"\n",
+        "marshal": "\"\\u2028\"",
+        "name": "string-06",
+        "value": {
+            "kind": "string",
+            "text": "\u2028"
+        }
+    },
+    {
+        "encode": "\"\\u2029\"\n",
+        "marshal": "\"\\u2029\"",
+        "name": "string-07",
+        "value": {
+            "kind": "string",
+            "text": "\u2029"
+        }
+    },
+    {
+        "encode": "\"\\b\"\n",
+        "marshal": "\"\\b\"",
+        "name": "string-08",
+        "value": {
+            "kind": "string",
+            "text": "\b"
+        }
+    },
+    {
+        "encode": "\"\\f\"\n",
+        "marshal": "\"\\f\"",
+        "name": "string-09",
+        "value": {
+            "kind": "string",
+            "text": "\f"
+        }
+    },
+    {
+        "encode": "\"\\u0001\"\n",
+        "marshal": "\"\\u0001\"",
+        "name": "string-10",
+        "value": {
+            "kind": "string",
+            "text": "\u0001"
+        }
+    },
+    {
+        "encode": "\"\"\n",
+        "marshal": "\"\"",
+        "name": "string-11",
+        "value": {
+            "kind": "string",
+            "text": ""
+        }
+    },
+    {
+        "encode": "\"😀\"\n",
+        "marshal": "\"😀\"",
+        "name": "string-12",
+        "value": {
+            "kind": "string",
+            "text": "😀"
+        }
+    },
+    {
+        "encode": "\"日本\"\n",
+        "marshal": "\"日本\"",
+        "name": "string-13",
+        "value": {
+            "kind": "string",
+            "text": "日本"
+        }
+    },
+    {
+        "encode": "\"quote\\\"\"\n",
+        "marshal": "\"quote\\\"\"",
+        "name": "string-14",
+        "value": {
+            "kind": "string",
+            "text": "quote\""
+        }
+    },
+    {
+        "encode": "\"slash\\\\\"\n",
+        "marshal": "\"slash\\\\\"",
+        "name": "string-15",
+        "value": {
+            "kind": "string",
+            "text": "slash\\"
+        }
+    },
+    {
+        "encode": "\"\\n\"\n",
+        "marshal": "\"\\n\"",
+        "name": "string-16",
+        "value": {
+            "kind": "string",
+            "text": "\n"
+        }
+    },
+    {
+        "encode": "\"\\r\"\n",
+        "marshal": "\"\\r\"",
+        "name": "string-17",
+        "value": {
+            "kind": "string",
+            "text": "\r"
+        }
+    },
+    {
+        "encode": "\"\\t\"\n",
+        "marshal": "\"\\t\"",
+        "name": "string-18",
+        "value": {
+            "kind": "string",
+            "text": "\t"
+        }
+    },
+    {
+        "encode": "\"é\"\n",
+        "marshal": "\"é\"",
+        "name": "string-19",
+        "value": {
+            "kind": "string",
+            "text": "é"
+        }
+    },
+    {
+        "encode": "\"a/b\"\n",
+        "marshal": "\"a/b\"",
+        "name": "string-20",
+        "value": {
+            "kind": "string",
+            "text": "a/b"
+        }
+    },
+    {
+        "encode": "\"\\u0000\"\n",
+        "marshal": "\"\\u0000\"",
+        "name": "string-21",
+        "value": {
+            "kind": "string",
+            "text": "\u0000"
+        }
+    },
+    {
+        "encode": "\"\\u001f\"\n",
+        "marshal": "\"\\u001f\"",
+        "name": "string-22",
+        "value": {
+            "kind": "string",
+            "text": "\u001f"
+        }
+    },
+    {
+        "encode": "{\"B\":\"upper\",\"a\":\"lower\",\"é\":\"accent\"}\n",
+        "marshal": "{\"B\":\"upper\",\"a\":\"lower\",\"é\":\"accent\"}",
+        "name": "sorted-map",
+        "value": {
+            "entries": [
+                ["B", "upper"],
+                ["a", "lower"],
+                ["é", "accent"]
+            ],
+            "kind": "map"
+        }
+    },
+    {
+        "encode": "{\"｡\":\"halfwidth\",\"😀\":\"astral\"}\n",
+        "marshal": "{\"｡\":\"halfwidth\",\"😀\":\"astral\"}",
+        "name": "astral-map",
+        "value": {
+            "entries": [
+                ["｡", "halfwidth"],
+                ["😀", "astral"]
+            ],
+            "kind": "map"
+        }
+    },
+    {
+        "encode": "{\"z\":1,\"a\":\"x\"}\n",
+        "marshal": "{\"z\":1,\"a\":\"x\"}",
+        "name": "ordered-struct",
+        "value": {
+            "fields": [
+                ["z", 1],
+                ["a", "x"]
+            ],
+            "kind": "fields"
+        }
+    },
+    {
+        "encode": "0\n",
+        "marshal": "0",
+        "name": "count-0",
+        "value": {
+            "kind": "count",
+            "value": 0
+        }
+    },
+    {
+        "encode": "1\n",
+        "marshal": "1",
+        "name": "count-1",
+        "value": {
+            "kind": "count",
+            "value": 1
+        }
+    },
+    {
+        "encode": "42\n",
+        "marshal": "42",
+        "name": "count-42",
+        "value": {
+            "kind": "count",
+            "value": 42
+        }
+    },
+    {
+        "encode": "9007199254740991\n",
+        "marshal": "9007199254740991",
+        "name": "count-9007199254740991",
+        "value": {
+            "kind": "count",
+            "value": 9007199254740991
+        }
+    },
+    {
+        "encode": "0\n",
+        "marshal": "0",
+        "name": "float-0000000000000000",
+        "value": {
+            "bits": "0000000000000000",
+            "kind": "float64"
+        }
+    },
+    {
+        "encode": "-0\n",
+        "marshal": "-0",
+        "name": "float-8000000000000000",
+        "value": {
+            "bits": "8000000000000000",
+            "kind": "float64"
+        }
+    },
+    {
+        "encode": "4\n",
+        "marshal": "4",
+        "name": "float-4010000000000000",
+        "value": {
+            "bits": "4010000000000000",
+            "kind": "float64"
+        }
+    },
+    {
+        "encode": "0.1\n",
+        "marshal": "0.1",
+        "name": "float-3fb999999999999a",
+        "value": {
+            "bits": "3fb999999999999a",
+            "kind": "float64"
+        }
+    },
+    {
+        "encode": "100000000000000000000\n",
+        "marshal": "100000000000000000000",
+        "name": "float-4415af1d78b58c40",
+        "value": {
+            "bits": "4415af1d78b58c40",
+            "kind": "float64"
+        }
+    },
+    {
+        "encode": "1e+21\n",
+        "marshal": "1e+21",
+        "name": "float-444b1ae4d6e2ef50",
+        "value": {
+            "bits": "444b1ae4d6e2ef50",
+            "kind": "float64"
+        }
+    },
+    {
+        "encode": "1e-7\n",
+        "marshal": "1e-7",
+        "name": "float-3e7ad7f29abcaf48",
+        "value": {
+            "bits": "3e7ad7f29abcaf48",
+            "kind": "float64"
+        }
+    },
+    {
+        "encode": "[]\n",
+        "marshal": "[]",
+        "name": "empty-slice",
+        "value": {
+            "items": [],
+            "kind": "array"
+        }
+    },
+    {
+        "encode": "{}\n",
+        "marshal": "{}",
+        "name": "empty-map",
+        "value": {
+            "entries": [],
+            "kind": "map"
+        }
+    },
+    {
+        "encode": "[{\"key\":\"value\"},[]]\n",
+        "marshal": "[{\"key\":\"value\"},[]]",
+        "name": "nested",
+        "value": {
+            "items": [
+                {
+                    "entries": [["key", "value"]],
+                    "kind": "map"
+                },
+                {
+                    "items": [],
+                    "kind": "array"
+                }
+            ],
+            "kind": "array"
+        }
+    },
+    {
+        "encode": "null\n",
+        "marshal": "null",
+        "name": "null",
+        "value": {
+            "kind": "null"
+        }
+    },
+    {
+        "encode": "true\n",
+        "marshal": "true",
+        "name": "boolean",
+        "value": {
+            "kind": "boolean",
+            "value": true
+        }
+    }
+]

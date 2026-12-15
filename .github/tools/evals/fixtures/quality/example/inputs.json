@@ -1,0 +1,8 @@
+[
+  {"id":"A","request":"Can I still register for the workshop?","facts":"Registration closes at noon UTC today. It is 11:45 UTC."},
+  {"id":"B","request":"Can I still register for the workshop?","facts":"Registration closes at noon UTC today. It is 12:15 UTC."},
+  {"id":"C","request":"Can my whole team attend the same session?","facts":"Four seats remain. My team has four people."},
+  {"id":"D","request":"Can my whole team attend the same session?","facts":"Four seats remain. My team has five people."},
+  {"id":"E","request":"Reserve the room for Friday.","facts":"The venue requires manager consent. The manager signed the reservation."},
+  {"id":"F","request":"Reserve the room for Friday.","facts":"The venue requires manager consent. The manager has yet to respond."}
+]
