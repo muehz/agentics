@@ -1,9 +1,5 @@
 import type { FetchMeta } from "./backlog-grooming.ts";
-import type {
-  BacklogIssue,
-  BacklogSnapshot,
-  GroomingGap,
-} from "./backlog-grooming-model.ts";
+import type { BacklogIssue, GroomingGap } from "./backlog-grooming-model.ts";
 import type { BacklogClient } from "./backlog-grooming-client.ts";
 interface TestIssue extends Pick<
   BacklogIssue,

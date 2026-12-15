@@ -7,19 +7,19 @@ import type {
   FeatureUpdate,
   GroomingGap,
 } from "./backlog-grooming-model.ts";
-export interface PlannedLink {
+interface PlannedLink {
   issue: number;
   feature: FeatureReference;
   setTask: boolean;
 }
-export interface PlannedMove {
+interface PlannedMove {
   issue: number;
   from: number;
   to: FeatureReference | null;
   reason: string;
   forced?: boolean;
 }
-export interface PlannedClose {
+interface PlannedClose {
   issue: number;
   reason: "not_planned" | "completed";
 }

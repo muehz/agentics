@@ -123,24 +123,24 @@ function commitAll(root: string, message: string): void {
   git(root, "commit", "--quiet", "--allow-empty", "-m", message);
 }
 
-// Applies `change` on top of the base commit, then each `then` step as its
+// Applies `change` on top of the base commit, then each follow-up as its
 // own commit, and returns the base commit id the check compares against.
 function repo(
   change: Change,
   {
     prepare,
-    then = [],
+    followUps = [],
     manifests = MANIFESTS,
   }: {
     prepare?: Change;
-    then?: Change[];
+    followUps?: Change[];
     manifests?: readonly string[];
   } = {},
 ): RepoFixture {
   const fx = initRepo(prepare, manifests);
   change(fx.root);
   commitAll(fx.root, "change");
-  for (const step of then) {
+  for (const step of followUps) {
     step(fx.root);
     commitAll(fx.root, "then");
   }
@@ -509,7 +509,7 @@ test("the merge-ref rejection dies when the fallback is always used", () => {
 test("without a merge commit the baseline is BASE_SHA, not HEAD^1", () => {
   const rel = ".claude-plugin/plugin.json";
   const fx = repo(bumpVersion(rel), {
-    then: [
+    followUps: [
       (root) => {
         const doc = readJson(root, ".codex-plugin/plugin.json");
         doc.description = "new words";
@@ -524,7 +524,7 @@ test("without a merge commit the baseline is BASE_SHA, not HEAD^1", () => {
 
 test("the non-merge baseline dies when HEAD^1 is always used", () => {
   const fx = repo(bumpVersion(".claude-plugin/plugin.json"), {
-    then: [
+    followUps: [
       (root) => {
         fs.writeFileSync(path.join(root, "notes.txt"), "x");
       },

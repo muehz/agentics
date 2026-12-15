@@ -15,14 +15,14 @@ export interface RunResult {
   stdout: string;
 }
 
-export interface RunOptions {
+interface RunOptions {
   cwd: string;
   env: NodeJS.ProcessEnv;
   /** Capture stdout and discard stderr. Otherwise the child inherits both. */
   capture?: boolean;
 }
 
-export type Runner = (
+type Runner = (
   command: string,
   args: string[],
   options: RunOptions,

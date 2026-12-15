@@ -69,7 +69,7 @@ const ROOT_PROSE = new Set([
   "THIRD_PARTY_NOTICES.md",
 ]);
 const MANIFESTS = new Set(CI_ASSET_PLUGIN_MANIFEST_PATHS);
-export function assetPath(value: string): boolean {
+function assetPath(value: string): boolean {
   return (
     ROOT_PROSE.has(value) ||
     MANIFESTS.has(value) ||

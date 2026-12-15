@@ -20,13 +20,13 @@ import {
   type GremlinsPackage,
 } from "./mutation-artifacts.ts";
 
-export type BaselineResult = GremlinsPackage["baseline"];
+type BaselineResult = GremlinsPackage["baseline"];
 interface CommandResult {
   status: number | null;
   error?: Error;
   signal?: NodeJS.Signals | null;
 }
-export type GremlinsRun = (
+type GremlinsRun = (
   command: string,
   args: unknown[],
   options: SpawnSyncOptions,
@@ -252,15 +252,4 @@ function main(argv: string[]) {
 
 if (import.meta.main) process.exit(main(process.argv.slice(2)));
 
-export {
-  baseline,
-  appendProbe,
-  excludePatterns,
-  gremlinsArgs,
-  runPackages,
-  sourceFiles,
-  goTest,
-  rootEnv,
-  ROOT,
-  MODULE,
-};
+export { baseline, appendProbe, excludePatterns, gremlinsArgs, runPackages };

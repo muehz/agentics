@@ -6,7 +6,7 @@ import {
 } from "./mutation-record.ts";
 
 type Identity = Omit<SurvivorGroup, "count" | "lines">;
-export type EquivalenceEntry = Identity & { reason: string };
+type EquivalenceEntry = Identity & { reason: string };
 export type WeeklyLedger =
   | { status: "valid"; entries: readonly EquivalenceEntry[] }
   | { status: "invalid"; issue: string };

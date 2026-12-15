@@ -263,7 +263,7 @@ function measurementsMatch(
   if (!object(config) || !object(config.tap)) return false;
   // The collector checks each area's mutate globs. Both a nonincremental
   // run and a forced incremental run exercise the full selected area.
-  const { mutate, fresh, tap, ...options } = expected;
+  const { mutate: _mutate, fresh: _fresh, tap, ...options } = expected;
   const { testFiles, ...runner } = config.tap;
   return (
     (config.incremental === false ||

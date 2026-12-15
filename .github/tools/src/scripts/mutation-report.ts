@@ -440,7 +440,7 @@ const SUMMARY_ROWS = 30;
 function summaryText(value: string) {
   const flat = value.replace(/[\s\p{Cc}\p{Cf}]+/gu, " ").trim();
   const limited = flat.length > 180 ? flat.slice(0, 179) + "…" : flat;
-  return limited.replace(/[&<>\\`*_\[\]~|!]/g, (c) => `&#${c.charCodeAt(0)};`);
+  return limited.replace(/[&<>\\`*_[\]~|!]/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 
 function boundedRows<T>(items: readonly T[], row: (item: T) => string) {

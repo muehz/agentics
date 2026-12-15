@@ -3,13 +3,13 @@ import {
   type BacklogState,
   type GroomingGap,
 } from "./backlog-grooming-model.ts";
-export interface FeatureMarker {
+interface FeatureMarker {
   run: string;
   ref: string;
   single: boolean;
   deps: number[];
 }
-export interface FeatureBody {
+interface FeatureBody {
   outcome: string;
   why: string;
   dependsOn: number[];
@@ -17,13 +17,13 @@ export interface FeatureBody {
   ref: string;
   single?: boolean;
 }
-export interface IndexChild {
+interface IndexChild {
   number: number;
   title: string;
   closed: boolean;
   pulls: number[];
 }
-export interface IndexFeature {
+interface IndexFeature {
   number: number;
   title: string;
   human: boolean;
@@ -32,7 +32,7 @@ export interface IndexFeature {
   priority: number;
   children: IndexChild[];
 }
-export type RenderedBacklogState = Omit<BacklogState, "lastCheck"> & {
+type RenderedBacklogState = Omit<BacklogState, "lastCheck"> & {
   lastCheck: unknown;
 };
 
@@ -389,7 +389,6 @@ function renderIndex(view: BacklogIndexView): string {
 export {
   inline,
   readState,
-  emptyState,
   readMarker,
   renderFeatureBody,
   readSection,
