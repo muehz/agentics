@@ -96,6 +96,11 @@ with no `state.tsv` starts an empty flow on its first row without a pre-existing
 - An unattended run ([unattended.md](../../routing/references/contracts/unattended.md)) cannot ask: it writes a `pause`
   row and reports the artifact as unapproved.
 
+For [guarded decisions](../../routing/references/contracts/output-discipline.md#decisions-and-evidence), keep each path,
+version and original `text=` hash available on request. Supplying evidence leaves the offer open. A missing required
+hash blocks the question and write. Preserve direct intake and
+[session plan](../../decompose/references/session-plan.md) materialization.
+
 Before offering routine combined approval and again before each guarded write, apply
 [solution questions](../../spec/references/draft.md#solution-questions). Read the latest `challenge spec.md` row with
 field 4 of the challenge record and **Further Notes** together. Return to `spec` on `pending` or any open question
@@ -106,10 +111,12 @@ no approval.
 **The spec on the routine tier.** A brief reads only `approve brief.md`. For initial plan readiness with a pending
 specification, resolve any required intent approval first. On the routine tier
 ([vocabulary](../../routing/references/contracts/vocabulary.md)) ask once, distinguishing approval of the spec from
-permission to start the plan. Record only what the answer covers. Guard each write separately with its shown hash and
-recheck the offer before each. Never approve a plan without required source approvals. Elevated work goes to `spec` for
-separate approval first. After readiness resolve a changed source with its owner, then repeat
-[plan readiness](plan-readiness.md).
+permission to start the plan. Record only what the answer covers. Recheck the offer before each write and use that
+artifact's original hash with `--expect-blob`. Guard the spec first. If it changed before approval, discard the combined
+offer and write neither approval. Spec-only consent leaves the plan pending. If the plan changes after spec approval,
+keep that approval, discard the plan offer and write no plan approval. Never approve a plan without required source
+approvals. Elevated work goes to `spec` for separate approval first. After readiness resolve a changed source with its
+owner, then repeat [plan readiness](plan-readiness.md).
 
 ### Resume reconciliation
 
@@ -197,8 +204,9 @@ Diagnose's three-attempt limit holds across implementers: see [two-strike-stop.m
        this branch now, as the first row after binding. Keep preflight read-only until then. Reuse that entry if
        interrupted during startup.
     3. When the invocation approved the artifact or Step 0 obtained a yes, use **Plan approval record**
-       ([standing-orders.md](standing-orders.md)) with the hash shown. For a brief write `approve brief.md`. Confirm
-       unrecorded orders under the same reference. A brief's orders are inside its approved text.
+       ([standing-orders.md](standing-orders.md)) with the original hash of the approved version. For a brief write
+       `approve brief.md`. Confirm unrecorded orders under the same reference. A brief's orders are inside its approved
+       text.
     4. Write this run's `enter run` if still due. Outside a lane follow it with `agx flow bind --folder <plan folder>`
        (an existing binding writes nothing). Recheck readiness after approvals and orders. Record any verified
        adjustment once, after entry and binding, then recheck. Finish [reconciliation](#resume-reconciliation) before

@@ -197,10 +197,10 @@ product, not style.
 
 ### Core epistemics
 
-[epistemics.md](references/epistemics.md) defines confidence tiers and phrasing (the synthesizer follows it in full):
+Follow [epistemics.md](references/epistemics.md) in full during synthesis.
 
-- **Cite everything:** every intent claim cites a commit, PR, ticket, doc, chat permalink, or comment; uncited claims
-  are labelled inference.
+- Cite each intent claim (commit, PR, ticket, doc, chat permalink or comment). Label interpretations `[Inferred]`
+  and unchecked outside claims `[Unverified]`.
 - **Prefer "appears to" over "because"** without direct explicit evidence.
 - **Surface contradictions:** show competing stories when evidence supports multiple interpretations.
 - **Never cite code as evidence of its own intent:** code shows mechanics, not motivation.
@@ -269,8 +269,8 @@ line pointing back to Confidence Summary without restating the harm; never drop 
 Include all 8 sections (full criteria and failure modes in
 [source-playbook.md#why-mode-report-and-failure-modes](references/source-playbook.md#why-mode-report-and-failure-modes)):
 **The Question**, **The Code in Question**, **What We Found** (`[Direct]`/`[Supported]` with citations), **What We Can
-Reasonably Infer** (`[Inferred]`, hedged), **Competing Hypotheses** (when applicable), **What We Don't Know** (searched
-queries including pickaxe `git log -S`/`-G`, unsearchable gaps, next contact), **Sources Consulted** (per-category
+Reasonably Infer** (`[Inferred]`, hedged), **Competing Hypotheses** (`[Speculative]` when applicable), **What We Don't
+Know** (`[Unknown]`, queries including pickaxe `git log -S`/`-G`, unsearchable gaps, next contact), **Sources Consulted** (per-category
 coverage map listing all seven categories by name — one line each, never collapsed into one bullet), and **Confidence Summary**.
 
 - **All empty:** state plainly that no record explains the decision, give the coverage map and code-only inference, and

@@ -119,8 +119,9 @@ task as verification deferred, with its owner, so `gate` reports it as not run.
 This preflight is a process gate ([gates.md](../../routing/references/contracts/gates.md#process-gate)). Name the cost
 once: without a feedback loop, implementation can proceed, but no mechanical check can establish its correctness. On the
 next reply that still declines, write one `waive verification-preflight` row whose `why` names the task IDs, and the
-user's reason or `none given`. The preview, the packets, and the run report show
-`Verification preflight waived — user override`, taken from that row. Proceed within the approved scope.
+user's reason or `none given`. Keep `Verification preflight waived — user override` in the packets. From that row, begin
+the waiver line in the preview and run report with “Waived by the user: verification preflight” and name the tasks left
+unverified without a mechanical check. Proceed within the approved scope.
 
 A waived task completes the same way as a deferred one: its `verify` row comes from its group's quality review alone,
 and every report names it as unverified. The waiver covers availability, not output dependencies, the quality review, or

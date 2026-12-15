@@ -62,9 +62,9 @@ the packet through Stage 1 and require fresh verification.
 Skipping Stage 1 is a process gate ([gates.md](../../routing/references/contracts/gates.md#process-gate)). Name the cost
 once: an unreviewed packet can send an implementer to build from a wrong or incomplete packet, and the group's quality
 review then catches the miss at the expensive end. On the next reply that still declines, comply and write one
-`waive stage-1` row whose `why` names the tasks, and the user's reason or `none given`. The preview and the run report
-show `Stage 1 review skipped — user override`, taken from that row. On resume honor it only for covered packets and
-scope.
+`waive stage-1` row whose `why` names the tasks, and the user's reason or `none given`. Use that row for the waiver line
+in the preview and run report. Begin it with “Waived by the user: Stage 1 review”. Name the tasks and explain that
+packet errors may go unnoticed until quality review. On resume honor it only for covered packets and scope.
 
 The waiver covers Stage 1 only. The group's quality review still runs.
 

@@ -11,8 +11,9 @@ otherwise, you produce confident-sounding guesses that mislead the user.
 
 ## Confidence Tiers
 
-Every claim in the final output must sit in one of these tiers. The tier determines which output section the claim goes
-in and how you phrase it.
+Assign every claim one confidence tier. The tier determines where it goes and how to phrase it. Separately, mark an
+attributed claim awaiting a check `[Unverified]` and name its source. Use `[Inferred]` for your interpretation of
+evidence.
 
 ### 1. Direct
 
