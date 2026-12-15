@@ -167,6 +167,134 @@ function problem(dir: string, pattern: RegExp) {
   return result;
 }
 
+function writeStatuses(
+  dir: string,
+  tool: "gremlins" | "stryker",
+  statuses: unknown[],
+) {
+  if (tool === "gremlins") {
+    const row = goPackage("./cmd/hook");
+    const file = row.result.files[0]!;
+    const template = file.mutations[0]!;
+    return write(dir, "hook", {
+      packages: [
+        {
+          ...row,
+          result: {
+            ...row.result,
+            files: [
+              {
+                ...file,
+                mutations: statuses.map((status) => ({ ...template, status })),
+              },
+            ],
+          },
+        },
+      ],
+    });
+  }
+  const file = tools + "/scripts/code.ts";
+  const entry = stryker(file).files[file]!;
+  const template = entry.mutants[0]!;
+  return write(dir, "tools-rest", {
+    files: {
+      [file]: {
+        ...entry,
+        mutants: statuses.map((status) => ({ ...template, status })),
+      },
+    },
+  });
+}
+
+for (const [tool, terminal, target] of [
+  [
+    "gremlins",
+    ["KILLED", "LIVED", "NOT COVERED", "TIMED OUT", "SKIPPED", "NOT VIABLE"],
+    "./cmd/hook",
+  ],
+  [
+    "stryker",
+    ["Killed", "Survived", "NoCoverage", "Timeout", "Ignored", "CompileError"],
+    "tools-rest",
+  ],
+] as const) {
+  test(`${tool} counts each terminal outcome and keeps the raw statuses`, (t) => {
+    const dir = matrix(t);
+    const statuses = terminal.flatMap((status, i) =>
+      Array<string>(i + 1).fill(status),
+    );
+    writeStatuses(dir, tool, statuses);
+    const result = collect(dir);
+    assert.deepEqual(result.issues, []);
+    assert.deepEqual(result.counts, {
+      killed: 1,
+      survived: 11,
+      uncovered: 3,
+      timedOut: 4,
+      excluded: 5,
+      nonviable: 6,
+    });
+    const raw = result.mutations.filter((m) => m.target === target);
+    assert.deepEqual(
+      raw.map((m) => m.status),
+      statuses,
+    );
+    assert.deepEqual(
+      result.survivors.filter((m) => m.target === target),
+      raw.slice(1, 3),
+    );
+  });
+}
+
+for (const [tool, status, detail] of [
+  ["stryker", "RuntimeError", /"RuntimeError"/],
+  ["stryker", "Pending", /"Pending"/],
+  ["gremlins", "RUNNABLE", /"RUNNABLE"/],
+  ["gremlins", "Survived", /unknown/],
+  ["stryker", "SKIPPED", /unknown/],
+  ["gremlins", undefined, /missing/],
+  ["stryker", null, /invalid/],
+  ["stryker", "constructor", /unknown/],
+] as const) {
+  test(`${tool} rejects an unaccounted mutant status ${String(status)} with a valid receipt`, (t) => {
+    const dir = matrix(t);
+    const known =
+      tool === "gremlins"
+        ? ["NOT VIABLE", "SKIPPED"]
+        : ["CompileError", "Ignored"];
+    writeStatuses(dir, tool, [...known, status]);
+    const result = collect(dir);
+    assert.equal(result.receipts.length, 9);
+    assert.equal(result.issues.length, 1);
+    assert.match(result.issues[0]!, /mutant status/);
+    assert.match(result.issues[0]!, detail);
+    assert.equal(result.counts.excluded, 1);
+    assert.equal(result.counts.nonviable, 1);
+    assert.ok(
+      result.mutations.some((m) => m.tool === tool && m.status === status),
+    );
+  });
+}
+
+test("a mutant timeout is terminal, but an interrupted job is incomplete", (t) => {
+  const dir = matrix(t);
+  const folder = writeStatuses(dir, "stryker", ["Timeout"]);
+  assert.deepEqual(collect(dir).issues, []);
+  fs.unlinkSync(path.join(folder, "receipt.json"));
+  const partial = problem(dir, /stryker tools-rest: missing receipt/);
+  fs.writeFileSync(
+    path.join(folder, "stryker-error.txt"),
+    "Stryker stopped after 0.25 minutes (--max-minutes); the run wrote no result.\n",
+  );
+  problem(dir, /stryker tools-rest: job timeout/);
+  fs.writeFileSync(
+    path.join(folder, "stryker-error.txt"),
+    "Original build failed\n",
+  );
+  problem(dir, /stryker tools-rest: tool failure/);
+  assert.equal(partial.counts.timedOut, 1);
+});
+
 test("a duplicate receipt cannot replace another target at the expected count", (t) => {
   const dir = matrix(t);
   const hook = path.join(dir, "mutation-417-2-hook");
@@ -204,7 +332,7 @@ test("the receipt must match the successful attempt, tool and raw digest", (t) =
 
 for (const [file, pattern] of [
   ["gremlins.json", /stryker tools-rest: unexpected gremlins.json/],
-  ["stryker-error.txt", /stryker tools-rest: unexpected stryker-error.txt/],
+  ["stryker-error.txt", /stryker tools-rest: tool failure/],
   ["stryker-skipped.txt", /stryker tools-rest: unexpected stryker-skipped.txt/],
   ["extra/stryker.json", /stryker tools-rest: unexpected extra/],
 ] as const)

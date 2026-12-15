@@ -29,7 +29,7 @@ interface Attempt {
   attempt: string;
 }
 
-/** One raw observation before status classification and equivalence filtering. */
+/** One observation retaining its raw tool status. */
 export interface WeeklyMutation {
   tool: Tool;
   target: string;
@@ -40,6 +40,35 @@ export interface WeeklyMutation {
   /** Stryker embeds source. Go source comes from the tested checkout. */
   source?: string;
 }
+
+/** Terminal mutant outcomes before equivalence filtering. */
+export interface WeeklyCounts {
+  killed: number;
+  survived: number;
+  uncovered: number;
+  timedOut: number;
+  excluded: number;
+  nonviable: number;
+}
+
+const outcomes: Record<Tool, ReadonlyMap<string, keyof WeeklyCounts>> = {
+  gremlins: new Map([
+    ["KILLED", "killed"],
+    ["LIVED", "survived"],
+    ["NOT COVERED", "uncovered"],
+    ["TIMED OUT", "timedOut"],
+    ["SKIPPED", "excluded"],
+    ["NOT VIABLE", "nonviable"],
+  ]),
+  stryker: new Map([
+    ["Killed", "killed"],
+    ["Survived", "survived"],
+    ["NoCoverage", "uncovered"],
+    ["Timeout", "timedOut"],
+    ["Ignored", "excluded"],
+    ["CompileError", "nonviable"],
+  ]),
+};
 
 const conformance = SOURCE_ROOTS[0] + "/conformance";
 const release = SOURCE_ROOTS[0] + "/release";
@@ -126,9 +155,13 @@ function readArtifact(
     problem("invalid artifact");
     return;
   }
-  for (const extra of files)
-    if (![file, "receipt.json", "entry.txt"].includes(extra))
+  for (const extra of files) {
+    if (entry.tool === "stryker" && extra === "stryker-error.txt") {
+      problem(strykerFailure(path.join(folder, extra)));
+    } else if (![file, "receipt.json", "entry.txt"].includes(extra)) {
       problem("unexpected " + extra);
+    }
+  }
   if (!files.includes(file)) {
     problem("missing " + file);
     return;
@@ -168,7 +201,30 @@ function readArtifact(
   return { report };
 }
 
-/** Collects raw observations, including partial results for diagnostics. Any issue disqualifies the run. */
+function strykerFailure(file: string) {
+  try {
+    const error = fs.readFileSync(file, "utf8").trim();
+    if (
+      /^Stryker stopped after \d+(?:\.\d+)?(?:e[+-]\d+)? minutes \(--max-minutes\); the run wrote no result\.$/.test(
+        error,
+      )
+    )
+      return "job timeout (stryker-error.txt)";
+  } catch {
+    return "invalid stryker-error.txt";
+  }
+  return "tool failure (stryker-error.txt)";
+}
+
+function incompleteStatus(status: unknown) {
+  if (status === undefined) return "missing";
+  if (!text(status)) return "invalid";
+  if (["RuntimeError", "Pending", "RUNNABLE"].includes(status))
+    return "unfinished " + JSON.stringify(status);
+  return "unknown";
+}
+
+/** Collects and counts raw observations, including partial results for diagnostics. Any issue disqualifies the run. */
 export function collectWeekly(
   dir: string,
   attempt: Attempt,
@@ -205,7 +261,30 @@ export function collectWeekly(
     } else readStryker(report, entry.target, problem, mutations);
   }
   for (const name of names) issues.push("unexpected artifact " + name);
-  return { issues, receipts, mutations };
+
+  const counts: WeeklyCounts = {
+    killed: 0,
+    survived: 0,
+    uncovered: 0,
+    timedOut: 0,
+    excluded: 0,
+    nonviable: 0,
+  };
+  const survivors: WeeklyMutation[] = [];
+  for (const mutation of mutations) {
+    const { tool, target, file, line, mutator, status } = mutation;
+    const outcome =
+      typeof status === "string" ? outcomes[tool].get(status) : undefined;
+    if (!outcome) {
+      issues.push(
+        `${tool} ${target}: ${incompleteStatus(status)} mutant status at ${file}:${line} (${mutator})`,
+      );
+      continue;
+    }
+    counts[outcome]++;
+    if (outcome === "survived") survivors.push(mutation);
+  }
+  return { issues, receipts, mutations, counts, survivors };
 }
 
 function object(value: unknown): value is Record<string, unknown> {
