@@ -9,6 +9,7 @@ import { pathToFileURL } from "node:url";
 import type { TestContext } from "node:test";
 import type { WeeklyRecord } from "./mutation-record.ts";
 import { weeklyTargets } from "./mutation-weekly.ts";
+import { gremlinsResult, strykerReport } from "./testing/mutation-reports.ts";
 import {
   strykerSection,
   gremlinsSection,
@@ -20,6 +21,8 @@ import {
 } from "./mutation-report.ts";
 
 const weeklyFile = ".github/tools/src/conformance/weekly-example.ts";
+const goFixtureFile = "weekly_fixture.go";
+const restFixturePackage = "./internal/weeklyfixture";
 
 function weeklyFixture(t: TestContext) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mutation-summary-"));
@@ -30,6 +33,15 @@ function weeklyFixture(t: TestContext) {
   const preload = path.join(dir, "preload.mjs");
   const calls = path.join(dir, "gh-calls");
   const responses = path.join(dir, "gh-responses.json");
+  const goSources = weeklyTargets
+    .filter(({ tool }) => tool === "gremlins")
+    .map(({ target }) =>
+      path.posix.join(
+        "hooks/go",
+        target === "rest" ? restFixturePackage : target,
+        goFixtureFile,
+      ),
+    );
   const env = {
     ...process.env,
     NODE_OPTIONS: "",
@@ -60,6 +72,13 @@ cp.spawnSync = (command, ...args) => command === 'go'
   ? { status: 0, stdout: 'github.com/muehz/agentics/hooks/go/internal/weeklyfixture\\n' }
   : spawnSync(command, ...args);
 cp.execFileSync = (command, args, ...rest) => {
+  if (command === 'git' && args[0] === 'cat-file' && args[1] === 'blob') {
+    const sources = ${JSON.stringify(goSources)};
+    const prefix = ${JSON.stringify(env.GITHUB_SHA + ":")};
+    if (args[2]?.startsWith(prefix) && sources.includes(args[2].slice(prefix.length))) {
+      return 'package weeklyfixture\\nvar sum = 1 + 2\\n';
+    }
+  }
   if (command !== 'gh') return execFileSync(command, args, ...rest);
   fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify(args) + '\\n');
   const fixture = JSON.parse(fs.readFileSync(${JSON.stringify(responses)}, 'utf8'));
@@ -85,7 +104,7 @@ syncBuiltinESMExports();
   for (const { tool, target, id } of weeklyTargets) {
     const folder = path.join(artifacts, `mutation-420-2-${id}`);
     fs.mkdirSync(folder, { recursive: true });
-    const pkg = id === "rest" ? "./internal/weeklyfixture" : target;
+    const pkg = id === "rest" ? restFixturePackage : target;
     const statuses = [
       "Survived",
       "Survived",
@@ -99,24 +118,38 @@ syncBuiltinESMExports();
       tool === "gremlins"
         ? {
             packages: [
-              { pkg, baseline: { pkg, ok: true }, result: { files: [] } },
+              {
+                pkg,
+                baseline: { pkg, ok: true },
+                result: gremlinsResult([
+                  {
+                    file_name: goFixtureFile,
+                    mutations: [
+                      {
+                        line: 2,
+                        column: 13,
+                        type: "ARITHMETIC_BASE",
+                        status: "KILLED",
+                      },
+                    ],
+                  },
+                ]),
+              },
             ],
           }
-        : {
-            files: {
-              [paths[id]!]: {
-                source: "// first\na++\na++",
-                mutants:
-                  id === "conformance"
-                    ? statuses.map((status, i) => ({
-                        status,
-                        mutatorName: "UpdateOperator",
-                        location: { start: { line: i === 0 ? 2 : 3 } },
-                      }))
-                    : [],
-              },
+        : strykerReport(target, {
+            [paths[id]!]: {
+              source: "// first\na++\na++",
+              mutants:
+                id === "conformance"
+                  ? statuses.map((status, i) => ({
+                      status,
+                      mutatorName: "UpdateOperator",
+                      location: { start: { line: i === 0 ? 2 : 3 } },
+                    }))
+                  : [],
             },
-          },
+          }),
     );
     fs.writeFileSync(path.join(folder, `${tool}.json`), raw);
     fs.writeFileSync(
@@ -159,7 +192,7 @@ test("weekly CLI reports a complete first run as unclassified and writes a seed 
   const seed = JSON.parse(fs.readFileSync(record, "utf8"));
   assert.equal(seed.complete, true);
   assert.deepEqual(seed.counts, {
-    killed: 1,
+    killed: 6,
     survived: 2,
     uncovered: 1,
     timedOut: 1,
@@ -294,7 +327,7 @@ test("weekly CLI compares the published attempt by count and shows file and curr
   );
   assert.match(
     compared.stdout,
-    /Killed 1, survived 2, timed out 1, uncovered 1, excluded 1, nonviable 1/,
+    /Killed 6, survived 2, timed out 1, uncovered 1, excluded 1, nonviable 1/,
   );
   assert.match(fs.readFileSync(calls, "utf8"), /"run","download","419"/);
 
@@ -426,6 +459,32 @@ test("weekly CLI withholds history when workflow outcomes or matrix artifacts ar
   );
   assert.doesNotMatch(unavailable.stdout, /New survivors:/);
   assert.equal(fs.existsSync(calls), false);
+});
+
+test("weekly CLI names every affected target before truncating repeated issues", (t) => {
+  const { artifacts, ledger, record, invoke } = weeklyFixture(t);
+  const noisy = path.join(artifacts, "mutation-420-2-shellwords");
+  for (let i = 0; i < 40; i++) {
+    fs.writeFileSync(
+      path.join(noisy, `extra-${String(i).padStart(2, "0")}.txt`),
+      "",
+    );
+  }
+  fs.renameSync(
+    path.join(artifacts, "mutation-420-2-tools-rest"),
+    path.join(path.dirname(artifacts), "removed"),
+  );
+  fs.unlinkSync(ledger);
+  const run = invoke([], record, "fixture");
+  assert.equal(run.status, 1, run.stderr);
+  assert.match(run.stdout, /weekly equivalence ledger: missing file/);
+  assert.match(run.stdout, /stryker tools-rest: missing artifact/);
+  assert.match(
+    run.stdout,
+    /gremlins .\/internal\/shellwords: unexpected extra-00\.txt \(40 issues\)/,
+  );
+  assert.match(run.stdout, /9 more entries omitted/);
+  assert.doesNotMatch(run.stdout, /extra-39\.txt/);
 });
 
 test("weekly CLI surfaces a failed write even when all current reports are present", (t) => {

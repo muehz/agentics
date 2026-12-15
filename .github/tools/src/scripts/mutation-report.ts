@@ -470,6 +470,41 @@ function runIdentity(record: WeeklyRecord) {
   return `run ${record.run}, attempt ${record.attempt}, commit \`${record.sha}\``;
 }
 
+function evidenceIssues({ issues, targets }: WeeklyRecord) {
+  const labels = new Set(
+    targets.map(({ tool, target }) => `${tool} ${target}`),
+  );
+  const affected = new Map<string, { firstIssue: string; count: number }>();
+  const global: string[] = [];
+  const details: string[] = [];
+  for (const issue of issues) {
+    const label = issue.split(": ", 1)[0]!;
+    const previous = affected.get(label);
+    if (previous) {
+      previous.count++;
+      details.push(issue);
+    } else if (labels.has(label)) {
+      affected.set(label, { firstIssue: issue, count: 1 });
+    } else if (issue.startsWith("unexpected artifact ")) {
+      details.push(issue);
+    } else {
+      global.push(issue);
+    }
+  }
+  const bullet = (issue: string) => `- ${summaryText(issue)}`;
+  return [
+    ...boundedRows(global, bullet),
+    ...Array.from(
+      affected.values(),
+      ({ firstIssue, count }) =>
+        bullet(firstIssue) + (count > 1 ? ` (${count} issues)` : ""),
+    ),
+    ...(details.length
+      ? ["", "Additional details", "", ...boundedRows(details, bullet)]
+      : []),
+  ];
+}
+
 function weeklyMarkdown(
   current: WeeklyRecord,
   ledger: ReturnType<typeof readWeeklyLedger>,
@@ -493,12 +528,7 @@ function weeklyMarkdown(
     "",
   ];
   if (current.issues.length)
-    parts.push(
-      "### Evidence issues",
-      "",
-      ...boundedRows(current.issues, (issue) => `- ${summaryText(issue)}`),
-      "",
-    );
+    parts.push("### Evidence issues", "", ...evidenceIssues(current), "");
   parts.push("### Survivor classification", "");
   const columns = "| Tool | File | Lines | Mutator | Source |";
   const rules = "| --- | --- | --- | --- | --- |";
