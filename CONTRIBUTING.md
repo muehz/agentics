@@ -299,6 +299,13 @@ The freshness check also reads the Go version the linker recorded in the rebuilt
 `go` directive in `hooks/go/go.mod`. Build with a toolchain of that version, or the rebuilt binaries fail
 `freshness-toolchain-drift`.
 
+**To reproduce a guard block**, pass one sanitized provider payload or a detection log with a synthetic command to
+`npm run --silent fixture:capture` on stdin. See
+[Capture a guard regression](hooks/README.md#capture-a-guard-regression) for Bash and PowerShell examples, refusal cases
+and redaction limits. Supply all three observed decisions. The helper replays the block and prints a single candidate on
+success. Review the output for private data and fidelity before manually adding it to the shared fixture. On failure,
+use the stderr guidance to revise the request. Keep original logs and session data out of commits and issue reports.
+
 **If you added a fixture, testdata directory, or golden file:** add it to `.prettierignore` in the same commit. That
 file matters because the tests compare those bytes exactly, several fixtures are malformed JSON on purpose, and prettier
 errors rather than warns on them.

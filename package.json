@@ -12,6 +12,7 @@
     "scripts": {
         "prepare": "node .github/tools/src/scripts/install-hooks.ts",
         "worktree:setup": "node .github/tools/src/scripts/setup-worktree.ts",
+        "fixture:capture": "node .github/tools/src/scripts/fixture-capture.ts",
         "plugin:setup": "node .github/tools/src/plugin/cli.ts",
         "plugin:status": "node .github/tools/src/plugin/cli.ts --status",
         "plugin:teardown": "node .github/tools/src/plugin/cli.ts --teardown",
