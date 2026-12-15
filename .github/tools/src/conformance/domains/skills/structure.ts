@@ -66,19 +66,46 @@ function cells(row: string): string[] {
     .map((cell) => cell.trim());
 }
 
-const KIND = /\b(?:cannot|better elsewhere|safety stop)\b/i;
+const KIND = /^(?:cannot|better elsewhere|safety stop)$/i;
 
-// The list marker supplies precedence. Accept field labels or separators
-// between the input and its owner, including wrapped example text.
+// Read positions before testing the kind. Both the request and the reason
+// may say e.g. "cannot" without classifying the route.
 function routingItem(item: string): boolean {
-  const [before, after] = item.replace(/[`*]/g, "").split(KIND);
-  const inputAndOwner = (before ?? "")
-    .replace(/\b(?:input(?: signal)?|owner|use this instead|kind)\s*:/gi, "|")
-    .split(/\||→|->|—|;|:\s|\s+-\s+|\s+to\s+|\s+(?=\/)/)
-    .filter((field) => /\w/.test(field));
+  const text = item.replace(/[`*]/g, "").trim().replace(/\s+/g, " ");
+  if (/^(?:order|input(?: signal)?)\s*:/i.test(text)) {
+    const parts = text
+      .split(
+        /\b(order|input(?: signal)?|owner|use this instead|kind|why|reason)\s*:\s*/i,
+      )
+      .slice(1);
+    if (/^order$/i.test(parts[0] ?? "")) parts.splice(0, 2);
+    const [input, signal, owner, target, kind, value, why, reason] = parts;
+    return (
+      parts.length === 8 &&
+      /^input(?: signal)?$/i.test(input ?? "") &&
+      /\w/.test(signal ?? "") &&
+      /^(?:owner|use this instead)$/i.test(owner ?? "") &&
+      /\w/.test(target ?? "") &&
+      /^kind$/i.test(kind ?? "") &&
+      KIND.test((value ?? "").replace(/[\s.;,|→—-]+$/, "")) &&
+      /^(?:why|reason)$/i.test(why ?? "") &&
+      /\w/.test(reason ?? "")
+    );
+  }
+  // A parenthesized kind can introduce the explanation after the owner.
+  const fields = text
+    .replace(/\(([^()]+)\)\s*(?:because\s+|[.,:—-]\s*)/i, "|$1|")
+    .split(/\||→|->|—|;|\s+-\s+/)
+    .map((field) => field.trim());
+  if (fields.length === 3 && /\s+to\s+/i.test(fields[0] ?? "")) {
+    const route = fields.shift() ?? "";
+    fields.unshift(...route.split(/\s+to\s+/i));
+  }
+  if (fields.length === 5 && /^\d+$/.test(fields[0] ?? "")) fields.shift();
   return (
-    inputAndOwner.length >= 2 &&
-    /\w/.test((after ?? "").replace(/\b(?:why|reason)\s*:/i, ""))
+    fields.length === 4 &&
+    fields.every((field) => /\w/.test(field)) &&
+    KIND.test(fields[2] ?? "")
   );
 }
 
@@ -101,8 +128,7 @@ function routingProblem(example: string): string | undefined {
       if (row.length !== header.length || !row.every(Boolean))
         return "has an incomplete row";
       const kind = row[offset + 2]?.replace(/[`*]/g, "") ?? "";
-      if (KIND.exec(kind)?.[0] !== kind)
-        return `has an unknown kind "${printable(kind)}"`;
+      if (!KIND.test(kind)) return `has an unknown kind "${printable(kind)}"`;
     }
     return undefined;
   }

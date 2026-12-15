@@ -223,6 +223,42 @@ test("Forge ignores historical examples and custom names outside the declaration
   );
 });
 
+test("Forge reads the list kind from its field even when the input or reason mentions another kind", () => {
+  const examples = [
+    "Input: Users cannot sign in. Owner: ops. Kind: safety stop. Why: Active outage.",
+    "Order: 2. Input signal: Check a PR. Use this instead: review. Kind: cannot. Reason: Better elsewhere is optional.",
+    "Users cannot sign in → ops → safety stop → Active outage.",
+    "Users cannot sign in → ops (safety stop) because customers are affected.",
+    "Review the diff → `/review` (cannot) — The request needs a local assessment.",
+    "Route the outage to ops (safety stop) because customers are affected.",
+    "2 → Review a change → team-review → cannot → The review is local.",
+    "Review a change | team-review | cannot | The input mentions a safety stop.",
+  ];
+  for (const item of examples) {
+    assert.deepEqual(
+      guideFindings(guide.replace(routes, `1. ${item}\n`)),
+      [],
+      item,
+    );
+  }
+});
+
+for (const item of [
+  "Input: Review. Owner: review. Kind: . Why: This skill cannot review diffs.",
+  "Input signal: Review. Use this instead: . Kind: cannot. Why: Review is local.",
+  "Review → review → → This skill cannot review diffs.",
+  "Review | review | unknown | This skill cannot review diffs.",
+  "Review → review → cannot →",
+  "→ review → cannot → Review is local.",
+]) {
+  test(`Forge rejects missing or invalid list fields in ${item}`, () => {
+    const got = guideFindings(guide.replace(routes, `1. ${item}\n`));
+    assert.equal(got.length, 1);
+    assert.equal(got[0]?.rule, ROUTING_SECTION_RULE);
+    assert.match(got[0]?.message ?? "", /incomplete ordered list item/);
+  });
+}
+
 for (const [name, copy, reason] of [
   [
     "missing Kind column",
