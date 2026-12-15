@@ -90,7 +90,8 @@ pass from [../verdict-synthesis.md](../verdict-synthesis.md) over your own findi
 ## The review verdict
 
 The verdict follows from the open tally, as [severity.md](../../../routing/references/contracts/severity.md#verdicts)
-defines it. An open finding is a Critical or Important finding that is not Dismissed, whatever its bucket.
+defines it. Count open Critical, Important and Minor findings across buckets. Exclude valid dismissals. Only open
+Critical and Important findings affect the verdict.
 
 | Open tally                                                     | Review verdict     |
 | -------------------------------------------------------------- | ------------------ |
@@ -131,7 +132,7 @@ and how to fix it when that is not obvious.
 
 ### Dismissed
 
-[Every rejected finding, one line each, naming the filter or the evidence that rejected it. Never omitted.]
+- **<severity>** <rejected finding> — the filter or evidence that rejected it. One line each. Never omit this section.
 
 ### Assessment
 
@@ -162,9 +163,8 @@ and how to fix it when that is not obvious.
 - **Informational** Excluded projects are hard-coded (config.ts:12); a config file would help portability later.
 
 ### Dismissed
-- "summarize() should take an options object": I would have done it differently; the two current arguments cause no
-  named failure.
-- "fetchAll() could return null here": hypothetical; the only caller (indexer.ts:88) passes a checked array.
+- **Minor** "Use an options object" (summarizer.ts:85) — preference only. Two arguments cause no named failure.
+- **Important** "fetchAll() could return null" — both return paths yield arrays (indexer.ts:74-81).
 
 ### Assessment
 
