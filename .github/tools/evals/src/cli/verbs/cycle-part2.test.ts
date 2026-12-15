@@ -136,7 +136,7 @@ const copyInputs =
     building();
     for (const rel of [
       `skills/${skill}/SKILL.md`,
-      `evals/skills/${skill}.md`,
+      `.github/evals/skills/${skill}.md`,
     ]) {
       mkdirSync(dirname(join(out, rel)), { recursive: true });
       writeFileSync(join(out, rel), readFileSync(join(repo, rel)));

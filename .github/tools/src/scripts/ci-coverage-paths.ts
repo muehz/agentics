@@ -27,7 +27,7 @@ export type Report = (message: string) => void;
 export type Env = Readonly<Record<string, string | undefined>>;
 
 const COVERED =
-  /^(?:\.github\/tools|evals|hooks|skills|\.github\/workflows|\.github\/release)\/|^package[^/]*\.json$/;
+  /^(?:\.github\/tools|\.github\/evals|hooks|skills|\.github\/workflows|\.github\/release)\/|^package[^/]*\.json$/;
 const NULL_SHA = /^0+$/;
 
 // Starts git without a shell, through the shared launch plan, so a Windows `.cmd` shim is never spawned directly.

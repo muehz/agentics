@@ -220,11 +220,11 @@ export function scenarios(_options: { repoRoot: string }): Scenario[] {
       name: "cycle:preflight-bank",
       args: ["--skill", "handoff", "--claude", claude, ...out],
       setup: (sandbox) => {
-        const bank = sandbox.read("evals/skills/handoff.md").toString();
+        const bank = sandbox.read(".github/evals/skills/handoff.md").toString();
         if (!bank.includes("\n## edge\n"))
           throw new Error("cycle:preflight-bank: the handoff bank has no edge");
         sandbox.write(
-          "evals/skills/handoff.md",
+          ".github/evals/skills/handoff.md",
           bank.replace("\n## edge\n", "\n## edgy\n"),
         );
         sandbox.commitAll("break the bank", fixtureDate);

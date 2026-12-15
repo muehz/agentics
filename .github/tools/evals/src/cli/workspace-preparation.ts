@@ -11,6 +11,7 @@ import { nodeFsPath } from "../platform/fs-path.ts";
 import { addProgressFlag } from "../progress/flag.ts";
 import { workspaceSupportError } from "../provider/argv.ts";
 import type { Lane } from "../provider/types.ts";
+import { EVALS_WORKSPACE_DIR } from "../repo/eval-paths.ts";
 import { resolveRepoPath } from "../repo/paths.ts";
 import { marker, repoRoot } from "../repo/root.ts";
 import {
@@ -57,7 +58,7 @@ function parseWorkspace(
   const skill = flags.value(
     "skill",
     repeatRejecting(),
-    "skill name for evals/workspace/<skill>.md",
+    `skill name for ${EVALS_WORKSPACE_DIR}/<skill>.md`,
   );
   const scenario = flags.value(
     "scenario",

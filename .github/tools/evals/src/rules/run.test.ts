@@ -12,7 +12,7 @@ test("record failures precede bank failures", () => {
   const s = createSandbox();
   try {
     s.write("skills/sample/SKILL.md", "skill");
-    s.write("evals/skills/README.md", "banks");
+    s.write(".github/evals/skills/README.md", "banks");
     const result = runRules(s.root);
     assert.equal(result.error, null);
     assert.deepEqual(
@@ -42,10 +42,15 @@ test("an audit error retains failures from completed groups", () => {
 test("an audit error stops before later groups", () => {
   const s = createSandbox();
   try {
-    mkdirSync(path.join(s.root, "evals/skills.yaml"), { recursive: true });
+    mkdirSync(path.join(s.root, ".github/evals/skills.yaml"), {
+      recursive: true,
+    });
     const result = runRules(s.root);
     assert.deepEqual(result.failures, []);
-    assert.match(String(result.error), /skills: reading evals\/skills.yaml:/);
+    assert.match(
+      String(result.error),
+      /skills: reading \.github\/evals\/skills\.yaml:/,
+    );
   } finally {
     s.dispose();
   }
@@ -57,9 +62,9 @@ test("runRules reports actual unbound passing digest failures", () => {
   try {
     tinyCheckout(s, { repoRoot });
     s.write(
-      "evals/skills.yaml",
+      ".github/evals/skills.yaml",
       s
-        .read("evals/skills.yaml")
+        .read(".github/evals/skills.yaml")
         .toString()
         .replaceAll("last-evaluated: never", "last-evaluated: 2026-08-09")
         .replaceAll("eval-status: not-run", "eval-status: passing"),
@@ -70,7 +75,7 @@ test("runRules reports actual unbound passing digest failures", () => {
       result.failures,
       ["alpha", "beta"].map((name) => ({
         rule: "eval-digest",
-        path: "evals/skills.yaml",
+        path: ".github/evals/skills.yaml",
         message: `skills.${name}: passing requires eval-digest: <64 lowercase hex>; re-evaluate or set not-run`,
       })),
     );
@@ -85,9 +90,9 @@ test("runRules orders actual record digest and bank failure groups", () => {
   try {
     tinyCheckout(s, { repoRoot });
     s.write(
-      "evals/skills.yaml",
+      ".github/evals/skills.yaml",
       s
-        .read("evals/skills.yaml")
+        .read(".github/evals/skills.yaml")
         .toString()
         .replaceAll("last-evaluated: never", "last-evaluated: 2026-08-09")
         .replaceAll("eval-status: not-run", "eval-status: passing"),

@@ -5,6 +5,7 @@ import {
   scanBank,
   type AssertionTier,
 } from "../bank/structure.ts";
+import { EVALS_DATA_DIR } from "../repo/eval-paths.ts";
 import { decodeByteString } from "../encoding/byte-string.ts";
 import {
   entriesInSourceOrder,
@@ -343,7 +344,7 @@ export function decodeCase(
     if (
       !safePath(file) ||
       key === "prompt.md" ||
-      ["_eval", "evals", ".claude/evals"].some(
+      ["_eval", EVALS_DATA_DIR, "evals", ".claude/evals"].some(
         (prefix) => key === prefix || key.startsWith(prefix + "/"),
       )
     )

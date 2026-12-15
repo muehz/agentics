@@ -12,13 +12,13 @@ function checkout(): string {
   for (const path of [
     ".claude-plugin",
     "skills/alpha",
-    "evals/skills",
+    ".github/evals/skills",
     "nested",
   ])
     mkdirSync(join(root, path), { recursive: true });
   writeFileSync(join(root, ".claude-plugin/plugin.json"), "{}");
   writeFileSync(join(root, "skills/alpha/SKILL.md"), "skill\n");
-  writeFileSync(join(root, "evals/skills/alpha.md"), "bank\n");
+  writeFileSync(join(root, ".github/evals/skills/alpha.md"), "bank\n");
   return root;
 }
 
@@ -60,7 +60,7 @@ test("reports digest failures and preserves file-system diagnostics", async () =
       invalid.stderrText,
       'evals digest: invalid skill name "Bad_Name"\n',
     );
-    rmSync(join(root, "evals/skills/alpha.md"));
+    rmSync(join(root, ".github/evals/skills/alpha.md"));
     const missing = fakeIo({ cwd: root, env: {} });
     assert.equal(await run(["--skill", "alpha"], missing), 1);
     let expected = "";
@@ -69,7 +69,7 @@ test("reports digest failures and preserves file-system diagnostics", async () =
     } catch (error) {
       expected = (error as Error).message;
     }
-    assert.match(expected, /evals\/skills\/alpha\.md/);
+    assert.match(expected, /\.github\/evals\/skills\/alpha\.md/);
     assert.equal(missing.stderrText, `evals digest: ${expected}\n`);
     assert.equal(missing.stdoutText, "");
   } finally {

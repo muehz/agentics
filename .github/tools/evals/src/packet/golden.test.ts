@@ -92,28 +92,57 @@ for (const fixture of fixtureCases) {
     if (expectedPrompt && expectedPrompt.kind === "file") {
       expectedTree.set("prompt.md", {
         kind: "file",
-        bytes: withAgenticsPrompt(expectedPrompt.bytes),
+        bytes: Buffer.from(
+          withAgenticsPrompt(expectedPrompt.bytes)
+            .toString("latin1")
+            .replaceAll("evals/skills/", ".github/evals/skills/"),
+          "latin1",
+        ),
       });
     }
     if (fixture.exit === 0 && !("configuration" in fixture)) {
+      const legacyBankKey = `evals/skills/${fixture.skill}.md`;
+      const movedBankKey = `.github/evals/skills/${fixture.skill}.md`;
+      const bankEntry = expectedTree.get(legacyBankKey);
+      if (bankEntry) {
+        expectedTree.delete(legacyBankKey);
+        expectedTree.set(movedBankKey, bankEntry);
+        expectedTree.set("_eval/bank.md", bankEntry);
+      }
+      expectedTree.set("_eval/rubric.md", expectedTree.get(RUBRIC_FILE)!);
+      const lines = expected.toString("latin1").split("\n");
+      const trailingEmpty = lines.at(-1) === "" ? lines.pop() : undefined;
+      const summary = lines.pop()!;
+      const [firstLine, ...bodyLines] = lines;
+      const updatedBody = [
+        "_eval/bank.md",
+        "_eval/rubric.md",
+        ...bodyLines.map((line) =>
+          line.replaceAll("evals/skills/", ".github/evals/skills/"),
+        ),
+      ].sort((a, b) =>
+        Buffer.compare(Buffer.from(a, "latin1"), Buffer.from(b, "latin1")),
+      );
+      const updatedSummary = summary.replace(
+        /\((\d+) files\)$/,
+        (_, count) => `(${Number(count) + 2} files)`,
+      );
+      expected = Buffer.from(
+        [
+          firstLine,
+          ...updatedBody,
+          updatedSummary,
+          ...(trailingEmpty !== undefined ? [""] : []),
+        ].join("\n"),
+        "latin1",
+      );
+    } else if (fixture.exit !== 0) {
       expected = Buffer.from(
         expected
           .toString("latin1")
-          .replace(
-            /^prompt\.md\n/,
-            "prompt.md\n_eval/bank.md\n_eval/rubric.md\n",
-          )
-          .replace(
-            /\((\d+) files\)\n$/,
-            (_, count) => `(${Number(count) + 2} files)\n`,
-          ),
+          .replaceAll("evals/skills/", ".github/evals/skills/"),
         "latin1",
       );
-      expectedTree.set(
-        "_eval/bank.md",
-        expectedTree.get(`evals/skills/${fixture.skill}.md`)!,
-      );
-      expectedTree.set("_eval/rubric.md", expectedTree.get(RUBRIC_FILE)!);
     }
     assert.deepEqual(
       normalizeRoots(captured, roots),

@@ -129,14 +129,14 @@ test("hygiene mode skips each skip-list entry and visits the rest in sorted orde
       ".agentics/x",
       ".audit/x",
       ".claude/worktrees/x",
-      "evals/runs/x",
+      ".github/evals/runs/x",
       "docs/handoffs/x",
       "docs/probes/x",
     ])
       writeFile(root, rel, "skipped");
     // Not skipped: the entries with a slash match only at their own path, and no entry matches as a prefix.
     for (const rel of [
-      "x/evals/runs/y",
+      "x/.github/evals/runs/y",
       "docs/handoffs.md",
       "worktrees/x",
       "c.txt",
@@ -148,13 +148,14 @@ test("hygiene mode skips each skip-list entry and visits the rest in sorted orde
       "docs/handoffs-old/x",
       "docs/probes-old/x",
       "docs/reviews/other/x",
-      "evals/runs-old/x",
+      ".github/evals/runs-old/x",
       "node_modules-old/x",
     ])
       writeFile(root, rel, "kept");
     assert.deepEqual(visited(root, NONE, "hygiene"), [
       ".claude/other/x",
       ".claude/worktrees-old/x",
+      ".github/evals/runs-old/x",
       ".github/x",
       "B.txt",
       "a.txt",
@@ -163,10 +164,9 @@ test("hygiene mode skips each skip-list entry and visits the rest in sorted orde
       "docs/handoffs.md",
       "docs/probes-old/x",
       "docs/reviews/other/x",
-      "evals/runs-old/x",
       "node_modules-old/x",
       "worktrees/x",
-      "x/evals/runs/y",
+      "x/.github/evals/runs/y",
     ]);
   });
 });

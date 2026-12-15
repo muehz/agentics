@@ -254,7 +254,7 @@ test("a trusted checkout-root link preserves asset selection and digest", (t) =>
   const holder = checkout();
   try {
     s.write("skills/tdd/SKILL.md", "normal\n");
-    s.write("evals/skills/tdd.md", "bank\n");
+    s.write(".github/evals/skills/tdd.md", "bank\n");
     const alias = path.join(holder.root, "checkout");
     if (!link(t, s.root, alias, "dir")) return;
     assert.deepEqual(assetFiles(alias), ["skills/tdd/SKILL.md"]);
@@ -275,7 +275,7 @@ test("a linked skills root retains orphan record and empty bank-rule outcomes", 
   try {
     s.write("other/tdd/SKILL.md", "sentinel");
     s.write(
-      "evals/skills.yaml",
+      ".github/evals/skills.yaml",
       "model-ladders-reviewed: 2026-01-01\nsettings:\n  copilot-model: gpt-test\n  copilot-version: 1.2.3\nskills:\n  tdd:\n    last-evaluated: never\n    eval-status: not-run\n",
     );
     if (
@@ -286,7 +286,7 @@ test("a linked skills root retains orphan record and empty bank-rule outcomes", 
     assert.deepEqual(recordRules(s.root), [
       {
         rule: "eval-record-entry",
-        path: "evals/skills.yaml",
+        path: ".github/evals/skills.yaml",
         message:
           'entry "tdd" names no skill: skills/tdd/SKILL.md does not exist',
       },
@@ -338,8 +338,8 @@ test("a regular-file skills root selects nothing and retains the bank directory 
 test("a bank-ancestor inspection failure prevents content reads and preserves cause and path", (t) => {
   const s = checkout();
   try {
-    s.write("evals/skills/tdd.md", "must not read");
-    const blocked = path.join(s.root, "evals/skills");
+    s.write(".github/evals/skills/tdd.md", "must not read");
+    const blocked = path.join(s.root, ".github/evals/skills");
     const sentinel = Object.assign(new Error("inspection sentinel"), {
       code: "EIO",
       path: blocked,
@@ -368,7 +368,7 @@ test("a bank-ancestor inspection failure prevents content reads and preserves ca
       let text = "";
       assert.throws(
         () => {
-          text = readRepoFile(s.root, "evals/skills/tdd.md");
+          text = readRepoFile(s.root, ".github/evals/skills/tdd.md");
         },
         (error) => {
           assert.ok(error instanceof FilesystemError);

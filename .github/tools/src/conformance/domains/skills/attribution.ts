@@ -117,7 +117,7 @@ export const ATTRIBUTION_HOMES: readonly string[] = [
 /** The roots whose files must not name an attribution trailer, in walk order. Nothing inside them is filtered. */
 export const ROOTS: readonly string[] = [
   "skills",
-  "evals/skills",
+  ".github/evals/skills",
   "docs/guide",
   "docs/surfaces",
 ];

@@ -494,7 +494,7 @@ test("standalone trigger scores each single provider selection in the engine", a
   const mixed = writeRoutingFixture(fresh("mixed-bank"), { bank: "mixed" });
   const { queries } = JSON.parse(
     readFileSync(
-      join(mixed.repo, "evals", "skills", "gate.trigger.json"),
+      join(mixed.repo, ".github", "evals", "skills", "gate.trigger.json"),
       "utf8",
     ),
   ) as { queries: { id: string; query: string }[] };
@@ -633,7 +633,7 @@ function fleetRepo(): string {
       `---\nname: ${name}\ndescription: ${description}\n---\n`,
     );
   }
-  const banks = join(repo, "evals", "skills");
+  const banks = join(repo, ".github", "evals", "skills");
   mkdirSync(banks, { recursive: true });
   writeFileSync(join(banks, "stray.trigger.json"), "unmatched");
   for (const [index, skill] of ["gate", "ops"].entries()) {
@@ -958,7 +958,13 @@ test("fleet keeps rankings, evidence and progress separate by bank, lane and spl
 
   // Invert only the synthetic holdout labels, preserving both classes and the positive count.
   for (const skill of ["gate", "ops"]) {
-    const file = join(repo, "evals", "skills", `${skill}.trigger.json`);
+    const file = join(
+      repo,
+      ".github",
+      "evals",
+      "skills",
+      `${skill}.trigger.json`,
+    );
     const bank = JSON.parse(readFileSync(file, "utf8"));
     for (const q of bank.queries)
       if (q.split === "holdout") q.should_trigger = !q.should_trigger;
@@ -995,7 +1001,10 @@ test("fleet refuses invalid arguments, banks and existing output before progress
   mkdirSync(output);
   const keep = join(output, "trigger-fleet.json");
   writeFileSync(keep, "previous");
-  writeFileSync(join(repo, "evals", "skills", "ops.trigger.json"), "{}");
+  writeFileSync(
+    join(repo, ".github", "evals", "skills", "ops.trigger.json"),
+    "{}",
+  );
   const calls: string[] = [];
   for (const [flags, exit, diagnostic] of [
     [
@@ -1017,7 +1026,7 @@ test("fleet refuses invalid arguments, banks and existing output before progress
     [
       ["--fleet"],
       3,
-      "evals/skills/ops.trigger.json: trigger query version must be a positive integer",
+      ".github/evals/skills/ops.trigger.json: trigger query version must be a positive integer",
     ],
   ] as const) {
     const out = io(box.root, { AGENTICS_EVALS_HOME: home });

@@ -929,6 +929,7 @@ describe("packet reader server", () => {
   test("real forge bank slices and blinds to 1 Codex page across all four scenarios with no answer keys", async () => {
     const forgeBankPath = join(
       requireAgenticsCheckout(),
+      ".github",
       "evals",
       "skills",
       "forge.md",

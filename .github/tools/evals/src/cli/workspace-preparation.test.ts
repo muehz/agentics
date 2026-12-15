@@ -48,13 +48,13 @@ const selection = [
 const args = [...selection, "--codex", "vendor/id-v2"];
 const resolve = (name: string) => "fake-" + name;
 const offline = { platform: "linux", resolve } as const;
-const source = "evals/workspace/docs.md";
+const source = ".github/evals/workspace/docs.md";
 const bank = "## smoke\r\n### case\r\nWorkspace:\r\n- **fixture:** `empty`\r\n";
 
 function checkout(t: TestContext) {
   const { repo, scratch } = minimal(t);
   put(repo, source, bank);
-  unlinkSync(join(repo, "evals/skills/docs.md"));
+  unlinkSync(join(repo, ".github/evals/skills/docs.md"));
   put(repo, "skills/docs/SKILL.md", "[first](references/first.md)");
   return { repo, scratch, out: join(repo, "results/run") };
 }

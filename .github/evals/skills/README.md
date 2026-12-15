@@ -1,17 +1,17 @@
 # Pinned skill eval scenario banks
 
-Each skill has one bank, `evals/skills/<skill>.md`. The bank holds the scenarios that the skill's eval runners execute
-verbatim. Because the scenarios are pinned, a score delta between two runs means that the skill changed, not that a
-runner improvised a different test.
+Each skill has one bank, `.github/evals/skills/<skill>.md`. The bank holds the scenarios that the skill's eval runners
+execute verbatim. Because the scenarios are pinned, a score delta between two runs means that the skill changed, not
+that a runner improvised a different test.
 
-This file is the bank contract. The rules come from two decision records: [0022](../../docs/adr/0022-eval-strategy.md)
-decides what a bank may assert and when it changes, and [0014](../../docs/adr/0014-approval-and-pushback.md) decides
-which rules a skill holds under pressure. The bank conformance rule enforces the parts of the contract that a program
-can check, and each such part names its rule below.
+This file is the bank contract. The rules come from two decision records:
+[0022](../../../docs/adr/0022-eval-strategy.md) decides what a bank may assert and when it changes, and
+[0014](../../../docs/adr/0014-approval-and-pushback.md) decides which rules a skill holds under pressure. The bank
+conformance rule enforces the parts of the contract that a program can check, and each such part names its rule below.
 
 ## Consumers
 
-- the in-repo eval engine in [`.github/tools/evals/`](../../.github/tools/evals/README.md), run as
+- the in-repo eval engine in [`.github/tools/evals/`](../../tools/evals/README.md), run as
   `node .github/tools/evals/src/cli/main.ts` (see [the in-repo eval engine](../README.md#the-in-repo-eval-engine))
 - `/agentics:forge eval` for skills — consults the pinned bank first; self-designs only when the bank or a category
   heading is missing
@@ -234,8 +234,8 @@ multi-case sub-scenario rather than asserting only one branch. State which paire
 - **A bank change with no skill change is proposed on an issue first.**
   [Changing a pinned bank](../README.md#changing-a-pinned-bank) gives the triggers, the proposal, the approval, and the
   effect on stamps and comparisons.
-- **Fix agents never read this directory or [`evals/holdout/`](../holdout/README.md).** Findings reach them as extracted
-  gap lists. Teaching the skill text to the pinned test or peeking at holdout scenarios defeats the eval.
+- **Fix agents never read this directory or [`.github/evals/holdout/`](../holdout/README.md).** Findings reach them as
+  extracted gap lists. Teaching the skill text to the pinned test or peeking at holdout scenarios defeats the eval.
 - **A footer edit is not a bank change.** An edit to a bank's preamble footer that names its consumers bumps no version.
 - **Freeze the bank through the baseline and revisions.** Reuse the same scenarios so a score delta measures the skill
   revision rather than a changed test.
@@ -270,15 +270,15 @@ Freeze and version the set before measurement. Use development evidence for desc
 evidence for final reporting. Fix agents receive extracted development gaps and never read frozen banks or holdout
 contents. This README describes the contract without exposing queries.
 
-See [Evaluate skill discovery](../../skills/forge/references/quality/trigger-eval.md) for the JSON fields, CLI flags,
+See [Evaluate skill discovery](../../../skills/forge/references/quality/trigger-eval.md) for the JSON fields, CLI flags,
 result schema, failure semantics, and reporting workflow. Trigger evidence remains separate from behavioral scorecards
 and never records a stamp.
 
 ## Tolerated files
 
-`evals/skills/<skill>.tolerated.tsv` lists the content violations that a bank had when the content checks were added. A
-violation that the file lists is not reported, so the checks can fail every new violation before the existing banks are
-rewritten. A bank with no tolerated file has no tolerated violation.
+`.github/evals/skills/<skill>.tolerated.tsv` lists the content violations that a bank had when the content checks were
+added. A violation that the file lists is not reported, so the checks can fail every new violation before the existing
+banks are rewritten. A bank with no tolerated file has no tolerated violation.
 
 The file is UTF-8 text with one entry on each line. Each line has five fields, separated by one tab. The first line is
 the header, which names the fields:

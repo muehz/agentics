@@ -93,7 +93,7 @@ function refusal(run: () => unknown): PreflightError {
 }
 
 function withBank(contents: string | null, run: () => void): void {
-  const rel = "evals/skills/alpha.md";
+  const rel = ".github/evals/skills/alpha.md";
   const original = sandbox.read(rel);
   sandbox.remove(rel);
   if (contents === null) mkdirSync(path.join(sandbox.root, rel));
@@ -188,7 +188,7 @@ test("negative: a bank that cannot be read is refused", () => {
     const error = refusal(() => preflight(config(), withClaude.env));
     assert.ok(
       error.message.startsWith(
-        "scenario bank could not be checked: skills: reading evals/skills/alpha.md: ",
+        "scenario bank could not be checked: skills: reading .github/evals/skills/alpha.md: ",
       ),
       error.message,
     );
@@ -235,7 +235,7 @@ test("negative: a non-empty output is refused before any provider lookup", () =>
 });
 
 test("negative: an output that is a regular file is refused", () => {
-  const output = path.join(sandbox.root, "evals/skills/README.md");
+  const output = path.join(sandbox.root, ".github/evals/skills/README.md");
   const error = refusal(() =>
     preflight(config({ outputDir: output }), withClaude.env),
   );
@@ -293,7 +293,7 @@ test("negative: every provider resolves before output may be created", () => {
 });
 
 test("negative: a bank violation passes only while its tolerated file lists it", () => {
-  const original = sandbox.read("evals/skills/alpha.md").toString();
+  const original = sandbox.read(".github/evals/skills/alpha.md").toString();
   const edge =
     "```text\nEdge request.\n```\n\nCorrect behavior: hands over to `/beta`, never to `/gamma`.\n";
   const bank = original.replace(
@@ -307,7 +307,7 @@ test("negative: a bank violation passes only while its tolerated file lists it",
     .update(`\n${edge}\n`.replace(/[ \t\r\n]+/g, " ").trim())
     .digest("hex")
     .slice(0, 16);
-  const rel = "evals/skills/alpha.tolerated.tsv";
+  const rel = ".github/evals/skills/alpha.tolerated.tsv";
   withBank(bank, () => {
     sandbox.write(
       rel,

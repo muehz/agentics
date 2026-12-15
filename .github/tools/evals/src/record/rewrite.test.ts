@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test, { describe } from "node:test";
 import { rewrite, singleEntryDifference, type Values } from "./rewrite.ts";
-import { parseRecord, type Entry, type EvalRecord } from "./evalrecord.ts";
+import {
+  parseRecord,
+  recordPath,
+  type Entry,
+  type EvalRecord,
+} from "./evalrecord.ts";
 
 interface Vector {
   name: string;
@@ -46,7 +51,12 @@ test("matches every authoritative Go rewrite vector", async (t) => {
     await t.test(item.name, () => {
       const run = () =>
         rewrite(Buffer.from(item.input, "base64"), item.skill, item.values);
-      if (item.error) assert.throws(run, { message: item.error }, item.name);
+      if (item.error)
+        assert.throws(
+          run,
+          { message: item.error.replaceAll("evals/skills.yaml", recordPath) },
+          item.name,
+        );
       else assertBytes(run(), Buffer.from(item.output!, "base64"), item.name);
     });
   }
@@ -84,7 +94,7 @@ test("flow-mapping-refused", () => {
   );
   assert.throws(
     () => rewrite(Buffer.from(item.input, "base64"), item.skill, item.values),
-    { message: item.error },
+    { message: item.error!.replaceAll("evals/skills.yaml", recordPath) },
   );
 });
 
@@ -106,7 +116,7 @@ test("alphabetical", () => {
   const item = vector("invalid-name-uppercase");
   assert.throws(
     () => rewrite(Buffer.from(item.input, "base64"), item.skill, item.values),
-    { message: item.error },
+    { message: item.error!.replaceAll("evals/skills.yaml", recordPath) },
   );
 });
 
@@ -234,7 +244,7 @@ test("negative: an indented merge cannot impersonate a direct entry header", () 
   assert.deepEqual(parseRecord(input).skills.alpha, stamped);
   assert.throws(() => rewrite(Buffer.from(input), "alpha", stamped), {
     message:
-      "evals/skills.yaml: rewrite produced an invalid record: skills.alpha is not a direct block entry",
+      ".github/evals/skills.yaml: rewrite produced an invalid record: skills.alpha is not a direct block entry",
   });
 });
 
@@ -270,7 +280,7 @@ test("negative: rewriting a method alias cannot change a byte-identical peer", (
       }),
     {
       message:
-        "evals/skills.yaml: rewrite produced an invalid record: skills.gamma changed",
+        ".github/evals/skills.yaml: rewrite produced an invalid record: skills.gamma changed",
     },
   );
 });
@@ -347,7 +357,7 @@ test("negative: a rewrite that changes an aliased value elsewhere is refused", (
   for (const [input, name, reason] of cases) {
     parseRecord(Buffer.from(input));
     assert.throws(() => rewriteText(input, name), {
-      message: `evals/skills.yaml: rewrite produced an invalid record: ${reason}`,
+      message: `.github/evals/skills.yaml: rewrite produced an invalid record: ${reason}`,
     });
   }
 });
@@ -359,7 +369,7 @@ test("the top-level check runs before the other entries", () => {
   parseRecord(Buffer.from(input));
   assert.throws(() => rewriteText(input, "beta"), {
     message:
-      "evals/skills.yaml: rewrite produced an invalid record: top-level values changed",
+      ".github/evals/skills.yaml: rewrite produced an invalid record: top-level values changed",
   });
 });
 
@@ -369,7 +379,7 @@ test("other entries are checked in the old record's key order", () => {
   parseRecord(Buffer.from(input));
   assert.throws(() => rewriteText(input, "beta"), {
     message:
-      "evals/skills.yaml: rewrite produced an invalid record: skills.zeta changed",
+      ".github/evals/skills.yaml: rewrite produced an invalid record: skills.zeta changed",
   });
 });
 

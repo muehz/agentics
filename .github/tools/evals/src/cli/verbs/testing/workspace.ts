@@ -96,15 +96,15 @@ export function workspaceHarness(
   options: { overclaim?: "codex" | "claude" } = {},
 ) {
   const { scratch, repo } = minimal(t);
-  put(repo, "evals/workspace/git.md", workspaceBank);
+  put(repo, ".github/evals/workspace/git.md", workspaceBank);
   put(
     repo,
-    "evals/skills/git.md",
+    ".github/evals/skills/git.md",
     "## smoke\n### Canonical decoy\n```text\nWrong task.\n```\n",
   );
   put(
     repo,
-    "evals/skills.yaml",
+    ".github/evals/skills.yaml",
     recordText(
       new Map([["git", { status: "not-run", lastEvaluated: "never" }]]),
     ),

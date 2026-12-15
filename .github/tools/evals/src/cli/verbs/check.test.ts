@@ -92,9 +92,9 @@ test("negative: closing line completes a valid JSON audit and text mode is silen
 test("reports bank failures as exact text and ordered JSON failure fields", async () => {
   const sandbox = checkout();
   try {
-    const bank = sandbox.read("evals/skills/alpha.md").toString();
+    const bank = sandbox.read(".github/evals/skills/alpha.md").toString();
     sandbox.write(
-      "evals/skills/alpha.md",
+      ".github/evals/skills/alpha.md",
       bank.replace(/## edge\n[\s\S]*?(?=## routing_boundary)/, ""),
     );
     const message = "missing required heading '## edge'";
@@ -102,17 +102,21 @@ test("reports bank failures as exact text and ordered JSON failure fields", asyn
     assert.equal(await run([], text), 1);
     assert.equal(
       text.stdoutText,
-      `[eval-bank-heading] evals/skills/alpha.md: ${message}\n`,
+      `[eval-bank-heading] .github/evals/skills/alpha.md: ${message}\n`,
     );
     assert.equal(text.stderrText, "");
     const json = fakeIo({ cwd: sandbox.root, env: {} });
     assert.equal(await run(["--json"], json), 1);
     assert.equal(
       json.stdoutText,
-      `{"rule":"eval-bank-heading","path":"evals/skills/alpha.md","message":"${message}"}\n{"done":true,"failures":1}\n`,
+      `{"rule":"eval-bank-heading","path":".github/evals/skills/alpha.md","message":"${message}"}\n{"done":true,"failures":1}\n`,
     );
     assert.deepEqual(checkOutput(json.stdoutText).failures, [
-      { rule: "eval-bank-heading", path: "evals/skills/alpha.md", message },
+      {
+        rule: "eval-bank-heading",
+        path: ".github/evals/skills/alpha.md",
+        message,
+      },
     ]);
     const lines = json.stdoutText.trimEnd().split("\n");
     assert.throws(() => checkOutput(`${lines[0]}\n`), /missing closing line/);
@@ -156,9 +160,9 @@ test("negative: audit error exit is two and partial rule failures are discarded"
 test("negative: JSON failure messages retain Go HTML escaping", async () => {
   const sandbox = checkout();
   try {
-    const record = sandbox.read("evals/skills.yaml").toString();
+    const record = sandbox.read(".github/evals/skills.yaml").toString();
     sandbox.write(
-      "evals/skills.yaml",
+      ".github/evals/skills.yaml",
       record.replace("gpt-test", '"<unsafe>"'),
     );
     const io = fakeIo({ cwd: sandbox.root, env: {} });
@@ -340,8 +344,8 @@ test(
 );
 
 for (const [rel, readPath] of [
-  ["evals/skills/alpha.md", "evals/skills/alpha.md"],
-  ["evals/skills", "evals/skills/alpha.md"],
+  [".github/evals/skills/alpha.md", ".github/evals/skills/alpha.md"],
+  [".github/evals/skills", ".github/evals/skills/alpha.md"],
 ] as const) {
   test(
     `required link ${rel} closes the real CLI with an error for not-run and passing`,
@@ -353,7 +357,7 @@ for (const [rel, readPath] of [
         const source = join(sandbox.root, rel);
         const target = join(outside.root, "target");
         renameSync(source, target);
-        const directory = rel !== "evals/skills/alpha.md";
+        const directory = rel !== ".github/evals/skills/alpha.md";
         try {
           symlinkSync(target, source, directory ? "dir" : "file");
         } catch (error) {
@@ -387,7 +391,7 @@ for (const [rel, readPath] of [
           error: message,
         });
         // A passing claim reaches the digest precheck before the bank rules.
-        const record = "evals/skills.yaml";
+        const record = ".github/evals/skills.yaml";
         const passing = sandbox
           .read(record)
           .toString()
@@ -418,7 +422,7 @@ for (const [rel, readPath] of [
 // oracle: TestForgeBankDeclaresHappySnapshotArtifacts
 test("the forge bank declares the happy snapshot artifacts, and their fixtures are small regular files", () => {
   const bank = readFileSync(
-    join(requireAgenticsCheckout(), "evals", "skills", "forge.md"),
+    join(requireAgenticsCheckout(), ".github", "evals", "skills", "forge.md"),
   );
   assert.deepEqual(bankArtifactDeclarations(bank, "happy"), [
     {

@@ -116,9 +116,9 @@ test("a go.mod or go.work under .github/tools is reported, and one elsewhere und
   );
 });
 
-test("a module one directory down in evals or tools is reported, whatever its directory is called", () => {
-  assert.deepEqual(one({ "evals/engine/go.mod": HOOKS }), [
-    `area-go-module-set|evals/engine/go.mod|${STRAY_MOD}`,
+test("a module one directory down in .github/evals or tools is reported, whatever its directory is called", () => {
+  assert.deepEqual(one({ ".github/evals/engine/go.mod": HOOKS }), [
+    `area-go-module-set|.github/evals/engine/go.mod|${STRAY_MOD}`,
   ]);
   assert.deepEqual(one({ "tools/cli/go.mod": HOOKS }), [
     `area-go-module-set|tools/cli/go.mod|${STRAY_MOD}`,
@@ -126,7 +126,13 @@ test("a module one directory down in evals or tools is reported, whatever its di
 });
 
 test("a module file directly inside a covered directory is reported", () => {
-  for (const dir of ["hooks", "evals", "tools", "skills", ".github/tools"]) {
+  for (const dir of [
+    "hooks",
+    ".github/evals",
+    "tools",
+    "skills",
+    ".github/tools",
+  ]) {
     assert.deepEqual(one({ [`${dir}/go.mod`]: HOOKS }), [
       `area-go-module-set|${dir}/go.mod|${STRAY_MOD}`,
     ]);
@@ -200,8 +206,8 @@ test("only a file named exactly go.work or go.mod counts", () => {
   );
 });
 
-test("go.work under hooks and evals is reported", () => {
-  for (const area of ["hooks", "evals"])
+test("go.work under hooks and .github/evals is reported", () => {
+  for (const area of ["hooks", ".github/evals"])
     assert.deepEqual(one({ [`${area}/x/go.work`]: "x" }), [
       `area-go-module-set|${area}/x/go.work|${STRAY_WORK}`,
     ]);
@@ -225,8 +231,8 @@ test("hooks reports the no-module message for a module path under the repository
   );
 });
 
-test("a second module in hooks or evals is reported", () => {
-  for (const area of ["hooks", "evals"])
+test("a second module in hooks or .github/evals is reported", () => {
+  for (const area of ["hooks", ".github/evals"])
     assert.deepEqual(one({ [`${area}/other/go.mod`]: HOOKS }), [
       `area-go-module-set|${area}/other/go.mod|${STRAY_MOD}`,
     ]);
@@ -373,13 +379,13 @@ test("a go.mod at the root, in skills, and a second one in each area", async () 
       "go.mod",
       "skills/execute/go.mod",
       "hooks/other/go.mod",
-      "evals/other/go.mod",
+      ".github/evals/other/go.mod",
       "tools/other/go.mod",
     ])
       writeFile(root, rel, "module x\n");
     assert.deepEqual(await auditRepo(root), {
       failures: [
-        strayModule("evals/other/go.mod"),
+        strayModule(".github/evals/other/go.mod"),
         strayModule("go.mod"),
         strayModule("hooks/other/go.mod"),
         strayModule("skills/execute/go.mod"),

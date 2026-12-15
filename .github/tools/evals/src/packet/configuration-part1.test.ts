@@ -27,7 +27,10 @@ import { expectedJson } from "../testing/binary-expectations.ts";
 import { inputTree, jsonPaths } from "../encoding/vectors/fixture-inputs.ts";
 import { probeRawNames } from "../platform/testing/fs-fixtures.ts";
 import { catalog } from "./catalog.ts";
-import { withAgenticsPrompt } from "./testing/recorded-prompt.ts";
+import {
+  legacyRecordedInputTree,
+  withAgenticsPrompt,
+} from "./testing/recorded-prompt.ts";
 
 if (process.platform !== "win32") {
   const originalUmask = process.umask(0o022);
@@ -114,7 +117,9 @@ test(
         },
         roots,
       ),
-      trees: inputTree(scratch, { exclude: ["raw-output-oracle"] }),
+      trees: legacyRecordedInputTree(
+        inputTree(scratch, { exclude: ["raw-output-oracle"] }),
+      ),
       paths: { base64: ["Cases.*.Output", "Cases.*.Error"] },
     });
     assert.equal(expected.Version, "go1.27.4");
@@ -276,7 +281,7 @@ test(
     put(repo, "skills/docs/secret.md", "OWNED SECRET\n");
     put(
       repo,
-      "evals/skills/docs.md",
+      ".github/evals/skills/docs.md",
       "## happy\n[target](../../skills/docs/secret.md)\n",
     );
     const withSkill = await buildConfiguration({ ...options, depth: 1 });
@@ -318,7 +323,7 @@ test(
       );
     put(repo, "common.md", "CURRENT SHARED\r\n");
     put(snapshot, "common.md", "OLD SHARED\n");
-    put(snapshot, "evals/skills/docs.md", "## missing\nOLD BANK\n");
+    put(snapshot, ".github/evals/skills/docs.md", "## missing\nOLD BANK\n");
     put(snapshot, RUBRIC_FILE, "OLD RUBRIC\n");
     put(snapshot, SKILL_RUNNER_FILE, "OLD RUNNER\n");
     const result = await buildConfiguration({
@@ -332,7 +337,7 @@ test(
     );
     for (const [dest, source] of [
       ["common.md", "common.md"],
-      ["_eval/bank.md", "evals/skills/docs.md"],
+      ["_eval/bank.md", ".github/evals/skills/docs.md"],
       ["_eval/rubric.md", RUBRIC_FILE],
       ["_eval/runner.md", SKILL_RUNNER_FILE],
     ])

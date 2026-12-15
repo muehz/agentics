@@ -383,9 +383,9 @@ test("every skip-list entry hides a marker at its own path, and a nested copy is
     assert.deepEqual(await auditRepo(root), {
       failures: [
         "a/.claude/worktrees/near.md",
+        "a/.github/evals/runs/near.md",
         "a/docs/handoffs/near.md",
         "a/docs/probes/near.md",
-        "a/evals/runs/near.md",
       ].flatMap(blockAt),
     });
   });
@@ -394,9 +394,9 @@ test("every skip-list entry hides a marker at its own path, and a nested copy is
 test("near misses of the entries with a slash: a directory sharing a prefix and a nested copy", async () => {
   await withRepoRepo(async (root) => {
     writeFile(root, "docs/handoffs-old/x.md", CONFLICT_BLOCK);
-    writeFile(root, "a/evals/runs/y.md", CONFLICT_BLOCK);
+    writeFile(root, "a/.github/evals/runs/y.md", CONFLICT_BLOCK);
     assert.deepEqual(await auditRepo(root), {
-      failures: ["a/evals/runs/y.md", "docs/handoffs-old/x.md"].flatMap(
+      failures: ["a/.github/evals/runs/y.md", "docs/handoffs-old/x.md"].flatMap(
         blockAt,
       ),
     });
@@ -439,10 +439,10 @@ test("a tracked file under every skipped directory is scanned and an untracked o
         ".agentics/forced.md",
         ".audit/forced.md",
         ".claude/worktrees/forced.md",
+        ".github/evals/runs/forced.md",
         ".worktrees/forced.md",
         "docs/handoffs/forced.md",
         "docs/probes/forced.md",
-        "evals/runs/forced.md",
         "node_modules/forced.md",
       ].flatMap(blockAt),
     });

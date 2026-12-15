@@ -45,6 +45,7 @@ function areaOf(value: string): Area | null {
   )
     return null;
   if (value.startsWith("tools/")) return "tools";
+  if (value.startsWith("evals/")) return "evals";
   return AREAS.find((area) => value.startsWith(`${AREA_ROOTS[area]}/`)) ?? null;
 }
 

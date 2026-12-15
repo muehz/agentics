@@ -25,7 +25,7 @@ const bank = headings
       `## ${name}\n\`\`\`text\nUser request for ${name}\n\`\`\`\nExpected: handles ${name}.\n`,
   )
   .join("\n");
-const bankRel = "evals/skills/sample.md";
+const bankRel = ".github/evals/skills/sample.md";
 
 function checkout(t: TestContext) {
   const root = mkdtempSync(path.join(os.tmpdir(), "agentics-banks-"));
@@ -36,7 +36,7 @@ function checkout(t: TestContext) {
     writeFileSync(full, contents);
   };
   write("skills/sample/SKILL.md", "skill");
-  write("evals/skills/README.md", "banks");
+  write(".github/evals/skills/README.md", "banks");
   write(bankRel, bank);
   return {
     root,
@@ -95,19 +95,19 @@ test("bank structural failures retain Go order and exact messages", (t) => {
 
 test("checkout audit reports missing README, then banks in byte order", (t) => {
   const s = checkout(t);
-  s.remove("evals/skills/README.md");
+  s.remove(".github/evals/skills/README.md");
   s.remove(bankRel);
   s.write("skills/alpha/SKILL.md", "skill");
   assert.deepEqual(bankRules(s.root), [
     failure(
       "eval-bank-readme",
       "scenario-bank directory README is missing",
-      "evals/skills/README.md",
+      ".github/evals/skills/README.md",
     ),
     failure(
       "eval-bank-present",
       "missing pinned scenario bank for skill 'alpha'",
-      "evals/skills/alpha.md",
+      ".github/evals/skills/alpha.md",
     ),
     failure(
       "eval-bank-present",
@@ -250,13 +250,13 @@ test("unclosed and mismatched fences do not count as completed requests", (t) =>
 
 test("checkBank needs no other bank, README, or skills directory", (t) => {
   const s = checkout(t);
-  s.write("evals/skills/other.md", "broken bank");
+  s.write(".github/evals/skills/other.md", "broken bank");
   s.remove("skills");
-  s.remove("evals/skills/README.md");
+  s.remove(".github/evals/skills/README.md");
   assert.deepEqual(checkBank(s.root, "sample"), []);
 });
 
-const toleratedRel = "evals/skills/sample.tolerated.tsv";
+const toleratedRel = ".github/evals/skills/sample.tolerated.tsv";
 const toleratedHeader = "rule\tcategory\tscenario\tdigest\tdetail\n";
 
 /** A vector failure; `digest` is set on content failures only. */
@@ -289,7 +289,7 @@ test("bank content vectors report exactly their failures, in order", (t) => {
     t.after(() => rmSync(root, { recursive: true, force: true }));
     for (const name of c.roster)
       mkdirSync(path.join(root, "skills", name), { recursive: true });
-    mkdirSync(path.join(root, "evals/skills"), { recursive: true });
+    mkdirSync(path.join(root, ".github/evals/skills"), { recursive: true });
     writeFileSync(path.join(root, bankRel), c.bank);
     if (c.tolerated !== null)
       writeFileSync(path.join(root, toleratedRel), c.tolerated);
@@ -297,7 +297,7 @@ test("bank content vectors report exactly their failures, in order", (t) => {
       checkBank(root, "sample"),
       c.failures.map(({ rule, path: rel, message }) => ({
         rule,
-        path: rel,
+        path: rel.replace(/^evals\/skills\//, ".github/evals/skills/"),
         message,
       })),
       c.name,
@@ -448,7 +448,7 @@ test("tolerated file read errors throw instead of tolerating nothing", (t) => {
   mkdirSync(path.join(s.root, toleratedRel));
   assert.throws(
     () => checkBank(s.root, "sample"),
-    /^Error: skills: reading evals\/skills\/sample\.tolerated\.tsv:/,
+    /^Error: skills: reading \.github\/evals\/skills\/sample\.tolerated\.tsv:/,
   );
   assert.doesNotThrow(() => bankViolations(s.root, "sample"));
 });
@@ -489,7 +489,7 @@ test(
 test("the checkout audit applies the content checks with its roster", (t) => {
   const s = checkout(t);
   s.write("skills/other/SKILL.md", "skill");
-  s.write("evals/skills/other.md", bank);
+  s.write(".github/evals/skills/other.md", bank);
   s.write(
     bankRel,
     bank.replace("Expected:", "Run `/other` and `/absent`.\nExpected:"),
@@ -504,20 +504,20 @@ test("the checkout audit applies the content checks with its roster", (t) => {
 
 test("missing README is a rule failure", (t) => {
   const s = checkout(t);
-  s.remove("evals/skills/README.md");
+  s.remove(".github/evals/skills/README.md");
   assert.deepEqual(bankRules(s.root), [
     failure(
       "eval-bank-readme",
       "scenario-bank directory README is missing",
-      "evals/skills/README.md",
+      ".github/evals/skills/README.md",
     ),
   ]);
 });
 
 test("README stat accepts a directory", (t) => {
   const s = checkout(t);
-  s.remove("evals/skills/README.md");
-  mkdirSync(path.join(s.root, "evals/skills/README.md"));
+  s.remove(".github/evals/skills/README.md");
+  mkdirSync(path.join(s.root, ".github/evals/skills/README.md"));
   assert.deepEqual(bankRules(s.root), []);
 });
 
@@ -529,9 +529,9 @@ test(
   },
   (t) => {
     const s = checkout(t);
-    s.remove("evals/skills/README.md");
+    s.remove(".github/evals/skills/README.md");
     s.write("regular-file", "not a directory");
-    const readme = path.join(s.root, "evals/skills/README.md");
+    const readme = path.join(s.root, ".github/evals/skills/README.md");
     try {
       symlinkSync(path.join(s.root, "regular-file/child"), readme);
     } catch (error) {
@@ -551,7 +551,7 @@ test(
       failure(
         "eval-bank-readme",
         "scenario-bank directory README is missing",
-        "evals/skills/README.md",
+        ".github/evals/skills/README.md",
       ),
     ]);
   },
@@ -559,14 +559,14 @@ test(
 
 test("a regular file bank parent preserves native not-exist classification", (t) => {
   const s = checkout(t);
-  s.remove("evals/skills");
-  s.write("evals/skills", "not a directory");
+  s.remove(".github/evals/skills");
+  s.write(".github/evals/skills", "not a directory");
   if (process.platform === "win32") {
     assert.deepEqual(bankRules(s.root), [
       failure(
         "eval-bank-readme",
         "scenario-bank directory README is missing",
-        "evals/skills/README.md",
+        ".github/evals/skills/README.md",
       ),
       failure(
         "eval-bank-present",
@@ -576,7 +576,7 @@ test("a regular file bank parent preserves native not-exist classification", (t)
   } else {
     assert.throws(
       () => bankRules(s.root),
-      /^Error: skills: reading evals\/skills\/sample\.md:/,
+      /^Error: skills: reading \.github\/evals\/skills\/sample\.md:/,
     );
   }
 });
@@ -587,7 +587,7 @@ test("bank read errors throw instead of reporting missing banks", (t) => {
   mkdirSync(path.join(s.root, bankRel));
   assert.throws(
     () => checkBank(s.root, "sample"),
-    /^Error: skills: reading evals\/skills\/sample\.md:/,
+    /^Error: skills: reading \.github\/evals\/skills\/sample\.md:/,
   );
 });
 

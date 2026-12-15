@@ -1,4 +1,4 @@
-# Eval results and settings. `evals stamp` writes the skills entries; see evals/README.md.
+# Eval results and settings. `evals stamp` writes the skills entries; see .github/evals/README.md.
 model-ladders-reviewed: 2026-10-26
 
 settings:

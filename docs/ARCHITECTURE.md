@@ -20,7 +20,7 @@ host-level or project-level config.
 │   └── marketplace.json            # Codex marketplace registry
 ├── .codex-plugin/
 │   └── plugin.json                 # Codex plugin manifest (root install, marketplace source.path "./")
-├── evals/                         # Eval data: scenario banks (skills/), holdout banks (holdout/), workspace smoke banks
+├── .github/evals/                 # Eval data: scenario banks (skills/), holdout banks (holdout/), workspace smoke banks
 │                                  # (workspace/), consistency cases (consistency/), and the eval record (skills.yaml)
 ├── .github/
 │   ├── PULL_REQUEST_TEMPLATE.md

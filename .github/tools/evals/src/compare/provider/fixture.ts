@@ -31,12 +31,12 @@ export const fixtureDate = "2026-01-01T00:00:00Z";
 
 const copies = [
   "skills/handoff/SKILL.md",
-  "evals/skills/handoff.md",
+  ".github/evals/skills/handoff.md",
   "skills/forge",
-  "evals/skills/forge.md",
+  ".github/evals/skills/forge.md",
   "skills/gate/SKILL.md",
 ];
-const handoffTolerated = "evals/skills/handoff.tolerated.tsv";
+const handoffTolerated = ".github/evals/skills/handoff.tolerated.tsv";
 const wildcardReference =
   "skills/forge/references/governance/compliance-audit-procedures.md";
 const wildcard = "skills/*/SKILL.md";
@@ -77,8 +77,8 @@ export function providerFixture(ctx: {
     '{"skills":["./skills/handoff","./skills/forge"]}\n',
   );
   sandbox.write(
-    "evals/skills.yaml",
-    sandbox.read("evals/skills.yaml").toString() +
+    ".github/evals/skills.yaml",
+    sandbox.read(".github/evals/skills.yaml").toString() +
       ["handoff", "forge"]
         .map(
           (skill) =>
@@ -151,7 +151,7 @@ export function writeRunPacket(
   },
 ): string {
   const rel = options.rel ?? "packet";
-  const bank = `evals/skills/${options.skill}.md`;
+  const bank = `.github/evals/skills/${options.skill}.md`;
   if (!existsSync(path.join(sandbox.root, bank)))
     throw new Error(`provider fixture: no ${bank}`);
   sandbox.write(`${rel}/${bank}`, sandbox.read(bank));

@@ -12,7 +12,7 @@ import {
 import {
   child,
   depthConfigurations,
-  golden,
+  goldenStdout,
   goldenTree,
   tree,
 } from "./testing/packet.ts";
@@ -38,24 +38,11 @@ for (const configuration of depthConfigurations.slice(0, 2))
     ]);
     assert.equal(result.exitCode, 0, result.stderr.toString());
     assert.equal(result.stderr.length, 0);
-    let expected = fs.readFileSync(path.join(golden, row.name, "stdout.txt"));
+    const expected = goldenStdout(row.name, !configuration);
     const expectedTree = goldenTree(row.name);
     if (!configuration) {
-      expected = Buffer.from(
-        expected
-          .toString("latin1")
-          .replace(
-            /^prompt\.md\n/,
-            "prompt.md\n_eval/bank.md\n_eval/rubric.md\n",
-          )
-          .replace(
-            /\((\d+) files\)\n$/,
-            (_, count) => `(${Number(count) + 2} files)\n`,
-          ),
-        "latin1",
-      );
       expectedTree["_eval/bank.md"] =
-        expectedTree[`evals/skills/${row.skill}.md`]!;
+        expectedTree[`.github/evals/skills/${row.skill}.md`]!;
       expectedTree["_eval/rubric.md"] = expectedTree[RUBRIC_FILE]!;
     }
     assert.deepEqual(normalizeRoots(result.stdout, roots), expected);

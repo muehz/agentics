@@ -81,12 +81,12 @@ export function writeChainFixture(ctx: {
   sandbox.write(SKILL_RUNNER_FILE, "# Runner\n");
   for (const skill of chainSkills) {
     sandbox.write(`skills/${skill}/SKILL.md`, skillDocument(skill));
-    sandbox.write(`evals/skills/${skill}.md`, bank(skill));
+    sandbox.write(`.github/evals/skills/${skill}.md`, bank(skill));
   }
-  sandbox.write("evals/skills/intent.tolerated.tsv", intentTolerated);
+  sandbox.write(".github/evals/skills/intent.tolerated.tsv", intentTolerated);
   sandbox.write(
-    "evals/skills.yaml",
-    sandbox.read("evals/skills.yaml").toString() +
+    ".github/evals/skills.yaml",
+    sandbox.read(".github/evals/skills.yaml").toString() +
       chainSkills
         .map(
           (skill) =>

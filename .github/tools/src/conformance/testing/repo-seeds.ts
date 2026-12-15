@@ -52,7 +52,7 @@ export const PATH_SKIPPED = [
   ".claude/worktrees",
   "node_modules",
   ".worktrees",
-  "evals/runs",
+  ".github/evals/runs",
   "docs/handoffs",
   "docs/probes",
   ".agentics",

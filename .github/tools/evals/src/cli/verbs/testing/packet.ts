@@ -122,10 +122,37 @@ export function tree(root: string): Record<string, Buffer> {
   return entries;
 }
 export function goldenTree(name: string): Record<string, Buffer> {
-  const entries = tree(path.join(golden, name, "tree"));
-  if (entries["prompt.md"])
-    entries["prompt.md"] = withAgenticsPrompt(entries["prompt.md"]);
+  const raw = tree(path.join(golden, name, "tree"));
+  const entries: Record<string, Buffer> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    const moved = key.startsWith("evals/skills/") ? `.github/${key}` : key;
+    entries[moved] =
+      moved === "prompt.md"
+        ? Buffer.from(
+            withAgenticsPrompt(value)
+              .toString("latin1")
+              .replaceAll("evals/skills/", ".github/evals/skills/"),
+            "latin1",
+          )
+        : value;
+  }
   return entries;
+}
+export function goldenStdout(name: string, legacy: boolean): Buffer {
+  const raw = fs.readFileSync(path.join(golden, name, "stdout.txt"), "latin1");
+  const moved = raw.replaceAll("evals/skills/", ".github/evals/skills/");
+  if (!legacy) return Buffer.from(moved, "latin1");
+  const lines = moved.split("\n");
+  // Format: prompt.md, sorted copied files..., "packet: <OUT> (<N> files)", ""
+  const summary = lines
+    .at(-2)!
+    .replace(/\((\d+) files\)$/, (_, count) => `(${Number(count) + 2} files)`);
+  const listed = [
+    "_eval/bank.md",
+    "_eval/rubric.md",
+    ...lines.slice(1, -2),
+  ].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  return Buffer.from([lines[0]!, ...listed, summary, ""].join("\n"), "latin1");
 }
 export async function child(argv: string[], cwd = process.cwd()) {
   const result = await runCli(

@@ -58,7 +58,7 @@ Assertions:
  */
 function writeRepository(sandbox: Sandbox): void {
   sandbox.write(".claude-plugin/plugin.json", "{}\n");
-  sandbox.write("evals/skills/demo.md", bank);
+  sandbox.write(".github/evals/skills/demo.md", bank);
   writeRunPacket(sandbox, { skill: "demo", scenario: "happy", rel: packetDir });
 }
 

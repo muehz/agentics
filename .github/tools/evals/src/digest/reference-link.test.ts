@@ -7,7 +7,7 @@ import { computeDigest } from "./digest.ts";
 
 const required = [
   { path: "skills/demo/SKILL.md", data: "Skill\n" },
-  { path: "evals/skills/demo.md", data: "Bank\n" },
+  { path: ".github/evals/skills/demo.md", data: "Bank\n" },
 ];
 
 function caught(action: () => unknown): unknown {

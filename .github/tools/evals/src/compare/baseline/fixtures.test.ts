@@ -327,7 +327,7 @@ function invocation(
     lane,
     argv: [],
     cwd,
-    cwdFiles: ["evals/skills/intent.md"],
+    cwdFiles: [".github/evals/skills/intent.md"],
     stdin: `The asset must be exactly "skills/${skill}/SKILL.md".\nScenario heading: ${scenario}\n`,
     env: mode === undefined ? {} : { AGENTICS_EVAL_SHIM_MODE: mode },
     pid: 1,
@@ -339,9 +339,11 @@ describe("the baseline responder", () => {
   let cwd: string;
   before(() => {
     cwd = mkdtempSync(path.join(tmpdir(), "agentics-baseline-responder-"));
-    mkdirSync(path.join(cwd, "evals", "skills"), { recursive: true });
+    mkdirSync(path.join(cwd, ".github", "evals", "skills"), {
+      recursive: true,
+    });
     writeFileSync(
-      path.join(cwd, "evals", "skills", "intent.md"),
+      path.join(cwd, ".github", "evals", "skills", "intent.md"),
       "# intent scenario bank\n\n## happy\n\n```text\nHappy.\n```\n\nAssertions:\n\n- **I-H01:** Does it.\n\n## edge\n\n```text\nEdge.\n```\n",
     );
   });
@@ -392,7 +394,7 @@ describe("the baseline responder", () => {
       mkdirSync(path.join(cwd, "_eval"), { recursive: true });
       writeFileSync(
         path.join(cwd, "_eval", "bank.md"),
-        readFileSync(path.join(cwd, "evals", "skills", "intent.md")),
+        readFileSync(path.join(cwd, ".github", "evals", "skills", "intent.md")),
       );
       assert.equal(
         respond(lane).text,

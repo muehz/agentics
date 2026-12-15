@@ -87,7 +87,7 @@ test("tiny checkout contains its fixtures", () => {
     for (const skill of ["alpha", "beta"]) {
       assert.ok(s.read(`skills/${skill}/SKILL.md`).length);
       assert.ok(s.read(`skills/${skill}/references/guide.md`).length);
-      const bank = s.read(`evals/skills/${skill}.md`).toString();
+      const bank = s.read(`.github/evals/skills/${skill}.md`).toString();
       for (const heading of [
         "happy",
         "edge",
@@ -97,10 +97,10 @@ test("tiny checkout contains its fixtures", () => {
         assert.match(bank, new RegExp(`## ${heading}`));
     }
     assert.match(
-      s.read("evals/skills.yaml").toString(),
+      s.read(".github/evals/skills.yaml").toString(),
       /copilot-model: gpt-test/,
     );
-    assert.ok(s.read("evals/skills/README.md").length);
+    assert.ok(s.read(".github/evals/skills/README.md").length);
   } finally {
     s.dispose();
   }

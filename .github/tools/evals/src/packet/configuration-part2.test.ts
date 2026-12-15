@@ -21,7 +21,7 @@ test(
     const { repo, snapshot, options } = minimal(t);
     put(repo, "skills/forge/SKILL.md", "CURRENT FORGE\n");
     put(snapshot, "skills/forge/SKILL.md", "OLD FORGE\n");
-    put(repo, "evals/skills/forge.md", "## happy\n");
+    put(repo, ".github/evals/skills/forge.md", "## happy\n");
     put(snapshot, SKILL_RUNNER_FILE, "OLD RUNNER\n");
     const result = await buildConfiguration({
       ...options,

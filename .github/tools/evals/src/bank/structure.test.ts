@@ -47,7 +47,7 @@ interface Row {
 }
 
 const scenario = "happy";
-const bankRel = "evals/skills/sample.md";
+const bankRel = ".github/evals/skills/sample.md";
 const fence = "```";
 
 function failure(rule: string, message: string): Failure {

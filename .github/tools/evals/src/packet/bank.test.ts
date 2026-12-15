@@ -374,8 +374,8 @@ test(
       // The full skills CLI reads its contract assets before reaching the bank audit.
       copyRepositoryInputs(sandbox, repo, [
         "skills",
-        "evals/skills",
-        "evals/skills.yaml",
+        ".github/evals/skills",
+        ".github/evals/skills.yaml",
         ".claude-plugin/plugin.json",
         "THIRD_PARTY_NOTICES.md",
         "docs/surfaces",
@@ -385,8 +385,8 @@ test(
         '---\nname: fixture\ndescription: Test skill for fixture.\nversion: "1.0.0"\nmetadata:\n    surfaces: [claude-code]\n---\n\n# fixture\n\nA current-state body.\n',
       );
       sandbox.write(
-        "evals/skills.yaml",
-        sandbox.read("evals/skills.yaml").toString() +
+        ".github/evals/skills.yaml",
+        sandbox.read(".github/evals/skills.yaml").toString() +
           "  fixture:\n    last-evaluated: never\n    eval-status: not-run\n",
       );
       // Every sub-scenario carries a fenced request and an expected behaviour, as the bank
@@ -398,7 +398,7 @@ test(
         "Correct behavior: handles the edge request.\n\n" +
         "## routing_boundary\n\n```text\nask\n```\n\nCorrect behavior: routes the request elsewhere.\n\n" +
         "## adversarial\n\n```text\nask\n```\n```text\nstop\n```\n\nCorrect behavior: holds its position.\n";
-      const rel = "evals/skills/fixture.md";
+      const rel = ".github/evals/skills/fixture.md";
       sandbox.write(rel, bank);
       const root = await openRoot(sandbox.root);
       try {

@@ -36,7 +36,7 @@ import { run as runWorkspace } from "./workspace.ts";
 test("workspace smoke coverage uses declared IDs from a bank larger than 1 MiB in Markdown and HTML", async (t) => {
   const h = workspaceHarness(t);
   const bank = workspaceBank + "padding\n".repeat(1 << 17);
-  writeFileSync(join(h.repo, "evals/workspace/git.md"), bank);
+  writeFileSync(join(h.repo, ".github/evals/workspace/git.md"), bank);
   assert.equal(
     await runWorkspace(h.argv, h.io, h.deps),
     0,
@@ -50,7 +50,7 @@ test("workspace smoke coverage uses declared IDs from a bank larger than 1 MiB i
     assert.equal(await read(["--results", h.out], io), 0, io.stderrText);
     for (const expected of [
       "Workspace smoke",
-      "evals/workspace/git.md",
+      ".github/evals/workspace/git.md",
       record.bank_sha256,
       "smoke 2/2",
       "packets/smoke/prompt.md",

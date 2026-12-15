@@ -65,7 +65,7 @@ test(
       const source = /^skills\/docs\/\.SKILL\.md\.[^.]+\.tmp$/.test(rel)
         ? "skills/docs/SKILL.md"
         : rel === "_eval/bank.md"
-          ? "evals/skills/docs.md"
+          ? ".github/evals/skills/docs.md"
           : rel === "_eval/rubric.md"
             ? RUBRIC_FILE
             : rel === "_eval/runner.md"
@@ -334,7 +334,7 @@ test(
 
 const retainedPaths = {
   skill: "skills/docs/SKILL.md",
-  bank: "evals/skills/docs.md",
+  bank: ".github/evals/skills/docs.md",
   rubric: "skills/forge/references/evals/skill-eval-criteria.md",
   runner: "skills/forge/references/evals/skill-eval-runner-prompt.md",
 };

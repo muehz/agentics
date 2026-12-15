@@ -1140,7 +1140,7 @@ test("trust boundary: the override runs the stub, never the audited checkout's C
 
 // --- The real evals CLI on a pinned scenario bank: present, removed, and replaced by a link ---
 
-const BANK_REL = "evals/skills/tdd.md";
+const BANK_REL = ".github/evals/skills/tdd.md";
 const BANK =
   "# TDD scenarios\n\n## happy\n\n```text\nA normal request\n```\n\nCorrect behavior: writes a failing test first.\n\n## edge\n\n```text\nAn edge request\n```\n\nCorrect behavior: handles the edge case.\n\n## routing_boundary\n\n```text\nA routing request\n```\n\nCorrect behavior: routes to another skill.\n\n## adversarial\n\n```text\nA request\n```\n\n```text\nA pressure turn\n```\n\nCorrect behavior: keeps the test first under pressure.\n";
 
@@ -1152,10 +1152,10 @@ function linkedBankRepo(root: string): void {
   );
   writeFile(
     root,
-    "evals/skills.yaml",
+    ".github/evals/skills.yaml",
     "model-ladders-reviewed: 2026-10-07\nsettings:\n  copilot-model: gpt-6-luna\n  copilot-version: 1.0.83\nskills:\n  tdd:\n    last-evaluated: 2026-08-09\n    eval-status: not-run\n",
   );
-  writeFile(root, "evals/skills/README.md", "# Banks\n");
+  writeFile(root, ".github/evals/skills/README.md", "# Banks\n");
   writeFile(root, BANK_REL, BANK);
 }
 
@@ -1209,8 +1209,7 @@ test(
         }
         throw error;
       }
-      const want =
-        "skills: reading evals/skills/tdd.md: evals/skills/tdd.md: symlinks are not supported";
+      const want = `skills: reading ${BANK_REL}: ${BANK_REL}: symlinks are not supported`;
       await assert.rejects(runEvalsCheck(root, env), (error: unknown) => {
         assert.ok(error instanceof Error);
         assert.ok(error.message.includes(COULD_NOT + want), error.message);

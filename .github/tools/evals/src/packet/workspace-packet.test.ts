@@ -10,8 +10,8 @@ import { configurationDigest } from "./identity.ts";
 import { link, minimal, put, tree } from "./testing/configuration.ts";
 import { readWorkspaceBank } from "./workspace-bank.ts";
 
-const source = "evals/workspace/docs.md";
-const canonical = "evals/skills/docs.md";
+const source = ".github/evals/workspace/docs.md";
+const canonical = ".github/evals/skills/docs.md";
 const declaration = "Workspace:\r\n- **fixture:** `empty`";
 
 async function capture(repo: string, bytes: Buffer, scenario = "smoke") {
@@ -111,19 +111,19 @@ test("smoke guidance omits linked and backticked banks while keeping ordinary re
     repo,
     "skills/docs/SKILL.md",
     [
-      "[canonical](../../evals/skills/docs.md)",
-      "[smoke](../../evals/workspace/docs.md)",
-      "`evals/skills/git.md`",
-      "`evals/workspace/git.md`",
+      "[canonical](../../.github/evals/skills/docs.md)",
+      "[smoke](../../.github/evals/workspace/docs.md)",
+      "`.github/evals/skills/git.md`",
+      "`.github/evals/workspace/git.md`",
       "[shared](../../outside.md)",
     ].join("\n"),
   );
-  put(repo, "evals/workspace/git.md", "other bank");
+  put(repo, ".github/evals/workspace/git.md", "other bank");
   const packet = await buildConfiguration({ ...options, workspaceBank });
   assert.deepEqual([...packet.sharedInputs.keys()], ["outside.md"]);
   assert.deepEqual(
     Object.keys(tree(options.outputDir)).filter((name) =>
-      name.startsWith("evals/"),
+      name.startsWith(".github/evals/"),
     ),
     [],
   );

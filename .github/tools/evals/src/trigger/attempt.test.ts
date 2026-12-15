@@ -586,7 +586,7 @@ async function routed(
   try {
     const bank = JSON.parse(
       readFileSync(
-        join(fixture.repo, "evals/skills/gate.trigger.json"),
+        join(fixture.repo, ".github/evals/skills/gate.trigger.json"),
         "utf8",
       ),
     ) as { queries: { id: string; query: string }[] };

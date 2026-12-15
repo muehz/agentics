@@ -8,9 +8,10 @@ import type { PacketTarget } from "./target.ts";
 
 // RE2 whitespace is ASCII-only; JavaScript's \s would exclude valid NBSP paths.
 const backtickPath =
-  /`((?:skills|evals|\.claude)\/[^`\t\n\f\r ]+?\.md|references\/[^`\t\n\f\r ]+?\.md)`/g;
+  /`((?:skills|\.github\/evals|evals|\.claude)\/[^`\t\n\f\r ]+?\.md|references\/[^`\t\n\f\r ]+?\.md)`/g;
 // The controlled form is broader so validation can reject what discovery ignores.
-const backtickCandidate = /`((?:skills|evals|references|\.claude)[/\\][^`]+)`/g;
+const backtickCandidate =
+  /`((?:skills|\.github\/evals|evals|references|\.claude)[/\\][^`]+)`/g;
 const documentationSlot =
   /<(?:[a-z][a-z0-9]*(?:-[a-z0-9]+)*|[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*)>|\{(?:[a-z][a-z0-9]*(?:-[a-z0-9]+)*|[A-Z][A-Z0-9]*(?:[-_][A-Z0-9]+)*)\}/g;
 
@@ -200,9 +201,11 @@ function configurationReferences(rel: string, bytes: Uint8Array): string[] {
 }
 
 function isExcludedGuidancePath(rel: string): boolean {
+  const lower = rel.toLowerCase();
   return (
-    rel.toLowerCase() === recordPath ||
-    /^(?:evals\/)?fixtures(?:\/|$)/i.test(rel) ||
+    lower === recordPath ||
+    lower === "evals/skills.yaml" ||
+    /^(?:(?:\.github\/)?evals\/)?fixtures(?:\/|$)/i.test(rel) ||
     rel.split("/").some((part) => part.toLowerCase() === ".git")
   );
 }

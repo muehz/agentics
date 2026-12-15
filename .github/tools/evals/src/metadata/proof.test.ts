@@ -15,11 +15,11 @@ const title = "skill-reeval: alpha stamped needs-revision";
 function fixture(status = "passing", date = "2026-01-02") {
   const box = createSandbox();
   box.write("skills/alpha/SKILL.md", "# alpha\n");
-  box.write("evals/skills/alpha.md", "# alpha bank\n");
+  box.write(".github/evals/skills/alpha.md", "# alpha bank\n");
   const digest = computeRootDigest(box.root, "alpha");
   const record = (name = "alpha", stamp = digest) =>
     box.write(
-      "evals/skills.yaml",
+      ".github/evals/skills.yaml",
       `${header}  ${name}:\n    last-evaluated: ${date}\n    eval-status: ${status}\n    eval-digest: ${stamp}\n`,
     );
   record();
@@ -30,10 +30,10 @@ test("proves matching stamps and reports sorted kind summaries", () => {
   const box = fixture();
   try {
     box.write("skills/beta/SKILL.md", "# beta\n");
-    box.write("evals/skills/beta.md", "# beta bank\n");
+    box.write(".github/evals/skills/beta.md", "# beta bank\n");
     const beta = computeRootDigest(box.root, "beta");
     box.write(
-      "evals/skills.yaml",
+      ".github/evals/skills.yaml",
       `${header}  beta:\n    last-evaluated: 2026-01-02\n    eval-status: passing\n    eval-digest: ${beta}\n  alpha:\n    last-evaluated: 2026-01-02\n    eval-status: passing\n    eval-digest: ${box.digest}\n`,
     );
     assert.deepEqual(proofAssetFiles(box.root, "skill"), ["alpha", "beta"]);
@@ -59,10 +59,10 @@ test("missing entries skip every other check and unstamped status does not count
   const box = fixture();
   try {
     box.record("beta");
-    box.remove("evals/skills/alpha.md");
+    box.remove(".github/evals/skills/alpha.md");
     const absent = proveAssets(box.root, opts, [{ number: 7, title }]);
     assert.deepEqual(absent.mismatches, [
-      "skill alpha: no entry in evals/skills.yaml",
+      "skill alpha: no entry in .github/evals/skills.yaml",
     ]);
     assert.deepEqual(absent.summaries[0], {
       kind: "skill",
@@ -124,14 +124,14 @@ test("negative: date floor and never date affect stamping only when since is set
 test("reports stale or unavailable digests without discarding other checks", () => {
   const box = fixture();
   try {
-    box.write("evals/skills/alpha.md", "# changed bank\n");
+    box.write(".github/evals/skills/alpha.md", "# changed bank\n");
     const current = computeRootDigest(box.root, "alpha");
     const stale = proveAssets(box.root, opts, []);
     assert.deepEqual(stale.mismatches, [
       `skill alpha: eval-digest does not match current content (stamped "${box.digest}", current ${current})`,
     ]);
     assert.equal(stale.summaries[0]!.digestMatch, 0);
-    box.remove("evals/skills/alpha.md");
+    box.remove(".github/evals/skills/alpha.md");
     let cause = "";
     try {
       computeRootDigest(box.root, "alpha");

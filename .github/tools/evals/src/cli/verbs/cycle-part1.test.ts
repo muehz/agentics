@@ -359,7 +359,7 @@ test(
           .filter(
             ({ path }) =>
               path !== "_eval/bank.md" &&
-              path !== "evals/skills/handoff.md" &&
+              path !== ".github/evals/skills/handoff.md" &&
               (!chunkedPrompt || path !== "prompt.md"),
           )
           .map(({ path, sha256 }) => ({ path, sha256 })),
@@ -367,7 +367,7 @@ test(
           ({ path }) =>
             !hiddenRubricPaths.has(path) &&
             path !== "_eval/bank.md" &&
-            path !== "evals/skills/handoff.md" &&
+            path !== ".github/evals/skills/handoff.md" &&
             (!chunkedPrompt || path !== "prompt.md"),
         ),
       );
@@ -465,7 +465,13 @@ test(
   { ...slow, timeout: forgeBudgetMs + 300_000 },
   async () => {
     const box = fixtureBox();
-    const forgeBankFile = join(box.root, "evals", "skills", "forge.md");
+    const forgeBankFile = join(
+      box.root,
+      ".github",
+      "evals",
+      "skills",
+      "forge.md",
+    );
     const padding = Array.from(
       { length: 360 },
       (_, i) =>
@@ -485,7 +491,7 @@ test(
       {
         lanes: ["codex"],
         mode: "skip-page",
-        env: { AGENTICS_EVAL_READER_PAGE: "evals/skills/forge.md#2" },
+        env: { AGENTICS_EVAL_READER_PAGE: ".github/evals/skills/forge.md#2" },
         scenarioTimeoutMs: forgeBudgetMs,
       },
       box,
@@ -518,7 +524,7 @@ test(
     assert.equal(byScenario.get("routing_boundary"), 3, "routing_boundary");
     assert.ok(
       got.stdoutText.includes(
-        "\n  adversarial: failed: incomplete_read: subject: codex did not read evals/skills/forge.md in full: served pages 1 of 2; missing 2\n",
+        "\n  adversarial: failed: incomplete_read: subject: codex did not read .github/evals/skills/forge.md in full: served pages 1 of 2; missing 2\n",
       ),
       got.stdoutText,
     );
@@ -544,7 +550,7 @@ test(
       {
         lanes: ["copilot"],
         mode: "suppress-delivery",
-        env: { AGENTICS_EVAL_READER_PAGE: "evals/skills/handoff.md#1" },
+        env: { AGENTICS_EVAL_READER_PAGE: ".github/evals/skills/handoff.md#1" },
       },
       box,
       async (s) => {
@@ -576,7 +582,7 @@ test(
       assert.match(
         got.stdoutText,
         new RegExp(
-          `\\n  ${scenario}: failed: incomplete_read: subject: (?:chunk-\\d+ \\([^)]+\\): subject: )?copilot was not shown evals/skills/handoff\\.md page 1 of 1 in full\\n`,
+          `\\n  ${scenario}: failed: incomplete_read: subject: (?:chunk-\\d+ \\([^)]+\\): subject: )?copilot was not shown \\.github/evals/skills/handoff\\.md page 1 of 1 in full\\n`,
         ),
         got.stdoutText,
       );

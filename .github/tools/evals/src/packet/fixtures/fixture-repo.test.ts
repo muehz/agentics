@@ -90,7 +90,10 @@ test("docs bank preserves ordered subsection and assertion traps", (t) => {
   const scratch = mkdtempSync(join(tmpdir(), "packet-bank-"));
   t.after(() => rmSync(scratch, { recursive: true, force: true }));
   writeFixture(scratch);
-  const bank = readFileSync(join(scratch, "evals/skills/docs.md"), "utf8");
+  const bank = readFileSync(
+    join(scratch, ".github/evals/skills/docs.md"),
+    "utf8",
+  );
   assert.deepEqual(
     bank
       .split("## edge\n")[0]!
@@ -99,7 +102,10 @@ test("docs bank preserves ordered subsection and assertion traps", (t) => {
     ["### First", "###", "### Not a slot", "### Third"],
   );
   assert.match(bank, /## edge\nAssertions:\n\n- \*\*E-1:\*\*/);
-  const git = readFileSync(join(scratch, "evals/skills/git.md"), "utf8");
+  const git = readFileSync(
+    join(scratch, ".github/evals/skills/git.md"),
+    "utf8",
+  );
   assert.match(git, /## happy\nAssertions:\n\n- \*\*H-1:\*\*/);
   assert.match(
     git,
@@ -199,7 +205,7 @@ test("case matrix pins twelve exact CLI invocations and setup variants", (t) => 
       ...(extra as string[]),
     ]);
     assert.equal(fixtureCase.exit, fixtureCase.name.startsWith("err-") ? 1 : 0);
-    const bank = readFileSync(join(roots.repo, "evals/skills/docs.md"));
+    const bank = readFileSync(join(roots.repo, ".github/evals/skills/docs.md"));
     assert.equal(
       bank.includes(Buffer.from("\r\n")),
       fixtureCase.name === "legacy-docs-adversarial-crlf",

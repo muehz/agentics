@@ -334,7 +334,7 @@ function readBank(invocation: Invocation, asset: string): string {
   const skill = /^skills\/([^/]+)\/SKILL\.md$/.exec(asset)?.[1];
   const candidates = [
     "_eval/bank.md",
-    ...(skill === undefined ? [] : [`evals/skills/${skill}.md`]),
+    ...(skill === undefined ? [] : [`.github/evals/skills/${skill}.md`]),
   ];
   const found = candidates.find((path) => invocation.cwdFiles.includes(path));
   if (found === undefined)

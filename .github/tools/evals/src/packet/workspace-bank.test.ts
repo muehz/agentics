@@ -10,8 +10,8 @@ import { put } from "./testing/configuration.ts";
 import { scratch } from "./testing/legacy.ts";
 import { readWorkspaceBank, workspaceBankSource } from "./workspace-bank.ts";
 
-const source = "evals/workspace/git.md";
-const canonical = "evals/skills/git.md";
+const source = ".github/evals/workspace/git.md";
+const canonical = ".github/evals/skills/git.md";
 const empty = "Workspace:\n- **fixture:** `empty`";
 const smoke = "## smoke\n" + empty;
 
@@ -70,7 +70,10 @@ test("captures the workspace bank once with or without a conflicting canonical b
 });
 
 test("validates the skill before deriving a source path", () => {
-  assert.equal(workspaceBankSource("Git_2"), "evals/workspace/Git_2.md");
+  assert.equal(
+    workspaceBankSource("Git_2"),
+    ".github/evals/workspace/Git_2.md",
+  );
   assert.throws(
     () => workspaceBankSource("../skills/git"),
     /unsafe skill identifier/,
@@ -88,7 +91,7 @@ test("never falls back to a canonical bank", async (t) => {
 
 test("rejects a case alias of the selected source", async (t) => {
   const { repo, root } = await checkout(t);
-  put(repo, "evals/workspace/Git.md", smoke);
+  put(repo, ".github/evals/workspace/Git.md", smoke);
   await assert.rejects(
     readWorkspaceBank(root, "git", "smoke"),
     /ambiguous case alias/,
@@ -99,8 +102,8 @@ test("rejects a workspace directory aliased to the canonical directory", async (
   const { repo, root } = await checkout(t);
   put(repo, canonical, smoke);
   symlinkSync(
-    join(repo, "evals/skills"),
-    join(repo, "evals/workspace"),
+    join(repo, ".github/evals/skills"),
+    join(repo, ".github/evals/workspace"),
     process.platform === "win32" ? "junction" : "dir",
   );
   await assert.rejects(

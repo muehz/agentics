@@ -177,13 +177,13 @@ test("legacy and every controlled renderer integrate the git happy fixture and r
   const dir = mkdtempSync(join(tmpdir(), "agentics-artifact-fixture-"));
   try {
     writeFixture(dir);
-    const input = readFileSync(join(dir, "evals/skills/git.md"));
+    const input = readFileSync(join(dir, ".github/evals/skills/git.md"));
     const cat = { key: "happy", desc: "fixture" };
     const renders = [
       renderPrompt(
         "git",
         "skills/git/SKILL.md",
-        "evals/skills/git.md",
+        ".github/evals/skills/git.md",
         cat,
         "roster",
         [],

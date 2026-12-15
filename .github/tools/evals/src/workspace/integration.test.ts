@@ -1447,9 +1447,11 @@ test("end-to-end two-stage run executes subject in isolated temp repo, wires rea
 test("cycle refuses unbound workspace hooks before preparing or launching any selected scenario", async (t) => {
   const scratch = await mkScratch(t, "evals-ws-cycle-hooks-");
   const repo = path.join(scratch, "repo");
-  await mkdir(path.join(repo, "evals", "skills"), { recursive: true });
+  await mkdir(path.join(repo, ".github", "evals", "skills"), {
+    recursive: true,
+  });
   await writeFile(
-    path.join(repo, "evals", "skills", "git.md"),
+    path.join(repo, ".github", "evals", "skills", "git.md"),
     workspaceBank + hookedBank.replace("## happy", "## edge"),
   );
   let starts = 0;
@@ -1496,10 +1498,12 @@ test("cycle preflight refuses Windows Claude and Copilot on Workspace: scenarios
   const scratch = await mkScratch(t, "evals-ws-cycle-");
   const repo = path.join(scratch, "repo");
   await mkdir(path.join(repo, "skills", "git"), { recursive: true });
-  await mkdir(path.join(repo, "evals", "skills"), { recursive: true });
+  await mkdir(path.join(repo, ".github", "evals", "skills"), {
+    recursive: true,
+  });
   await writeFile(path.join(repo, "skills", "git", "SKILL.md"), "# git\n");
   await writeFile(
-    path.join(repo, "evals", "skills", "git.md"),
+    path.join(repo, ".github", "evals", "skills", "git.md"),
     [
       "## happy",
       "```text",

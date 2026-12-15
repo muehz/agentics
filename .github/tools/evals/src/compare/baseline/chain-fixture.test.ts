@@ -17,7 +17,7 @@ chain-fixture.ts | the edge criterion line dropped | the written chain banks pas
 // later as a run that never started.
 
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
-const tolerated = "evals/skills/intent.tolerated.tsv";
+const tolerated = ".github/evals/skills/intent.tolerated.tsv";
 let sandbox: Sandbox;
 
 before(() => {
@@ -38,13 +38,13 @@ test("negative: without its tolerated file the intent bank reports the partial i
     assert.deepEqual(checkBank(sandbox.root, "intent"), [
       {
         rule: "eval-bank-inventory-partial",
-        path: "evals/skills/intent.md",
+        path: ".github/evals/skills/intent.md",
         message:
           "category 'happy' sub-scenario '(lead)' has no assertion, but the category declares an inventory",
       },
       {
         rule: "eval-bank-inventory-partial",
-        path: "evals/skills/intent.md",
+        path: ".github/evals/skills/intent.md",
         message:
           "category 'happy' sub-scenario 'Second case' has no assertion, but the category declares an inventory",
       },
@@ -55,7 +55,7 @@ test("negative: without its tolerated file the intent bank reports the partial i
 });
 
 test("negative: a sub-scenario without its criterion line is refused", () => {
-  const rel = "evals/skills/spec.md";
+  const rel = ".github/evals/skills/spec.md";
   const kept = sandbox.read(rel);
   const text = kept.toString();
   const bank = text.replace(

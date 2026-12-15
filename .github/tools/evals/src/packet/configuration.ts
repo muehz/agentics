@@ -31,6 +31,7 @@ import {
 import { crossSkillNote, renderConfigurationPrompt } from "./prompt.ts";
 import { configurationGuidance, portablePacketPath } from "./references.ts";
 import { PacketDirectoryError } from "./root.ts";
+import { EVALS_SKILLS_DIR, EVALS_WORKSPACE_DIR } from "../repo/eval-paths.ts";
 import { skillTarget, validateName, validConfiguration } from "./target.ts";
 import { workspaceBankSource, type WorkspaceBank } from "./workspace-bank.ts";
 
@@ -167,9 +168,14 @@ export async function buildConfiguration(
       add(dest, role, bytes);
     }
     // Smoke packets expose bank content only through the pinned, blinded reader path.
+    const isDirectBank = (rel: string, dir: string) =>
+      rel.startsWith(`${dir}/`) &&
+      rel.endsWith(".md") &&
+      !rel.slice(dir.length + 1).includes("/");
     const isBankReference = (rel: string) =>
       workspaceBank !== undefined &&
-      /^evals\/(skills|workspace)\/[^/]+\.md$/.test(rel);
+      (isDirectBank(rel, EVALS_SKILLS_DIR) ||
+        isDirectBank(rel, EVALS_WORKSPACE_DIR));
     const sameOwner = (from: string, to: string) =>
       subject.owns(from) === subject.owns(to) &&
       !to.startsWith("_eval/") &&

@@ -19,16 +19,16 @@ function checkout(status = "passing") {
   for (const dir of [
     ".claude-plugin",
     "skills/alpha",
-    "evals/skills",
+    ".github/evals/skills",
     "nested",
   ])
     mkdirSync(join(root, dir), { recursive: true });
   writeFileSync(join(root, ".claude-plugin/plugin.json"), "{}\n");
   writeFileSync(join(root, "skills/alpha/SKILL.md"), "# alpha\n");
-  writeFileSync(join(root, "evals/skills/alpha.md"), "# alpha bank\n");
+  writeFileSync(join(root, ".github/evals/skills/alpha.md"), "# alpha bank\n");
   const digest = computeRootDigest(root, "alpha");
   writeFileSync(
-    join(root, "evals/skills.yaml"),
+    join(root, ".github/evals/skills.yaml"),
     `model-ladders-reviewed: 2026-01-01\nsettings:\n  copilot-model: gpt-test\n  copilot-version: 1.0.0\nskills:\n  alpha:\n    last-evaluated: 2026-01-02\n    eval-status: ${status}\n    eval-digest: ${digest}\n`,
   );
   return {
@@ -163,7 +163,7 @@ test("listing and proof failures retain their distinct prefixes", async () => {
       "evals proof: listing open skill-quality issues: service unavailable\n",
     );
     assert.equal(failed.stdoutText, "");
-    writeFileSync(join(box.root, "evals/skills.yaml"), "skills: {}\n");
+    writeFileSync(join(box.root, ".github/evals/skills.yaml"), "skills: {}\n");
     const invalid = fakeIo({ cwd: box.root, env: {} });
     let listed = false;
     assert.equal(
@@ -178,7 +178,7 @@ test("listing and proof failures retain their distinct prefixes", async () => {
     assert.equal(listed, true);
     assert.equal(
       invalid.stderrText,
-      'evals proof: evals/skills.yaml: model-ladders-reviewed must be a YYYY-MM-DD date, got ""\n',
+      'evals proof: .github/evals/skills.yaml: model-ladders-reviewed must be a YYYY-MM-DD date, got ""\n',
     );
     assert.equal(invalid.stdoutText, "");
   } finally {

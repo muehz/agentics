@@ -58,7 +58,7 @@ function fixture(t: TestContext): string {
   write(
     root,
     "CODEOWNERS",
-    ["/hooks/", "/evals/", `/${areaDir}/`, "/skills/"]
+    ["/hooks/", "/.github/evals/", `/${areaDir}/`, "/skills/"]
       .map((ownerPath) => `${ownerPath} @owner\n`)
       .join(""),
   );

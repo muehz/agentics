@@ -46,7 +46,7 @@ import {
 import type { ArtifactScenario, DigestSnapshot } from "./config.ts";
 
 const subject = skillTarget("demo");
-const bankPath = "evals/skills/demo.md";
+const bankPath = ".github/evals/skills/demo.md";
 // The in-memory tree stands for the checkout and the bundled fixture
 // directory alike; the engine names a fixture by its path in this repository.
 const fixturePath = "demo/docs/original.md";

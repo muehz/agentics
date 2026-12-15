@@ -108,7 +108,12 @@ function readBank(root: Root, header: Case): Promise<Uint8Array> {
       }
       return fallback(
         () => read(subject.bank),
-        () => read(posix.join(".claude/evals/skills", subject.name + ".md")),
+        () =>
+          fallback(
+            () => read(posix.join("evals/skills", subject.name + ".md")),
+            () =>
+              read(posix.join(".claude/evals/skills", subject.name + ".md")),
+          ),
       );
     },
   );

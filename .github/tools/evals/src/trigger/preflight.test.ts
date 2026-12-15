@@ -46,9 +46,11 @@ async function writeSkill(repo: string, name: string, text: string) {
 }
 
 async function writeBank(repo: string, skill: string, text: string) {
-  await mkdir(path.join(repo, "evals", "skills"), { recursive: true });
+  await mkdir(path.join(repo, ".github", "evals", "skills"), {
+    recursive: true,
+  });
   await writeFile(
-    path.join(repo, "evals", "skills", `${skill}.trigger.json`),
+    path.join(repo, ".github", "evals", "skills", `${skill}.trigger.json`),
     text,
   );
 }
@@ -202,17 +204,23 @@ async function fleetRefuses(
 test("fleet refuses an absent bank directory or no matching banks", async () => {
   const repo = path.join(scratch, "fleet-empty");
   await writeSkill(repo, "fixture", skillText("fixture"));
-  await fleetRefuses(repo, /no matching trigger banks in evals\/skills/);
+  await fleetRefuses(
+    repo,
+    /no matching trigger banks in \.github\/evals\/skills/,
+  );
   await writeBank(repo, "unrelated", bank());
-  await fleetRefuses(repo, /no matching trigger banks in evals\/skills/);
+  await fleetRefuses(
+    repo,
+    /no matching trigger banks in \.github\/evals\/skills/,
+  );
 });
 
 test("fleet names an unreadable bank directory", async () => {
   const repo = path.join(scratch, "fleet-unreadable");
   await writeSkill(repo, "fixture", skillText("fixture"));
-  await mkdir(path.join(repo, "evals"));
-  await writeFile(path.join(repo, "evals", "skills"), "");
-  await fleetRefuses(repo, /cannot read evals\/skills/);
+  await mkdir(path.join(repo, ".github", "evals"), { recursive: true });
+  await writeFile(path.join(repo, ".github", "evals", "skills"), "");
+  await fleetRefuses(repo, /cannot read \.github\/evals\/skills/);
 });
 
 for (const name of ["NONE", "\\u0085destination", "destination "]) {
@@ -237,7 +245,9 @@ test("fleet refuses a present non-file even after a valid bank", async () => {
   await writeSkill(repo, "fixture", skillText("fixture"));
   await writeBank(repo, "fixture", bank());
   await writeSkill(repo, "other", skillText("other"));
-  await mkdir(path.join(repo, "evals", "skills", "other.trigger.json"));
+  await mkdir(
+    path.join(repo, ".github", "evals", "skills", "other.trigger.json"),
+  );
   await fleetRefuses(repo, /evals\/skills\/other\.trigger\.json:/);
 });
 
@@ -249,7 +259,7 @@ test("fleet never counts a broken matched link as a missing bank", async (t) => 
   try {
     await symlink(
       "absent.json",
-      path.join(repo, "evals", "skills", "other.trigger.json"),
+      path.join(repo, ".github", "evals", "skills", "other.trigger.json"),
       "file",
     );
   } catch (cause) {
@@ -398,15 +408,15 @@ test("negative: a missing query bank gives the bank reader's error", async () =>
   const root = await openRoot(shared);
   let expected: string;
   try {
-    expected = await readFile(root, "evals/skills/nobank.trigger.json").then(
-      () => assert.fail("the bank is absent"),
-      message,
-    );
+    expected = await readFile(
+      root,
+      ".github/evals/skills/nobank.trigger.json",
+    ).then(() => assert.fail("the bank is absent"), message);
   } finally {
     await root.close();
   }
   assert.ok(
-    expected.startsWith("evals/skills/nobank.trigger.json: "),
+    expected.startsWith(".github/evals/skills/nobank.trigger.json: "),
     expected,
   );
   await refuses(configFor(shared, { skill: "nobank" }), expected);
@@ -494,12 +504,14 @@ test("negative: a query bank that links outside the repository is refused", asyn
   const repo = path.join(scratch, "linked-bank");
   const outside = path.join(scratch, "outside-bank.json");
   await writeFile(outside, bank());
-  await mkdir(path.join(repo, "evals", "skills"), { recursive: true });
+  await mkdir(path.join(repo, ".github", "evals", "skills"), {
+    recursive: true,
+  });
   await writeSkill(repo, "fixture", skillText("fixture"));
   try {
     await symlink(
       outside,
-      path.join(repo, "evals", "skills", "fixture.trigger.json"),
+      path.join(repo, ".github", "evals", "skills", "fixture.trigger.json"),
     );
   } catch {
     t.skip("symbolic links are unavailable");
@@ -507,7 +519,7 @@ test("negative: a query bank that links outside the repository is refused", asyn
   }
   await assert.rejects(preflight(configFor(repo)), (thrown: unknown) => {
     assert.ok(
-      message(thrown).startsWith("evals/skills/fixture.trigger.json: "),
+      message(thrown).startsWith(".github/evals/skills/fixture.trigger.json: "),
     );
     return true;
   });
@@ -568,7 +580,7 @@ test(
   { skip: needsAgenticsCheckout || slowOnly },
   async () => {
     const repo = agenticsCheckout!;
-    const skills = path.join(repo, "evals", "skills");
+    const skills = path.join(repo, ".github", "evals", "skills");
     const names = (await readdir(skills))
       .filter((name) => name.endsWith(".trigger.json"))
       .map((name) => name.slice(0, -".trigger.json".length));

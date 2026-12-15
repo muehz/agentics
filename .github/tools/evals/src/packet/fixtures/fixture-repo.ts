@@ -92,9 +92,9 @@ export function writeFixture(dir: string, options: FixtureOptions = {}): void {
     "skills/docs/references/leaf.bin": Buffer.from([0, 13, 10, 255, 128, 10]),
     "skills/git/references/shared.md": "# Shared Git guidance\n",
     "outside.md": "# In-repository path outside the skill directory\n",
-    "evals/skills/docs.md": bank,
-    "evals/skills/git.md": gitBank,
-    "evals/skills/gh.md":
+    ".github/evals/skills/docs.md": bank,
+    ".github/evals/skills/git.md": gitBank,
+    ".github/evals/skills/gh.md":
       "# GH bank\n\n## happy\nRead the issue.\n\n## routing_boundary\nLeave the local commit to git.\n",
     "skills/forge/references/evals/skill-eval-criteria.md":
       "# Current rubric\nScore the observed behavior.\n",

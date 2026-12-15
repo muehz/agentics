@@ -125,7 +125,7 @@ export function prepareOfflineProbe(cwd: string) {
   const home = path.join(cwd, "home");
   const bin = path.join(cwd, "bin");
   for (const name of [
-    "evals/skills.yaml",
+    ".github/evals/skills.yaml",
     "results/codex.scorecard.json",
     "home/.codex/history.jsonl",
     "suite/cycle.json",

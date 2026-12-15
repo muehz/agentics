@@ -3,7 +3,7 @@
 This directory holds Agentics's eval data: the pinned development scenario banks under [`skills/`](skills/README.md),
 unseen holdout scenario banks under [`holdout/`](holdout/README.md), workspace smoke banks under
 [`workspace/`](workspace/README.md), and the eval record `skills.yaml`. The eval engine and the fixtures it stages live
-in-repo under [`.github/tools/evals/`](../.github/tools/evals/README.md).
+in-repo under [`.github/tools/evals/`](../tools/evals/README.md).
 
 ## The in-repo eval engine
 
@@ -26,7 +26,7 @@ comparison.
 
 No CI job runs these evaluations. The author of a pull request that adds or changes a skill runs them with this engine
 or with a coding tool's own eval tooling, then reports the results in the pull request, as
-[Evaluate a proposed skill change](../CONTRIBUTING.md#evaluate-a-proposed-skill-change) describes.
+[Evaluate a proposed skill change](../../CONTRIBUTING.md#evaluate-a-proposed-skill-change) describes.
 
 - [Skill banks](skills/README.md) pin the development/regression scenarios used to evaluate skills.
 - [Holdout banks](holdout/README.md) hold unseen post-freeze generalization scenarios that optimization and fix agents
@@ -69,8 +69,8 @@ skill's rules reliably, stronger models should too. A skill passes only when bot
 For example, run a Haiku subject with an Antigravity judge or run both roles through Antigravity:
 
 ```sh
-node .github/tools/evals/src/cli/main.ts cycle --skill handoff --baseline none --claude claude-haiku-5-5 --claude-grader-provider agy --claude-grader gemini-4-neon --out evals/runs/handoff-haiku-neon
-node .github/tools/evals/src/cli/main.ts cycle --skill handoff --baseline none --agy gemini-4-hydrogen --agy-grader gemini-4-neon --out evals/runs/handoff-hydrogen-neon
+node .github/tools/evals/src/cli/main.ts cycle --skill handoff --baseline none --claude claude-haiku-5-5 --claude-grader-provider agy --claude-grader gemini-4-neon --out .github/evals/runs/handoff-haiku-neon
+node .github/tools/evals/src/cli/main.ts cycle --skill handoff --baseline none --agy gemini-4-hydrogen --agy-grader gemini-4-neon --out .github/evals/runs/handoff-hydrogen-neon
 ```
 
 The judge receives the grading key, responses and captured evidence. Choose a provider permitted to receive them. Keep
@@ -750,8 +750,8 @@ comparison fails, the command also prints `failed run preserved: <path>`. Inspec
 and stderr at that path.
 
 The `evals packet` plus `evals run` path and the `evals cycle` path gather evidence only. A maintainer owns the stamps
-in `evals/skills.yaml`; see the [Forge eval workflow](../skills/forge/SKILL.md#eval-mode) for the recommendation. For a
-cycle run, write them with [`evals stamp`](#stamp-from-a-cycle-run).
+in `.github/evals/skills.yaml`; see the [Forge eval workflow](../../skills/forge/SKILL.md#eval-mode) for the
+recommendation. For a cycle run, write them with [`evals stamp`](#stamp-from-a-cycle-run).
 
 ### Read the paired comparison
 
@@ -864,8 +864,8 @@ starts when this preflight fails.
 
 ```text
 # forge skill against its pre-change snapshot, then a confirmation run of the same content
---skill forge --baseline evals/runs/forge-snapshot --ref 0123abcd --claude claude-haiku-5-5 --claude-grader claude-sonnet-5-5 --codex gpt-6-luna --scenario-concurrency 4
---skill forge --baseline evals/runs/forge-snapshot --ref 0123abcd --claude claude-haiku-5-5 --claude-grader claude-sonnet-5-5 --codex gpt-6-luna --scenario-concurrency 4
+--skill forge --baseline .github/evals/runs/forge-snapshot --ref 0123abcd --claude claude-haiku-5-5 --claude-grader claude-sonnet-5-5 --codex gpt-6-luna --scenario-concurrency 4
+--skill forge --baseline .github/evals/runs/forge-snapshot --ref 0123abcd --claude claude-haiku-5-5 --claude-grader claude-sonnet-5-5 --codex gpt-6-luna --scenario-concurrency 4
 ```
 
 **Entries.** Each line is an entry with the ID `<kind>-<name>-<hash>`, where `<kind>` is `skill` and `<hash>` is the
@@ -1174,7 +1174,7 @@ The [bank README](skills/README.md) gives the bank format, and its section
 
 ## Changing a pinned bank
 
-A pinned bank (`evals/skills/<name>.md`) stays frozen through a baseline and its revision loop. The
+A pinned bank (`.github/evals/skills/<name>.md`) stays frozen through a baseline and its revision loop. The
 [Change rule](skills/README.md#change-rule) section of the bank README says when a bank changes and how an edit is made.
 The steps below add who proposes the change, who approves it, and what it does to stamps and comparisons. A fix agent,
 an evaluator, or a runner never edits a bank.
@@ -1208,10 +1208,10 @@ Scores for <the affected categories, or all categories> are not comparable to vN
 ```
 
 A bank whose header also names an `Identity:` value, such as `forge-v6-2026-09-18`, gets a new identity with the new
-version. When earlier cards must stay reproducible, archive the previous version under `evals/archives/<name>/`; forge
-kept archives through v6 and now relies on Git history. Either way, the content is what tools compare. The skill digest
-covers the pinned bank ([Content digest contract](#content-digest-contract)), so the edit changes the digest, and every
-`passing` stamp that read the old bank fails conformance until the asset is re-evaluated.
+version. When earlier cards must stay reproducible, archive the previous version under `.github/evals/archives/<name>/`;
+forge kept archives through v6 and now relies on Git history. Either way, the content is what tools compare. The skill
+digest covers the pinned bank ([Content digest contract](#content-digest-contract)), so the edit changes the digest, and
+every `passing` stamp that read the old bank fails conformance until the asset is re-evaluated.
 
 **Mid-loop exception.** When a stale fact blocks a revision loop already in progress, the user can approve a change to
 named rows without a version bump. Record the exception in the work item's `intent.md` under **Constraints**, or in
@@ -1229,12 +1229,13 @@ that version only.
 
 ## Stamp from a cycle run
 
-`evals stamp` writes a skill's entry in `evals/skills.yaml` from one retained `evals cycle` run. It is the required way
-to record a skill that `evals cycle` evaluated. Native-dispatch runs have no `evals stamp`: a maintainer edits the entry
-by hand. `last-evaluated` is the run date (`YYYY-MM-DD`). `eval-status` is `passing` or `needs-revision`, taken from
-Forge's most recent recommendation in the [Forge eval workflow](../skills/forge/SKILL.md#eval-mode). For a skill,
-`eval-digest` is the `evals digest --skill <name>` value captured before the run and confirmed unchanged after it; if it
-changed, rerun before claiming `passing`. If no scenarios ran, do not advance `last-evaluated` or refresh `eval-digest`.
+`evals stamp` writes a skill's entry in `.github/evals/skills.yaml` from one retained `evals cycle` run. It is the
+required way to record a skill that `evals cycle` evaluated. Native-dispatch runs have no `evals stamp`: a maintainer
+edits the entry by hand. `last-evaluated` is the run date (`YYYY-MM-DD`). `eval-status` is `passing` or
+`needs-revision`, taken from Forge's most recent recommendation in the
+[Forge eval workflow](../../skills/forge/SKILL.md#eval-mode). For a skill, `eval-digest` is the
+`evals digest --skill <name>` value captured before the run and confirmed unchanged after it; if it changed, rerun
+before claiming `passing`. If no scenarios ran, do not advance `last-evaluated` or refresh `eval-digest`.
 
 ```text
 node .github/tools/evals/src/cli/main.ts stamp --results <run-dir> --skill <name>
@@ -1250,24 +1251,24 @@ classifies the lanes with the same rule `cycle` uses. It then refuses (exit 1) i
 | The record has no digest          | `results record no digest; rerun the cycle`                                                       |
 | A current lane is incomplete      | `results are incomplete: <reason>; stamp needs a complete run`                                    |
 | The content changed since the run | `content changed after the run: results evaluated <recorded>, current <current>; rerun the cycle` |
-| The record is missing             | `no evals/skills.yaml in <root>`                                                                  |
-| The record does not parse         | `evals/skills.yaml: <error>`                                                                      |
+| The record is missing             | `no .github/evals/skills.yaml in <root>`                                                          |
+| The record does not parse         | `.github/evals/skills.yaml: <error>`                                                              |
 
-It then sets the skill's entry in `evals/skills.yaml`: `last-evaluated` (the UTC date of the run's `started_at`),
-`eval-status` (`passing` for a passing classification, `needs-revision` for `needs-revision` and `provider-divergent`),
-and `eval-digest` (the recorded digest). Only that entry's lines change: a present line is replaced in place, a missing
-line is added to the entry, and a missing entry is inserted in alphabetical order. Every other byte and each line's
-ending stay as they were, and the file is replaced atomically. Only the current (`with_skill`) lanes count: a paired
-run's control does not change the stamp. The record is not a digest input, so recording a run cannot move the digest.
-After the write, `stamp` reads the file back and restores the original bytes if it does not parse, refusing with
-`stamped record does not parse: <error>`, or if anything but that entry changed, refusing with
-`stamp did not record only skills.<name> in evals/skills.yaml`. A failed restoration adds
+It then sets the skill's entry in `.github/evals/skills.yaml`: `last-evaluated` (the UTC date of the run's
+`started_at`), `eval-status` (`passing` for a passing classification, `needs-revision` for `needs-revision` and
+`provider-divergent`), and `eval-digest` (the recorded digest). Only that entry's lines change: a present line is
+replaced in place, a missing line is added to the entry, and a missing entry is inserted in alphabetical order. Every
+other byte and each line's ending stay as they were, and the file is replaced atomically. Only the current
+(`with_skill`) lanes count: a paired run's control does not change the stamp. The record is not a digest input, so
+recording a run cannot move the digest. After the write, `stamp` reads the file back and restores the original bytes if
+it does not parse, refusing with `stamped record does not parse: <error>`, or if anything but that entry changed,
+refusing with `stamp did not record only skills.<name> in .github/evals/skills.yaml`. A failed restoration adds
 `, and restoring the original failed: <error>`. Because every skill shares the record, `stamp` re-reads it just before
 publishing and rewrites from the newer bytes when another stamp changed it; after three attempts it refuses with
-`evals/skills.yaml kept changing while stamping; rerun the stamp`. The record keeps the two-space layout Prettier
-writes. Before it writes anything, `stamp` checks that the replacement still parses with only that entry changed, and
-refuses with `evals/skills.yaml: rewrite produced an invalid record: <reason>` when it does not, as for a record
-indented otherwise.
+`.github/evals/skills.yaml kept changing while stamping; rerun the stamp`. The record keeps the two-space layout
+Prettier writes. Before it writes anything, `stamp` checks that the replacement still parses with only that entry
+changed, and refuses with `.github/evals/skills.yaml: rewrite produced an invalid record: <reason>` when it does not, as
+for a record indented otherwise.
 
 If the atomic rename succeeded but closing the output root failed, stamp reports
 `evals stamp: warning: publish skills.yaml: publication succeeded; close output root: <error>` and continues with the
@@ -1276,7 +1277,7 @@ read-back. The replacement remains published despite the close warning.
 On success it prints one line for the PR description and exits 0:
 
 ```text
-stamped: <name> in evals/skills.yaml: passing 2026-10-01 digest <first 12 hex> from <run-dir> (claude/<model>: passing; codex/<model>: passing)
+stamped: <name> in .github/evals/skills.yaml: passing 2026-10-01 digest <first 12 hex> from <run-dir> (claude/<model>: passing; codex/<model>: passing)
 ```
 
 A stamp that is already in place rewrites nothing and prints the same line. `stamp` never commits, starts a provider, or
@@ -1285,9 +1286,9 @@ digest comparison decides. A relative `--results` resolves against the repositor
 
 ## Content digest contract
 
-A skill whose `evals/skills.yaml` entry claims `passing` must carry an `eval-digest: <64 lowercase hex>` matching the
-current checkout. The entry records this digest beside `last-evaluated` after an evaluation. Compute it with the shared
-read-only command (the same command works in Bash and PowerShell):
+A skill whose `.github/evals/skills.yaml` entry claims `passing` must carry an `eval-digest: <64 lowercase hex>`
+matching the current checkout. The entry records this digest beside `last-evaluated` after an evaluation. Compute it
+with the shared read-only command (the same command works in Bash and PowerShell):
 
 ```text
 node .github/tools/evals/src/cli/main.ts digest --skill <name>
@@ -1300,12 +1301,12 @@ content. For a cycle run, [`evals stamp`](#stamp-from-a-cycle-run) makes this co
 Packet/run/cycle continue to gather evidence only.
 
 The digest covers `skills/<name>/SKILL.md`, every file recursively under its `references/`, and the required pinned bank
-`evals/skills/<name>.md`. The engine stages its bundled fixtures, so local `evals/fixtures/` files do not affect the
-digest. The digest hashes sorted, length-delimited repo-relative slash paths and content, normalizing CRLF to LF. It
-excludes no line of any input. The eval results live in `evals/skills.yaml`, which is not an input, so recording a run
-does not invalidate the digest. Body text, metadata, reference additions, deletions, and renames all affect the digest.
-Symlink inputs are rejected. A paired run whose `--baseline` commit predates the move now hashes that commit's stamp
-lines into its control digest, so its control digest differs from one recorded before the move or taken on a later
+`.github/evals/skills/<name>.md`. The engine stages its bundled fixtures, so local `evals/fixtures/` files do not affect
+the digest. The digest hashes sorted, length-delimited repo-relative slash paths and content, normalizing CRLF to LF. It
+excludes no line of any input. The eval results live in `.github/evals/skills.yaml`, which is not an input, so recording
+a run does not invalidate the digest. Body text, metadata, reference additions, deletions, and renames all affect the
+digest. Symlink inputs are rejected. A paired run whose `--baseline` commit predates the move now hashes that commit's
+stamp lines into its control digest, so its control digest differs from one recorded before the move or taken on a later
 baseline, and `decide` refuses to pair the two runs.
 
 The `eval-digest` rule, which conformance's skills-domain `eval-check` family runs through `evals check`, fails a
@@ -1320,7 +1321,7 @@ specified inputs, including scripts/templates and shared rubrics, are also outsi
 
 ## The eval record
 
-`evals/skills.yaml` is the one place for eval results and eval settings. No `SKILL.md` frontmatter holds them.
+`.github/evals/skills.yaml` is the one place for eval results and eval settings. No `SKILL.md` frontmatter holds them.
 
 ```text
 model-ladders-reviewed: 2026-10-07
@@ -1350,7 +1351,7 @@ pins the Copilot CLI to `EVAL_COPILOT_VERSION`, then `settings.copilot-version`;
 unpinned. `evals settings --repo <dir>` prints both values as `key=value` lines after checking their shape.
 
 `evals stamps` reads each skill's status from the record in both trees. When either tree predates the file, it prints
-`not comparable: <side> predates evals/skills.yaml; merge or rebase main` and exits 0.
+`not comparable: <side> predates .github/evals/skills.yaml; merge or rebase main` and exits 0.
 
 ## Run a cross-provider spot check
 

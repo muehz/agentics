@@ -242,12 +242,12 @@ export async function cycleInMode(
 export function writeReaderPacket(dir: string): Uint8Array {
   const files: Record<string, string> = {
     "skills/demo/SKILL.md": "# demo\n",
-    "evals/skills/demo.md": "# demo scenario bank\n",
+    ".github/evals/skills/demo.md": "# demo scenario bank\n",
     "rubric.md": "# Rubric\n",
   };
   const prompt = Buffer.from(
     "Target: skills/demo/SKILL.md - read it in full first\n" +
-      "Pinned scenario bank: evals/skills/demo.md\n" +
+      "Pinned scenario bank: .github/evals/skills/demo.md\n" +
       "Rubric: rubric.md\n",
   );
   for (const [path, text] of Object.entries(files)) {
@@ -315,10 +315,10 @@ export function readEveryPage(req: ProviderRequest): string {
 /** A fixture whose handoff bank fails structural conformance. */
 export function brokenBankBox(): Sandbox {
   const box = fixtureBox();
-  const bank = box.read("evals/skills/handoff.md").toString();
+  const bank = box.read(".github/evals/skills/handoff.md").toString();
   assert.ok(bank.includes("\n## edge\n"));
   box.write(
-    "evals/skills/handoff.md",
+    ".github/evals/skills/handoff.md",
     bank.replace("\n## edge\n", "\n## edgy\n"),
   );
   box.commitAll("break the bank", "2026-01-01T00:00:00Z");

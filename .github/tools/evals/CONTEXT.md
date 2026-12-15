@@ -9,8 +9,8 @@ runs and records from them.
 **Skill**: An Agentics unit of agent behavior, under `skills/<name>/`, that the engine evaluates. The engine reads a
 skill and never changes it.
 
-**Scenario bank**: The pinned Markdown file `evals/skills/<name>.md` in Agentics that lists a skill's scenarios and the
-assertions that grade them.
+**Scenario bank**: The pinned Markdown file `.github/evals/skills/<name>.md` in Agentics that lists a skill's scenarios
+and the assertions that grade them.
 
 **Scenario**: One situation in a bank, with the turns a subject receives and the assertions that decide the result.
 
@@ -39,7 +39,7 @@ did.
 includes a skill's `SKILL.md`, all its `references/`, its bank and the guidance its packet selects within the depth
 limit, including linked scripts, templates and shared files.
 
-**Eval record**: Agentics's `evals/skills.yaml`, the one place for eval results and settings.
+**Eval record**: Agentics's `.github/evals/skills.yaml`, the one place for eval results and settings.
 
 **Stamp**: A skill's entry in the eval record. An evaluation records its status, date, digest and grading method. A
 reset to `not-run` keeps the historical date and digest and drops the grading method.

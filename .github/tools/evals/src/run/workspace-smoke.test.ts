@@ -41,7 +41,7 @@ async function prepare(t: TestContext) {
   const { repo, options, scratch } = minimal(t);
   const skill = options.skill;
   const scenario = "smoke";
-  put(repo, "evals/workspace/docs.md", bank);
+  put(repo, ".github/evals/workspace/docs.md", bank);
   const root = await openRoot(repo);
   const workspaceBank = await readWorkspaceBank(root, skill, scenario).finally(
     () => root.close(),

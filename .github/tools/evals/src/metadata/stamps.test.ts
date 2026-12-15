@@ -28,11 +28,11 @@ function files(
   edits: Record<string, string | null> = {},
 ): Record<string, string> {
   const result: Record<string, string> = {
-    "evals/skills.yaml": record(statuses),
+    ".github/evals/skills.yaml": record(statuses),
   };
   for (const name of Object.keys(statuses)) {
     result[`skills/${name}/SKILL.md`] = `# ${name}\n`;
-    result[`evals/skills/${name}.md`] = `# ${name} bank\n`;
+    result[`.github/evals/skills/${name}.md`] = `# ${name} bank\n`;
   }
   for (const [name, value] of Object.entries(edits)) {
     if (value === null) delete result[name];
@@ -58,7 +58,10 @@ test("reports passing resets in bytewise asset order without digesting them", ()
     tree({ gamma: "passing", delta: "passing", alpha: "passing" }),
     tree(
       { gamma: "needs-revision", delta: "passing", alpha: "not-run" },
-      { "evals/skills/alpha.md": null, "skills/alpha/SKILL.md": "edited" },
+      {
+        ".github/evals/skills/alpha.md": null,
+        "skills/alpha/SKILL.md": "edited",
+      },
     ),
   );
   assert.deepEqual(report, {
@@ -79,7 +82,7 @@ test("negative: content comparison ignores record-only and neighboring changes",
     tree(
       { alpha: "not-run", beta: "not-run" },
       {
-        "evals/skills.yaml": record(
+        ".github/evals/skills.yaml": record(
           { alpha: "not-run", beta: "not-run" },
           "2026-09-29",
         ),
@@ -90,7 +93,7 @@ test("negative: content comparison ignores record-only and neighboring changes",
   for (const path of [
     "skills/beta/SKILL.md",
     "skills/beta/references/guide.md",
-    "evals/skills/beta.md",
+    ".github/evals/skills/beta.md",
   ]) {
     const report = compareStamps(
       base,
@@ -147,24 +150,30 @@ test("new assets omit from, missing entries are not not-run, and status moves ar
 test("notes missing base inputs but computes the head digest first", () => {
   const noBank = tree(
     { beta: "not-run" },
-    { "evals/skills/beta.md": null, "evals/skills/other.md": "# Other bank\n" },
+    {
+      ".github/evals/skills/beta.md": null,
+      ".github/evals/skills/other.md": "# Other bank\n",
+    },
   );
   assert.deepEqual(compareStamps(noBank, tree({ beta: "not-run" })).changed, [
     {
       path: "skills/beta/SKILL.md",
       from: "not-run",
       to: "not-run",
-      note: "evals/skills/beta.md missing at the merge base",
+      note: ".github/evals/skills/beta.md missing at the merge base",
     },
   ]);
   assert.throws(() => compareStamps(noBank, noBank), {
     message:
-      "skills/beta/SKILL.md: digest at head: lstat evals/skills/beta.md: file does not exist",
+      "skills/beta/SKILL.md: digest at head: lstat .github/evals/skills/beta.md: file does not exist",
   });
 });
 
 test("reads base record first and labels missing and invalid record sides", () => {
-  const absent = tree({ alpha: "not-run" }, { "evals/skills.yaml": null });
+  const absent = tree(
+    { alpha: "not-run" },
+    { ".github/evals/skills.yaml": null },
+  );
   const good = tree({ alpha: "not-run" });
   for (const [base, head, side] of [
     [absent, good, "base"],
@@ -175,17 +184,17 @@ test("reads base record first and labels missing and invalid record sides", () =
       reset: [],
       changed: [],
       methodChanges: [],
-      notComparable: `not comparable: ${side} predates evals/skills.yaml; merge or rebase main`,
+      notComparable: `not comparable: ${side} predates .github/evals/skills.yaml; merge or rebase main`,
     });
   }
   const invalid = tree({ alpha: "invalid" });
   assert.throws(
     () => compareStamps(good, invalid),
-    /^Error: head: evals\/skills.yaml: skills.alpha.eval-status/,
+    /^Error: head: \.github\/evals\/skills.yaml: skills.alpha.eval-status/,
   );
   assert.throws(
     () => compareStamps(invalid, absent),
-    /^Error: base: evals\/skills.yaml: skills.alpha.eval-status/,
+    /^Error: base: \.github\/evals\/skills.yaml: skills.alpha.eval-status/,
   );
 });
 
@@ -208,7 +217,10 @@ test("base symlinks fail stat and head symlinks fail digest when required", () =
   const passingLink = treeFromFiles(
     Object.entries(regular).map(([path, data]) => ({
       path,
-      data: path === "evals/skills.yaml" ? record({ alpha: "passing" }) : data,
+      data:
+        path === ".github/evals/skills.yaml"
+          ? record({ alpha: "passing" })
+          : data,
       mode: path === "skills/alpha/SKILL.md" ? "120000" : "100644",
     })),
   );
@@ -267,11 +279,11 @@ test("resolves head first and compares a Git branch to its fork point", () => {
     assert.deepEqual(result.report.changed, [
       { path: "skills/alpha/SKILL.md", from: "not-run", to: "not-run" },
     ]);
-    s.remove("evals/skills.yaml");
+    s.remove(".github/evals/skills.yaml");
     s.commitAll("without record", "2026-01-04T00:00:00Z");
     assert.equal(
       stampReportBetween(s.root, fork, "HEAD").report.notComparable,
-      "not comparable: head predates evals/skills.yaml; merge or rebase main",
+      "not comparable: head predates .github/evals/skills.yaml; merge or rebase main",
     );
   } finally {
     s.dispose();
@@ -300,7 +312,7 @@ test("V2 frames the same bytes on disk and in Git in either listing order", () =
       "skills/beta/references/r.md": "Reference\n",
       "skills/beta/references/sub/s.md": "Nested\n",
       "skills/beta/references/é.bin": Buffer.from([0xff, 0, 13, 10, 13, 0x80]),
-      "evals/skills/beta.md": "# Bank\n",
+      ".github/evals/skills/beta.md": "# Bank\n",
       "evals/fixtures/beta/input.txt": "ignored\n",
     };
     for (const [path, data] of Object.entries(inputs))
@@ -319,13 +331,13 @@ test("V2 frames the same bytes on disk and in Git in either listing order", () =
     );
     // Spell out the sorted, normalized frames independently of the tree reader.
     const original =
-      "20:evals/skills/beta.md7:# Bank\n" +
+      "28:.github/evals/skills/beta.md7:# Bank\n" +
       "20:skills/beta/SKILL.md73:---\nname: demo\nmetadata:\n    surfaces: [codex]\n---\nBeta\nwith a CRLF line\n" +
       "27:skills/beta/references/r.md10:Reference\n" +
       "31:skills/beta/references/sub/s.md7:Nested\n";
     assert.equal(
       createHash("sha256").update(original).digest("hex"),
-      "3d2e07968021ed1657efd3ea3ebc97b8054c7af4a62832e203247ed307413676",
+      "bf053849019e7f008a0ff14234a04ea73e30647b1983408fb3e9a27b24540e0e",
     );
     const frames = Buffer.concat([
       Buffer.from(original + "29:skills/beta/references/é.bin5:"),
@@ -335,7 +347,7 @@ test("V2 frames the same bytes on disk and in Git in either listing order", () =
       .update("eval-digest-v2\n")
       .update(frames)
       .digest("hex");
-    const paths = ["skills", "evals"];
+    const paths = ["skills", ".github/evals"];
     const committed = load(sandbox.root, commit, ...paths);
     for (const tree of [dirTree(sandbox.root), committed]) {
       const reversed = {
@@ -373,7 +385,7 @@ test("committed CRLF reference bytes retain their digest after dirty worktree ed
   try {
     sandbox.initGit();
     sandbox.write("skills/beta/SKILL.md", "Skill\n");
-    sandbox.write("evals/skills/beta.md", "Bank\n");
+    sandbox.write(".github/evals/skills/beta.md", "Bank\n");
     sandbox.write("skills/beta/references/sub/a.txt", "Reference\r\n");
     sandbox.commitAll("reference inputs", "2026-01-01T00:00:00Z");
     const commit = committedBytes(sandbox, ["rev-parse", "HEAD"])
@@ -387,13 +399,17 @@ test("committed CRLF reference bytes retain their digest after dirty worktree ed
       ]),
       Buffer.from("Reference\r\n"),
     );
-    const paths = ["skills", "evals/skills", "evals/skills.yaml"];
+    const paths = [
+      "skills",
+      ".github/evals/skills",
+      ".github/evals/skills.yaml",
+    ];
     // CRLF reads as LF, so the same tree with LF bytes digests the same.
     const lf = createSandbox();
     let expected: string;
     try {
       lf.write("skills/beta/SKILL.md", "Skill\n");
-      lf.write("evals/skills/beta.md", "Bank\n");
+      lf.write(".github/evals/skills/beta.md", "Bank\n");
       lf.write("skills/beta/references/sub/a.txt", "Reference\n");
       expected = computeRootDigest(lf.root, "beta");
     } finally {

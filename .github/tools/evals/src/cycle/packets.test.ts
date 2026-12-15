@@ -492,7 +492,7 @@ test(
       '{"name":"agentics","skills":["./skills/docs"]}\n',
     );
     await write(
-      "evals/skills/docs.md",
+      ".github/evals/skills/docs.md",
       "# docs\n\n## happy\n\n```text\nhello\n```\n",
     );
     await write(RUBRIC_FILE, "# Rubric\n\nSee [guide](guide.md).\n");

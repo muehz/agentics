@@ -48,8 +48,8 @@ function checkout(recordText?: string): string {
   mkdirSync(join(root, ".claude-plugin"));
   writeFileSync(join(root, ".claude-plugin", "plugin.json"), "{}\n");
   if (recordText !== undefined) {
-    mkdirSync(join(root, "evals"));
-    writeFileSync(join(root, "evals", "skills.yaml"), recordText);
+    mkdirSync(join(root, ".github", "evals"), { recursive: true });
+    writeFileSync(join(root, ".github", "evals", "skills.yaml"), recordText);
   }
   return root;
 }
@@ -321,7 +321,7 @@ test("negative: no model anywhere is a usage error and runs nothing", async () =
   assert.equal(await runBaseline(["--capture", "dir"], got, deps), 2);
   assert.ok(
     got.stderrText.startsWith(
-      "evals baseline: no Copilot model: pass --model, set EVAL_MODEL, or record settings.copilot-model in evals/skills.yaml (",
+      "evals baseline: no Copilot model: pass --model, set EVAL_MODEL, or record settings.copilot-model in .github/evals/skills.yaml (",
     ),
     got.stderrText,
   );

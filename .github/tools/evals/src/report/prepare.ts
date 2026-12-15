@@ -6,6 +6,7 @@ import { encodeByteString } from "../encoding/byte-string.ts";
 import { marshal } from "../encoding/json-write.ts";
 import { own } from "../encoding/record.ts";
 import { quoteDiagnostic, simpleFoldKey } from "../encoding/text.ts";
+import { EVALS_SKILLS_DIR } from "../repo/eval-paths.ts";
 import { join } from "../packet/slash-path.ts";
 import { evidenceText } from "../results/scorecard-parse.ts";
 import type { Scorecard } from "../results/scorecard.ts";
@@ -433,7 +434,7 @@ async function capture(
   label: string,
   rel: string,
   required: boolean,
-  fallback = "",
+  ...fallbacks: string[]
 ): Promise<Buffer | null> {
   type Read = { ok: true; data: Buffer } | { ok: false; error: unknown };
   const read = async (): Promise<Read> => {
@@ -447,7 +448,8 @@ async function capture(
     }
   };
   let result = await read();
-  if (fallback !== "" && !result.ok && isNotExist(result.error)) {
+  for (const fallback of fallbacks) {
+    if (fallback === "" || result.ok || !isNotExist(result.error)) break;
     rel = fallback;
     result = await read();
   }
@@ -489,8 +491,8 @@ async function captureEvidence(
     label: string,
     rel: string,
     required: boolean,
-    fallback?: string,
-  ) => capture(fail, root, o, label, rel, required, fallback);
+    ...fallbacks: string[]
+  ) => capture(fail, root, o, label, rel, required, ...fallbacks);
   await cap("Raw stdout", join(record.root, s, `${p}.stdout`), true);
   await cap("Stderr", join(record.root, s, `${p}.stderr`), false);
   const failurePath = join(record.root, s, `${p}.failure.json`);
@@ -614,8 +616,9 @@ async function captureEvidence(
     else
       await cap(
         "Captured scenario bank",
-        join(packetDirectory, "evals/skills", `${skill}.md`),
+        join(packetDirectory, EVALS_SKILLS_DIR, `${skill}.md`),
         true,
+        join(packetDirectory, "evals/skills", `${skill}.md`),
         join(packetDirectory, ".claude/evals/skills", `${skill}.md`),
       );
   } else {

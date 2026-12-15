@@ -79,7 +79,7 @@ test(
   { timeout: 120_000 },
   async (t) => {
     const { repo, options } = minimal(t);
-    unlinkSync(join(repo, "evals/skills/docs.md"));
+    unlinkSync(join(repo, ".github/evals/skills/docs.md"));
     const failure = new Error("catalog sentinel");
     await assert.rejects(
       buildConfiguration(options, {
@@ -158,7 +158,7 @@ test(
           assert.equal(existsSync(options.outputDir), false);
           assert.deepEqual(
             bank,
-            readFileSync(join(repo, "evals/skills/docs.md")),
+            readFileSync(join(repo, ".github/evals/skills/docs.md")),
           );
           assert.equal(scenario, "happy");
           put(repo, "skills/docs/SKILL.md", "CHANGED AFTER CAPTURE\n");
@@ -234,7 +234,7 @@ test(
         assert.equal((error as Error).cause, sentinel);
         assert.equal(
           (error as Error).message,
-          "evals/skills/docs.md: renderer sentinel",
+          ".github/evals/skills/docs.md: renderer sentinel",
         );
         return true;
       },

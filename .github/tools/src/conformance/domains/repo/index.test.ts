@@ -212,7 +212,7 @@ test("every skip-list entry hides a file in a tree that is not a checkout, and a
       "node_modules",
       "a/node_modules",
       ".worktrees",
-      "evals/runs",
+      ".github/evals/runs",
       "docs/handoffs",
       "docs/probes",
       ".agentics",
@@ -222,11 +222,11 @@ test("every skip-list entry hides a file in a tree that is not a checkout, and a
     writeFile(root, "docs/specs/2026-10/feature-x/temp/x.md", block);
     assert.deepEqual(await found(root), []);
     writeFile(root, "docs/handoffs.md", block);
-    writeFile(root, "a/evals/runs/y.md", block);
+    writeFile(root, "a/.github/evals/runs/y.md", block);
     writeFile(root, "docs/temp/z.md", block);
     assert.deepEqual((await found(root)).sort(), [
-      "conflict-marker|a/evals/runs/y.md",
-      "conflict-marker|a/evals/runs/y.md",
+      "conflict-marker|a/.github/evals/runs/y.md",
+      "conflict-marker|a/.github/evals/runs/y.md",
       "conflict-marker|docs/handoffs.md",
       "conflict-marker|docs/handoffs.md",
       "conflict-marker|docs/temp/z.md",

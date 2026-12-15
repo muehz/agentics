@@ -72,7 +72,7 @@ const workflowFreeInputs = {
     '{"skills":["./skills/explain","./skills/challenge"]}',
   "skills/explain/SKILL.md": "EXPLAIN GUIDANCE\n",
   "skills/challenge/SKILL.md": "CHALLENGE GUIDANCE\n",
-  "evals/skills/explain.md": "## happy\nExercise explain\n",
+  ".github/evals/skills/explain.md": "## happy\nExercise explain\n",
   "skills/forge/references/evals/skill-eval-criteria.md": "SKILL RUBRIC\n",
   "skills/forge/references/evals/skill-eval-runner-prompt.md": "SKILL RUNNER\n",
 };

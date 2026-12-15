@@ -692,12 +692,12 @@ async function assertUnknownInFixedFile(rel: string): Promise<void> {
   });
 }
 
-test("an unknown identifier in evals/README.md", async () => {
-  await assertUnknownInFixedFile("evals/README.md");
+test("an unknown identifier in .github/evals/README.md", async () => {
+  await assertUnknownInFixedFile(".github/evals/README.md");
 });
 
-test("an unknown identifier in evals/skills.yaml", async () => {
-  await assertUnknownInFixedFile("evals/skills.yaml");
+test("an unknown identifier in .github/evals/skills.yaml", async () => {
+  await assertUnknownInFixedFile(".github/evals/skills.yaml");
 });
 
 test("an unknown identifier in .github/workflows/release.md", async () => {
@@ -794,9 +794,9 @@ test("an off-ladder identifier with no pin row", async () => {
 
 test("a missing fixed file", async () => {
   await withDocsRepo(async (root) => {
-    rmSync(path.join(root, "evals", "README.md"));
+    rmSync(path.join(root, ".github", "evals", "README.md"));
     assert.deepEqual(await auditDocs(root), {
-      failures: [siteGone("evals/README.md")],
+      failures: [siteGone(".github/evals/README.md")],
     });
   });
 });

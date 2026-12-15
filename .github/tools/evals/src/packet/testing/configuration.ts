@@ -20,7 +20,7 @@ import {
 import { writeFixture } from "../fixtures/fixture-repo.ts";
 import { expectedJson } from "../../testing/binary-expectations.ts";
 import { inputTree, jsonPaths } from "../../encoding/vectors/fixture-inputs.ts";
-import { withPagingFiles } from "./recorded-prompt.ts";
+import { legacyRecordedInputTree, withPagingFiles } from "./recorded-prompt.ts";
 
 export const here = dirname(dirname(fileURLToPath(import.meta.url)));
 export async function expectedConfiguration(
@@ -65,8 +65,10 @@ export async function expectedConfiguration(
       base64: ["repo.*.target", "snapshot.*.target", "output.*.target"],
     }).encode(
       {
-        repo: inputTree(options.repoRoot),
-        snapshot: options.snapshotRoot ? inputTree(options.snapshotRoot) : [],
+        repo: legacyRecordedInputTree(inputTree(options.repoRoot)),
+        snapshot: options.snapshotRoot
+          ? legacyRecordedInputTree(inputTree(options.snapshotRoot))
+          : [],
         output: inputTree(options.outputDir),
       },
       roots,

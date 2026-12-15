@@ -7,7 +7,7 @@ const FULL = [
   "* @owner",
   "",
   "/hooks/ @owner",
-  "/evals/ @owner",
+  "/.github/evals/ @owner",
   "/.github/tools/ @owner # trailing comment",
   "/skills/ @owner",
 ].join("\n");
@@ -41,7 +41,7 @@ test("every area is checked", () => {
     violations.map((v) => v.message),
     [
       "no owner entry for /hooks/",
-      "no owner entry for /evals/",
+      "no owner entry for /.github/evals/",
       "no owner entry for /.github/tools/",
       "no owner entry for /skills/",
     ],
@@ -50,12 +50,12 @@ test("every area is checked", () => {
 
 test("commented-out entries and an owner that is only a comment do not count", () => {
   const text = FULL.replace("/hooks/ @owner", "# /hooks/ @owner").replace(
-    "/evals/ @owner",
-    "/evals/ # @owner",
+    "/.github/evals/ @owner",
+    "/.github/evals/ # @owner",
   );
   assert.deepEqual(
     codeownersViolations(text).map((v) => v.message),
-    ["no owner entry for /hooks/", "no owner entry for /evals/"],
+    ["no owner entry for /hooks/", "no owner entry for /.github/evals/"],
   );
 });
 

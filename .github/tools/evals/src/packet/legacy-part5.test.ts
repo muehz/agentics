@@ -17,7 +17,11 @@ import {
   jsonPaths,
   type TreeEntry,
 } from "../encoding/vectors/fixture-inputs.ts";
-import { withPagingTree } from "./testing/recorded-prompt.ts";
+import {
+  legacyRecordedInputTree,
+  withMovedEvalTree,
+  withPagingTree,
+} from "./testing/recorded-prompt.ts";
 
 if (process.platform !== "win32") {
   const originalUmask = process.umask(0o022);
@@ -120,7 +124,10 @@ test("current TypeScript builders pass this checkout and match the synthetic raw
     Buffer.from([0xfe]),
     Buffer.from(".txt`\r\n"),
   ]);
-  await fs.writeFile(path.join(rawRepo, "evals/skills/git.md"), rawBank);
+  await fs.writeFile(
+    path.join(rawRepo, ".github/evals/skills/git.md"),
+    rawBank,
+  );
   // The current-repository rows need a whole Agentics checkout; without one only
   // the raw-byte fixture row runs.
   const agentics = agenticsCheckout;
@@ -156,7 +163,7 @@ test("current TypeScript builders pass this checkout and match the synthetic raw
       { case: base },
     ),
     trees: {
-      repo: inputTree(rawRepo),
+      repo: legacyRecordedInputTree(inputTree(rawRepo)),
       output: inputTree(syntheticRows[0]!.goOut),
     },
     outputTrees: { output: { path: syntheticRows[0]!.goOut } },
@@ -180,14 +187,20 @@ test("current TypeScript builders pass this checkout and match the synthetic raw
       ),
     ) as string[];
     const aliases = new Map([
-      ["_eval/bank.md", `evals/skills/${row.skill}.md`],
+      ["_eval/bank.md", `.github/evals/skills/${row.skill}.md`],
       ["_eval/rubric.md", RUBRIC_FILE],
     ]);
     if (row.repo === rawRepo) {
       const [prompt, ...paths] = reference.report[0]!;
-      assert.deepEqual(files, [prompt, ...aliases.keys(), ...paths]);
-      const expected = withPagingTree(
-        withoutEmptyLead(reference.effects.output!),
+      const expectedFiles = [
+        ...aliases.keys(),
+        ...paths.map((p) =>
+          p.replaceAll("evals/skills/", ".github/evals/skills/"),
+        ),
+      ].sort(compareBytes);
+      assert.deepEqual(files, [prompt, ...expectedFiles]);
+      const expected = withMovedEvalTree(
+        withPagingTree(withoutEmptyLead(reference.effects.output!)),
       );
       const base64Name = (name: string) => Buffer.from(name).toString("base64");
       const graderInputs = [...aliases].map(([alias, original]) => {
@@ -197,8 +210,16 @@ test("current TypeScript builders pass this checkout and match the synthetic raw
         assert.ok(entry?.kind === "file", original);
         return { ...entry, name: base64Name(alias) };
       });
+      const evalInsertAt = expected.findIndex(
+        (entry) =>
+          entry.name !== "" &&
+          Buffer.compare(
+            Buffer.from(entry.name, "base64"),
+            Buffer.from("_eval"),
+          ) > 0,
+      );
       expected.splice(
-        1,
+        evalInsertAt < 0 ? expected.length : evalInsertAt,
         0,
         { ...expected[0]!, name: base64Name("_eval") },
         ...graderInputs,
@@ -216,7 +237,7 @@ test("current TypeScript builders pass this checkout and match the synthetic raw
       for (const name of [
         "prompt.md",
         "skills/" + row.skill + "/SKILL.md",
-        "evals/skills/" + row.skill + ".md",
+        ".github/evals/skills/" + row.skill + ".md",
         RUBRIC_FILE,
         ...aliases.keys(),
       ])
@@ -248,7 +269,10 @@ test("negative: Go mkdir order preserves final-file and parent-file diagnostics 
       { repo, outputs },
       { case: base },
     ),
-    trees: { repo: inputTree(repo), output: inputTree(file) },
+    trees: {
+      repo: legacyRecordedInputTree(inputTree(repo)),
+      output: inputTree(file),
+    },
     paths: { text: ["*.Error", "*.Path"] },
   });
   assert.equal(expected.length, 2);
@@ -289,7 +313,7 @@ test(
       out = path.join(outputParent, "bad<name");
     for (const [name, bytes] of [
       ["skills/docs/SKILL.md", "# Docs\n"],
-      ["evals/skills/docs.md", "## happy\nRead the target.\n"],
+      [".github/evals/skills/docs.md", "## happy\nRead the target.\n"],
       [RUBRIC_FILE, "# Rubric\n"],
     ]) {
       const file = path.join(repo, name!);
@@ -315,7 +339,10 @@ test(
         { repo, out },
         { case: base },
       ),
-      trees: { repo: inputTree(repo), output: inputTree(outputParent) },
+      trees: {
+        repo: legacyRecordedInputTree(inputTree(repo)),
+        output: inputTree(outputParent),
+      },
       paths: { text: ["Error", "Path"] },
     });
     assert.equal(owner.Op, "mkdir");
@@ -343,18 +370,22 @@ test(
       timedOut: false,
     };
     const before = { repo: inputTree(repo), output: inputTree(outputParent) };
+    const recordedBefore = {
+      repo: legacyRecordedInputTree(before.repo),
+      output: before.output,
+    };
     const reference = await expectedCli({
       id: "packet/legacy-invalid-output-cli",
       base,
       args: argv,
       input: { nativeCode: 123 },
-      trees: before,
+      trees: recordedBefore,
       outputTrees: { repo, output: outputParent },
       exits: [1],
       streamPaths: { stdout: false, stderr: true },
     });
     assert.deepEqual(reference.result, expected);
-    assert.deepEqual(reference.effects, before);
+    assert.deepEqual(reference.effects, recordedBefore);
     assert.deepEqual(await tree(repo), originalRepo);
     assert.deepEqual(await tree(outputParent), originalOutput);
     const ts = await runCli(

@@ -21,7 +21,9 @@ import { expectedCli, expectedJson } from "../testing/binary-expectations.ts";
 import { runOwnedProcess } from "../testing/owned-process.ts";
 import { inputTree, jsonPaths } from "../encoding/vectors/fixture-inputs.ts";
 import {
+  legacyRecordedInputTree,
   withAgenticsPrompt,
+  withMovedEvalTree,
   withPagingTree,
 } from "./testing/recorded-prompt.ts";
 
@@ -148,7 +150,10 @@ test(
       base,
       args: argv,
       input: { skill: "docs", scenario: "happy", depth: 1, capability },
-      trees: { repo: inputTree(repo), output: inputTree(out) },
+      trees: {
+        repo: legacyRecordedInputTree(inputTree(repo)),
+        output: inputTree(out),
+      },
       outputTrees: { output: out },
       exits: [0],
       streamPaths: { stdout: true, stderr: true },
@@ -167,8 +172,10 @@ test(
       true,
       "Go must copy the exact first supported filename",
     );
-    // The recorded Go tree predates the paging paragraph.
-    const expectedTree = withPagingTree(reference.effects.output!);
+    // The recorded Go tree predates the paging paragraph and .github/evals/.
+    const expectedTree = withMovedEvalTree(
+      withPagingTree(reference.effects.output!),
+    );
     for (const name of names)
       assert.equal(
         expectedTree.some((entry) =>
@@ -180,7 +187,7 @@ test(
       );
     const base64Name = (name: string) => Buffer.from(name).toString("base64");
     const graderInputs = Object.entries({
-      "_eval/bank.md": "evals/skills/docs.md",
+      "_eval/bank.md": ".github/evals/skills/docs.md",
       "_eval/rubric.md": RUBRIC_FILE,
     }).map(([alias, original]) => {
       const entry = expectedTree.find(
@@ -189,20 +196,40 @@ test(
       assert.ok(entry?.kind === "file", original);
       return { ...entry, name: base64Name(alias) };
     });
+    const evalInsertAt = expectedTree.findIndex(
+      (entry) =>
+        entry.name !== "" &&
+        Buffer.compare(
+          Buffer.from(entry.name, "base64"),
+          Buffer.from("_eval"),
+        ) > 0,
+    );
     expectedTree.splice(
-      1,
+      evalInsertAt < 0 ? expectedTree.length : evalInsertAt,
       0,
       { ...expectedTree[0]!, name: base64Name("_eval") },
       ...graderInputs,
     );
+    const stdoutLines = expected.stdout.toString("latin1").split("\n");
+    const trailing = stdoutLines.at(-1) === "" ? stdoutLines.pop() : undefined;
+    const summaryLine = stdoutLines.pop()!;
+    const [promptLine, ...bodyLines] = stdoutLines;
     const stdout = Buffer.from(
-      expected.stdout
-        .toString("latin1")
-        .replace(/^prompt\.md\n/, "prompt.md\n_eval/bank.md\n_eval/rubric.md\n")
-        .replace(
-          /\((\d+) files\)\n$/,
-          (_, count) => `(${Number(count) + 2} files)\n`,
+      [
+        promptLine,
+        ...[
+          "_eval/bank.md",
+          "_eval/rubric.md",
+          ...bodyLines.map((line) =>
+            line.replaceAll("evals/skills/", ".github/evals/skills/"),
+          ),
+        ].sort(compareBytes),
+        summaryLine.replace(
+          /\((\d+) files\)$/,
+          (_, count) => `(${Number(count) + 2} files)`,
         ),
+        ...(trailing !== undefined ? [""] : []),
+      ].join("\n"),
       "latin1",
     );
     await fs.rm(out, { recursive: true, force: true });
@@ -236,7 +263,7 @@ test(
           input,
           { case: base },
         ),
-        trees: { repo: inputTree(repo) },
+        trees: { repo: legacyRecordedInputTree(inputTree(repo)) },
         controls: { capability },
         paths: { base64: ["*"] },
       });
@@ -288,27 +315,38 @@ for (const row of goldenCases.slice(0, 2)) {
       const message = expected
         .split("evals packet: ")[1]!
         .trimEnd()
-        .replaceAll("<OUT>", roots.out);
+        .replaceAll("<OUT>", roots.out)
+        .replaceAll("evals/skills/", ".github/evals/skills/");
       await assert.rejects(run(), { message });
     } else {
       const files = await run();
       const [prompt, ...paths] = expected
         .split("\n")
         .filter((line) => line && !line.startsWith("packet: "));
-      assert.deepEqual(files, [
-        prompt,
+      const expectedFiles = [
         "_eval/bank.md",
         "_eval/rubric.md",
-        ...paths,
-      ]);
+        ...paths.map((p) =>
+          p.replaceAll("evals/skills/", ".github/evals/skills/"),
+        ),
+      ].sort(compareBytes);
+      assert.deepEqual(files, [prompt, ...expectedFiles]);
       assert.equal(files[0], "prompt.md");
       assert.deepEqual(files.slice(1), files.slice(1).sort(compareBytes));
       if (expectedTree["prompt.md"])
-        expectedTree["prompt.md"] = withAgenticsPrompt(
-          expectedTree["prompt.md"],
+        expectedTree["prompt.md"] = Buffer.from(
+          withAgenticsPrompt(expectedTree["prompt.md"])
+            .toString("latin1")
+            .replaceAll("evals/skills/", ".github/evals/skills/"),
+          "latin1",
         );
-      expectedTree["_eval/bank.md"] =
-        expectedTree[`evals/skills/${row.skill}.md`]!;
+      const legacyBank = `evals/skills/${row.skill}.md`;
+      const movedBank = `.github/evals/skills/${row.skill}.md`;
+      if (expectedTree[legacyBank]) {
+        expectedTree[movedBank] = expectedTree[legacyBank];
+        delete expectedTree[legacyBank];
+      }
+      expectedTree["_eval/bank.md"] = expectedTree[movedBank]!;
       expectedTree["_eval/rubric.md"] = expectedTree[RUBRIC_FILE]!;
     }
     assert.deepEqual(await tree(roots.out), expectedTree);

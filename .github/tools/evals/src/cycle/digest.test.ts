@@ -50,7 +50,7 @@ import { unusedReader } from "./testing/run.ts";
 
 const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
 const target = "skills/alpha/SKILL.md";
-const bank = "evals/skills/alpha.md";
+const bank = ".github/evals/skills/alpha.md";
 const guide = "skills/alpha/references/guide.md";
 const worktreeTail = "; rerun with --ref";
 const refTail =
@@ -358,7 +358,7 @@ test("negative: requireRecorded refuses a recording without the bank", () => {
   snapshot.files.delete(bank);
   assert.equal(
     thrown(() => requireRecorded(snapshot, target, bank)).message,
-    "digest recorded no bytes for evals/skills/alpha.md",
+    "digest recorded no bytes for .github/evals/skills/alpha.md",
   );
 });
 
@@ -413,7 +413,7 @@ test("negative: the recording holds exactly the digest inputs with their raw byt
   write(root, "skills/a/references/r.md", "[again](../../../run.sh)\n");
   write(root, "run.sh", "raw\r\n");
   write(root, "skills/a/scripts/x.sh", "not an input\n");
-  write(root, "evals/skills/a.md", "bank\n");
+  write(root, ".github/evals/skills/a.md", "bank\n");
   const reads: string[] = [];
   const real = dirTree(root);
   const counting: Tree = {
@@ -426,7 +426,7 @@ test("negative: the recording holds exactly the digest inputs with their raw byt
   const snapshot = digestAsset(counting, "skill", "a");
   assert.equal(snapshot.digest, computeRootDigest(root, "a"));
   assert.deepEqual([...snapshot.files.keys()].sort(), [
-    "evals/skills/a.md",
+    ".github/evals/skills/a.md",
     "run.sh",
     "skills/a/SKILL.md",
     "skills/a/references/r.md",
@@ -493,7 +493,10 @@ test("negative: the overlay serves the skill directory from the snapshot and sib
     );
   for (const rel of ["skills/alpha", "skills/alpha/SKILL.md"])
     assert.deepEqual(routed(rel), all("skill", rel));
-  for (const rel of ["evals/skills/alpha.md", "skills/alphabet/SKILL.md"])
+  for (const rel of [
+    ".github/evals/skills/alpha.md",
+    "skills/alphabet/SKILL.md",
+  ])
     assert.deepEqual(routed(rel), all("rest", rel));
   assert.deepEqual(routed("skills"), [
     ...all("rest", "skills"),
@@ -561,7 +564,7 @@ test("a digest over the overlay hashes the snapshot's skill and the evaluated ba
   const old = tempDir();
   write(tree, "skills/a/SKILL.md", "current\n");
   write(tree, "skills/a/references/r.md", "ref\n");
-  write(tree, "evals/skills/a.md", "bank\n");
+  write(tree, ".github/evals/skills/a.md", "bank\n");
   write(old, "skills/a/SKILL.md", "old\n");
   const snapshot = digestAsset(
     overlayFs("skills/a/", dirTree(old), dirTree(tree)),
@@ -569,7 +572,7 @@ test("a digest over the overlay hashes the snapshot's skill and the evaluated ba
     "a",
   );
   assert.deepEqual([...snapshot.files.keys()].sort(), [
-    "evals/skills/a.md",
+    ".github/evals/skills/a.md",
     "skills/a/SKILL.md",
   ]);
   assert.equal(
@@ -577,7 +580,7 @@ test("a digest over the overlay hashes the snapshot's skill and the evaluated ba
     "old\n",
   );
   assert.equal(
-    Buffer.from(snapshot.files.get("evals/skills/a.md")!).toString(),
+    Buffer.from(snapshot.files.get(".github/evals/skills/a.md")!).toString(),
     "bank\n",
   );
 });
@@ -1032,7 +1035,7 @@ test("negative: the artifact cache is compared with the digested bank before any
   assert.equal(
     (await rejection(verifyPackets(run.config, [withSkill], run.source, plan)))
       .message,
-    "artifact cache with_skill/happy declarations do not match the digested bank at evals/skills/alpha.md",
+    "artifact cache with_skill/happy declarations do not match the digested bank at .github/evals/skills/alpha.md",
   );
 });
 

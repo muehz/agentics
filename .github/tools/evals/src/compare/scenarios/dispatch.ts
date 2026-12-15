@@ -168,7 +168,7 @@ export function scenarios(options: {
       name: "dispatch:run-version-unpinned",
       args: run("--model", "gpt-test"),
       setup: (sandbox) => {
-        sandbox.remove("evals/skills.yaml");
+        sandbox.remove(".github/evals/skills.yaml");
         sandbox.commitAll("remove the eval record", fixtureDate);
       },
       services: provider(),

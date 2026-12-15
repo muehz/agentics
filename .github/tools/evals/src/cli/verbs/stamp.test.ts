@@ -66,7 +66,7 @@ function checkout(withoutRecord = false, name = "fixture"): Checkout {
   });
   return {
     root,
-    record: path.join(root, "evals", "skills.yaml"),
+    record: path.join(root, ".github", "evals", "skills.yaml"),
     digest: digests.get(name)!,
   };
 }
@@ -196,7 +196,7 @@ test("only a fresh V2 run can restore a reset V1 pass", async (t) => {
   // The same three LF-only inputs under both versions, in byte order.
   const hash = createHash("sha256");
   for (const rel of [
-    "evals/skills/alpha.md",
+    ".github/evals/skills/alpha.md",
     "skills/alpha/SKILL.md",
     "skills/alpha/references/guide.md",
   ]) {
@@ -230,7 +230,7 @@ test("only a fresh V2 run can restore a reset V1 pass", async (t) => {
     return files;
   }
   const original = evidence();
-  const record = "evals/skills.yaml";
+  const record = ".github/evals/skills.yaml";
   async function audit(text: string, expectedExit: number) {
     repo.write(record, text);
     const result = await cli("check", "--json");
@@ -511,7 +511,7 @@ describe("stamp reads retained grading methods", () => {
     assert.equal(got.out, "");
     assert.equal(
       got.err,
-      "evals stamp: stamp did not record only skills.fixture in evals/skills.yaml\n",
+      "evals stamp: stamp did not record only skills.fixture in .github/evals/skills.yaml\n",
     );
     assert.equal(got.publications.length, 2);
     assert.equal(
@@ -539,7 +539,7 @@ describe("stamp prints what it recorded", () => {
     assert.equal(r.code, 0);
     assert.equal(
       r.out,
-      `stamped: fixture in evals/skills.yaml: passing 2026-01-02 digest ${repo.digest.slice(0, 12)} from ${dir} (claude/claude-model: passing; codex/codex-model: passing)\n`,
+      `stamped: fixture in .github/evals/skills.yaml: passing 2026-01-02 digest ${repo.digest.slice(0, 12)} from ${dir} (claude/claude-model: passing; codex/codex-model: passing)\n`,
     );
     assert.equal(repo.digest.slice(0, 12).length, 12);
     assert.equal(readFileSync(repo.record, "latin1"), stamped(repo));
@@ -644,7 +644,9 @@ describe("stamp prints what it recorded", () => {
     const second = await stampWith(argv, repo.root, deps);
     assert.equal(first.code, 0, first.err);
     assert.equal(second.code, 0, second.err);
-    assert.ok(first.out.startsWith("stamped: fixture in evals/skills.yaml: "));
+    assert.ok(
+      first.out.startsWith("stamped: fixture in .github/evals/skills.yaml: "),
+    );
     assert.equal(second.out, first.out);
     assert.equal(second.err, "");
     assert.deepEqual(readFileSync(repo.record), afterFirst);
@@ -877,7 +879,10 @@ describe("stamp refusals", () => {
       { reader: serving(dir, evalRun(dir, { digest: repo.digest })).reader },
     );
     assert.equal(r.code, 1);
-    assert.equal(r.err, `evals stamp: no evals/skills.yaml in ${repo.root}\n`);
+    assert.equal(
+      r.err,
+      `evals stamp: no .github/evals/skills.yaml in ${repo.root}\n`,
+    );
     assert.equal(r.out, "");
   });
 
@@ -893,7 +898,10 @@ describe("stamp refusals", () => {
       { reader: serving(dir, evalRun(dir, { digest: repo.digest })).reader },
     );
     assert.equal(r.code, 1);
-    assert.ok(r.err.startsWith("evals stamp: evals/skills.yaml: "), r.err);
+    assert.ok(
+      r.err.startsWith("evals stamp: .github/evals/skills.yaml: "),
+      r.err,
+    );
     assert.equal(r.out, "");
     assert.equal(readFileSync(repo.record, "latin1"), header);
   });
@@ -934,7 +942,9 @@ describe("stamp warnings", () => {
     assert.equal(r.code, 0);
     assert.equal(r.err, `evals stamp: warning: ${closeWarning}\n`);
     assert.ok(
-      r.out.startsWith("stamped: fixture in evals/skills.yaml: passing"),
+      r.out.startsWith(
+        "stamped: fixture in .github/evals/skills.yaml: passing",
+      ),
     );
     assert.equal(readFileSync(repo.record, "latin1"), stamped(repo));
   });
@@ -963,7 +973,7 @@ describe("stamp warnings", () => {
     assert.equal(r.code, 1);
     assert.equal(
       r.err,
-      `evals stamp: warning: ${closeWarning}\nevals stamp: stamp did not record only skills.fixture in evals/skills.yaml, and restoring the original failed: disk full\n`,
+      `evals stamp: warning: ${closeWarning}\nevals stamp: stamp did not record only skills.fixture in .github/evals/skills.yaml, and restoring the original failed: disk full\n`,
     );
     assert.equal(r.out, "");
   });

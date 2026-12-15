@@ -163,7 +163,7 @@ test("exports the named commit's exact bytes, not the checkout", async () => {
   const bytes = Buffer.from([79, 108, 100, 13, 10, 255, 13, 10]);
   const sandbox = repo({
     "skills/a/SKILL.md": bytes,
-    "evals/skills/a.md": "bank\r\n",
+    ".github/evals/skills/a.md": "bank\r\n",
   });
   try {
     const old = git(sandbox.root, ["rev-parse", "HEAD"]);
@@ -178,7 +178,9 @@ test("exports the named commit's exact bytes, not the checkout", async () => {
           bytes,
         );
         assert.deepEqual(
-          readFileSync(path.join(source.root, "evals", "skills", "a.md")),
+          readFileSync(
+            path.join(source.root, ".github", "evals", "skills", "a.md"),
+          ),
           Buffer.from("bank\r\n"),
         );
         assert.deepEqual(source.record, {
@@ -790,7 +792,7 @@ test("worktree provenance follows HEAD's shared guidance and root template", () 
   const guide = "skills/b/references/guide.md";
   const s = repo({
     "skills/a/SKILL.md": "[guide](../b/references/guide.md)\n",
-    "evals/skills/a.md": "bank\n",
+    ".github/evals/skills/a.md": "bank\n",
     [guide]: "[template](../../../template.txt)\n",
     "template.txt": "template\n",
   });
@@ -810,7 +812,7 @@ test("worktree provenance follows HEAD's shared guidance and root template", () 
 test("only an unavailable selected blob makes HEAD provenance unknown", () => {
   const s = repo({
     "skills/a/SKILL.md": "[template](../../template.txt)\n",
-    "evals/skills/a.md": "bank\n",
+    ".github/evals/skills/a.md": "bank\n",
     "template.txt": "selected\n",
     "skills/b/SKILL.md": "unrelated\n",
   });
@@ -845,7 +847,7 @@ test("only an unavailable selected blob makes HEAD provenance unknown", () => {
 test("records HEAD and whether the digest inputs differ from it", async () => {
   const sandbox = repo({
     "skills/a/SKILL.md": "a\n",
-    "evals/skills/a.md": "bank\n",
+    ".github/evals/skills/a.md": "bank\n",
     "evals/fixtures/a/sub/a.txt": "Fixture\n",
     "README.md": "r\n",
   });
@@ -884,7 +886,7 @@ test("an input absent at HEAD is dirty", async () => {
   const sandbox = repo({ "skills/a/SKILL.md": "a\n" });
   try {
     const head = git(sandbox.root, ["rev-parse", "HEAD"]);
-    sandbox.write("evals/skills/a.md", "bank\n");
+    sandbox.write(".github/evals/skills/a.md", "bank\n");
     await isolated(async () => {
       assert.deepEqual(provenance(sandbox.root), {
         kind: "worktree",
@@ -900,7 +902,7 @@ test("an input absent at HEAD is dirty", async () => {
 test("negative: a subject kind without a digest is dirty", async () => {
   const sandbox = repo({
     "skills/a/SKILL.md": "a\n",
-    "evals/skills/a.md": "bank\n",
+    ".github/evals/skills/a.md": "bank\n",
   });
   try {
     await isolated(async () => {
@@ -923,9 +925,14 @@ test("outside a repository and before the first commit, commit and dirty are nul
     const plain = mkdtempSync(path.join(base, "plain-"));
     for (const root of [plain, empty.root]) {
       mkdirSync(path.join(root, "skills", "a"), { recursive: true });
-      mkdirSync(path.join(root, "evals", "skills"), { recursive: true });
+      mkdirSync(path.join(root, ".github", "evals", "skills"), {
+        recursive: true,
+      });
       writeFileSync(path.join(root, "skills", "a", "SKILL.md"), "a\n");
-      writeFileSync(path.join(root, "evals", "skills", "a.md"), "bank\n");
+      writeFileSync(
+        path.join(root, ".github", "evals", "skills", "a.md"),
+        "bank\n",
+      );
     }
     await isolated(async () => {
       for (const root of [plain, empty.root]) {
@@ -950,7 +957,7 @@ test("outside a repository and before the first commit, commit and dirty are nul
 test("a HEAD whose tree cannot be read records the commit and a null dirty", async () => {
   const sandbox = repo({
     "skills/a/SKILL.md": "a\n",
-    "evals/skills/a.md": "bank\n",
+    ".github/evals/skills/a.md": "bank\n",
   });
   try {
     const head = git(sandbox.root, ["rev-parse", "HEAD"]);
@@ -985,7 +992,7 @@ test("a HEAD whose tree cannot be read records the commit and a null dirty", asy
 test("negative: an aborted signal stops provenance before each git call", async () => {
   const sandbox = repo({
     "skills/a/SKILL.md": "a\n",
-    "evals/skills/a.md": "bank\n",
+    ".github/evals/skills/a.md": "bank\n",
   });
   try {
     const head = git(sandbox.root, ["rev-parse", "HEAD"]);
