@@ -1084,6 +1084,12 @@ for (const [label, from, to] of [
   ["binary version with invalid decoded text", "1.0.83", "!!binary YmFk"],
   ["invalid explicit integer", "1.0.83", "!!int 1.2.3"],
   ["invalid explicit float", "1.0.83", "!!float 1.2.3"],
+  [
+    "float at unsigned-only minimum",
+    "gpt-6-luna",
+    "!!float 9223372036854775808",
+  ],
+  ["float at uint64 maximum", "gpt-6-luna", "!!float 18446744073709551615"],
   ["invalid explicit timestamp", "gpt-6-luna", "!!timestamp model"],
   ["invalid skill name", "  tdd:", "  Bad_Name:"],
   [
@@ -1133,6 +1139,9 @@ for (const [label, from, to] of [
   ],
   ["explicit numeric model", "gpt-6-luna", "!!int 123"],
   ["explicit float version", "1.0.83", "!!float 2.0"],
+  ["float at int64 maximum", "gpt-6-luna", "!!float 9223372036854775807"],
+  ["hex float at int64 maximum", "gpt-6-luna", "!!float 0x7fffffffffffffff"],
+  ["decimal float above uint64", "gpt-6-luna", "!!float 18446744073709551616"],
   ["explicit boolean model", "gpt-6-luna", "!!bool true"],
   ["explicit date", "2026-10-07", "!!timestamp 2026-10-07"],
   [

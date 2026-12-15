@@ -743,7 +743,7 @@ export function cloneArtifactRepo(): string {
  * The skills fixture. `sharedContracts` picks how its skills meet the shared contracts: `"files"` (the default) writes
  * the three shared contract files and leaves the decision-question format pasted into each skill; `"linked"` also
  * replaces each pasted copy and adds each required link, so the default audit passes; `"absent"` leaves out the three
- * shared contract files and the record-keeping text.
+ * shared contract files, the record-keeping text and the evaluation fixtures.
  */
 export function cloneSkillsRepo({
   sharedContracts = "files",
@@ -814,8 +814,8 @@ export function cloneSkillsRepo({
     writeFile(root, rel, "# Shared\n\nIntent only.\n");
   for (const rel of [...ADAPTER_FILES, ...SURFACE_FILES])
     writeFile(root, rel, "# Adapter\n\nSurface notes.\n");
-  if (sharedContracts !== "absent")
-    writeSharedContractFixtures(root, sharedContracts === "linked");
+  if (sharedContracts === "absent") return root;
+  writeSharedContractFixtures(root, sharedContracts === "linked");
   if (sharedContracts === "linked") linkFixtureDecisionQuestions(root);
   const names = readdirSync(absolute(root, "skills")).sort();
   writeFile(root, "evals/skills/README.md", "# Synthetic banks\n");

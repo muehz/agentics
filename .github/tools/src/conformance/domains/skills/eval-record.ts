@@ -55,13 +55,14 @@ function taggedText(
   };
 }
 
-function integer(source: string): boolean {
+function integer(source: string): bigint | undefined {
   const digits = source.replace(/^[+-]/, "").replaceAll("_", "");
   if (!/^(?:0x[0-9a-f]+|0b[01]+|0o[0-7]+|0[0-7]*|[1-9]\d*)$/i.test(digits))
-    return false;
-  if (digits.replace(/^(?:0[xbo])?0*/i, "").length > 64) return false;
+    return undefined;
+  if (digits.replace(/^(?:0[xbo])?0*/i, "").length > 64) return undefined;
   const n = BigInt(/^0\d/.test(digits) ? "0o" + digits : digits);
-  return source.startsWith("-") ? n <= 1n << 63n : n < 1n << 64n;
+  if (source.startsWith("-")) return n <= 1n << 63n ? -n : undefined;
+  return n < 1n << 64n ? n : undefined;
 }
 
 const binary: ScalarTag = {
@@ -95,8 +96,11 @@ function parseEntries(bytes: Buffer): Map<string, Entry> {
       taggedText("bool", (value) =>
         /^(?:true|True|TRUE|false|False|FALSE)$/.test(value),
       ),
-      taggedText("int", integer),
+      taggedText("int", (value) => integer(value) !== undefined),
       taggedText("float", (value) => {
+        // The pinned reader resolves integers first and promotes only signed int64 values.
+        const parsed = integer(value);
+        if (parsed !== undefined) return parsed < 1n << 63n;
         const number = value.replaceAll("_", "");
         return (
           /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?$/.test(number) &&
