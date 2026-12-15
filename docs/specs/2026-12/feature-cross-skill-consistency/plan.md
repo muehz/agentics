@@ -356,6 +356,7 @@ serial group per task. Quality review defaults to each slice.
 - **2026-12-14, execute Step 1, task-18 files** — Include `skills/execute/references/stage-1-dispatch-rule.md`, `skills/execute/references/verification-preflight.md`, `skills/execute/references/wave-pauses.md` for the human waiver message only. Reason: these reports specify their own wording and would otherwise miss the approved wording and consequence.
 - **2026-12-14, execute Step 1, task-21 files** — Include `skills/execute/references/review-gated-process.md` in the retry correction. Reason: its general diagram directs a diagnosed defect back for another attempt after the third failed fix.
 - **2026-12-14, execute wave 1, run rule** — Defer provider runs from the pre-edit and per-slice checks in `plan.md` until later, keeping matched controls, local checks and all acceptance requirements. User: "can we proceed with implementation and defer the evals until later?" Reason: allow local implementation while provider use stays paused. Reconciled: 2026-12-14.
+- **2026-12-14, execute Step 1, task-10 files** — Include `skills/routing/references/chain-phases.md`, `skills/execute/references/flow-state.md` and `skills/tdd/SKILL.md` only for the Gate selection rule. Reason: these resume paths must honor a previous decision before offering the same step.
 
 ## Documentation impact
 
