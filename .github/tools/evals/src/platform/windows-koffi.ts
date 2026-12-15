@@ -115,6 +115,15 @@ export interface WindowsKoffiBindings {
     number,
     { creationTime: string; state: "live" } | "absent" | "unresolved"
   >;
+  withCurrentDirectory<T>(cwd: string | undefined, fn: () => T): T;
+}
+
+/** Validates and returns an absolute drive-qualified Windows SystemRoot, or null. */
+export function resolveWindowsSystemRoot(systemRoot?: string): string | null {
+  const root = systemRoot ?? process.env.SystemRoot ?? process.env.SYSTEMROOT;
+  if (!root || !win32.isAbsolute(root) || !win32.parse(root).root.includes(":"))
+    return null;
+  return root;
 }
 
 const cachedByRoot = new Map<string, WindowsKoffiBindings>();
@@ -331,6 +340,11 @@ function createBindings(systemRoot: string): WindowsKoffiBindings {
     "GetCurrentDirectoryW",
     "uint32_t",
     ["uint32_t", "void *"],
+  );
+  const setCurrentDirectoryW = kernel32.func(
+    "SetCurrentDirectoryW",
+    "int32_t",
+    ["void *"],
   );
   const getFullPathNameW = kernel32.func("GetFullPathNameW", "uint32_t", [
     "void *",
@@ -1615,6 +1629,31 @@ function createBindings(systemRoot: string): WindowsKoffiBindings {
     return readings;
   }
 
+  function currentDirectoryUnits(): number[] {
+    let size = 300;
+    for (;;) {
+      const buf = Buffer.alloc(size * 2);
+      const count = Number(getCurrentDirectoryW(size, buf));
+      if (count === 0) throw new Error("cannot read native current directory");
+      if (count < size) return readUtf16Units(buf, count);
+      size = count + 1;
+    }
+  }
+
+  function withCurrentDirectory<T>(cwd: string | undefined, fn: () => T): T {
+    if (cwd === undefined) return fn();
+    if (cwd.includes("\0"))
+      throw Object.assign(new Error("invalid argument"), { code: "EINVAL" });
+    const previous = currentDirectoryUnits();
+    if (!setCurrentDirectoryW(utf16z(windowsPathUnits(cwd))))
+      throw new Error("cannot bind native current directory");
+    try {
+      return fn();
+    } finally {
+      setCurrentDirectoryW(utf16z(previous));
+    }
+  }
+
   return {
     pointerSize,
     invalidHandle,
@@ -1637,6 +1676,7 @@ function createBindings(systemRoot: string): WindowsKoffiBindings {
     providerIoDirect,
     assignSelfToKillOnCloseJob,
     readProcessTimes,
+    withCurrentDirectory,
   };
 }
 

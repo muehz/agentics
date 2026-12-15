@@ -17,72 +17,6 @@ import {
   withWindowsDriveEnvironment,
 } from "./testing/fs-fixtures.ts";
 import { test } from "node:test";
-import { windowsPathUnits } from "./fs-path.ts";
-import { decodeByteString, encodeByteString } from "../encoding/byte-string.ts";
-
-test("negative: FullPath preserves WTF8 request/result units and rejects malformed native output", () => {
-  const raw = decodeByteString(Buffer.from("edb3be", "hex")),
-    invalid = decodeByteString(Buffer.from([0xfe]));
-  const result = queryWindowsFullPaths([raw, invalid], {
-    cwd: raw,
-    systemRoot: "C:\\Windows",
-    run: (_command, _args, settings) => {
-      assert.equal(settings.cwd, undefined);
-      assert.deepEqual(JSON.parse(settings.input as string), {
-        names: [{ units: [0xdcfe] }, { units: [0xfffd] }],
-        cwdUnits: [0xdcfe],
-      });
-      return {
-        status: 0,
-        stdout: JSON.stringify([
-          { pathUnits: [67, 58, 92, 0xdcfe], errorCode: 0, errorMessage: "" },
-          { pathUnits: [67, 58, 92, 0xfffd], errorCode: 0, errorMessage: "" },
-        ]),
-        stderr: "",
-      };
-    },
-  });
-  assert.deepEqual(
-    result.map((value) =>
-      Buffer.from(encodeByteString(value.path)).toString("hex"),
-    ),
-    ["433a5cedb3be", "433a5cefbfbd"],
-  );
-  for (const pathUnits of [
-    null,
-    "x",
-    ["65"],
-    [-1],
-    [65536],
-    [1.5],
-    [null],
-    [],
-    [0],
-  ])
-    assert.throws(
-      () =>
-        queryWindowsFullPaths(["x"], {
-          systemRoot: "C:\\Windows",
-          run: () => ({
-            status: 0,
-            stdout: JSON.stringify([
-              { pathUnits, errorCode: 0, errorMessage: "" },
-            ]),
-            stderr: "",
-          }),
-        }),
-      WindowsFullPathCapabilityError,
-    );
-  assert.throws(
-    () =>
-      queryWindowsFullPaths(["leaf"], {
-        cwd: "bad\0cwd",
-        systemRoot: "C:\\Windows",
-        run: () => assert.fail("cwd NUL reached native startup"),
-      }),
-    { message: "invalid argument" },
-  );
-});
 import {
   createWindowsFullPathResolver,
   queryWindowsFullPaths,
@@ -91,78 +25,24 @@ import {
   WindowsFullPathError,
 } from "./windows-full-path.ts";
 
-test("native full path transport uses fixed source, explicit cwd and bounded JSON stdin", () => {
-  const names = ["name'; throw 'injected'; #", "日本."];
-  const expected = names.map(() => ({
-    path: "C:\\base\\result",
-    errorCode: 0,
-    errorMessage: "",
-  }));
-  assert.deepEqual(
-    queryWindowsFullPaths(names, {
-      cwd: "C:\\base",
-      systemRoot: "C:\\Windows",
-      run(command, args, options) {
-        assert.equal(
-          command,
-          "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
-        );
-        assert.equal(options.shell, false);
-        assert.equal(options.windowsHide, true);
-        assert.equal(options.timeout, 10000);
-        assert.equal(options.maxBuffer, 1024 * 1024);
-        assert.equal(options.cwd, undefined);
-        assert.deepEqual(JSON.parse(options.input as string), {
-          names: names.map((name) => ({ units: windowsPathUnits(name) })),
-          cwdUnits: windowsPathUnits("C:\\base"),
-        });
-        const source = Buffer.from(args.at(-1)!, "base64").toString("utf16le");
-        assert.ok(source.includes("GetFullPathNameW"));
-        assert.ok(source.includes("SetCurrentDirectoryW"));
-        assert.ok(!source.includes(names[0]!));
-        assert.ok(!source.includes("Path.GetFullPath"));
-        return {
-          status: 0,
-          stdout: JSON.stringify(
-            expected.map(({ path, ...rest }) => ({
-              pathUnits: windowsPathUnits(path),
-              ...rest,
-            })),
-          ),
-          stderr: "",
-        };
-      },
-    }),
-    expected,
+test("negative: queryWindowsFullPaths validates NUL bytes and SystemRoot", () => {
+  assert.deepEqual(queryWindowsFullPaths([]), []);
+  assert.throws(
+    () => queryWindowsFullPaths(["bad\0leaf"], { systemRoot: "C:\\Windows" }),
+    { message: "invalid argument" },
   );
-});
-
-test("negative: full path transport fails explicitly on launch and malformed response", () => {
-  const cause = new Error("native bridge timeout");
   assert.throws(
     () =>
-      queryWindowsFullPaths(["x"], {
+      queryWindowsFullPaths(["leaf"], {
+        cwd: "bad\0cwd",
         systemRoot: "C:\\Windows",
-        run: () => ({ status: null, stdout: "", stderr: "", error: cause }),
       }),
-    (error) =>
-      error instanceof WindowsFullPathCapabilityError && error.cause === cause,
+    { message: "invalid argument" },
   );
-  for (const stdout of [
-    "garbage",
-    "[]",
-    '[{"pathUnits":[120],"errorCode":"0","errorMessage":""}]',
-    '[{"pathUnits":[],"errorCode":0,"errorMessage":""}]',
-  ]) {
-    assert.throws(
-      () =>
-        queryWindowsFullPaths(["x"], {
-          systemRoot: "C:\\Windows",
-          run: () => ({ status: 0, stdout, stderr: "" }),
-        }),
-      WindowsFullPathCapabilityError,
-    );
-  }
+  assert.throws(
+    () => queryWindowsFullPaths(["x"], { systemRoot: "relative" }),
+    WindowsFullPathCapabilityError,
+  );
 });
 
 test("full path resolver preserves errors, cleans native output and bounds absolute caching", () => {

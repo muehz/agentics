@@ -18,20 +18,18 @@ import {
 } from "./testing/fs-fixtures.ts";
 import { test, type TestContext } from "node:test";
 import { isNotExist } from "./fs-error.ts";
+import { windowsIsAbs } from "./windows-path.ts";
 import {
   windowsLstat,
   windowsStat,
   windowsPathUnits,
   windowsVolumeLength,
-  windowsNativePathRequest,
-  windowsNativePathSource,
-  queryWindowsNative,
   WindowsLstatCapabilityError,
   WindowsLstatError,
 } from "./windows-lstat.ts";
 import { decodeByteString, encodeByteString } from "../encoding/byte-string.ts";
 
-test("native Windows path requests count Go volume bytes and mark absolute paths", () => {
+test("native Windows path classification counts Go volume bytes and marks absolute paths", () => {
   for (const [input, length, absolute] of [
     ["C:\\x", 2, true],
     ["1:\\x", 2, true],
@@ -64,14 +62,14 @@ test("native Windows path requests count Go volume bytes and mark absolute paths
   ] as const) {
     assert.equal(windowsVolumeLength(input), length, JSON.stringify(input));
     assert.equal(
-      windowsNativePathRequest(input).absolute,
+      windowsIsAbs(decodeByteString(encodeByteString(input))),
       absolute,
       JSON.stringify(input),
     );
   }
 });
 
-test("negative: native path payload preserves Go WTF8 and invalid byte distinctions", () => {
+test("negative: native path units preserve Go WTF8 and invalid byte distinctions", () => {
   const raw = decodeByteString(
     Buffer.from([
       0x61, 0xed, 0xa0, 0x80, 0xff, 0xc0, 0, 0xf0, 0x9f, 0x98, 0x80,
@@ -81,91 +79,18 @@ test("negative: native path payload preserves Go WTF8 and invalid byte distincti
     windowsPathUnits(raw),
     [97, 0xd800, 0xfffd, 0xfffd, 0, 0xd83d, 0xde00],
   );
-  const payload = windowsNativePathRequest(raw);
-  assert.deepEqual(payload.nameUnits, windowsPathUnits(raw));
-  assert.equal(payload.bytes, 11);
 });
 
-test("Stat and Lstat choose final-surrogate following independently", () => {
-  const calls: { operation: string; follow: boolean }[] = [];
-  const options = {
-    systemRoot: "C:\\Windows",
-    run: (
-      _command: string,
-      _args: string[],
-      settings: Record<string, unknown>,
-    ) => {
-      calls.push(JSON.parse(settings.input as string));
-      return { status: 0, stdout: JSON.stringify(success), stderr: "" };
-    },
-  };
-  windowsStat("alias", options);
-  windowsLstat("alias", options);
-  windowsLstat("alias\\", options);
-  assert.deepEqual(
-    calls.map(({ operation, follow }) => ({ operation, follow })),
-    [
-      { operation: "Stat", follow: true },
-      { operation: "Lstat", follow: false },
-      { operation: "Lstat", follow: true },
-    ],
+test("negative: invalid SystemRoot throws WindowsLstatCapabilityError", () => {
+  assert.throws(
+    () => windowsLstat("C:\\x", { systemRoot: "relative" }),
+    WindowsLstatCapabilityError,
+  );
+  assert.throws(
+    () => windowsStat("C:\\x", { systemRoot: "" }),
+    WindowsLstatCapabilityError,
   );
 });
-
-test(
-  "negative: old-host long-path branch uses byte thresholds, growth and failure fallback",
-  { skip: process.platform !== "win32" },
-  () => {
-    const native = windowsNativePathSource.replace(
-      '[DllImport("kernel32.dll", CharSet=CharSet.Unicode, ExactSpelling=true, SetLastError=true)] static extern uint GetFullPathNameW(string name, uint size, StringBuilder buffer, IntPtr part);',
-      `public static int calls;
-    static uint GetFullPathNameW(string name, uint size, StringBuilder buffer, IntPtr part) {
-      calls++;
-      if (name == "fail") return 0;
-      if (name == "grow" && size < 600) return 600;
-      buffer.Append(name == "grow" ? @"C:\\grown" : name.StartsWith(@"\\\\") ? @"\\\\host\\share\\resolved" : @"C:\\resolved");
-      return (uint)buffer.Length;
-    }`,
-    );
-    assert.notEqual(native, windowsNativePathSource);
-    const script = String.raw`
-$ErrorActionPreference = 'Stop'
-Add-Type -TypeDefinition @'
-using System;
-using System.Text;
-using System.Runtime.InteropServices;
-${native}
-'@
-$out = @(
-  [AgenticsWindowsPath]::Prepare('short',247,0,$true,$false),
-  [AgenticsWindowsPath]::Prepare('threshold',248,0,$true,$false),
-  [AgenticsWindowsPath]::Prepare('relative',10,237,$false,$false),
-  [AgenticsWindowsPath]::Prepare('modern',1000,1000,$false,$true),
-  [AgenticsWindowsPath]::Prepare('\\?\literal',1000,0,$true,$false),
-  [AgenticsWindowsPath]::Prepare('\??\literal',1000,0,$true,$false),
-  [AgenticsWindowsPath]::Prepare('\\host\share',248,0,$true,$false),
-  [AgenticsWindowsPath]::Prepare('\\.\device',248,0,$true,$false),
-  [AgenticsWindowsPath]::Prepare('grow',248,0,$true,$false),
-  [AgenticsWindowsPath]::Prepare('fail',248,0,$true,$false),
-  [AgenticsWindowsPath]::calls
-)
-ConvertTo-Json -InputObject $out -Compress
-`;
-    assert.deepEqual(queryWindowsNative("unused", script, {}), [
-      "short",
-      "\\\\?\\C:\\resolved",
-      "\\\\?\\C:\\resolved",
-      "modern",
-      "\\\\?\\literal",
-      "\\??\\literal",
-      "\\\\?\\UNC\\host\\share\\resolved",
-      "\\\\host\\share\\resolved",
-      "\\\\?\\C:\\grown",
-      "fail",
-      7,
-    ]);
-  },
-);
 
 test(
   "negative: native Stat and Lstat agree with Go for devices, aliases and lossless paths",
@@ -287,49 +212,8 @@ test(
   },
 );
 
-const success = {
-  directory: true,
-  symlink: false,
-  operation: "",
-  errorCode: 0,
-  invalidArgument: false,
-  errorMessage: "",
-};
-
-test("negative: explicit lookup cwd is native UTF16 data and never a Node spawn cwd", () => {
-  const cwd = decodeByteString(
-    Buffer.concat([
-      Buffer.from("C:\\lookup-"),
-      Buffer.from([0xed, 0xa0, 0x80]),
-    ]),
-  );
-  let calls = 0;
-  const options = {
-    cwd,
-    systemRoot: "C:\\Windows",
-    run: (
-      _command: string,
-      args: string[],
-      settings: Record<string, unknown>,
-    ) => {
-      calls++;
-      assert.equal(settings.cwd, undefined);
-      assert.deepEqual(
-        JSON.parse(settings.input as string).cwdUnits,
-        windowsPathUnits(cwd),
-      );
-      const script = Buffer.from(args.at(-1)!, "base64").toString("utf16le");
-      assert.ok(script.includes("SetCurrentDirectoryW"));
-      return { status: 0, stdout: JSON.stringify(success), stderr: "" };
-    },
-  };
-  assert.equal(windowsStat("relative", options).isDirectory(), true);
-  assert.equal(windowsLstat("relative", options).isDirectory(), true);
-  assert.equal(calls, 2);
-});
-
 test(
-  "native explicit lookup cwd changes only the native metadata child",
+  "native explicit lookup cwd restores process cwd after native metadata lookup",
   {
     skip: process.platform !== "win32" ? "native Windows API" : false,
   },
@@ -347,115 +231,6 @@ test(
     }
   },
 );
-test("native Lstat uses fixed JSON transport and observes metadata afresh", () => {
-  let calls = 0;
-  const name = "C:\\name'; throw 'injected'; #";
-  const run = (
-    command: string,
-    args: string[],
-    options: Record<string, unknown>,
-  ) => {
-    calls++;
-    assert.equal(
-      command,
-      "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
-    );
-    assert.equal(options.timeout, 10000);
-    assert.equal(options.maxBuffer, 1024 * 1024);
-    assert.equal(options.shell, false);
-    assert.equal(options.windowsHide, true);
-    assert.equal(JSON.parse(options.input as string).name, name);
-    const source = Buffer.from(args.at(-1)!, "base64").toString("utf16le");
-    assert.ok(!source.includes(name));
-    assert.ok(source.includes("GetFileAttributesExW"));
-    assert.ok(source.includes("GetFileType"));
-    return {
-      status: 0,
-      stdout: JSON.stringify({ ...success, directory: calls === 1 }),
-      stderr: "",
-    };
-  };
-  assert.equal(
-    windowsLstat(name, { systemRoot: "C:\\Windows", run }).isDirectory(),
-    true,
-  );
-  assert.equal(
-    windowsLstat(name, { systemRoot: "C:\\Windows", run }).isDirectory(),
-    false,
-  );
-  assert.equal(calls, 2);
-});
-
-test("negative: Lstat preserves native operation, classification and synthetic invalid argument", () => {
-  for (const code of [2, 3, 53, 5, 87, 0]) {
-    const message = code === 0 ? "invalid argument" : `native error ${code}`;
-    assert.throws(
-      () =>
-        windowsLstat("C:\\input", {
-          systemRoot: "C:\\Windows",
-          run: () => ({
-            status: 0,
-            stdout: JSON.stringify({
-              ...success,
-              directory: false,
-              operation: "GetFileType",
-              errorCode: code,
-              invalidArgument: code === 0,
-              errorMessage: message,
-            }),
-            stderr: "",
-          }),
-        }),
-      (error) => {
-        assert.ok(error instanceof WindowsLstatError);
-        assert.equal(error.message, `GetFileType C:\\input: ${message}`);
-        assert.equal(error.nativeCode, code);
-        assert.equal(
-          error.kind,
-          [2, 3, 53].includes(code)
-            ? "not-exist"
-            : code === 5
-              ? "permission"
-              : "other",
-        );
-        assert.equal(isNotExist(error), [2, 3, 53].includes(code));
-        assert.equal((error.cause as Error).message, message);
-        return true;
-      },
-    );
-  }
-});
-
-test("negative: Lstat bridge failures and invalid responses remain capability errors", () => {
-  const cause = new Error("timeout");
-  assert.throws(
-    () =>
-      windowsLstat("C:\\x", {
-        systemRoot: "C:\\Windows",
-        run: () => ({ status: null, stdout: "", stderr: "", error: cause }),
-      }),
-    (error) =>
-      error instanceof WindowsLstatCapabilityError && error.cause === cause,
-  );
-  for (const stdout of [
-    "{}",
-    "null",
-    "garbage",
-    JSON.stringify({ ...success, errorCode: -1 }),
-    JSON.stringify({ ...success, directory: 1 }),
-    JSON.stringify({ ...success, operation: "GetFileType" }),
-    JSON.stringify({ ...success, errorCode: 5 }),
-  ]) {
-    assert.throws(
-      () =>
-        windowsLstat("C:\\x", {
-          systemRoot: "C:\\Windows",
-          run: () => ({ status: 0, stdout, stderr: "" }),
-        }),
-      WindowsLstatCapabilityError,
-    );
-  }
-});
 
 test(
   "native Windows Lstat metadata and errors agree with Go",

@@ -5,7 +5,6 @@ import {
   queryWindowsDeviceNames,
   WindowsPathCapabilityError,
 } from "./windows-path.ts";
-import { windowsPathEnvironment } from "./windows-path.ts";
 
 test("ordinary and exact reserved paths never query native classification", () => {
   const valid = createWindowsPathValidator(() => {
@@ -32,50 +31,16 @@ test("suffix candidates are batched, classified by the host, and cached exactly"
   assert.deepEqual(calls[2], ["con.txt"]);
 });
 
-test("transport uses fixed code and JSON data and rejects failures", () => {
-  const names = ["CON.'; throw 'injected'; #", "NUL.txt"];
-  const runner = (
-    command: string,
-    args: string[],
-    options: Record<string, unknown>,
-  ) => {
-    assert.equal(
-      command,
-      "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
-    );
-    assert.equal(args.includes("-NoProfile"), true);
-    assert.equal(options.shell, false);
-    assert.equal(options.windowsHide, true);
-    assert.equal(options.timeout, 10000);
-    assert.equal(options.maxBuffer, 1024 * 1024);
-    assert.deepEqual(JSON.parse(options.input as string), names);
-    assert.equal(
-      Buffer.from(args.at(-1)!, "base64")
-        .toString("utf16le")
-        .includes(names[0]!),
-      false,
-    );
-    return { status: 0, stdout: "[false,true]", stderr: "" };
-  };
-  assert.deepEqual(
-    queryWindowsDeviceNames(names, { systemRoot: "C:\\Windows", run: runner }),
-    [false, true],
+test("negative: invalid SystemRoot throws WindowsPathCapabilityError", () => {
+  assert.deepEqual(queryWindowsDeviceNames([]), []);
+  assert.throws(
+    () => queryWindowsDeviceNames(["NUL."], { systemRoot: "relative" }),
+    WindowsPathCapabilityError,
   );
-  for (const result of [
-    { status: 1, stdout: "", stderr: "failure" },
-    { status: 0, stdout: "[false]", stderr: "" },
-    { status: 0, stdout: "[0,1]", stderr: "" },
-    { status: 0, stdout: "garbage", stderr: "" },
-    { status: null, stdout: "", stderr: "", error: new Error("timeout") },
-  ])
-    assert.throws(
-      () =>
-        queryWindowsDeviceNames(names, {
-          systemRoot: "C:\\Windows",
-          run: () => result,
-        }),
-      WindowsPathCapabilityError,
-    );
+  assert.throws(
+    () => queryWindowsDeviceNames(["NUL."], { systemRoot: "" }),
+    WindowsPathCapabilityError,
+  );
 });
 
 test(
@@ -89,72 +54,3 @@ test(
     assert.equal(result[5], true);
   },
 );
-
-function todaysDeviceNameEnvironment(systemRoot: string) {
-  return {
-    SystemRoot: systemRoot,
-    WINDIR: systemRoot,
-    PATH: `${systemRoot}\\System32`,
-    ...(process.env.TEMP ? { TEMP: process.env.TEMP } : {}),
-    ...(process.env.TMP ? { TMP: process.env.TMP } : {}),
-  };
-}
-
-test("device-name PowerShell child environment is today's entries when the host reports nothing", () => {
-  assert.deepEqual(
-    windowsPathEnvironment("C:\\Windows", () => undefined),
-    todaysDeviceNameEnvironment("C:\\Windows"),
-  );
-});
-
-test("device-name PowerShell child environment forwards the host's PSMODULEANALYSISCACHEPATH", () => {
-  assert.deepEqual(
-    windowsPathEnvironment("C:\\Windows", (name) =>
-      name === "PSMODULEANALYSISCACHEPATH" ? "C:\\cache\\analysis" : undefined,
-    ),
-    {
-      ...todaysDeviceNameEnvironment("C:\\Windows"),
-      PSModuleAnalysisCachePath: "C:\\cache\\analysis",
-    },
-  );
-});
-
-test("the query hands the injected host's cache path to the run", () => {
-  const seen: Record<string, unknown>[] = [];
-  const run = (
-    _command: string,
-    _args: string[],
-    options: Record<string, unknown>,
-  ) => {
-    seen.push(options.env as Record<string, unknown>);
-    return { status: 0, stdout: "[true]", stderr: "" };
-  };
-  const systemRoot = "C:\\Windows";
-  assert.deepEqual(
-    queryWindowsDeviceNames(["NUL."], {
-      systemRoot,
-      run,
-      host: (name) =>
-        name === "PSMODULEANALYSISCACHEPATH"
-          ? "C:\\cache\\analysis"
-          : undefined,
-    }),
-    [true],
-  );
-  assert.deepEqual(
-    queryWindowsDeviceNames(["NUL."], {
-      systemRoot,
-      run,
-      host: () => undefined,
-    }),
-    [true],
-  );
-  assert.deepEqual(seen[0], {
-    ...todaysDeviceNameEnvironment(systemRoot),
-    PSModuleAnalysisCachePath: "C:\\cache\\analysis",
-  });
-  assert.deepEqual(
-    seen[1],
-    windowsPathEnvironment(systemRoot, () => undefined),
-  );
-});

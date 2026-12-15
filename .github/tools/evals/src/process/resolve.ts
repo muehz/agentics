@@ -63,8 +63,8 @@ export interface ResolveOverrides {
   sameFile?: (left: string, right: string, context: LookupContext) => boolean;
   systemDirectory?: () => string;
   lookupCwd?: string;
-  /** Native Windows Stat transport; ignored when stat is supplied. */
-  windowsNative?: Pick<WindowsNativeOptions, "run" | "systemRoot">;
+  /** Native Windows Stat options; ignored when stat is supplied. */
+  windowsNative?: Pick<WindowsNativeOptions, "systemRoot">;
 }
 
 export const ErrDot = Object.freeze(

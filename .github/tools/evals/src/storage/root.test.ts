@@ -21,7 +21,6 @@ import { openRoot } from "./root.ts";
 import { readFileBounded, readOpenedFileBounded } from "./read.ts";
 import { DIRECTORY_READ_OP, isNotExist } from "../platform/fs-error.ts";
 import { decodeByteString, encodeByteString } from "../encoding/byte-string.ts";
-import { windowsReadDirLimitVariable } from "./windows-read-dir.ts";
 import {
   backupSkipReason,
   operationFailure,
