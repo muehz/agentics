@@ -355,7 +355,7 @@ func TestRefusalRendersTodaysText(t *testing.T) {
 		if got := row.r.String(); got != row.want {
 			t.Errorf("%s: String() = %q, want %q", row.name, got, row.want)
 		}
-		if got := fmt.Sprintf("%s", row.r); got != row.want {
+		if got := fmt.Sprintf("%s", any(row.r)); got != row.want {
 			t.Errorf("%s: %%s = %q, want %q", row.name, got, row.want)
 		}
 		if got, err := row.r.MarshalText(); err != nil || string(got) != row.want {

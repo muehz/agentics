@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"testing"
 
 	"github.com/muehz/agentics/hooks/go/internal/hookbuild"
 )
@@ -58,28 +57,4 @@ func binaryPath(hooksDir, goos, goarch string) (string, BinaryState) {
 		return path, Missing
 	}
 	return path, Present
-}
-
-// CommittedBinary returns the committed hook binary for the running platform.
-// It skips the test when the platform has no contract binary and fails it when
-// a contract platform's binary is missing, so a test cannot pass without
-// running the binary it exists to run.
-func CommittedBinary(t testing.TB) string {
-	t.Helper()
-	path, state := CommittedBinaryPath(filepath.Join(Checkout(t), "hooks"))
-	switch state {
-	case OffContract:
-		t.Skip(offContractMessage(runtime.GOOS, runtime.GOARCH))
-	case Missing:
-		t.Fatal(missingMessage(runtime.GOOS, runtime.GOARCH, path))
-	}
-	return path
-}
-
-func offContractMessage(goos, goarch string) string {
-	return fmt.Sprintf("no hook binary is committed for %s/%s", goos, goarch)
-}
-
-func missingMessage(goos, goarch, path string) string {
-	return fmt.Sprintf("the committed hook binary for %s/%s is missing: %s", goos, goarch, path)
 }
