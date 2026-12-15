@@ -361,6 +361,8 @@ serial group per task. Quality review defaults to each slice.
 - **2026-12-14, execute Step 1, task-17 files** — Include `skills/ops/references/author/author-workflow.md`, `skills/ops/references/postmortem/postmortem-workflow.md` and `skills/ops/references/response/response-workflow.md` for unknown draft facts. Reason: the specific drafting instructions must honor the shared open marker while retaining reusable operator parameters.
 - **2026-12-14, execute Step 1, task-21 files** — Include `skills/execute/references/wave-execution.md` to route failed diagnosed repairs through the defect limit before retry. Reason: the controller otherwise retries before checking the count and can miss the attempt evidence.
 - **2026-12-14, execute Step 1, task-24 files** — Include `skills/ops/references/author/author-workflow.md` and `skills/ops/references/examples/README.md` for the runbook packaging rule. Reason: the detailed workflow and examples repeat a named repository condition and an absolute prohibition that contradict the packaging exception.
+- **2026-12-14, execute wave 5, task-5 files** — The approved S1 follow-up in `2de9b98` also changed `skills/explain/SKILL.md` and `skills/triage/references/source-detection.md`. Reason: the S2 wording review included the security verdict route and when triage reads findings. Recorded during the final scope check.
+- **2026-12-14, execute wave 26, task-26 files** — Include `skills/gate/SKILL.md` and `skills/gate/references/branch/propose-and-execute.md` for the push-only handoff. Reason: the destination proposal could treat a push as authorization to create or refresh a pull request.
 
 ## Documentation impact
 
