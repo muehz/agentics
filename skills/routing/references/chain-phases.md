@@ -259,7 +259,7 @@ git diff --numstat "$base"
 git ls-files --others --exclude-standard
 git diff --name-only -z "$base" | git check-attr --stdin -z linguist-generated | tr '\0' '\n'
 git diff --name-only -z "$base" | while IFS= read -r -d '' path; do
-    printf '%s\t%s\n' "$(git cat-file -p "$base:$path" | wc -l)" "$path"
+    printf '%s\t%s\n' "$(git cat-file -p "$base:$path" | awk 'END { print NR + 0 }')" "$path"
 done
 ```
 
