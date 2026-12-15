@@ -285,6 +285,16 @@ const COLD_ENTRIES: ColdEntry[] = [
     ],
   },
   {
+    module: "scripts/ci-provider-native.ts",
+    sites: [
+      {
+        file: VALIDATE,
+        job: "conformance",
+        step: "Report native manifest validation",
+      },
+    ],
+  },
+  {
     // The workspace's own test launcher: it starts the suite that installs
     // nothing of its own, so it must load before any dependency resolves.
     module: "scripts/node-test.ts",
@@ -560,6 +570,25 @@ function readRepoText(file: string): string {
 
 test("every cold-start module runs before npm ci on its leg", () => {
   assertColdSites(readColdDocs(), readRepoText);
+});
+
+test("the native manifest report is registered at its exact cold-start step", () => {
+  const docs = readColdDocs();
+  const steps = docs[VALIDATE]!.jobs!.conformance!.steps;
+  const step = steps.find(
+    (step) => step.name === "Report native manifest validation",
+  );
+  assert.ok(step, "the native manifest report has no cold-start step");
+  assertColdListComplete(docs);
+  step.name = "Unregistered native manifest step";
+  assert.throws(
+    () => assertColdListComplete(docs),
+    /scripts\/ci-provider-native\.ts runs before npm ci .* job conformance step "Unregistered native manifest step"/,
+  );
+  assert.throws(
+    () => assertColdSites(docs, readRepoText),
+    /scripts\/ci-provider-native\.ts: .* job conformance step "Report native manifest validation" is missing/,
+  );
 });
 
 test("negative: an npm install before a cold-start step is rejected unless its if: excludes the leg", () => {
@@ -862,6 +891,17 @@ test("early CI helpers and the test launcher load without installed dependencies
   assert.ifError(summary.error);
   assert.equal(summary.status, 1);
   assert.equal(summary.stderr, "ci-summary: event-input\n");
+  const manifestReport = run("ci-provider-native.ts", ["check"], {
+    AGX_CI_MANIFEST_OUTCOME: "success",
+    GITHUB_STEP_SUMMARY: "",
+  });
+  assert.ifError(manifestReport.error);
+  assert.equal(manifestReport.status, 0, manifestReport.stderr);
+  assert.match(
+    manifestReport.stdout,
+    /copilot .* native validation unsupported/,
+  );
+  assert.match(manifestReport.stdout, /codex .* native validation unsupported/);
   const launcher = run("node-test.ts", [path.join(cold, "fixture.test.mjs")]);
   assert.ifError(launcher.error);
   assert.equal(launcher.status, 0, launcher.stdout + launcher.stderr);

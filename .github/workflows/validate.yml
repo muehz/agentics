@@ -328,11 +328,8 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: node .github/tools/src/scripts/ci-version-fields.ts
 
-  # Claude Code and Antigravity are the surfaces for which this workflow runs
-  # provider-native manifest validators. The remaining surface checks enter
-  # through the semantic jobs below; install commands are not treated as
-  # validation, and this workflow does not pin noninteractive Cursor or VS Code
-  # installers. The native jobs supplement rather than replace those checks.
+  # Claude Code and Antigravity have their own native manifest validation jobs.
+  # Check / Manifests also reports the pinned Copilot CLI and Codex capabilities.
   validate-claude-native:
     name: Check / Claude plugin (strict)
     runs-on: ubuntu-slim
@@ -435,13 +432,30 @@ jobs:
         shell: bash
         run: 'tracked=$(git ls-files -- hooks/bin bin/agx.exe) && test -z "$tracked"'
 
+      - name: Set up Node for native manifest checks
+        id: provider_node
+        if: matrix.domain == 'manifests'
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26.12.1
+
       - uses: $/.github/actions/conformance
+        id: repository
         env:
           AGX_EVAL_PR_BASE: ${{ github.event.pull_request.base.sha }}
+          AGX_NODE_SETUP: ${{ matrix.domain == 'manifests' && '26.12.1' || '' }}
         with:
           domain: ${{ matrix.domain }}
           skip-module-tests: ${{ matrix.domain == 'hooks' }}
           cache: ${{ inputs.cache != 'cold' }}
+
+      # Repository and native findings are independent. A failing conformance
+      # action still leaves the pinned Node available to report both providers.
+      - name: Report native manifest validation
+        if: ${{ !cancelled() && matrix.domain == 'manifests' && steps.provider_node.outcome == 'success' }}
+        env:
+          AGX_CI_MANIFEST_OUTCOME: ${{ steps.repository.outcome }}
+        run: node .github/tools/src/scripts/ci-provider-native.ts check
 
       # The examples run even when a skill-only change skips ts-suite. The action has already installed Node and the
       # pinned npm dependencies for the skills domain.

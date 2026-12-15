@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Replays capability discovery for the reviewed Copilot CLI and Codex pins.
+// Reports CI manifest checks and replays capability discovery for the reviewed Copilot CLI and Codex pins.
 // Run `node .github/tools/src/scripts/ci-provider-native.ts qualify` on offline Ubuntu 24.04 x64
 // with the native executables from the pinned packages on PATH. This script never installs providers.
 
@@ -10,6 +10,7 @@ import {
 import { createHash } from "node:crypto";
 import {
   accessSync,
+  appendFileSync,
   constants,
   mkdirSync,
   mkdtempSync,
@@ -336,11 +337,39 @@ export function checkProvider(
   });
 }
 
-function main(argv: readonly string[]): number {
-  if (argv.length !== 1 || argv[0] !== "qualify") {
-    console.error("usage: ci-provider-native.ts qualify");
-    return 2;
+function report(): number {
+  const outcome = process.env.AGX_CI_MANIFEST_OUTCOME ?? "";
+  const repository = ["success", "failure", "skipped", "cancelled"].includes(
+    outcome,
+  )
+    ? outcome
+    : "unknown";
+  const lines = [
+    "## Manifest validation",
+    "",
+    `- Repository manifest rules: ${repository}`,
+  ];
+  let failed = repository !== "success";
+  for (const pin of providerCapabilityPins) {
+    const label = `${pin.provider} ${pin.version} native validation`;
+    let status: "unsupported" | "passed" | "failed";
+    try {
+      status = checkProvider(pin, process.cwd()).status;
+    } catch (error) {
+      status = "failed";
+      failed = true;
+      console.error(`${label} failed: ${(error as Error).message}`);
+    }
+    lines.push(`- ${label} ${status}`);
   }
+  const summary = lines.join("\n") + "\n";
+  console.log(summary.trimEnd());
+  if (process.env.GITHUB_STEP_SUMMARY)
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary, "utf8");
+  return failed ? 1 : 0;
+}
+
+function qualify(): number {
   const osRelease =
     process.platform === "linux" && process.arch === "x64"
       ? readFileSync("/etc/os-release", "utf8")
@@ -370,6 +399,15 @@ function main(argv: readonly string[]): number {
     }
   }
   return exitCode;
+}
+
+function main(argv: readonly string[]): number {
+  if (argv.length === 1) {
+    if (argv[0] === "check") return report();
+    if (argv[0] === "qualify") return qualify();
+  }
+  console.error("usage: ci-provider-native.ts check | qualify");
+  return 2;
 }
 
 if (import.meta.main) process.exitCode = main(process.argv.slice(2));

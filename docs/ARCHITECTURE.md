@@ -386,6 +386,21 @@ groups. The Go coverage report on `main` updates only on a push that runs every 
   asset-only changes, Skills fetches the merge and its parents. It verifies the merge ID and first parent against the
   event and rejects new tolerated rows by full row, path and occurrence count. Unavailable history fails the audit.
   Maintainers still run full validation locally.
+
+    **Check / Manifests** runs on every Validate event, including fork and docs-only PRs, with read-only contents
+    access. Its job summary shows the repository manifest rules and each pinned native validator's version and status.
+    Both providers report after a repository rule failure, and either an enabled native check or the repository rules
+    can fail the job. Both current pins report `native validation unsupported` without downloading a provider in CI.
+    This status records the capability review and gives no native pass credit.
+
+    To rotate a pin, follow the executable and checksum instructions in the
+    [Copilot CLI](surfaces/copilot-cli.md#no-native-validator) and [Codex](surfaces/codex.md#manifest-validation)
+    guides. On Ubuntu 24.04 x64, replay `node .github/tools/src/scripts/ci-provider-native.ts qualify` offline with both
+    verified executables on `PATH`. Update the pin, reviewed command inventory, and guide evidence together. Before
+    enabling a validator, verify that it runs without credentials and without modifying the checkout, accepts a valid
+    manifest, and rejects a malformed control. Provide the exact verified executable on the Manifests leg for each
+    enabled pin. A broken enabled pin fails the check.
+
 - `go-suite` (`Test / Go`): every Go test of the `hooks/go` module, as matrix legs. `tests` runs the full non-short
   tests, enforces the 90% statement-coverage floor and records the coverage profile on Ubuntu, and rebuilds the six hook
   binaries and launcher and checks the resulting diff; `race` reruns them under `-race`; `fuzz` runs each fuzz target

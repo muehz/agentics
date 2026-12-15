@@ -1294,6 +1294,216 @@ function actionsExpression<T = unknown>(
   return new Function(...parameters, `return (${text});`)(...values);
 }
 
+const PROVIDER_STEP = "Report native manifest validation";
+const PROVIDER_RUN =
+  "node .github/tools/src/scripts/ci-provider-native.ts check";
+
+function manifestProviderStep(source: string): WorkflowStep {
+  const job = parseWorkflow(source).jobs.conformance!;
+  assert.equal(job.if, undefined, "manifest checks must run on every event");
+  assert.equal(
+    job.needs,
+    undefined,
+    "manifest checks must not depend on scope",
+  );
+  assert.equal(job["continue-on-error"], undefined);
+  assert.deepEqual(job.permissions, { contents: "read" });
+  const repository = job.steps.find((step) => step.id === "repository");
+  const provider = job.steps.find((step) => step.name === PROVIDER_STEP);
+  assert.ok(provider, "the Manifests leg must report both native providers");
+  assert.equal(
+    provider.run,
+    PROVIDER_RUN,
+    "the report must run the native check command",
+  );
+  assert.equal(
+    provider["continue-on-error"],
+    undefined,
+    "the report must preserve its exit status",
+  );
+  assert.equal(
+    provider.env.AGX_CI_MANIFEST_OUTCOME,
+    "${{ steps.repository.outcome }}",
+  );
+  assert.ok(
+    repository,
+    "the repository conformance action must have an outcome",
+  );
+  assert.equal(repository.uses, "$/.github/actions/conformance");
+  assert.equal(repository.if, undefined);
+  assert.equal(repository["continue-on-error"], undefined);
+  assert.equal(repository.with.domain, "${{ matrix.domain }}");
+  assert.equal(
+    repository.env.AGX_NODE_SETUP,
+    "${{ matrix.domain == 'manifests' && '26.12.1' || '' }}",
+  );
+  const setup = job.steps.find((step) => step.id === "provider_node");
+  assert.ok(setup, "the native manifest check must set up pinned Node");
+  assert.equal(setup.uses, SETUP_NODE);
+  assert.equal(setup.if, "matrix.domain == 'manifests'");
+  assert.equal(setup.with["node-version"], "26.12.1");
+  assert.ok(job.steps.indexOf(setup) < job.steps.indexOf(repository));
+  assert.ok(job.steps.indexOf(repository) < job.steps.indexOf(provider));
+  const enabled = (
+    event_name: string,
+    outcome: string,
+    domain = "manifests",
+    setupOutcome = "success",
+  ) =>
+    Boolean(
+      actionsExpression(
+        provider.if ?? "false",
+        ["cancelled", "matrix", "steps", "github", "needs"],
+        [
+          () => false,
+          { domain },
+          { repository: { outcome }, provider_node: { outcome: setupOutcome } },
+          {
+            event_name,
+            event: { pull_request: { head: { repo: { fork: true } } } },
+          },
+          { scope: { outputs: { mode: "asset-only" } } },
+        ],
+      ),
+    );
+  assert.match(
+    provider.if ?? "",
+    /!cancelled\(\)/,
+    "the native report must bypass the implicit success guard",
+  );
+  for (const event of ["pull_request", "push", "schedule", "workflow_dispatch"])
+    assert.ok(
+      enabled(event, "failure"),
+      `${event}: native reporting must survive repository failure`,
+    );
+  assert.ok(enabled("pull_request", "success"));
+  assert.equal(enabled("pull_request", "success", "docs"), false);
+  assert.equal(
+    enabled("pull_request", "success", "manifests", "failure"),
+    false,
+  );
+  return provider;
+}
+
+test("Manifests reports native results for fork and docs-only changes even if repository validation fails", (t) => {
+  const provider = manifestProviderStep(readFile("validate.yml"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "agx-native-ci-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const script = path.join(ROOT, provider.run.split(" ")[1]!);
+  const original = fs.readFileSync(script, "utf8");
+  const run = (outcome: string, entry = script) => {
+    const summary = path.join(dir, "summary.md");
+    fs.writeFileSync(summary, "Existing summary\n");
+    const result = spawnSync(
+      process.execPath,
+      [entry, ...provider.run.split(" ").slice(2)],
+      {
+        cwd: ROOT,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          PATH: dir,
+          AGX_CI_MANIFEST_OUTCOME: outcome,
+          GITHUB_STEP_SUMMARY: summary,
+        },
+      },
+    );
+    assert.ifError(result.error);
+    return { ...result, summary: fs.readFileSync(summary, "utf8") };
+  };
+  for (const outcome of ["success", "failure"]) {
+    const result = run(outcome);
+    assert.equal(result.status, outcome === "success" ? 0 : 1, result.stderr);
+    assert.match(result.summary, /^Existing summary\n/);
+    assert.match(
+      result.summary,
+      new RegExp(`Repository manifest rules: ${outcome}`),
+    );
+    assert.match(
+      result.summary,
+      /copilot 1\.0\.124 native validation unsupported/,
+    );
+    assert.match(
+      result.summary,
+      /codex 0\.167\.0 native validation unsupported/,
+    );
+  }
+  // In each copy enable one reviewed pin while leaving its executable off PATH.
+  for (const [provider, version, packageName, peer, peerVersion] of [
+    [
+      "copilot",
+      "1.0.124",
+      "@github/copilot-linux-x64@1.0.124",
+      "codex",
+      "0.167.0",
+    ],
+    [
+      "codex",
+      "0.167.0",
+      "@openai/codex@0.167.0-linux-x64",
+      "copilot",
+      "1.0.124",
+    ],
+  ] as const) {
+    const review = new RegExp(
+      `(provider:\\s*"${provider}"[\\s\\S]*?status:\\s*)"unsupported"([\\s\\S]*?pluginCommands:\\s*\\[)`,
+    );
+    const enabled = original.replace(
+      review,
+      '$1"enabled", validator: { command: "validate", validManifest: {}, rejectionStderr: "invalid manifest" }$2"validate", ',
+    );
+    assert.notEqual(enabled, original);
+    const fixture = path.join(dir, `${provider}.mts`);
+    fs.writeFileSync(fixture, enabled);
+    const result = run("success", fixture);
+    assert.equal(result.status, 1, result.stderr);
+    assert.ok(
+      result.stderr.includes(`missing ${packageName} executable on PATH`),
+      result.stderr,
+    );
+    assert.match(result.summary, /Repository manifest rules: success/);
+    assert.ok(
+      result.summary.includes(
+        `${provider} ${version} native validation failed`,
+      ),
+    );
+    assert.ok(
+      result.summary.includes(
+        `${peer} ${peerVersion} native validation unsupported`,
+      ),
+    );
+  }
+});
+
+test("damaged Manifests workflows cannot remove native reporting or erase a failure", () => {
+  const source = readFile("validate.yml");
+  manifestProviderStep(source);
+  const cases: [(steps: WorkflowStep[], at: number) => void, RegExp][] = [
+    [(steps, at) => steps.splice(at, 1), /must report both native providers/],
+    [
+      (steps, at) => (steps[at]!.run += " || true"),
+      /must run the native check command/,
+    ],
+    [
+      (steps, at) => (steps[at]!.if = "matrix.domain == 'manifests'"),
+      /implicit success guard/,
+    ],
+    [
+      (steps, at) => (steps[at]!["continue-on-error"] = true),
+      /must preserve its exit status/,
+    ],
+  ];
+  for (const [breakWorkflow, message] of cases) {
+    const doc = parseWorkflow(source);
+    const steps = doc.jobs.conformance!.steps;
+    breakWorkflow(
+      steps,
+      steps.findIndex((step) => step.name === PROVIDER_STEP),
+    );
+    assert.throws(() => manifestProviderStep(YAML.stringify(doc)), message);
+  }
+});
+
 function scheduleFor(
   jobs: Record<string, WorkflowJob>,
   scope: { result: string; outputs: Record<string, unknown> },
