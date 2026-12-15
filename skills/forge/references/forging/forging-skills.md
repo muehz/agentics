@@ -156,7 +156,7 @@ These are targets, which no script checks:
   [Hardening](#hardening-workflow-completeness-and-pressure-resilience).
 - Instructions use the imperative mood.
 - A question that offers a next step describes the step in plain English first and names the invocation in parentheses
-  at the end, with the leading slash and only the skill and mode, never argument placeholders, as the
+  at the end using the host's qualified skill and mode without argument placeholders, as the
   [handoff question item](../quality/skill-hardening-checklist.md#a-workflow-completeness-close-the-gaps-that-force-guessing)
   shows.
 
@@ -170,21 +170,21 @@ description: >
     regressions.
 version: "1.0.0"
 metadata:
-    surfaces: [claude-code, copilot-cli, vscode]
+    surfaces: [claude-code, copilot-cli, vscode, codex, antigravity]
 ---
 ```
 
 The evaluation record is kept apart from the skill file, as [Evaluation record](#3-evaluation-record) describes.
 
-| Key                 | Required                                             | Value                                                                                             | Checked by                                                    |
-| ------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `name`              | Yes                                                  | The name rule above, unique among this repository's `SKILL.md` files                              | `skill-frontmatter`, `skill-name-format`, `skill-name-unique` |
-| `description`       | Yes                                                  | The description rule above                                                                        | `skill-frontmatter`, `skill-description-length`               |
-| `version`           | Yes                                                  | Semantic version; the rule checks only that the key is present                                    | `skill-frontmatter`                                           |
-| `argument-hint`     | When the skill declares modes, mode aliases or flags | A non-empty string that holds each declared mode, mode alias and flag as a whole word             | `skill-argument-hint`, `skill-frontmatter-value`              |
-| `allowed-tools`     | No                                                   | A string or list of `Name` or `Name(pattern)` entries, with at least one entry                    | `skill-frontmatter-value`                                     |
-| `context`           | No                                                   | Exactly `fork`                                                                                    | `skill-frontmatter-value`                                     |
-| `metadata.surfaces` | Yes                                                  | A non-empty list of shipped surfaces (`claude-code`, `codex`, `copilot-cli`, `vscode`), each once | `skill-metadata`                                              |
+| Key                 | Required                                             | Value                                                                                    | Checked by                                                    |
+| ------------------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `name`              | Yes                                                  | The name rule above, unique among this repository's `SKILL.md` files                     | `skill-frontmatter`, `skill-name-format`, `skill-name-unique` |
+| `description`       | Yes                                                  | The description rule above                                                               | `skill-frontmatter`, `skill-description-length`               |
+| `version`           | Yes                                                  | Semantic version; the rule checks only that the key is present                           | `skill-frontmatter`                                           |
+| `argument-hint`     | When the skill declares modes, mode aliases or flags | A non-empty string that holds each declared mode, mode alias and flag as a whole word    | `skill-argument-hint`, `skill-frontmatter-value`              |
+| `allowed-tools`     | No                                                   | A string or list of `Name` or `Name(pattern)` entries, with at least one entry           | `skill-frontmatter-value`                                     |
+| `context`           | No                                                   | Exactly `fork`                                                                           | `skill-frontmatter-value`                                     |
+| `metadata.surfaces` | Yes                                                  | One or more of `claude-code`, `copilot-cli`, `vscode`, `codex`, `antigravity`, each once | `skill-metadata`                                              |
 
 A top-level key must be one that at least one of the skill's listed surfaces documents (`skill-frontmatter-key`).
 
@@ -212,25 +212,29 @@ file, and a skill links it in one line instead of pasting it.
 
 ### 1. `## Don't use when`
 
-The section must exist (`skill-routing-section`). The rest is the recommended form, a target: place the section before
-any mode-selection table or deep workflow content, and format it as a 3-column table:
-`| Input signal | Use this instead | Why |`. Each row redirects a specific kind of task to a sibling skill with a
-one-line rationale. Put every redirect in this section, so routing-time agents find it on first scan. A section or label
-named "Not for" is not used.
+The section is required (`skill-routing-section`). Put all redirects here before mode selection. Give the input signal,
+owner, kind and reason in that order. An optional leading Order column sets precedence. An ordered list with the same
+fields and first-match order works too.
+
+Follow [forwarding](../../../routing/references/forwarding.md#explicit-invocation). Under explicit invocation, `cannot`
+forwards and `better elsewhere` names the better route before continuing here. A `safety stop` takes precedence even
+then. For current user impact, start incident response immediately without a handoff question. Keep drills and past
+incidents on their ordinary paths.
 
 Illustrative example:
 
 ```markdown
 ## Don't use when
 
-| Input signal                                                     | Use this instead            | Why                                                                          |
-| ---------------------------------------------------------------- | --------------------------- | ---------------------------------------------------------------------------- |
-| Exactly 1 unresolved review thread on a PR (no bot/check signal) | `/agentics:review feedback` | Triage's worktree/orchestration overhead isn't justified for a single thread |
-| Code-review concerns on a brand-new PR with no prior signals     | `/agentics:review`          | Triage is reactive (responds to posted signal); review is proactive          |
-| A single complex test/build failure needing root-cause work      | `/agentics:diagnose`        | Triage classifies and routes; diagnose drills into one failure               |
-```
+Read top-down. First match wins.
 
-A skill with only one neighbor still benefits: a 1-row redirect helps routing.
+| Input signal                                  | Use this instead               | Kind             | Why                           |
+| --------------------------------------------- | ------------------------------ | ---------------- | ----------------------------- |
+| An outage affecting users now                 | `/agentics:ops response`       | safety stop      | Containment comes first       |
+| Assess a PR diff, even with posted signals    | `/agentics:review interactive` | cannot           | A diff assessment stays local |
+| Settle one human thread alone, user present   | `/agentics:review feedback`    | cannot           | One local draft suffices      |
+| A complex test failure with no current impact | `/agentics:diagnose`           | better elsewhere | Diagnosis traces the cause    |
+```
 
 ### 2. `## References` index
 
@@ -280,16 +284,20 @@ resilience** (fleet-eval evidence in
 [../quality/skill-hardening-checklist.md](../quality/skill-hardening-checklist.md)). A skill that scores
 `needs-revision` almost always has a gap on one of these two axes.
 
-Two conditional requirements close them:
+Apply these requirements where relevant.
 
 - **Deferral + preflight (workflow completeness).** A skill with routing neighbors must do both of these things:
-    1. Carry the `## Don't use when` table.
+    1. Include the `## Don't use when` table or ordered list.
     2. Enforce it as a **Step 0 preflight** in the workflow.
 
     In that preflight, the skill must do these things:
-    - Check the input against the table before it runs.
-    - Route out on a mismatch instead of execution on the wrong input.
-    - Define the abort output explicitly (mismatch line + one starter question + handoff, not an empty deliverable).
+    - Check the input against the redirects before running the workflow.
+    - Follow [forwarding](../../../routing/references/forwarding.md) for the first match. Name the reason and owner,
+      carry the request and settled answers, and leave intake to the recipient. Honor a declined offer without doing the
+      deferred work.
+
+- **Multistage workflows.** Name the steps and checklists for each path and link
+  [workflow steps](../../../routing/references/contracts/workflow-steps.md). Test re-entry and paths that use no list.
 
 - **Pressure guardrails (pressure resilience).** A skill that takes ambiguous, adversarial, or authority-laden input
   must follow these rules:

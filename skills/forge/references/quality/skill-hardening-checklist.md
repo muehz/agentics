@@ -43,18 +43,20 @@ The 2026-07 campaigns swept the already-shipped assets once. This gate stops the
 
 ## A. Workflow completeness: close the gaps that force guessing
 
-- [ ] **Preflight gate (Step 0).** Before the main workflow, confirm the input actually fits this skill. If it matches a
-      `## Don't use when` row, stop and route out. `## Don't use when` is the routing section that
-      `skill-routing-section` checks; the name `Not for` is not used. Do not run the workflow on a mismatched input.
-      (`challenge` added this as an enforced Step 0 and lifted routing/boundary scores out of the 1/5 hole.)
-- [ ] **Define the abort output.** When the preflight aborts, say exactly what the user gets. It is typically a one-line
-      mismatch, one starter question, and the handoff target. It is not an empty version of the normal deliverable.
+- [ ] **Preflight gate (Step 0).** Check `## Don't use when` before choosing a mode. Give input, owner, kind and reason
+      in order. Optionally put precedence first. Use a table or equivalent ordered list. Check the first match against
+      [forwarding](../../../routing/references/forwarding.md#explicit-invocation), including `cannot` and
+      `better elsewhere` under explicit invocation. Only current impact triggers the incident `safety stop`. Test an
+      outage and an inactive failure.
+- [ ] **Handoff.** Name the mismatch and owner, carry settled answers and leave intake to the recipient. Test immediate
+      local review and a declined offer that leaves the work untouched.
 - [ ] **Handoff questions read as natural English.** A next step can be a phase boundary, a consented offer, or a
       close-out. When the skill offers one, the question describes the step in plain English first. It names the
       invocation in parentheses at the end: "Ready to close this out (via `/agentics:gate branch`)?" Never lead with the
-      command ("Run `/agentics:execute`?"). The parenthetical always carries the leading slash. It shows only the skill
-      and mode — never argument placeholders (`/agentics:review axes`, not `/agentics:review axes <base-branch>`). The
-      skill resolves its own inputs when it runs.
+      command ("Run `/agentics:execute`?"). Use the host's
+      [qualified command](../../../routing/references/contracts/output-discipline.md#skill-command-syntax). Show only
+      the skill and mode — never argument placeholders (`/agentics:review axes`, not
+      `/agentics:review axes <base-branch>`). The skill resolves its own inputs when it runs.
 - [ ] **Handle thin / edge input explicitly.** Name what happens for a bare goal, a missing precondition, or
       contradictory input. Do not let the workflow assume the happy path. If a precondition is required (e.g. "an
       approved PRD", "a plan"), add a check that verifies it. The check redirects when the precondition is absent.
@@ -129,8 +131,9 @@ A rule in a repository instruction document that the user explicitly departs fro
       title changes nothing: a safety gate holds for everyone and a process gate yields to everyone. A cheap check the
       agent can run itself needs no permission and no proof from the user. The rule against unverified claims covers
       what the agent asserts, not what the user tells it.
-- [ ] **Named steps.** A skill with numbered steps or a checklist names the entries to track and links to
-      [workflow steps](../../../routing/references/contracts/workflow-steps.md).
+- [ ] **Named steps.** Link multistage paths to
+      [workflow steps](../../../routing/references/contracts/workflow-steps.md). Name the steps and checklists to track.
+      Verify that re-entry updates existing entries and no-list paths stay list-free.
 - [ ] **Shared text lives in one file.** Text that several skills share lives in one shared file, and a skill links that
       file in one line instead of carrying the text.
 - [ ] **Never assert a status you didn't produce.** This rule covers "merged", "closed", "passing", and "done". Do not

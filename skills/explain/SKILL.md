@@ -22,21 +22,20 @@ Skill commands use `/agentics:<skill>` (Claude Code, Copilot CLI, VS Code Chat).
 
 ## Don't use when
 
-Read top-down; first match wins. Every row is `cannot` ([forwarding.md](../routing/references/forwarding.md#explicit-invocation)):
-no mode produces this deliverable, so forward even under explicit `/agentics:explain` per [Preflight](#preflight).
+Follow the first match per [forwarding](../routing/references/forwarding.md#explicit-invocation), even on explicit invocation. A safety stop starts response immediately.
 
-| Input signal                                                                                       | Use this instead                                                                 | Kind   | Why                                                                                |
-| -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ------ | ---------------------------------------------------------------------------------- |
-| Live user impact: outage, degraded service, or security incident                                   | `/agentics:ops`                                                                  | cannot | Containment comes first; `ops` decides when root-cause work starts                 |
-| Broken behavior needing cause: bug, error, failing test, regression ("walk me through what broke") | `/agentics:diagnose`                                                             | cannot | Walkthroughs assume code works as built; failures need root-cause discipline       |
-| Merge readiness ("is this safe to merge?")                                                         | `/agentics:gate` Step 0                                                          | cannot | Gate answers from recorded evidence without commands                               |
-| Correctness or security verdict on a diff, branch, or PR                                           | `review axes --security` for security, `review interactive` or `axes` otherwise. | cannot | Correctness uses `interactive` on PR/file/diff, `axes` on branch/ref. Never `post` |
-| Walkthrough ending in a refactor or redesign plan                                                  | `deepen`                                                                         | cannot | Seam placement/refactor plans are its job (mentioning a future change stays here)  |
-| Decision not yet made ("haven't built it yet, why pick X over Y?")                                 | `/agentics:challenge discern`                                                    | cannot | No history to excavate; forward-looking trade-off reasoning                        |
-| Plan or approach needing a stress test                                                             | `/agentics:challenge`                                                            | cannot | Explain covers existing things; `challenge` tests proposed ones                    |
-| Explanation to save as a persistent repo document                                                  | `/agentics:docs`                                                                 | cannot | Explain delivers in chat; `docs` owns repository files                             |
-| GitHub write: issue, comment, or PR state                                                          | `/agentics:gh`                                                                   | cannot | Explain reads records; `gh` writes them                                            |
-| "Why did _you_ do that" (about this session's own actions)                                         | No skill                                                                         | cannot | The record is this conversation; answer directly                                   |
+| Input signal                                                                                       | Use this instead                                                                 | Kind        | Why                                                                                |
+| -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ----------- | ---------------------------------------------------------------------------------- |
+| Outage, degradation or security incident affecting users now                                       | `/agentics:ops response`                                                         | safety stop | Containment comes first. Ops decides when diagnosis begins                         |
+| Broken behavior needing cause: bug, error, failing test, regression ("walk me through what broke") | `/agentics:diagnose`                                                             | cannot      | Walkthroughs assume code works as built; failures need root-cause discipline       |
+| Merge readiness ("is this safe to merge?")                                                         | `/agentics:gate` Step 0                                                          | cannot      | Gate answers from recorded evidence without commands                               |
+| Correctness or security verdict on a diff, branch, or PR                                           | `review axes --security` for security, `review interactive` or `axes` otherwise. | cannot      | Correctness uses `interactive` on PR/file/diff, `axes` on branch/ref. Never `post` |
+| Walkthrough ending in a refactor or redesign plan                                                  | `deepen`                                                                         | cannot      | Seam placement/refactor plans are its job (mentioning a future change stays here)  |
+| Decision not yet made ("haven't built it yet, why pick X over Y?")                                 | `/agentics:challenge discern`                                                    | cannot      | No history to excavate; forward-looking trade-off reasoning                        |
+| Plan or approach needing a stress test                                                             | `/agentics:challenge`                                                            | cannot      | Explain covers existing things; `challenge` tests proposed ones                    |
+| Explanation to save as a persistent repo document                                                  | `/agentics:docs`                                                                 | cannot      | Explain delivers in chat; `docs` owns repository files                             |
+| GitHub write: issue, comment, or PR state                                                          | `/agentics:gh`                                                                   | cannot      | Explain reads records; `gh` writes them                                            |
+| "Why did _you_ do that" (about this session's own actions)                                         | No skill                                                                         | cannot      | The record is this conversation; answer directly                                   |
 
 Surprising behavior that works as built ("why does the cache evict on read?") is `why`/`how`, not `diagnose` — `diagnose`
 needs a failure, error, or result the user calls wrong. Overlap across skill descriptions is resolved by `routing`.
@@ -45,7 +44,7 @@ needs a failure, error, or result the user calls wrong. Overlap across skill des
 
 Check **Don't use when** before choosing a mode:
 
-- **Match:** forward per [forwarding.md](../routing/references/forwarding.md#target-classification) (carry input,
+- **Other matches:** forward per [forwarding.md](../routing/references/forwarding.md#target-classification) (carry input,
   forward once, ask no starter question, never deliver an empty answer).
 - **Mixed request:** explain here and forward only the other clause. Keep the lesson alongside Gate’s readiness answer.
   For "why is this here, and fix it", run `why` first so its constraints feed the change (explain never edits).

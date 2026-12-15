@@ -20,19 +20,19 @@ explicit implementation exception below. Otherwise, use the behavior that the
 
 ## Explicit invocation
 
-An explicit invocation is the user naming the skill for this request, as a slash command or in plain words. Under an
-explicit invocation, each route-away row of the named skill is one of two kinds. Each row is marked with its kind.
+An explicit invocation is the user naming the skill for this request, as a slash command or in plain words. Check for a
+**safety stop** first, even on explicit invocation. If users are affected now, announce and run `/agentics:ops response`
+at once so containment can begin. Skip the handoff question. This grants no extra permissions. A drill or past incident
+follows normal routing. A failure without current impact follows the usual diagnosis rules.
+
+Mark each redirect with its kind. For ordinary redirects under explicit invocation:
 
 - A **cannot** row names a deliverable that no mode of the skill produces, such as `/agentics:git` asked to open a pull
   request. The skill forwards by this protocol.
 - A **better elsewhere** row names work the skill can do but another skill does better, such as a one-line edit under
   `/agentics:forge`. The skill says so in one line, names the other skill, and runs.
 
-When the model loads a skill on its own, from a description match or a forward, every row applies.
-
-A **safety stop** takes precedence over these rows and bypasses the forwarding protocol. For a failure affecting users
-now, announce and run `/agentics:ops response` immediately, without a handoff question. A drill or past incident follows
-normal routing. A failure with no current impact follows the usual diagnosis rules.
+When the model loads a skill from a description match or a forward, both ordinary kinds follow the protocol.
 
 ## Explicit implementation request
 

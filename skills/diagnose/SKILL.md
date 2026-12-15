@@ -18,11 +18,11 @@ type `$agentics:<skill>` instead.
 
 ## Don't use when
 
-Read the rows in order; the first match wins. Each row is marked with its kind, as [forwarding.md](../routing/references/forwarding.md#explicit-invocation) defines it. A `cannot` row forwards by that protocol. A `better elsewhere` row, under an explicit invocation of this skill, gets one line naming the better route, and then this skill runs. When `execute` applies this skill to a task, or `ops` hands over an incident, the rows are not read: the caller already chose this skill. The `containment:` line of an `ops` hand-off, `holding` or `unavailable`, is settled: Phase 1 starts at once, with no wait for containment and no question about it.
+When `ops` hands off root-cause work, skip the table and start Phase 1 without waiting or asking again. Its `containment:` line is settled even when containment is unavailable. For new reports check the [safety stop](../routing/references/forwarding.md#explicit-invocation) first. When `execute` already chose diagnosis, skip the ordinary redirects. Otherwise follow the first match by kind.
 
 | Order | Input signal                                                                                                   | Use this instead                                                                                                                                                         | Kind             |
 | ----- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------- |
-| 1     | A failure the user says has current user impact (an outage or a degradation users see now)                     | `ops` (`/agentics:ops response`). Announce and route at once (see note below).                                                                                           | cannot           |
+| 1     | A failure the user says has current user impact (an outage or degradation users see now)                       | `/agentics:ops response`. Announce and run immediately so containment can start.                                                                                         | safety stop      |
 | 2     | A review of a diff or pull request for defects before merge, with no reported failure                          | `review` (`/agentics:review interactive` for a PR or `/agentics:review axes` for a branch). It judges a change set; this skill explains a failure that already happened. | cannot           |
 | 3     | A pull request with several signals to sort: review-bot findings, failed checks and human comments together    | `triage`. It sorts the signals, then sends a failing check back here.                                                                                                    | better elsewhere |
 | 4     | New behavior to build test-first, with nothing broken and no approved plan or task list                        | `tdd`.                                                                                                                                                                   | cannot           |
@@ -33,7 +33,7 @@ Read the rows in order; the first match wins. Each row is marked with its kind, 
 
 When resuming a [user's change](#a-users-change), check that decision before restarting diagnosis. Keep incident response first.
 
-On row 1, announce the route in one line with the reason and route to `ops` at once; the active-incident safety stop in `forwarding.md` does not hold this route. `ops` decides when root-cause work starts and hands it back here; this skill then asks nothing about containment.
+`ops` decides when root-cause work starts and hands it back here.
 
 ## The Iron Law
 

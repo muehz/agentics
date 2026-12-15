@@ -16,9 +16,8 @@ A section the user asks for that the template lacks, such as detection, goes in 
 
 **Goal:** Create the file with template structure in place. Populate the header.
 
-1. **Confirm the storage location** by [Where runbooks live](../../SKILL.md#where-runbooks-live): `runbooks/<name>.md`
-   in the consuming repo, its existing layout, or the path the user names. In the Agentics plugin repo, the draft goes
-   to chat unless the user still asks for the file after hearing the cost once.
+1. **Confirm the storage location** under [Where runbooks live](../../SKILL.md#where-runbooks-live), including the chat
+   default for a runbook that would ship with a plugin.
 
 2. **Pick a name.** Action-shaped: "failover-payments-primary.md", "rotate-oauth-client-secret.md",
    "recover-from-queue-runaway.md". Verb-led, not noun-led.

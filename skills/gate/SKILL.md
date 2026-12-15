@@ -30,20 +30,19 @@ type `$agentics:<skill>` instead.
 
 ## Don't use when
 
-Each row is marked with its kind. A **cannot** row names a deliverable no gate mode produces. A **better elsewhere** row
-names work gate can do, which another skill does better.
+For current user impact, the [safety stop](../routing/references/forwarding.md#explicit-invocation) wins even on explicit invocation. Announce and start response immediately.
 
-| Input signal                                                              | Use this skill instead | Kind             | Why                                                                                          |
-| ------------------------------------------------------------------------- | ---------------------- | ---------------- | -------------------------------------------------------------------------------------------- |
-| Run, execute, or implement an approved plan                               | `/agentics:execute`    | cannot           | Gate closes finished work and implements nothing.                                            |
-| Fix a finding that gate, a review, or CI raised                           | `/agentics:execute`    | cannot           | A fix is a task under the plan, or `execute fix` for a small fix. Gate never fixes.          |
-| Something fails or behaves unexpectedly and the cause is unknown          | `/agentics:diagnose`   | cannot           | A gate on an unexplained failure verifies nothing.                                           |
-| Run, generate, or grade an eval of a skill or agent                       | `/agentics:forge`      | cannot           | Forge's eval mode builds and grades evals.                                                   |
-| A production incident is active right now                                 | `/agentics:ops`        | cannot           | An active outage needs response first; `/agentics:gate change` records the change afterward. |
-| Author, audit, or drill an operational procedure                          | `/agentics:ops`        | cannot           | Gate records a completion; ops writes the procedure.                                         |
-| Git mechanics: rebase, conflict resolution, history rewrite, a plain push | `/agentics:git`        | cannot           | Gate never rearranges history; git owns every push.                                          |
-| Merge a pull request or mark it ready                                     | `/agentics:gh`         | cannot           | That is repository policy, which gh states.                                                  |
-| A code review of a diff, with no completion decision                      | `/agentics:review`     | better elsewhere | Gate runs the same review, but adds the tests, the audit and a disposition.                  |
+| Input signal                                                              | Use this skill instead   | Kind             | Why                                                                                 |
+| ------------------------------------------------------------------------- | ------------------------ | ---------------- | ----------------------------------------------------------------------------------- |
+| A production incident affects users now                                   | `/agentics:ops response` | safety stop      | Contain the impact first. `/agentics:gate change` records the change afterward.     |
+| Run, execute, or implement an approved plan                               | `/agentics:execute`      | cannot           | Gate closes finished work and implements nothing.                                   |
+| Fix a finding that gate, a review, or CI raised                           | `/agentics:execute`      | cannot           | A fix is a task under the plan, or `execute fix` for a small fix. Gate never fixes. |
+| Something fails or behaves unexpectedly and the cause is unknown          | `/agentics:diagnose`     | cannot           | A gate on an unexplained failure verifies nothing.                                  |
+| Run, generate, or grade an eval of a skill or agent                       | `/agentics:forge`        | cannot           | Forge's eval mode builds and grades evals.                                          |
+| Author, audit, or drill an operational procedure                          | `/agentics:ops`          | cannot           | Gate records a completion; ops writes the procedure.                                |
+| Git mechanics: rebase, conflict resolution, history rewrite, a plain push | `/agentics:git`          | cannot           | Gate never rearranges history; git owns every push.                                 |
+| Merge a pull request or mark it ready                                     | `/agentics:gh`           | cannot           | That is repository policy, which gh states.                                         |
+| A code review of a diff, with no completion decision                      | `/agentics:review`       | better elsewhere | Gate runs the same review, but adds the tests, the audit and a disposition.         |
 
 **Cannot.** Follow [forwarding.md](../routing/references/forwarding.md) and forward once. Announce and run local-only
 targets directly. After `/agentics:execute` fixes a finding, offer one re-run of gate.

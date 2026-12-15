@@ -33,7 +33,7 @@ type `$agentics:<skill>` instead.
 
 ## Don't use when
 
-A request that states current user impact, full or partial, is an incident: it selects `response` before this table is read, as [Which mode?](#which-mode) says. Otherwise read the rows from the top; the first match wins. The **Kind** column says what an explicit invocation does with the row, as [forwarding.md](../routing/references/forwarding.md#explicit-invocation) defines it: a `cannot` row forwards, and a `better elsewhere` row is named in one line and the run continues here. When the model loaded this skill on its own, every row forwards.
+Current user impact, full or partial, triggers the [safety stop](../routing/references/forwarding.md#explicit-invocation). Start `response` immediately per [Which mode?](#which-mode). Otherwise read the rows from the top; the first match wins. The **Kind** column says what an explicit invocation does with the row, as [forwarding.md](../routing/references/forwarding.md#explicit-invocation) defines it: a `cannot` row forwards, and a `better elsewhere` row is named in one line and the run continues here. When the model loaded this skill on its own, every row forwards.
 
 | Input signal                                                                                                          | Use this instead                         | Kind             | Why                                                                                                                    |
 | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------- |
@@ -141,7 +141,7 @@ When it holds, say once what is held, the harm, and the alternative: the user ca
 
 Runbooks live at `runbooks/<name>.md` in the repository where the user invokes the skill, or in that repository's existing layout, such as `docs/runbooks/`. The user can name the path (`/agentics:ops author docs/runbooks/<name>`).
 
-In the Agentics plugin repository itself, the default is to give the runbook in chat: a `runbooks/` directory committed there ships an operational file to every install. This is a [process gate](../routing/references/contracts/gates.md#process-gate). Name that cost once; if the user still asks for the file, write it where they say. The examples under `references/examples/` are illustrative and are never copied to the repository root.
+If the plugin package would ship the runbook to every installation, give it in chat by default. This is a [process gate](../routing/references/contracts/gates.md#process-gate). Name that cost once; if the user still asks for the file, write it where they say. The examples under `references/examples/` are illustrative and are never copied to the repository root.
 
 ## References
 
