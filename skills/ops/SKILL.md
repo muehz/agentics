@@ -50,7 +50,7 @@ A request that states current user impact, full or partial, is an incident: it s
 
 Load [references/shared-principles.md](references/shared-principles.md) once the mode is known. It holds the severity table, the branch decision, the roles, the blameless rule, evidence preservation, and the runbook rules every mode assumes. Then load the mode's workflow file and follow it. Announce the mode in one line, once.
 
-Ask every decision question in the exact format and with the answer collection that [question-format.md](../routing/references/contracts/question-format.md) defines: `❓ **Q<n>** - **<title>**:` followed by a line starting with `➡️` giving the recommendation. One question holds one decision.
+Use [question-format.md](../routing/references/contracts/question-format.md) for decision rounds and replies. Reuse settled answers. Group independent choices in one round, each with its own question and grounded recommendation. For active incidents give containment first and follow the branch question sequence below, including its rules for uncertainty.
 
 ### Which mode?
 

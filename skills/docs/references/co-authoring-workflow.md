@@ -3,8 +3,9 @@
 # Co-authoring workflow (build mode)
 
 Full detail for the three-stage build workflow in the `docs` skill. Questions use the decision-question format in
-[question-format.md](../../routing/references/contracts/question-format.md). Ask a question only when its answer changes
-the document.
+[question-format.md](../../routing/references/contracts/question-format.md). Reuse prior answers. Ask only what changes
+the document. Give each independent decision its own question in the same round. Leave dependent choices open until
+their inputs are known. If the user ends the round, stop asking and mark the remaining gaps with their effect.
 
 ---
 
@@ -83,9 +84,10 @@ your surface's `str_replace` / `Edit` equivalent. Never reprint the file.
 
 ### Step 2: one full-draft review
 
-Present the complete draft. Ask one review question: which sections need work, and what are the answers to the
-`[open: …]` markers. Flag any section you drafted with low confidence and recommend it for drill-down. The user may edit
-the file directly or tell you what to change. When they edit it, read it again before your next edit.
+Present the complete draft and one review round. Ask which sections need work, recommending any you drafted with low
+confidence. Give each independent decision behind an `[open: …]` marker its own question and recommendation. Keep
+unanswered markers visible. The user may edit the file directly or tell you what to change. When they edit it, read it
+again before your next edit.
 
 ### Step 3: section drill-down (on request only)
 

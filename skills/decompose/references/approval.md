@@ -25,6 +25,12 @@ names the tool for each host. Every mechanism writes the same rows.
 
 ## Before a question
 
+Recheck [solution questions](../../spec/references/draft.md#solution-questions) for a source spec and
+[plan gaps](step-procedures.md#step-4b-challenge-resolutions-blockers-and-unattended) for the plan. Ending a round
+leaves unanswered choices open. Report blockers and their effects. A scope blocker still prevents both separate and
+combined approval. Keep any active [decision round](../../routing/references/contracts/question-format.md) apart from
+the fixed approval questions.
+
 Follow [Decisions and evidence](../../routing/references/contracts/output-discipline.md#decisions-and-evidence). A
 [session plan](session-plan.md) has no work folder. Skip steps 2 and 3 for it. Retain its absolute path and offered
 content without a hash. A yes writes no `approve plan.md` or `order <n>` row here and nothing is staged or committed.

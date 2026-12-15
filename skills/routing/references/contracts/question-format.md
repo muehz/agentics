@@ -19,8 +19,10 @@ Number the questions in order. Start at Q1 unless the workflow continues numberi
 
 ## One question, one decision
 
-One question holds one decision. A bundle is split into one question per decision. A question that covers two artifacts
-or two actions offers an answer for each.
+Reuse answers already given, including those carried by another skill. Present all independent open decisions in one
+visible round, one numbered question per decision. Ground each recommendation in the available facts. If the choice or
+recommendation depends on another answer, wait for it. A fixed question covering two artifacts or actions still offers
+an answer for each.
 
 ## Collecting answers
 
@@ -56,5 +58,6 @@ limits:
 - It is not offered when any recommended answer would publish, post, or halt the work. Those answers are given by name.
 
 While collecting a round, settle only the questions the reply covers. An explicit choice to use recommended answers
-settles the questions it covers when that choice is allowed. Other questions stay open. Follow the separate
-[confirmation rules](approval.md#the-two-exceptions) for what a reply can authorize.
+settles the questions it covers when that choice is allowed. Silence accepts nothing. If the user ends the round, stop
+asking immediately. Keep unanswered and deferred choices open, state what each affects and hold work that needs the
+answer. Follow the separate [confirmation rules](approval.md#the-two-exceptions) for what a reply can authorize.
