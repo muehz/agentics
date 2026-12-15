@@ -86,7 +86,7 @@ In a work folder under the `local` storage setting, write the files in the direc
 | The first write of `spec.md`                                    | `create spec.md`                                                                                                  |
 | The solution challenge ran, was declined, or was left pending   | `challenge spec.md` with status `ok`, `declined`, or `pending`                                                    |
 | The scan found nothing to challenge                             | `challenge spec.md` with status `ok` and evidence `scan=clear`                                                    |
-| The user declined a process step, such as the route to `intent` | one `waive` row                                                                                                   |
+| The user declined the same process step twice for the same work | one `waive` row                                                                                                   |
 | A reviewer returned                                             | `review spec.md` with evidence `kind=spec`, the revision, and whether it was independent                          |
 | The user approved                                               | `approve spec.md` with status `ok` and evidence `auto`, through the approval guard                                |
 | The user said no                                                | `approve spec.md` with status `declined` and evidence `none`                                                      |

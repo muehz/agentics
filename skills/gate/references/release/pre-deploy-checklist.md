@@ -189,8 +189,8 @@ dispositioned.
     candidate. Zeros from an incomplete scan are not `pass`: the item is
     `skip: security scan incomplete (<U>  unsettled)` and the summary carries the mark. The pass's question round asks
     whether to run full depth, `/agentics:review axes <previous-tag> --security`. On the user's yes, read its result in
-    place of the fast one and apply the rule above to it. On a no, the item stays `skip`, and a proceed reply past it
-    writes `waive ci:security-scan` as the [item outcomes](release-workflow.md#item-outcomes) say.
+    place of the fast one and apply the rule above to it. On a no, the item stays `skip`. Only a subsequent
+    [NO-GO waiver](release-workflow.md#go-or-no-go-summary) covering it writes `waive ci:security-scan`.
 
 3. **Coverage and quality gates.** Coverage gates the project enforces, lint, and type checks pass; a failing one is
    `fail`.

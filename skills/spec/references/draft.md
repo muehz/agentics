@@ -26,11 +26,12 @@ five-section intent predates intent approval and needs none.
 week"), say once what is held and why, and name the exit: `intent` shows what changed and asks one question, and a yes
 lets the draft start. This skill writes no `approve intent.md` row.
 
-**The direction route yields.** A route to `/agentics:intent` for an unsettled direction is a process gate. When the
-user declines it, at this step or when Step 4 finds the direction unsettled, name the cost once: the spec would rest on
-direction no one has settled. Then draft. Record each open direction item in the spec as "assumed, pending author
-confirmation", and write one `waive direction-review` row once the work folder exists
-([Rows and staging](draft-writing.md#rows-and-staging)). The approval question names those assumed items.
+**The direction route yields.** When the user first declines the route to `/agentics:intent` for an unsettled direction
+here or in Step 4, say once that the spec would rest on direction no one has settled and wait. Follow
+[process gate timing](../../routing/references/contracts/gates.md#process-gate) across both steps and resumes. Only on a
+second decline for that same direction, draft without repeating the warning. Mark each open direction item "assumed,
+pending author confirmation" and record `waive direction-review` once when the work folder exists
+([Rows and staging](draft-writing.md#rows-and-staging)). Name those items when approval is due.
 
 A step whose output already exists is not repeated. Point to it: a prior cross-examination, an existing codebase
 exploration. When the user says they already did a step ("I already checked the code"), take it as stated and record it
@@ -242,15 +243,17 @@ Moved to [draft-writing.md](draft-writing.md#6-write-the-spec) (includes review,
 Time or authority pressure ("just write it now", "skip the scan") meets process gates and safety gates differently, as
 [gates.md](../../routing/references/contracts/gates.md) defines them.
 
-Every step except the three safety gates below is a process gate. On a decline, name its cost once and comply; on a
-later push declining another step, name ONLY the newly declined step's cost (restate zero held gates or prior costs). A
-named GitHub issue forwards to `/agentics:gh` in the same turn without waiting for spec review. Apply
-[solution questions](#solution-questions) to a declined challenge. A skipped scan alone gets a waiver, never a challenge
-decline or a Clear result. Log skipped steps other than the challenge as `waive "spec-step <step>"` (quoted two-token
-operand, e.g. `waive "spec-step success-criteria"`, never `spec-step-success-criteria`). Direction keeps
-`direction-review`. Write any skipped required section as `none stated: left out at the user's request` (any review
-finding about it is presented without blocking approval or re-asking for it), and dispatch independent review in the
-same pass even when waived.
+Honor stops, optional refusals and [challenge answers](#solution-questions) immediately. A named GitHub issue forwards
+to `/agentics:gh` in the same turn without waiting for spec review. For a request to skip a required process step and
+proceed, state only that step's cost once and wait. Carry the warning and scope in the handoff or pause. On a second
+decline for that step on the same work, even after resume, yield without repeating the warning or held gates. Record
+each waiver once and report what remains unverified.
+
+A skipped scan alone gets a waiver, never a challenge decline or a Clear result. Log skipped steps other than the
+challenge as `waive "spec-step <step>"` (quoted two-token operand, e.g. `waive "spec-step success-criteria"`, never
+`spec-step-success-criteria`). Direction keeps `direction-review`. Write any skipped required section as
+`none stated: left out at the user's request` (any review finding about it is presented without blocking approval or
+re-asking for it), and dispatch independent review in the same pass even when waived.
 
 Three things hold under any pressure, because each is a safety gate:
 

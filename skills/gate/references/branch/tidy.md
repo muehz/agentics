@@ -100,14 +100,17 @@ recommendation drawn from the branch's commits and each candidate's provenance h
 candidate in either tier means the file is genuinely missing.
 
 **4. A genuinely missing required file.** The gate stops before any change and reports the missing file and every place
-part 3 searched. The gate never fabricates a placeholder for a missing required file. This stop is a process gate. Its
-cost: without `plan.md` (or `brief.md`) Step 8 has no tasks to check the commits against, and without `intent.md` a
-header names a source that does not exist. The ways on are:
+part 3 searched. The gate never fabricates a placeholder for a missing required file. This stop is a process gate. Offer
+two ways forward.
 
 - The owning skill writes the file (`decompose` for `plan.md`, `intent` for `intent.md`), or the user restores it, and
   the gate runs again.
-- The user declines the stop. Gate writes `waive work-folder` with the user's reason or `none given`, skips the rest of
-  this step, and continues. Step 8 then reports the trail without that file.
+- The user asks to proceed without the file. Only user requests count toward this waiver. On the first request, state
+  the applicable cost once and wait under [waiver timing](../emission.md#the-waive-row). Without `plan.md` (or
+  `brief.md`) Step 8 lacks tasks to check commits against. Without `intent.md` a header names a missing source. On a
+  second request for the same missing file and work, even after resume, write `waive work-folder` once with the user's
+  reason or `none given`, without repeating the warning. Skip the rest of this step and continue. Step 8 reports the
+  trail without that file.
 
 **Before tidying, make sure `temp/` can hold scratch.** Parts 5 to 9 change nothing until both checks pass. On failure,
 report `Work folder: not tidied (<reason>)` and continue the gate. Report any new empty directory or local rule left by

@@ -118,9 +118,9 @@ Follow [branch workflow](references/branch/branch-workflow.md). At plan intake a
 ## `/agentics:gate release`
 
 Run the pre-deploy gate: all eight checklist sections in one pass, one question round for what gate cannot infer, and
-one confirmation of the go or no-go summary, for every deploy. The short form renders a shorter summary and sets a
-shorter default monitor window only when short-form eligibility is established; it skips no check and takes no further
-confirmation. Hand off execution to the user, who runs the deploy command. Then open the monitor window and act on the
+one confirmation of the summary. A NO-GO override follows the process gate below. An eligible short form changes
+only the summary length and default monitor window.
+Hand off execution to the user, who runs the deploy command. Then open the monitor window and act on the
 user's messages in it. Gate sets no timer, and it reports that the user saw no anomaly, never that the deploy succeeded.
 An anomaly requiring escalation closes the window, renders the hand-off block, and forwards immediately to
 `/agentics:ops response` without asking first. Show the checks. Never auto-deploy. On the default branch (`main`), write
