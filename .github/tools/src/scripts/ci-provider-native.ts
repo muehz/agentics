@@ -3,7 +3,10 @@
 // Run `node .github/tools/src/scripts/ci-provider-native.ts qualify` on offline Ubuntu 24.04 x64
 // with the native executables from the pinned packages on PATH. This script never installs providers.
 
-import { spawnSync } from "node:child_process";
+import {
+  spawnSync,
+  type SpawnSyncOptionsWithStringEncoding,
+} from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   accessSync,
@@ -14,16 +17,24 @@ import {
   realpathSync,
   rmSync,
   statSync,
+  writeFileSync,
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
+
+interface Validator {
+  command: "validate";
+  validManifest: Record<string, unknown>;
+  rejectionStderr: string;
+}
 
 interface CapabilityReview {
   version: string;
   sha256: string;
   status: string;
   pluginCommands: readonly string[];
+  validator?: Validator;
 }
 
 /** An exact provider package and its independently reviewed native executable. */
@@ -122,26 +133,72 @@ function discoverPluginCommands(
     });
 }
 
-/** Replays an unsupported review using a probe bound to the verified executable. */
-export function qualifyProvider(
-  pin: CapabilityPin,
-  run: (args: readonly string[]) => ProbeResult,
-): { status: "unsupported"; version: string; pluginCommands: string[] } {
+function reviewedCapability(pin: CapabilityPin): CapabilityReview {
   const review = pin.review;
   if (!review?.version || !review.sha256 || !review.pluginCommands?.length) {
     throw new Error("missing capability review");
   }
-  if (
-    review.version !== pin.version ||
-    review.sha256 !== pin.sha256 ||
-    review.pluginCommands.includes("validate")
-  ) {
+  if (review.version !== pin.version || review.sha256 !== pin.sha256) {
     throw new Error("conflicting capability review");
   }
-  // These pins have no validator. A support claim requires a provider-specific valid and malformed control pair.
-  if (review.status !== "unsupported") {
-    throw new Error("capability status has no reviewed controls");
+  if (review.status === "unsupported") {
+    if (review.validator || review.pluginCommands.includes("validate"))
+      throw new Error("conflicting capability review");
+    return review;
   }
+  if (
+    review.status !== "enabled" ||
+    review.validator?.command !== "validate" ||
+    !review.pluginCommands.includes(review.validator.command) ||
+    !review.validator.validManifest ||
+    !review.validator.rejectionStderr?.trim()
+  )
+    throw new Error("capability status has no reviewed controls");
+  return review;
+}
+
+type Probe = (args: readonly string[]) => ProbeResult;
+
+function checkControls(
+  provider: CapabilityPin["provider"],
+  validator: Validator,
+  run: Probe,
+): void {
+  const root = mkdtempSync(path.join(os.tmpdir(), "agentics-plugin-control-"));
+  try {
+    const dir = path.join(
+      root,
+      provider === "copilot" ? ".github/plugin" : ".codex-plugin",
+    );
+    mkdirSync(dir, { recursive: true });
+    const manifest = path.join(dir, "plugin.json");
+    const args = ["plugin", validator.command, root];
+    writeFileSync(manifest, JSON.stringify(validator.validManifest));
+    checkedOutput(["valid control"], run(args));
+    writeFileSync(manifest, "{");
+    const rejected = run(args);
+    if (
+      rejected.error ||
+      rejected.signal ||
+      rejected.status !== 1 ||
+      rejected.stderr.trim() !== validator.rejectionStderr
+    )
+      throw new Error("expected malformed control rejection");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+/** Replays discovery and any reviewed controls with a probe bound to the verified executable. */
+export function qualifyProvider(
+  pin: CapabilityPin,
+  run: Probe,
+): {
+  status: "unsupported" | "qualified";
+  version: string;
+  pluginCommands: string[];
+} {
+  const review = reviewedCapability(pin);
 
   const versionArgs = ["--version"];
   const versionResult = run(versionArgs);
@@ -168,6 +225,10 @@ export function qualifyProvider(
     throw new Error(
       `plugin --help command inventory differs from review (${pluginCommands.join(", ")})`,
     );
+  }
+  if (review.validator) {
+    checkControls(pin.provider, review.validator, run);
+    return { status: "qualified", version: pin.version, pluginCommands };
   }
   return { status: "unsupported", version: pin.version, pluginCommands };
 }
@@ -201,15 +262,32 @@ function verifiedBinary(
   throw new Error(`missing ${pin.package} executable on PATH`);
 }
 
-function qualifyUbuntuPin(pin: CapabilityPin, searchPath: readonly string[]) {
+interface ProviderOptions {
+  searchPath?: readonly string[];
+  spawn?: (
+    binary: string,
+    args: readonly string[],
+    options: SpawnSyncOptionsWithStringEncoding,
+  ) => ProbeResult;
+}
+
+function withVerifiedProvider<T>(
+  pin: CapabilityPin,
+  options: ProviderOptions,
+  check: (run: Probe) => T,
+): T {
+  const searchPath =
+    options.searchPath ??
+    (process.env.PATH ?? "").split(path.delimiter).filter(path.isAbsolute);
   const binary = verifiedBinary(pin, searchPath);
+  const spawn = options.spawn ?? spawnSync;
   const home = mkdtempSync(
     path.join(os.tmpdir(), `agentics-${pin.provider}-qualify-`),
   );
   try {
     const env = {
       HOME: home,
-      PATH: searchPath.join(path.delimiter),
+      PATH: path.dirname(binary),
       XDG_CONFIG_HOME: path.join(home, "config"),
       XDG_CACHE_HOME: path.join(home, "cache"),
       XDG_DATA_HOME: path.join(home, "data"),
@@ -225,8 +303,8 @@ function qualifyUbuntuPin(pin: CapabilityPin, searchPath: readonly string[]) {
     for (const directory of [env.CODEX_HOME, env.COPILOT_HOME, env.TMPDIR]) {
       mkdirSync(directory);
     }
-    return qualifyProvider(pin, (args) =>
-      spawnSync(binary, args, {
+    return check((args) =>
+      spawn(binary, args, {
         cwd: home,
         env,
         encoding: "utf8",
@@ -237,6 +315,25 @@ function qualifyUbuntuPin(pin: CapabilityPin, searchPath: readonly string[]) {
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
+}
+
+/** Reports an unsupported review without installation. Enabled checks throw on any verification failure. */
+export function checkProvider(
+  pin: CapabilityPin,
+  repoRoot: string,
+  options: ProviderOptions = {},
+): { status: "unsupported" | "passed"; version: string } {
+  const { validator } = reviewedCapability(pin);
+  if (!validator) return { status: "unsupported", version: pin.version };
+  return withVerifiedProvider(pin, options, (run) => {
+    qualifyProvider(pin, run);
+    // Keep the provider's working directory in its disposable home. Resolve plugin references from the checkout.
+    checkedOutput(
+      ["checkout validation"],
+      run(["plugin", validator.command, path.resolve(repoRoot)]),
+    );
+    return { status: "passed", version: pin.version };
+  });
 }
 
 function main(argv: readonly string[]): number {
@@ -255,14 +352,13 @@ function main(argv: readonly string[]): number {
     console.error("qualification requires Ubuntu 24.04 x64");
     return 1;
   }
-  const searchPath = (process.env.PATH ?? "")
-    .split(path.delimiter)
-    .filter(path.isAbsolute);
   let exitCode = 0;
   for (const pin of providerCapabilityPins) {
     const label = `${pin.provider} ${pin.version}`;
     try {
-      const result = qualifyUbuntuPin(pin, searchPath);
+      const result = withVerifiedProvider(pin, {}, (run) =>
+        qualifyProvider(pin, run),
+      );
       console.log(
         `${label} native validation ${result.status} (${pin.package}, Ubuntu 24.04 x64, plugin --help commands: ${result.pluginCommands.join(", ")})`,
       );

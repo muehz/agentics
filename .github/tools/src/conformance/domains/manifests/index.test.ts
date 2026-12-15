@@ -5,6 +5,10 @@ import path from "node:path";
 import { test } from "node:test";
 import type { ValueResult } from "../../../release/version.ts";
 import {
+  checkProvider,
+  providerCapabilityPins,
+} from "../../../scripts/ci-provider-native.ts";
+import {
   type AuditResult,
   type Failure,
   type RunOptions,
@@ -57,6 +61,38 @@ const options: RunOptions = {
 const failure = (rule: string): Failure => ({ rule, path: "", message: rule });
 const rulesOf = (failures: Failure[]): string[] =>
   failures.map((found) => found.rule);
+
+for (const pin of providerCapabilityPins) {
+  test(`${pin.provider} repository rules reject malformed JSON even without native support`, async () => {
+    await withCheckout(async (root) => {
+      const manifest =
+        pin.provider === "copilot" ? COPILOT_PLUGIN : CODEX_PLUGIN;
+      const unsupported = () =>
+        assert.deepEqual(checkProvider(pin, root, { searchPath: [] }), {
+          status: "unsupported",
+          version: pin.version,
+        });
+      unsupported();
+      assert.deepEqual(await auditManifests(root), { failures: [] });
+      writeFile(root, manifest, "{");
+      unsupported();
+      const result = await auditManifests(root);
+      assert.equal(result.error, undefined);
+      assert.deepEqual(
+        result.failures.filter(
+          (failure) => failure.rule === "plugin-json-valid",
+        ),
+        [
+          {
+            rule: "plugin-json-valid",
+            path: manifest,
+            message: "invalid JSON",
+          },
+        ],
+      );
+    });
+  });
+}
 
 test("the steps report in order: catalogs, plugin.json, sources, paths, registration, hooks, Copilot, MCP, parity, CLAUDE.md", async () => {
   await withCheckout(async (root) => {
