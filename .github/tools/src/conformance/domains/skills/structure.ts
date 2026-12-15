@@ -1,6 +1,18 @@
 import type { KeyedFailure } from "./baseline.ts";
-import { lookup, printable, render, stringText } from "./frontmatter.ts";
-import type { SkillDeclaration } from "./skill-meta.ts";
+import {
+  frontmatterBlock,
+  isSeq,
+  lookup,
+  parseFrontmatter,
+  printable,
+  render,
+  stringText,
+} from "./frontmatter.ts";
+import {
+  METADATA_RULE,
+  SHIPPED_SURFACES,
+  type SkillDeclaration,
+} from "./skill-meta.ts";
 import { proseLines, type SkillDoc } from "./xref-md.ts";
 
 /** The rule name for a `Capability summary` heading, at any level and in any case, in a `SKILL.md`. */
@@ -9,7 +21,7 @@ export const SUMMARY_BLOCK_RULE = "skill-summary-block";
 /** The rule name for a `SKILL.md` without exactly one `## References` heading as its last level-two heading. */
 export const REFERENCES_INDEX_RULE = "skill-references-index";
 
-/** The rule name for a `SKILL.md` without a `## Don't use when` heading. */
+/** The rule for a missing `## Don't use when` heading or a malformed Forge routing example. */
 export const ROUTING_SECTION_RULE = "skill-routing-section";
 
 /**
@@ -44,6 +56,131 @@ const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
 const SUMMARY = "capability summary";
 const REFERENCES = "References";
 const ROUTING = "Don't use when";
+const GUIDE = "skills/forge/references/forging/forging-skills.md";
+
+function cells(row: string): string[] {
+  return row
+    .trim()
+    .replace(/^\||\|$/g, "")
+    .split(/(?<!\\)\|/)
+    .map((cell) => cell.trim());
+}
+
+const KIND = /\b(?:cannot|better elsewhere|safety stop)\b/i;
+
+// The list marker supplies precedence. Accept field labels or separators
+// between the input and its owner, including wrapped example text.
+function routingItem(item: string): boolean {
+  const [before, after] = item.replace(/[`*]/g, "").split(KIND);
+  const inputAndOwner = (before ?? "")
+    .replace(/\b(?:input(?: signal)?|owner|use this instead|kind)\s*:/gi, "|")
+    .split(/\||→|->|—|;|:\s|\s+-\s+|\s+to\s+|\s+(?=\/)/)
+    .filter((field) => /\w/.test(field));
+  return (
+    inputAndOwner.length >= 2 &&
+    /\w/.test((after ?? "").replace(/\b(?:why|reason)\s*:/i, ""))
+  );
+}
+
+function routingProblem(example: string): string | undefined {
+  const body = example.split(/^## Don't use when[ \t]*$/m)[1] ?? "";
+  const rows = body
+    .split("\n")
+    .filter((line) => /^ *\|/.test(line))
+    .map(cells);
+  const header = rows[0];
+  if (header) {
+    const offset = header[0] === "Order" ? 1 : 0;
+    if (
+      header.slice(offset).join("|") !==
+      "Input signal|Use this instead|Kind|Why"
+    )
+      return "has missing or misplaced columns";
+    if (rows.length < 3) return "has no redirects";
+    for (const row of rows.slice(2)) {
+      if (row.length !== header.length || !row.every(Boolean))
+        return "has an incomplete row";
+      const kind = row[offset + 2]?.replace(/[`*]/g, "") ?? "";
+      if (KIND.exec(kind)?.[0] !== kind)
+        return `has an unknown kind "${printable(kind)}"`;
+    }
+    return undefined;
+  }
+  const items = body.split(/^ *\d+[.)]\s+/m).slice(1);
+  if (!items.length) return "has no routing table or ordered list";
+  if (!items.every(routingItem)) return "has an incomplete ordered list item";
+  return undefined;
+}
+
+function exampleSurfaces(example: string): string[] {
+  const { block, closed } = frontmatterBlock(example);
+  if (!closed) return [];
+  try {
+    const surfaces = lookup(parseFrontmatter(block), "metadata", "surfaces");
+    return isSeq(surfaces)
+      ? surfaces.items.map((item) => stringText(item) ?? render(item))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function guideFindings(text: string): KeyedFailure[] {
+  const out: KeyedFailure[] = [];
+  // Only Forge teaches the complete set. Individual skills can declare a subset.
+  function checkSurfaces(source: string, names: string[]) {
+    const missing = new Set<string>(SHIPPED_SURFACES);
+    const issues: string[] = [];
+    for (const name of names) {
+      if (missing.delete(name)) continue;
+      const reason = SHIPPED_SURFACES.some((surface) => surface === name)
+        ? "repeated"
+        : "unknown";
+      issues.push(`${reason} ${printable(name)}`);
+    }
+    for (const name of missing) issues.push(`missing ${name}`);
+    if (issues.length)
+      out.push({
+        rule: METADATA_RULE,
+        path: GUIDE,
+        key: `metadata.surfaces ${source}`,
+        message: `metadata.surfaces ${source} must list each shipped surface once: ${issues.join(", ")}`,
+      });
+  }
+
+  // These examples are fenced, so the ordinary prose projection omits them.
+  const sections = text
+    .replaceAll("\r\n", "\n")
+    .replace(/^[ \t]*>.*$/gm, "")
+    .split(/^### /m);
+  const front =
+    sections.find((section) => section.startsWith("Required frontmatter\n")) ??
+    "";
+  const yaml = /^(`{3,}|~{3,})ya?ml\n([\s\S]*?)^\1$/m.exec(front)?.[2] ?? "";
+  checkSurfaces("example", exampleSurfaces(yaml));
+  const row = /^\|\s*`metadata\.surfaces`\s*\|.*$/m.exec(front)?.[0] ?? "";
+  const values = (cells(row)[2] ?? "")
+    .replace(/^One or more of\s+/i, "")
+    .replace(/,\s*each once\.?$/i, "")
+    .replaceAll("`", "");
+  checkSurfaces("table", values ? values.split(/\s*,\s*/) : []);
+
+  const routing =
+    sections.find((section) =>
+      /^(?:\d+\. )?`## Don't use when`\n/.test(section),
+    ) ?? "";
+  const example =
+    /^(`{3,}|~{3,})(?:markdown|md)\n([\s\S]*?)^\1$/m.exec(routing)?.[2] ?? "";
+  const problem = routingProblem(example);
+  if (problem)
+    out.push({
+      rule: ROUTING_SECTION_RULE,
+      path: GUIDE,
+      key: "routing example",
+      message: `The routing example ${problem}. Expected Input signal, Use this instead, Kind and Why in order, optionally preceded by Order, or an equivalent ordered list.`,
+    });
+  return out;
+}
 
 interface Heading {
   level: number;
@@ -176,9 +313,9 @@ function frontmatterFindings(declaration: SkillDeclaration): KeyedFailure[] {
 
 /**
  * The structure findings for the skills: first the body rules for every `skills/<name>/SKILL.md` in the documents, in
- * document order, then the frontmatter rules for every declaration, in map order. Other Markdown files under a skill
- * are not checked. Headings are read from the prose lines, so a heading inside a fenced code block counts for none of the
- * rules. The frontmatter rules use the declarations as `readDeclarations` returns them and report nothing for a skill
+ * document order, including the authoring examples in Forge's guide, then frontmatter rules in map order.
+ * Headings in fenced code do not count toward the SKILL.md rules.
+ * The frontmatter rules use the declarations as `readDeclarations` returns them and report nothing for a skill
  * whose frontmatter it could not read.
  */
 export function structureFindings(
@@ -188,6 +325,7 @@ export function structureFindings(
 ): KeyedFailure[] {
   const out: KeyedFailure[] = [];
   for (const [rel, doc] of docs) {
+    if (rel === GUIDE) out.push(...guideFindings(doc.text));
     if (!SKILL_FILE.test(rel)) continue;
     out.push(...bodyFindings(rel, doc.text, lines));
   }
