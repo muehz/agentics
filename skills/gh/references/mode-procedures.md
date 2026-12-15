@@ -18,22 +18,26 @@ Detailed procedures, command examples, and safety probes referenced by [SKILL.md
 
 ## Bundled writes preview example
 
-Group writes of the same kind in one preview. When a request carries several writes that need confirmation, show every
-proposed action in that preview and offer an answer for each. Use the
-[shared question format](../../routing/references/contracts/question-format.md) when the actions are separate decisions.
-A reply authorizes only the actions it covers. For a destructive action, the reply must name the action or its target.
+Show all proposed writes together. Use the
+[shared question format](../../routing/references/contracts/question-format.md) for each independent decision. For
+destructive actions, require a reply naming the action or target unambiguously. Keep the stricter rule for
+[unmerged branches](#deleting-a-branch). Hold dependent writes until their prerequisites succeed. Preserve unaffected
+answers and findings. For a changed target or finding, repeat the full preview and confirmation only for the affected
+action if still eligible.
 
-```text
-❓ **Q1** - **Close the stale flag issue**: Close issue #482 as completed? It is open and has no linked PR.
+> ❓ **Q1** - **Close the stale flag issue**: Close issue #482 in github.com/example/project as completed? The flag is
+> gone. The issue is open and has no linked PR.
+>
+> ➡️ Close #482 because the flag cleanup is complete.
+>
+> ❓ **Q2** - **Delete the merged branch**: Delete refs/heads/feat/flag-sweep in github.com/example/project? It is
+> unprotected. Its tip a1b2c3d is merged into the default branch main. No commits are ahead. There is no open PR or
+> stack entry.
+>
+> ➡️ Delete feat/flag-sweep because only the remote ref goes away.
 
-➡️ Close #482.
-
-❓ **Q2** - **Delete the merged branch**: Delete refs/heads/feat/flag-sweep in example/project? Its tip a1b2c3d is merged into main. Only the remote ref goes away. There is no open PR or stack entry.
-
-➡️ Delete feat/flag-sweep.
-
-Answer each action you want to confirm. For example, `close #482 and delete feat/flag-sweep`. A bare `both` or `yes` does not confirm the delete.
-```
+“Close #482” leaves deletion pending. “Close #482 and delete feat/flag-sweep” selects both. A bare “both” or “yes” never
+confirms deletion.
 
 ## Continuing from a displayed issue
 
