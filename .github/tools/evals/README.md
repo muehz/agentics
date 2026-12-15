@@ -5,8 +5,8 @@ packets, runs provider lanes, digests skills and stamps results.
 
 The engine lives in-repo under `.github/tools/evals/` and reads its eval data from the enclosing Agentics checkout
 (skills under `skills/`, scenario banks under `.github/evals/skills/`, and the eval record at
-`.github/evals/skills.yaml`). [`docs/contract.md`](docs/contract.md) states the engine contract, and
-[`docs/engine.md`](docs/engine.md) documents the verbs, the data layout and the evidence they write.
+`.github/evals/skills.yaml`). [`docs/CONTRACT.md`](docs/CONTRACT.md) states the engine contract, and
+[`docs/ENGINE.md`](docs/ENGINE.md) documents the verbs, the data layout and the evidence they write.
 [`docs/README.md`](docs/README.md) indexes the rest of the documentation.
 
 ## Requirements

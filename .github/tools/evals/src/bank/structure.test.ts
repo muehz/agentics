@@ -887,12 +887,12 @@ test("parseAssertionTier parses [must]/[should], defaults unlabelled to must, an
     text: "must pass",
   });
   assert.deepEqual(
-    parseAssertionTier("[docs/contract.md](docs/contract.md) stays valid."),
+    parseAssertionTier("[docs/CONTRACT.md](docs/CONTRACT.md) stays valid."),
     {
       ok: true,
       tier: "must",
       explicit: false,
-      text: "[docs/contract.md](docs/contract.md) stays valid.",
+      text: "[docs/CONTRACT.md](docs/CONTRACT.md) stays valid.",
     },
   );
   for (const untagged of [

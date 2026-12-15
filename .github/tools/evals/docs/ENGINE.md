@@ -4,7 +4,7 @@ The TypeScript engine, run as `node src/cli/main.ts <verb>`, is Agentics's prima
 or later and npm 12.2.1 or later (`engines` in the root `package.json`). Install the dependencies (`yaml` and `koffi`)
 with `npm install` or `npm ci --ignore-scripts` from the repository root first. In this reference, `evals <verb>` means
 `node src/cli/main.ts <verb>`. The [CLI contract](#cli-contract) below covers packet creation, cycles, dispatch, and
-baseline comparison. [`contract.md`](contract.md) lists the parts Agentics relies on.
+baseline comparison. [`CONTRACT.md`](CONTRACT.md) lists the parts Agentics relies on.
 
 - The skill banks, the eval record and the baselines stay in [muehz/agentics](https://github.com/muehz/agentics). Its
   [bank README](https://github.com/muehz/agentics/blob/main/.github/evals/skills/README.md) pins the scenario format,

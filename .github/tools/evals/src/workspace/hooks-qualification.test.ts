@@ -24,7 +24,7 @@ import { loadHookInputs } from "./hook-inputs.ts";
 import { workspaceHookDefinition } from "./hook-profile.ts";
 
 const reference = readFileSync(
-  new URL("../../docs/engine.md", import.meta.url),
+  new URL("../../docs/ENGINE.md", import.meta.url),
   "utf8",
 ).replaceAll("\r\n", "\n");
 

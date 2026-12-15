@@ -8,7 +8,7 @@ The eval engine is one TypeScript command-line program, `.github/tools/evals/src
 source with no build step. Agentics runs it directly at the current commit against an Agentics checkout. The engine
 reads that checkout's skills, banks and eval record, starts provider CLIs (`claude`, `codex`, `copilot`, `agy`) as eval
 subjects and graders, and writes evidence to an output directory. What Agentics relies on is in
-[`contract.md`](contract.md); each verb is documented in [`engine.md`](engine.md). This page maps the modules under
+[`CONTRACT.md`](CONTRACT.md); each verb is documented in [`ENGINE.md`](ENGINE.md). This page maps the modules under
 `src/`.
 
 ## Component diagram
@@ -192,7 +192,7 @@ These internal invariants guard against recurring runtime, parser, and cross-pla
 - Node 26 or later, and npm 12.2.1 or later. The runtime dependencies are `yaml` and `koffi`.
 - Platform tooling the native paths use: pinned `koffi`, Windows PowerShell and the built-in .NET Framework compiler for
   launchers, blocking I/O and explicit-`cwd` fallbacks, `/proc` on Linux, and the Xcode command-line tools with APFS on
-  macOS. [`engine.md`](engine.md) covers what happens when one is missing.
+  macOS. [`ENGINE.md`](ENGINE.md) covers what happens when one is missing.
 
 ## Integration points
 
