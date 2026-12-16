@@ -567,3 +567,128 @@ test('plain pass', () => {});
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.equal(read("job-summary.md"), "untouched\n");
 });
+
+test("coverage flags add an lcov reporter for one group beside a visible reporter", () => {
+  const coverage = [
+    "--experimental-test-coverage",
+    "--test-coverage-include=src/**",
+  ];
+  assert.deepEqual(extraFlags({}, undefined, "fast.lcov"), [
+    "--test-reporter=spec",
+    "--test-reporter-destination=stdout",
+    ...coverage,
+    "--test-reporter=lcov",
+    "--test-reporter-destination=fast.lcov",
+  ]);
+  const withSummary = extraFlags(
+    { AGENTICS_TEST_REPORTER: "tap" },
+    "group.json",
+    "heavy.lcov",
+  );
+  assert.deepEqual(withSummary.slice(0, 2), [
+    "--test-reporter=tap",
+    "--test-reporter-destination=stdout",
+  ]);
+  assert.match(withSummary[2] ?? "", /summary-reporter\.ts$/);
+  assert.deepEqual(withSummary.slice(3), [
+    "--test-reporter-destination=group.json",
+    ...coverage,
+    "--test-reporter=lcov",
+    "--test-reporter-destination=heavy.lcov",
+  ]);
+});
+
+test("each group writes its own lcov report of the sources under src", (t) => {
+  const { root, result, read } = launchFixture(
+    t,
+    {
+      "src/shared.ts": `export function pick(value: number) {
+  if (value > 1) return "many";
+  return "one";
+}
+`,
+      "outside.ts": "export const outside = 1;\n",
+      [FAST_FIXTURE]: `import test from 'node:test';
+import { pick } from './shared.ts';
+import '../outside.ts';
+test('fast pass', () => {
+  pick(2);
+  if (process.env.AGENTICS_TEST_COVERAGE !== undefined)
+    throw new Error('the coverage directory leaked into a test process');
+});
+`,
+      [HEAVY_FIXTURE]: `import test from 'node:test';
+import { pick } from '../../shared.ts';
+test('heavy pass', async () => {
+  pick(2);
+  const again = await import(new URL('../../shared.ts?again', import.meta.url).href);
+  again.pick(0);
+});
+`,
+    },
+    () => ({ AGENTICS_TEST_COVERAGE: "out/coverage" }),
+  );
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /fast pass/);
+  assert.deepEqual(fs.readdirSync(path.join(root, "out/coverage")).sort(), [
+    "fast.lcov",
+    "heavy.lcov",
+  ]);
+  const sources = (name: string) =>
+    (read(`out/coverage/${name}`).match(/^SF:.*$/gm) ?? []).map((line) =>
+      line.replaceAll("\\", "/"),
+    );
+  // A file outside src is left out, and a module loaded twice is one record.
+  assert.deepEqual(sources("fast.lcov"), ["SF:src/shared.ts"]);
+  assert.deepEqual(sources("heavy.lcov"), ["SF:src/shared.ts"]);
+  assert.match(read("out/coverage/fast.lcov"), /^DA:3,0$/m);
+  assert.match(read("out/coverage/heavy.lcov"), /^DA:3,1$/m);
+});
+
+test("a failing first group leaves no report from an earlier run for the group that did not run", (t) => {
+  const { root, result, read } = launchFixture(
+    t,
+    {
+      [FAST_FIXTURE]: `import test from 'node:test';
+test('fast fail', () => { throw new Error('expected failure'); });
+`,
+      [HEAVY_FIXTURE]: `import test from 'node:test';
+test('heavy never runs', () => {});
+`,
+      "coverage/fast.lcov": "left over from an earlier run",
+      "coverage/heavy.lcov": "left over from an earlier run",
+      "coverage/unrelated.txt": "kept",
+    },
+    () => ({ AGENTICS_TEST_COVERAGE: "coverage" }),
+  );
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.equal(fs.existsSync(path.join(root, "coverage/heavy.lcov")), false);
+  assert.equal(read("coverage/unrelated.txt"), "kept");
+  const fast = path.join(root, "coverage/fast.lcov");
+  if (fs.existsSync(fast))
+    assert.doesNotMatch(fs.readFileSync(fast, "utf8"), /earlier run/);
+});
+
+test("without AGENTICS_TEST_COVERAGE a test process gets no coverage flags", (t) => {
+  const { root, result, read } = launchFixture(
+    t,
+    {
+      [FAST_FIXTURE]: `import fs from 'node:fs';
+import test from 'node:test';
+test('plain pass', () => {
+  fs.writeFileSync('argv.json', JSON.stringify(process.execArgv));
+});
+`,
+    },
+    () => ({ AGENTICS_TEST_COVERAGE: "" }),
+  );
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  // node always hands its test processes the threshold defaults, so only the
+  // flags that switch coverage on are meaningful here.
+  assert.doesNotMatch(
+    read("argv.json"),
+    /experimental-test-coverage|test-coverage-include|lcov/,
+  );
+  assert.deepEqual(fs.readdirSync(root).sort(), ["argv.json", "src"]);
+  assert.doesNotMatch(result.stdout, /coverage report/);
+});

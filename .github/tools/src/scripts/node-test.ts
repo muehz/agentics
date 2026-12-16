@@ -12,6 +12,8 @@
 // <path> as one JSON document (see SummaryDocument), including after a failing group
 // and, with zero counts, for a shard that owns no files. When GITHUB_STEP_SUMMARY is
 // also set, the same results are appended to it as Markdown.
+// AGENTICS_TEST_COVERAGE=<directory> collects coverage of the files under src/ and
+// writes one LCOV report per group there, as fast.lcov and heavy.lcov.
 // By default, fast pure-logic suites run at max(4, cpus - 1), while process-launching
 // suites (Windows Jobs, CLI shims, git workspaces, POSIX roots) run in a separate group
 // at bounded concurrency with known long-tail files scheduled first.
@@ -86,7 +88,8 @@ const REPORTERS = new Set(["spec", "tap", "dot", "junit", "lcov"]);
 
 /**
  * Turns the optional timeout, reporter and profile overrides into node --test
- * flags, plus the summary reporter when `summaryDestination` is given.
+ * flags, plus the summary reporter when `summaryDestination` is given and
+ * coverage with an lcov reporter when `coverageDestination` is given.
  */
 export function extraFlags(
   env: {
@@ -95,6 +98,7 @@ export function extraFlags(
     AGENTICS_TEST_PROFILE?: string;
   },
   summaryDestination?: string,
+  coverageDestination?: string,
 ): string[] {
   const flags: string[] = [];
   const timeout = env.AGENTICS_TEST_TIMEOUT;
@@ -106,7 +110,9 @@ export function extraFlags(
   // node drops its default console reporter as soon as any reporter is named,
   // and needs one destination per reporter when there are several.
   const addsReporter =
-    env.AGENTICS_TEST_PROFILE === "1" || summaryDestination !== undefined;
+    env.AGENTICS_TEST_PROFILE === "1" ||
+    summaryDestination !== undefined ||
+    coverageDestination !== undefined;
   const reporter = env.AGENTICS_TEST_REPORTER;
   if (reporter !== undefined && reporter !== "") {
     if (!REPORTERS.has(reporter))
@@ -142,6 +148,15 @@ export function extraFlags(
     flags.push(
       `--test-reporter=${summaryUrl}`,
       `--test-reporter-destination=${summaryDestination}`,
+    );
+  }
+  if (coverageDestination !== undefined) {
+    // Without the include, node also reports files that tests load from temporary directories.
+    flags.push(
+      "--experimental-test-coverage",
+      "--test-coverage-include=src/**",
+      "--test-reporter=lcov",
+      `--test-reporter-destination=${coverageDestination}`,
     );
   }
   return flags;
@@ -413,15 +428,39 @@ async function writeSummary(
     appendFileSync(jobSummary, renderMarkdown(document, process.env.RUNNER_OS));
 }
 
+function coverageReportPath(
+  directory: string,
+  group: SummaryGroup["name"],
+): string {
+  return path.join(directory, `${group}.lcov`);
+}
+
+/** Sums the records node writes separately for each loaded instance of one module. */
+async function coalesceCoverageReport(file: string): Promise<void> {
+  let text: string;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch {
+    // Whoever merges the reports names a report that node never wrote.
+    return;
+  }
+  const { coalesceReport } = await import("./ci-evals-coverage.ts");
+  const coalesced = coalesceReport(text);
+  if (coalesced !== undefined) writeFileSync(file, coalesced);
+}
+
 /** Runs groups in order, stopping at the first failure, and writes the summary if one was requested. */
 async function runGroups(
   groups: readonly TestGroup[],
   shard: ShardSpec | undefined,
   summaryPath: string | undefined,
+  coverageDir: string | undefined,
 ): Promise<number> {
   const env = { ...process.env };
-  // A test that launches this script itself must not overwrite this run's summary.
+  // A test that launches this script itself must not overwrite this run's summary
+  // or coverage reports.
   delete env.AGENTICS_TEST_SUMMARY;
+  delete env.AGENTICS_TEST_COVERAGE;
   const scratch =
     summaryPath === undefined
       ? undefined
@@ -437,12 +476,23 @@ async function runGroups(
         continue;
       }
       const destination = scratch && path.join(scratch, `${name}.json`);
+      const coverage = coverageDir && coverageReportPath(coverageDir, name);
       exitCode = runNodeTest(
         group.limit,
-        extraFlags(process.env, destination),
+        extraFlags(process.env, destination, coverage),
         group.args,
         env,
       );
+      if (coverage) {
+        try {
+          await coalesceCoverageReport(coverage);
+        } catch (error) {
+          console.error(
+            `could not finish the coverage report: ${String(error)}`,
+          );
+          exitCode ||= 1;
+        }
+      }
       const summary = destination ? readGroupSummary(destination) : undefined;
       if (summary) summaries.push(summary);
       results.push({ name, files, exitCode, reported: summary !== undefined });
@@ -468,9 +518,18 @@ async function main(patterns: string[]): Promise<number> {
   const summaryPath = process.env.AGENTICS_TEST_SUMMARY
     ? path.resolve(process.env.AGENTICS_TEST_SUMMARY)
     : undefined;
+  const coverageDir = process.env.AGENTICS_TEST_COVERAGE
+    ? path.resolve(process.env.AGENTICS_TEST_COVERAGE)
+    : undefined;
   try {
-    // A consumer must never read an earlier run's counts as this run's.
+    // A consumer must never read an earlier run's counts or reports as this run's.
     if (summaryPath !== undefined) rmSync(summaryPath, { force: true });
+    if (coverageDir !== undefined) {
+      // node does not create the directory of a reporter destination.
+      mkdirSync(coverageDir, { recursive: true });
+      for (const name of ["fast", "heavy"] as const)
+        rmSync(coverageReportPath(coverageDir, name), { force: true });
+    }
     const cpus = availableParallelism();
     const overallConcurrency =
       process.env.AGX_TEST_CONCURRENCY ?? process.env.AGENTICS_TEST_CONCURRENCY;
@@ -501,7 +560,7 @@ async function main(patterns: string[]): Promise<number> {
     console.error(
       `[shard ${shard.index}/${shard.total}] skipping scripts suite (owned by shard 1/${shard.total})`,
     );
-    return runGroups([], shard, summaryPath);
+    return runGroups([], shard, summaryPath, coverageDir);
   }
   const fast = scriptsOnly
     ? partitioned.fast
@@ -513,7 +572,7 @@ async function main(patterns: string[]): Promise<number> {
     console.error(
       `[shard ${shard.index}/${shard.total}] no files assigned in this shard`,
     );
-    return runGroups([], shard, summaryPath);
+    return runGroups([], shard, summaryPath, coverageDir);
   }
   const groups: TestGroup[] = [];
   if (fast.length > 0 || heavy.length === 0)
@@ -530,7 +589,7 @@ async function main(patterns: string[]): Promise<number> {
       files: heavy.length,
       args: heavy,
     });
-  return runGroups(groups, shard, summaryPath);
+  return runGroups(groups, shard, summaryPath, coverageDir);
 }
 
 if (import.meta.main)
