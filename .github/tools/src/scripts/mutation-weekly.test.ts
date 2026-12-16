@@ -5,7 +5,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
-import { collectWeekly, weeklyTargets } from "./mutation-weekly.ts";
+import {
+  artifactName,
+  collectWeekly,
+  defaultRoster,
+  evalsRoster,
+  rosterNamed,
+  weeklyTargets,
+} from "./mutation-weekly.ts";
+import { recordName } from "./mutation-record.ts";
+import { ENGINE_TARGETS } from "./mutation-source.ts";
 import { strykerArgs } from "./mutation-stryker.ts";
 import { gremlinsResult, strykerReport } from "./testing/mutation-reports.ts";
 
@@ -808,4 +817,317 @@ test("an incremental Stryker run must explicitly force fresh results", (t) => {
     config: { mutate, incremental: true, force: true },
   });
   assert.deepEqual(collect(dir).issues, []);
+});
+
+const engine = ".github/tools/src/evals";
+
+function engineReport(id: string, file?: string, statuses = ["Survived"]) {
+  const { sources } = ENGINE_TARGETS.find((entry) => entry.id === id)!;
+  const source = file ?? sources[0]!;
+  return strykerReport(id, {
+    [source]: {
+      source: "// note\n  x++  ",
+      mutants: statuses.map((status, i) => ({
+        id: String(i),
+        mutatorName: "UpdateOperator",
+        status,
+        location: { start: { line: 2, column: 3 } },
+      })),
+    },
+  });
+}
+function writeEngine(dir: string, id: string, report: unknown, name = id) {
+  const folder = path.join(dir, "evals-mutation-417-2-" + name);
+  fs.mkdirSync(folder, { recursive: true });
+  const raw = JSON.stringify(report);
+  fs.writeFileSync(path.join(folder, "stryker.json"), raw);
+  fs.writeFileSync(
+    path.join(folder, "receipt.json"),
+    JSON.stringify({
+      ...attempt,
+      tool: "stryker",
+      target: id,
+      success: true,
+      sha256: createHash("sha256").update(raw).digest("hex"),
+    }),
+  );
+  return folder;
+}
+function engineMatrix(t: TestContext) {
+  const dir = temp(t);
+  for (const { id } of evalsRoster.targets)
+    writeEngine(dir, id, engineReport(id));
+  return dir;
+}
+function collectEngine(dir: string) {
+  return collectWeekly(dir, attempt, undefined, evalsRoster);
+}
+
+test("the default roster keeps the weekly schedule and the engine roster runs only Stryker on the engine targets", () => {
+  assert.equal(rosterNamed(undefined), defaultRoster);
+  assert.equal(rosterNamed("evals"), evalsRoster);
+  assert.throws(() => rosterNamed("other"), /unknown roster other/);
+  assert.deepEqual(defaultRoster.targets, weeklyTargets);
+  assert.deepEqual(evalsRoster.tools, ["stryker"]);
+  assert.deepEqual(evalsRoster.targets, [
+    { tool: "stryker", target: "evals-bank", id: "evals-bank" },
+    { tool: "stryker", target: "evals-digest", id: "evals-digest" },
+    { tool: "stryker", target: "evals-record", id: "evals-record" },
+    { tool: "stryker", target: "evals-results", id: "evals-results" },
+  ]);
+  assert.equal(evalsRoster.job, "Weekly engine mutation evidence");
+  assert.equal(
+    evalsRoster.publishStep,
+    "Publish weekly engine mutation record",
+  );
+  assert.notEqual(evalsRoster.ledger, defaultRoster.ledger);
+  for (const { id, sources, tests } of ENGINE_TARGETS) {
+    assert.deepEqual(
+      evalsRoster.selection(id),
+      strykerArgs({ area: id })[2]!.split(","),
+    );
+    assert.deepEqual(evalsRoster.tests(id), tests);
+    for (const file of sources) {
+      assert.equal(evalsRoster.area(file), id);
+      assert.equal(evalsRoster.isSource(file), true);
+      assert.equal(defaultRoster.area(file), undefined);
+      assert.equal(defaultRoster.isSource(file), false);
+    }
+  }
+  for (const file of [
+    areas["tools-rest"] + "/code.ts",
+    engine + "/digest/digest.test.ts",
+    engine + "/digest/other.ts",
+    engine + "/digest/../digest/digest.ts",
+  ]) {
+    assert.equal(evalsRoster.area(file), undefined, file);
+    assert.equal(evalsRoster.isSource(file), false, file);
+  }
+});
+
+test("neither roster's artifact names match the other roster's download patterns", () => {
+  const engineNames = [
+    ...evalsRoster.targets.map((entry) =>
+      artifactName(attempt, entry, evalsRoster),
+    ),
+    recordName(attempt, evalsRoster),
+  ];
+  const defaultNames = [
+    ...weeklyTargets.map((entry) => artifactName(attempt, entry)),
+    recordName(attempt),
+  ];
+  assert.deepEqual(engineNames, [
+    "evals-mutation-417-2-evals-bank",
+    "evals-mutation-417-2-evals-digest",
+    "evals-mutation-417-2-evals-record",
+    "evals-mutation-417-2-evals-results",
+    "evals-weekly-record-417-2",
+  ]);
+  for (const name of engineNames)
+    for (const pattern of [
+      "mutation-*",
+      "mutation-417-2-*",
+      "weekly-mutation-*",
+    ])
+      assert.equal(path.posix.matchesGlob(name, pattern), false, name);
+  for (const name of defaultNames)
+    for (const pattern of [
+      "evals-mutation-*",
+      "evals-mutation-417-2-*",
+      "evals-weekly-record-*",
+    ])
+      assert.equal(path.posix.matchesGlob(name, pattern), false, name);
+});
+
+test("an engine receipt names the engine artifact and an engine roster refuses a default target", (t) => {
+  const cwd = temp(t);
+  const dir = path.join(cwd, "reports/mutation");
+  fs.mkdirSync(dir, { recursive: true });
+  const output = path.join(cwd, "output");
+  const raw = '{"files":{}}\n';
+  fs.writeFileSync(path.join(dir, "stryker.json"), raw);
+  const issue = (target: string, args: string[]) =>
+    spawnSync(process.execPath, [cli, "--receipt", ...args], {
+      cwd,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        GITHUB_RUN_ID: attempt.run,
+        GITHUB_RUN_ATTEMPT: attempt.attempt,
+        TOOL: "stryker",
+        TARGET: target,
+        GITHUB_OUTPUT: output,
+      },
+    });
+  for (const [target, args] of [
+    ["tools-rest", ["--roster", "evals"]],
+    ["evals-digest", []],
+    ["evals-digest", ["--roster"]],
+    ["evals-digest", ["--roster", "other"]],
+    ["evals-digest", ["--roster", "evals", "--rehearsal"]],
+  ] as const) {
+    const refused = issue(target, [...args]);
+    assert.notEqual(refused.status, 0, JSON.stringify([target, args]));
+    assert.equal(fs.existsSync(path.join(dir, "receipt.json")), false);
+  }
+  const result = issue("evals-digest", ["--roster", "evals"]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(
+    JSON.parse(fs.readFileSync(path.join(dir, "receipt.json"), "utf8")),
+    {
+      ...attempt,
+      tool: "stryker",
+      target: "evals-digest",
+      success: true,
+      sha256: createHash("sha256").update(raw).digest("hex"),
+    },
+  );
+  assert.equal(
+    fs.readFileSync(output, "utf8"),
+    "artifact=evals-mutation-417-2-evals-digest\n",
+  );
+});
+
+test("a complete engine matrix passes with survivors and needs one report per engine target", (t) => {
+  const dir = engineMatrix(t);
+  const result = collectEngine(dir);
+  assert.deepEqual(result.issues, []);
+  assert.equal(result.counts.survived, 4);
+  assert.deepEqual(
+    result.receipts.map((r) => r.target),
+    ["evals-bank", "evals-digest", "evals-record", "evals-results"],
+  );
+  assert.deepEqual(
+    result.survivors.map((m) => [m.target, m.file, m.source]),
+    ENGINE_TARGETS.map(({ id, sources }) => [id, sources[0], "x++"]),
+  );
+  assert.match(
+    collect(dir).issues.join("\n"),
+    /unexpected artifact evals-mutation-417-2-evals-bank/,
+  );
+  assert.match(
+    collectEngine(matrix(t)).issues.join("\n"),
+    /stryker evals-bank: missing artifact[\s\S]*unexpected artifact mutation-417-2-shellwords/,
+  );
+});
+
+test("each kind of incomplete engine evidence fails with a named problem", (t) => {
+  const cases: [string, (dir: string) => void, string][] = [
+    [
+      "missing report",
+      (dir) =>
+        fs.rmSync(path.join(dir, "evals-mutation-417-2-evals-record"), {
+          recursive: true,
+        }),
+      "stryker evals-record: missing artifact",
+    ],
+    [
+      "duplicate report",
+      (dir) =>
+        writeEngine(
+          dir,
+          "evals-digest",
+          engineReport("evals-digest"),
+          "evals-digest-copy",
+        ),
+      "duplicate report for evals-digest: evals-mutation-417-2-evals-digest-copy",
+    ],
+    [
+      "unfinished mutants",
+      (dir) =>
+        writeEngine(
+          dir,
+          "evals-bank",
+          engineReport("evals-bank", undefined, ["Killed", "Pending"]),
+        ),
+      `stryker evals-bank: unfinished "Pending" mutant status at ${engine}/bank/structure.ts:2 (UpdateOperator)`,
+    ],
+    [
+      "tool failure",
+      (dir) =>
+        fs.writeFileSync(
+          path.join(
+            dir,
+            "evals-mutation-417-2-evals-results",
+            "stryker-error.txt",
+          ),
+          "Original build failed\n",
+        ),
+      "stryker evals-results: tool failure (stryker-error.txt)",
+    ],
+  ];
+  for (const [label, damage, issue] of cases) {
+    const dir = engineMatrix(t);
+    damage(dir);
+    assert.deepEqual(collectEngine(dir).issues, [issue], label);
+  }
+});
+
+test("an extra engine upload is a duplicate only when its receipt names an accepted target", (t) => {
+  const dir = engineMatrix(t);
+  const copy = writeEngine(
+    dir,
+    "evals-digest",
+    engineReport("evals-digest"),
+    "evals-digest-copy",
+  );
+  fs.rmSync(path.join(dir, "evals-mutation-417-2-evals-digest"), {
+    recursive: true,
+  });
+  assert.deepEqual(collectEngine(dir).issues, [
+    "stryker evals-digest: missing artifact",
+    "unexpected artifact evals-mutation-417-2-evals-digest-copy",
+  ]);
+  fs.renameSync(copy, path.join(dir, "evals-mutation-417-1-evals-digest-copy"));
+  writeEngine(dir, "evals-digest", engineReport("evals-digest"));
+  assert.deepEqual(collectEngine(dir).issues, [
+    "unexpected artifact evals-mutation-417-1-evals-digest-copy",
+  ]);
+  const folder = path.join(dir, "evals-mutation-417-2-evals-extra");
+  fs.mkdirSync(folder);
+  fs.writeFileSync(path.join(folder, "receipt.json"), "{");
+  assert.deepEqual(collectEngine(dir).issues, [
+    "unexpected artifact evals-mutation-417-1-evals-digest-copy",
+    "unexpected artifact evals-mutation-417-2-evals-extra",
+  ]);
+  // The default roster still names every extra upload as unexpected.
+  const defaults = matrix(t);
+  fs.cpSync(
+    path.join(defaults, "mutation-417-2-hook"),
+    path.join(defaults, "mutation-417-2-hook-copy"),
+    { recursive: true },
+  );
+  assert.deepEqual(collect(defaults).issues, [
+    "unexpected artifact mutation-417-2-hook-copy",
+  ]);
+});
+
+test("an engine target accepts only its own listed sources and its exact selection", (t) => {
+  const dir = engineMatrix(t);
+  for (const file of [
+    engine + "/bank/structure.ts",
+    engine + "/digest/digest.test.ts",
+    engine + "/digest/other.ts",
+    areas["tools-rest"] + "/code.ts",
+  ]) {
+    writeEngine(dir, "evals-digest", engineReport("evals-digest", file));
+    assert.deepEqual(
+      collectEngine(dir).issues,
+      ["stryker evals-digest: out-of-scope file " + file],
+      file,
+    );
+  }
+  const report = engineReport("evals-digest");
+  for (const mutate of [
+    [...report.config.mutate, engine + "/bank/structure.ts"],
+    strykerArgs({ area: "tools-rest" })[2]!.split(","),
+  ]) {
+    writeEngine(dir, "evals-digest", {
+      ...report,
+      config: { ...report.config, mutate },
+    });
+    assert.deepEqual(collectEngine(dir).issues, [
+      "stryker evals-digest: wrong area selection",
+    ]);
+  }
 });

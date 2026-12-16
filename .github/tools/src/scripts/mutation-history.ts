@@ -4,11 +4,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
+  baselineEvent,
   comparable,
   parseWeeklyRecord,
   recordName,
+  type RecordOptions,
   type WeeklyRecord,
 } from "./mutation-record.ts";
+import { defaultRoster, type Roster } from "./mutation-weekly.ts";
 
 /** Either a complete earlier measurement or a reason to leave counts unclassified. */
 export type MutationHistory = { baseline: WeeklyRecord } | { reason: string };
@@ -149,7 +152,12 @@ function completedAttempt(api: Actions, r: Run): Run | undefined {
   return previous;
 }
 
-function published({ list }: Actions, r: Run, name: string) {
+function published(
+  { list }: Actions,
+  r: Run,
+  name: string,
+  { job: evidence, publishStep }: Roster,
+) {
   const artifacts = list<Artifact>(
     `runs/${r.id}/artifacts?name=${name}&per_page=100`,
     "artifacts",
@@ -168,9 +176,7 @@ function published({ list }: Actions, r: Run, name: string) {
     "jobs",
   );
   const job = unique(
-    jobs.filter(
-      (j) => j.name.split(" / ").at(-1) === "Weekly mutation evidence",
-    ),
+    jobs.filter((j) => j.name.split(" / ").at(-1) === evidence),
   );
   return (
     job?.run_id === r.id &&
@@ -178,12 +184,18 @@ function published({ list }: Actions, r: Run, name: string) {
     job.head_sha === r.head_sha &&
     job.status === "completed" &&
     job.conclusion === "success" &&
-    unique(job.steps.filter((s) => s.name === "Publish weekly mutation record"))
-      ?.conclusion === "success"
+    unique(job.steps.filter((s) => s.name === publishStep))?.conclusion ===
+      "success"
   );
 }
 
-function download(gh: Gh, repository: string, run: string, name: string) {
+function download(
+  gh: Gh,
+  repository: string,
+  run: string,
+  name: string,
+  roster: Roster,
+) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mutation-history-"));
   try {
     gh([
@@ -199,7 +211,8 @@ function download(gh: Gh, repository: string, run: string, name: string) {
     ]);
     const raw = fs.readFileSync(path.join(dir, "record.json"), "utf8");
     try {
-      return parseWeeklyRecord(JSON.parse(raw));
+      // A downloaded record is never a rehearsal, so a dispatched run cannot become a baseline.
+      return parseWeeklyRecord(JSON.parse(raw), { roster });
     } catch {
       return undefined;
     }
@@ -208,14 +221,19 @@ function download(gh: Gh, repository: string, run: string, name: string) {
   }
 }
 
-/** Select the latest compatible published weekly record from read-only Actions history. */
+/**
+ * Select the latest compatible published record of the current record's roster from read-only Actions history. Only
+ * scheduled runs are candidates, including for a dispatched rehearsal.
+ */
 export function lookupHistory(
   current: WeeklyRecord,
   env: NodeJS.ProcessEnv = process.env,
   gh: Gh = github(env),
+  options: RecordOptions = {},
 ): MutationHistory {
   try {
-    parseWeeklyRecord(current);
+    const roster = options.roster ?? defaultRoster;
+    parseWeeklyRecord(current, options);
     const { repository, branch } = current;
     if (
       !current.complete ||
@@ -229,7 +247,8 @@ export function lookupHistory(
       env.GITHUB_REF !== "refs/heads/" + branch ||
       env.GITHUB_WORKFLOW_REF !==
         repository + "/" + current.workflow + "@" + env.GITHUB_REF ||
-      current.tools.gremlins !== env.GREMLINS_VERSION
+      (roster.tools.includes("gremlins") &&
+        current.tools.gremlins !== env.GREMLINS_VERSION)
     )
       return { reason: "current weekly metadata mismatch" };
     const api = actions(gh, repository);
@@ -247,16 +266,16 @@ export function lookupHistory(
         latest.head_repository.full_name !== repository ||
         latest.path !== current.workflow ||
         latest.head_branch !== branch ||
-        latest.event !== current.event
+        latest.event !== baselineEvent(current)
       )
         continue;
       const r = completedAttempt(api, latest);
       if (!r) continue;
       reason = "no comparable earlier weekly record";
       const attempt = String(r.run_attempt);
-      const name = recordName({ run, attempt });
-      if (!published(api, r, name)) continue;
-      const prior = download(gh, repository, run, name);
+      const name = recordName({ run, attempt }, roster);
+      if (!published(api, r, name, roster)) continue;
+      const prior = download(gh, repository, run, name, roster);
       if (
         prior &&
         prior.run === run &&
