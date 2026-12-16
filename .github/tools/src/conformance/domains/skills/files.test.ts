@@ -257,14 +257,15 @@ test("walkTree visits depth first in byte order, with each directory right befor
   });
 });
 
-test("walkTree skips .github/evals and .github/tools/evals but not another nested evals directory, and delivers a file named evals", () => {
+test("walkTree skips .github/evals and .github/tools/src/evals but not another nested evals directory, and delivers a file named evals", () => {
   withDir((root) => {
     writeFile(root, ".github/evals/x.md", "x");
-    writeFile(root, ".github/tools/evals/fixtures/skills/a/SKILL.md", "x");
+    writeFile(root, ".github/tools/src/evals/fixtures/skills/a/SKILL.md", "x");
     writeFile(root, "deep/evals/x.md", "x");
     assert.deepEqual(walkedTree(root), [
       ".github",
       ".github/tools",
+      ".github/tools/src",
       "deep",
       "deep/evals",
       "deep/evals/x.md",

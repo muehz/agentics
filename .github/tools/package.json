@@ -4,6 +4,7 @@
     "type": "module",
     "description": "Maintainer-only dev tools. Not part of the shipped plugin.",
     "dependencies": {
+        "koffi": "3.4.1",
         "yaml": "2.9.1"
     },
     "engines": {

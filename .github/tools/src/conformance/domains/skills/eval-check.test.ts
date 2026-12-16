@@ -479,7 +479,7 @@ test("tailLines of empty text is empty", () => {
 
 // --- The command ---
 
-const MAIN = ["src", "cli", "main.ts"];
+const MAIN = ["cli", "main.ts"];
 
 function scratch(prefix: string): string {
   return mkdtempSync(path.join(tmpdir(), prefix));
@@ -501,7 +501,7 @@ function plantMain(root: string): string {
   return file;
 }
 
-/** Plants the in-repo eval engine main entry under `trusted/.github/tools/evals/`. */
+/** Plants the in-repo eval engine main entry under `trusted/.github/tools/src/evals/`. */
 function plantInRepoMain(trusted: string): string {
   return plantMain(evalsRoot(trusted));
 }
@@ -509,11 +509,11 @@ function plantInRepoMain(trusted: string): string {
 const TRUSTED_MAIN = evalsMainEntry(evalsRoot(trustedRoot()));
 const RUN_ENV: Record<string, string | undefined> = {};
 
-test("evalsRoot is .github/tools/evals under the trusted root", () => {
+test("evalsRoot is .github/tools/src/evals under the trusted root", () => {
   const trusted = path.join(tmpdir(), "work", "agentics");
   assert.equal(
     evalsRoot(trusted),
-    path.join(tmpdir(), "work", "agentics", ".github", "tools", "evals"),
+    path.join(tmpdir(), "work", "agentics", ".github", "tools", "src", "evals"),
   );
 });
 
@@ -1038,7 +1038,7 @@ process.stdout.write('{"done":true,"failures":0}\\n');
 `;
   for (const rel of [
     MAIN.join("/"),
-    [".github", "tools", "evals", ...MAIN].join("/"),
+    [".github", "tools", "src", "evals", ...MAIN].join("/"),
   ]) {
     writeFile(root, rel, payload);
   }
