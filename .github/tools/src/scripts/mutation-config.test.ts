@@ -6,6 +6,7 @@ import config, {
   MUTATION_CONFIG_FILE,
   testFiles,
 } from "./mutation-config.ts";
+import { ENGINE_TARGETS } from "./mutation-source.ts";
 
 test("the default mutator targets exclude the moved configuration but retain source files", () => {
   const selected = (file: string) => {
@@ -44,4 +45,18 @@ test("test discovery still applies exclusion, explicit selection, and cost filte
   );
   const excluded = Object.keys(EXCLUDED_TEST_FILES)[0]!;
   assert.deepEqual(testFiles(JSON.stringify([excluded]), []), []);
+});
+
+test("an explicit selection reaches an engine target's listed tests and no other engine test", () => {
+  for (const { id, tests } of ENGINE_TARGETS) {
+    assert.deepEqual(testFiles(JSON.stringify(tests), []), [...tests], id);
+    assert.deepEqual(
+      testFiles(JSON.stringify(tests), [tests[0]]),
+      tests.slice(1),
+      id,
+    );
+  }
+  const unlisted = ".github/tools/src/evals/bank/subject.test.ts";
+  const listed = ENGINE_TARGETS[0]!.tests[0]!;
+  assert.deepEqual(testFiles(JSON.stringify([unlisted, listed]), []), [listed]);
 });
