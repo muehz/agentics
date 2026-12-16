@@ -176,6 +176,8 @@ const malformed: [string, string, string][] = [
     "scenario-duplicate",
   ],
   ["unknown inline skill", withHappy(lead + " ``/missing arg``"), "skill-name"],
+  ["unknown /agentics skill", withHappy(lead + " `/agentics:lost`"), "skill-name"],
+  ["unknown $agentics skill", withHappy(lead + " `$agentics:lost`"), "skill-name"],
   [
     "partial assertion inventory",
     withHappy(lead + "\n### Next\n" + another + "\n" + inventory),
@@ -285,8 +287,9 @@ for (const [name, body] of [
   ],
   [
     "skill names and paths",
-    lead + " `/echo` `/skip` `/tmp/path` `/atlas:echo` `$atlas:echo`",
+    lead + " `/echo` `/skip` `/tmp/path` `/agentics:echo` `$agentics:echo`",
   ],
+  ["retired prefixes", lead + " `/atlas:lost` `$atlas:lost`"],
   ["fixture placeholders are audited separately", lead + " <PR_BRANCH>"],
 ] as const) {
   test("accepts " + name, (t) => {
@@ -316,7 +319,7 @@ test("only scenario findings carry tolerance keys, with normalized bodies and un
     t,
     withHappy(
       lead +
-        "\n###   \nAssertions:\n- **C:** [p1] act\n`/lost`  \t`$atlas:lost`\n`/atlas:gone`",
+        "\n###   \nAssertions:\n- **C:** [p1] act\n`/lost`  \t`$agentics:lost`\n`/agentics:gone`",
     ),
   );
   const captured: BankFinding[] = [];
@@ -337,7 +340,7 @@ test("only scenario findings carry tolerance keys, with normalized bodies and un
       rule: "eval-bank-" + rule,
       category: "happy",
       scenario: "(untitled)",
-      digest: "01e496289469fd13",
+      digest: "cc0bddebaa5ea4bd",
       detail,
     })),
   );
