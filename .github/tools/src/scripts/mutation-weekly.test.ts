@@ -89,6 +89,7 @@ function stryker(file: string, target = "tools-rest") {
       source: "// note\n  x++  ",
       mutants: [
         {
+          id: "0",
           mutatorName: "UpdateOperator",
           status: "Survived",
           location: { start: { line: 2, column: 3 } },
@@ -195,7 +196,11 @@ function writeStatuses(
     strykerReport("tools-rest", {
       [file]: {
         ...entry,
-        mutants: statuses.map((status) => ({ ...template, status })),
+        mutants: statuses.map((status, i) => ({
+          ...template,
+          id: String(i),
+          status,
+        })),
       },
     }),
   );
@@ -591,6 +596,65 @@ test("tools-rest rejects excluded and noncanonical paths", (t) => {
     problem(dir, /stryker tools-rest: out-of-scope file/);
   }
 });
+
+for (const [label, id] of [
+  ["missing", undefined],
+  ["empty", ""],
+  ["blank", " \t"],
+  ["numeric", 0],
+] as const) {
+  test(`Stryker rejects ${label} mutant IDs before counting`, (t) => {
+    const dir = matrix(t);
+    const file = tools + "/scripts/code.ts";
+    const entry = stryker(file).files[file]!;
+    write(
+      dir,
+      "tools-rest",
+      strykerReport("tools-rest", {
+        [file]: { ...entry, mutants: [{ ...entry.mutants[0]!, id }] },
+      }),
+    );
+    const result = collect(dir);
+    assert.equal(result.receipts.length, 9);
+    assert.deepEqual(result.issues, [
+      "stryker tools-rest: invalid mutant ID in " + file,
+    ]);
+    assert.equal(result.counts.survived, 9);
+    assert.ok(!result.mutations.some((m) => m.target === "tools-rest"));
+  });
+}
+
+for (const [location, name] of [
+  ["the same file", "code.ts"],
+  ["another file", "other.ts"],
+] as const) {
+  test(`Stryker rejects a repeated mutant ID in ${location} of one target`, (t) => {
+    const dir = matrix(t);
+    const file = tools + "/scripts/code.ts";
+    const duplicate = tools + "/scripts/" + name;
+    const entry = stryker(file).files[file]!;
+    const mutant = entry.mutants[0]!;
+    const files =
+      duplicate === file
+        ? { [file]: { ...entry, mutants: [mutant, mutant] } }
+        : {
+            [file]: entry,
+            [duplicate]: {
+              ...entry,
+              mutants: [{ ...mutant, status: "Killed" }],
+            },
+          };
+    write(dir, "tools-rest", strykerReport("tools-rest", files));
+    const result = collect(dir);
+    assert.equal(result.receipts.length, 9);
+    assert.deepEqual(result.issues, [
+      "stryker tools-rest: duplicate mutant ID in " + duplicate,
+    ]);
+    assert.equal(result.counts.survived, 10);
+    assert.equal(result.counts.killed, 0);
+    assert.equal(result.mutations.length, 10);
+  });
+}
 
 test("Stryker validates file sources and mutant locations before exposing raw observations", (t) => {
   const dir = matrix(t);

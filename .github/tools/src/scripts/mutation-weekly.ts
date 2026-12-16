@@ -347,6 +347,8 @@ function readStryker(
   } else if (report.config.incremental && report.config.force !== true) {
     problem("incremental run without force");
   }
+  // Stryker assigns IDs across all files in one target, independently of ledger keys.
+  const ids = new Set<string>();
   for (const [file, entry] of Object.entries(report.files)) {
     if (area(file) !== target) {
       problem("out-of-scope file " + file);
@@ -373,6 +375,15 @@ function readStryker(
         problem("invalid mutant in " + file);
         continue;
       }
+      if (!text(m.id)) {
+        problem("invalid mutant ID in " + file);
+        continue;
+      }
+      if (ids.has(m.id)) {
+        problem("duplicate mutant ID in " + file);
+        continue;
+      }
+      ids.add(m.id);
       const line = m.location.start.line;
       mutations.push({
         tool: "stryker",
