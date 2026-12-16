@@ -58,6 +58,12 @@ func TestCaptureFixture(t *testing.T) {
 	captureFixture(t, input)
 }
 
+type captureTestCase struct {
+	name, input, want string
+}
+
+// TestCaptureReplay checks that only a successful replay emits a case and that
+// private input stays out of both output streams.
 func TestCaptureReplay(t *testing.T) {
 	if args := flag.Args(); len(args) == 2 && args[0] == "capture-replay-test" {
 		if args[1] == "grouped" {
@@ -84,9 +90,17 @@ func TestCaptureReplay(t *testing.T) {
 		"destructive_git_ops", "dotenv")
 	release := strings.NewReplacer("command-guardian", "release-guardian", "release-guardian", "command-guardian",
 		"destructive_git_ops", "kubernetes_deploy")
-	for _, tc := range []struct{ name, input, want string }{
+	twoThreats := func(first, second string) string {
+		prefix, _, _ := strings.Cut(captureLogExample, `"threat_count":`)
+		return prefix + `"threat_count":2,"threats":[` + first + "," + second + `]}}`
+	}
+	const match = `{"category":"destructive_git_ops"}`
+	const other = `{"category":"permission_abuse","match":"PRIVATE_MATCH","metadata":{"detail":"PRIVATE_DETAIL"}}`
+	cases := []captureTestCase{
 		{"payload", capturePayloadExample, "case: git clean -f"},
 		{"completed", captureLogExample, "case: git clean -f"},
+		{"second threat matches", twoThreats(other, match), "case: git clean -f"},
+		{"first threat matches", twoThreats(match, other), "case: git clean -f"},
 		{"PowerShell", strings.NewReplacer("codex", "copilot", "Bash", "PowerShell", "posix", "powershell").Replace(captureLogExample), "case: git clean -f"},
 		{"Claude stderr", strings.NewReplacer("codex", "claude-code", "exec_command", "Bash").Replace(capturePayloadExample), "case: git clean -f"},
 		{"dotenv", secrets.Replace(replacement("cat PRIVATE/.env", "cat .env")), "case: cat .env"},
@@ -100,7 +114,23 @@ func TestCaptureReplay(t *testing.T) {
 		{"inert", replacement("git clean -f; echo executed > '"+sentinel+"'", "git clean -f"), "case: git clean -f"},
 		{"skipped", capturePayloadExample, "check the synthetic command and all three guard decisions"},
 		{"grouped", capturePayloadExample, "check the synthetic command and all three guard decisions"},
+	}
+	const badLog = "provide a matching block-mode detection log"
+	for _, invalid := range []struct{ name, entry string }{
+		{"null threat", `null`},
+		{"empty threat", `{}`},
+		{"absent category", `{"match":"PRIVATE_MATCH"}`},
+		{"null category", `{"category":null}`},
+		{"empty category", `{"category":""}`},
+		{"blank category", `{"category":" \t"}`},
+		{"invalid category", `{"category":"PRIVATE category"}`},
+		{"numeric category", `{"category":1}`},
 	} {
+		cases = append(cases,
+			captureTestCase{invalid.name + " before match", twoThreats(invalid.entry, match), badLog},
+			captureTestCase{invalid.name + " after match", twoThreats(match, invalid.entry), badLog})
+	}
+	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			cmd := exec.Command(binary, "-test.run=^TestCaptureReplay$")
 			if tc.name == "skipped" {
@@ -238,6 +268,7 @@ var captureDenialCategory = map[string]*regexp.Regexp{
 	"secrets-guardian": regexp.MustCompile(`^1 credential file read\(s\) blocked — this content would enter the transcript:\n- [^\r\n]+ \(([a-z_]+), critical\)\n[^\r\n]+\n?$`),
 }
 
+// TestCaptureRequestSources checks that each source retains the data needed for replay.
 func TestCaptureRequestSources(t *testing.T) {
 	for _, tc := range []struct {
 		name, input string
@@ -257,6 +288,7 @@ func TestCaptureRequestSources(t *testing.T) {
 	}
 }
 
+// TestCaptureRejectsInvalidRequests requires fixed guidance without returning private input.
 func TestCaptureRejectsInvalidRequests(t *testing.T) {
 	const (
 		badJSON     = "provide one unambiguous JSON capture request"
@@ -271,7 +303,7 @@ func TestCaptureRejectsInvalidRequests(t *testing.T) {
 		return strings.Replace(capturePayloadExample, old, replacement, 1)
 	}
 	log := func(old, replacement string) string { return strings.Replace(captureLogExample, old, replacement, 1) }
-	for _, tc := range []struct{ name, input, want string }{
+	for _, tc := range []captureTestCase{
 		{"empty", "", badJSON},
 		{"trailing", captureLogExample + capturePayloadExample, badJSON},
 		{"multiple", "[" + capturePayloadExample + "]", badJSON},
@@ -292,6 +324,7 @@ func TestCaptureRejectsInvalidRequests(t *testing.T) {
 		{"different category", payload("destructive_git_ops", "PRIVATE"), badReport},
 		{"missing expectation", payload(`,"release-guardian":{"decision":"pass"}`, ""), badExpected},
 		{"substitute guard", payload("release-guardian", "PRIVATE"), badExpected},
+		{"fourth guard", payload(`"expected":{`, `"expected":{"extra-guardian":{"decision":"pass"},`), badExpected},
 		{"unknown decision", payload("pass", "PRIVATE"), badExpected},
 		{"reason on pass", payload(`"decision":"pass"`, `"decision":"pass","reason":"PRIVATE"`), badExpected},
 		{"missing reason", payload(`,"reason":"destructive_git_ops"`, ""), badExpected},
@@ -317,6 +350,7 @@ func TestCaptureRejectsInvalidRequests(t *testing.T) {
 	}
 }
 
+// TestCaptureOrigin distinguishes the provider's initial shell from a nested launch.
 func TestCaptureOrigin(t *testing.T) {
 	const launch = `pwsh -Command 'git clean -f'`
 	codex := strings.Replace(capturePayloadExample, `"command":"git clean -f"`, `"command":"`+launch+`","shell":"pwsh"`, 1)
@@ -366,6 +400,7 @@ func TestCaptureOrigin(t *testing.T) {
 	}
 }
 
+// TestCaptureSyntheticCase checks that private details cannot affect the case or its ID.
 func TestCaptureSyntheticCase(t *testing.T) {
 	payload := strings.NewReplacer("/synthetic", "/PRIVATE_CWD", `"command":`,
 		`"env":{"PRIVATE_KEY":"PRIVATE_VALUE"},"metadata":{"nested":"PRIVATE_META"},"command":`,
@@ -394,6 +429,7 @@ func TestCaptureSyntheticCase(t *testing.T) {
 	}
 }
 
+// TestCaptureSyntheticCommands checks that reconstruction uses only safe commands and selectors.
 func TestCaptureSyntheticCommands(t *testing.T) {
 	const badCommand = "supply a supported synthetic command and operands"
 	const badShell = "supply a supported synthetic shell selector"
@@ -432,6 +468,7 @@ func TestCaptureSyntheticCommands(t *testing.T) {
 	}
 }
 
+// TestCaptureSyntheticReplacement preserves the original command for independent replay.
 func TestCaptureSyntheticReplacement(t *testing.T) {
 	var previousID string
 	for _, replacement := range []string{"git clean -fdx", "git status", "PRIVATE_COMMAND"} {
@@ -531,13 +568,24 @@ type captureLog struct {
 	Threats     []captureThreat `json:"threats"`
 }
 
+// Other detections can name categories outside the set of replayable reasons.
+// Only the reported category must also match a supported denial.
+var captureLogCategory = regexp.MustCompile(`^[a-z]+(_[a-z]+)*$`)
+
 func (log captureLog) reports(category string) bool {
 	if log.Event != "threats_detected" || log.Mode != "block" || log.Tool == "" || log.ThreatCount != len(log.Threats) {
 		return false
 	}
-	return slices.ContainsFunc(log.Threats, func(t captureThreat) bool {
-		return t.Category == category
-	})
+	matched := false
+	for _, threat := range log.Threats {
+		if !captureLogCategory.MatchString(threat.Category) {
+			return false
+		}
+		if threat.Category == category {
+			matched = true
+		}
+	}
+	return matched
 }
 
 func readCaptureRequest(input []byte) (captureRequest, error) {
@@ -659,7 +707,6 @@ func (req captureRequest) nativeToolMatches(payload []byte) bool {
 	if json.Unmarshal(payload, &wire) != nil {
 		return false
 	}
-	native := hosttest.NativeTool(req.Provider, req.Tool)
 	for key, value := range wire {
 		switch key {
 		case "tool_name", "tool_input":
@@ -680,18 +727,22 @@ func (req captureRequest) nativeToolMatches(payload []byte) bool {
 			}
 		}
 	}
+	var tool any
 	switch req.Provider {
+	case surface.ClaudeCode, surface.Codex:
+		tool = wire["tool_name"]
 	case surface.Copilot:
 		if args, ok := wire["toolArgs"].(string); ok && !uniqueCaptureJSON([]byte(args)) {
 			return false
 		}
-		return wire["toolName"] == native
+		tool = wire["toolName"]
 	case surface.Antigravity:
 		call, _ := wire["toolCall"].(map[string]any)
-		return call["name"] == native
+		tool = call["name"]
 	default:
-		return wire["tool_name"] == native
+		return false
 	}
+	return tool == hosttest.NativeTool(req.Provider, req.Tool)
 }
 
 // Only category names may travel into a regression. A guard's shared
