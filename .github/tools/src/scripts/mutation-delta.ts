@@ -1,3 +1,4 @@
+/** Applies the current equivalence ledger and compares weekly mutation survivor counts. */
 import fs from "node:fs";
 import {
   comparable,
@@ -7,6 +8,8 @@ import {
 
 type Identity = Omit<SurvivorGroup, "count" | "lines">;
 type EquivalenceEntry = Identity & { reason: string };
+
+/** A fully validated equivalence ledger or the issue that prevents using it. */
 export type WeeklyLedger =
   | { status: "valid"; entries: readonly EquivalenceEntry[] }
   | { status: "invalid"; issue: string };
@@ -15,6 +18,12 @@ type ComparedGroup = SurvivorGroup & {
   newCount: number;
   existingCount: number;
 };
+
+/**
+ * Survivor groups after applying a valid ledger. An invalid ledger leaves all groups intact.
+ * Incomplete evidence remains unclassified and omits stale entries. Complete evidence lists
+ * unmatched entries as stale and classifies counts when a comparable prior record exists.
+ */
 export type WeeklyClassification =
   | {
       status: "invalid-ledger";
