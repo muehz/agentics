@@ -8,13 +8,32 @@
 // happens, so a job cancelled before node's closing summary still shows its errors.
 // AGENTICS_TEST_PROFILE=1 prints a per-file duration summary (top 25 slowest files) to stderr.
 // AGENTICS_TEST_SHARD=<index>/<total> runs one 1-based round-robin shard of the suite.
+// AGENTICS_TEST_SUMMARY=<path> writes test counts and skip reasons for all groups to
+// <path> as one JSON document (see SummaryDocument), including after a failing group
+// and, with zero counts, for a shard that owns no files. When GITHUB_STEP_SUMMARY is
+// also set, the same results are appended to it as Markdown.
 // By default, fast pure-logic suites run at max(4, cpus - 1), while process-launching
 // suites (Windows Jobs, CLI shims, git workspaces, POSIX roots) run in a separate group
 // at bounded concurrency with known long-tail files scheduled first.
-import { globSync } from "node:fs";
-import { availableParallelism } from "node:os";
+import {
+  appendFileSync,
+  globSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { availableParallelism, tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
+import {
+  mergeSummaries,
+  renderMarkdown,
+  type SummaryDocument,
+  type SummaryGroup,
+  type TestSummary,
+} from "../evals/scripts/summary-reporter.ts";
 
 const MINIMUM = 4;
 const PROCESS_MAX = 8;
@@ -67,12 +86,18 @@ export function processConcurrency(
 
 const REPORTERS = new Set(["spec", "tap", "dot", "junit", "lcov"]);
 
-/** Turns the optional timeout, reporter and profile overrides into node --test flags. */
-export function extraFlags(env: {
-  AGENTICS_TEST_TIMEOUT?: string;
-  AGENTICS_TEST_REPORTER?: string;
-  AGENTICS_TEST_PROFILE?: string;
-}): string[] {
+/**
+ * Turns the optional timeout, reporter and profile overrides into node --test
+ * flags, plus the summary reporter when `summaryDestination` is given.
+ */
+export function extraFlags(
+  env: {
+    AGENTICS_TEST_TIMEOUT?: string;
+    AGENTICS_TEST_REPORTER?: string;
+    AGENTICS_TEST_PROFILE?: string;
+  },
+  summaryDestination?: string,
+): string[] {
   const flags: string[] = [];
   const timeout = env.AGENTICS_TEST_TIMEOUT;
   if (timeout !== undefined && timeout !== "") {
@@ -80,13 +105,17 @@ export function extraFlags(env: {
       throw new Error("AGENTICS_TEST_TIMEOUT must be a positive safe integer");
     flags.push(`--test-timeout=${timeout}`);
   }
+  // node drops its default console reporter as soon as any reporter is named,
+  // and needs one destination per reporter when there are several.
+  const addsReporter =
+    env.AGENTICS_TEST_PROFILE === "1" || summaryDestination !== undefined;
   const reporter = env.AGENTICS_TEST_REPORTER;
   if (reporter !== undefined && reporter !== "") {
     if (!REPORTERS.has(reporter))
       throw new Error(
         "AGENTICS_TEST_REPORTER must be one of spec, tap, dot, junit, lcov",
       );
-    if (env.AGENTICS_TEST_PROFILE === "1") {
+    if (addsReporter) {
       flags.push(
         `--test-reporter=${reporter}`,
         "--test-reporter-destination=stdout",
@@ -94,7 +123,7 @@ export function extraFlags(env: {
     } else {
       flags.push(`--test-reporter=${reporter}`);
     }
-  } else if (env.AGENTICS_TEST_PROFILE === "1") {
+  } else if (addsReporter) {
     flags.push("--test-reporter=spec", "--test-reporter-destination=stdout");
   }
   if (env.AGENTICS_TEST_PROFILE === "1") {
@@ -105,6 +134,16 @@ export function extraFlags(env: {
     flags.push(
       `--test-reporter=${profileUrl}`,
       "--test-reporter-destination=stderr",
+    );
+  }
+  if (summaryDestination !== undefined) {
+    const summaryUrl = new URL(
+      "../evals/scripts/summary-reporter.ts",
+      import.meta.url,
+    ).href;
+    flags.push(
+      `--test-reporter=${summaryUrl}`,
+      `--test-reporter-destination=${summaryDestination}`,
     );
   }
   return flags;
@@ -319,11 +358,12 @@ function runNodeTest(
   limit: number,
   extra: readonly string[],
   files: readonly string[],
+  env: NodeJS.ProcessEnv,
 ): number {
   const result = spawnSync(
     process.execPath,
     ["--test", `--test-concurrency=${limit}`, ...extra, ...files],
-    { stdio: "inherit" },
+    { stdio: "inherit", env },
   );
   if (result.error) {
     console.error(result.error.message);
@@ -332,12 +372,103 @@ function runNodeTest(
   return result.status ?? 1;
 }
 
+interface TestGroup {
+  readonly name: SummaryGroup["name"];
+  readonly limit: number;
+  readonly files: number;
+  readonly args: readonly string[];
+}
+
+function readGroupSummary(file: string): TestSummary | undefined {
+  try {
+    return JSON.parse(readFileSync(file, "utf8")) as TestSummary;
+  } catch {
+    // A node process that died before its reporters finished leaves no counts.
+    return undefined;
+  }
+}
+
+function writeSummary(
+  destination: string,
+  shard: ShardSpec | undefined,
+  exitCode: number,
+  groups: SummaryGroup[],
+  summaries: readonly TestSummary[],
+): void {
+  const document: SummaryDocument = {
+    schemaVersion: 1,
+    platform: process.platform,
+    ok: exitCode === 0 && groups.every((group) => group.reported),
+    exitCode,
+    shard: shard ? `${shard.index}/${shard.total}` : null,
+    groups,
+    ...mergeSummaries(summaries),
+  };
+  mkdirSync(path.dirname(destination), { recursive: true });
+  writeFileSync(destination, `${JSON.stringify(document, null, 2)}\n`);
+  const jobSummary = process.env.GITHUB_STEP_SUMMARY;
+  if (jobSummary)
+    appendFileSync(jobSummary, renderMarkdown(document, process.env.RUNNER_OS));
+}
+
+/** Runs groups in order, stopping at the first failure, and writes the summary if one was requested. */
+function runGroups(
+  groups: readonly TestGroup[],
+  shard: ShardSpec | undefined,
+  summaryPath: string | undefined,
+): number {
+  const env = { ...process.env };
+  // A test that launches this script itself must not overwrite this run's summary.
+  delete env.AGENTICS_TEST_SUMMARY;
+  const scratch =
+    summaryPath === undefined
+      ? undefined
+      : mkdtempSync(path.join(tmpdir(), "agentics-test-summary-"));
+  const results: SummaryGroup[] = [];
+  const summaries: TestSummary[] = [];
+  let exitCode = 0;
+  try {
+    for (const group of groups) {
+      const { name, files } = group;
+      if (exitCode !== 0) {
+        results.push({ name, files, exitCode: null, reported: false });
+        continue;
+      }
+      const destination = scratch && path.join(scratch, `${name}.json`);
+      exitCode = runNodeTest(
+        group.limit,
+        extraFlags(process.env, destination),
+        group.args,
+        env,
+      );
+      const summary = destination ? readGroupSummary(destination) : undefined;
+      if (summary) summaries.push(summary);
+      results.push({ name, files, exitCode, reported: summary !== undefined });
+    }
+    if (summaryPath !== undefined) {
+      try {
+        writeSummary(summaryPath, shard, exitCode, results, summaries);
+      } catch (error) {
+        console.error(`could not write the test summary: ${String(error)}`);
+        return exitCode || 1;
+      }
+    }
+  } finally {
+    if (scratch) rmSync(scratch, { recursive: true, force: true });
+  }
+  return exitCode;
+}
+
 function main(patterns: string[]): number {
   let fastLimit: number;
   let heavyLimit: number;
-  let extra: string[];
   let shard: ShardSpec | undefined;
+  const summaryPath = process.env.AGENTICS_TEST_SUMMARY
+    ? path.resolve(process.env.AGENTICS_TEST_SUMMARY)
+    : undefined;
   try {
+    // A consumer must never read an earlier run's counts as this run's.
+    if (summaryPath !== undefined) rmSync(summaryPath, { force: true });
     const cpus = availableParallelism();
     const overallConcurrency =
       process.env.AGX_TEST_CONCURRENCY ?? process.env.AGENTICS_TEST_CONCURRENCY;
@@ -349,7 +480,7 @@ function main(patterns: string[]): number {
       process.env.AGENTICS_TEST_PROCESS_CONCURRENCY,
       overallConcurrency,
     );
-    extra = extraFlags(process.env);
+    extraFlags(process.env);
     shard = parseShard(process.env.AGENTICS_TEST_SHARD);
   } catch (error) {
     console.error(String(error));
@@ -366,7 +497,7 @@ function main(patterns: string[]): number {
     console.error(
       `[shard ${shard.index}/${shard.total}] skipping scripts suite (owned by shard 1/${shard.total})`,
     );
-    return 0;
+    return runGroups([], shard, summaryPath);
   }
   const fast = scriptsOnly
     ? partitioned.fast
@@ -378,15 +509,24 @@ function main(patterns: string[]): number {
     console.error(
       `[shard ${shard.index}/${shard.total}] no files assigned in this shard`,
     );
-    return 0;
+    return runGroups([], shard, summaryPath);
   }
-  if (fast.length > 0 && heavy.length > 0) {
-    const fastStatus = runNodeTest(fastLimit, extra, fast);
-    if (fastStatus !== 0) return fastStatus;
-    return runNodeTest(heavyLimit, extra, heavy);
-  }
-  if (heavy.length > 0) return runNodeTest(heavyLimit, extra, heavy);
-  return runNodeTest(fastLimit, extra, fast.length > 0 ? fast : patterns);
+  const groups: TestGroup[] = [];
+  if (fast.length > 0 || heavy.length === 0)
+    groups.push({
+      name: "fast",
+      limit: fastLimit,
+      files: fast.length,
+      args: fast.length > 0 ? fast : patterns,
+    });
+  if (heavy.length > 0)
+    groups.push({
+      name: "heavy",
+      limit: heavyLimit,
+      files: heavy.length,
+      args: heavy,
+    });
+  return runGroups(groups, shard, summaryPath);
 }
 
 if (import.meta.main) process.exit(main(process.argv.slice(2)));
