@@ -306,6 +306,13 @@ The freshness check also reads the Go version the linker recorded in the rebuilt
 `go` directive in `hooks/go/go.mod`. Build with a toolchain of that version, or the rebuilt binaries fail
 `freshness-toolchain-drift`.
 
+**To reproduce a guard block**, pass one sanitized provider payload or a detection log with a synthetic command to
+`npm run --silent fixture:capture` on stdin. See
+[Capture a guard regression](hooks/README.md#capture-a-guard-regression) for Bash and PowerShell examples, refusal cases
+and redaction limits. Supply all three observed decisions. The helper replays the block and prints a single candidate on
+success. Review the output for private data and fidelity before manually adding it to the shared fixture. On failure,
+use the stderr guidance to revise the request. Keep original logs and session data out of commits and issue reports.
+
 **If you added a fixture, testdata directory, or golden file:** add it to `.prettierignore` in the same commit. That
 file matters because the tests compare those bytes exactly, several fixtures are malformed JSON on purpose, and prettier
 errors rather than warns on them.
@@ -372,19 +379,103 @@ Three shapes pass either way: `err != nil` where a later stage would also error,
 another failure path carries that same literal, and an assertion against a helper rather than against the code path that
 calls it. Assert the distinctive message, then mutate the check and confirm the test dies with it.
 
+### Static analysis
+
+After `npm ci --ignore-scripts`, run the checks independently from the repository root.
+
+```bash
+npm run check:go
+npm run check:tools
+```
+
+Both commands print the tool versions. Exit 0 means clean, 1 means findings and 2 means a tool or setup failed. A
+finding fails the check even if the analyzer itself exits zero. Fix each finding at the reported location. For a tool
+failure, check the installed versions and the reported stage, correct the setup and rerun the command.
+
+- `check:go` installs staticcheck `v0.8.2` and deadcode `v0.51.0` into a temporary directory, verifies their Go build
+  metadata and checks `./...` in `hooks/go` with tests included. Use the Go version in `hooks/go/go.mod`. Leave the
+  module free of analyzer dependencies. Staticcheck `v0.8.1` could not read Go 1.27.4 export data.
+- `check:tools` runs Oxlint `1.98.0` correctness rules and Knip `6.56.0` unused file and export checks in
+  `.github/tools/src`, including tests. Both ignore Git exclusions so the generated-output pattern `coverage` cannot
+  hide the tracked `src/coverage` directory.
+
+Knip discovers npm scripts and workflow commands. [knip.json](knip.json) adds three entry points relative to
+`.github/tools`. Node runs `src/**/*.test.ts` directly, `.github/scripts/cloud-setup.sh` invokes
+`src/scripts/cloud-setup.ts`, and `src/release/cli.ts` loads `src/release/commands/asset-roster.ts` by command name. The
+inline Node step in [the release workflow](.github/workflows/release.md) calls `hasReleaseAttestation` from
+`src/release/commands/stage.ts`. Its offline test exercises the same export with a missing source archive.
+
+For a false positive, identify the live caller and reproduce the diagnostic in a small fixture. Document the reason for
+any narrow exception and test that removing it restores the diagnostic. Do not baseline findings, suppress whole
+directories or mark every source file as an entry point. Knip runs with suppressions disabled.
+
+The one inline Oxlint exception is `no-control-regex` in `scripts/mutation-stryker.ts`. The `failureText` function
+matches the ASCII escape character to strip ANSI colors from error summaries. The next-line directive covers only that
+expression. The colored error fixture in `mutation-stryker.test.ts` verifies the plain text.
+
+To update pins, change the Go versions in `.github/tools/src/scripts/analysis-go.ts` or the exact npm dev dependencies
+in `package.json` and `package-lock.json`. Update the corresponding tests and this section. Reinstall npm dependencies
+after lockfile changes. Run the controls on the supported toolchain before adopting a pin.
+
+```bash
+node --test .github/tools/src/scripts/analysis-go.test.ts .github/tools/src/scripts/analysis-tools.test.ts
+npm run check:go -- --qualify-only
+```
+
+Qualification exercises the installed Go binaries on clean and failing fixtures. The tools tests run the installed
+analyzers in a miniature workspace and remove and restore each explicit Knip entry. Finish by running both full commands
+above against the checkout and checking that `git diff --exit-code -- hooks/go/go.mod` succeeds.
+
+### Weekly advisory report
+
+Only the scheduled run checks a trusted maintainer's report. The final step of `weekly-advisories` passes the GitHub
+Actions variables `AGX_ADVISORY_REPORT` and `AGX_ADVISORY_DATA_REVISION` as environment variables to
+`npm run check:advisories`. The reader works offline. It checks consistency and relies on the supplier to attest to the
+actual invocation and expected data revision. Missing evidence fails the job.
+
+`AGX_ADVISORY_REPORT` must be a flat JSON object with exactly eight unique string fields and no commas in keys or
+values. Keep raw output and private details out of both variables.
+
+- `context` must be `schedule` on GitHub Actions with `GITHUB_ACTIONS=true` and `GITHUB_EVENT_NAME=schedule`. For a
+  local maintainer check, use `maintainer` with `CI`, `GITHUB_ACTIONS`, `GITHUB_EVENT_NAME` and `GITHUB_SHA` unset.
+- `invocation` must be `actual`, `tool` must be `govulncheck`, `module` must be `golang.org/x/vuln` and `version` must
+  be `v1.8.0`.
+- `sha` must match the checkout's `HEAD` in 40 lowercase hexadecimal digits and, on Actions, `GITHUB_SHA` too.
+- `dataRevision` must exactly match `AGX_ADVISORY_DATA_REVISION`, a valid UTC timestamp in `YYYY-MM-DDTHH:mm:ssZ` form
+  with an optional fraction of one to nine digits before `Z`.
+- `outcome` must be `clean` (exit 0), `confirmed` (exit 1, review the maintainer report) or `unavailable` (exit 2, retry
+  after recovery). Missing, malformed or mismatched evidence also exits 2. Check the source, checkout and revision
+  before retrying.
+
 ### Mutation testing
 
-The mutation jobs in [`validate-mutation.yml`](.github/workflows/validate-mutation.yml) change small parts of the code
-(mutants) and runs the tests. A mutant that every test survives shows a test that does not check that behavior. The jobs
-are report-only: it never fails a pull request because a mutant survived. A job fails only when a tool fails, for
-example a Stryker error or a Go package that fails the gremlins baseline.
+The mutation jobs in [`validate-mutation.yml`](.github/workflows/validate-mutation.yml) make small code changes
+(mutants) and run the tests. A survivor means the tests passed with the change. Survivors alone never fail CI. Pull
+requests and pushes skip mutation testing.
 
-- Manual runs only: the full scope, with one merged summary. A full run takes many runner hours, so nothing starts the
-  workflow on a pull request or on a schedule; dispatch it from the Actions tab when you want the report. Each Stryker
-  leg reuses the saved result of a mutant whose file and covering test files are unchanged. A manual run with `fresh`
-  set tests every mutant again.
-- Locally: `npm run test:mutation -- <file>...` for TypeScript, and `make -C hooks/go mutation PKG=./internal/<name>`
-  for Go. This is the quick check for the files a change touches.
+- Every Monday at 06:17 UTC, Validate runs five gremlins and four Stryker targets. Stryker starts fresh because cached
+  results can miss dependency changes. Open **Weekly mutation evidence** for the comparison. Its
+  `weekly-mutation-<run>-<attempt>` artifact contains `record.json` with unfiltered survivor counts.
+- Manual dispatch runs the same targets. Stryker can reuse results for unchanged files and tests unless you select
+  `fresh`. `Mutation / Summary` merges the indexed artifacts and keeps the manual fallback to an empty ledger. Even a
+  fresh manual run stays outside weekly history. The normal `Summary` runs independently.
+
+Check **Evidence issues** first. Missing targets, failed baselines or tools, unfinished mutants and an unreadable or
+invalid ledger make the weekly report incomplete. Inspect `mutation-<run>-<attempt>-<target>` for partial results. Fix
+the cause and rerun all jobs together. Incomplete evidence fails weekly validation and leaves any observed survivors
+unclassified. A failed record upload also fails weekly validation.
+
+The baseline is the latest earlier compatible scheduled result from this repository's default branch, using each run's
+latest completed attempt. The report format, tools, targets, settings and test exclusions must match. An unrelated
+validation failure leaves successfully published mutation evidence eligible. On a first run or when compatible history
+is unavailable, current survivors are unclassified. A complete published record can still seed the next comparison.
+Check both run IDs and commits before interpreting a change.
+
+Start with **New survivors**. The report applies today's equivalence ledger to both runs and counts occurrences of each
+identity. Moving a line adds nothing. A second identical occurrence adds one, and the report cannot tell which copy is
+new. Check the listed test exclusions, then reproduce locally with `npm run test:mutation -- <file>...` for TypeScript
+or `make -C hooks/go mutation PKG=./internal/<name>` for Go. If the change affects observable behavior, add a test that
+passes on the original and fails on the mutant.
 
 A full Stryker run over a large area can take many hours. These options bound one run:
 
@@ -400,8 +491,8 @@ A full Stryker run over a large area can take many hours. These options bound on
 A survivor that cannot change behavior (an equivalent mutant) goes in
 [`.github/mutation/equivalent.json`](.github/mutation/equivalent.json) with `tool`, `file`, `mutator`, the trimmed
 `source` line, and a `reason`. The report matches an entry on `tool`, `file`, `mutator`, and the trimmed source line. An
-edit to that line stops the match. A full run lists each entry that matched no survivor under "Stale ledger entries", so
-update or remove it.
+edit to that line stops the match. Keep the ledger a readable JSON array, using `[]` when empty. Review **Stale ledger
+entries** on a complete run and update or remove entries that no longer apply.
 
 Know these limits when you read a report:
 
@@ -410,8 +501,8 @@ Know these limits when you read a report:
 - gremlins mutates every line of a changed file, not only the changed lines. Its "mutated" cell shows `—`.
 - Stryker skips the test files in `EXCLUDED_TEST_FILES` in [`stryker.config.mjs`](stryker.config.mjs). A mutant that
   only those tests would kill shows as a survivor or as not covered. The report lists the excluded files.
-- The workflow installs gremlins at the version in `GREMLINS_VERSION`. The same pin is in
-  [`hooks/go/Makefile`](hooks/go/Makefile). Dependabot does not update it, so a maintainer changes both by hand.
+- Keep `GREMLINS_VERSION` in `validate-mutation.yml` and `validate.yml` aligned with
+  [`hooks/go/Makefile`](hooks/go/Makefile). The weekly comparison records the installed tool version.
 
 ### Known host traps
 
@@ -425,9 +516,9 @@ unreachable:
 | `npx prettier --write <paths>`        | Passing unsupported extensions such as `.txt` errors with `No parser could be inferred`                                                                                                     | Pass only Prettier-supported files (for example, `.md`, `.ts`, `.json`, `.yaml`), then confirm with `npm run format:check`                                                          |
 | `npm run format:check`                | Nothing known; an offender is a real finding                                                                                                                                                | `npx prettier --check <paths>` for the paths the change touched                                                                                                                     |
 
-The hooks module tests run on Linux for selected pull requests, pushes and weekly runs, and on all supported operating
-systems on manual dispatch. A failure there is a real finding. `rg` skips dot-directories without `--hidden`, so a bare
-sweep cannot see `.claude/`.
+The hooks module tests run on Linux for selected pull requests and pushes, and on Linux, macOS and Windows for weekly
+and manual runs. A failure there is a real finding. `rg` skips dot-directories without `--hidden`, so a bare sweep
+cannot see `.claude/`.
 
 ### Healthy output
 
@@ -620,38 +711,50 @@ type, optional scope and breaking-change marker, and summary on every push to th
 ## CI
 
 Pull requests to `main`, pushes to `main`, a weekly schedule, and manual dispatch run
-[`validate.yml`](.github/workflows/validate.yml). Pull requests run only the Ubuntu jobs, and run each test suite once,
-without coverage reports. A push to `main` and the weekly schedule add the coverage reports. The macOS and Windows legs
-of the Go and TypeScript suites, and the `Manual` jobs, run only on manual dispatch, which keeps macOS and Windows
-runner minutes, several times the price of an Ubuntu minute, off everything else. A push to `main` runs the jobs that
-read the areas changed since the last push run that succeeded, and a newer push cancels an older push run. The weekly
-and manual runs select every test area.
+[`validate.yml`](.github/workflows/validate.yml). Pull requests and pushes run selected suites on Ubuntu. Pull requests
+skip coverage reports. A push to `main` selects jobs and coverage from the areas changed since the last successful push
+run. A newer push cancels an older push run.
 
-Each job name starts with its group: `Setup`, `PR`, `Check`, `Test`, `Coverage`, `Manual`, `Mutation`, or `Summary`. The
+Weekly and manual runs select every test area, add macOS and Windows, and include coverage reports. Weekly runs use
+normal caching and run two test files at once on each of the three Windows TypeScript shards. Manual dispatch also
+offers a cold cache, four files at once per shard and a fresh Stryker run.
+
+Validate groups jobs under `Setup`, `PR`, `Check`, `Test`, `Coverage`, `Manual`, `Mutation` and `Summary`. The
 `Coverage`, `Manual`, and `Mutation` jobs live in the reusable workflows `validate-coverage.yml`, `validate-manual.yml`,
-and `validate-mutation.yml`, which only `validate.yml` calls. Most events skip those groups, and a skipped group shows
-as one entry instead of one per job. `Summary` is the single gate: it fails when any job's result differs from what the
-event and the changed areas call for, shows the release level a pull request would ship, and lists every check on the
-run page.
+and `validate-mutation.yml`, which only `validate.yml` calls. A skipped group shows as one entry instead of one per job.
+`Summary` fails when a required job's result differs from what the event and the changed areas call for. It shows the
+release level a pull request would ship and lists each required check on the run page.
 
-| Job                                          | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PR / Title and description                   | The PR title against the commit convention, the release markers, and the `## What changed` section; reports the release level to `Summary`; pull requests only                                                                                                                                                                                                                                                                                                                                                      |
-| PR / Version fields                          | Fails when a pull request changes the plugin version in any of the five manifests; pull requests only                                                                                                                                                                                                                                                                                                                                                                                                               |
-| Check / Claude plugin (strict)               | The provider-native Claude Code manifest validator, pinned                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| Check / Antigravity plugin                   | The provider-native Antigravity manifest validator (`agy plugin validate`)                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| Check / Skills, Manifests, Docs, Repo, Hooks | Agentics's own repository rules (`.github/tools/src/conformance`), one leg per area. Hooks runs the Go hook auditor without the module tests: gofmt, vet, the schema, source-only executable enforcement and verification of rebuilt runtimes and the launcher, and the dispatch smoke. Skills also runs the forge MCP safe-write examples                                                                                                                                                                          |
-| Check / Format                               | Prettier `--check`. It never pushes; the pre-commit hook does the fixing                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| Check / Shellcheck                           | `shellcheck -S style` over every tracked `*.sh`, except the frozen corpus copies of `plugin.sh` and `verify-stage.sh` under `hooks/go/cmd/hook/testdata/corpus/scripts/`                                                                                                                                                                                                                                                                                                                                            |
-| Check / gh-aw lock drift                     | Recompiles the `release` and `backlog-grooming` gh-aw locks with pinned gh-aw and fails on any change, including an uncommitted lock                                                                                                                                                                                                                                                                                                                                                                                |
-| Test / Go (os, check)                        | Every Go test, when a change reaches the hooks module (hooks or skills), pull requests included. `tests` runs `go test ./...` over `hooks/go` (`internal/flow`, the agx launcher and the hook binary included), enforces the 90% statement-coverage floor, and checks that rebuilt runtimes reproduce the tracked checksum manifest; `race` reruns the tests under `-race`; `fuzz` runs each fuzz target for 30s. Race and fuzz run only when the hooks change. Manual dispatch adds macOS and Windows `tests` legs |
-| Test / TypeScript (os, workspace, shard)     | The tools npm tests, the typecheck of every npm workspace, and the area boundaries, only when a change touches their areas (`.github/tools/src/scripts/ci-areas.ts`): on Ubuntu when selected, and the tests on macOS and Windows on manual dispatch. Installs pinned Go for the tests that compile Go fixtures. No CI job runs the eval engine or its tests                                                                                                                                                        |
-| Coverage / TypeScript report                 | Converts the Ubuntu lcov reports into one Cobertura report with `.github/tools/src/coverage/cli.ts lcov`, writes line and branch coverage per workspace, and the source files no test loaded, to the job summary; a second job uploads the report as code coverage; never runs on a pull request; runs on pushes to main that touch its paths, the weekly schedule and manual dispatch                                                                                                                              |
-| Manual / Windows hook dispatch               | Builds the Windows `.exe` from source, then runs `hooks/run-hook.cmd` and that `.exe` through real `cmd.exe`; also covers the Windows fetch path through `fetch-hook.ps1`. Runs on manual dispatch only                                                                                                                                                                                                                                                                                                             |
-| Manual / Native hook smoke (os)              | On manual dispatch only, on `macos-15-intel` and `windows-11-arm`, rebuilds the runner's own binary and checks it against `hooks/SHA256SUMS`, confirms each runner is really the labeled architecture, runs the native binary directly, then a command-guardian deny/benign dispatch smoke through `run-hook.cmd` with fetching off and the other architecture's binary removed                                                                                                                                     |
-| Coverage / Go report and upload              | Converts the Ubuntu Go profile to Cobertura and uploads it as code coverage; never on a pull request                                                                                                                                                                                                                                                                                                                                                                                                                |
-| Mutation / Mutate (tool, target)             | Report-only mutation testing with Stryker and gremlins, one leg per area, and `Mutation / Summary` merges the survivors; manual dispatch only                                                                                                                                                                                                                                                                                                                                                                       |
-| Summary                                      | Compares each job's result with what the event and the changed areas call for, and writes the run page summary                                                                                                                                                                                                                                                                                                                                                                                                      |
+Weekly `Summary` also checks 13 platform receipts for the current run and attempt. It requires five Go legs, five
+TypeScript legs, Windows x64 dispatch and both native smoke targets. Check the named discrepancies if the job fails even
+though the suite jobs passed. Rerun all jobs together so every receipt belongs to the same attempt.
+
+| Job                                          | What it does                                                                                                                                                                                                                                                                                                                                                                           |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PR / Title and description                   | The PR title against the commit convention, the release markers, and the `## What changed` section; reports the release level to `Summary`; pull requests only                                                                                                                                                                                                                         |
+| PR / Version fields                          | Fails when a pull request changes the plugin version in any of the five manifests; pull requests only                                                                                                                                                                                                                                                                                  |
+| Check / Claude plugin (strict)               | The provider-native Claude Code manifest validator, pinned                                                                                                                                                                                                                                                                                                                             |
+| Check / Antigravity plugin                   | The provider-native Antigravity manifest validator (`agy plugin validate`)                                                                                                                                                                                                                                                                                                             |
+| Check / Skills, Manifests, Docs, Repo, Hooks | Agentics's own repository rules (`.github/tools/src/conformance`), one leg per area. Hooks runs the Go hook auditor without the module tests: gofmt, vet, the schema, source-only executable enforcement and verification of rebuilt runtimes and the launcher, and the dispatch smoke. Skills also runs the forge MCP safe-write examples                                             |
+| Check / Go analysis                          | Runs `npm run check:go` on Ubuntu whenever the Go suite is selected                                                                                                                                                                                                                                                                                                                    |
+| Check / Tools analysis                       | Runs `npm run check:tools` on Ubuntu whenever the TypeScript suite is selected                                                                                                                                                                                                                                                                                                         |
+| Check / Weekly advisories                    | Requires a clean [maintainer report](#weekly-advisory-report) on schedule only                                                                                                                                                                                                                                                                                                         |
+| Check / Format                               | Prettier `--check`. It never pushes; the pre-commit hook does the fixing                                                                                                                                                                                                                                                                                                               |
+| Check / Shellcheck                           | `shellcheck -S style` over every tracked `*.sh`, except the frozen corpus copies of `plugin.sh` and `verify-stage.sh` under `hooks/go/cmd/hook/testdata/corpus/scripts/`                                                                                                                                                                                                               |
+| Check / gh-aw lock drift                     | Recompiles the `release` and `backlog-grooming` gh-aw locks with pinned gh-aw and fails on any change, including an uncommitted lock                                                                                                                                                                                                                                                   |
+| Test / Go (os, check)                        | Runs the hooks module tests on Ubuntu when hooks or skills change, checks the 90% statement-coverage floor and verifies rebuilt checksums. Hook changes also run race detection and fuzz each target for 30s on Ubuntu. Weekly and manual runs include all three Ubuntu checks and the tests on macOS and Windows                                                                      |
+| Test / TypeScript (os, workspace, shard)     | Runs the tools tests, typechecks every npm workspace and checks area boundaries on Ubuntu when selected by `.github/tools/src/scripts/ci-areas.ts`. Weekly and manual runs add the tools tests on macOS and Windows. Installs pinned Go to compile test fixtures.                                                                                                                      |
+| Coverage / TypeScript report                 | Converts the Ubuntu lcov reports into one Cobertura report with `.github/tools/src/coverage/cli.ts lcov`, writes line and branch coverage per workspace, and the source files no test loaded, to the job summary; a second job uploads the report as code coverage; never runs on a pull request; runs on pushes to main that touch its paths, the weekly schedule and manual dispatch |
+| Manual / Windows hook dispatch               | Builds the Windows `.exe` from source, then runs `hooks/run-hook.cmd` and that `.exe` through real `cmd.exe`; also covers the Windows fetch path through `fetch-hook.ps1`. Runs weekly and on manual dispatch on Windows x64                                                                                                                                                           |
+| Manual / Native hook smoke (os)              | Weekly and on manual dispatch, on `macos-15-intel` and `windows-11-arm`, rebuilds the runner's own binary and checks it against `hooks/SHA256SUMS`, confirms each runner is really the labeled architecture, runs the native binary directly, then a command-guardian deny/benign dispatch smoke through `run-hook.cmd` with fetching off and the other architecture's binary removed  |
+| Coverage / Go report and upload              | Converts the Ubuntu Go profile to Cobertura and uploads it as code coverage; never on a pull request                                                                                                                                                                                                                                                                                   |
+| Mutation / Mutate and Mutation / Weekly      | Manual and scheduled runs share the full gremlins and Stryker matrix. Only manual runs use `Mutation / Summary`                                                                                                                                                                                                                                                                        |
+| Weekly mutation evidence                     | Scheduled runs check each target, compare survivors and publish the current record                                                                                                                                                                                                                                                                                                     |
+| Summary / Weekly verdict                     | Scheduled runs require both `Summary` and `Weekly mutation evidence` to succeed, including record publication                                                                                                                                                                                                                                                                          |
+| Summary                                      | Compares each job's result with what the event and the changed areas call for, and writes the run page summary                                                                                                                                                                                                                                                                         |
+
+The Skills job compares offline rules with the eval engine on synthetic inputs. The separate
+[Evals CI](.github/workflows/evals-ci.yml) workflow tests the engine. Neither workflow runs model evaluations.
 
 When a fuzz step fails, Go writes the crashing input under that package's `testdata/fuzz/` directory on the runner, and
 the job uploads it as the `fuzz-crashers` artifact. That artifact is the only copy that outlives the run — the log gives
@@ -659,8 +762,7 @@ you the path and hash but not the bytes. Download it, restore the file at the sa
 `go test -C hooks/go ./internal/shellwords -run 'FuzzParse/<hash>'` replays exactly that input. Commit the file
 alongside the fix: seed corpus entries run on every ordinary `go test`, so the crash stays pinned as a regression.
 
-The mutation jobs run on manual dispatch only. They are report-only, and `Summary` does not wait on them. See
-[Mutation testing](#mutation-testing).
+See [Mutation testing](#mutation-testing) for weekly comparisons, manual controls and survivor triage.
 
 On pull requests, drafts included, the `PR / Title and description` and `PR / Version fields` jobs check the PR title
 against the commit convention, the `## What changed` section, and the manifest version fields. They run on the same

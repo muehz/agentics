@@ -175,7 +175,7 @@ function byPathThenMessage(a: Failure, b: Failure): number {
  * `line 10` comes before `line 2` and two identical findings are both kept. Throws the no-files audit error when nothing
  * was scanned or `skills` is a link.
  */
-export function independenceRules(
+function independenceRules(
   repoRoot: string,
   tree = new SkillsTreeModel(repoRoot),
 ): Failure[] {

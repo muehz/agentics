@@ -120,7 +120,9 @@ runs:
     # rules that judge the audited checkout come from the trusted copy. The
     # audited checkout still runs its own code inside the audit (its Go
     # module tests and its committed hook binary), which the auditor treats
-    # as untrusted.
+    # as untrusted. For pull requests auditing skills, the caller supplies
+    # AGX_EVAL_PR_BASE in the step environment. The launcher inherits it and
+    # the runner's GITHUB_SHA (the tested merge) and passes both to the CLI.
     - name: Run conformance
       id: conformance
       shell: bash

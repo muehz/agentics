@@ -30,7 +30,7 @@ function readIfPresent(tree: SkillsTreeModel, rel: string): string | undefined {
 }
 
 /** Reports each inbound link into `skills/` whose target is not tracked or whose anchor names no heading there. */
-export function inboundAnchorRules(
+function inboundAnchorRules(
   root: string,
   context: Partial<ResolvedSkillsContext> = {},
 ): Failure[] {

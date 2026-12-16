@@ -33,8 +33,8 @@ type wrapperReading struct {
 type dashDashRule int
 
 const (
-	// dashDashNone takes "--" as an unknown option, so the row refuses it.
-	dashDashNone dashDashRule = iota
+	// Zero treats "--" as an unknown option, so the row refuses it.
+	_ dashDashRule = iota
 	// dashDashAny ends the options at a word whose text is "--", whether it was spelled literally or not.
 	dashDashAny
 )

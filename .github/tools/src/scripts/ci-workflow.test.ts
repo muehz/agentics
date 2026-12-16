@@ -8,6 +8,10 @@ import { createHash } from "node:crypto";
 import YAML from "yaml";
 import { GO_CHECKS, JOB_ORDER, TS_SHARDS, SHARDS } from "./ci-areas.ts";
 import { main as hooksTestMain } from "./ci-hooks-test.ts";
+import {
+  checkPlatformInventory,
+  type PlatformReceipt,
+} from "./ci-platforms.ts";
 import { tsTest as tsTestMain } from "./ci-ts-test.ts";
 import { LOCK_PATHS, LOCK_WORKFLOWS } from "./ci-gh-aw.ts";
 import { SHELLCHECK_PATHSPECS } from "./ci-shellcheck.ts";
@@ -88,10 +92,9 @@ const PR_ONLY_SELECTOR_CONDITION =
   "${{ !cancelled() && !(github.event_name == 'pull_request' && needs.scope.result == 'success' && needs.scope.outputs.complete == 'true' && needs.scope.outputs.mode == 'asset-only') }}";
 const OLD_SELECTOR_CONDITION =
   "${{ always() && !(github.event_name == 'pull_request' && needs.scope.result == 'success' && needs.scope.outputs.complete == 'true' && needs.scope.outputs.mode == 'asset-only') }}";
-// The macOS and Windows jobs cost several times an Ubuntu minute, so only a manual dispatch runs them. A dispatch is
-// never scoped, so no scope output narrows them.
+// Neither full event narrows the reusable platform checks by area.
 const POST_MERGE_CONDITION =
-  "${{ !cancelled() && github.event_name == 'workflow_dispatch' }}";
+  "${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}";
 const PR_RUNNING_POST_MERGE_CONDITION =
   "${{ !cancelled() && github.event_name != 'pull_request' }}";
 const SHARD_FALLBACK = '["hooks"]';
@@ -125,7 +128,7 @@ const PR_SKIPPING_GO_SUITE_CONDITION = GO_SUITE_CONDITION.replace(
   "!cancelled() && ",
   "!cancelled() && github.event_name != 'pull_request' && ",
 );
-// Only the Ubuntu leg races and fuzzes: macOS and Windows legs on manual dispatch run the tests.
+// Only the Ubuntu leg races and fuzzes.
 const GO_SUITE_EXCLUDES = [
   "          - { os: xcode-27, check: race }\n",
   "          - { os: xcode-27, check: fuzz }\n",
@@ -166,7 +169,7 @@ const FULL_OS = ["ubuntu-latest", "xcode-27", "windows-latest"];
 function osList(list: readonly string[]): string {
   return `'[${list.map((os) => `"${os}"`).join(", ")}]'`;
 }
-const GO_SUITE_OS_LINE = `        os: \${{ fromJSON(github.event_name == 'workflow_dispatch' && ${osList(FULL_OS)} || ${osList(["ubuntu-latest"])}) }}`;
+const GO_SUITE_OS_LINE = `        os: \${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && ${osList(FULL_OS)} || ${osList(["ubuntu-latest"])}) }}`;
 const CHEAP_FAMILIES = [
   "validate-claude-native",
   "validate-antigravity-native",
@@ -202,8 +205,7 @@ const SUMMARY_CONDITION = "    if: ${{ !cancelled() }}";
 const EXPRESSION_CACHE_MODE =
   "cache-mode: ${{ inputs.cache == 'cold' && 'none' || github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'write' || 'read' }}";
 const CACHE_INPUT = "cache: ${{ inputs.cache != 'cold' }}";
-// validate.yml calls these reusable workflows, one per group of jobs that most
-// events skip, so each group shows as one entry on a pull request.
+// Each reusable workflow groups jobs that show as a single skip on a PR.
 const CALLED_WORKFLOWS = {
   coverage: "validate-coverage.yml",
   manual: "validate-manual.yml",
@@ -355,6 +357,7 @@ function assertTriggersAndConcurrency(source: string): void {
 function assertCacheContract(source: string): void {
   const setupJobs = {
     "go-suite": ["hooks/go/go.mod"],
+    "go-analysis": ["hooks/go/go.mod"],
     "validate-windows-dispatch": ["hooks/go/go.mod"],
     "native-hook-smoke": ["hooks/go/go.mod"],
   };
@@ -652,14 +655,14 @@ function assertNativeFamilies(source: string): void {
       manual.includes(
         `\n    uses: ./.github/workflows/${CALLED_WORKFLOWS.manual}\n`,
       ),
-    "manual must run only on manual dispatch, never on a pull request, a push or the schedule",
+    "manual must run only on schedule and manual dispatch",
   );
   // The call job's condition is the only gate; a condition inside would hide a skipped job from validation-summary.
   for (const id of POST_MERGE_FAMILIES) {
     assert.doesNotMatch(
       jobBlock(source, id),
       /^    (?:needs|if):/m,
-      `${id} must run only on manual dispatch, never on a pull request, a push or the schedule`,
+      `${id} must run whenever called`,
     );
   }
 }
@@ -836,7 +839,7 @@ function assertHookBuild(source: string): void {
   );
   assert.ok(
     job.includes(`${GO_SUITE_OS_LINE}\n`),
-    "hooks must retain every supported OS on manual dispatch and only Ubuntu otherwise",
+    "hooks must retain every supported OS on schedule and dispatch and only Ubuntu otherwise",
   );
   assert.match(
     build,
@@ -1273,7 +1276,11 @@ function assertTypeScriptSuite(source: string): void {
   });
   assert.doesNotMatch(job.steps[testStep]!.run, /test:coverage/);
   assert.equal(
-    job.steps.some((step) => step.uses?.startsWith("actions/upload-artifact@")),
+    job.steps.some(
+      (step) =>
+        step.name !== "Upload platform receipt" &&
+        step.uses?.startsWith("actions/upload-artifact@"),
+    ),
     false,
     "required tests must not upload coverage",
   );
@@ -1294,17 +1301,859 @@ function actionsExpression<T = unknown>(
   return new Function(...parameters, `return (${text});`)(...values);
 }
 
-function scheduleFor(
-  jobs: Record<string, WorkflowJob>,
-  scope: { result: string; outputs: Record<string, unknown> },
-) {
-  const needs = { scope };
-  const format = (template: string, ...values: unknown[]) =>
-    template.replace(/\{(\d+)\}/g, (_, index: string) =>
-      String(values[Number(index)] ?? ""),
+test("only schedule and dispatch widen both suites and run the reusable platform jobs", () => {
+  const source = readFile("validate.yml");
+  const { jobs } = parseWorkflow(source);
+  for (const [event_name, full] of [
+    ["pull_request", false],
+    ["push", false],
+    ["schedule", true],
+    ["workflow_dispatch", true],
+  ] as const) {
+    for (const id of ["go-suite", "ts-suite"]) {
+      const matrix = jobs[id]!.strategy.matrix;
+      assert.deepEqual(
+        actionsExpression(
+          matrix.os as string,
+          ["github", "fromJSON"],
+          [{ event_name }, JSON.parse],
+        ),
+        full ? FULL_OS : ["ubuntu-latest"],
+        id + " " + event_name,
+      );
+    }
+    for (const cancelled of [true, false]) {
+      assert.equal(
+        actionsExpression(
+          jobs.manual!.if,
+          ["github", "cancelled"],
+          [{ event_name }, () => cancelled],
+        ),
+        full && !cancelled,
+        event_name,
+      );
+    }
+  }
+  const inputs = YAML.parse(source).on.workflow_dispatch.inputs;
+  assert.deepEqual(inputs["windows-test-concurrency"].options, ["2", "4"]);
+  assert.equal(inputs["windows-test-concurrency"].default, "2");
+  assert.equal(inputs.fresh.type, "boolean");
+  assert.equal(inputs.fresh.default, false);
+  assert.deepEqual(jobs.manual!.with, { cache: "${{ inputs.cache }}" });
+  assert.deepEqual(jobs.mutation!.with, { fresh: "${{ inputs.fresh }}" });
+});
+
+test("only the comparison job can read mutation history and only on schedule", () => {
+  const { jobs } = parseWorkflow(readFile("validate.yml"));
+  const callers = Object.keys(jobs).filter(
+    (id) => jobs[id]!.uses === "./.github/workflows/validate-mutation.yml",
+  );
+  assert.deepEqual(callers, ["mutation", "weekly-matrix"]);
+  assert.equal(jobs["weekly-matrix"]!.permissions, undefined);
+  assert.deepEqual(jobs["weekly-mutation"]!.permissions, {
+    contents: "read",
+    actions: "read",
+  });
+  assert.equal(jobs.mutation!.permissions, undefined);
+  for (const event_name of [
+    "pull_request",
+    "push",
+    "schedule",
+    "workflow_dispatch",
+  ]) {
+    for (const id of [...callers, "weekly-mutation", "weekly-verdict"]) {
+      assert.equal(
+        actionsExpression(
+          jobs[id]!.if,
+          ["github", "cancelled"],
+          [{ event_name }, () => false],
+        ),
+        event_name === (id === "mutation" ? "workflow_dispatch" : "schedule"),
+        id + " " + event_name,
+      );
+    }
+  }
+});
+
+test("weekly evidence reports even partial attempts and publishes only a successful record", () => {
+  const job = parseWorkflow(readFile("validate.yml")).jobs["weekly-mutation"];
+  assert.ok(job, "missing weekly mutation evidence job");
+  assert.equal(job.name, "Weekly mutation evidence");
+  assert.equal(job["runs-on"], "ubuntu-latest");
+  assert.deepEqual(job.needs, ["weekly-matrix"]);
+  assert.equal(
+    job.if,
+    "${{ !cancelled() && github.event_name == 'schedule' }}",
+  );
+  assert.deepEqual(job.env, {
+    GOTOOLCHAIN: "local",
+    CGO_ENABLED: "0",
+    GREMLINS_VERSION: "v0.6.0",
+  });
+  assert.deepEqual(job.outputs, { published: "${{ steps.publish.outcome }}" });
+  const [checkout, node, go, download, report, publish] = job.steps;
+  assert.equal(job.steps.length, 6);
+  assert.deepEqual(checkout, {
+    uses: CHECKOUT,
+    with: { "persist-credentials": false },
+  });
+  assert.deepEqual(node, {
+    uses: SETUP_NODE,
+    with: { "node-version": "26.12.1" },
+  });
+  assert.deepEqual(go, {
+    uses: SETUP_GO,
+    with: {
+      "go-version-file": "hooks/go/go.mod",
+      "cache-dependency-path": "hooks/go/go.mod",
+    },
+  });
+  assert.deepEqual(download, {
+    name: "Download weekly mutation results",
+    id: "download",
+    uses: "actions/download-artifact@v8.0.2",
+    with: {
+      pattern: "mutation-${{ github.run_id }}-${{ github.run_attempt }}-*",
+      path: "reports/all",
+      "merge-multiple": false,
+    },
+  });
+  assert.deepEqual(report, {
+    name: "Compare weekly mutation results",
+    id: "report",
+    if: "${{ !cancelled() }}",
+    env: {
+      MATRIX_RESULT: "${{ needs.weekly-matrix.result }}",
+      DOWNLOAD_OUTCOME: "${{ steps.download.outcome }}",
+      DEFAULT_BRANCH: "${{ github.event.repository.default_branch }}",
+      GH_TOKEN: "${{ github.token }}",
+    },
+    run: 'node .github/tools/src/scripts/mutation-report.ts --weekly --dir reports/all --record reports/weekly/record.json --matrix-result "$MATRIX_RESULT" --download-outcome "$DOWNLOAD_OUTCOME" >> "$GITHUB_STEP_SUMMARY"',
+  });
+  assert.deepEqual(publish, {
+    name: "Publish weekly mutation record",
+    id: "publish",
+    if: "steps.report.outcome == 'success'",
+    uses: "actions/upload-artifact@v7.0.2",
+    with: {
+      name: "weekly-mutation-${{ github.run_id }}-${{ github.run_attempt }}",
+      path: "reports/weekly/record.json",
+      "if-no-files-found": "error",
+    },
+  });
+});
+
+const weeklyRun = { run: "12345678901234567890", attempt: "2" };
+
+test("scheduled suite receipts require each matrix leg's actual step outcomes", async (t) => {
+  const jobs = parseWorkflow(readFile("validate.yml")).jobs;
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "agx-ci-platform-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const run = weeklyRun;
+  const artifacts = path.join(root, "ci-platforms");
+  const windowsShards = new Map<string, string>();
+  function download(name: string, receipt: PlatformReceipt) {
+    const folder = path.join(artifacts, name);
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(
+      path.join(folder, "receipt.json"),
+      JSON.stringify(receipt),
     );
+  }
+  const legs = [
+    [
+      "go",
+      "ubuntu-latest",
+      "tests",
+      "",
+      "",
+      "Linux",
+      "go-build",
+      "go-test",
+      "go-floor",
+    ],
+    ["go", "ubuntu-latest", "race", "", "", "Linux", "go-race"],
+    [
+      "go",
+      "ubuntu-latest",
+      "fuzz",
+      "",
+      "",
+      "Linux",
+      "go-fuzz-shell",
+      "go-fuzz-provider",
+    ],
+    ["go", "xcode-27", "tests", "", "", "macOS", "go-build", "go-test"],
+    ["go", "windows-latest", "tests", "", "", "Windows", "go-build", "go-test"],
+    [
+      "ts",
+      "ubuntu-latest",
+      "",
+      "ts-tools",
+      "1",
+      "Linux",
+      "ts-typecheck",
+      "ts-boundaries",
+      "ts-test",
+    ],
+    ["ts", "xcode-27", "", "ts-tools", "1", "macOS", "ts-test"],
+    ...["1", "2", "3"].map(
+      (shard) =>
+        [
+          "ts",
+          "windows-latest",
+          "",
+          "ts-tools",
+          shard,
+          "Windows",
+          "ts-test",
+        ] as const,
+    ),
+  ] as const;
+  const names = new Set<string>();
+  const testedSteps = new Set<string>();
+  for (const [
+    suite,
+    os,
+    check,
+    workspace,
+    shard,
+    runnerOs,
+    ...required
+  ] of legs) {
+    const job = jobs[`${suite}-suite`]!;
+    const writer = job.steps.find((step) => step.id === "platform-receipt");
+    assert.ok(writer, `${suite}-suite must write a platform receipt`);
+    const upload = job.steps.find(
+      (step) => step.name === "Upload platform receipt",
+    );
+    assert.ok(upload, `${suite}-suite must upload its receipt`);
+    assert.equal(upload.uses, "actions/upload-artifact@v7.0.2");
+    assert.equal(upload.with["if-no-files-found"], "error");
+    assert.ok(job.steps.indexOf(upload) > job.steps.indexOf(writer));
+    for (const id of required) {
+      const index = job.steps.findIndex((step) => step.id === id);
+      assert.ok(
+        index >= 0 && index < job.steps.indexOf(writer),
+        `${id} must precede the receipt`,
+      );
+    }
+    const steps = Object.fromEntries(
+      job.steps
+        .filter((step) => step.id)
+        .map((step) => [
+          step.id!,
+          {
+            outcome: required.some((id) => id === step.id)
+              ? "success"
+              : "skipped",
+            conclusion: "success",
+            outputs: {},
+          },
+        ]),
+    );
+    const matrix = { os, check, workspace, shard: Number(shard) };
+    function resolve<T>(
+      expression: string,
+      event = "schedule",
+      cancelled = false,
+    ): T {
+      const context = {
+        github: { event_name: event },
+        matrix,
+        runner: { os: runnerOs, temp: root },
+        steps: new Proxy(steps, {
+          get: (target, key: string) => target[key] ?? {},
+        }),
+        always: () => true,
+        cancelled: () => cancelled,
+        format: (template: string, ...values: unknown[]) =>
+          template.replace(/\{(\d+)\}/g, (_, i: string) =>
+            String(values[Number(i)] ?? ""),
+          ),
+      };
+      return actionsExpression(
+        expression,
+        Object.keys(context),
+        Object.values(context),
+      );
+    }
+    assert.ok(resolve(writer.if!));
+    assert.equal(resolve(writer.if!, "schedule", true), false);
+    assert.equal(resolve(upload.if!), false, "no receipt to upload");
+    assert.equal(
+      writer.run,
+      "node .github/tools/src/scripts/ci-platforms.ts write",
+    );
+    const output = path.join(root, "output");
+    function writeReceipt(overrides: NodeJS.ProcessEnv = {}) {
+      const attempt = overrides.GITHUB_RUN_ATTEMPT ?? run.attempt;
+      fs.writeFileSync(output, "");
+      const env = Object.fromEntries(
+        Object.entries(writer!.env).map(([key, value]) => [
+          key,
+          value.startsWith("${{") ? String(resolve(value) ?? "") : value,
+        ]),
+      );
+      const result = spawnSync(
+        process.execPath,
+        writer!.run.split(" ").slice(1),
+        {
+          cwd: ROOT,
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            ...env,
+            GITHUB_RUN_ID: run.run,
+            GITHUB_RUN_ATTEMPT: attempt,
+            RUNNER_OS: runnerOs,
+            RUNNER_TEMP: root,
+            GITHUB_OUTPUT: output,
+            ...overrides,
+          },
+        },
+      );
+      assert.ifError(result.error);
+      assert.equal(result.status, 0, result.stderr);
+      const file = upload!.with.path.replace("${{ runner.temp }}", root);
+      assert.equal(path.basename(file), "receipt.json");
+      const receipt = JSON.parse(
+        fs.readFileSync(file, "utf8"),
+      ) as PlatformReceipt;
+      const name = fs
+        .readFileSync(output, "utf8")
+        .trim()
+        .match(/^artifact=(.+)$/)?.[1];
+      assert.ok(name, "receipt writer must publish an artifact name");
+      assert.equal(
+        name,
+        `ci-platform-${run.run}-${attempt}-${suite}-${os}-${check || workspace}${shard ? `-${matrix.shard}` : ""}`,
+      );
+      steps["platform-receipt"] = {
+        outcome: "success",
+        conclusion: "success",
+        outputs: { artifact: name },
+      };
+      assert.equal(resolve(upload!.with.name), name);
+      assert.ok(resolve(upload!.if!));
+      return { receipt, name };
+    }
+    const { receipt, name } = writeReceipt();
+    assert.deepEqual(receipt, {
+      ...run,
+      suite,
+      os,
+      check,
+      workspace,
+      shard,
+      conclusion: "success",
+    });
+    assert.ok(!names.has(name), name);
+    names.add(name);
+    download(name, receipt);
+    if (suite === "ts" && os === "windows-latest")
+      windowsShards.set(shard, path.join(artifacts, name, "receipt.json"));
+    for (const event of ["pull_request", "push", "workflow_dispatch"]) {
+      assert.equal(resolve(writer.if!, event), false);
+      assert.equal(resolve(upload.if!, event), false);
+    }
+    assert.equal(resolve(upload.if!, "schedule", true), false);
+    for (const id of required) {
+      if (testedSteps.has(id)) continue;
+      testedSteps.add(id);
+      const identity = [suite, os, check, workspace, shard]
+        .filter(Boolean)
+        .join("/");
+      const outcomes =
+        id === "go-fuzz-provider"
+          ? ["failure", "skipped", "cancelled", ""]
+          : [""];
+      for (const outcome of outcomes) {
+        const original = steps[id]!;
+        if (outcome) steps[id] = { ...original, outcome };
+        else delete steps[id];
+        const observed = writeReceipt().receipt;
+        assert.equal(
+          observed.conclusion,
+          outcome || "skipped",
+          `${identity}: ${id} (${outcome || "missing"})`,
+        );
+        assert.deepEqual(
+          checkPlatformInventory(run, [observed])
+            .filter((issue) => issue.identity === identity)
+            .map((issue) => issue.kind),
+          [
+            outcome === "failure" || outcome === "cancelled"
+              ? "failed"
+              : "skipped",
+          ],
+        );
+        steps[id] = original;
+      }
+    }
+    if (suite === "ts" && shard === "3") {
+      const previous = writeReceipt({ GITHUB_RUN_ATTEMPT: "1" });
+      assert.notEqual(previous.name, name);
+      assert.ok(
+        checkPlatformInventory(run, [previous.receipt]).some(
+          (issue) => issue.kind === "wrong-attempt",
+        ),
+      );
+      matrix.shard = 4;
+      const wrong = writeReceipt();
+      assert.notEqual(wrong.name, name);
+      const issues = checkPlatformInventory(run, [wrong.receipt]);
+      assert.ok(
+        issues.some(
+          (issue) =>
+            issue.kind === "unexpected" &&
+            issue.identity === "ts/windows-latest/ts-tools/4",
+        ),
+      );
+      assert.ok(
+        issues.some(
+          (issue) =>
+            issue.kind === "missing" &&
+            issue.identity === "ts/windows-latest/ts-tools/3",
+        ),
+      );
+    }
+    if (check === "fuzz") {
+      assert.equal(
+        writeReceipt({ AGX_PLATFORM_OUTCOMES: "success" }).receipt.conclusion,
+        "skipped",
+        "one outcome cannot satisfy both fuzz targets",
+      );
+      assert.equal(
+        writeReceipt({ RUNNER_OS: "Windows" }).receipt.conclusion,
+        "failure",
+        "a mismatched runner cannot satisfy the requested OS",
+      );
+    }
+  }
+
+  // Render the native jobs' receipt templates with synthetic outcomes. This
+  // exercises the download contract without claiming a native runner executed.
+  const manual = parseWorkflow(readFile(CALLED_WORKFLOWS.manual));
+  for (const job of Object.values(manual.jobs)) {
+    const writer = job.steps.find((step) => step.id === "receipt")!;
+    const upload = job.steps.find(
+      (step) => step.name === "Upload platform receipt",
+    )!;
+    const systems = (job.strategy?.matrix.os ?? [job["runs-on"]]) as string[];
+    for (const system of systems) {
+      const expand = (template: string) =>
+        template
+          .replaceAll("${{ github.run_id }}", run.run)
+          .replaceAll("${{ github.run_attempt }}", run.attempt)
+          .replaceAll("${{ matrix.os }}", system);
+      download(
+        expand(upload.with.name),
+        JSON.parse(expand(writer.env.RECEIPT!)),
+      );
+    }
+  }
+  const scope = {
+    result: "success",
+    outputs: {
+      mode: "full",
+      complete: "false",
+      reason: "event-full",
+      shards: JSON.stringify(SHARDS),
+      ts_shards: JSON.stringify(TS_SHARDS),
+      race: "true",
+    },
+  };
+  await t.test("schedule requires the weekly advisory result", () => {
+    checkSummaryEdge(jobs, scope, "schedule", "weekly-advisories", root);
+  });
+  await t.test(
+    "weekly Summary names both a missing and a duplicated shard",
+    () => {
+      const third = windowsShards.get("3")!;
+      const original = fs.readFileSync(third);
+      fs.copyFileSync(windowsShards.get("2")!, third);
+      const result = runSummary(jobs, scope, "schedule", root);
+      fs.writeFileSync(third, original);
+      assert.equal(result.status, 1, result.stderr);
+      assert.match(
+        result.stderr,
+        /Duplicate weekly platform receipt for ts\/windows-latest\/ts-tools\/2/,
+      );
+      assert.match(
+        result.stderr,
+        /Missing weekly platform receipt for ts\/windows-latest\/ts-tools\/3/,
+      );
+      const restored = runSummary(jobs, scope, "schedule", root);
+      assert.equal(restored.status, 0, restored.stderr);
+    },
+  );
+});
+
+const PROVIDER_STEP = "Report native manifest validation";
+const PROVIDER_RUN =
+  "node .github/tools/src/scripts/ci-provider-native.ts check";
+
+function manifestProviderStep(source: string): WorkflowStep {
+  const job = parseWorkflow(source).jobs.conformance!;
+  assert.equal(job.if, undefined, "manifest checks must run on every event");
+  assert.equal(
+    job.needs,
+    undefined,
+    "manifest checks must not depend on scope",
+  );
+  assert.equal(job["continue-on-error"], undefined);
+  assert.deepEqual(job.permissions, { contents: "read" });
+  const repository = job.steps.find((step) => step.id === "repository");
+  const provider = job.steps.find((step) => step.name === PROVIDER_STEP);
+  assert.ok(provider, "the Manifests leg must report both native providers");
+  assert.equal(
+    provider.run,
+    PROVIDER_RUN,
+    "the report must run the native check command",
+  );
+  assert.equal(
+    provider["continue-on-error"],
+    undefined,
+    "the report must preserve its exit status",
+  );
+  assert.equal(
+    provider.env.AGX_CI_MANIFEST_OUTCOME,
+    "${{ steps.repository.outcome }}",
+  );
+  assert.ok(
+    repository,
+    "the repository conformance action must have an outcome",
+  );
+  assert.equal(repository.uses, "$/.github/actions/conformance");
+  assert.equal(repository.if, undefined);
+  assert.equal(repository["continue-on-error"], undefined);
+  assert.equal(repository.with.domain, "${{ matrix.domain }}");
+  assert.equal(
+    repository.env.AGX_NODE_SETUP,
+    "${{ matrix.domain == 'manifests' && '26.12.1' || '' }}",
+  );
+  const setup = job.steps.find((step) => step.id === "provider_node");
+  assert.ok(setup, "the native manifest check must set up pinned Node");
+  assert.equal(setup.uses, SETUP_NODE);
+  assert.equal(setup.if, "matrix.domain == 'manifests'");
+  assert.equal(setup.with["node-version"], "26.12.1");
+  assert.ok(job.steps.indexOf(setup) < job.steps.indexOf(repository));
+  assert.ok(job.steps.indexOf(repository) < job.steps.indexOf(provider));
+  const enabled = (
+    event_name: string,
+    outcome: string,
+    domain = "manifests",
+    setupOutcome = "success",
+  ) =>
+    Boolean(
+      actionsExpression(
+        provider.if ?? "false",
+        ["cancelled", "matrix", "steps", "github", "needs"],
+        [
+          () => false,
+          { domain },
+          { repository: { outcome }, provider_node: { outcome: setupOutcome } },
+          {
+            event_name,
+            event: { pull_request: { head: { repo: { fork: true } } } },
+          },
+          { scope: { outputs: { mode: "asset-only" } } },
+        ],
+      ),
+    );
+  assert.match(
+    provider.if ?? "",
+    /!cancelled\(\)/,
+    "the native report must bypass the implicit success guard",
+  );
+  for (const event of ["pull_request", "push", "schedule", "workflow_dispatch"])
+    assert.ok(
+      enabled(event, "failure"),
+      `${event}: native reporting must survive repository failure`,
+    );
+  assert.ok(enabled("pull_request", "success"));
+  assert.equal(enabled("pull_request", "success", "docs"), false);
+  assert.equal(
+    enabled("pull_request", "success", "manifests", "failure"),
+    false,
+  );
+  return provider;
+}
+
+test("Manifests reports native results for fork and docs-only changes even if repository validation fails", (t) => {
+  const provider = manifestProviderStep(readFile("validate.yml"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "agx-native-ci-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const script = path.join(ROOT, provider.run.split(" ")[1]!);
+  const original = fs.readFileSync(script, "utf8");
+  const run = (outcome: string, entry = script) => {
+    const summary = path.join(dir, "summary.md");
+    fs.writeFileSync(summary, "Existing summary\n");
+    const result = spawnSync(
+      process.execPath,
+      [entry, ...provider.run.split(" ").slice(2)],
+      {
+        cwd: ROOT,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          PATH: dir,
+          AGX_CI_MANIFEST_OUTCOME: outcome,
+          GITHUB_STEP_SUMMARY: summary,
+        },
+      },
+    );
+    assert.ifError(result.error);
+    return { ...result, summary: fs.readFileSync(summary, "utf8") };
+  };
+  for (const outcome of ["success", "failure"]) {
+    const result = run(outcome);
+    assert.equal(result.status, outcome === "success" ? 0 : 1, result.stderr);
+    assert.match(result.summary, /^Existing summary\n/);
+    assert.match(
+      result.summary,
+      new RegExp(`Repository manifest rules: ${outcome}`),
+    );
+    assert.match(
+      result.summary,
+      /copilot 1\.0\.124 native validation unsupported/,
+    );
+    assert.match(
+      result.summary,
+      /codex 0\.167\.0 native validation unsupported/,
+    );
+  }
+  // In each copy enable one reviewed pin while leaving its executable off PATH.
+  for (const [provider, version, packageName, peer, peerVersion] of [
+    [
+      "copilot",
+      "1.0.124",
+      "@github/copilot-linux-x64@1.0.124",
+      "codex",
+      "0.167.0",
+    ],
+    [
+      "codex",
+      "0.167.0",
+      "@openai/codex@0.167.0-linux-x64",
+      "copilot",
+      "1.0.124",
+    ],
+  ] as const) {
+    const review = new RegExp(
+      `(provider:\\s*"${provider}"[\\s\\S]*?status:\\s*)"unsupported"([\\s\\S]*?pluginCommands:\\s*\\[)`,
+    );
+    const enabled = original.replace(
+      review,
+      '$1"enabled", validator: { command: "validate", validManifest: {}, rejectionStderr: "invalid manifest" }$2"validate", ',
+    );
+    assert.notEqual(enabled, original);
+    const fixture = path.join(dir, `${provider}.mts`);
+    fs.writeFileSync(fixture, enabled);
+    const result = run("success", fixture);
+    assert.equal(result.status, 1, result.stderr);
+    assert.ok(
+      result.stderr.includes(`missing ${packageName} executable on PATH`),
+      result.stderr,
+    );
+    assert.match(result.summary, /Repository manifest rules: success/);
+    assert.ok(
+      result.summary.includes(
+        `${provider} ${version} native validation failed`,
+      ),
+    );
+    assert.ok(
+      result.summary.includes(
+        `${peer} ${peerVersion} native validation unsupported`,
+      ),
+    );
+  }
+});
+
+test("damaged Manifests workflows cannot remove native reporting or erase a failure", () => {
+  const source = readFile("validate.yml");
+  manifestProviderStep(source);
+  const cases: [(steps: WorkflowStep[], at: number) => void, RegExp][] = [
+    [(steps, at) => steps.splice(at, 1), /must report both native providers/],
+    [
+      (steps, at) => (steps[at]!.run += " || true"),
+      /must run the native check command/,
+    ],
+    [
+      (steps, at) => (steps[at]!.if = "matrix.domain == 'manifests'"),
+      /implicit success guard/,
+    ],
+    [
+      (steps, at) => (steps[at]!["continue-on-error"] = true),
+      /must preserve its exit status/,
+    ],
+  ];
+  for (const [breakWorkflow, message] of cases) {
+    const doc = parseWorkflow(source);
+    const steps = doc.jobs.conformance!.steps;
+    breakWorkflow(
+      steps,
+      steps.findIndex((step) => step.name === PROVIDER_STEP),
+    );
+    assert.throws(() => manifestProviderStep(YAML.stringify(doc)), message);
+  }
+});
+
+test("analysis uses the suite proofs and only the scheduled job reads advisory evidence", () => {
+  const source = readFile("validate.yml");
+  const { jobs, permissions } = parseWorkflow(source);
+  assert.deepEqual(permissions, { contents: "read" });
+  const pin = "npm install --global --ignore-scripts npm@12.2.2";
+  for (const [id, runs] of [
+    ["go-analysis", [pin, "npm run check:go"]],
+    ["tools-analysis", [pin, "npm ci --ignore-scripts", "npm run check:tools"]],
+    ["weekly-advisories", [pin, "npm run check:advisories"]],
+  ] as const) {
+    const job = jobs[id];
+    assert.ok(job, id);
+    assert.equal(job.permissions, undefined, id);
+    assert.equal(job["continue-on-error"], undefined, id);
+    assert.equal(job.steps[0]?.uses, CHECKOUT);
+    assert.equal(job.steps[0]?.with["persist-credentials"], false);
+    assert.deepEqual(
+      job.steps.filter((s) => s.run).map((s) => s.run),
+      runs,
+      id,
+    );
+    for (const step of job.steps) {
+      assert.equal(step.if, undefined, id);
+      assert.equal(step["continue-on-error"], undefined, id);
+    }
+    if (id !== "weekly-advisories") {
+      assert.deepEqual(job.needs, ["scope"]);
+      assert.equal(
+        job.if,
+        id === "go-analysis" ? GO_SUITE_CONDITION : TS_SUITE_CONDITION,
+      );
+    }
+  }
+  const go = jobs["go-analysis"]!;
+  assert.equal(go.env.GOTOOLCHAIN, "local");
+  assert.equal(
+    go.steps.find((s) => s.uses === SETUP_GO)?.with["go-version-file"],
+    "hooks/go/go.mod",
+  );
+  const weekly = jobs["weekly-advisories"]!;
+  for (const event_name of [
+    "pull_request",
+    "push",
+    "schedule",
+    "workflow_dispatch",
+  ]) {
+    assert.equal(
+      actionsExpression(weekly.if, ["github"], [{ event_name }]),
+      event_name === "schedule",
+    );
+  }
+  assert.deepEqual(weekly.steps.at(-1)?.env, {
+    AGX_ADVISORY_REPORT: "${{ vars.AGX_ADVISORY_REPORT }}",
+    AGX_ADVISORY_DATA_REVISION: "${{ vars.AGX_ADVISORY_DATA_REVISION }}",
+  });
+  assert.doesNotMatch(
+    source.replace(jobBlock(source, "weekly-advisories"), ""),
+    /AGX_ADVISORY_|check:advisories|advisory-report\.ts/,
+  );
+});
+
+function formatExpression(template: string, ...values: unknown[]) {
+  return template.replace(/\{(\d+)\}/g, (_, index: string) =>
+    String(values[Number(index)] ?? ""),
+  );
+}
+
+type PublishedScope = { result: string; outputs: Record<string, unknown> };
+
+// Assume selected jobs completed successfully. The workflow chooses what ran,
+// and the deployed Summary independently determines what should have run.
+function runSummary(
+  jobs: WorkflowDocument["jobs"],
+  scope: PublishedScope,
+  event: string,
+  root: string,
+) {
+  const summary = jobs[SUMMARY_JOB]!;
+  const report = summary.steps.at(-1)!;
+  const needs = Object.fromEntries(
+    summary.needs.map((id) => {
+      if (id === "scope") return [id, scope];
+      const job = jobs[id]!;
+      const selected =
+        !job.if ||
+        actionsExpression<boolean>(
+          job.if,
+          ["github", "needs", "cancelled", "format"],
+          [{ event_name: event }, { scope }, () => false, formatExpression],
+        );
+      return [id, { result: selected ? "success" : "skipped" }];
+    }),
+  );
+  const [node, script, ...args] = report.run.split(" ");
+  assert.equal(node, "node");
+  assert.equal(script, ".github/tools/src/scripts/ci-summary.ts");
+  const result = spawnSync(process.execPath, [script, ...args], {
+    cwd: ROOT,
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      GITHUB_EVENT_NAME: event,
+      GITHUB_STEP_SUMMARY: path.join(root, "summary.md"),
+      GITHUB_RUN_ID: weeklyRun.run,
+      GITHUB_RUN_ATTEMPT: weeklyRun.attempt,
+      AGX_PLATFORM_DOWNLOAD: "success",
+      AGX_PLATFORM_DIR: report.env.AGX_PLATFORM_DIR!.replace(
+        "${{ runner.temp }}",
+        root,
+      ),
+      AGX_CI_NEEDS_JSON: actionsExpression<string>(
+        report.env.AGX_CI_NEEDS_JSON!,
+        ["needs", "toJSON"],
+        [needs, JSON.stringify],
+      ),
+    },
+  });
+  assert.ifError(result.error);
+  return { ...result, needs };
+}
+
+function checkSummaryEdge(
+  jobs: WorkflowDocument["jobs"],
+  scope: PublishedScope,
+  event: string,
+  id: string,
+  root: string,
+) {
+  const original = runSummary(jobs, scope, event, root);
+  assert.equal(original.status, 0, original.stderr);
+  assert.equal(
+    original.needs[id]?.result,
+    "success",
+    `${event} must select ${id}`,
+  );
+  const copy = structuredClone(jobs);
+  const summary = copy[SUMMARY_JOB]!;
+  summary.needs = summary.needs.filter((name) => name !== id);
+  const damaged = runSummary(copy, scope, event, root);
+  assert.equal(damaged.status, 1, damaged.stderr);
+  assert.ok(
+    damaged.stderr.startsWith(`ci-summary: missing-job:${id},`),
+    damaged.stderr,
+  );
+}
+
+function scheduleFor(jobs: Record<string, WorkflowJob>, scope: PublishedScope) {
+  const needs = { scope };
+  const format = formatExpression;
   const go = jobs["go-suite"]!;
   const ts = jobs["ts-suite"]!;
+  const goAnalysis = jobs["go-analysis"];
+  const toolsAnalysis = jobs["tools-analysis"];
+  assert.ok(goAnalysis && toolsAnalysis, "both analysis jobs are required");
   const coverage = jobs.coverage!.with as { shards: string };
   const enabled = (job: WorkflowJob) =>
     actionsExpression<boolean>(
@@ -1320,6 +2169,8 @@ function scheduleFor(
     );
   return {
     go: enabled(go),
+    goAnalysis: enabled(goAnalysis),
+    toolsAnalysis: enabled(toolsAnalysis),
     checks: matrix(go.strategy.matrix.check as string),
     ts: enabled(ts),
     workspaces: matrix(ts.strategy.matrix.workspace),
@@ -1373,6 +2224,8 @@ function publishSelection(
 
 const FULL_SCHEDULE = {
   go: true,
+  goAnalysis: true,
+  toolsAnalysis: true,
   checks: GO_CHECKS,
   ts: true,
   workspaces: TS_SHARDS,
@@ -1506,19 +2359,28 @@ test("losing raw evidence after valid publication forces the full deployed sched
   }
 });
 
-test("the deployed publication step supplies the actual job conditions and matrices", (t) => {
+test("the deployed publication step supplies the actual job conditions and matrices", async (t) => {
   const jobs = parseWorkflow(readFile("validate.yml")).jobs;
   const directory = fs.mkdtempSync(
     path.join(os.tmpdir(), "agentics-ci-schedule-"),
   );
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
-  for (const [event, mode, areas, goShards, tsShards, race] of [
-    ["pull_request", "asset-only", "", [], [], false],
+  for (const [event, mode, areas, goShards, tsShards, race, edge] of [
+    ["pull_request", "asset-only", "", [], [], false, "conformance"],
     ["pull_request", "area-scoped", "tools", [], ["ts-tools"], false],
     ["pull_request", "area-scoped", "skills", ["hooks"], [], false],
-    ["push", "area-scoped", "skills,tools", ["hooks"], ["ts-tools"], false],
+    [
+      "push",
+      "area-scoped",
+      "skills,tools",
+      ["hooks"],
+      ["ts-tools"],
+      false,
+      "tools-analysis",
+    ],
     ["pull_request", "area-scoped", "hooks", ["hooks"], ["ts-tools"], true],
-    ["workflow_dispatch", "full", "", ["hooks"], ["ts-tools"], true],
+    ["workflow_dispatch", "full", "", ["hooks"], ["ts-tools"], true, "manual"],
+    ["schedule", "full", "", ["hooks"], ["ts-tools"], true],
   ] as const) {
     const output = path.join(directory, event + "-" + mode + "-" + areas);
     const raw = {
@@ -1547,19 +2409,23 @@ test("the deployed publication step supplies the actual job conditions and matri
     const bytes = fs.readFileSync(output, "utf8");
     const effective_selection = expectedProof(raw);
     assert.equal(bytes, `effective_selection=${effective_selection}\n`);
-    assert.deepEqual(
-      scheduleFor(jobs, {
-        result: "success",
-        outputs: { ...raw, effective_selection },
-      }),
-      {
-        go: goShards.length > 0,
-        checks: race ? GO_CHECKS : ["tests"],
-        ts: tsShards.length > 0,
-        workspaces: tsShards,
-        coverageShards: raw.shards,
-      },
-    );
+    const scope = {
+      result: "success",
+      outputs: { ...raw, effective_selection },
+    };
+    assert.deepEqual(scheduleFor(jobs, scope), {
+      go: goShards.length > 0,
+      goAnalysis: goShards.length > 0,
+      toolsAnalysis: tsShards.length > 0,
+      checks: race ? GO_CHECKS : ["tests"],
+      ts: tsShards.length > 0,
+      workspaces: tsShards,
+      coverageShards: raw.shards,
+    });
+    if (edge)
+      await t.test(`${event} requires ${edge} in Summary`, () => {
+        checkSummaryEdge(jobs, scope, event, edge, directory);
+      });
   }
   const job = jobs["ts-suite"]!;
   assert.equal(
@@ -2305,12 +3171,91 @@ test("the source-only guard rejects allowing tracked outputs or Git failure", ()
   }
 });
 
+function assertPlatformSummary(job: WorkflowJob) {
+  const { steps } = job;
+  const index = steps.findIndex((step) => step.id === "platform-download");
+  assert.ok(
+    index > steps.findIndex((step) => step.uses === SETUP_NODE),
+    "weekly artifact download must follow setup-node",
+  );
+  const download = steps[index]!;
+  assert.equal(download.uses, "actions/download-artifact@v8.0.2");
+  assert.deepEqual(
+    download.with,
+    {
+      pattern: "ci-platform-${{ github.run_id }}-${{ github.run_attempt }}-*",
+      path: "${{ runner.temp }}/ci-platforms",
+      "merge-multiple": false,
+    },
+    "download must isolate the current attempt's platform artifacts",
+  );
+  for (const event_name of [
+    "pull_request",
+    "push",
+    "schedule",
+    "workflow_dispatch",
+  ]) {
+    assert.equal(
+      actionsExpression(download.if!, ["github"], [{ event_name }]),
+      event_name === "schedule",
+      "weekly download condition",
+    );
+  }
+  const report = steps[index + 1]!;
+  assert.equal(report.name, "Report expected and actual jobs");
+  assert.equal(
+    report.if,
+    "${{ !cancelled() }}",
+    "Summary must still run after a failed download",
+  );
+  assert.equal(report["continue-on-error"], undefined);
+  assert.deepEqual(
+    report.env,
+    {
+      AGX_CI_NEEDS_JSON: "${{ toJSON(needs) }}",
+      AGX_PLATFORM_DIR: download.with.path,
+      AGX_PLATFORM_DOWNLOAD: "${{ steps['platform-download'].outcome }}",
+    },
+    "Summary must inspect this download and its outcome",
+  );
+}
+
+test("weekly Summary downloads separate current-attempt receipts and reports failed downloads", () => {
+  const job = parseWorkflow(readFile("validate.yml")).jobs[SUMMARY_JOB]!;
+  assertPlatformSummary(job);
+  const index = job.steps.findIndex((step) => step.id === "platform-download");
+  const changes: [
+    (download: WorkflowStep, report: WorkflowStep) => void,
+    RegExp,
+  ][] = [
+    [
+      (download) => (download.with.pattern = "ci-platform-*"),
+      /isolate the current attempt/,
+    ],
+    [
+      (download) => (download.with["merge-multiple"] = true),
+      /isolate the current attempt/,
+    ],
+    [(download) => (download.if = "true"), /weekly download condition/],
+    [(_, report) => delete report.if, /still run after a failed download/],
+    [
+      (_, report) => (report.env.AGX_PLATFORM_DOWNLOAD = "success"),
+      /inspect this download/,
+    ],
+  ];
+  for (const [change, problem] of changes) {
+    const mutant = structuredClone(job);
+    change(mutant.steps[index]!, mutant.steps[index + 1]!);
+    assert.throws(() => assertPlatformSummary(mutant), problem);
+  }
+});
+
 test("summary condition guard rejects removed and legacy always condition", () => {
   const source = readWorkflow();
   const removed = replaceInJob(
     source,
     SUMMARY_JOB,
-    `${SUMMARY_CONDITION}\n`,
+    `\n${SUMMARY_CONDITION}`,
     "",
   );
   assert.notEqual(
@@ -2326,8 +3271,8 @@ test("summary condition guard rejects removed and legacy always condition", () =
   const legacy = replaceInJob(
     source,
     SUMMARY_JOB,
-    SUMMARY_CONDITION,
-    "    if: always()",
+    `\n${SUMMARY_CONDITION}`,
+    "\n    if: always()",
   );
   assert.notEqual(
     legacy,
@@ -2649,12 +3594,13 @@ test("push trigger guard rejects removed post-merge entrypoint", () => {
   );
 });
 
-test("post-merge guard rejects a run on a pull request, a push or the schedule", () => {
+test("post-merge guard rejects a run on a pull request or push and a missing weekly call", () => {
   const source = readWorkflow();
   // The selector alone would run on every event; the old condition ran on every event but a pull request.
   for (const condition of [
     SELECTOR_CONDITION,
     PR_RUNNING_POST_MERGE_CONDITION,
+    "${{ !cancelled() && github.event_name == 'workflow_dispatch' }}",
   ]) {
     const mutated = replaceInJob(
       source,
@@ -2664,7 +3610,7 @@ test("post-merge guard rejects a run on a pull request, a push or the schedule",
     );
     assert.throws(
       () => assertWorkflow(mutated),
-      /manual must run only on manual dispatch/,
+      /manual must run only on schedule and manual dispatch/,
     );
   }
   // A condition inside the called workflow would hide a skipped job from validation-summary.
@@ -2677,7 +3623,7 @@ test("post-merge guard rejects a run on a pull request, a push or the schedule",
     );
     assert.throws(
       () => assertWorkflow(mutated),
-      new RegExp(`${id} must run only on manual dispatch`),
+      new RegExp(`${id} must run whenever called`),
     );
   }
 });
@@ -2727,7 +3673,7 @@ test("push guards reject the pull-request-only selector, a push that does not ca
   }
 });
 
-test("go-suite-dispatch-only-for-other-oses", () => {
+test("go-suite rejects non-Ubuntu legs on pull requests and pushes", () => {
   const source = readWorkflow();
   const widened = replaceInJob(
     source,
@@ -2737,7 +3683,7 @@ test("go-suite-dispatch-only-for-other-oses", () => {
   );
   assert.throws(
     () => assertWorkflow(widened),
-    /hooks must retain every supported OS on manual dispatch and only Ubuntu otherwise/,
+    /hooks must retain every supported OS on schedule and dispatch and only Ubuntu otherwise/,
   );
 });
 
@@ -3817,6 +4763,73 @@ test("no conformance leg runs a suite that another job does not also run", () =>
   assertFastConformance(readWorkflow());
 });
 
+function assertOfflineSkills(job: WorkflowJob) {
+  assert.equal(job.if, undefined);
+  assert.equal(job.needs, undefined);
+  assert.deepEqual(job.strategy.matrix.include, CONFORMANCE_LEGS);
+  assert.deepEqual(job.permissions, { contents: "read" });
+  const checkout = job.steps.find((step) => step.uses === CHECKOUT)!;
+  assert.equal(checkout.if, undefined);
+  assert.equal(checkout.with.ref, "${{ github.sha }}");
+  assert.equal(checkout.with["persist-credentials"], false);
+  assert.equal(
+    checkout.with["fetch-depth"],
+    "${{ matrix.domain == 'skills' && github.event_name == 'pull_request' && 2 || 1 }}",
+  );
+  const audit = job.steps.find(
+    (step) => step.uses === "$/.github/actions/conformance",
+  )!;
+  assert.equal(audit.if, undefined);
+  assert.equal(audit.with.domain, "${{ matrix.domain }}");
+  assert.equal(
+    audit.env.AGX_EVAL_PR_BASE,
+    "${{ github.event.pull_request.base.sha }}",
+  );
+  const parity = job.steps.find(
+    (step) =>
+      step.run ===
+      "node --test .github/tools/src/conformance/domains/skills/eval-parity.test.ts",
+  );
+  assert.ok(parity, "Skills must replay offline eval vectors");
+  assert.equal(parity.if, "always() && matrix.domain == 'skills'");
+  assert.equal(
+    parity["continue-on-error"],
+    undefined,
+    "Skills must fail on an eval parity mismatch",
+  );
+  assert.ok(job.steps.indexOf(checkout) < job.steps.indexOf(audit));
+  assert.ok(job.steps.indexOf(audit) < job.steps.indexOf(parity));
+  assert.doesNotMatch(
+    JSON.stringify(job),
+    /secrets\.|AGX_COMPARE_EVALS|AGX_EVALS_ROOT/,
+  );
+}
+
+test("offline eval contract fork and asset-only PRs get Skills history and parity without scope or secrets", () => {
+  const workflow = YAML.parse(readFile("validate.yml"));
+  assert.deepEqual(workflow.on.pull_request, {
+    branches: ["main"],
+    types: ["opened", "synchronize", "reopened", "edited"],
+  });
+  const job: WorkflowJob = workflow.jobs.conformance;
+  assertOfflineSkills(job);
+  const parity = job.steps.find((step) =>
+    step.run?.includes("eval-parity.test.ts"),
+  )!;
+  parity["continue-on-error"] = true;
+  assert.throws(
+    () => assertOfflineSkills(job),
+    /Skills must fail on an eval parity mismatch/,
+  );
+  job.steps = job.steps.filter(
+    (step) => !step.run?.includes("eval-parity.test.ts"),
+  );
+  assert.throws(
+    () => assertOfflineSkills(job),
+    /Skills must replay offline eval vectors/,
+  );
+});
+
 test("skill examples run even when scope omits the tools suite", () => {
   const job = (YAML.parse(readWorkflow()) as WorkflowDocument).jobs
     .conformance!;
@@ -4166,6 +5179,9 @@ const MODULE_NODE_JOBS = [
   "pr-version-fields",
   "validate-antigravity-native",
   "go-suite",
+  "go-analysis",
+  "tools-analysis",
+  "weekly-advisories",
   "shellcheck",
   "gh-aw-lock-drift",
   "validate-windows-dispatch",

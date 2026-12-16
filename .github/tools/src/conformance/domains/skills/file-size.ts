@@ -96,7 +96,7 @@ function sizeOf(repoRoot: string, rel: string): number | undefined {
  * ceiling, and an entry whose file is untracked or back within its limit is stale. The findings never pass through
  * the standards baseline, so no baseline entry can accept them.
  */
-export function fileSizeRules(
+function fileSizeRules(
   repoRoot: string,
   context: Partial<ResolvedSkillsContext> = {},
 ): Failure[] {

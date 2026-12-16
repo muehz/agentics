@@ -100,16 +100,6 @@ func TestBinaryPathReadsEveryContractNameAsOnContract(t *testing.T) {
 	}
 }
 
-func TestBinaryMessages(t *testing.T) {
-	if got, want := offContractMessage("freebsd", "amd64"), "no hook binary is committed for freebsd/amd64"; got != want {
-		t.Fatalf("off-contract message = %q, want %q", got, want)
-	}
-	if got, want := missingMessage("linux", "arm64", "/x/agx-linux-arm64"),
-		"the committed hook binary for linux/arm64 is missing: /x/agx-linux-arm64"; got != want {
-		t.Fatalf("missing message = %q, want %q", got, want)
-	}
-}
-
 func TestCommittedBinaryPathUsesHostPlatform(t *testing.T) {
 	hooksDir := t.TempDir()
 	wantName := hookbuild.HostBinary(runtime.GOOS, runtime.GOARCH)

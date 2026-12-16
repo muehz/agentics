@@ -59,7 +59,7 @@ function jsonEqual(
 }
 
 /** Copilot CLI's manifest resolution order; the first candidate that is not a directory is the effective manifest. */
-export const COPILOT_MANIFEST_CANDIDATES: readonly string[] = [
+const COPILOT_MANIFEST_CANDIDATES: readonly string[] = [
   ".plugin/plugin.json",
   "plugin.json",
   ".github/plugin/plugin.json",

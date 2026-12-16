@@ -141,14 +141,19 @@ func TestAuditReentryDeadline(t *testing.T) {
 	cmd := exec.Command(exe, "-test.run=^TestAuditReentryDeadline$")
 	cmd.Env = append(os.Environ(), "AGX_REENTRY_SPAWN="+marker)
 	start := time.Now()
+	defer func() {
+		if t.Skipped() || t.Failed() {
+			return
+		}
+		if elapsed := time.Since(start); elapsed > 2*time.Second {
+			t.Errorf("deadline failed to bound descendant-held output: %v", elapsed)
+		}
+	}()
 	_, _, timedOut := runReentryProcess(t, cmd, 500*time.Millisecond)
 	if _, err := os.Stat(marker); err != nil {
 		t.Fatalf("descendant did not start: %v", err)
 	}
 	if !timedOut {
 		t.Fatal("expected deadline")
-	}
-	if elapsed := time.Since(start); elapsed > 2*time.Second {
-		t.Fatalf("deadline failed to bound descendant-held output: %v", elapsed)
 	}
 }

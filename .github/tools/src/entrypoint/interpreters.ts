@@ -12,7 +12,7 @@ export type Interpreter = (typeof INTERPRETERS)[number];
 const PROBE_TIMEOUT_MS = 10_000;
 
 /** Result of one probe run; only the exit status and a spawn or timeout error matter. */
-export interface ProbeResult {
+interface ProbeResult {
   status: number | null;
   error?: Error;
 }

@@ -219,7 +219,7 @@ export interface Release {
   assets: ReleaseAsset[];
 }
 
-export interface GitObject {
+interface GitObject {
   type: string;
   sha: string;
 }

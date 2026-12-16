@@ -955,8 +955,7 @@ test(
 );
 
 test("stage module: refresh refuses a source that is not a Git checkout", async (t) => {
-  const f = createStageFixture(t),
-    plain = temporary(t),
+  const plain = temporary(t),
     cache = join(temporary(t), "cache");
   writeFileSync(join(plain, "file.txt"), "not a checkout\n");
   const s = sink();

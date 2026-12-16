@@ -122,7 +122,7 @@ export function policyLinks(prose: string): string[] {
   // Skip code spans before looking for inline links. The historic link audit only needs to recognize the target
   // suffix, but a required citation must have a label and must be navigable rather than an image.
   const tokens =
-    /(\x60+)(?!\x60)[^\r\n]*?(?<!\x60)\1(?!\x60)|(?<![!\\])\[[^\[\]\r\n]+(?<!\\)\]\(([^ \t\r\n)]+)(?:[ \t]+(?:"[^"\r\n]*"|'[^'\r\n]*'|\([^\r\n)]*\)))?\)/g;
+    /(\x60+)(?!\x60)[^\r\n]*?(?<!\x60)\1(?!\x60)|(?<![!\\])\[[^[\]\r\n]+(?<!\\)\]\(([^ \t\r\n)]+)(?:[ \t]+(?:"[^"\r\n]*"|'[^'\r\n]*'|\([^\r\n)]*\)))?\)/g;
   const citations = Array.from(prose.matchAll(tokens), (match) =>
     match[2] === undefined ? "" : "](" + match[2] + ")",
   ).join("\n");

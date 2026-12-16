@@ -207,7 +207,7 @@ export interface FrontmatterSeq {
 }
 
 /** One key of a mapping and its value. */
-export interface FrontmatterEntry {
+interface FrontmatterEntry {
   readonly key: string;
   readonly value: FrontmatterNode;
 }
@@ -228,7 +228,7 @@ export type FrontmatterNode =
 
 // Frontmatter is untrusted text and finding text reaches terminals and CI logs, where a control character could
 // rewrite the line it is printed on.
-const NON_PRINTABLE = /[\u0000-\u0008\u000a-\u001f\u007f-\u009f\u2028\u2029]/g;
+const NON_PRINTABLE = /(?!\t)[\p{Control}\u2028\u2029]/gu;
 
 /**
  * `text` with every C0 control but tab, DEL, every C1 control, U+2028 and U+2029 written as a `\uXXXX` escape, so

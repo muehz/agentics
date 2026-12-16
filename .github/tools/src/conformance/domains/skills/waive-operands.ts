@@ -3,10 +3,10 @@ import { isFileErrorOfKind } from "./files.ts";
 import { SkillsTreeModel } from "./tree-model.ts";
 import type { Family } from "./index.ts";
 
-export const WAIVE_OPERANDS_RULE = "flow-waive-operands";
+const WAIVE_OPERANDS_RULE = "flow-waive-operands";
 
 /** The record contract whose `## Operands` table lists every `waive` head and the file that emits it. */
-export const OPERANDS_FILE = "skills/execute/references/flow-state.md";
+const OPERANDS_FILE = "skills/execute/references/flow-state.md";
 
 /** One listed head and the repository path its **Emitted in** cell names first. */
 export type Operand = { head: string; emittedIn: string };
@@ -181,7 +181,7 @@ function compareText(a: string, b: string): number {
  * accepts a backticked item list; the first reads only explicit `waive` forms so an ordinary word is never taken for a
  * head. The scan covers the record contract too, so its examples stay listed heads. Findings sort by path, then line.
  */
-export function waiveOperandsRules(
+function waiveOperandsRules(
   repoRoot: string,
   tree = new SkillsTreeModel(repoRoot),
 ): Failure[] {

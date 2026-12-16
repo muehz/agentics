@@ -23,7 +23,7 @@ import { type DomainReport, reportDomain } from "./report.ts";
 export const SHORT_ANNOUNCEMENT = `conformance: short mode (${ENV_SHORT}=1)\n`;
 
 /** The stderr line that says fast mode skipped the module-test gates. It replaces the short-mode line, which fast implies. */
-export const FAST_ANNOUNCEMENT =
+const FAST_ANNOUNCEMENT =
   "conformance: fast mode (--fast) — the hooks module tests are NOT run; this is not a full audit\n";
 
 /** The exit code with --stale-review-exit-code when `docs` failed only on stale ledger reviews. */

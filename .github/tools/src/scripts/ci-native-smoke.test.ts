@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import YAML from "yaml";
 import {
   type CommandResult,
   type CommandRun,
@@ -12,6 +13,13 @@ import {
   main,
   makeArgs,
 } from "./ci-native-smoke.ts";
+import { platformArtifactName } from "./ci-platforms.ts";
+import {
+  lookupWorkflowStep,
+  runWorkflowStep,
+  workflowShellSkip,
+  type WorkflowStepData,
+} from "./testing/workflow-steps.ts";
 
 const MODULE = path.join(import.meta.dirname, "ci-native-smoke.ts");
 const BINARY = Buffer.from("not really a hook binary");
@@ -338,3 +346,225 @@ test("run as a script, the module sets the exit status", () => {
     /usage: ci-native-smoke\.ts build\|arch macos\|arch windows/,
   );
 });
+
+const WORKFLOW = ".github/workflows/validate-manual.yml";
+const RUN = { run: "12345678901234567890", attempt: "2" };
+const BUILD = "Build the hook binaries from source";
+
+// Exercise the actual workflow arguments against a mismatched binary and
+// the other CPU. Neither rejection should depend on a later dispatch error.
+function checkSmokeRejections(
+  t: test.TestContext,
+  runnerOs: string,
+  arch: string,
+  label: string,
+  buildStep: WorkflowStepData,
+  archStep: WorkflowStepData,
+) {
+  const name =
+    runnerOs === "Windows" ? "agx-windows-arm64.exe" : "agx-darwin-amd64";
+  const root = checkout(t, name);
+  const bad = fakes(root, name, {
+    binary: Buffer.from("wrong binary"),
+    uname: "arm64",
+  });
+  const env = {
+    RUNNER_OS: runnerOs,
+    RUNNER_ARCH: arch,
+    PROCESSOR_ARCHITECTURE: "AMD64",
+  };
+  function reject(step: WorkflowStepData) {
+    const [node, script, ...args] = step.run!.split(" ");
+    assert.equal(node, "node");
+    assert.equal(script, ".github/tools/src/scripts/ci-native-smoke.ts");
+    const lines: string[] = [];
+    const collect = (line: string) => lines.push(line);
+    const status = main(args, {
+      cwd: root,
+      run: bad.run,
+      env,
+      write: collect,
+      report: collect,
+    });
+    assert.equal(status, 1, step.name);
+    return lines.join("\n");
+  }
+  assert.ok(
+    reject(buildStep).startsWith(
+      `ci-native-smoke: hash of hooks/bin/${name} is `,
+    ),
+  );
+  assert.ok(reject(archStep).includes(`on ${label}, got`));
+}
+
+for (const [suite, label, runnerOs, arch] of [
+  ["dispatch", "windows-latest", "Windows", "X64"],
+  ["smoke", "macos-15-intel", "macOS", "X64"],
+  ["smoke", "windows-11-arm", "Windows", "ARM64"],
+] as const) {
+  test(`scheduled ${suite} on ${label} needs every native check before publishing success`, async (t) => {
+    const source = fs.readFileSync(
+      path.resolve(import.meta.dirname, "../../../..", WORKFLOW),
+      "utf8",
+    );
+    const doc = YAML.parse(source) as Record<string, unknown>;
+    const dispatch = suite === "dispatch";
+    const job = dispatch ? "validate-windows-dispatch" : "native-hook-smoke";
+    const lookup = (name: string) =>
+      lookupWorkflowStep(doc, WORKFLOW, job, name);
+    const upload = lookup("Upload platform receipt").step;
+    const writer = lookup("Write platform receipt");
+    const steps = writer.job.steps as WorkflowStepData[];
+    assert.equal(writer.job["runs-on"], dispatch ? label : "${{ matrix.os }}");
+    assert.equal(upload.uses, "actions/upload-artifact@v7.0.2");
+    assert.equal(upload.with?.["if-no-files-found"], "error");
+    assert.ok(steps.indexOf(upload) > steps.indexOf(writer.step));
+    const archCheck = `Confirm the runner is the target architecture (${runnerOs})`;
+    const required = dispatch
+      ? [
+          BUILD,
+          "cmd dispatches the built binary and denies",
+          "benign payload passes silently through the binary",
+          "missing binary fails closed for the guard",
+          "cmd fetches a missing binary through fetch-hook.ps1",
+          "Twin tables under Windows PowerShell 5.1",
+        ]
+      : [
+          BUILD,
+          archCheck,
+          `Run the native binary directly (${runnerOs})`,
+          `command-guardian dispatch smoke (${runnerOs})`,
+        ];
+    const outcomes: Record<string, { outcome?: string; conclusion: string }> =
+      {};
+    const runner = {
+      os: String(runnerOs),
+      arch: String(arch),
+      temp: tempDir(t),
+    };
+    const github = { event_name: "schedule" };
+    const matrix = { os: dispatch ? "" : label };
+    let cancelled = false;
+    // These workflow conditions use only the expression subset shared with JavaScript.
+    function enabled(step: WorkflowStepData) {
+      if (!step.if) return true;
+      const expression = step.if.replace(/^\${{|}}$/g, "");
+      return new Function(
+        "github",
+        "runner",
+        "matrix",
+        "steps",
+        "cancelled",
+        "success",
+        `return (${expression})`,
+      )(
+        github,
+        runner,
+        matrix,
+        outcomes,
+        () => cancelled,
+        () => !cancelled,
+      );
+    }
+    for (const step of steps) {
+      if (!step.id) continue;
+      outcomes[step.id] = { outcome: "skipped", conclusion: "success" };
+    }
+    for (const name of required) {
+      const step = lookup(name).step;
+      assert.ok(
+        step.id && step.run && steps.indexOf(step) < steps.indexOf(writer.step),
+        name,
+      );
+      assert.equal(enabled(step), true, name);
+      outcomes[step.id]!.outcome = "success";
+    }
+    assert.equal(enabled(writer.step), true);
+    assert.ok(writer.step.id);
+    const written = outcomes[writer.step.id]!;
+    for (const outcome of ["skipped", "failure", "cancelled", ""]) {
+      written.outcome = outcome;
+      assert.equal(enabled(upload), false, `receipt writer: ${outcome}`);
+    }
+    written.outcome = "success";
+    assert.equal(enabled(upload), true);
+    for (const event of ["workflow_dispatch", "pull_request", "push"]) {
+      github.event_name = event;
+      assert.equal(enabled(writer.step), false);
+      assert.equal(enabled(upload), false);
+      if (event === "workflow_dispatch")
+        for (const name of required)
+          assert.equal(enabled(lookup(name).step), true, name);
+    }
+    github.event_name = "schedule";
+    cancelled = true;
+    assert.equal(enabled(writer.step), false);
+    assert.equal(enabled(upload), false);
+    cancelled = false;
+    runner.arch = arch === "X64" ? "ARM64" : "X64";
+    assert.equal(enabled(writer.step), false, "wrong CPU");
+    runner.arch = arch;
+    runner.os = "Linux";
+    assert.equal(enabled(writer.step), false, "wrong OS");
+    runner.os = runnerOs;
+    if (!dispatch) {
+      matrix.os =
+        label === "windows-11-arm" ? "macos-15-intel" : "windows-11-arm";
+      assert.equal(enabled(writer.step), false, "wrong matrix leg");
+      matrix.os = label;
+      checkSmokeRejections(
+        t,
+        runnerOs,
+        arch,
+        label,
+        lookup(BUILD).step,
+        lookup(archCheck).step,
+      );
+    }
+    for (const name of required) {
+      const result = outcomes[lookup(name).step.id!]!;
+      for (const outcome of ["failure", "skipped", "cancelled", undefined]) {
+        result.outcome = outcome;
+        assert.equal(enabled(writer.step), false, `${name}: ${outcome}`);
+      }
+      result.outcome = "success";
+    }
+    assert.equal(enabled(writer.step), true);
+    const receipt = {
+      ...RUN,
+      suite,
+      os: label,
+      check: "",
+      workspace: "",
+      shard: "",
+      conclusion: "success",
+    };
+    function expand(template: unknown) {
+      assert.ok(typeof template === "string");
+      return template
+        .replaceAll("${{ github.run_id }}", RUN.run)
+        .replaceAll("${{ github.run_attempt }}", RUN.attempt)
+        .replaceAll("${{ matrix.os }}", matrix.os)
+        .replaceAll("${{ runner.temp }}", runner.temp);
+    }
+    assert.equal(expand(upload.with?.name), platformArtifactName(receipt));
+    const file = expand(upload.with?.path);
+    assert.equal(path.resolve(file), path.join(runner.temp, "receipt.json"));
+    await t.test(
+      "the checked shell writes the uploaded record",
+      { skip: workflowShellSkip(writer) },
+      () => {
+        const result = runWorkflowStep(writer, {
+          cwd: runner.temp,
+          env: {
+            ...process.env,
+            RUNNER_TEMP: runner.temp,
+            RECEIPT: expand(writer.step.env?.RECEIPT),
+          },
+        });
+        assert.equal(result.status, 0, result.stderr);
+        assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), receipt);
+      },
+    );
+  });
+}

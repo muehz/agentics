@@ -45,8 +45,8 @@ host-level or project-level config.
 │       ├── release.md              # gh-aw source for release publication
 │       ├── validate.yml            # Validation entry point: PR metadata, checks, tests, the summary gate
 │       ├── validate-coverage.yml   # Called by validate.yml: Go and TypeScript coverage, never on a pull request
-│       ├── validate-manual.yml     # Called by validate.yml on manual dispatch: macOS and Windows hook checks
-│       └── validate-mutation.yml   # Called by validate.yml on manual dispatch: report-only mutation testing
+│       ├── validate-manual.yml     # Weekly and manual macOS and Windows hook checks
+│       └── validate-mutation.yml   # Full weekly and manual mutation matrix and manual report
 ├── bin/                            # The agx launcher; selects hooks/bin/agx-<os>-<arch> under the plugin root
 │   ├── agx                         # POSIX sh launcher (Bash and Git Bash)
 │   └── agx.exe                     # Native Windows launcher, built from hooks/go/cmd/launcher
@@ -132,8 +132,8 @@ The Go rules run in the TypeScript conformance `repo` domain. The other four run
 which `npm run plugin:validate` also runs.
 
 The path filter in `.github/tools/src/scripts/ci-areas.ts` decides whether a pull request or a push to `main` runs the
-`go-suite` job and its race and fuzz legs, and which workspaces of the `ts-suite` job it runs. The macOS and Windows
-jobs run only on manual dispatch. Each runs when any of its input areas changed:
+`go-suite` job and its race and fuzz legs, and which workspaces of the `ts-suite` job it runs. These events run on
+Ubuntu. Weekly and manual runs cover all areas and add macOS and Windows. The filter uses these inputs:
 
 | Job or shard                    | Runs when any of these areas changed |
 | ------------------------------- | ------------------------------------ |
@@ -348,12 +348,15 @@ and the `node:test` suite of the TypeScript dev tools in `.github/tools/`, which
 `npm ci --ignore-scripts` does; otherwise the step reports it as skipped. The eval engine lives in
 `.github/tools/evals/` and has its own CI workflows (`.github/workflows/evals-ci.yml` and `evals-native.yml`). The
 conformance `skills` domain runs `evals check` directly through `.github/tools/evals/src/cli/main.ts` from the trusted
-auditor checkout on every run, including CI. Each run ends with a `=== Timing summary ===` of every stage.
-`npm run plugin:validate:fast` is the edit-loop mode: it passes `--fast` to the `hooks` run (the domain then calls
-`hooktool audit --skip-tests`) and sets `AGX_CONFORMANCE_SHORT=1` for the `all --exclude hooks` run, and it skips the
-tools test suite. It still needs Go (for the hook verifier) and Node in the `engines.node` range. A pull request needs
-the full `--validate`. Installing the plugin does not need a Go toolchain: the install paths run `cli.ts manifests`, the
-fast `manifests` domain only, and the CLI setup path stops with one line naming the range when Node is outside it.
+auditor checkout on every run, including CI. It also checks the record, digests, banks and tolerated exceptions offline.
+Without `AGX_EVAL_BASE`, a local run reports that it checked only the snapshot. The
+[offline checks](../.github/evals/README.md#offline-checks) guide covers history and parity with the in-repo engine.
+Each run ends with a `=== Timing summary ===` of every stage. `npm run plugin:validate:fast` is the edit-loop mode: it
+passes `--fast` to the `hooks` run (the domain then calls `hooktool audit --skip-tests`) and sets
+`AGX_CONFORMANCE_SHORT=1` for the `all --exclude hooks` run, and it skips the tools test suite. It still needs Go (for
+the hook verifier) and Node in the `engines.node` range. A pull request needs the full `--validate`. Installing the
+plugin does not need a Go toolchain: the install paths run `cli.ts manifests`, the fast `manifests` domain only, and the
+CLI setup path stops with one line naming the range when Node is outside it.
 
 `.github/workflows/validate.yml` defines the validation jobs. PRs run the cheap checks and the conformance rule legs
 every time. The `scope` job reads the immutable Git base, head and merge trees: only a complete, allowlisted asset-only
@@ -362,15 +365,14 @@ change can skip the test families entirely. A change whose other paths all sit i
 mode changes and uncertain history select full coverage. Each test suite runs once on a pull request, on Ubuntu and
 without coverage reports. A skills-only change runs `go-suite`, whose hook tests read skills, but neither `ts-suite` nor
 the race and fuzz legs: the tools tests that read the real skills tree repeat the conformance rules, which always run.
-Only a manual dispatch runs the macOS and Windows jobs: it widens `go-suite` and `ts-suite` to every OS, runs
-`validate-windows-dispatch` and `native-hook-smoke`, and selects full coverage without a diff. Pull requests, pushes and
-the weekly schedule skip those jobs, which cost several times an Ubuntu minute. A push to `main` is classified the same
-way as a pull request, from the last commit whose push run succeeded to the pushed commit, so it runs the shards that
-read the changed areas, with coverage. The `scope` job finds that commit through the Actions API; with no such commit, a
-failed lookup, or one that is not an ancestor of the push, the push selects full coverage. A new revision cancels an
-older run of the same PR, and a newer push cancels an older push run; the next push's diff still starts at the last
-validated commit, so it covers what the cancelled run left untested. Schedule and manual runs have separate concurrency
-groups. The Go coverage report on `main` updates only on a push that runs every shard.
+Weekly and manual runs widen `go-suite` and `ts-suite` to every OS, run `validate-windows-dispatch` and
+`native-hook-smoke`, and select full coverage without a diff. Pushes stay on Ubuntu. A push to `main` is classified like
+a pull request, from the last commit whose push run succeeded to the pushed commit, so it runs the shards that read the
+changed areas, with coverage. The `scope` job finds that commit through the Actions API; with no such commit, a failed
+lookup, or one that is not an ancestor of the push, the push selects full coverage. A new revision cancels an older run
+of the same PR, and a newer push cancels an older push run; the next push's diff still starts at the last validated
+commit, so it covers what the cancelled run left untested. Schedule and manual runs have separate concurrency groups.
+The Go coverage report on `main` updates only on a push that runs every shard.
 
 - `scope`: conservative change classification, with fixed full-coverage fallback outputs on uncertainty.
 
@@ -380,17 +382,41 @@ groups. The Go coverage report on `main` updates only on a push that runs every 
   `Manifests`, `Docs`, `Repo` and `Hooks`. The hooks leg passes `--fast` through the action's `skip-module-tests` input,
   so the hook auditor checks gofmt, vet, the schema, freshness, the byte-for-byte rebuild of the six hook binaries and
   the launcher, and the dispatch smoke, and leaves the module tests to `go-suite`. The skills leg also tests the code
-  examples in forge's MCP security checklist, including on skill-only changes. Maintainers still run full validation
-  locally.
+  examples in forge's MCP security checklist and checks synthetic eval vectors against both the offline rules and the
+  trusted in-repo CLI. On every PR, including forks and asset-only changes, Skills fetches the merge and its parents. It
+  verifies the merge ID and first parent against the event and rejects new tolerated rows by full row, path and
+  occurrence count. Unavailable history fails the audit. Maintainers still run full validation locally.
+
+    **Check / Manifests** runs on every Validate event, including fork and docs-only PRs, with read-only contents
+    access. Its job summary shows the repository manifest rules and each pinned native validator's version and status.
+    Both providers report after a repository rule failure, and either an enabled native check or the repository rules
+    can fail the job. Both current pins report `native validation unsupported` without downloading a provider in CI.
+    This status records the capability review and gives no native pass credit.
+
+    To rotate a pin, follow the executable and checksum instructions in the
+    [Copilot CLI](surfaces/copilot-cli.md#no-native-validator) and [Codex](surfaces/codex.md#manifest-validation)
+    guides. On Ubuntu 24.04 x64, replay `node .github/tools/src/scripts/ci-provider-native.ts qualify` offline with both
+    verified executables on `PATH`. Update the pin, reviewed command inventory, and guide evidence together. Before
+    enabling a validator, verify that it runs without credentials and without modifying the checkout, accepts a valid
+    manifest, and rejects a malformed control. Provide the exact verified executable on the Manifests leg for each
+    enabled pin. A broken enabled pin fails the check.
+
 - `go-suite` (`Test / Go`): every Go test of the `hooks/go` module, as matrix legs. `tests` runs the full non-short
   tests, enforces the 90% statement-coverage floor and records the coverage profile on Ubuntu, and rebuilds the six hook
   binaries and launcher and checks the resulting diff; `race` reruns them under `-race`; `fuzz` runs each fuzz target
-  and uploads any crasher as the `fuzz-crashers` artifact. It runs on pull requests too. Manual dispatch adds macOS and
-  Windows `tests` legs.
+  and uploads any crasher as the `fuzz-crashers` artifact. Race and fuzz run only on Ubuntu. Weekly and manual runs add
+  macOS and Windows `tests` legs.
 - `ts-suite`: the scoped, uninstrumented tools suite on Ubuntu, with the typecheck of every npm workspace and the area
-  boundaries. Manual dispatch also runs macOS and Windows. Windows uses three tools shards. Each Windows shard runs two
+  boundaries. Weekly and manual runs add macOS and Windows. Windows uses three tools shards. Each Windows shard runs two
   test files at once by default. A manual dispatch can select four for a timing comparison. The pinned Go toolchain
-  builds the tools fixtures. No job runs the eval engine or its tests.
+  builds the tools fixtures. CI runs offline engine checks and skips model evaluations.
+- `go-analysis` and `tools-analysis` run [static analysis](../CONTRIBUTING.md#static-analysis) independently on Ubuntu.
+  Each uses the same published selection proof as its suite. Only a proven empty Go shard list or tools workspace list
+  skips the corresponding analysis on a pull request or push. Missing or inconsistent evidence runs both analyses and
+  Summary reports the selection error. Weekly and manual runs require both.
+- `weekly-advisories` runs only on schedule. Its final step reads the
+  [trusted maintainer report](../CONTRIBUTING.md#weekly-advisory-report) and expected data revision from Actions
+  variables. The reader makes no provider request. Only a valid clean report for the scheduled checkout passes.
 - `coverage-report`: converts the hooks coverage profile to Cobertura with
   `.github/tools/src/coverage/cli.ts goprofile`. It holds a read-only token, fails on a missing profile, reports
   coverage and gates nothing.
@@ -408,24 +434,49 @@ groups. The Go coverage report on `main` updates only on a push that runs every 
 - `validate-windows-dispatch`: the real `cmd.exe` hook dispatch path. It rebuilds all six hook binaries and the
   `bin/agx.exe` launcher and fails on `git diff --exit-code -- hooks/ bin/`. It also verifies the Windows host binary's
   recorded checksum, and runs the find-polluter and planning-protection test tables under Windows PowerShell 5.1. The
-  job runs on manual dispatch only.
-- `native-hook-smoke`: on manual dispatch only, on `macos-15-intel` and `windows-11-arm`, builds and checksum-verifies
-  the host binary, confirms the runner's architecture, and smokes the native binary and `run-hook.cmd` dispatch.
+  job runs weekly and on manual dispatch on Windows x64.
+- `native-hook-smoke`: weekly and on manual dispatch, on `macos-15-intel` and `windows-11-arm`, builds and
+  checksum-verifies the host binary, confirms the runner's architecture, and smokes the native binary and `run-hook.cmd`
+  dispatch.
 - `pr-metadata` and `pr-version-fields`: pull-request-only checks of the title, the description, and the manifest
   version fields. `pr-metadata` passes the release level it previews to `validation-summary`.
-- `coverage`, `manual`, and `mutation`: call jobs for `validate-coverage.yml`, `validate-manual.yml`, and
-  `validate-mutation.yml`. Each groups jobs that most events skip, so a skipped group shows as one entry. `coverage`
-  holds the Go and TypeScript coverage jobs and never runs on a pull request; `manual` holds `validate-windows-dispatch`
-  and `native-hook-smoke`; `mutation` holds the report-only mutation jobs. The last two run on manual dispatch only.
-- `validation-summary`: compares actual outcomes with the selected job inventory; missing or unexpected skipped work
-  fails the summary. The PR-only jobs are expected to skip on backstops. `go-suite` is expected to skip on pull
-  requests. `manual` is expected to skip on every event but a manual dispatch, where it succeeds. It does not wait on
-  `coverage` or `mutation`, which gate nothing. Its run page summary leads with the verdict, shows a pull request's
-  release level, and lists each check under its display name.
+- `coverage` calls `validate-coverage.yml` outside pull requests. `manual` calls the Windows dispatch and native smoke
+  jobs in `validate-manual.yml` weekly and on manual dispatch.
+- `mutation` and `weekly-matrix` call `validate-mutation.yml` on manual dispatch and the weekly schedule respectively.
+  PRs and pushes skip both. Manual runs can reuse cached Stryker results or request `fresh`. Their `Mutation / Summary`
+  reads indexed artifacts and stays outside weekly history. Weekly runs bypass the results cache and force Stryker to
+  test every mutant.
+- `validation-summary`: compares outcomes with the selected job inventory. Missing jobs and unexpected skips fail the
+  summary. PRs and pushes can skip suites only with a validated selection and must skip `manual`. Weekly and manual runs
+  require both suites and `manual`. Summary also enforces the selected analyses and weekly report. It excludes coverage
+  and mutation. The run page shows the verdict, the release level on PRs and each check under its display name.
+- `weekly-verdict` runs only on schedule. It requires `validation-summary` and `weekly-mutation` to succeed and checks
+  the publication step's actual outcome. A skip or failure in any of the three fails the verdict.
 
-Every display name starts with its group (`Setup`, `PR`, `Check`, `Test`, `Coverage`, `Manual`, `Mutation`, `Summary`)
-and a `/`, the separator GitHub already puts between a call job and the jobs it calls. A matrix job's name carries no
-matrix expression, so GitHub appends the matrix values when it runs and shows the plain name when it is skipped.
+On schedule, each platform leg uploads its own `receipt.json`. Summary downloads separate artifact directories for the
+run ID and attempt. It checks artifact names and compares the receipts with the independent roster in
+`.github/tools/src/scripts/ci-platforms.ts`. The roster requires five Go legs, five TypeScript legs, Windows x64
+dispatch and both native smoke targets. Summary lists the verified identities or names discrepancies, including missing
+and duplicate legs. A failed download, stale receipt or unsuccessful leg fails weekly validation.
+
+The weekly matrix uploads `mutation-<run>-<attempt>-<target>` even for partial diagnostics. Only successful tools with
+raw output get a `receipt.json` binding the target, attempt and report digest. `weekly-mutation` (**Weekly mutation
+evidence**) runs `.github/tools/src/scripts/mutation-report.ts --weekly` on separate artifact directories from this
+attempt. It checks the five gremlins and four Stryker targets against `mutation-weekly.ts`, including an independent Go
+package listing for `rest`. Missing or invalid evidence fails the job and leaves observed survivors unclassified.
+Complete reports publish unfiltered counts in `weekly-mutation-<run>-<attempt>/record.json`.
+
+Only the comparison job needs read-only Actions history access for mutation testing. It selects the latest earlier
+comparable scheduled run of Validate on this repository's default branch, considering each run's latest completed
+attempt. The evidence job and upload must have succeeded, even if another check failed. Format, versions, targets,
+settings and exclusions must match. Missing, expired or incompatible history can leave survivors unclassified while the
+current record seeds a later comparison. The current ledger filters both runs before the reporter highlights increased
+counts. Survivors are advisory. [Triage](../CONTRIBUTING.md#mutation-testing) starts with the named evidence issues,
+then tests for observable behavior changes before recording equivalents.
+
+Grouped display names use `/`, the separator GitHub already puts between a call job and the jobs it calls. A matrix
+job's name carries no matrix expression, so GitHub appends the matrix values when it runs and shows the plain name when
+it is skipped.
 
 PRs receive read-only cache access; push, scheduled, and manually dispatched runs on `main` may save caches. A manual
 cold run disables caching. Cache identity includes the relevant Go module files, with OS, architecture and toolchain

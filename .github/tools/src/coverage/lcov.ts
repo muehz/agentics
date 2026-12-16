@@ -1,7 +1,7 @@
 import { posix } from "node:path";
 import { inCoverageScope } from "./scope.ts";
 
-export interface FileCoverage {
+interface FileCoverage {
   lines: Map<number, number>;
   branches: Map<string, number>;
 }

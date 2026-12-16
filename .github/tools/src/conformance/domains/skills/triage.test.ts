@@ -156,7 +156,7 @@ test("the green fixture passes", async () => {
 test("the source stays ASCII", () => {
   for (const file of ["triage.ts", "triage.test.ts"]) {
     const text = readFileSync(new URL(file, import.meta.url), "utf8");
-    assert.equal(/[^\x00-\x7f]/.test(text), false, file);
+    assert.equal(/\P{ASCII}/u.test(text), false, file);
   }
 });
 

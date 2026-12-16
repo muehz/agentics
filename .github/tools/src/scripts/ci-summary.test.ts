@@ -6,12 +6,17 @@ import { spawnSync } from "node:child_process";
 import test from "node:test";
 import YAML from "yaml";
 import {
+  findInterpreter,
+  requireInterpreter,
+} from "../entrypoint/interpreters.ts";
+import {
   SUMMARY_JOBS,
   JOB_ORDER,
   expectedJobResult,
   planFor,
   validateSelection,
 } from "./ci-areas.ts";
+import { platformArtifactName, type PlatformReceipt } from "./ci-platforms.ts";
 
 interface TestJob {
   result: string;
@@ -45,9 +50,19 @@ const CHEAP = [
   "gh-aw-lock-drift",
 ] as const;
 const NATIVE = ["go-suite", "ts-suite"] as const;
+const ANALYSIS = ["go-analysis", "tools-analysis"] as const;
+const WEEKLY = ["weekly-advisories"] as const;
 const POST_MERGE = ["manual"] as const;
 const PR_ONLY = ["pr-metadata", "pr-version-fields"] as const;
-const ALL = ["scope", ...CHEAP, ...NATIVE, ...POST_MERGE, ...PR_ONLY] as const;
+const ALL = [
+  "scope",
+  ...CHEAP,
+  ...NATIVE,
+  ...ANALYSIS,
+  ...WEEKLY,
+  ...POST_MERGE,
+  ...PR_ONLY,
+] as const;
 const IDS = {
   base: "a".repeat(40),
   head: "b".repeat(40),
@@ -111,12 +126,16 @@ function makeNeeds({
     }),
   };
   for (const id of CHEAP) needs[id] = job("success");
-  // A manual dispatch is the only event that runs the post-merge jobs.
-  for (const id of NATIVE) needs[id] = job(nativeResult || "success");
+  for (const id of [...NATIVE, ...ANALYSIS])
+    needs[id] = job(nativeResult || "success");
+  for (const id of WEEKLY)
+    needs[id] = job(event === "schedule" ? "success" : "skipped");
   for (const id of POST_MERGE)
     needs[id] = job(
       postMergeResult ||
-        (event === "workflow_dispatch" ? "success" : "skipped"),
+        (event === "schedule" || event === "workflow_dispatch"
+          ? "success"
+          : "skipped"),
     );
   for (const id of PR_ONLY)
     needs[id] = job(event === "pull_request" ? "success" : "skipped");
@@ -141,10 +160,43 @@ function readIfFile(file: string): string {
   }
 }
 
+const weeklyRun = { run: "12345678901234567890", attempt: "2" };
+const weeklyReceipts: PlatformReceipt[] = [
+  ["go", "ubuntu-latest", "tests"],
+  ["go", "ubuntu-latest", "race"],
+  ["go", "ubuntu-latest", "fuzz"],
+  ["go", "xcode-27", "tests"],
+  ["go", "windows-latest", "tests"],
+  ["ts", "ubuntu-latest", "", "ts-tools", "1"],
+  ["ts", "xcode-27", "", "ts-tools", "1"],
+  ["ts", "windows-latest", "", "ts-tools", "1"],
+  ["ts", "windows-latest", "", "ts-tools", "2"],
+  ["ts", "windows-latest", "", "ts-tools", "3"],
+  ["dispatch", "windows-latest"],
+  ["smoke", "macos-15-intel"],
+  ["smoke", "windows-11-arm"],
+].map(([suite = "", os = "", check = "", workspace = "", shard = ""]) => ({
+  ...weeklyRun,
+  suite,
+  os,
+  check,
+  workspace,
+  shard,
+  conclusion: "success",
+}));
+
+function receiptLabel({ suite, os, check, workspace, shard }: PlatformReceipt) {
+  return [suite, os, check, workspace, shard].filter(Boolean).join("/");
+}
+
 function invoke(
   needs: unknown,
   event = "pull_request",
-  options: { summaryFile?: string } = {},
+  options: {
+    summaryFile?: string;
+    env?: NodeJS.ProcessEnv;
+    damage?: (directory: string) => void;
+  } = {},
 ) {
   const directory = fs.mkdtempSync(
     path.join(os.tmpdir(), "agentics-ci-summary-"),
@@ -152,6 +204,15 @@ function invoke(
   const needsFile = path.join(directory, "needs.json");
   const summaryFile = options.summaryFile || path.join(directory, "summary.md");
   fs.writeFileSync(needsFile, JSON.stringify(needs));
+  const platformDir = path.join(directory, "ci-platforms");
+  if (event === "schedule") {
+    for (const receipt of weeklyReceipts) {
+      const dir = path.join(platformDir, platformArtifactName(receipt));
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, "receipt.json"), JSON.stringify(receipt));
+    }
+    options.damage?.(platformDir);
+  }
   const result = spawnSync(
     process.execPath,
     [
@@ -171,6 +232,11 @@ function invoke(
         AGX_CI_NEEDS_JSON: fs.readFileSync(needsFile, "utf8"),
         GITHUB_EVENT_NAME: event,
         GITHUB_STEP_SUMMARY: summaryFile,
+        GITHUB_RUN_ID: weeklyRun.run,
+        GITHUB_RUN_ATTEMPT: weeklyRun.attempt,
+        AGX_PLATFORM_DIR: platformDir,
+        AGX_PLATFORM_DOWNLOAD: event === "schedule" ? "success" : "skipped",
+        ...options.env,
       },
     },
   );
@@ -190,6 +256,196 @@ function assertRed(
   );
   assert.match(`${result.stdout}\n${result.stderr}`, pattern);
 }
+
+test("weekly Summary names each missing receipt despite successful aggregate jobs", () => {
+  for (const receipt of weeklyReceipts) {
+    const identity = receiptLabel(receipt);
+    const result = invoke(makeNeeds({ event: "schedule" }), "schedule", {
+      damage: (dir) =>
+        fs.rmSync(path.join(dir, platformArtifactName(receipt)), {
+          recursive: true,
+        }),
+    });
+    assertRed(
+      result,
+      new RegExp("Missing weekly platform receipt for " + identity),
+    );
+    assert.ok(
+      result.summary.includes(
+        "Missing weekly platform receipt for " + identity,
+      ),
+    );
+  }
+});
+
+test("weekly Summary validates the artifact name, directory and receipt contents", () => {
+  const shard = weeklyReceipts.find((receipt) => receipt.shard === "3")!;
+  const artifact = platformArtifactName(shard);
+  const cases: [string, (dir: string, file: string) => void, RegExp][] = [
+    [
+      "wrong name",
+      (dir) => fs.renameSync(dir, dir + "-other"),
+      /artifact name.*ts\/windows-latest\/ts-tools\/3/,
+    ],
+    [
+      "missing file",
+      (_, file) => fs.unlinkSync(file),
+      /Malformed platform artifact/,
+    ],
+    [
+      "extra file",
+      (dir) => fs.writeFileSync(path.join(dir, "other"), ""),
+      /Malformed platform artifact/,
+    ],
+    [
+      "broken JSON",
+      (_, file) => fs.writeFileSync(file, "{"),
+      /Malformed platform artifact/,
+    ],
+    [
+      "empty",
+      (_, file) => fs.writeFileSync(file, ""),
+      /Malformed platform artifact/,
+    ],
+    [
+      "bad record",
+      (_, file) => fs.writeFileSync(file, "{}"),
+      /Malformed platform receipt/,
+    ],
+    [
+      "duplicate",
+      (_, file) =>
+        fs.writeFileSync(file, JSON.stringify({ ...shard, shard: "2" })),
+      /Duplicate weekly platform receipt for ts\/windows-latest\/ts-tools\/2/,
+    ],
+    [
+      "unexpected",
+      (_, file) =>
+        fs.writeFileSync(file, JSON.stringify({ ...shard, shard: "4" })),
+      /Unexpected weekly platform ts\/windows-latest\/ts-tools\/4/,
+    ],
+    [
+      "old run",
+      (_, file) =>
+        fs.writeFileSync(file, JSON.stringify({ ...shard, run: "1" })),
+      /belongs to run 1/,
+    ],
+    [
+      "old attempt",
+      (_, file) =>
+        fs.writeFileSync(file, JSON.stringify({ ...shard, attempt: "1" })),
+      /belongs to attempt 1/,
+    ],
+    ...["failure", "skipped", "cancelled"].map(
+      (conclusion): (typeof cases)[number] => [
+        conclusion,
+        (_, file) =>
+          fs.writeFileSync(file, JSON.stringify({ ...shard, conclusion })),
+        new RegExp("ts/windows-latest/ts-tools/3 concluded " + conclusion),
+      ],
+    ),
+  ];
+  for (const [label, change, problem] of cases) {
+    const result = invoke(makeNeeds({ event: "schedule" }), "schedule", {
+      damage: (dir) =>
+        change(
+          path.join(dir, artifact),
+          path.join(dir, artifact, "receipt.json"),
+        ),
+    });
+    assertRed(result, problem);
+    assert.match(result.summary, problem, label);
+    assert.match(result.summary, /ts\/windows-latest\/ts-tools\/3/, label);
+  }
+});
+
+test("weekly Summary rejects incomplete downloads and still names missing legs after a job failure", () => {
+  for (const outcome of ["failure", "skipped", "cancelled", ""]) {
+    const result = invoke(makeNeeds({ event: "schedule" }), "schedule", {
+      env: { AGX_PLATFORM_DOWNLOAD: outcome },
+    });
+    assertRed(result, /platform-download/);
+  }
+  for (const directory of ["missing", "empty", "unexpected"]) {
+    const needs = makeNeeds({ event: "schedule", postMergeResult: "failure" });
+    const result = invoke(needs, "schedule", {
+      env: { AGX_PLATFORM_DOWNLOAD: "failure" },
+      damage: (dir) => {
+        fs.rmSync(dir, { recursive: true });
+        if (directory !== "missing") fs.mkdirSync(dir);
+        if (directory === "unexpected")
+          fs.writeFileSync(path.join(dir, "receipt.json"), "{}");
+      },
+    });
+    assertRed(result, /post-merge-job:manual/);
+    assert.match(result.summary, /platform-download/);
+    assert.equal(
+      result.summary.match(/Missing weekly platform receipt for/g)?.length,
+      13,
+    );
+    assert.match(result.summary, /smoke\/windows-11-arm/);
+    if (directory === "unexpected")
+      assert.match(result.summary, /Malformed platform artifact/);
+  }
+});
+
+test("weekly Summary binds evidence to the runner's run and attempt", () => {
+  for (const [env, problem] of [
+    [{ GITHUB_RUN_ID: "99" }, /belongs to run .*expected 99/],
+    [{ GITHUB_RUN_ATTEMPT: "3" }, /belongs to attempt .*expected 3/],
+    [{ GITHUB_RUN_ID: "" }, /positive decimal strings/],
+    [{ GITHUB_RUN_ATTEMPT: "" }, /positive decimal strings/],
+    [{ AGX_PLATFORM_DIR: "" }, /Missing weekly platform receipt/],
+  ] as const) {
+    assertRed(
+      invoke(makeNeeds({ event: "schedule" }), "schedule", { env }),
+      problem,
+    );
+  }
+});
+
+function omitDispatchReceipt(dir: string) {
+  const dispatch = weeklyReceipts.find(
+    (receipt) => receipt.suite === "dispatch",
+  )!;
+  fs.rmSync(path.join(dir, platformArtifactName(dispatch)), {
+    recursive: true,
+  });
+}
+
+test("a renamed weekly job reports both job errors and the missing receipt safely", () => {
+  for (const [name, diagnostic] of [
+    ["native-checks", "unknown-job:native-checks"],
+    ["native`\n## injected", "unknown-job:invalid-name"],
+  ] as const) {
+    const needs = makeNeeds({ event: "schedule" });
+    needs[name] = needs.manual;
+    Reflect.deleteProperty(needs, "manual");
+    const result = invoke(needs, "schedule", { damage: omitDispatchReceipt });
+    assert.equal(result.status, 1);
+    for (const output of [result.stderr, result.summary]) {
+      assert.ok(output.includes(diagnostic), output);
+      assert.match(output, /missing-job:manual/);
+      assert.match(
+        output,
+        /Missing weekly platform receipt for dispatch\/windows-latest/,
+      );
+      assert.doesNotMatch(output, /injected/);
+    }
+  }
+});
+
+test("an omitted weekly job cannot hide a missing receipt", () => {
+  const needs = makeNeeds({ event: "schedule" });
+  Reflect.deleteProperty(needs, "manual");
+  const result = invoke(needs, "schedule", { damage: omitDispatchReceipt });
+  assertRed(result, /missing-job:manual/);
+  assert.match(result.summary, /missing-job:manual/);
+  assert.match(
+    result.summary,
+    /Missing weekly platform receipt for dispatch\/windows-latest/,
+  );
+});
 
 function areaNeeds({
   areas,
@@ -213,6 +469,8 @@ function areaNeeds({
   needs.scope.outputs.race = String(planFor(areas.split(",")).race);
   needs["go-suite"] = job(goSuite);
   needs["ts-suite"] = job(tsSuite);
+  needs["go-analysis"] = job(goSuite);
+  needs["tools-analysis"] = job(tsSuite);
   return withSchedule(needs);
 }
 
@@ -391,6 +649,8 @@ function pushNeeds({
   }
   needs["go-suite"] = job(plan.shards.length > 0 ? "success" : "skipped");
   needs["ts-suite"] = job(plan.tsShards.length > 0 ? "success" : "skipped");
+  needs["go-analysis"] = job(needs["go-suite"].result);
+  needs["tools-analysis"] = job(needs["ts-suite"].result);
   for (const id of POST_MERGE) needs[id] = job("skipped");
   return withSchedule(needs);
 }
@@ -479,6 +739,13 @@ test("complete provider selections preserve successful summary bytes and job ord
         "| --- | --- | --- | --- |",
         ...rows,
         "",
+        ...(event === "schedule"
+          ? [
+              "Weekly platforms: " +
+                weeklyReceipts.map(receiptLabel).join(", "),
+              "",
+            ]
+          : []),
         "<details><summary>Change selection</summary>",
         "",
         `Event: \`${event}\`  `,
@@ -532,12 +799,15 @@ test("missing or contradictory reduced evidence requires every native suite", ()
       ...NATIVE.filter((id) => needs[id].result !== "success").map(
         (id) => `native-job:${id}`,
       ),
+      ...ANALYSIS.filter((id) => needs[id].result !== "success").map(
+        (id) => `analysis-job:${id}`,
+      ),
     ];
     const result = invoke(needs);
     assert.equal(result.status, 1);
     assert.equal(result.stdout, "");
     assert.equal(result.stderr, `ci-summary: ${errors.join(",")}\n`);
-    for (const id of NATIVE)
+    for (const id of [...NATIVE, ...ANALYSIS])
       assert.match(result.summary, row(id, "success", needs[id].result));
   }
 });
@@ -556,11 +826,12 @@ test("absent or disagreeing job publication requires full coverage after raw val
     assert.equal(result.status, 1);
     assert.equal(
       result.stderr,
-      "ci-summary: selector-invalid-schedule,native-job:go-suite\n",
+      "ci-summary: selector-invalid-schedule,native-job:go-suite,analysis-job:go-analysis\n",
     );
     assert.match(result.summary, row("go-suite", "success", "skipped"));
     assert.match(result.summary, row("ts-suite", "success", "success"));
     needs["go-suite"].result = "success";
+    needs["go-analysis"].result = "success";
     const full = invoke(needs);
     assert.equal(full.stderr, "ci-summary: selector-invalid-schedule\n");
     assert.match(full.summary, row("go-suite", "success", "success"));
@@ -575,7 +846,7 @@ test("raw diagnostics precede complete proof comparison", () => {
   assert.equal(result.stdout, "");
   assert.equal(
     result.stderr,
-    "ci-summary: selector-invalid-identity,native-job:go-suite\n",
+    "ci-summary: selector-invalid-identity,native-job:go-suite,analysis-job:go-analysis\n",
   );
   assert.match(result.summary, row("go-suite", "success", "skipped"));
   assert.match(result.summary, row("ts-suite", "success", "success"));
@@ -595,7 +866,7 @@ test("proof matching follows Actions case folding after strict raw validation", 
   assert.equal(invalid.status, 1);
   assert.equal(
     invalid.stderr,
-    "ci-summary: selector-invalid-identity,native-job:go-suite\n",
+    "ci-summary: selector-invalid-identity,native-job:go-suite,analysis-job:go-analysis\n",
   );
 });
 
@@ -619,7 +890,10 @@ test("existing rejection diagnostics precede full-coverage job violations", () =
     const result = invoke(needs);
     assert.equal(result.status, 1);
     assert.equal(result.stdout, "");
-    assert.equal(result.stderr, `ci-summary: ${reason},native-job:go-suite\n`);
+    assert.equal(
+      result.stderr,
+      `ci-summary: ${reason},native-job:go-suite,analysis-job:go-analysis\n`,
+    );
     for (const id of NATIVE)
       assert.match(result.summary, row(id, "success", needs[id].result));
   }
@@ -706,11 +980,10 @@ test("full PR and backstop runs require successful native families", () => {
     const result = invoke(makeNeeds({ event, reason }), event);
     assert.equal(result.status, 0, `${event}: ${result.stderr}`);
     assert.match(result.summary, /Expected \| Actual/);
-    // A full run tests Go on every event, and only a manual dispatch runs the macOS and Windows jobs.
     assert.match(result.summary, row("go-suite", "success", "success"));
     assert.match(
       result.summary,
-      event === "workflow_dispatch"
+      event === "schedule" || event === "workflow_dispatch"
         ? row("manual", "success", "success")
         : row("manual", "skipped", "skipped"),
     );
@@ -760,18 +1033,16 @@ test("asset-only accepts only skipped native families", () => {
   }
 });
 
-test("post-merge families skip on pull requests, pushes and the schedule, and run on manual dispatch", () => {
+test("post-merge families skip on pull requests and pushes, and run on schedule and manual dispatch", () => {
   for (const id of POST_MERGE) {
     for (const status of ["success", "failure", "cancelled"]) {
       const needs = makeNeeds();
       needs[id].result = status;
       assertRed(invoke(needs), new RegExp(`post-merge-job:${id}`));
     }
-    for (const event of ["push", "schedule"]) {
-      const ran = makeNeeds({ event });
-      ran[id].result = "success";
-      assertRed(invoke(ran, event), new RegExp(`post-merge-job:${id}`));
-    }
+    const ran = makeNeeds({ event: "push" });
+    ran[id].result = "success";
+    assertRed(invoke(ran, "push"), new RegExp(`post-merge-job:${id}`));
     const assetOnly = makeNeeds({
       mode: "asset-only",
       complete: "true",
@@ -780,13 +1051,64 @@ test("post-merge families skip on pull requests, pushes and the schedule, and ru
     });
     assetOnly[id].result = "success";
     assertRed(invoke(assetOnly), new RegExp(`post-merge-job:${id}`));
-    for (const status of ["failure", "skipped", "cancelled"]) {
-      const needs = makeNeeds({ event: "workflow_dispatch" });
-      needs[id].result = status;
-      assertRed(
-        invoke(needs, "workflow_dispatch"),
-        new RegExp(`post-merge-job:${id}`),
-      );
+    for (const event of ["schedule", "workflow_dispatch"]) {
+      for (const status of ["failure", "skipped", "cancelled"]) {
+        const needs = makeNeeds({ event });
+        needs[id].result = status;
+        assertRed(invoke(needs, event), new RegExp(`post-merge-job:${id}`));
+      }
+    }
+  }
+});
+
+test("every event requires both analyses on full runs and advisory success only on schedule", () => {
+  for (const event of [
+    "pull_request",
+    "push",
+    "schedule",
+    "workflow_dispatch",
+  ]) {
+    for (const id of [...ANALYSIS, ...WEEKLY]) {
+      const weekly = id === "weekly-advisories";
+      const expected = weekly && event !== "schedule" ? "skipped" : "success";
+      for (const status of ["success", "failure", "cancelled", "skipped"]) {
+        if (status === expected) continue;
+        const needs = makeNeeds({ event });
+        needs[id].result = status;
+        const result = invoke(needs, event);
+        assert.equal(result.status, 1, `${event} ${id} ${status}`);
+        assert.equal(
+          result.stderr,
+          `ci-summary: ${weekly ? "weekly" : "analysis"}-job:${id}\n`,
+        );
+        assert.match(result.summary, row(id, expected, status));
+      }
+    }
+  }
+});
+
+test("Summary rejects an analysis skip even when the selected suite passed", () => {
+  for (const [areas, id] of [
+    ["skills", "go-analysis"],
+    ["tools", "tools-analysis"],
+  ] as const) {
+    const needs = areaNeeds({ areas });
+    needs[id].result = "skipped";
+    assertRed(invoke(needs), new RegExp(`analysis-job:${id}`));
+  }
+});
+
+test("every event requires the suite, analysis, advisory and manual job results even when skipped", () => {
+  for (const event of [
+    "pull_request",
+    "push",
+    "schedule",
+    "workflow_dispatch",
+  ]) {
+    for (const id of [...NATIVE, ...ANALYSIS, ...WEEKLY, ...POST_MERGE]) {
+      const needs = makeNeeds({ event });
+      Reflect.deleteProperty(needs, id);
+      assertRed(invoke(needs, event), new RegExp(`missing-job:${id}`));
     }
   }
 });
@@ -983,6 +1305,56 @@ test("the release level is left out off pull requests and when it is not a known
     assert.equal(result.status, 0, result.stderr);
     assert.doesNotMatch(result.summary, /Release level|injected/);
   }
+});
+
+test("the weekly verdict requires both independent results and a successful publication", async (t) => {
+  const { jobs } = YAML.parse(
+    fs.readFileSync(path.join(ROOT, ".github/workflows/validate.yml"), "utf8"),
+  );
+  assert.deepEqual(jobs["validation-summary"].needs, JOB_ORDER);
+  const verdict = jobs["weekly-verdict"];
+  assert.ok(verdict, "missing schedule-only final verdict");
+  assert.deepEqual(verdict.needs, ["validation-summary", "weekly-mutation"]);
+  assert.equal(
+    verdict.if,
+    "${{ !cancelled() && github.event_name == 'schedule' }}",
+  );
+  const [check] = verdict.steps;
+  assert.deepEqual(check.env, {
+    SUMMARY: "${{ needs.validation-summary.result }}",
+    MUTATION: "${{ needs.weekly-mutation.result }}",
+    PUBLISHED: "${{ needs.weekly-mutation.outputs.published }}",
+  });
+  assert.equal(check.if, undefined);
+  assert.equal(check["continue-on-error"], undefined);
+  await t.test(
+    "the Bash step fails unless every result is success",
+    {
+      skip: requireInterpreter("bash"),
+    },
+    () => {
+      const bash = findInterpreter("bash")!;
+      const results = ["success", "failure", "skipped", "cancelled", ""];
+      for (const key of Object.keys(check.env)) {
+        for (const result of results) {
+          const env = {
+            SUMMARY: "success",
+            MUTATION: "success",
+            PUBLISHED: "success",
+            [key]: result,
+          };
+          const run = spawnSync(bash, ["-c", check.run], {
+            env: { ...process.env, ...env },
+          });
+          assert.equal(
+            run.status,
+            result === "success" ? 0 : 1,
+            key + "=" + result,
+          );
+        }
+      }
+    },
+  );
 });
 
 test("every summary label names the job's display name in validate.yml", () => {

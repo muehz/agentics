@@ -27,7 +27,7 @@ test("Stryker's root entrypoint preserves the canonical typed module exports", (
     { encoding: "utf8", timeout: 10000 },
   );
   assert.equal(run.status, 0, run.stderr);
-  const { testFiles: unused, ...tap } = config.tap;
+  const { testFiles: _testFiles, ...tap } = config.tap;
   assert.deepEqual(JSON.parse(run.stdout), {
     areas: AREAS,
     disable: DISABLE_TYPE_CHECKS,

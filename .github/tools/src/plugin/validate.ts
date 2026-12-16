@@ -69,8 +69,6 @@ export type CommandResult = { found: boolean; status: number; output: string };
 
 export type Runner = (command: Command) => CommandResult;
 
-export { spawnPlan, type SpawnPlan } from "./common.ts";
-
 function writeError(text: string): void {
   writeSync(2, `${text}\n`);
 }
@@ -123,7 +121,7 @@ export const defaultRunner: Runner = (command) => {
   }
 };
 
-export type StageRecord = {
+type StageRecord = {
   result: "passed" | "failed" | "skipped";
   seconds?: number;
 };

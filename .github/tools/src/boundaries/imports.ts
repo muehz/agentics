@@ -36,7 +36,7 @@ export function areaImportCheck(
 const NODE_TYPES = "node_modules/@types/node/";
 
 /** A Node built-in specifier, such as `node:fs`, `fs`, or `fs/promises`. */
-export function isNodeBuiltin(specifier: string): boolean {
+function isNodeBuiltin(specifier: string): boolean {
   return specifier.startsWith("node:") || builtinModules.includes(specifier);
 }
 

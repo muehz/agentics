@@ -23,7 +23,7 @@ export const ASSET_BYTES_ROUTE = "/release-asset-bytes/";
  * The body a scripted read status answers with. It says 404 on purpose: a 500 whose body mentions 404 must stay
  * fatal, so the tests that script a 500 need a body that says 404 for that rule to be under test at all.
  */
-export const SCRIPTED_READ_MESSAGE =
+const SCRIPTED_READ_MESSAGE =
   "scripted read status; this body says 404 on purpose";
 
 export interface FakeAsset {

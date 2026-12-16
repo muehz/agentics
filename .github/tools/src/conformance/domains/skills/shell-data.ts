@@ -5,7 +5,7 @@ import { SkillsTreeModel } from "./tree-model.ts";
 import type { Family } from "./index.ts";
 
 export const SHELL_DATA_RULE = "skill-shell-data";
-export const SHELL_DATA_STALE_RULE = "skill-shell-data-stale";
+const SHELL_DATA_STALE_RULE = "skill-shell-data-stale";
 const REVIEWED_LIST = ".github/tools/src/conformance/skill-shell-reviewed.json";
 
 const HUMAN_OPERATOR_FILES = new Map([
@@ -29,7 +29,7 @@ const HUMAN_OPERATOR_EXAMPLE_TREES = new Map([
   ],
 ]);
 
-export const DATA_PLACEHOLDERS = [
+const DATA_PLACEHOLDERS = [
   "branch",
   "base-branch",
   "head-branch",

@@ -6,7 +6,7 @@ import { run as runProbes } from "./domains/probes/index.ts";
 import { run as runRepo } from "./domains/repo/index.ts";
 
 /** The audit error the skills domain reports when the `yaml` package cannot be resolved. */
-export const YAML_MISSING =
+const YAML_MISSING =
   "the yaml package is not installed; run npm ci --ignore-scripts at the repository root";
 
 /** The part of the skills domain module that the registry calls. */

@@ -192,7 +192,7 @@ function assertIdentity(
       `release ${inputs.tag} is still a draft; stage publishes it before notes run`,
     );
   }
-  if (isRecord(release) && /^untagged-/.test(String(release.tag_name))) {
+  if (isRecord(release) && String(release.tag_name).startsWith("untagged-")) {
     fail(
       `release ${inputs.tag} is published under placeholder tag ${release.tag_name}`,
     );

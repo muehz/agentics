@@ -10,10 +10,10 @@ import {
 import type { Family } from "./index.ts";
 
 /** The rule id of a present pin that is gone or an absent pin that returned. */
-export const LEAN_CADENCE_RULE = "lean-cadence-pins";
+const LEAN_CADENCE_RULE = "lean-cadence-pins";
 
 /** The rule id of a pinned file or directory that does not exist. */
-export const LEAN_CADENCE_SOURCE_RULE = "lean-cadence-source-present";
+const LEAN_CADENCE_SOURCE_RULE = "lean-cadence-source-present";
 
 /**
  * One literal a file must carry, or must not carry. `rel` names a file, or a directory when `dir` is set; a directory

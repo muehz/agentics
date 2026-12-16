@@ -9,7 +9,7 @@
 const API = "https://api.github.com";
 const WORKFLOW = "validate.yml";
 const REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
-const BRANCH = /^[A-Za-z0-9_.\/-]+$/;
+const BRANCH = /^[A-Za-z0-9_./-]+$/;
 
 // The URL of the lookup, or null when the repository or branch name is not a plain name.
 export interface LookupResponse {

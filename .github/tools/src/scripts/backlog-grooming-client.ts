@@ -2,19 +2,19 @@ import type {
   BacklogSnapshot,
   BacklogIssue,
 } from "./backlog-grooming-model.ts";
-export interface CreatedIssue {
+interface CreatedIssue {
   number: number;
   id: number;
   nodeId: string;
 }
-export interface IssueFields {
+interface IssueFields {
   title?: string;
   body?: string;
   type?: string;
   state?: string;
   state_reason?: string;
 }
-export interface CreateIssueInput {
+interface CreateIssueInput {
   title: string;
   body: string;
   labels: string[];
@@ -37,7 +37,7 @@ export interface BacklogClient {
 import { runSafeGh, type SafeGhRunner } from "./safe-output.ts";
 
 export type GhCommand = (args: string[], input?: string) => unknown;
-export type GhRunner = SafeGhRunner;
+type GhRunner = SafeGhRunner;
 
 function property(value: unknown, key: string): unknown {
   // This view preserves native property access and boxing; it establishes no wire schema.

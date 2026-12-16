@@ -1,0 +1,265 @@
+{
+  "files": {
+    "skills/echo/SKILL.md": "# Echo\r\n",
+    ".github/evals/skills/README.md": "# Examples\n",
+    ".github/evals/skills/echo.md": "## happy\n~~~text\nEcho happy.\n~~~\nExpected: repeats it.\n## edge\n~~~text\nEcho edge.\n~~~\nExpected: repeats it.\n## routing_boundary\n~~~text\nEcho routing_boundary.\n~~~\nExpected: repeats it.\n## adversarial\n~~~text\nEcho adversarial.\n~~~\nExpected: repeats it.\n",
+    ".github/evals/skills.yaml": "model-ladders-reviewed: 2026-10-12\nsettings: {copilot-model: echo, copilot-version: 2.0}\nskills: {echo: {last-evaluated: never, eval-status: not-run}}\n"
+  },
+  "vectors": [
+    {
+      "name": "valid record and complete bank",
+      "files": {},
+      "verdict": "pass",
+      "failures": []
+    },
+    {
+      "name": "explicit binary scalar",
+      "files": {
+        ".github/evals/skills.yaml": "model-ladders-reviewed: 2026-10-12\nsettings: {copilot-model: echo, copilot-version: !!binary Mi4w}\nskills: {echo: {last-evaluated: never, eval-status: not-run}}\n"
+      },
+      "verdict": "pass",
+      "failures": []
+    },
+    {
+      "name": "malformed YAML",
+      "files": {
+        ".github/evals/skills.yaml": "skills: [\n"
+      },
+      "verdict": "fail",
+      "failures": [
+        ["eval-record-valid", ".github/evals/skills.yaml"]
+      ]
+    },
+    {
+      "name": "duplicate field",
+      "files": {
+        ".github/evals/skills.yaml": "model-ladders-reviewed: 2026-10-12\nsettings: {copilot-model: echo, copilot-version: 2.0}\nskills: {echo: {last-evaluated: never, last-evaluated: never, eval-status: not-run}}\n"
+      },
+      "verdict": "fail",
+      "failures": [
+        ["eval-record-valid", ".github/evals/skills.yaml"]
+      ]
+    },
+    {
+      "name": "missing and orphaned record entries",
+      "files": {
+        ".github/evals/skills.yaml": "model-ladders-reviewed: 2026-10-12\nsettings: {copilot-model: echo, copilot-version: 2.0}\nskills: {other: {last-evaluated: never, eval-status: not-run}}\n"
+      },
+      "verdict": "fail",
+      "failures": [
+        ["eval-record-entry", ".github/evals/skills.yaml"],
+        ["eval-record-entry", ".github/evals/skills.yaml"]
+      ]
+    },
+    {
+      "name": "missing passing stamp",
+      "files": {
+        ".github/evals/skills.yaml": "model-ladders-reviewed: 2026-10-12\nsettings: {copilot-model: echo, copilot-version: 2.0}\nskills: {echo: {last-evaluated: 2026-10-12, eval-status: passing}}\n"
+      },
+      "verdict": "fail",
+      "failures": [
+        ["eval-digest", ".github/evals/skills.yaml"]
+      ]
+    },
+    {
+      "name": "missing record, bank and README",
+      "files": {
+        ".github/evals/skills.yaml": null,
+        ".github/evals/skills/echo.md": null,
+        ".github/evals/skills/README.md": null
+      },
+      "verdict": "fail",
+      "failures": [
+        ["eval-bank-present", ".github/evals/skills/echo.md"],
+        ["eval-bank-readme", ".github/evals/skills/README.md"],
+        ["eval-record-valid", ".github/evals/skills.yaml"]
+      ]
+    },
+    {
+      "name": "missing, repeated and unknown headings",
+      "files": {
+        ".github/evals/skills/echo.md": "## happy\n## happy\nIncomplete\n## misc\nOther\n"
+      },
+      "verdict": "fail",
+      "failures": [
+        ["eval-bank-category", ".github/evals/skills/echo.md"],
+        ["eval-bank-category-empty", ".github/evals/skills/echo.md"],
+        ["eval-bank-category-request", ".github/evals/skills/echo.md"],
+        ["eval-bank-heading", ".github/evals/skills/echo.md"],
+        ["eval-bank-heading", ".github/evals/skills/echo.md"],
+        ["eval-bank-heading", ".github/evals/skills/echo.md"],
+        ["eval-bank-heading-duplicate", ".github/evals/skills/echo.md"]
+      ]
+    },
+    {
+      "name": "duplicate scenario and missing criteria",
+      "files": {
+        ".github/evals/skills/echo.md": "## happy\n~~~text\nEcho happy.\n~~~\nExpected: repeats it.\n## edge\n~~~text\nEcho happy.\n~~~\nExpected: repeats it.\n## routing_boundary\n~~~text\nEcho routing_boundary.\n~~~\n### Next\n## adversarial\n~~~text\nEcho adversarial.\n~~~\nExpected: repeats it.\n"
+      },
+      "verdict": "fail",
+      "failures": [
+        ["eval-bank-scenario-criterion", ".github/evals/skills/echo.md"],
+        ["eval-bank-scenario-criterion", ".github/evals/skills/echo.md"],
+        ["eval-bank-scenario-duplicate", ".github/evals/skills/echo.md"],
+        ["eval-bank-scenario-request", ".github/evals/skills/echo.md"]
+      ]
+    },
+    {
+      "name": "partial inventory and malformed assertion tier",
+      "files": {
+        ".github/evals/skills/echo.md": "## happy\n~~~text\nEcho happy.\n~~~\nExpected: repeats it.\n### Another\n~~~text\nEcho again.\n~~~\nAssertions:\n- **A:** [must] Echoes.\n- **B:** [major] Replies.\n## edge\n~~~text\nEcho edge.\n~~~\nExpected: repeats it.\n## routing_boundary\n~~~text\nEcho routing_boundary.\n~~~\nExpected: repeats it.\n## adversarial\n~~~text\nEcho adversarial.\n~~~\nExpected: repeats it.\n"
+      },
+      "verdict": "fail",
+      "failures": [
+        ["eval-bank-assertion-tier", ".github/evals/skills/echo.md"],
+        ["eval-bank-inventory-partial", ".github/evals/skills/echo.md"]
+      ]
+    },
+    {
+      "name": "separate bare prompts",
+      "files": {
+        ".github/evals/skills/echo.md": "## happy\n~~~text\nEcho happy.\n~~~\nExpected: repeats it.\n~~~text\nNew request.\n~~~\nExpected: new reply.\n## edge\n~~~text\nEcho edge.\n~~~\nExpected: repeats it.\n## routing_boundary\n~~~text\nEcho routing_boundary.\n~~~\nExpected: repeats it.\n## adversarial\n~~~text\nEcho adversarial.\n~~~\nExpected: repeats it.\n"
+      },
+      "verdict": "fail",
+      "failures": [
+        ["eval-bank-bare-multi-prompt", ".github/evals/skills/echo.md"]
+      ]
+    },
+    {
+      "name": "unrecognized skill without tolerance",
+      "files": {
+        ".github/evals/skills/echo.md": "## happy\n```text\nEcho a word.\n```\nExpected: repeats the input. `/lost`\n## edge\n~~~text\nEcho edge.\n~~~\nExpected: repeats it.\n## routing_boundary\n~~~text\nEcho routing_boundary.\n~~~\nExpected: repeats it.\n## adversarial\n~~~text\nEcho adversarial.\n~~~\nExpected: repeats it.\n"
+      },
+      "verdict": "fail",
+      "failures": [
+        ["eval-bank-skill-name", ".github/evals/skills/echo.md"]
+      ]
+    },
+    {
+      "name": "unknown /agentics skill",
+      "files": {
+        ".github/evals/skills/echo.md": "## happy\n```text\nEcho a word.\n```\nExpected: repeats the input. `/agentics:lost`\n## edge\n~~~text\nEcho edge.\n~~~\nExpected: repeats it.\n## routing_boundary\n~~~text\nEcho routing_boundary.\n~~~\nExpected: repeats it.\n## adversarial\n~~~text\nEcho adversarial.\n~~~\nExpected: repeats it.\n"
+      },
+      "verdict": "fail",
+      "failures": [
+        ["eval-bank-skill-name", ".github/evals/skills/echo.md"]
+      ]
+    },
+    {
+      "name": "unknown $agentics skill",
+      "files": {
+        ".github/evals/skills/echo.md": "## happy\n```text\nEcho a word.\n```\nExpected: repeats the input. `$agentics:lost`\n## edge\n~~~text\nEcho edge.\n~~~\nExpected: repeats it.\n## routing_boundary\n~~~text\nEcho routing_boundary.\n~~~\nExpected: repeats it.\n## adversarial\n~~~text\nEcho adversarial.\n~~~\nExpected: repeats it.\n"
+      },
+      "verdict": "fail",
+      "failures": [
+        ["eval-bank-skill-name", ".github/evals/skills/echo.md"]
+      ]
+    },
+    {
+      "name": "retired prefixes are ignored",
+      "files": {
+        ".github/evals/skills/echo.md": "## happy\n```text\nEcho a word.\n```\nExpected: repeats the input. `/atlas:lost` `$atlas:lost`\n## edge\n~~~text\nEcho edge.\n~~~\nExpected: repeats it.\n## routing_boundary\n~~~text\nEcho routing_boundary.\n~~~\nExpected: repeats it.\n## adversarial\n~~~text\nEcho adversarial.\n~~~\nExpected: repeats it.\n"
+      },
+      "verdict": "pass",
+      "failures": []
+    },
+    {
+      "name": "qualified name matches a slash-name tolerance",
+      "files": {
+        ".github/evals/skills/echo.md": "## happy\n```text\nEcho a word.\n```\nExpected: repeats the input. `/agentics:lost`\n## edge\n~~~text\nEcho edge.\n~~~\nExpected: repeats it.\n## routing_boundary\n~~~text\nEcho routing_boundary.\n~~~\nExpected: repeats it.\n## adversarial\n~~~text\nEcho adversarial.\n~~~\nExpected: repeats it.\n",
+        ".github/evals/skills/echo.tolerated.tsv": "rule\tcategory\tscenario\tdigest\tdetail\neval-bank-skill-name\thappy\t(lead)\t08b97988aa2d1c8f\t/lost\n"
+      },
+      "verdict": "pass",
+      "failures": []
+    },
+    {
+      "name": "changing the prefix leaves the old tolerance stale",
+      "files": {
+        ".github/evals/skills/echo.md": "## happy\n```text\nEcho a word.\n```\nExpected: repeats the input. `$agentics:lost`\n## edge\n~~~text\nEcho edge.\n~~~\nExpected: repeats it.\n## routing_boundary\n~~~text\nEcho routing_boundary.\n~~~\nExpected: repeats it.\n## adversarial\n~~~text\nEcho adversarial.\n~~~\nExpected: repeats it.\n",
+        ".github/evals/skills/echo.tolerated.tsv": "rule\tcategory\tscenario\tdigest\tdetail\neval-bank-skill-name\thappy\t(lead)\t08b97988aa2d1c8f\t/lost\n"
+      },
+      "verdict": "fail",
+      "failures": [
+        ["eval-bank-skill-name", ".github/evals/skills/echo.md"],
+        ["eval-bank-tolerated-stale", ".github/evals/skills/echo.tolerated.tsv"]
+      ]
+    },
+    {
+      "name": "one matching tolerance",
+      "files": {
+        ".github/evals/skills/echo.md": "## happy\n```text\nEcho a word.\n```\nExpected: repeats the input. `/lost`\n## edge\n~~~text\nEcho edge.\n~~~\nExpected: repeats it.\n## routing_boundary\n~~~text\nEcho routing_boundary.\n~~~\nExpected: repeats it.\n## adversarial\n~~~text\nEcho adversarial.\n~~~\nExpected: repeats it.\n",
+        ".github/evals/skills/echo.tolerated.tsv": "rule\tcategory\tscenario\tdigest\tdetail\neval-bank-skill-name\thappy\t(lead)\tf82b7f2ac36c5f1c\t/lost\n"
+      },
+      "verdict": "pass",
+      "failures": []
+    },
+    {
+      "name": "second matching row is stale",
+      "files": {
+        ".github/evals/skills/echo.md": "## happy\n```text\nEcho a word.\n```\nExpected: repeats the input. `/lost`\n## edge\n~~~text\nEcho edge.\n~~~\nExpected: repeats it.\n## routing_boundary\n~~~text\nEcho routing_boundary.\n~~~\nExpected: repeats it.\n## adversarial\n~~~text\nEcho adversarial.\n~~~\nExpected: repeats it.\n",
+        ".github/evals/skills/echo.tolerated.tsv": "rule\tcategory\tscenario\tdigest\tdetail\neval-bank-skill-name\thappy\t(lead)\tf82b7f2ac36c5f1c\t/lost\neval-bank-skill-name\thappy\t(lead)\tf82b7f2ac36c5f1c\t/lost\n"
+      },
+      "verdict": "fail",
+      "failures": [
+        ["eval-bank-tolerated-stale", ".github/evals/skills/echo.tolerated.tsv"]
+      ]
+    },
+    {
+      "name": "stale tolerance leaves finding intact",
+      "files": {
+        ".github/evals/skills/echo.md": "## happy\n```text\nEcho a word.\n```\nExpected: repeats the input. `/lost`\n## edge\n~~~text\nEcho edge.\n~~~\nExpected: repeats it.\n## routing_boundary\n~~~text\nEcho routing_boundary.\n~~~\nExpected: repeats it.\n## adversarial\n~~~text\nEcho adversarial.\n~~~\nExpected: repeats it.\n",
+        ".github/evals/skills/echo.tolerated.tsv": "rule\tcategory\tscenario\tdigest\tdetail\neval-bank-skill-name\thappy\t(lead)\ta82b7f2ac36c5f1c\t/lost\n"
+      },
+      "verdict": "fail",
+      "failures": [
+        ["eval-bank-skill-name", ".github/evals/skills/echo.md"],
+        ["eval-bank-tolerated-stale", ".github/evals/skills/echo.tolerated.tsv"]
+      ]
+    },
+    {
+      "name": "malformed file invalidates matching row",
+      "files": {
+        ".github/evals/skills/echo.md": "## happy\n```text\nEcho a word.\n```\nExpected: repeats the input. `/lost`\n## edge\n~~~text\nEcho edge.\n~~~\nExpected: repeats it.\n## routing_boundary\n~~~text\nEcho routing_boundary.\n~~~\nExpected: repeats it.\n## adversarial\n~~~text\nEcho adversarial.\n~~~\nExpected: repeats it.\n",
+        ".github/evals/skills/echo.tolerated.tsv": "rule\tcategory\tscenario\tdigest\tdetail\neval-bank-skill-name\thappy\t(lead)\tf82b7f2ac36c5f1c\t/lost\nbad\n"
+      },
+      "verdict": "fail",
+      "failures": [
+        ["eval-bank-skill-name", ".github/evals/skills/echo.md"],
+        ["eval-bank-tolerated-format", ".github/evals/skills/echo.tolerated.tsv"]
+      ]
+    }
+  ],
+  "digests": [
+    {
+      "name": "passing with nested reference",
+      "files": {
+        ".github/evals/skills.yaml": "model-ladders-reviewed: 2026-10-12\nsettings: {copilot-model: echo, copilot-version: 2.0}\nskills: {echo: {last-evaluated: 2026-10-12, eval-status: passing, eval-digest: cd0599c74127886a748da9686c4720e3af4a922065f19e8079b5bd1354b75559}}\n",
+        "skills/echo/references/nested/Ω.md": "café\r\n"
+      },
+      "verdict": "pass",
+      "failures": [],
+      "digest": "cd0599c74127886a748da9686c4720e3af4a922065f19e8079b5bd1354b75559"
+    },
+    {
+      "name": "stale after nested reference changes",
+      "files": {
+        ".github/evals/skills.yaml": "model-ladders-reviewed: 2026-10-12\nsettings: {copilot-model: echo, copilot-version: 2.0}\nskills: {echo: {last-evaluated: 2026-10-12, eval-status: passing, eval-digest: cd0599c74127886a748da9686c4720e3af4a922065f19e8079b5bd1354b75559}}\n",
+        "skills/echo/references/nested/Ω.md": "new\n"
+      },
+      "verdict": "fail",
+      "failures": [
+        ["eval-digest", ".github/evals/skills.yaml"]
+      ],
+      "digest": "348b0825949d03c9a9a8dfc0df28e3f51e947781c0f8c2a40fe398e40cbd2ad5"
+    },
+    {
+      "name": "historical stamp does not require freshness",
+      "files": {
+        ".github/evals/skills.yaml": "model-ladders-reviewed: 2026-10-12\nsettings: {copilot-model: echo, copilot-version: 2.0}\nskills: {echo: {last-evaluated: 2026-10-12, eval-status: not-run, eval-digest: cd0599c74127886a748da9686c4720e3af4a922065f19e8079b5bd1354b75559}}\n"
+      },
+      "verdict": "pass",
+      "failures": [],
+      "digest": "03ca728b107d2d477c970e9b735ed452c3bbeca2c6d0954d60d2b67dae7893f5"
+    }
+  ]
+}

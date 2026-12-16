@@ -46,6 +46,32 @@ const RELEASE_ACTION = ".github/actions/release/action.yml";
 // relative to .github/tools/src.
 const COLD_ENTRIES: ColdEntry[] = [
   {
+    module: "scripts/analysis-go.ts",
+    sites: [{ file: VALIDATE, job: "go-analysis", step: "Analyze Go" }],
+  },
+  {
+    // Qualification starts a separate node --test process before any npm ci.
+    module: "scripts/analysis-go.test.ts",
+    sites: [
+      {
+        file: VALIDATE,
+        job: "go-analysis",
+        step: "Analyze Go",
+        via: "scripts/analysis-go.ts",
+      },
+    ],
+  },
+  {
+    module: "scripts/advisory-report.ts",
+    sites: [
+      {
+        file: VALIDATE,
+        job: "weekly-advisories",
+        step: "Check advisory report",
+      },
+    ],
+  },
+  {
     module: "scripts/ci-actions-lock.ts",
     sites: [
       {
@@ -98,6 +124,18 @@ const COLD_ENTRIES: ColdEntry[] = [
         file: VALIDATE,
         job: "go-suite",
         step: "Enforce the 90% coverage floor",
+      },
+    ],
+  },
+  {
+    module: "scripts/ci-platforms.ts",
+    sites: [
+      { file: VALIDATE, job: "go-suite", step: "Write platform receipt" },
+      {
+        file: VALIDATE,
+        job: "validation-summary",
+        step: "Report expected and actual jobs",
+        via: "scripts/ci-summary.ts",
       },
     ],
   },
@@ -216,12 +254,27 @@ const COLD_ENTRIES: ColdEntry[] = [
     ],
   },
   {
+    module: "scripts/mutation-weekly.ts",
+    sites: [
+      {
+        file: ".github/workflows/validate-mutation.yml",
+        job: "mutation-full",
+        step: "Record weekly gremlins success",
+      },
+    ],
+  },
+  {
     module: "scripts/mutation-report.ts",
     sites: [
       {
         file: ".github/workflows/validate-mutation.yml",
         job: "mutation-summary",
         step: "Write the merged survivor report",
+      },
+      {
+        file: VALIDATE,
+        job: "weekly-mutation",
+        step: "Compare weekly mutation results",
       },
     ],
   },
@@ -281,6 +334,16 @@ const COLD_ENTRIES: ColdEntry[] = [
         file: VALIDATE,
         job: "validation-summary",
         step: "Report expected and actual jobs",
+      },
+    ],
+  },
+  {
+    module: "scripts/ci-provider-native.ts",
+    sites: [
+      {
+        file: VALIDATE,
+        job: "conformance",
+        step: "Report native manifest validation",
       },
     ],
   },
@@ -402,7 +465,7 @@ function installs(run: string | undefined): boolean {
   });
 }
 
-// The `matrix.<key> == '<value>'` and `runner.os == '<value>'` terms of an
+// The matrix, runner OS and event equality terms of an
 // `if:` that is a pure conjunction, lower-cased because GitHub compares
 // strings case-insensitively; undefined when it holds anything else.
 function conjunction(
@@ -414,14 +477,15 @@ function conjunction(
   const terms = new Map<string, string>();
   for (const part of text.split("&&")) {
     const term =
-      /^\s*((?:matrix\.[\w-]+)|runner\.os)\s*==\s*'([^']*)'\s*$/.exec(part);
+      /^\s*(matrix\.[\w-]+|runner\.os|github\.event_name)\s*==\s*'([^']*)'\s*$/.exec(
+        part,
+      );
     if (term) terms.set(term[1]!.toLowerCase(), term[2]!.toLowerCase());
   }
   return terms;
 }
 
-// Two conditions that require different values of the same matrix key or
-// runner OS never hold on one leg.
+// Two conditions that require different values of the same key never hold on one leg.
 function exclusive(a: string | undefined, b: string | undefined): boolean {
   const left = conjunction(a);
   const right = conjunction(b);
@@ -429,6 +493,19 @@ function exclusive(a: string | undefined, b: string | undefined): boolean {
   for (const [key, value] of left)
     if (right.has(key) && right.get(key) !== value) return true;
   return false;
+}
+
+// A root npm script can start a workspace module before the workspace is installed.
+const rootScripts: Record<string, string> = JSON.parse(
+  readRepoText("package.json"),
+).scripts;
+function stepCommands(step: ColdStep): string {
+  const run = step.run ?? "";
+  const commands = Array.from(
+    run.matchAll(/\bnpm run ([\w:-]+)/g),
+    ([, name]) => rootScripts[name!] ?? "",
+  );
+  return [run, ...commands].join("\n");
 }
 
 function assertColdSites(docs: ColdDocs, text: (file: string) => string): void {
@@ -458,7 +535,7 @@ function assertColdSites(docs: ColdDocs, text: (file: string) => string): void {
       }
       const step = steps[index]!;
       const started = site.via === undefined ? command : `${SRC}/${site.via}`;
-      if (!(step.run ?? "").includes(started))
+      if (!stepCommands(step).includes(started))
         problems.push(`${module}: ${where} no longer starts ${started}`);
       for (const earlier of steps.slice(0, index))
         if (installs(earlier.run) && !exclusive(earlier.if, step.if))
@@ -487,7 +564,7 @@ function assertColdListComplete(docs: ColdDocs): void {
           (earlier) => installs(earlier.run) && !exclusive(earlier.if, step.if),
         );
       if (warm) return;
-      for (const [, module] of (step.run ?? "").matchAll(MODULE_RUN)) {
+      for (const [, module] of stepCommands(step).matchAll(MODULE_RUN)) {
         const listed = COLD_ENTRIES.some((entry) =>
           entry.sites.some(
             (site) =>
@@ -562,6 +639,44 @@ test("every cold-start module runs before npm ci on its leg", () => {
   assertColdSites(readColdDocs(), readRepoText);
 });
 
+test("unregistered npm check steps fail the pre-install inventory", () => {
+  for (const [script, module] of [
+    ["go", "analysis-go"],
+    ["advisories", "advisory-report"],
+  ] as const) {
+    const docs = readColdDocs();
+    docs[VALIDATE]!.jobs!.scope!.steps.unshift({
+      name: "Unregistered check",
+      run: `npm run check:${script}`,
+    });
+    assert.throws(
+      () => assertColdListComplete(docs),
+      new RegExp(
+        `scripts/${module}\\.ts runs before npm ci .* job scope step "Unregistered check"`,
+      ),
+    );
+  }
+});
+
+test("the native manifest report is registered at its exact cold-start step", () => {
+  const docs = readColdDocs();
+  const steps = docs[VALIDATE]!.jobs!.conformance!.steps;
+  const step = steps.find(
+    (step) => step.name === "Report native manifest validation",
+  );
+  assert.ok(step, "the native manifest report has no cold-start step");
+  assertColdListComplete(docs);
+  step.name = "Unregistered native manifest step";
+  assert.throws(
+    () => assertColdListComplete(docs),
+    /scripts\/ci-provider-native\.ts runs before npm ci .* job conformance step "Unregistered native manifest step"/,
+  );
+  assert.throws(
+    () => assertColdSites(docs, readRepoText),
+    /scripts\/ci-provider-native\.ts: .* job conformance step "Report native manifest validation" is missing/,
+  );
+});
+
 test("negative: an npm install before a cold-start step is rejected unless its if: excludes the leg", () => {
   const insert = (condition: string, run: string) => {
     const docs = readColdDocs();
@@ -590,10 +705,22 @@ test("negative: an npm install before a cold-start step is rejected unless its i
   assert.doesNotThrow(
     () =>
       assertColdSites(
+        insert(
+          "matrix.check == 'race' && github.event_name == 'workflow_dispatch'",
+          "npm ci --ignore-scripts",
+        ),
+        readRepoText,
+      ),
+    "an install only on another matrix check and event does not count",
+  );
+  assert.throws(
+    () =>
+      assertColdSites(
         insert("matrix.check == 'race'", "npm ci --ignore-scripts"),
         readRepoText,
       ),
-    "an install only on another leg does not count",
+    /ci-platforms\.ts runs in .* step "Write platform receipt" after npm installs/,
+    "an install on any scheduled Go check overlaps the receipt writer",
   );
   assert.doesNotThrow(
     () =>
@@ -663,6 +790,13 @@ test("negative: an npm install before a cold-start step is rejected unless its i
 test("every cold-start module's import closure is built-ins and relative files", () => {
   for (const { module } of COLD_ENTRIES)
     assert.deepEqual(importClosure(module, readSource).violations, [], module);
+  assert.deepEqual(importClosure("scripts/ci-summary.ts", readSource).files, [
+    "plugin-manifests.ts",
+    "repository-areas.ts",
+    "scripts/ci-areas.ts",
+    "scripts/ci-platforms.ts",
+    "scripts/ci-summary.ts",
+  ]);
   assert.deepEqual(importClosure("scripts/cloud-setup.ts", readSource).files, [
     "plugin/common.ts",
     "scripts/cloud-setup-steps.ts",
@@ -673,15 +807,43 @@ test("every cold-start module's import closure is built-ins and relative files",
     importClosure("scripts/ci-conformance.ts", readSource).files,
     ["plugin/common.ts", "scripts/ci-conformance.ts"],
   );
+  assert.deepEqual(
+    importClosure("scripts/mutation-weekly.ts", readSource).files,
+    [
+      "scripts/ci-mutation-hooks.ts",
+      "scripts/mutation-source.ts",
+      "scripts/mutation-weekly.ts",
+    ],
+  );
   // mutation-report.ts loads mutation-config.ts through createRequire.
   assert.deepEqual(
     importClosure("scripts/mutation-report.ts", readSource).files,
     [
+      "scripts/ci-mutation-hooks.ts",
       "scripts/mutation-artifacts.ts",
       "scripts/mutation-config-values.ts",
       "scripts/mutation-config.ts",
+      "scripts/mutation-delta.ts",
+      "scripts/mutation-gremlins.ts",
+      "scripts/mutation-history.ts",
+      "scripts/mutation-record.ts",
       "scripts/mutation-report.ts",
       "scripts/mutation-source.ts",
+      "scripts/mutation-weekly.ts",
+    ],
+  );
+});
+
+test("the cold-start inventory rejects a package import in the Go qualification subprocess", () => {
+  const helper = "scripts/analysis-go.test.ts";
+  const read = (file: string) =>
+    (file === helper ? 'import "yaml";\n' : "") + readSource(file);
+  assert.deepEqual(
+    COLD_ENTRIES.flatMap(
+      ({ module }) => importClosure(module, read).violations,
+    ),
+    [
+      `${helper} reaches ${helper}, which imports "yaml"; a module that runs before npm ci may import only node: built-ins and relative files`,
     ],
   );
 });
@@ -743,6 +905,11 @@ test("early CI helpers and the test launcher load without installed dependencies
     path.join(cold, ".github/tools/package.json"),
     '{"type":"module"}',
   );
+  // The offline Go qualification tests read the check:go command from the manifest.
+  fs.copyFileSync(
+    path.join(root, "package.json"),
+    path.join(cold, "package.json"),
+  );
   const scripts = path.join(cold, SRC, "scripts");
   // A tripwire gh first on PATH, and no token: nothing here may reach GitHub.
   const fakeBin = path.join(cold, "fake-bin");
@@ -780,12 +947,19 @@ test("early CI helpers and the test launcher load without installed dependencies
     "AGX_TOOLS_DIR",
     "AGX_BIN_DIR",
     "AGX_ORIGINAL_PATH",
+    "AGX_ADVISORY_REPORT",
+    "AGX_ADVISORY_DATA_REVISION",
+    "AGX_GO_ANALYSIS_BIN",
   ])
     delete env[name];
 
   // Importing loads the whole static closure without running a gated CLI.
   for (const { module } of COLD_ENTRIES) {
-    if (module === "scripts/cloud-setup.ts") continue;
+    if (
+      module === "scripts/cloud-setup.ts" ||
+      module === "scripts/advisory-report.ts"
+    )
+      continue;
     const loaded = spawnSync(
       process.execPath,
       [
@@ -810,7 +984,11 @@ test("early CI helpers and the test launcher load without installed dependencies
       encoding: "utf8",
       timeout: 10_000,
     });
-  // cloud-setup.ts has no CLI gate; an unknown option stops it before any step.
+  // These two scripts run on import. Exercise their failure paths without external inputs.
+  const advisory = run("advisory-report.ts");
+  assert.ifError(advisory.error);
+  assert.equal(advisory.status, 2, advisory.stderr);
+  assert.match(advisory.stderr, /^advisories: evidence unavailable\./);
   const setup = run("cloud-setup.ts", ["--cold-start-probe"]);
   assert.ifError(setup.error);
   assert.notEqual(setup.status, 0);
@@ -862,6 +1040,17 @@ test("early CI helpers and the test launcher load without installed dependencies
   assert.ifError(summary.error);
   assert.equal(summary.status, 1);
   assert.equal(summary.stderr, "ci-summary: event-input\n");
+  const manifestReport = run("ci-provider-native.ts", ["check"], {
+    AGX_CI_MANIFEST_OUTCOME: "success",
+    GITHUB_STEP_SUMMARY: "",
+  });
+  assert.ifError(manifestReport.error);
+  assert.equal(manifestReport.status, 0, manifestReport.stderr);
+  assert.match(
+    manifestReport.stdout,
+    /copilot .* native validation unsupported/,
+  );
+  assert.match(manifestReport.stdout, /codex .* native validation unsupported/);
   const launcher = run("node-test.ts", [path.join(cold, "fixture.test.mjs")]);
   assert.ifError(launcher.error);
   assert.equal(launcher.status, 0, launcher.stdout + launcher.stderr);

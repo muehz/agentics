@@ -342,7 +342,7 @@ export function jobKeySection(source: string, job: string): string {
 }
 
 // The named compiled step, bounded by the next step.
-export function compiledStepSection(
+function compiledStepSection(
   source: string,
   step: string,
   nextStep: string,
@@ -355,7 +355,7 @@ export function compiledStepSection(
 }
 
 // From the named compiled step to the end of the text.
-export function compiledStepToEnd(source: string, step: string): string {
+function compiledStepToEnd(source: string, step: string): string {
   const start = source.indexOf(`\n      - name: ${step}\n`);
   if (start < 0)
     throw new Error(

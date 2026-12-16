@@ -38,9 +38,13 @@ function safePath(value: unknown): value is string {
     typeof value !== "string" ||
     value.length === 0 ||
     value.includes("\\") ||
-    /["\u0000-\u001f\u007f]/.test(value)
+    value.includes('"')
   )
     return false;
+  for (const character of value) {
+    const code = character.charCodeAt(0);
+    if (code < 0x20 || code === 0x7f) return false;
+  }
   if (value.split("/").some((part) => part === "." || part === ".."))
     return false;
   return !value

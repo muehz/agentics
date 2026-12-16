@@ -6,7 +6,6 @@ import {
   mkdtempSync,
   readdirSync,
   renameSync,
-  rmSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -87,6 +86,7 @@ import {
 import {
   BREAKERS,
   contractFixtureMD,
+  EVAL_RECORD_PATH,
   evalsCheck as cleanEvalsCheck,
   FOOTER,
   link,
@@ -99,7 +99,7 @@ import {
 } from "../../testing/skills-repo.ts";
 import { writeStandardsBaseline } from "../../testing/standards-baseline.ts";
 import { definedEnv } from "../tools/exec.ts";
-import { runEvalsCheck } from "./eval-check.ts";
+import { EVALS_CLI_ENV, runEvalsCheck } from "./eval-check.ts";
 import { INLINE_FAMILY } from "./frontmatter.ts";
 import {
   FAMILIES,
@@ -273,7 +273,7 @@ test("an empty list of families runs nothing", async () => {
   });
 });
 
-test("every family receives the same fully resolved context, carrying the injected runner", async () => {
+test("offline eval contract shares the runner and invocation inputs across families", async () => {
   const seen: ResolvedSkillsContext[] = [];
   const record = (name: string): Family => ({
     name,
@@ -285,11 +285,16 @@ test("every family receives the same fully resolved context, carrying the inject
   });
   const evalsCheck: EvalsCheck = () => [];
   const families = [record("one"), record("two"), record("three")];
-  await run("/r", options, { families, evalsCheck });
+  const evalsInvocation = {
+    env: { AGX_FIXTURE: "1" },
+    diagnostics: assert.fail,
+  };
+  await run("/r", options, { families, evalsCheck, evalsInvocation });
   assert.equal(seen.length, 3);
   assert.ok(seen.every((context) => context === seen[0]));
   assert.equal(seen[0]?.evalsCheck, evalsCheck);
   assert.equal(seen[0]?.families, families);
+  assert.equal(seen[0]?.evalsInvocation, evalsInvocation);
 });
 
 test("every family receives the repository root", async () => {
@@ -1130,6 +1135,128 @@ for (const [rule, mutate] of Object.entries(BREAKERS)) {
 
 // --- the eval-check seam -----------------------------------------------------------------------------------------
 
+const historyWarning =
+  "eval history: no comparison base, checking the snapshot only\n";
+
+test("offline eval contract a missing explicit engine is an audit error even with a valid snapshot", async () => {
+  await withSkillsRepo(async (root) => {
+    const lines: string[] = [];
+    const result = await run(root, options, {
+      families: FAMILIES,
+      evalsInvocation: {
+        env: { [EVALS_CLI_ENV]: path.join(root, "absent") },
+        diagnostics: (line) => lines.push(line),
+      },
+    });
+    assert.match(result.error ?? "", /evals CLI .*absent is missing/);
+    assert.deepEqual(result.failures, []);
+    assert.deepEqual(lines, [historyWarning]);
+  });
+});
+
+test("offline eval contract compares the complete skill set in both directions", async () => {
+  await withSkillsRepo(async (root) => {
+    assert.deepEqual(await run(root, options, CLEAN), { failures: [] });
+    mutateFile(root, EVAL_RECORD_PATH, "  docs:", "  retired:");
+    const result = await run(root, options, CLEAN);
+    assert.equal(result.error, undefined);
+    assert.deepEqual(pairs(result.failures), [
+      ["eval-record-entry", EVAL_RECORD_PATH],
+      ["eval-record-entry", EVAL_RECORD_PATH],
+    ]);
+    assert.match(result.failures[0]!.message, /docs/);
+    assert.match(result.failures[1]!.message, /retired/);
+  });
+});
+
+test("offline eval contract distinguishes a missing record from an unreadable one", async () => {
+  await withSkillsRepo(async (root) => {
+    remove(root, EVAL_RECORD_PATH);
+    const missing = await run(root, options, CLEAN);
+    assert.equal(missing.error, undefined);
+    assert.deepEqual(pairs(missing.failures), [
+      ["eval-record-valid", EVAL_RECORD_PATH],
+    ]);
+    mkdir(root, EVAL_RECORD_PATH);
+    const unreadable = await run(root, options, CLEAN);
+    assert.match(
+      unreadable.error ?? "",
+      /reading \.github\/evals\/skills\.yaml/,
+    );
+    assert.deepEqual(unreadable.failures, []);
+  });
+});
+
+test("offline eval contract fixture seeding preserves a bank written before its skill", async () => {
+  await withSkillsRepo(async (root) => {
+    const bank = ".github/evals/skills/new-skill.md";
+    writeFile(root, bank, "# No categories\n");
+    writeFile(root, "skills/new-skill/SKILL.md", skillMD("new-skill"));
+    const result = await run(root, options, CLEAN);
+    assert.equal(result.error, undefined);
+    assert.deepEqual(
+      pairs(result.failures),
+      Array.from({ length: 4 }, () => ["eval-bank-heading", bank]),
+    );
+  });
+});
+
+test("offline eval contract merges matching engine findings and retains distinct diagnostics", async () => {
+  await withSkillsRepo(async (root) => {
+    remove(root, EVAL_RECORD_PATH);
+    const offline = {
+      rule: "eval-record-valid",
+      path: EVAL_RECORD_PATH,
+      message: "missing; every skill's eval result is recorded here",
+    };
+    const distinct = { ...offline, message: "supplemental diagnostic" };
+    const repeated = { ...offline, rule: "engine-only" };
+    const script = path.join(root, "compare.mjs");
+    writeFile(
+      root,
+      "compare.mjs",
+      `for (const line of ${JSON.stringify([offline, distinct, repeated, repeated, { done: true, failures: 4 }])}) console.log(JSON.stringify(line));\n`,
+    );
+    const result = await run(root, options, {
+      families: FAMILIES,
+      evalsInvocation: {
+        env: { [EVALS_CLI_ENV]: script },
+        diagnostics: (line) => assert.equal(line, historyWarning),
+      },
+    });
+    assert.deepEqual(result, {
+      failures: [offline, distinct, repeated, repeated],
+    });
+  });
+});
+
+test("offline eval contract keeps the offline finding when the comparison cannot audit", async () => {
+  await withSkillsRepo(async (root) => {
+    breakAttribution(root);
+    remove(root, EVAL_RECORD_PATH);
+    writeFile(
+      root,
+      "compare.mjs",
+      'console.log(JSON.stringify({error:"fixture comparison failed"}));\n',
+    );
+    const result = await run(root, options, {
+      families: FAMILIES,
+      evalsInvocation: {
+        env: { [EVALS_CLI_ENV]: path.join(root, "compare.mjs") },
+        diagnostics: (line) => assert.equal(line, historyWarning),
+      },
+    });
+    assert.equal(
+      result.error,
+      "skills: evals check could not audit: fixture comparison failed (run: evals check exited with code 0)",
+    );
+    assert.deepEqual(pairs(result.failures), [
+      ["ai-attribution-trailer", "skills/prototype/references/commit-notes.md"],
+      ["eval-record-valid", EVAL_RECORD_PATH],
+    ]);
+  });
+});
+
 const RUNNER_FAILURE: Failure = {
   rule: "eval-stub-rule",
   path: "evals/skills.yaml",
@@ -1281,6 +1408,14 @@ function runSkillsCli(
   cwd: string,
   env: Record<string, string | undefined>,
 ) {
+  // These subprocesses exercise local snapshots, even when the test suite runs in the PR job.
+  for (const key of [
+    "GITHUB_EVENT_NAME",
+    "GITHUB_SHA",
+    "AGX_EVAL_PR_BASE",
+    "AGX_EVAL_BASE",
+  ])
+    delete env[key];
   return spawnSync(
     process.execPath,
     ["--disable-warning=ExperimentalWarning", CLI, "skills", "--repo", repo],
@@ -1289,7 +1424,7 @@ function runSkillsCli(
 }
 
 test(
-  "the registered skills domain passes this checkout through every family with the in-repo eval engine: PASS on stdout, nothing on stderr, exit 0",
+  "the registered skills domain passes this checkout with the in-repo engine and only a history warning",
   { skip: DEPS_SKIP },
   () => {
     assert.ok(HAVE_DEPS, "CI must install node_modules before this test runs");
@@ -1298,7 +1433,7 @@ test(
     delete env[ENV_SHORT];
     const child = runSkillsCli(CHECKOUT, CHECKOUT, env);
     assert.equal(child.stdout, "PASS skills\n");
-    assert.equal(child.stderr, "");
+    assert.equal(child.stderr, historyWarning);
     assert.equal(child.status, 0);
   },
 );
@@ -1309,6 +1444,7 @@ test(
   async () => {
     assert.ok(HAVE_DEPS, "CI must install node_modules before this test runs");
     await withSkillsRepo(async (root) => {
+      remove(root, EVAL_RECORD_PATH);
       const marker = path.join(root, "planted-ran.txt");
       for (const file of [
         "src/cli/main.ts",
@@ -1331,8 +1467,11 @@ test(
       const child = runSkillsCli(root, root, env);
       const output = `${child.stdout}${child.stderr}`;
       assert.match(output, /^(PASS|FAIL|ERROR) skills/m, output);
-      // The trusted in-repo evals CLI audited the fixture, which holds no eval record, so eval-check reports eval rules.
-      assert.match(output, /^FAIL skills \[eval-/m, output);
+      assert.match(
+        output,
+        /^FAIL skills \[eval-record-valid\] \.github\/evals\/skills\.yaml/m,
+        output,
+      );
       assert.equal(existsSync(marker), false, "the planted evals CLI ran");
     });
   },
