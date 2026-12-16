@@ -19,6 +19,7 @@
         "plugin:validate:fast": "node .github/tools/src/plugin/cli.ts --validate --fast",
         "test:tools": "npm --prefix .github/tools test",
         "test:tools:coverage": "npm --prefix .github/tools run test:coverage",
+        "test:evals": "npm --prefix .github/tools run test:evals",
         "test:hooks": "go test -C hooks/go ./...",
         "test:typecheck": "npm run typecheck --workspaces --if-present",
         "test:boundaries": "node .github/tools/src/boundaries/cli.ts --repo .",

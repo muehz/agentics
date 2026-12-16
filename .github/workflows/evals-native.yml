@@ -4,8 +4,8 @@ run-name: Evals Native (${{ inputs.os }}, ${{ inputs.tests == '' && 'full' || 'p
 
 # Runs the eval engine CI steps on Windows and macOS. It never runs automatically:
 # those runners cost more than Ubuntu, so start it by hand after a change to
-# platform-specific code under .github/tools/evals/src/ (for example src/process,
-# src/storage or src/platform).
+# platform-specific code under .github/tools/src/evals/ (for example src/evals/process,
+# src/evals/storage or src/evals/platform).
 on:
   workflow_dispatch:
     inputs:
@@ -15,7 +15,7 @@ on:
         options: [both, windows, macos]
         default: both
       tests:
-        description: Test files to run, as space-separated globs relative to .github/tools/evals (empty runs the whole suite)
+        description: Test files to run, as space-separated globs relative to .github/tools, e.g. src/evals/process/**/*.test.ts (empty runs the whole suite)
         type: string
         default: ""
       test-timeout:
@@ -49,7 +49,6 @@ jobs:
     defaults:
       run:
         shell: bash
-        working-directory: .github/tools/evals
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -59,12 +58,12 @@ jobs:
         with:
           node-version: 26.12.1
           cache: npm
-          cache-dependency-path: .github/tools/evals/package-lock.json
+          cache-dependency-path: package-lock.json
 
       - name: Install npm 12
         run: npm install --global --ignore-scripts npm@12.2.2
 
-      - name: Install root Agentics dependencies for full-checkout tests
+      - name: Install dependencies
         working-directory: .
         run: npm ci --ignore-scripts
 
@@ -92,17 +91,19 @@ jobs:
             }
           }
 
+      - name: Typecheck
+        working-directory: .
+        run: npm run test:typecheck
+
       - name: Verify without Go
+        working-directory: .github/tools
         env:
-          AGENTICS_CHECKOUT: ${{ github.workspace }}
           TESTS: ${{ inputs.tests }}
           AGENTICS_TEST_TIMEOUT: ${{ inputs.test-timeout }}
           AGENTICS_TEST_REPORTER: ${{ inputs.reporter }}
           AGENTICS_TEST_PROFILE: "1"
           AGENTICS_TEST_SHARD: ${{ matrix.shard }}
         run: |
-          npm ci --ignore-scripts
-          npm run typecheck
           # Fast pure-logic suites run at the default concurrency (4), while
           # process-heavy Job/shim suites stay capped at 2 on Windows CI so
           # concurrent heavy suites (including run.test.ts's internal pair
@@ -111,10 +112,10 @@ jobs:
           if [ "$RUNNER_OS" = "Windows" ]; then export AGENTICS_TEST_PROCESS_CONCURRENCY=2; fi
           echo "AGENTICS_TEST_CONCURRENCY=${AGENTICS_TEST_CONCURRENCY:-default} AGENTICS_TEST_PROCESS_CONCURRENCY=${AGENTICS_TEST_PROCESS_CONCURRENCY:-default} AGENTICS_TEST_SHARD=${AGENTICS_TEST_SHARD:-all}"
           if [ -z "$TESTS" ]; then
-            npm test
+            npm run test:evals
           else
             # Word splitting is intended: each glob is one launcher argument, and
             # set -f keeps bash from expanding it before node:test does.
             set -f
-            node scripts/node-test.ts $TESTS
+            node src/scripts/node-test.ts $TESTS
           fi

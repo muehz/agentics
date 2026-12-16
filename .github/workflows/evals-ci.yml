@@ -4,12 +4,12 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - ".github/tools/evals/**"
+      - ".github/tools/src/evals/**"
       - ".github/workflows/evals-ci.yml"
   push:
     branches: [main]
     paths:
-      - ".github/tools/evals/**"
+      - ".github/tools/src/evals/**"
       - ".github/workflows/evals-ci.yml"
   workflow_dispatch:
 
@@ -28,7 +28,6 @@ jobs:
     defaults:
       run:
         shell: bash
-        working-directory: .github/tools/evals
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -41,15 +40,12 @@ jobs:
       - name: Install npm 12
         run: npm install --global --ignore-scripts npm@12.2.2
 
-      - name: Install root Agentics dependencies for full-checkout tests
-        working-directory: .
+      - name: Install dependencies
         run: npm ci --ignore-scripts
 
       - name: Verify without Go
-        env:
-          AGENTICS_CHECKOUT: ${{ github.workspace }}
         run: |
-          npm ci --ignore-scripts
-          npm run typecheck
+          npm run test:typecheck
           npm run format:check
-          npm test
+          npm run test:boundaries
+          npm run test:evals

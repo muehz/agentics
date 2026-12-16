@@ -20,12 +20,20 @@ function shardFor(plan: Plan, file: string): number {
   return 3;
 }
 
+function isExcluded(file: string): boolean {
+  return file.replaceAll("\\", "/").startsWith("src/evals/");
+}
+
 export function partitionTests(plan: Plan, files: string[]): string[][] {
   const shards: string[][] = Array.from(
     { length: plans[plan].count },
     () => [],
   );
-  for (const file of files.map((name) => name.replaceAll("\\", "/")).sort()) {
+  const eligible = files
+    .map((name) => name.replaceAll("\\", "/"))
+    .filter((file) => !isExcluded(file))
+    .sort();
+  for (const file of eligible) {
     shards[shardFor(plan, file) - 1]!.push(file);
   }
   assert(
@@ -34,7 +42,7 @@ export function partitionTests(plan: Plan, files: string[]): string[][] {
   );
   assert.equal(
     new Set(shards.flat()).size,
-    files.length,
+    eligible.length,
     `${plan}: duplicate test file`,
   );
   return shards;
@@ -58,7 +66,9 @@ function main(args: string[]): number {
 
   const files = partitionTests(
     selected,
-    globSync("src/**/*.test.ts", { cwd: workspace }),
+    globSync("src/**/*.test.ts", { cwd: workspace }).filter(
+      (file) => !isExcluded(file),
+    ),
   )[Number(shard) - 1]!;
   console.log(
     `Test plan ${selected}, shard ${shard}/${count}, ${files.length} files, concurrency ${workers}`,
