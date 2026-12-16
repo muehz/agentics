@@ -1231,10 +1231,7 @@ test("main reads a --ledger file and a missing or broken ledger is empty", (t) =
 
 test("the committed ledger is a JSON array", () => {
   const ledger = JSON.parse(
-    fs.readFileSync(
-      `${import.meta.dirname}/../../../../.github/mutation/equivalent.json`,
-      "utf8",
-    ),
+    fs.readFileSync(`${import.meta.dirname}/mutation-equivalents.json`, "utf8"),
   );
   assert.ok(Array.isArray(ledger));
 });

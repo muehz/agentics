@@ -474,10 +474,11 @@ A full Stryker run over a large area can take many hours. These options bound on
   run, since each one reruns every test file.
 
 A survivor that cannot change behavior (an equivalent mutant) goes in
-[`.github/mutation/equivalent.json`](.github/mutation/equivalent.json) with `tool`, `file`, `mutator`, the trimmed
-`source` line, and a `reason`. The report matches an entry on `tool`, `file`, `mutator`, and the trimmed source line. An
-edit to that line stops the match. Keep the ledger a readable JSON array, using `[]` when empty. Review **Stale ledger
-entries** on a complete run and update or remove entries that no longer apply.
+[`.github/tools/src/scripts/mutation-equivalents.json`](.github/tools/src/scripts/mutation-equivalents.json) with
+`tool`, `file`, `mutator`, the trimmed `source` line, and a `reason`. The report matches an entry on `tool`, `file`,
+`mutator`, and the trimmed source line. An edit to that line stops the match. Keep the ledger a readable JSON array,
+using `[]` when empty. Review **Stale ledger entries** on a complete run and update or remove entries that no longer
+apply.
 
 Know these limits when you read a report:
 
