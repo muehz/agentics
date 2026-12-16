@@ -191,7 +191,6 @@ jobs:
               run: npm install --global --ignore-scripts npm@12.2.2
             - name: Install release tooling
               if: steps.resume.outputs.mode == 'analyze'
-              working-directory: .github/release
               run: npm ci --ignore-scripts
             - name: Put the head on a local main branch
               if: steps.resume.outputs.mode == 'analyze'
@@ -206,7 +205,7 @@ jobs:
               env:
                   AGX_RELEASE_OUT: ${{ runner.temp }}/release-plan
               run: |
-                  node .github/release/node_modules/semantic-release/bin/semantic-release.js --dry-run --no-ci -e ./.github/release/.releaserc.json --repository-url "file://$GITHUB_WORKSPACE"
+                  node node_modules/semantic-release/bin/semantic-release.js --dry-run --no-ci -e ./.github/release/.releaserc.json --repository-url "file://$GITHUB_WORKSPACE"
                   level=none
                   if [ -f "$AGX_RELEASE_OUT/plan.json" ]; then level="$(jq -r .type "$AGX_RELEASE_OUT/plan.json")"; fi
                   printf 'level=%s\n' "$level" >> "$GITHUB_OUTPUT"
@@ -278,7 +277,6 @@ jobs:
             # token is minted in the next step.
             - name: Install release tooling
               if: env.MODE == 'analyze'
-              working-directory: .github/release
               run: npm ci --ignore-scripts
             - name: Mint the release App token
               id: app-token
@@ -307,7 +305,7 @@ jobs:
                   AGX_RELEASE_OUT: ${{ runner.temp }}/release-plan
                   AGX_MAJOR_APPROVED: ${{ needs.approve-major.result == 'success' && 'true' || 'false' }}
               run: |
-                  node .github/release/node_modules/semantic-release/bin/semantic-release.js --no-ci -e ./.github/release/.releaserc.json
+                  node node_modules/semantic-release/bin/semantic-release.js --no-ci -e ./.github/release/.releaserc.json
             # The checkout drops its credentials, so both remote calls in the
             # resume path bring the App token through a one-process helper
             # that writes nothing to disk. ls-remote exits 2 only when the tag

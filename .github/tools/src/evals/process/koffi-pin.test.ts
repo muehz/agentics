@@ -6,9 +6,12 @@ import { KOFFI_VERSION } from "./koffi-pin.ts";
 
 test("the root package requires exactly the declared koffi pin", () => {
   const manifest = JSON.parse(
-    readFileSync(new URL("../../../package.json", import.meta.url), "utf8"),
-  ) as { dependencies?: Record<string, string> };
-  assert.equal(manifest.dependencies?.koffi, KOFFI_VERSION);
+    readFileSync(
+      new URL("../../../../../package.json", import.meta.url),
+      "utf8",
+    ),
+  ) as { devDependencies?: Record<string, string> };
+  assert.equal(manifest.devDependencies?.koffi, KOFFI_VERSION);
 });
 
 test("the koffi the engine loads is the declared pin", () => {

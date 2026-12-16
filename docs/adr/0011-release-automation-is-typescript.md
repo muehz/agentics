@@ -65,8 +65,8 @@ write the release commands in shell.
   workflow tests reject an action reference that is not a 40-hex commit.
 - **There are no third-party runtime dependencies.** A production file in `.github/tools/src/release/` imports only
   `node:*` modules and relative paths, and `zero-deps.test.ts` fails on any other import. `semantic-release` and its
-  plugins are a pinned install under `.github/release`, as [ADR 0007](0007-release-version-is-computed-from-subjects.md)
-  set up. They are the tool the plugin runs inside, not something the release commands import.
+  plugins are pinned in the root `package.json`, as [ADR 0007](0007-release-version-is-computed-from-subjects.md) set
+  up. They are the tool the plugin runs inside, not something the release commands import.
 - **A redirect carries the token only within the API origin.** `downloadReleaseAsset` follows a 301 with the token only
   when the target has the same scheme, host and port as the API. Comparing the host alone would follow a redirect from
   https to http on the same host and send the token in cleartext. A 302 is fetched by a second request that carries no
@@ -85,9 +85,9 @@ only: no enums, namespaces or parameter properties. `.github/tools/tsconfig.json
 `erasableSyntaxOnly`, and `tsc --noEmit` checks the types.
 
 **Some tests need more than the tools install.** The action, bundle and hook-build tests need a POSIX host, and the
-plugin end-to-end test needs `.github/release/node_modules`. Under `CI=true` a missing install fails the test. Elsewhere
-it is reported as skipped with its reason, never as passed. A test on a platform it does not support is skipped the same
-way, under `CI=true` as well.
+plugin end-to-end test needs the root `npm ci --ignore-scripts` install. Under `CI=true` a missing install fails the
+test. Elsewhere it is reported as skipped with its reason, never as passed. A test on a platform it does not support is
+skipped the same way, under `CI=true` as well.
 
 ## Considered and declined
 

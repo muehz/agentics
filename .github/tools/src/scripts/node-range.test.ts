@@ -88,7 +88,6 @@ test("the manifests carry the range this helper understands", () => {
     JSON.parse(fs.readFileSync(path.join(ROOT, file), "utf8")).engines.node;
   assert.equal(read("package.json"), RANGE);
   assert.equal(read(".github/tools/package.json"), RANGE);
-  assert.equal(read(".github/release/package.json"), RANGE);
   // The pinned CI Node and the cloud-setup fallback must satisfy it.
   const workflow = fs.readFileSync(
     path.join(ROOT, ".github/workflows/validate.yml"),

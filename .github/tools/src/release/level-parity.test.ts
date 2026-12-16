@@ -3,8 +3,8 @@
 // test holds the two equal, so the preview a reviewer reads is the release
 // that ships.
 //
-// It runs the pinned analyzer, which the plain tools install does not provide:
-// run `npm ci --ignore-scripts --prefix .github/release`.
+// It runs the pinned analyzer from the root install: run
+// `npm ci --ignore-scripts`.
 import assert from "node:assert/strict";
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -22,9 +22,9 @@ const repoRoot = join(import.meta.dirname, "../../../..");
 const releaseDir = join(repoRoot, ".github/release");
 
 const skip = prerequisite(
-  ".github/release/node_modules",
-  existsSync(join(releaseDir, "node_modules")),
-  "run: npm ci --ignore-scripts --prefix .github/release",
+  "node_modules/semantic-release",
+  existsSync(join(repoRoot, "node_modules/semantic-release")),
+  "run: npm ci --ignore-scripts",
 );
 
 const WORKFLOW = ".github/workflows/validate.yml";
@@ -67,12 +67,11 @@ const analyzerOptions: AnalyzerOptions = (() => {
   return entry[1];
 })();
 
-// The analyzer is an ES module installed under .github/release, which is no
-// ancestor of this file, so it is resolved from that directory.
+// The analyzer is resolved from the root manifest, as the release job resolves it.
 let analyzer: Promise<Analyze> | undefined;
 function loadAnalyzer(): Promise<Analyze> {
   analyzer ??= (async () => {
-    const resolved = createRequire(join(releaseDir, "package.json")).resolve(
+    const resolved = createRequire(join(repoRoot, "package.json")).resolve(
       "@semantic-release/commit-analyzer",
     );
     const loaded = (await import(pathToFileURL(resolved).href)) as {
@@ -121,7 +120,7 @@ async function analyzerLevel(
   const analyzeCommits = await loadAnalyzer();
   const message = body ? `${subject}\n\n${body}` : subject;
   const type = await analyzeCommits(options, {
-    cwd: releaseDir,
+    cwd: repoRoot,
     commits: [{ hash: "a".repeat(40), message }],
     logger: { log() {} },
   });

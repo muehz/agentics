@@ -27,16 +27,17 @@ release or prerelease.
   head is the release commit itself, so the verifier comes from that commit's first parent.
 - `stage` rebuilds and attests the assets, then publishes from the baseline notes. `agent` writes the highlights.
 
-The tooling lives in `.github/release/`: semantic-release 25.0.9 pinned exactly, with four plugins in a fixed order.
-They are `commit-analyzer`, `release-notes-generator`, an in-tree plugin, and `@semantic-release/git`. The `stage` job
-publishes to GitHub. [ADR 0011](0011-release-automation-is-typescript.md) describes the TypeScript commands for updating
-the manifest versions and checking the release commit in `.github/tools/src/release/`.
+The configuration lives in `.github/release/`: semantic-release 25.0.9, pinned exactly in the root `package.json` (see
+the [2026-12-16 update](#update-2026-12-16)), with four plugins in a fixed order. They are `commit-analyzer`,
+`release-notes-generator`, an in-tree plugin, and `@semantic-release/git`. The `stage` job publishes to GitHub.
+[ADR 0011](0011-release-automation-is-typescript.md) describes the TypeScript commands for updating the manifest
+versions and checking the release commit in `.github/tools/src/release/`.
 
 ## What this supersedes
 
 [ADR 0011](0011-release-automation-is-typescript.md) holds that the release commands take no third-party runtime
-dependencies. Version resolution sits outside that rule: the version is computed by a pinned Node package under
-`.github/release/`. ADR 0011's install-path rule stands: no consumer runs this tooling.
+dependencies. Version resolution sits outside that rule: the version is computed by a pinned Node package. ADR 0011's
+install-path rule stands: no consumer runs this tooling.
 
 ## What this costs, stated plainly
 
@@ -71,3 +72,14 @@ bypass, the `v*` tag ruleset, squash-only merges, and the secrets. The runbook i
 `plugin.sh --bump`, `cmd/bump`, and `release version` are retired (see `docs/RENAMES.md`), and so are the part-based
 bump logic in `agenticsversion`, the six-manifest and `(<version>)` rules, and the `target_sha` and `request_id`
 dispatch inputs. Reverting this decision restores the hand-chosen version and requires the bump command to return.
+
+## Update (2026-12-16)
+
+The release tooling had its own `package.json` and lockfile under `.github/release/`. Dependabot cannot open a pull
+request that edits files under `.github/`, so none of those packages was ever updated by it. The packages and their
+overrides moved into the root `package.json` and lockfile, and the `level` and `release` jobs run the root
+`npm ci --ignore-scripts`. `.releaserc.json` stayed where it was.
+
+This widens the risk described above: the dependency tree that shares a job with the App token now includes the
+maintainer tooling, such as Stryker, Knip and TypeScript. The other controls are unchanged. A separate lockfile in a
+directory outside `.github/` would have kept the smaller tree, and was declined in favor of one install.

@@ -3,8 +3,8 @@
 // so it cannot pass when the workflow does not wire them. Each fixture
 // repository has a local bare origin; nothing here touches GitHub.
 //
-// It needs the pinned semantic-release install, which the plain tools install
-// does not provide: run `npm ci --ignore-scripts --prefix .github/release`.
+// It needs the pinned semantic-release from the root install: run
+// `npm ci --ignore-scripts`.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
@@ -34,13 +34,13 @@ const WORKFLOW = readFileSync(
 );
 
 const skip = prerequisite(
-  ".github/release/node_modules",
-  existsSync(join(releaseDir, "node_modules")),
-  "run: npm ci --ignore-scripts --prefix .github/release",
+  "node_modules/semantic-release",
+  existsSync(join(repoRoot, "node_modules/semantic-release")),
+  "run: npm ci --ignore-scripts",
 );
 
 const SEMANTIC_RELEASE =
-  "node .github/release/node_modules/semantic-release/bin/semantic-release.js";
+  "node node_modules/semantic-release/bin/semantic-release.js";
 // The level job points its dry run at its own checkout through this word.
 const WORKSPACE_URL_WORD = '"file://$GITHUB_WORKSPACE"';
 const VERSION_MANIFESTS = [
@@ -409,7 +409,7 @@ function fixture(
   }
   const release = join(work, ".github/release");
   mkdirSync(release, { recursive: true });
-  copyFileSync(join(releaseDir, "package.json"), join(release, "package.json"));
+  copyFileSync(join(repoRoot, "package.json"), join(work, "package.json"));
   writeFileSync(
     join(release, ".releaserc.json"),
     rc ?? `${JSON.stringify(shippedRc(), null, 4)}\n`,
@@ -419,9 +419,9 @@ function fixture(
     writeFileSync(join(work, ".github/tools/src/release/plugin.ts"), plugin);
   }
   assertShippedPlugins(readFileSync(join(release, ".releaserc.json"), "utf8"));
-  const link = join(release, "node_modules");
+  const link = join(work, "node_modules");
   symlinkSync(
-    join(releaseDir, "node_modules"),
+    join(repoRoot, "node_modules"),
     link,
     process.platform === "win32" ? "junction" : "dir",
   );

@@ -14,7 +14,6 @@ export const gateCases: readonly MutationCase[] = [
       const install =
         "            - name: Install release tooling\n" +
         "              if: env.MODE == 'analyze'\n" +
-        "              working-directory: .github/release\n" +
         "              run: npm ci --ignore-scripts\n";
       const anchor = "            - name: Upload the baseline notes\n";
       return replaceIn(
@@ -31,8 +30,8 @@ export const gateCases: readonly MutationCase[] = [
     replaceIn(
       "release",
       "prepare",
-      "              working-directory: .github/release\n",
-      "              working-directory: .github/release\n              env:\n                  GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}\n",
+      "              if: env.MODE == 'analyze'\n              run: npm ci --ignore-scripts\n",
+      "              if: env.MODE == 'analyze'\n              run: npm ci --ignore-scripts\n              env:\n                  GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}\n",
     ),
     "the App token may reach only the semantic-release step and the result step",
   ),
@@ -77,8 +76,8 @@ export const gateCases: readonly MutationCase[] = [
     replaceIn(
       "level",
       "approve-major",
-      "              working-directory: .github/release\n",
-      "              working-directory: .github/release\n              env:\n                  GH_TOKEN: ${{ github.token }}\n",
+      "              if: steps.resume.outputs.mode == 'analyze'\n              run: npm ci --ignore-scripts\n",
+      "              if: steps.resume.outputs.mode == 'analyze'\n              run: npm ci --ignore-scripts\n              env:\n                  GH_TOKEN: ${{ github.token }}\n",
     ),
     "level: the npm install step must exist and run with no token in its environment",
   ),
@@ -87,8 +86,8 @@ export const gateCases: readonly MutationCase[] = [
     replaceIn(
       "release",
       "prepare",
-      "              working-directory: .github/release\n",
-      "              working-directory: .github/release\n              env:\n                  GH_TOKEN: ${{ github.token }}\n",
+      "              if: env.MODE == 'analyze'\n              run: npm ci --ignore-scripts\n",
+      "              if: env.MODE == 'analyze'\n              run: npm ci --ignore-scripts\n              env:\n                  GH_TOKEN: ${{ github.token }}\n",
     ),
     "release: the npm install step must exist and run with no token in its environment",
   ),

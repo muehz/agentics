@@ -1244,15 +1244,12 @@ function assertTypeScriptSuite(source: string): void {
   const install = job.steps.findIndex(
     (step) => step.run === "npm ci --ignore-scripts",
   );
-  const release = job.steps.findIndex(
-    (step) => step.run === "npm ci --ignore-scripts --prefix .github/release",
-  );
   const testStep = job.steps.findIndex(
     (step) => step.name === "Test the TypeScript workspace",
   );
   assert.ok(
-    pin > node && install > pin && release > install && testStep > release,
-    "ts-suite must install pinned Node/npm and both dependency sets before tests",
+    pin > node && install > pin && testStep > install,
+    "ts-suite must install pinned Node/npm and the locked dependencies before tests",
   );
   assert.equal(
     job.strategy["max-parallel"],
@@ -4376,11 +4373,6 @@ function npmUsesWithoutPin(source: string, version: string): string[] {
 
 test("npm 12 is installed before every npm command in CI", () => {
   const version = npmFloor("package.json");
-  assert.equal(
-    npmFloor(".github/release/package.json"),
-    version,
-    "the release tooling must require the same npm as the root",
-  );
   for (const workflow of NPM_WORKFLOWS) {
     const source = fs
       .readFileSync(path.join(ROOT, workflow), "utf8")
@@ -4920,71 +4912,11 @@ test("missing-binary proof succeeds under the Actions PowerShell exit wrapper", 
   );
 });
 
-const RELEASE_INSTALL =
-  "        run: npm ci --ignore-scripts --prefix .github/release\n";
 function withoutComments(text: string): string {
   return text
     .split("\n")
     .filter((line) => !/^\s*#/.test(line))
     .join("\n");
-}
-function releaseWiringViolations(source: string): string[] {
-  const violations = [];
-  const suites = withoutComments(jobBlock(source, "ts-suite"));
-  const install = suites.indexOf(RELEASE_INSTALL);
-  const run = suites.indexOf("      - name: Test the TypeScript workspace\n");
-  if (install === -1)
-    violations.push("ts-suite must install the pinned release tooling");
-  else if (run !== -1 && install > run)
-    violations.push("the release tooling install must precede the suites");
-  return violations;
-}
-
-test("the TypeScript suite installs the pinned release tooling", () => {
-  assert.deepEqual(releaseWiringViolations(readWorkflow()), []);
-});
-
-for (const [name, mutate, expected] of [
-  [
-    "missing install",
-    (source: string) =>
-      replaceInJob(source, "ts-suite", RELEASE_INSTALL, "        run: true\n"),
-    /must install the pinned release tooling/,
-  ],
-  [
-    "late install",
-    (source: string) =>
-      replaceInJob(
-        replaceInJob(
-          source,
-          "ts-suite",
-          RELEASE_INSTALL,
-          "        run: true\n",
-        ),
-        "ts-suite",
-        `        run: ${TS_TEST_COMMAND}\n`,
-        `        run: ${TS_TEST_COMMAND}\n\n      - name: Late install\n${RELEASE_INSTALL}`,
-      ),
-    /must precede the suites/,
-  ],
-  [
-    "commented-out install",
-    (source: string) =>
-      replaceInJob(
-        source,
-        "ts-suite",
-        RELEASE_INSTALL,
-        `#${RELEASE_INSTALL}        run: true\n`,
-      ),
-    /must install the pinned release tooling/,
-  ],
-] as const) {
-  test(`release install guard rejects ${name}`, () => {
-    const source = readWorkflow(),
-      changed = mutate(source);
-    assert.notEqual(changed, source);
-    assert.match(releaseWiringViolations(changed).join("\n"), expected);
-  });
 }
 
 const MODULE_TESTS = `        run: ${HOOKS_TEST_COMMAND}\n`;

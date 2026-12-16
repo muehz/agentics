@@ -32,29 +32,10 @@ updates:
 
   - package-ecosystem: "npm"
     directory: "/"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-    cooldown:
-      default-days: 7
-    open-pull-requests-limit: 5
-    commit-message:
-      prefix: "chore(deps)"
-    groups:
-      npm-major:
-        patterns:
-          - "*"
-        update-types:
-          - "major"
-      npm-minor-patch:
-        patterns:
-          - "*"
-        update-types:
-          - "minor"
-          - "patch"
-
-  - package-ecosystem: "npm"
-    directory: "/.github/release"
+    # Every npm dependency is declared in the root package.json. Dependabot cannot
+    # open a pull request that edits a manifest under .github/, so a dependency
+    # declared in a workspace there would never be updated.
+    #
     # The release preset is held at major 9: 10.x needs conventional-changelog-writer
     # 9, which release-notes-generator 14 does not use. Move it by hand, with the
     # config.test.ts pin, once a generator release supports writer 9.
@@ -70,12 +51,12 @@ updates:
     commit-message:
       prefix: "chore(deps)"
     groups:
-      release-npm-major:
+      npm-major:
         patterns:
           - "*"
         update-types:
           - "major"
-      release-npm-minor-patch:
+      npm-minor-patch:
         patterns:
           - "*"
         update-types:

@@ -26,14 +26,14 @@ host-level or project-level config.
 │   ├── PULL_REQUEST_TEMPLATE.md
 │   ├── actions/conformance/        # Composite action: runs the TypeScript conformance suite in CI
 │   ├── actions/release/            # Composite action: installs the pinned Node and runs one release subcommand in CI
-│   ├── release/                    # Pinned semantic-release tooling: package.json, lockfile, .releaserc.json
+│   ├── release/                    # semantic-release configuration (.releaserc.json); the packages are pinned in the root package.json
 │   ├── mutation/                   # Ledger of equivalent mutants (equivalent.json) that the mutation report drops
 │   ├── plugin/
 │   │   └── plugin.json             # Copilot CLI canonical component manifest
 │   ├── scripts/
 │   │   └── cloud-setup.sh          # Bootstrap: checks Go and Node, then hands off to src/scripts/cloud-setup.ts
 │   ├── tools/                      # Maintainer-only TypeScript dev tools (the tools area), not shipped;
-│   │                               # single .github/tools npm workspace (root package-lock.json installs koffi and yaml);
+│   │                               # single .github/tools npm workspace; its dependencies are declared in the root package.json;
 │   │                               # src/evals/ holds the in-repo eval engine (cli/main.ts, fixtures/);
 │   │                               # src/plugin/ is the maintainer CLI (setup, validate, teardown, status);
 │   │                               # src/scripts/ holds maintainer scripts, the unified node-test.ts launcher, and tests;
@@ -506,10 +506,10 @@ when a maintainer dispatches it on `main` (ADR 0010). By default that is a real,
 input publishes a non-latest pre-release that the maintainer promotes by hand. The version is a function of the squash
 subjects since the last tag ([ADR 0007](adr/0007-release-version-is-computed-from-subjects.md)). The `level` job reads
 the head and computes the level, a computed major waits at `approve-major`, and the `release` job runs the pinned
-semantic-release from `.github/release/`. That run writes the five manifest version fields, commits them as
-`chore(release): vX.Y.Z [skip ci]`, tags the commit, and pushes with a GitHub App token that bypasses the `main`
-ruleset. The token is minted after `npm ci --ignore-scripts` and reaches only the semantic-release step and the step
-that records the result.
+semantic-release from the root install, configured by `.github/release/.releaserc.json`. That run writes the five
+manifest version fields, commits them as `chore(release): vX.Y.Z [skip ci]`, tags the commit, and pushes with a GitHub
+App token that bypasses the `main` ruleset. The token is minted after `npm ci --ignore-scripts` and reaches only the
+semantic-release step and the step that records the result.
 
 The workflow runs `.github/tools/src/release/cli.ts`, whose subcommands are `set-version`, `resume-check`,
 `check-commit`, `bundle`, `asset-roster`, `context`, `verify`, and `stage`. Node runs the TypeScript directly, with

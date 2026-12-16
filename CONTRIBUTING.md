@@ -54,27 +54,26 @@ Scripts under `skills/*/scripts/` run on consumers' machines and must not depend
 
 ## Prerequisites
 
-| Tool                              | Needed for                                                                        | Notes                                                                                                                                                       |
-| --------------------------------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `git`                             | Everything                                                                        | The maintainer CLI is Node and needs no POSIX shell, so it runs on Windows; `cloud-setup.sh` is the one maintainer shell script and runs on Linux and macOS |
-| At least one host CLI             | Trying your change in a real session                                              | `claude`, `copilot`, `codex`, or `agy`; the maintainer CLI detects whichever are installed                                                                  |
-| Go toolchain (see `go.mod` files) | Hook checks and TypeScript test fixtures                                          | `hooks/go` is the only Go module and takes no external module; the tools script tests need its pinned Go version on `PATH`                                  |
-| Node.js >= 26.12.1                | The maintainer CLI, `npm install`, prettier, release, tools and eval engine tests | Exact tool versions are pinned by `package.json` + `package-lock.json`                                                                                      |
-| npm >= 12.2.2                     | `npm install`, `npm ci`                                                           | Node 26 bundles npm 11, so run `npm install --global npm@12.2.2` after installing Node                                                                      |
-| Installed packages                | `--validate`, `--validate --fast`, tools, and eval engine                         | Run `npm ci --ignore-scripts` or `npm install` at the repository root; this single install provides `typescript`, `yaml`, and `koffi` for `.github/tools`   |
+| Tool                              | Needed for                                                                        | Notes                                                                                                                                                              |
+| --------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `git`                             | Everything                                                                        | The maintainer CLI is Node and needs no POSIX shell, so it runs on Windows; `cloud-setup.sh` is the one maintainer shell script and runs on Linux and macOS        |
+| At least one host CLI             | Trying your change in a real session                                              | `claude`, `copilot`, `codex`, or `agy`; the maintainer CLI detects whichever are installed                                                                         |
+| Go toolchain (see `go.mod` files) | Hook checks and TypeScript test fixtures                                          | `hooks/go` is the only Go module and takes no external module; the tools script tests need its pinned Go version on `PATH`                                         |
+| Node.js >= 26.12.1                | The maintainer CLI, `npm install`, prettier, release, tools and eval engine tests | Exact tool versions are pinned by `package.json` + `package-lock.json`                                                                                             |
+| npm >= 12.2.2                     | `npm install`, `npm ci`                                                           | Node 26 bundles npm 11, so run `npm install --global npm@12.2.2` after installing Node                                                                             |
+| Installed packages                | `--validate`, `--validate --fast`, tools, and eval engine                         | Run `npm ci --ignore-scripts` or `npm install` at the repository root; this single install provides everything, including `semantic-release` for the release tests |
 
 The maintainer CLI and eval engine run their TypeScript entrypoints directly on Node `>= 26.12.1` with no build step.
 
 The one dependency install step is `npm install`. It installs the pinned formatting toolchain (`husky`, `lint-staged`,
 `prettier`), the Stryker mutation-testing toolchain, and the packages validation, tools, and the eval engine need
-(`typescript`, `yaml`, and `koffi` in the single `.github/tools` workspace), and it activates the pre-commit hook that
-formats staged files. Skip it and your commits go out unformatted; the CI `format` check then fails on your PR. Both
+(`typescript`, `yaml`, `koffi`, and the pinned `semantic-release`), and it activates the pre-commit hook that formats
+staged files. Skip it and your commits go out unformatted; the CI `format` check then fails on your PR. Both
 `--validate` modes also fail without the packages: the conformance `skills` domain reports
 `ERROR skills: audit could not run: the yaml package is not installed; run npm ci --ignore-scripts at the repository root`.
 `npm ci --ignore-scripts` installs the same packages without activating the hook. Installing the plugin needs no
-packages. The release tooling in `.github/release/` is a separate pinned package; it needs
-`npm ci --ignore-scripts --prefix .github/release` before its tests run (see
-[Validate Before Opening a PR](#validate-before-opening-a-pr)).
+packages. Every npm dependency is declared in the root `package.json`, including those of the `.github/tools` workspace,
+because Dependabot cannot open a pull request that edits a manifest under `.github/`.
 
 Each new `git worktree` needs its own setup. Git shares `core.hooksPath` (pointing into the repository's shared Git
 directory at `<git-common-dir>/hooks/husky/_`) across worktrees, where the trusted bootstrap copies both the active
@@ -261,7 +260,7 @@ See [`.github/tools/src/evals/README.md`](.github/tools/src/evals/README.md) and
 release workflow rules:**
 
 ```bash
-npm ci --ignore-scripts --prefix .github/release
+npm ci --ignore-scripts
 node --test ".github/tools/src/scripts/*.test.ts"
 npm run test:tools
 ```
@@ -768,8 +767,8 @@ Roll them forward deliberately, in a requirements review.
 Node 26.12.1 bundles npm 11, and `engines.npm` requires npm 12. Every job that runs `npm` or `npx` therefore installs
 the pinned npm 12 straight after `setup-node` (`npm install --global --ignore-scripts npm@12.2.2`).
 `ci-workflow.test.ts` fails when a job runs npm without that step, or when the pinned version differs from
-`engines.npm`. A change to the version updates `package.json`, `.github/release/package.json`, the workflows, and the
-recompiled `release.lock.yml` together.
+`engines.npm`. A change to the version updates `package.json`, the workflows, and the recompiled `release.lock.yml`
+together.
 
 The [agentic GitHub Release workflow](.github/workflows/release.md) runs only when a maintainer dispatches it on `main`
 (Actions, Agentics Release, Run workflow); a push to `main` starts no release, so merges accumulate until you dispatch,

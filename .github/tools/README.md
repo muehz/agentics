@@ -197,8 +197,8 @@ fails on anything else.
     npm run test:tools
 
 A few tests need something the plain tools install lacks: bash (the action tests), a POSIX host (the symlink, bundle and
-hook-build tests), `go` (the hook build), and `npm ci --ignore-scripts --prefix .github/release` (the plugin end-to-end
-test). Without one of these the test is reported as skipped with its reason, never as passed. Under `CI=true` a missing
+hook-build tests), `go` (the hook build), and the root `npm ci --ignore-scripts` install (the plugin end-to-end test).
+Without one of these the test is reported as skipped with its reason, never as passed. Under `CI=true` a missing
 prerequisite fails the test instead. The exception is a test that needs a POSIX host: it skips on Windows even under
 `CI=true`, because Windows cannot provide one.
 
@@ -256,8 +256,8 @@ are in [`docs/ARCHITECTURE.md`](../../docs/ARCHITECTURE.md#area-boundaries).
 ## evals
 
 `.github/tools/src/evals/` is the in-repo eval engine module, sharing the single `.github/tools` npm workspace and root
-`npm ci --ignore-scripts` install (`yaml` and `koffi`). Node `>= 26.12.1` runs `cli/main.ts` directly from erasable
-TypeScript with no build step:
+`npm ci --ignore-scripts` install, which provides `yaml` and `koffi`. Node `>= 26.12.1` runs `cli/main.ts` directly from
+erasable TypeScript with no build step:
 
     node .github/tools/src/evals/cli/main.ts <verb>
     npm run test:evals

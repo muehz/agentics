@@ -22,6 +22,13 @@ function read<T>(name: string): T {
   return JSON.parse(readFileSync(join(releaseDir, name), "utf8")) as T;
 }
 
+// The release job installs from the root manifest and lockfile.
+function readPackage(): Package {
+  return JSON.parse(
+    readFileSync(join(releaseDir, "../../package.json"), "utf8"),
+  ) as Package;
+}
+
 // The third entry is the in-tree plugin, which semantic-release loads as the
 // TypeScript source; no other path, including the retired CommonJS plugin, is
 // accepted.
@@ -107,7 +114,7 @@ function pinViolations(pkg: Package): string[] {
   // release-notes-generator 14 still uses writer 8: 10.0.0 renders empty notes
   // and 10.4.1 throws. Move to 10 only with a generator release on writer 9.
   const preset =
-    pkg.dependencies?.["conventional-changelog-conventionalcommits"];
+    pkg.devDependencies?.["conventional-changelog-conventionalcommits"];
   if (!preset || !preset.startsWith("9.")) {
     violations.push(`the preset must stay on major 9, got ${preset}`);
   }
@@ -128,7 +135,7 @@ test("the plugin list is exactly the four named entries", () => {
 });
 
 test("every dependency is an exact pin and the preset is major 9", () => {
-  assert.deepEqual(pinViolations(read("package.json")), []);
+  assert.deepEqual(pinViolations(readPackage()), []);
 });
 
 test("the plugin-list test dies when a publishing plugin is added", () => {
@@ -193,65 +200,21 @@ test("the assets test dies when a manifest leaves the git plugin's assets", () =
 });
 
 test("the pin test dies when a range hides in another dependency field", () => {
-  const pkg = read<Package>("package.json");
-  pkg.devDependencies = { prettier: "^3.0.0" };
+  const pkg = readPackage();
+  pkg.optionalDependencies = { prettier: "^3.0.0" };
   assert.notDeepEqual(pinViolations(pkg), []);
 });
 
 test("the pin test dies when a range is introduced", () => {
-  const pkg = read<Package>("package.json");
-  assert.ok(pkg.dependencies);
-  pkg.dependencies["semantic-release"] = "^25.0.9";
+  const pkg = readPackage();
+  assert.ok(pkg.devDependencies);
+  pkg.devDependencies["semantic-release"] = "^25.0.9";
   assert.notDeepEqual(pinViolations(pkg), []);
 });
 
 test("the pin test dies when the preset leaves major 9", () => {
-  const pkg = read<Package>("package.json");
-  assert.ok(pkg.dependencies);
-  pkg.dependencies["conventional-changelog-conventionalcommits"] = "10.0.0";
+  const pkg = readPackage();
+  assert.ok(pkg.devDependencies);
+  pkg.devDependencies["conventional-changelog-conventionalcommits"] = "10.0.0";
   assert.match(String(pinViolations(pkg)), /the preset must stay on major 9/);
-});
-
-const validatePath = join(
-  import.meta.dirname,
-  "../../../../.github/workflows/validate.yml",
-);
-const RELEASE_INSTALL = "npm ci --ignore-scripts --prefix .github/release";
-
-// One top-level job of a workflow: from its `  name:` line to the next line indented no deeper, comment lines dropped
-// so prose cannot satisfy the check.
-function workflowJob(source: string, name: string): string {
-  const lines = source.split("\n").filter((line) => !/^\s*#/.test(line));
-  const start = lines.indexOf(`  ${name}:`);
-  assert.notEqual(start, -1, `validate.yml has no ${name} job`);
-  const end = lines.findIndex(
-    (line, i) => i > start && line.trim() !== "" && line.search(/\S/) <= 2,
-  );
-  return lines.slice(start, end === -1 ? lines.length : end).join("\n");
-}
-
-// The level-parity and plugin end-to-end tests load semantic-release from .github/release/node_modules, so the job that
-// runs them installs it.
-function releaseInstallViolations(validate: string): string[] {
-  return workflowJob(validate, "ts-suite").includes(RELEASE_INSTALL)
-    ? []
-    : [`the ts-suite job must run ${RELEASE_INSTALL}`];
-}
-
-const readValidate = (): string =>
-  readFileSync(validatePath, "utf8").replaceAll("\r\n", "\n");
-
-test("the ts-suite job installs the release tooling the plugin tests import", () => {
-  assert.deepEqual(releaseInstallViolations(readValidate()), []);
-});
-
-test("the release-install test dies when ts-suite stops installing .github/release", () => {
-  const validate = readValidate();
-  const from = `        run: ${RELEASE_INSTALL}\n`;
-  assert.equal(validate.split(from).length - 1, 1, "the install line moved");
-  const mutated = validate.replace(
-    from,
-    "        run: npm ci --ignore-scripts\n",
-  );
-  assert.match(String(releaseInstallViolations(mutated)), /must run npm ci/);
 });

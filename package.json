@@ -4,7 +4,7 @@
     "workspaces": [
         ".github/tools"
     ],
-    "description": "Maintainer-only toolchain: husky pre-commit + lint-staged (prettier and gofmt) and Stryker mutation testing. Not part of the shipped plugin.",
+    "description": "Maintainer-only toolchain: formatting, tests, static analysis, mutation testing, the eval engine, and the pinned semantic-release install. Not part of the shipped plugin.",
     "engines": {
         "node": ">=26.12.1",
         "npm": ">=12.2.2"
@@ -33,14 +33,20 @@
         "typecheck": "npm run typecheck --workspaces --if-present"
     },
     "devDependencies": {
+        "@semantic-release/commit-analyzer": "13.0.1",
+        "@semantic-release/git": "11.0.1",
+        "@semantic-release/release-notes-generator": "14.1.1",
         "@stryker-mutator/core": "10.1.1",
         "@stryker-mutator/tap-runner": "10.1.1",
         "@types/node": "26.6.11",
+        "conventional-changelog-conventionalcommits": "9.3.1",
         "husky": "9.1.7",
         "knip": "6.56.0",
+        "koffi": "3.4.1",
         "lint-staged": "17.7.0",
         "oxlint": "1.98.0",
         "prettier": "3.10.2",
+        "semantic-release": "25.0.9",
         "typescript": "7.0.2",
         "yaml": "2.9.1"
     },
@@ -57,6 +63,13 @@
         },
         "@stryker-mutator/core": {
             "minimatch": "11.0.12"
+        },
+        "npm": "12.2.2",
+        "@actions/http-client": {
+            "undici": "^6.29.1"
+        },
+        "@semantic-release/github": {
+            "undici": "^7.30.1"
         }
     }
 }
