@@ -52,13 +52,13 @@ runs:
     # twice, installs Node once: the first install records the version in
     # GITHUB_ENV and a later call for that version skips setup-node.
     - name: Set up Node
-      if: env.AGX_NODE_SETUP != '26.12.1'
+      if: env.AGX_NODE_SETUP != '26.13.1'
       uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        node-version: 26.12.1
+        node-version: 26.13.1
     - name: Record the Node setup
       shell: bash
-      run: printf 'AGX_NODE_SETUP=%s\n' 26.12.1 >> "$GITHUB_ENV"
+      run: printf 'AGX_NODE_SETUP=%s\n' 26.13.1 >> "$GITHUB_ENV"
     # Go builds the trusted verifier from the auditor's hooks module and runs
     # the audited checkout's hook checks. Both hook module definitions belong
     # in the cache identity when the auditor and audited checkout differ.

@@ -152,7 +152,7 @@ When you add a shell or PowerShell file, port it to TypeScript, or add an entry 
 ## release
 
 `release` holds the commands the release workflow runs, in TypeScript that Node runs directly (Node in the
-`engines.node` range of `package.json`, no build step; the workflow pins 26.12.1). The workflow and `semantic-release`
+`engines.node` range of `package.json`, no build step; the workflow pins 26.13.1). The workflow and `semantic-release`
 configuration run `cli.ts` and `plugin.ts` ([ADR 0011](../../docs/adr/0011-release-automation-is-typescript.md)).
 
     node .github/tools/src/release/cli.ts <command> --flag value ...
@@ -256,7 +256,7 @@ are in [`docs/ARCHITECTURE.md`](../../docs/ARCHITECTURE.md#area-boundaries).
 ## evals
 
 `.github/tools/src/evals/` is the in-repo eval engine module, sharing the single `.github/tools` npm workspace and root
-`npm ci --ignore-scripts` install, which provides `yaml` and `koffi`. Node `>= 26.12.1` runs `cli/main.ts` directly from
+`npm ci --ignore-scripts` install, which provides `yaml` and `koffi`. Node `>= 26.13.1` runs `cli/main.ts` directly from
 erasable TypeScript with no build step:
 
     node .github/tools/src/evals/cli/main.ts <verb>

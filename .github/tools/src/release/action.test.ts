@@ -383,7 +383,7 @@ test("the run step is the one with an id and the build step is found by its Go b
   assert.throws(() => buildStep(noGo), /no step builds \.\/cmd\/hooktool/);
 });
 
-const NODE_VERSION = "26.12.1";
+const NODE_VERSION = "26.13.1";
 
 // The action's steps by name, each with its text from its "- name:" line to the next step. Comment lines are dropped
 // first, so prose cannot satisfy or trip a check.
@@ -514,19 +514,19 @@ test("a change that breaks the action's runtime setup is reported", () => {
     ],
     [
       "the Node version drifts",
-      "        node-version: 26.12.1\n",
+      "        node-version: 26.13.1\n",
       "        node-version: 26.6.0\n",
-      /Set up Node must install 26\.12\.1/,
+      /Set up Node must install 26\.13\.1/,
     ],
     [
       "the Node install loses its marker guard",
-      "      if: env.AGX_NODE_SETUP != '26.12.1'\n",
+      "      if: env.AGX_NODE_SETUP != '26.13.1'\n",
       "",
       /must skip when the marker/,
     ],
     [
       "the marker records another version",
-      '\' 26.12.1 >> "$GITHUB_ENV"',
+      '\' 26.13.1 >> "$GITHUB_ENV"',
       '\' 26.6.0 >> "$GITHUB_ENV"',
       /marker must record the version/,
     ],

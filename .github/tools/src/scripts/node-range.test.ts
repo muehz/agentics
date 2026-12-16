@@ -7,10 +7,10 @@ import test from "node:test";
 import { satisfies, parseRange } from "./node-range.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "../../../..");
-const RANGE = ">=26.12.1";
+const RANGE = ">=26.13.1";
 
 test("the repository range admits supported Node lines only", () => {
-  for (const version of ["26.12.1", "26.99.0", "27.0.0"]) {
+  for (const version of ["26.13.1", "26.99.0", "27.0.0"]) {
     assert.ok(satisfies(RANGE, version), `${version} must satisfy ${RANGE}`);
   }
   for (const version of [
@@ -20,7 +20,7 @@ test("the repository range admits supported Node lines only", () => {
     "24.22.3",
     "24.99.1",
     "25.0.0",
-    "26.12.0",
+    "26.13.0",
   ]) {
     assert.ok(!satisfies(RANGE, version), `${version} must not satisfy`);
   }
@@ -37,18 +37,18 @@ test("a caret range does not cross a major version", () => {
 });
 
 test("an OR union of caret and >= comparators matches each branch", () => {
-  const union = "^22.23.5 || ^24.22.3 || >=26.12.1";
+  const union = "^22.23.5 || ^24.22.3 || >=26.13.1";
   for (const version of [
     "22.23.5",
     "22.99.0",
     "24.22.3",
     "24.99.1",
-    "26.12.1",
+    "26.13.1",
     "27.0.0",
   ]) {
     assert.ok(satisfies(union, version), `${version} must satisfy ${union}`);
   }
-  for (const version of ["22.23.4", "23.0.0", "24.22.2", "25.0.0", "26.12.0"]) {
+  for (const version of ["22.23.4", "23.0.0", "24.22.2", "25.0.0", "26.13.0"]) {
     assert.ok(!satisfies(union, version), `${version} must not satisfy`);
   }
 });
@@ -64,7 +64,7 @@ test("unsupported ranges are rejected, not guessed", () => {
   ]) {
     assert.throws(() => parseRange(range), /Unsupported Node range/, range);
   }
-  assert.throws(() => satisfies(RANGE, "v26.12.1"), /Not a Node version/);
+  assert.throws(() => satisfies(RANGE, "v26.13.1"), /Not a Node version/);
 });
 
 test("the command line exits 0, 1 or 2", () => {
@@ -76,7 +76,7 @@ test("the command line exits 0, 1 or 2", () => {
         encoding: "utf8",
       },
     );
-  assert.equal(run(RANGE, "26.12.1").status, 0);
+  assert.equal(run(RANGE, "26.13.1").status, 0);
   assert.equal(run(RANGE, "25.1.0").status, 1);
   const bad = run("~24.22.0", "24.22.0");
   assert.equal(bad.status, 2);

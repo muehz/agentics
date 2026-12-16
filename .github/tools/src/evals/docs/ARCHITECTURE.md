@@ -188,7 +188,7 @@ These internal invariants guard against recurring runtime, parser, and cross-pla
 
 ## Infrastructure dependencies
 
-- Node `>=26.12.1` and npm `>=12.2.2`. The runtime dependencies are `yaml` and `koffi`, installed via root
+- Node `>=26.13.1` and npm `>=12.2.2`. The runtime dependencies are `yaml` and `koffi`, installed via root
   `npm ci --ignore-scripts` for the single `.github/tools` workspace.
 - Platform tooling the native paths use: pinned `koffi`, Windows PowerShell and the built-in .NET Framework compiler for
   launchers, blocking I/O and explicit-`cwd` fallbacks, `/proc` on Linux, and the Xcode command-line tools with APFS on

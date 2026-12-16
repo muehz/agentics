@@ -1,7 +1,7 @@
 # Engine reference
 
 The TypeScript engine, run as `node .github/tools/src/evals/cli/main.ts <verb>`, is Agentics's primary evaluation tool.
-It requires Node `>=26.12.1` and npm `>=12.2.2` (`engines` in the root `package.json`). Install the workspace
+It requires Node `>=26.13.1` and npm `>=12.2.2` (`engines` in the root `package.json`). Install the workspace
 dependencies (`yaml` and `koffi`) with `npm install` or `npm ci --ignore-scripts` from the repository root first. In
 this reference, `evals <verb>` means `node .github/tools/src/evals/cli/main.ts <verb>`. The
 [CLI contract](#cli-contract) below covers packet creation, cycles, dispatch, and baseline comparison.
@@ -1487,7 +1487,7 @@ Conformance plus human, read-only review establishes repository-wide structural 
 Cross-provider comparison is the recommended default, so these examples select two providers. Each provider flag is
 optional, but at least one of `--claude`, `--codex`, `--copilot`, or `--agy` is required.
 
-Use Node `>=26.12.1` and create a fresh temporary output directory, or omit `--out` to use the
+Use Node `>=26.13.1` and create a fresh temporary output directory, or omit `--out` to use the
 [evidence root](#where-evidence-lives). On POSIX shells:
 
 ```bash
@@ -1506,7 +1506,7 @@ On PowerShell:
 
 ```powershell
 node -e "const [a,b,c]=process.versions.node.split('.').map(Number);process.exit(a>26||(a===26&&(b>12||(b===12&&c>=1)))?0:1)"
-if ($LASTEXITCODE -ne 0) { throw 'Node >=26.12.1 is required' }
+if ($LASTEXITCODE -ne 0) { throw 'Node >=26.13.1 is required' }
 $out = Join-Path ([IO.Path]::GetTempPath()) ('agentics-eval-cycle-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $out | Out-Null
 $snapshot = 'C:\absolute\path\to\pre-revision-snapshot'

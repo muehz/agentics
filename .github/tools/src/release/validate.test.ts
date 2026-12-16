@@ -58,8 +58,8 @@ for (const areas of [[], ["tools"]]) {
         speed: "full",
         repoRoot: root,
         toolCacheDir: join(root, "cache"),
-        nodeVersion: "26.12.1",
-        enginesNode: ">=26.12.1",
+        nodeVersion: "26.13.1",
+        enginesNode: ">=26.13.1",
         env: {},
         runner,
         write: (stream, text) => {

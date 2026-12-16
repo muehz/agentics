@@ -38,7 +38,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 # Installed only when the machine has no Node that satisfies package.json
 # engines. It must satisfy engines; the script checks this.
-NODE_FALLBACK_VERSION="26.12.1"
+NODE_FALLBACK_VERSION="26.13.1"
 
 fail() {
     echo "cloud-setup: ERROR: $*" >&2
@@ -76,13 +76,13 @@ go_sha256() {
 }
 
 # node_sha256 <archive-name> prints the checksum from
-# https://nodejs.org/dist/v26.12.1/SHASUMS256.txt
+# https://nodejs.org/dist/v26.13.1/SHASUMS256.txt
 node_sha256() {
     case "$1" in
-        node-v26.12.1-linux-x64.tar.xz) echo 6170b2d474e1c626f43cff3adc118df9fe3b573258a4fc3d850c8dbc6b079bbd ;;
-        node-v26.12.1-linux-arm64.tar.xz) echo 42aa04922591ee5d4dbc7740d452621acf28508239daa512f5ee8c47ee224fdb ;;
-        node-v26.12.1-darwin-x64.tar.gz) echo b85c2ea4420ad0bc4abf2dc6cf1f55130ed681f1cabf60cf3f526e4c9e2712ff ;;
-        node-v26.12.1-darwin-arm64.tar.gz) echo 1901d539912c02afa10d1cc126943a8855a7eedebe830119463470db5e6c59e8 ;;
+        node-v26.13.1-linux-x64.tar.xz) echo 5c063e46bab0fbc1c17cc445d7ff129cbdcd0471be6ed83b6ab864f8143bc864 ;;
+        node-v26.13.1-linux-arm64.tar.xz) echo 89e1853138db51e8b82d3e98ba9c0d3f2956a28e5e55ea1b7e12d25aae92d5dd ;;
+        node-v26.13.1-darwin-x64.tar.gz) echo 82bb96078a24ca50b9c9a38f2379e6be6d87171fcd400fc14c8934b3bce96e2f ;;
+        node-v26.13.1-darwin-arm64.tar.gz) echo aec2514ea1ceb2ba52455e9ec65986f6749a06dd759e5db2a72e6889668c9735 ;;
         *) echo "" ;;
     esac
 }

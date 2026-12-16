@@ -8,7 +8,7 @@ in-repo under [`.github/tools/src/evals/`](../tools/src/evals/README.md).
 ## The in-repo eval engine
 
 Agentics runs the eval engine directly from `.github/tools/src/evals/` at the current commit, as a tools module inside
-the single `.github/tools` npm workspace. Node `>=26.12.1` and npm `>=12.2.2` run the erasable TypeScript sources
+the single `.github/tools` npm workspace. Node `>=26.13.1` and npm `>=12.2.2` run the erasable TypeScript sources
 directly with no build step. Install the workspace dependencies once from the repository root:
 
 ```sh
@@ -694,7 +694,7 @@ Conformance plus human, read-only review establishes repository-wide structural 
 Cross-provider comparison is the recommended default, so these examples select two providers. Each provider flag is
 optional, but at least one of `--claude`, `--codex`, `--copilot`, or `--agy` is required.
 
-Use Node `>=26.12.1` and create a fresh temporary output directory, or omit `--out` to use the
+Use Node `>=26.13.1` and create a fresh temporary output directory, or omit `--out` to use the
 [evidence root](#where-evidence-lives). On POSIX shells:
 
 ```bash
@@ -713,7 +713,7 @@ On PowerShell:
 
 ```powershell
 node -e "const [a,b,c]=process.versions.node.split('.').map(Number);process.exit(a>26||(a===26&&(b>12||(b===12&&c>=1)))?0:1)"
-if ($LASTEXITCODE -ne 0) { throw 'Node >=26.12.1 is required' }
+if ($LASTEXITCODE -ne 0) { throw 'Node >=26.13.1 is required' }
 $out = Join-Path ([IO.Path]::GetTempPath()) ('agentics-eval-cycle-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $out | Out-Null
 $snapshot = 'C:\absolute\path\to\pre-revision-snapshot'
