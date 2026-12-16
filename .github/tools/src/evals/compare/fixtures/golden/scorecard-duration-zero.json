@@ -1,5 +1,16 @@
 {
   "duration_ms": 0,
+  "grading": {
+    "grader": {
+      "provider": "codex",
+      "requested_model": "codex-model"
+    },
+    "method": "separate-provider-v1",
+    "subject": {
+      "provider": "codex",
+      "requested_model": "codex-model"
+    }
+  },
   "provider": "codex",
   "requested_model": "codex-model",
   "reported_model": "codex-model-2026",

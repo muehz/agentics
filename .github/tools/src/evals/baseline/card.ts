@@ -191,7 +191,10 @@ function gradingInfo(card: Decoded): {
       `invalid JSON: duplicate JSON property ${quoteDiagnostic(card.duplicateGrading)}`,
     );
   const grading = card.fields.get("grading");
-  if (grading === undefined) return { method: "self-graded-v1" };
+  if (grading === undefined)
+    throw new Error(
+      'baseline card requires grading with method "separate-provider-v1"',
+    );
   const parsed = validateScorecardGrading(
     parseStrict(encodeByteString(grading.raw)),
   );

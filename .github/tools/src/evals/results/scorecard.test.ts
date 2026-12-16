@@ -137,7 +137,8 @@ test("observed usage round-trips in role and metric order only on retained cards
     subject: { turns: 1n, tokens: 12n, output_tokens: 0n, input_tokens: 12n },
   };
   const grade = providerCard(validCard);
-  const data = marshalNormalizedScorecard({ ...grade, observedUsage });
+  const retained = withGrading(grade);
+  const data = marshalNormalizedScorecard({ ...retained, observedUsage });
   const compact = data.toString().replaceAll(/\s/g, "");
   const usage =
     '{"subject":{"input_tokens":12,"output_tokens":0,"tokens":12,"turns":1},"grader":{"output_tokens":3,"turns":2}}';
@@ -153,7 +154,7 @@ test("observed usage round-trips in role and metric order only on retained cards
     assert.deepEqual(providerCard(injected), grade);
   }
   for (const tokens of [null, 0n, 9223372036854775807n]) {
-    const historical = { ...grade, tokens, evidence: '"historical"' };
+    const historical = { ...retained, tokens, evidence: '"historical"' };
     assert.deepEqual(
       storedCard(marshalNormalizedScorecard(historical)),
       historical,
@@ -576,6 +577,25 @@ function providerCard(
   );
 }
 
+/** Attaches engine-owned separate-provider grading provenance when missing. */
+function withGrading(card: Scorecard): Scorecard {
+  if (card.grading !== undefined) return card;
+  return {
+    ...card,
+    grading: {
+      method: "separate-provider-v1",
+      subject: {
+        provider: card.provider,
+        requested_model: card.requestedModel,
+      },
+      grader: {
+        provider: card.provider,
+        requested_model: card.requestedModel,
+      },
+    },
+  };
+}
+
 /** Parses a retained card for the valid card's identity. */
 function storedCard(data: Uint8Array): Scorecard {
   return parseStoredScorecardForAsset(
@@ -593,7 +613,9 @@ function withRecommendationValue(value: string): string {
 
 // oracle: TestParseScorecardStoredContract
 test("negative: a retained card needs every required field and is never repaired", () => {
-  const data = marshalNormalizedScorecard(providerCard(validCard, "requested"));
+  const data = marshalNormalizedScorecard(
+    withGrading(providerCard(validCard, "requested")),
+  );
   assert.equal(storedCard(data).provider, "copilot");
   for (const field of [
     "provider",
@@ -601,6 +623,7 @@ test("negative: a retained card needs every required field and is never repaired
     "reported_model",
     "asset",
     "scenario",
+    "grading",
     "highest_risk",
     "top_fix",
     "recommendation",
@@ -840,9 +863,14 @@ function extensionCard(
 ): Scorecard {
   let body = validCard.trim().replace(/\}$/, "") + extra + "}";
   if (boundary === "stored") {
+    const grading = JSON.stringify({
+      method: "separate-provider-v1",
+      subject: { provider: "copilot", requested_model: "requested" },
+      grader: { provider: "copilot", requested_model: "requested" },
+    });
     body = body.replace(
       '"model": "GPT-5.6 Luna"',
-      '"reported_model": "GPT-5.6 Luna", "requested_model": "requested"',
+      `"reported_model": "GPT-5.6 Luna", "requested_model": "requested", "grading": ${grading}`,
     );
     return storedCard(Buffer.from(body, "utf8"));
   }
@@ -851,7 +879,7 @@ function extensionCard(
 
 /** Writes a card, reads it back as a retained card and checks the bytes hold. */
 function roundTrip(card: Scorecard, label: string): string {
-  const data = marshalNormalizedScorecard(card);
+  const data = marshalNormalizedScorecard(withGrading(card));
   const again = parseStoredScorecardForAsset(
     data,
     card.provider,

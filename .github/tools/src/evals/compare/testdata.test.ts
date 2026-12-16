@@ -200,11 +200,11 @@ test("the report and view of pinned-manifest (with the paging paragraph) hash to
     sha256(readFileSync(join(testdata, "golden", name)));
   assert.equal(
     digest("report.stdout"),
-    "1e2f21f9f1306b410cff85174d8fc3ab7dfbe77aaf967910cf857aadc2a20f61",
+    "a49f01d414365a2dc24f8844d11aab4f16e9d884fe1fa5b83d51a934f953e990",
   );
   assert.equal(
     digest("view.stdout"),
-    "b7872837a50e12d71a91c198a3a312f23766d278d5a03bd1a223318b8a5c73a8",
+    "35bf3b0db780506858f35ba180c5d792ab481d11058a9cc85523e77a7a99e840",
   );
 });
 

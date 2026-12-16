@@ -17,7 +17,10 @@ import {
   DecideDefaultFloor,
   DecideFloorSource,
 } from "../../results/decide.ts";
-import type { ConfigurationComparison } from "../../results/comparison.ts";
+import type {
+  ConfigurationComparison,
+  GradingMethod,
+} from "../../results/comparison.ts";
 import { Criteria } from "../../results/scorecard.ts";
 import { loadAggregateLeaf } from "../../runs/aggregate.ts";
 import { loadAggregateRun } from "../../runs/configuration-reader.ts";
@@ -201,7 +204,7 @@ const barMiss: Means = { claude: { routing_accuracy: [3.5, 4] } };
 describe("decide verdicts", () => {
   test("confirmation checks methods before reading either run's comparisons", async () => {
     const { a, b, entries } = pair(
-      { GradingMethod: "self-graded-v1" },
+      { GradingMethod: "self-graded-v1" as unknown as GradingMethod },
       { GradingMethod: "separate-provider-v1" },
     );
     for (const entry of Object.values(entries))
@@ -1071,7 +1074,7 @@ describe("decide same-run check", () => {
 });
 
 describe("decide with the wired reader", () => {
-  test("confirmation refuses two homogeneous retained runs with different grading methods", async () => {
+  test("confirmation treats retained runs whose cards omit grading as incomplete", async () => {
     const root = checkout();
     const { results, confirm } = writeDecideFixture(
       root,
@@ -1082,11 +1085,7 @@ describe("decide with the wired reader", () => {
         for (const provider of ["claude", "codex"]) {
           const path = join(directory, scenario, `${provider}.scorecard.json`);
           const card = JSON.parse(readFileSync(path, "utf8"));
-          card.grading = {
-            method: "separate-provider-v1",
-            subject: { provider, requested_model: card.requested_model },
-            grader: { provider, requested_model: card.requested_model },
-          };
+          delete card.grading;
           writeFileSync(path, JSON.stringify(card));
         }
     const io = fakeIo({ cwd: root, env: {} });
@@ -1094,12 +1093,13 @@ describe("decide with the wired reader", () => {
       ["--results", results, "--confirm", confirm!],
       io,
     );
-    assert.equal(code, 1, io.stderrText);
-    assert.equal(io.stdoutText, "");
-    assert.equal(
-      io.stderrText,
-      "evals decide: incompatible grading methods: self-graded-v1 and separate-provider-v1\n",
+    assert.equal(code, 0, io.stderrText);
+    assert.equal(io.stderrText, "");
+    assert.match(
+      io.stdoutText,
+      /reason: confirm incomplete: current lanes: claude has 0 cards, want 2/,
     );
+    assert.match(io.stdoutText, /\nverdict: run again\n/);
   });
 
   test("negative: a directory with no cycle.json is refused through the real reader", async () => {

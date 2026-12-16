@@ -203,6 +203,11 @@ function setGrading(file: string, malformed = false) {
   writeFileSync(file, JSON.stringify({ ...card, grading }));
 }
 
+function dropGrading(file: string) {
+  const { grading: _omitted, ...rest } = JSON.parse(readFileSync(file, "utf8"));
+  writeFileSync(file, JSON.stringify(rest));
+}
+
 test("only a fresh V2 run can restore a reset V1 pass", async (t) => {
   const repo = createSandbox();
   t.after(() => repo.dispose());
@@ -376,18 +381,20 @@ describe("stamp reads retained grading methods", () => {
     assertStamped(repo, await stampRetained(repo), "separate-provider-v1");
   });
 
-  test("negative: a retained self-graded-v1 run is refused before writing", async () => {
+  test("negative: a retained run omitting grading is refused before writing", async () => {
     const repo = retainedCheckout();
     writeCurrentRun(repo.dir, {
       variant: "passing",
       record: { name: repo.name, digest: repo.digest },
     });
+    for (const scenario of defaultScenarios)
+      dropGrading(path.join(repo.dir, scenario, "claude.scorecard.json"));
     const got = await stampRetained(repo);
     assert.equal(got.code, 1, got.err);
     assert.equal(got.out, "");
-    assert.equal(
+    assert.match(
       got.err,
-      "evals stamp: results have no verified grading method; rerun the cycle\n",
+      /^evals stamp: results are incomplete: claude has 0 cards, want 4/,
     );
     assert.deepEqual(got.publications, []);
     assert.equal(readFileSync(repo.record, "latin1"), repo.before);
@@ -424,28 +431,33 @@ describe("stamp reads retained grading methods", () => {
     assertStamped(repo, got, "separate-provider-v1");
     assert.match(got.out, /grader: agy\/claude-model/);
   });
-  function assertMethodMismatch(
+  function assertMissingGradingIncomplete(
     repo: RetainedCheckout,
     got: Awaited<ReturnType<typeof stampRetained>>,
+    lane: string,
+    wantCount: number,
   ) {
     assert.equal(got.code, 1, got.err);
     assert.equal(got.out, "");
-    assert.match(got.err, /incompatible grading methods/);
-    assert.match(got.err, /self-graded-v1/);
-    assert.match(got.err, /separate-provider-v1/);
+    assert.match(
+      got.err,
+      new RegExp(
+        `^evals stamp: results are incomplete: ${lane} has 0 cards, want ${wantCount}`,
+      ),
+    );
     assert.deepEqual(got.publications, []);
     assert.equal(readFileSync(repo.record, "latin1"), repo.before);
   }
 
-  test("mixed current-model methods refuse with both methods before writing", async () => {
+  test("a current lane omitting grading refuses before writing even when another lane passes", async () => {
     const repo = retainedCheckout();
     writeCurrentRun(repo.dir, {
       variant: "provider-divergent",
       record: { name: repo.name, digest: repo.digest },
     });
     for (const scenario of defaultScenarios)
-      setGrading(path.join(repo.dir, scenario, "claude.scorecard.json"));
-    assertMethodMismatch(repo, await stampRetained(repo));
+      dropGrading(path.join(repo.dir, scenario, "codex.scorecard.json"));
+    assertMissingGradingIncomplete(repo, await stampRetained(repo), "codex", 4);
   });
 
   test("an explicit malformed current grading field leaves the run incomplete", async () => {
@@ -502,10 +514,13 @@ describe("stamp reads retained grading methods", () => {
       "happy",
       "codex.scorecard.json",
     );
-    setGrading(control);
-    assertMethodMismatch(repo, await stampRetained(repo));
+    dropGrading(current);
+    assertMissingGradingIncomplete(repo, await stampRetained(repo), "codex", 1);
 
     setGrading(current);
+    dropGrading(
+      path.join(repo.dir, unbound.root, "happy", "codex.scorecard.json"),
+    );
     assertStamped(repo, await stampRetained(repo), "separate-provider-v1");
 
     // A missing named-control score is still allowed when current scoring is complete.

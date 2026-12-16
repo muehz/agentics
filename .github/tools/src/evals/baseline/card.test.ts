@@ -122,9 +122,9 @@ test("card validation normalizes the method without changing historical score te
     validateCard(separate, config, target, scenario),
     "separate-provider-v1",
   );
-  assert.equal(
-    validateCard(Buffer.from(`{${scores}}`), config, target, scenario),
-    "self-graded-v1",
+  assert.throws(
+    () => validateCard(Buffer.from(`{${scores}}`), config, target, scenario),
+    /grading.*separate-provider-v1/,
   );
   assert.deepEqual(
     [...parseScores(separate)],
@@ -161,6 +161,30 @@ test("card validation applies retained grading provenance rules after historical
     '{"scores":{"criterion":5.5},"grading":null}',
   );
   assert.equal(validateError(invalidScore), "score criterion is outside 0..5");
+});
+
+test("negative: baseline cards without grading are rejected after score and identity checks", () => {
+  const noGrading = Buffer.from('{"scores":{"a":4.0}}');
+  for (const fn of [
+    () => validateCard(noGrading, config, target, scenario),
+    () => validateCardGrading(noGrading, config, target, scenario),
+    () => parseScores(noGrading),
+  ]) {
+    assert.throws(
+      fn,
+      (error: unknown) =>
+        error instanceof Error &&
+        /grading/.test(error.message) &&
+        /separate-provider-v1/.test(error.message),
+    );
+  }
+  const badProviderNoGrading = Buffer.from(
+    '{"provider":"codex","scores":{"a":4.0}}',
+  );
+  assert.equal(
+    validateError(badProviderNoGrading),
+    'provider mismatch: got "codex" want "copilot"',
+  );
 });
 
 test("negative: score text is kept verbatim", () => {
@@ -443,7 +467,11 @@ async function link(t: TestContext, target: string, name: string) {
 
 test("negative: a historical card link that escapes the root is refused, and readScores follows it", async (t) => {
   const { base, directory } = await fixture(t);
-  await fs.writeFile(path.join(base, "outside.json"), '{"scores":{"a":4.0}}');
+  const stage = '{"provider":"copilot","requested_model":"gpt-5.4"}';
+  await fs.writeFile(
+    path.join(base, "outside.json"),
+    `{"scores":{"a":4.0},"grading":{"method":"separate-provider-v1","subject":${stage},"grader":${stage}}}`,
+  );
   const name = "card.json";
   if (
     !(await link(
@@ -466,7 +494,10 @@ test("negative: a historical card link that escapes the root is refused, and rea
 
 test("negative: a historical card over 1 MiB is refused and one at the limit is read", async (t) => {
   const { directory } = await fixture(t);
-  const card = Buffer.from('{"scores":{"a":4}}');
+  const stage = '{"provider":"copilot","requested_model":"gpt-5.4"}';
+  const card = Buffer.from(
+    `{"scores":{"a":4},"grading":{"method":"separate-provider-v1","subject":${stage},"grader":${stage}}}`,
+  );
   const exact = Buffer.concat([
     card,
     Buffer.alloc((1 << 20) - card.length, 32),

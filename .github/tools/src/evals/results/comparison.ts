@@ -45,13 +45,13 @@ export type ScorecardsByProvider = Record<
   Record<string, Scorecard | null>
 >;
 
-/** The provenance of a selected model score, including historical cards. */
-export type GradingMethod = "self-graded-v1" | ScorecardGrading["method"];
+/** The provenance of a selected model score. */
+export type GradingMethod = ScorecardGrading["method"];
 
 export class GradingMethodMismatch extends Error {
-  readonly methods: readonly [GradingMethod, GradingMethod];
+  readonly methods: readonly [string, string];
 
-  constructor(first: GradingMethod, second: GradingMethod) {
+  constructor(first: string, second: string) {
     super(`incompatible grading methods: ${first} and ${second}`);
     this.name = "GradingMethodMismatch";
     this.methods = [first, second];
@@ -68,7 +68,15 @@ export function scorecardGradingMethod(
     Object.keys(card.scores).length === 0
   )
     return null;
-  return card.grading?.method ?? "self-graded-v1";
+  if (card.grading === undefined || card.grading === null)
+    throw new Error(
+      'model-scored card requires grading with method "separate-provider-v1"',
+    );
+  if (card.grading.method !== "separate-provider-v1")
+    throw new Error(
+      `grading.method must be "separate-provider-v1", got ${terminalLiteral(card.grading.method)}`,
+    );
+  return card.grading.method;
 }
 
 /** Traverses the accepted card sets in the caller's selection order. */

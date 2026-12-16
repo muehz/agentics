@@ -108,7 +108,8 @@ function storedCard(skill: string, scenario: string, model: string): string {
         : "5";
     return `${JSON.stringify(criterion)}:${value}`;
   }).join(",");
-  return `{"provider":"copilot","requested_model":${JSON.stringify(model)},"asset":${JSON.stringify(skillTarget(skill).asset)},"scenario":${JSON.stringify(scenario)},"scores":{${scores}}}\n`;
+  const stage = `{"provider":"copilot","requested_model":${JSON.stringify(model)}}`;
+  return `{"provider":"copilot","requested_model":${JSON.stringify(model)},"asset":${JSON.stringify(skillTarget(skill).asset)},"scenario":${JSON.stringify(scenario)},"grading":{"method":"separate-provider-v1","subject":${stage},"grader":${stage}},"scores":{${scores}}}\n`;
 }
 
 /**

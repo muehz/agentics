@@ -59,10 +59,13 @@ function writeCard(
   writeFileSync(cardPath(root, skill, scenario), content);
 }
 
+const stage = '{"provider":"copilot","requested_model":"m"}';
+const defaultGradingJson = `"grading":{"method":"separate-provider-v1","subject":${stage},"grader":${stage}}`;
+
 const scoresJson = (scores: Record<string, string>): string =>
   `{"scores":{${Object.entries(scores)
     .map(([name, text]) => `${JSON.stringify(name)}:${text}`)
-    .join(",")}}}`;
+    .join(",")}},${defaultGradingJson}}`;
 
 const scenarios = ["happy", "edge", "routing_boundary", "adversarial"];
 
@@ -84,7 +87,7 @@ test("negative: score text is printed verbatim", (t) => {
   });
 });
 
-test("a later rebanked skill with another method prevents all comparison verdict reads", (t) => {
+test("a later rebanked skill with incompatible grader prevents all comparison verdict reads and missing grading is rejected", (t) => {
   const { base, now } = trees(t);
   writeFileSync(verdictPath(base, "s"), "copilot/m: passing\n");
   writeFileSync(verdictPath(now, "s"), "copilot/m: needs-revision\n");
@@ -117,17 +120,34 @@ test("a later rebanked skill with another method prevents all comparison verdict
     );
     assert.ok(verdictReads.length > 0, "the spy sees verdict file reads");
     verdictReads.length = 0;
-    const stage = '{"provider":"copilot","requested_model":"m"}';
+    const otherStage = '{"provider":"agy","requested_model":"m"}';
     writeAll(
       now,
       "t",
-      `{"scores":{"a":4},"grading":{"method":"separate-provider-v1","subject":${stage},"grader":${stage}}}`,
+      `{"scores":{"a":4},"grading":{"method":"separate-provider-v1","subject":${stage},"grader":${otherStage}}}`,
     );
-    assert.throws(compareCampaign, {
-      name: GradingMethodMismatch.name,
-      message: /self-graded-v1.*separate-provider-v1/,
-    });
+    assert.throws(compareCampaign, /incompatible grader providers/);
     assert.deepEqual(verdictReads, []);
+
+    writeAll(now, "t", '{"scores":{"a":4}}');
+    const missingGrading = compareCampaign();
+    assert.equal(missingGrading.passed, false);
+    assert.ok(
+      missingGrading.findings.some((finding) =>
+        /unreadable card: t\/happy: .*grading.*separate-provider-v1/.test(
+          finding,
+        ),
+      ),
+    );
+
+    const directMismatch = new GradingMethodMismatch(
+      "self-graded-v1",
+      "separate-provider-v1",
+    );
+    assert.match(
+      directMismatch.message,
+      /self-graded-v1.*separate-provider-v1/,
+    );
   } finally {
     spy.mock.restore();
     syncBuiltinESMExports();

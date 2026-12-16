@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 import { canonicalTmpdir } from "../compare/testing/tmp.ts";
 import { isNotExist } from "../platform/fs-error.ts";
-import { GradingMethodMismatch } from "../results/comparison.ts";
 import { AssetKind, MaxNormalizedScorecardBytes } from "../results/kind.ts";
 import {
   marshalNormalizedScorecard,
@@ -209,27 +208,39 @@ function observed(decision: string, adjudication = false): Tree {
 }
 
 describe("manifest mode", () => {
-  test("mixed retained methods keep accepted and excluded evidence without reducing the leaf", async (t) => {
-    const round = t.mock.method(Math, "trunc");
+  test("cards omitting grading are rejected at parse time while keeping accepted and excluded evidence", async () => {
+    const betaGrading: NonNullable<Scorecard["grading"]> = {
+      method: "separate-provider-v1",
+      subject: { provider: "codex", requested_model: "codex-model" },
+      grader: { provider: "codex", requested_model: "codex-model" },
+    };
     const { leaf, errors, error } = await manifest(
       {
         ...observed("rejected", true),
-        "alpha/codex.scorecard.json": card({ scenario: "alpha" }),
+        "alpha/codex.scorecard.json": card({
+          scenario: "alpha",
+          grading: undefined,
+        }),
         "beta/codex.scorecard.json": card({
           scenario: "beta",
-          grading: separateGrading,
+          grading: betaGrading,
         }),
       },
       ["happy", "alpha", "beta"],
     );
 
-    assert.equal(round.mock.callCount(), 0, "lane arithmetic must not run");
-    assert.ok(error instanceof GradingMethodMismatch);
-    assert.deepEqual(error.methods, ["self-graded-v1", "separate-provider-v1"]);
-    assert.deepEqual(errors, [error]);
-    assert.deepEqual(leaf.Lanes, []);
-    assert.equal(leaf.Cards.codex!.alpha!.scores.routing_accuracy, 5);
-    assert.deepEqual(leaf.Cards.codex!.beta!.grading, separateGrading);
+    assert.equal(error, null);
+    assert.deepEqual(errors, []);
+    assert.equal(leaf.Cards.codex!.alpha, undefined);
+    assert.deepEqual(leaf.Cards.codex!.beta!.grading, betaGrading);
+    assert.equal(leaf.Lanes.length, 1);
+    assert.deepEqual(leaf.Lanes[0]!.Missing, ["happy", "alpha"]);
+    assert.ok(
+      leaf.Lanes[0]!.Diagnostics?.some((d) =>
+        /alpha.*grading.*separate-provider-v1/.test(d),
+      ),
+      JSON.stringify(leaf.Lanes[0]!.Diagnostics),
+    );
     const excluded = leaf.ExcludedCards.codex!.happy!;
     assert.ok(excluded.Card.observation);
     assert.equal(excluded.Diagnostic, "semantic review rejected");

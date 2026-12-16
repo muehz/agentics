@@ -92,16 +92,6 @@ const PREVIOUS = join(tmpdir(), "evals-view-previous");
 
 const pinned = () => committedTree("pinned-manifest");
 
-function markSeparatelyGraded(tree: CommittedTree, path: string) {
-  const card = JSON.parse(tree[path]!.toString());
-  card.grading = {
-    method: "separate-provider-v1",
-    subject: { provider: card.provider, requested_model: card.requested_model },
-    grader: { provider: card.provider, requested_model: card.requested_model },
-  };
-  tree[path] = Buffer.from(JSON.stringify(card));
-}
-
 /** Serves one tree for every root and records the paths the verb opens. */
 function serve(tree: CommittedTree): {
   environment: RunLoaderEnvironment;
@@ -622,12 +612,19 @@ describe("write and render failures", () => {
 });
 
 describe("--previous", () => {
-  test("different retained grading methods keep both scorecards and the current overview", async () => {
+  test("incompatible previous grading keeps both scorecards and the current overview, and missing grading is rejected", async () => {
     const previous = pinned();
+    const manifest = JSON.parse(previous["configurations.json"]!.toString());
+    manifest.providers[0].grader_model = "other-grader";
+    previous["configurations.json"] = Buffer.from(JSON.stringify(manifest));
     for (const path of Object.keys(previous).filter((path) =>
       path.endsWith(".scorecard.json"),
-    ))
-      markSeparatelyGraded(previous, path);
+    )) {
+      const card = JSON.parse(previous[path]!.toString());
+      card.grader_model = "other-grader";
+      card.grading.grader.requested_model = "other-grader";
+      previous[path] = Buffer.from(JSON.stringify(card));
+    }
     const args = ["--results", RESULTS];
     const normal = await exec(args, withTree(pinned()));
     const result = await exec(
@@ -635,10 +632,7 @@ describe("--previous", () => {
       twoRuns(pinned(), previous),
     );
     assert.equal(result.code, 1);
-    assert.match(
-      result.err,
-      /previous comparison: .*self-graded-v1 and separate-provider-v1/,
-    );
+    assert.match(result.err, /previous comparison: .*grader model differs/);
     assert.match(
       result.out,
       /Previous validated scorecard[\s\S]*separate-provider-v1/,
@@ -652,6 +646,28 @@ describe("--previous", () => {
     assert.match(normal.out.match(overview)![0], /Average score/);
     assert.equal(
       result.out.match(overview)![0],
+      normal.out.match(overview)![0],
+    );
+
+    const missing = pinned();
+    const card = JSON.parse(missing["happy/codex.scorecard.json"]!.toString());
+    delete card.grading;
+    missing["happy/codex.scorecard.json"] = Buffer.from(JSON.stringify(card));
+    const missingResult = await exec(
+      [...args, "--previous", PREVIOUS],
+      twoRuns(pinned(), missing),
+    );
+    assert.equal(missingResult.code, 1);
+    assert.match(
+      missingResult.err,
+      /previous run incomplete \(manifest-selected matrix\)/,
+    );
+    assert.match(
+      missingResult.err,
+      /previous comparison: unavailable: previous observation absent or invalid/,
+    );
+    assert.equal(
+      missingResult.out.match(overview)![0],
       normal.out.match(overview)![0],
     );
   });
@@ -835,22 +851,29 @@ describe("--previous", () => {
   });
 });
 
-test("mixed current grading methods preserve the accepted card count without an overview score or quality badge", async () => {
-  const tree = pinned();
-  markSeparatelyGraded(tree, "happy/codex.scorecard.json");
-  const result = await exec(["--results", RESULTS], withTree(tree));
-  assert.equal(result.code, 1);
-  assert.match(result.err, /separate-provider-v1 and self-graded-v1/);
-  const overview = result.out.match(
+test("omitted grading is rejected at parse time while valid observations remain", async () => {
+  const missingTree = pinned();
+  const missing = JSON.parse(
+    missingTree["happy/codex.scorecard.json"]!.toString(),
+  );
+  delete missing.grading;
+  missingTree["happy/codex.scorecard.json"] = Buffer.from(
+    JSON.stringify(missing),
+  );
+  const missingResult = await exec(
+    ["--results", RESULTS],
+    withTree(missingTree),
+  );
+  assert.equal(missingResult.code, 1);
+  assert.equal(
+    missingResult.err,
+    "evals view: incomplete evidence (manifest-selected matrix)\n",
+  );
+  const overview = missingResult.out.match(
     /<section\s+id="benchmarks"[\s\S]*?<\/section>/,
   )![0];
-  assert.match(overview, /\b4\s*<small>valid observations<\/small>/);
-  assert.doesNotMatch(overview, /Average score|Quality/);
-  assert.equal(
-    result.out.match(/Supporting evidence and full scorecard/g)?.length,
-    4,
-  );
-  assert.match(result.out, /separate-provider-v1/);
+  assert.match(overview, /\b3\s*<small>valid observations<\/small>/);
+  assert.match(missingResult.out, /grading.*separate-provider-v1/);
 });
 
 describe("argument refusals", () => {

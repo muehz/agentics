@@ -10,6 +10,8 @@ import {
   findEffortMismatches,
   GradingMethodMismatch,
   requireSameEffortByProvider,
+  requireSameGradingMethod,
+  scorecardGradingMethod,
   UNSPECIFIED_EFFORT,
   type ScorecardsByProvider,
 } from "./comparison.ts";
@@ -101,7 +103,7 @@ const separateGrading: NonNullable<Scorecard["grading"]> = {
   grader: { provider: "codex", requested_model: "grader" },
 };
 
-test("a later mixed-method pair refuses before reading an earlier pair's scores", () => {
+test("a later missing-grading pair refuses before reading an earlier pair's scores", () => {
   const current = card("happy", uniformScores(5));
   let scoreReads = 0;
   Object.defineProperty(current.scores, "routing_accuracy", {
@@ -111,25 +113,35 @@ test("a later mixed-method pair refuses before reading an earlier pair's scores"
       return 5;
     },
   });
-  const split = card("edge", uniformScores(5));
-  split.grading = separateGrading;
+  const missing = card("edge", uniformScores(5));
+  missing.grading = undefined;
   assert.throws(
     () =>
       compare(
-        codex(current, split),
+        codex(current, missing),
         codex(card("happy", uniformScores(4)), card("edge", uniformScores(4))),
         ["happy", "edge"],
       ),
-    (error: unknown) => {
-      assert.ok(error instanceof GradingMethodMismatch);
-      assert.deepEqual(error.methods, [
-        "self-graded-v1",
-        "separate-provider-v1",
-      ]);
-      return true;
-    },
+    (error: unknown) =>
+      error instanceof Error &&
+      /grading/.test(error.message) &&
+      /separate-provider-v1/.test(error.message),
   );
   assert.equal(scoreReads, 0);
+
+  const mismatch = new GradingMethodMismatch(
+    "self-graded-v1",
+    "separate-provider-v1",
+  );
+  assert.equal(mismatch.name, "GradingMethodMismatch");
+  assert.equal(
+    mismatch.message,
+    "incompatible grading methods: self-graded-v1 and separate-provider-v1",
+  );
+  assert.deepEqual(mismatch.methods, [
+    "self-graded-v1",
+    "separate-provider-v1",
+  ]);
 });
 
 test("an unpaired card contributes no method to the comparison", () => {
@@ -154,6 +166,52 @@ test("paired cost-only cards contribute no grading method", () => {
     null,
   );
   assert.equal(result.DurationMS.Delta, 2);
+});
+
+test("negative: scorecardGradingMethod requires separate-provider-v1 on model-scored non-observation cards while exempting null, observation, and scoreless cards", () => {
+  const missingGrading = testScorecard({ grading: undefined });
+  assert.throws(
+    () => scorecardGradingMethod(missingGrading),
+    (error: unknown) =>
+      error instanceof Error &&
+      /grading/.test(error.message) &&
+      /separate-provider-v1/.test(error.message),
+  );
+  assert.throws(
+    () => requireSameGradingMethod([missingGrading]),
+    (error: unknown) =>
+      error instanceof Error &&
+      /grading/.test(error.message) &&
+      /separate-provider-v1/.test(error.message),
+  );
+  const badMethod = testScorecard({
+    grading: {
+      ...separateGrading,
+      method: "self-graded-v1",
+    } as unknown as Scorecard["grading"],
+  });
+  assert.throws(
+    () => scorecardGradingMethod(badMethod),
+    (error: unknown) =>
+      error instanceof Error &&
+      /grading/.test(error.message) &&
+      /separate-provider-v1/.test(error.message),
+  );
+
+  assert.equal(scorecardGradingMethod(null), null);
+  const observation = testScorecard({
+    grading: undefined,
+    observation: {
+      rubric_sha256: "1".repeat(64),
+      inputs_sha256: "2".repeat(64),
+      case_sha256: "3".repeat(64),
+      transcript_sha256: "4".repeat(64),
+      bank_sha256: "5".repeat(64),
+    },
+  });
+  assert.equal(scorecardGradingMethod(observation), null);
+  const scoreless = testScorecard({ grading: undefined, scores: {} });
+  assert.equal(scorecardGradingMethod(scoreless), null);
 });
 
 test("costs at the int64 maximum match the Go golden", () => {

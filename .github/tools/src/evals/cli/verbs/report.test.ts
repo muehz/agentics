@@ -215,24 +215,18 @@ describe("exit codes and the rendered body", () => {
 });
 
 describe("--previous", () => {
-  test("different retained grading methods render both scorecards without a criterion comparison", async () => {
+  test("incompatible previous grading renders both scorecards without a criterion comparison and missing grading is rejected", async () => {
     const current = pinned();
     const previous = pinned();
+    const manifest = JSON.parse(previous["configurations.json"]!.toString());
+    manifest.providers[0].grader_model = "other-grader";
+    previous["configurations.json"] = Buffer.from(JSON.stringify(manifest));
     for (const path of Object.keys(previous).filter((path) =>
       path.endsWith(".scorecard.json"),
     )) {
       const card = JSON.parse(previous[path]!.toString());
-      card.grading = {
-        method: "separate-provider-v1",
-        subject: {
-          provider: card.provider,
-          requested_model: card.requested_model,
-        },
-        grader: {
-          provider: card.provider,
-          requested_model: card.requested_model,
-        },
-      };
+      card.grader_model = "other-grader";
+      card.grading.grader.requested_model = "other-grader";
       previous[path] = Buffer.from(JSON.stringify(card));
     }
     const result = await exec(["--results", RESULTS, "--previous", PREVIOUS], {
@@ -244,13 +238,54 @@ describe("--previous", () => {
     });
     assert.equal(result.code, 1);
     assert.match(result.out, /Execution completeness: incomplete\n/);
-    assert.match(result.out, /self-graded-v1 and separate-provider-v1/);
+    assert.match(result.out, /incompatible: grader model differs/);
     assert.match(
       result.out,
       /Previous validated scorecard\n\n```\n\{[\s\S]*"method": "separate-provider-v1"/,
     );
     assert.match(result.out, /\nValidated scorecard\n\n```\n\{/);
     assert.doesNotMatch(result.out, /Delta \(current-minus-previous\)/);
+
+    const missing = pinned();
+    for (const path of Object.keys(missing).filter((path) =>
+      path.endsWith(".scorecard.json"),
+    )) {
+      const card = JSON.parse(missing[path]!.toString());
+      delete card.grading;
+      missing[path] = Buffer.from(JSON.stringify(card));
+    }
+    const missingResult = await exec(
+      ["--results", RESULTS, "--previous", PREVIOUS],
+      {
+        environment: {
+          ...served(current),
+          openRoot: async (path) =>
+            memoryRoot(path === PREVIOUS ? missing : current),
+        },
+      },
+    );
+    assert.equal(missingResult.code, 1);
+    assert.match(missingResult.out, /Execution completeness: incomplete\n/);
+    assert.match(
+      missingResult.out,
+      /unavailable: previous observation absent or invalid/,
+    );
+    assert.doesNotMatch(missingResult.out, /Delta \(current-minus-previous\)/);
+
+    const missingCurrent = pinned();
+    const currentCard = JSON.parse(
+      missingCurrent["happy/codex.scorecard.json"]!.toString(),
+    );
+    delete currentCard.grading;
+    missingCurrent["happy/codex.scorecard.json"] = Buffer.from(
+      JSON.stringify(currentCard),
+    );
+    const currentResult = await exec(
+      ["--results", RESULTS],
+      withTree(missingCurrent),
+    );
+    assert.equal(currentResult.code, 1);
+    assert.match(currentResult.out, /grading.*separate-provider-v1/);
   });
 
   test("negative: report --previous marks cross-effort runs incompatible, keeps both scorecards, omits deltas, and exits 1", async () => {
@@ -773,10 +808,7 @@ test("workspace smoke evidence in Markdown and HTML", async (t) => {
           const wrong = JSON.parse(both[sibling]!.toString());
           wrong.evidence = "invalid-claude-evidence";
           if (mismatch === "asset") wrong.asset = "skills/other/SKILL.md";
-          else {
-            wrong.configuration = "old_skill";
-            delete wrong.grading; // Mixed grading methods suppress the usual lane summaries.
-          }
+          else wrong.configuration = "old_skill";
           const { out } = await inspect(
             {
               ...both,

@@ -11,7 +11,6 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { cycleRecordText } from "../compare/results-fixtures/runs.ts";
 import { FilesystemError, isNotExist } from "../platform/fs-error.ts";
-import { GradingMethodMismatch } from "../results/comparison.ts";
 import { AssetKind } from "../results/kind.ts";
 import {
   marshalNormalizedScorecard,
@@ -25,7 +24,6 @@ import {
   loadAggregateRunForReport,
   loadAggregateRunWithOptions,
   manifestAssetPath,
-  type AggregateRunResult,
   type AggregateRunHooks,
   type RunLoaderEnvironment,
 } from "./configuration-reader.ts";
@@ -199,22 +197,12 @@ function pairedTree(
 
 const paired = () => manifestOf(["with_skill", "old_skill"]);
 
-function assertMethodRefusal({ run, errors, error }: AggregateRunResult): void {
-  assert.ok(error instanceof GradingMethodMismatch);
-  assert.deepEqual(error.methods, ["self-graded-v1", "separate-provider-v1"]);
-  assert.match(error.message, /self-graded-v1 and separate-provider-v1/);
-  assert.deepEqual(errors, [error]);
-  assert.equal(run.CardLoadingStarted, true);
-  assert.deepEqual(run.Current.Lanes, []);
-  for (const control of Object.values(run.Controls))
-    assert.deepEqual(control.Lanes, []);
-  assert.equal(run.Comparisons, null);
-}
-
 describe("legacy layout", () => {
-  test("a mixed legacy run resolves with the refusal and both selected cards", async () => {
+  test("a card omitting grading is rejected at parse time while valid siblings load", async () => {
     const probe = serve({
-      "happy/claude.scorecard.json": cardOf("", "claude", "happy"),
+      "happy/claude.scorecard.json": cardOf("", "claude", "happy", {
+        grading: undefined,
+      }),
       "edge/claude.scorecard.json": separatelyGradedCard("", "claude", "edge"),
     });
     const loaded = await loadAggregateRun(
@@ -227,13 +215,22 @@ describe("legacy layout", () => {
       probe.environment,
     );
 
-    assertMethodRefusal(loaded);
+    assert.equal(loaded.error, null);
     assert.deepEqual(loaded.run.Scenarios, SCENARIOS);
     assert.deepEqual(loaded.run.Providers, ["claude"]);
     assert.equal(loaded.run.Manifest, null);
     const cards = loaded.run.Current.Cards.claude!;
-    assert.equal(cards.happy!.scores.routing_accuracy, 4);
+    assert.equal(cards.happy, undefined);
     assert.equal(cards.edge!.grading?.method, "separate-provider-v1");
+    assert.ok(loaded.run.Current.Lanes[0]!.Missing?.includes("happy"));
+    assert.ok(
+      loaded.run.Current.Lanes[0]!.Diagnostics?.some((d) =>
+        /happy[\\/]claude\.scorecard\.json.*grading.*separate-provider-v1/.test(
+          d,
+        ),
+      ),
+      JSON.stringify(loaded.run.Current.Lanes[0]!.Diagnostics),
+    );
   });
 
   test("a directory without a manifest loads its cards as one configuration", async () => {
@@ -407,15 +404,12 @@ describe("legacy layout", () => {
 });
 
 describe("manifest", () => {
-  test("homogeneous current and control leaves of different methods refuse before arithmetic", async (t) => {
+  test("control cards omitting grading are rejected at parse time while valid current lanes still load", async () => {
     const tree = pairedTree(paired());
     for (const scenario of SCENARIOS)
       for (const provider of PROVIDERS)
         tree[`controls/old_skill/${scenario}/${provider}.scorecard.json`] =
-          separatelyGradedCard("old_skill", provider, scenario);
-    const round = t.mock.method(Math, "trunc");
-    const int64Sum = t.mock.method(BigInt, "asIntN");
-    const kindForAsset = t.mock.method(hooks, "kindForAsset");
+          cardOf("old_skill", provider, scenario, { grading: undefined });
 
     const loaded = await loadAggregateRun(
       hooks,
@@ -427,18 +421,7 @@ describe("manifest", () => {
       serve(tree).environment,
     );
 
-    assert.equal(round.mock.callCount(), 0, "lane arithmetic must not run");
-    assert.equal(
-      int64Sum.mock.callCount(),
-      0,
-      "comparison arithmetic must not run",
-    );
-    // The only rubric lookups are the retained card decoders.
-    assert.equal(
-      kindForAsset.mock.callCount(),
-      2 * SCENARIOS.length * PROVIDERS.length,
-    );
-    assertMethodRefusal(loaded);
+    assert.equal(loaded.error, null);
     assert.deepEqual(loaded.run.Scenarios, SCENARIOS);
     assert.deepEqual(loaded.run.Providers, PROVIDERS);
     assert.equal(loaded.run.Manifest?.asset, "x");
@@ -447,22 +430,32 @@ describe("manifest", () => {
       loaded.run.Current.Cards.claude!.edge!.scores.routing_accuracy,
       5,
     );
-    assert.equal(
-      loaded.run.Controls.old_skill!.Cards.claude!.edge!.grading?.method,
-      "separate-provider-v1",
-    );
+    for (const lane of loaded.run.Controls.old_skill!.Lanes) {
+      assert.equal(lane.N, 0);
+      assert.deepEqual(lane.Missing, SCENARIOS);
+      assert.ok(
+        lane.Diagnostics?.some((d) => /grading.*separate-provider-v1/.test(d)),
+        JSON.stringify(lane.Diagnostics),
+      );
+    }
+    assert.ok(loaded.run.Comparisons!.every((c) => !c.Complete));
   });
 
-  test("a report refuses distinct methods across individually matching provider pairs before arithmetic", async (t) => {
+  test("a report rejects cards omitting grading at parse time while narrowing to valid providers succeeds", async (t) => {
     const tree = pairedTree(paired());
     for (const scenario of SCENARIOS) {
-      tree[`${scenario}/codex.scorecard.json`] = separatelyGradedCard(
+      tree[`${scenario}/claude.scorecard.json`] = cardOf(
         "with_skill",
-        "codex",
+        "claude",
         scenario,
+        { grading: undefined },
       );
-      tree[`controls/old_skill/${scenario}/codex.scorecard.json`] =
-        separatelyGradedCard("old_skill", "codex", scenario);
+      tree[`controls/old_skill/${scenario}/claude.scorecard.json`] = cardOf(
+        "old_skill",
+        "claude",
+        scenario,
+        { grading: undefined },
+      );
     }
     const round = t.mock.method(Math, "trunc");
     const int64Sum = t.mock.method(BigInt, "asIntN");
@@ -477,18 +470,19 @@ describe("manifest", () => {
       serve(tree).environment,
     );
 
-    assert.equal(
-      int64Sum.mock.callCount(),
-      0,
-      "comparison arithmetic must not run",
-    );
-    assert.equal(round.mock.callCount(), 0, "lane arithmetic must not run");
-    assertMethodRefusal(loaded);
     for (const leaf of [loaded.run.Current, loaded.run.Controls.old_skill!]) {
-      assert.equal(leaf.Cards.claude!.happy!.grading, undefined);
+      assert.deepEqual(leaf.Cards.claude, {});
       assert.equal(
         leaf.Cards.codex!.happy!.grading?.method,
         "separate-provider-v1",
+      );
+      const claudeLane = leaf.Lanes.find((l) => l.Provider === "claude")!;
+      assert.equal(claudeLane.N, 0);
+      assert.ok(
+        claudeLane.Diagnostics?.some((d) =>
+          /grading.*separate-provider-v1/.test(d),
+        ),
+        JSON.stringify(claudeLane.Diagnostics),
       );
     }
 

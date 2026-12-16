@@ -7,6 +7,17 @@
       "evidence": "\u003ccite\u003e\u0026"
     }
   ],
+  "grading": {
+    "grader": {
+      "provider": "codex",
+      "requested_model": "codex-model"
+    },
+    "method": "separate-provider-v1",
+    "subject": {
+      "provider": "codex",
+      "requested_model": "codex-model"
+    }
+  },
   "provider": "codex",
   "requested_model": "codex-model",
   "reported_model": "\u003cmodel\u003e\u0026\"quoted\"",

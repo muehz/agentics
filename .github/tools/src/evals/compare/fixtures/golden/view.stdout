@@ -544,6 +544,17 @@
     ]
   },
   &#34;configuration&#34;: &#34;with_skill&#34;,
+  &#34;grading&#34;: {
+    &#34;grader&#34;: {
+      &#34;provider&#34;: &#34;codex&#34;,
+      &#34;requested_model&#34;: &#34;codex-model&#34;
+    },
+    &#34;method&#34;: &#34;separate-provider-v1&#34;,
+    &#34;subject&#34;: {
+      &#34;provider&#34;: &#34;codex&#34;,
+      &#34;requested_model&#34;: &#34;codex-model&#34;
+    }
+  },
   &#34;provider&#34;: &#34;codex&#34;,
   &#34;requested_model&#34;: &#34;codex-model&#34;,
   &#34;reported_model&#34;: &#34;alias&#34;,
@@ -750,6 +761,17 @@ break it
     ]
   },
   &#34;configuration&#34;: &#34;with_skill&#34;,
+  &#34;grading&#34;: {
+    &#34;grader&#34;: {
+      &#34;provider&#34;: &#34;codex&#34;,
+      &#34;requested_model&#34;: &#34;codex-model&#34;
+    },
+    &#34;method&#34;: &#34;separate-provider-v1&#34;,
+    &#34;subject&#34;: {
+      &#34;provider&#34;: &#34;codex&#34;,
+      &#34;requested_model&#34;: &#34;codex-model&#34;
+    }
+  },
   &#34;provider&#34;: &#34;codex&#34;,
   &#34;requested_model&#34;: &#34;codex-model&#34;,
   &#34;reported_model&#34;: &#34;alias&#34;,
@@ -956,6 +978,17 @@ break it
     ]
   },
   &#34;configuration&#34;: &#34;without_skill&#34;,
+  &#34;grading&#34;: {
+    &#34;grader&#34;: {
+      &#34;provider&#34;: &#34;codex&#34;,
+      &#34;requested_model&#34;: &#34;codex-model&#34;
+    },
+    &#34;method&#34;: &#34;separate-provider-v1&#34;,
+    &#34;subject&#34;: {
+      &#34;provider&#34;: &#34;codex&#34;,
+      &#34;requested_model&#34;: &#34;codex-model&#34;
+    }
+  },
   &#34;provider&#34;: &#34;codex&#34;,
   &#34;requested_model&#34;: &#34;codex-model&#34;,
   &#34;reported_model&#34;: &#34;alias&#34;,
@@ -1161,6 +1194,17 @@ break it
     ]
   },
   &#34;configuration&#34;: &#34;without_skill&#34;,
+  &#34;grading&#34;: {
+    &#34;grader&#34;: {
+      &#34;provider&#34;: &#34;codex&#34;,
+      &#34;requested_model&#34;: &#34;codex-model&#34;
+    },
+    &#34;method&#34;: &#34;separate-provider-v1&#34;,
+    &#34;subject&#34;: {
+      &#34;provider&#34;: &#34;codex&#34;,
+      &#34;requested_model&#34;: &#34;codex-model&#34;
+    }
+  },
   &#34;provider&#34;: &#34;codex&#34;,
   &#34;requested_model&#34;: &#34;codex-model&#34;,
   &#34;reported_model&#34;: &#34;alias&#34;,

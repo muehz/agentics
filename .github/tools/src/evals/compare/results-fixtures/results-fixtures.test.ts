@@ -95,6 +95,17 @@ const uniform = (grade: number, count = 4) =>
 
 // The card the Go helper writes for the second scenario of the gate baseline lane.
 const edgeCard = `{
+  "grading": {
+    "grader": {
+      "provider": "claude",
+      "requested_model": "claude-model"
+    },
+    "method": "separate-provider-v1",
+    "subject": {
+      "provider": "claude",
+      "requested_model": "claude-model"
+    }
+  },
   "provider": "claude",
   "requested_model": "claude-model",
   "reported_model": "CLAUDE",

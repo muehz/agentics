@@ -209,6 +209,17 @@ Validated scorecard
     ]
   },
   "configuration": "with_skill",
+  "grading": {
+    "grader": {
+      "provider": "codex",
+      "requested_model": "codex-model"
+    },
+    "method": "separate-provider-v1",
+    "subject": {
+      "provider": "codex",
+      "requested_model": "codex-model"
+    }
+  },
   "provider": "codex",
   "requested_model": "codex-model",
   "reported_model": "alias",
@@ -411,6 +422,17 @@ Validated scorecard
     ]
   },
   "configuration": "with_skill",
+  "grading": {
+    "grader": {
+      "provider": "codex",
+      "requested_model": "codex-model"
+    },
+    "method": "separate-provider-v1",
+    "subject": {
+      "provider": "codex",
+      "requested_model": "codex-model"
+    }
+  },
   "provider": "codex",
   "requested_model": "codex-model",
   "reported_model": "alias",
@@ -761,6 +783,17 @@ Validated scorecard
     ]
   },
   "configuration": "without_skill",
+  "grading": {
+    "grader": {
+      "provider": "codex",
+      "requested_model": "codex-model"
+    },
+    "method": "separate-provider-v1",
+    "subject": {
+      "provider": "codex",
+      "requested_model": "codex-model"
+    }
+  },
   "provider": "codex",
   "requested_model": "codex-model",
   "reported_model": "alias",
@@ -962,6 +995,17 @@ Validated scorecard
     ]
   },
   "configuration": "without_skill",
+  "grading": {
+    "grader": {
+      "provider": "codex",
+      "requested_model": "codex-model"
+    },
+    "method": "separate-provider-v1",
+    "subject": {
+      "provider": "codex",
+      "requested_model": "codex-model"
+    }
+  },
   "provider": "codex",
   "requested_model": "codex-model",
   "reported_model": "alias",

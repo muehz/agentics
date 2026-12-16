@@ -662,6 +662,14 @@ export function parseStoredScorecardForAsset(
       ? undefined
       : validateScorecardGrading(parseStrict(grading.bytes));
   if (
+    validatedGrading === undefined &&
+    card.observation === null &&
+    Object.keys(card.scores).length > 0
+  )
+    throw new Error(
+      'retained model-scored card requires grading with method "separate-provider-v1"',
+    );
+  if (
     validatedGrading &&
     (validatedGrading.subject.provider !== card.provider ||
       validatedGrading.subject.requested_model !== card.requestedModel)

@@ -10,7 +10,7 @@ import {
 } from "../compare/results-fixtures/runs.ts";
 import { digest } from "../evidence/validate.ts";
 import { FilesystemError } from "../platform/fs-error.ts";
-import { GradingMethodMismatch } from "../results/comparison.ts";
+import { EffortMismatch } from "../results/comparison.ts";
 import { AssetKind } from "../results/kind.ts";
 import { utcDateOnly } from "../results/rfc3339.ts";
 import {
@@ -350,14 +350,9 @@ function observedTree(): Tree {
   };
 }
 
-function mixedMethods(error: unknown) {
-  assert.ok(error instanceof GradingMethodMismatch);
-  assert.deepEqual([...error.methods].sort(), [
-    "self-graded-v1",
-    "separate-provider-v1",
-  ]);
-  assert.match(error.message, /self-graded-v1/);
-  assert.match(error.message, /separate-provider-v1/);
+function effortRefusal(error: unknown) {
+  assert.ok(error instanceof EffortMismatch);
+  assert.match(error.message, /incompatible effort/);
   return true;
 }
 
@@ -667,7 +662,7 @@ describe("loadEvalRun for a current-only run", () => {
     const run = await loadEvalRun(hooks, DIR, served.environment);
     assert.equal(run.Dir, DIR);
     assert.equal(run.Record.name, "x");
-    assert.equal(run.GradingMethod, "self-graded-v1");
+    assert.equal(run.GradingMethod, "separate-provider-v1");
     assert.deepEqual(
       run.Current.map((lane) => lane.Provider),
       PROVIDERS,
@@ -686,18 +681,46 @@ describe("loadEvalRun for a current-only run", () => {
     assert.equal(run.GradingMethod, "separate-provider-v1");
   });
 
-  test("mixed accepted providers refuse a current-only assessment", async () => {
+  test("cards omitting grading fail parse on disk and refuse in-memory evalRunFrom", async () => {
     const tree = currentTree();
     for (const scenario of SCENARIOS)
       tree[`${scenario}/codex.scorecard.json`] = cardOf(
         "with_skill",
         "codex",
         scenario,
-        { grading: gradingFor("codex") },
+        { grading: undefined },
       );
-    await assert.rejects(
-      loadEvalRun(hooks, DIR, serve(tree).environment),
-      mixedMethods,
+    const run = await loadEvalRun(hooks, DIR, serve(tree).environment);
+    assert.equal(run.Classification.Status, "incomplete");
+    const codex = run.Current.find((l) => l.Provider === "codex")!;
+    assert.deepEqual(codex.Missing, SCENARIOS);
+    assert.ok(
+      codex.Diagnostics?.some((d) => /grading.*separate-provider-v1/.test(d)),
+      JSON.stringify(codex.Diagnostics),
+    );
+
+    const missingGradingCard = testScorecard({
+      provider: "codex",
+      grading: undefined,
+    });
+    const baseEnv = serve(currentTree()).environment;
+    const assessment = await assessCycleRun(hooks, DIR, record(), {
+      ...baseEnv,
+      async loadLeaf() {
+        return {
+          leaf: {
+            Lanes: [],
+            Cards: { codex: { happy: missingGradingCard } },
+            ExcludedCards: {},
+          },
+          errors: [],
+          error: null,
+        };
+      },
+    });
+    assert.throws(
+      () => evalRunFrom(assessment),
+      /grading.*separate-provider-v1/,
     );
   });
 
@@ -905,11 +928,23 @@ describe("loadEvalRun for a paired run", () => {
     assert.equal(run.GradingMethod, "separate-provider-v1");
   });
 
-  test("a named control with a different method refuses before either reducer runs", async () => {
+  test("a named control omitting grading is rejected at parse time and an unread EffortMismatch refuses before reducers run", async () => {
+    const missingTree = pairedTree(
+      manifestOf(["with_skill", "old_skill", "without_skill"]),
+    );
+    missingTree["controls/old_skill/happy/codex.scorecard.json"] = cardOf(
+      "old_skill",
+      "codex",
+      "happy",
+      { grading: undefined },
+    );
+    const missingRun = await load(missingTree);
+    assert.equal(missingRun.ComparisonComplete, false);
+    assert.equal(missingRun.Comparisons[1]!.Complete, false);
+
     const tree = pairedTree(
       manifestOf(["with_skill", "old_skill", "without_skill"]),
     );
-    splitGrade(tree, "old_skill");
     let kindReads = 0;
     const countingHooks: EvalRunHooks = {
       ...hooks,
@@ -919,33 +954,29 @@ describe("loadEvalRun for a paired run", () => {
       },
     };
     const base = serve(tree).environment;
+    let readsAtLoadRun = 0;
     await assert.rejects(
       loadEvalRun(countingHooks, DIR, {
         ...base,
         async loadRun(...args) {
           const loaded = await base.loadRun(...args);
-          assert.deepEqual(loaded.run.Current.Lanes, []);
-          assert.equal(
-            loaded.run.Current.Cards.codex!.happy!.scores.routing_accuracy,
-            5,
-          );
-          assert.equal(
-            loaded.run.Controls.old_skill!.Cards.codex!.happy!.grading?.method,
-            "separate-provider-v1",
-          );
-          assert.equal(
-            loaded.run.Controls.without_skill!.Cards.codex!.happy!.scores
-              .routing_accuracy,
-            4,
-          );
-          assert.equal(loaded.run.Comparisons, null);
-          return loaded;
+          readsAtLoadRun = kindReads;
+          return {
+            ...loaded,
+            error: new EffortMismatch([
+              {
+                provider: "codex",
+                role: "subject",
+                baseline: "medium",
+                candidate: "high",
+              },
+            ]),
+          };
         },
       }),
-      mixedMethods,
+      effortRefusal,
     );
-    // One rubric lookup per card decoder; none for the nonempty lanes or comparisons.
-    assert.equal(kindReads, 3 * PROVIDERS.length * SCENARIOS.length);
+    assert.equal(kindReads, readsAtLoadRun);
   });
 
   test("a complete control does not supply a method for a current run without scores", async () => {

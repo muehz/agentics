@@ -32,13 +32,13 @@ const pinned = {
   markdownGolden:
     "4d6d58897bb5af01dd9fe6d1dbe0e4aa10a99bae34bb483c4b5e1017ad732eb3",
   manifestReport:
-    "1e2f21f9f1306b410cff85174d8fc3ab7dfbe77aaf967910cf857aadc2a20f61",
+    "a49f01d414365a2dc24f8844d11aab4f16e9d884fe1fa5b83d51a934f953e990",
   legacyReport:
-    "220ccba9e159e1b72960450b05aab932f96f5900fad3ce3dc9bbe1bab43d0675",
+    "927cae53cb85a62e5c225f8cb5a411cc0d5ffabc434421a3a9d18a1fa7ef61bc",
   manifestView:
-    "b7872837a50e12d71a91c198a3a312f23766d278d5a03bd1a223318b8a5c73a8",
+    "35bf3b0db780506858f35ba180c5d792ab481d11058a9cc85523e77a7a99e840",
   legacyView:
-    "17578a2cabdc0475ee098652e759c27dc1018d41f646102704613e9544b00296",
+    "afacfe95fe43f863e68825247c33a361d7698740a4369980279ccca5beaa55a6",
 };
 
 const sha256 = (bytes: Uint8Array): string =>

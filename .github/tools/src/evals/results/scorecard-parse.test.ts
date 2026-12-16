@@ -17,6 +17,12 @@ import { testScorecard } from "./testing.ts";
 
 type Part = string | Buffer;
 
+const defaultGrading = JSON.stringify({
+  method: "separate-provider-v1",
+  subject: { provider: "codex", requested_model: "m" },
+  grader: { provider: "codex", requested_model: "m" },
+});
+
 /** Builds a stored card; an undefined override omits the property. */
 function card(overrides: Record<string, Part | undefined> = {}): Buffer {
   const fields: Record<string, Part | undefined> = {
@@ -25,6 +31,7 @@ function card(overrides: Record<string, Part | undefined> = {}): Buffer {
     reported_model: '"r"',
     asset: '"a"',
     scenario: '"s"',
+    grading: defaultGrading,
     scores: scores(),
     evidence: '"e"',
     highest_risk: '"h"',
@@ -106,7 +113,7 @@ test("a card written by the normalized writer parses back to the same model", ()
     AssetKind.Skill,
   );
   assert.deepEqual(parsed, { ...written, configuration: "with_skill" });
-  assert.equal(Object.hasOwn(parsed, "grading"), false);
+  assert.equal(parsed.grading?.method, "separate-provider-v1");
 });
 
 test("observed usage requires nonempty retained groups with unique, known keys and exact counts", () => {
@@ -236,6 +243,32 @@ test("the retained reader refuses malformed explicit grading provenance", () => 
     const encoded = JSON.stringify(grading);
     assert.throws(() => parse(card({ grading: encoded })), /grading/, encoded);
   }
+});
+
+test("negative: retained model-scored non-observation cards require separate-provider-v1 grading, while observation cards exempt omitted grading", () => {
+  assert.throws(
+    () => parse(card({ grading: undefined })),
+    (error: unknown) =>
+      error instanceof Error &&
+      /grading/.test(error.message) &&
+      /separate-provider-v1/.test(error.message),
+  );
+  const observed = parse(card({ observation: binding, grading: undefined }));
+  assert.equal(observed.grading, undefined);
+  assert.throws(
+    () =>
+      parse(
+        card({
+          observation: binding,
+          grading: JSON.stringify({
+            method: "self-graded-v1",
+            subject: { provider: "codex", requested_model: "m" },
+            grader: { provider: "codex", requested_model: "m" },
+          }),
+        }),
+      ),
+    /grading/,
+  );
 });
 
 test("Go-written cards round-trip through parse and write byte for byte", () => {

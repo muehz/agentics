@@ -964,30 +964,19 @@ describe("comparisons", () => {
     );
   });
 
-  test("mixed methods in a retained paired run are refused before printing statistics", async () => {
-    const tree = pairedTree();
-    tree["controls/old_skill/happy/codex.scorecard.json"] = bytes(
-      card(
-        "codex",
-        "happy",
-        {
-          grading: {
-            method: "separate-provider-v1",
-            subject: { provider: "codex", requested_model: "codex-model" },
-            grader: { provider: "codex", requested_model: "codex-model" },
-          },
-        },
-        "old_skill",
-      ),
+  test("cards omitting grading are rejected at parse time before pairing", async () => {
+    const missingTree = pairedTree();
+    missingTree["controls/old_skill/happy/codex.scorecard.json"] = bytes(
+      card("codex", "happy", { grading: undefined }, "old_skill"),
     );
-    const result = await exec(["--results", RESULTS], {
-      environment: serve(tree).environment,
+    const missing = await exec(["--results", RESULTS], {
+      environment: serve(missingTree).environment,
     });
-    assert.equal(result.code, 1);
-    assert.equal(result.out, "");
-    assert.equal(
-      result.err,
-      "evals aggregate: incompatible grading methods: self-graded-v1 and separate-provider-v1\n",
+    assert.equal(missing.code, 1);
+    assert.match(missing.err, /grading.*separate-provider-v1/);
+    assert.match(
+      missing.out,
+      /comparison with_skill vs old_skill \(codex\): incomplete \(1\/2 paired\)/,
     );
   });
 

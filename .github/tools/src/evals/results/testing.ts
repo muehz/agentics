@@ -15,7 +15,7 @@ export function uniformScores(grade = 5): Record<string, number> {
  * JSON string "e", and no optional field is set. Overrides replace whole fields.
  */
 export function testScorecard(overrides: Partial<Scorecard> = {}): Scorecard {
-  return {
+  const card: Scorecard = {
     artifacts: [],
     observation: null,
     assertions: [],
@@ -36,6 +36,27 @@ export function testScorecard(overrides: Partial<Scorecard> = {}): Scorecard {
     recommendation: "revise-now",
     ...overrides,
   };
+  if (
+    card.observation === null &&
+    Object.keys(card.scores).length > 0 &&
+    !Object.hasOwn(overrides, "grading")
+  ) {
+    card.grading = {
+      method: "separate-provider-v1",
+      subject: {
+        provider: card.provider,
+        requested_model: card.requestedModel,
+      },
+      grader: {
+        provider: card.provider,
+        requested_model:
+          card.graderModel !== undefined && card.graderModel !== ""
+            ? card.graderModel
+            : card.requestedModel,
+      },
+    };
+  }
+  return card;
 }
 
 /** Writes a card file with the normalized writer and returns the bytes written. */

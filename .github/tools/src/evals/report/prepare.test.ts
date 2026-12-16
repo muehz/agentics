@@ -151,32 +151,31 @@ test("the pinned manifest run is complete with two configurations and the manife
   assert.equal(d.Previous, null);
 });
 
-test("a mixed retained run keeps accepted observations and leaves the score reductions absent", async () => {
-  const tree = pinned();
+test("cards omitting grading are rejected at parse time while valid observations remain", async () => {
+  const missingTree = pinned();
   const path = "happy/codex.scorecard.json";
-  const grade = JSON.parse(tree[path]!.toString());
-  grade.grading = {
-    method: "separate-provider-v1",
-    subject: { provider: "codex", requested_model: grade.requested_model },
-    grader: { provider: "codex", requested_model: grade.requested_model },
-  };
-  tree[path] = Buffer.from(JSON.stringify(grade));
+  const missing = JSON.parse(missingTree[path]!.toString());
+  delete missing.grading;
+  missingTree[path] = Buffer.from(JSON.stringify(missing));
 
-  const d = await manifestRun(tree);
-  assert.equal(d.Complete, false);
-  assert.deepEqual(d.Diagnostics, [
-    "incompatible grading methods: separate-provider-v1 and self-graded-v1",
-  ]);
-  assert.equal(d.Run.Comparisons, null);
-  assert.deepEqual(
-    d.Configurations!.map((c) => c.Leaf.Lanes),
-    [[], []],
+  const missingData = await manifestRun(missingTree);
+  assert.equal(missingData.Complete, false);
+  const withSkill = missingData.Configurations![0]!;
+  assert.deepEqual(withSkill.Leaf.Lanes[0]!.Missing, ["happy"]);
+  assert.ok(
+    withSkill.Leaf.Lanes[0]!.Diagnostics?.some((d) =>
+      /happy[\\/]codex\.scorecard\.json.*grading.*separate-provider-v1/.test(d),
+    ),
+    JSON.stringify(withSkill.Leaf.Lanes[0]!.Diagnostics),
   );
-  const observations = d.Configurations!.flatMap((c) => c.Observations!);
-  assert.equal(observations.length, 4);
-  assert.ok(observations.every((o) => o.Card !== null && !o.Excluded));
-  assert.deepEqual(observations[0]!.Card!.grading, grade.grading);
-  assert.ok(material(observations[0]!, "Raw stdout")?.Available);
+  assert.equal(
+    withSkill.Observations!.find((o) => o.Scenario === "happy")!.Card,
+    null,
+  );
+  const edge = withSkill.Observations!.find((o) => o.Scenario === "edge")!;
+  assert.ok(edge.Card !== null && !edge.Excluded);
+  assert.equal(edge.Card.grading?.method, "separate-provider-v1");
+  assert.ok(material(edge, "Raw stdout")?.Available);
 });
 
 test("a manifest observation captures stdout, stderr, the prompt, the bank and the fixture, in that order", async () => {

@@ -159,15 +159,13 @@ function fakeCycle(options: FakeOptions = {}): Fake {
 function storedBaseline(legacySkills: readonly string[] = []): string {
   const base = join(tempDir(), "base");
   writeStoredBaseline(base, { model });
-  for (const skill of chainSkills) {
-    if (legacySkills.includes(skill)) continue;
+  for (const skill of legacySkills) {
     for (const scenario of defaultScenarios) {
       const path = card(base, skill, scenario);
-      const historical = readFileSync(path, "utf8");
-      writeFileSync(
-        path,
-        `{"grading":${JSON.stringify(grading)},${historical.slice(1)}`,
+      const { grading: _omitted, ...legacy } = JSON.parse(
+        readFileSync(path, "utf8"),
       );
+      writeFileSync(path, JSON.stringify(legacy));
     }
   }
   return base;
@@ -466,21 +464,39 @@ test(
 );
 
 test(
-  "preflight refuses a legacy card in the last skill before any cycle",
+  "preflight refuses a card without grading in the last skill before any cycle",
   { timeout },
   async () => {
     const { error } = await refused(storedBaseline(["execute"]));
-    assert.match(error.message, /baseline preflight:.*execute\/happy/);
-    assert.match(error.message, /self-graded-v1/);
+    assert.match(
+      error.message,
+      /baseline preflight: unreadable baseline card: execute\/happy/,
+    );
+    assert.match(error.message, /grading/);
     assert.match(error.message, /separate-provider-v1/);
   },
 );
 
 test(
-  "compare accepts rebanked legacy evidence and applies the current absolute bar",
+  "compare accepts rebanked baseline cards with differing grader identity, refuses omitted grading, and applies the current absolute bar",
   { timeout },
   async () => {
-    const base = storedBaseline(["intent"]);
+    const { error: missingGrading } = await refused(
+      storedBaseline(["intent"]),
+      ["intent"],
+    );
+    assert.match(
+      missingGrading.message,
+      /baseline preflight: unreadable baseline card: intent\/happy.*grading.*separate-provider-v1/,
+    );
+
+    const base = storedBaseline();
+    for (const scenario of defaultScenarios) {
+      const path = card(base, "intent", scenario);
+      const stored = JSON.parse(readFileSync(path, "utf8"));
+      stored.grading.grader.requested_model = "older-grader";
+      writeFileSync(path, JSON.stringify(stored));
+    }
     const fake = fakeCycle({
       verdict: (skill) => (skill === "intent" ? "needs-revision" : "passing"),
       score: (skill) => (skill === "intent" ? 3 : 5),
@@ -497,10 +513,10 @@ test(
 
 for (const rebanked of [[], ["intent", "execute"]]) {
   test(
-    `compare refuses mixed current skill methods before ${rebanked.length ? "an earlier absolute-bar" : "an earlier regression"} verdict`,
+    `compare rejects current cards omitting grading across ${rebanked.length ? "rebanked" : "paired"} skills`,
     { timeout },
     async () => {
-      const base = storedBaseline(rebanked);
+      const base = storedBaseline();
       const fake = fakeCycle({
         legacy: new Set(["execute"]),
         verdict: (skill) => (skill === "intent" ? "needs-revision" : "passing"),
@@ -508,24 +524,26 @@ for (const rebanked of [[], ["intent", "execute"]]) {
       });
       const got = await compareIn(base, fake, rebanked);
       assert.equal(fake.calls.length, 4);
-      assert.ok(got.error);
-      assert.equal(got.error.kind, "compare-run");
-      assert.match(got.error.message, /self-graded-v1/);
-      assert.match(got.error.message, /separate-provider-v1/);
-      assert.deepEqual(got.result.findings, []);
+      assert.equal(got.error, null);
       assert.equal(got.result.failed, true);
-      assert.equal(got.error.preserveRoot, got.result.root);
+      assert.ok(
+        got.result.findings.some((finding) =>
+          /^unreadable card: execute\/happy: .*grading.*separate-provider-v1/.test(
+            finding,
+          ),
+        ),
+      );
       assert.ok(got.cardKept);
     },
   );
 }
 
 test(
-  "compare refuses a post-preflight method replacement even when the actual pair agrees",
+  "compare rejects baseline cards whose grading was removed after preflight",
   { timeout },
   async () => {
     const base = storedBaseline();
-    const fake = fakeCycle({ legacy: new Set(chainSkills) });
+    const fake = fakeCycle();
     const run = fake.runCycle;
     fake.runCycle = async (signal, request) => {
       const outcome = await run(signal, request);
@@ -542,13 +560,15 @@ test(
     };
     const got = await compareIn(base, fake, ["intent", "spec", "decompose"]);
     assert.equal(fake.calls.length, 4);
-    assert.ok(got.error);
-    assert.equal(got.error.kind, "compare-run");
-    assert.match(got.error.message, /changed after preflight.*execute\/happy/);
-    assert.match(got.error.message, /self-graded-v1/);
-    assert.match(got.error.message, /separate-provider-v1/);
-    assert.deepEqual(got.result.findings, []);
+    assert.equal(got.error, null);
     assert.equal(got.result.failed, true);
+    assert.ok(
+      got.result.findings.some((finding) =>
+        /^unreadable baseline card: execute\/happy: .*grading.*separate-provider-v1/.test(
+          finding,
+        ),
+      ),
+    );
     assert.ok(got.cardKept);
   },
 );
@@ -1067,6 +1087,7 @@ test(
       requested_model: model,
       asset: skillTarget("intent").asset,
       scenario: "happy",
+      grading,
       scores: Object.fromEntries(Criteria.map((criterion) => [criterion, 5])),
     });
     const nulled = JSON.parse(good);

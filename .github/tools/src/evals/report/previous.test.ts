@@ -61,26 +61,39 @@ const statuses = (d: Data, configuration = "with_skill") =>
     observations(d, configuration).map((o) => [o.Scenario, o.PreviousStatus]),
   );
 
-test("a grading-method mismatch keeps both cards and skips criterion subtraction", async () => {
+test("a previous card omitting grading is rejected in memory and at parse time while valid siblings remain compatible", async () => {
   const { current, previous } = await pair();
   const prior = observation(previous, "happy").Card!;
-  prior.grading = {
-    method: "separate-provider-v1",
-    subject: { provider: "codex", requested_model: prior.requestedModel },
-    grader: { provider: "codex", requested_model: "grader" },
-  };
-  const now = observation(current, "happy").Card;
-  attach(current, previous);
-  assert.equal(current.Complete, false);
-  const compared = observation(current, "happy");
-  assert.equal(compared.Card, now);
-  assert.equal(compared.PreviousCard, prior);
-  assert.equal(compared.PreviousCriteria, null);
-  assert.match(
-    compared.PreviousStatus,
-    /self-graded-v1 and separate-provider-v1/,
+  prior.grading = undefined;
+  assert.throws(
+    () => attach(current, previous),
+    /grading.*separate-provider-v1/,
   );
-  assert.equal(observation(current, "edge").PreviousStatus, "compatible");
+
+  const tree = committedTree("pinned-manifest");
+  const missing = JSON.parse(tree["happy/codex.scorecard.json"]!.toString());
+  delete missing.grading;
+  tree["happy/codex.scorecard.json"] = Buffer.from(JSON.stringify(missing));
+  const diskCurrent = await prepared();
+  const diskPrevious = await prepared(tree);
+  assert.equal(diskPrevious.Complete, false);
+  const prevLane = diskPrevious.Configurations![0]!.Leaf.Lanes[0]!;
+  assert.ok(
+    prevLane.Diagnostics?.some((d) =>
+      /happy[\\/]codex\.scorecard\.json.*grading.*separate-provider-v1/.test(d),
+    ),
+    JSON.stringify(prevLane.Diagnostics),
+  );
+  attach(diskCurrent, diskPrevious);
+  assert.equal(diskCurrent.Complete, false);
+  const compared = observation(diskCurrent, "happy");
+  assert.equal(compared.PreviousCard, null);
+  assert.equal(compared.PreviousCriteria, null);
+  assert.equal(
+    compared.PreviousStatus,
+    "unavailable: previous observation absent or invalid",
+  );
+  assert.equal(observation(diskCurrent, "edge").PreviousStatus, "compatible");
 });
 
 // oracle: TestAttachPreviousRequiresTheSameSkill (the same skill is compatible)
