@@ -338,7 +338,7 @@ func TestCaptureRejectsInvalidRequests(t *testing.T) {
 		{"authorization", log("threats_detected", "deploy_authorized"), badLog},
 		{"authorization only", strings.Split(captureLogExample, `"log":`)[0] + `"log":{"event":"deploy_authorized","tool":"Bash","record":"PRIVATE"}}`, badLog},
 		{"warning", log("block", "warn"), badLog},
-		{"wrong log category", log(`"threats":[{"category":"destructive_git_ops"`, `"threats":[{"category":"PRIVATE"`), badLog},
+		{"wrong log category", log(`"threats":[{"category":"destructive_git_ops"`, `"threats":[{"category":"permission_abuse"`), badLog},
 		{"incomplete threats", log(`"threat_count":1`, `"threat_count":2`), badLog},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
