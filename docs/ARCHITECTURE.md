@@ -27,7 +27,6 @@ host-level or project-level config.
 │   ├── actions/conformance/        # Composite action: runs the TypeScript conformance suite in CI
 │   ├── actions/release/            # Composite action: installs the pinned Node and runs one release subcommand in CI
 │   ├── release/                    # semantic-release configuration (.releaserc.json); the packages are pinned in the root package.json
-│   ├── mutation/                   # Ledger of equivalent mutants (equivalent.json) that the mutation report drops
 │   ├── plugin/
 │   │   └── plugin.json             # Copilot CLI canonical component manifest
 │   ├── scripts/

@@ -158,7 +158,10 @@ function merge(sections: readonly Section[]) {
   return { rows, counts };
 }
 
-const LEDGER = path.join(ROOT, ".github/mutation/equivalent.json");
+const LEDGER = path.join(
+  ROOT,
+  ".github/tools/src/scripts/mutation-equivalents.json",
+);
 
 // A ledger entry records a survivor that no test can kill. It matches on tool, file, mutator, and the trimmed source
 // line, so an edit to that line makes the entry stale instead of hiding a new survivor.
