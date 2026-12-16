@@ -1,9 +1,0 @@
-{
-    "$schema": "./node_modules/oxlint/configuration_schema.json",
-    "categories": {
-        "correctness": "warn"
-    },
-    "ignorePatterns": [
-        ".github/tools/src/evals/fixtures/execute/single-task-plan/files/src/limit.mjs"
-    ]
-}

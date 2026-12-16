@@ -1,42 +1,11 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import test from "node:test";
 import config, {
-  AREAS,
-  DISABLE_TYPE_CHECKS,
   EXCLUDED_TEST_FILES,
   MUTATION_CONFIG_FILE,
-  SKIP_TESTS_ENV,
   testFiles,
 } from "./mutation-config.ts";
-
-test("Stryker's root entrypoint preserves the canonical typed module exports", () => {
-  const rootURL = pathToFileURL(
-    path.resolve(import.meta.dirname, "../../../../stryker.config.mjs"),
-  ).href;
-  const run = spawnSync(
-    process.execPath,
-    [
-      "--input-type=module",
-      "-e",
-      `const m=await import(process.argv[1]);const {testFiles,...tap}=m.default.tap;console.log(JSON.stringify({areas:m.AREAS,disable:m.DISABLE_TYPE_CHECKS,excluded:m.EXCLUDED_TEST_FILES,skip:m.SKIP_TESTS_ENV,config:{...m.default,tap},selected:m.testFiles(JSON.stringify(['.github/tools/src/scripts/mutation-config.test.ts']),[])}));`,
-      rootURL,
-    ],
-    { encoding: "utf8", timeout: 10000 },
-  );
-  assert.equal(run.status, 0, run.stderr);
-  const { testFiles: _testFiles, ...tap } = config.tap;
-  assert.deepEqual(JSON.parse(run.stdout), {
-    areas: AREAS,
-    disable: DISABLE_TYPE_CHECKS,
-    excluded: EXCLUDED_TEST_FILES,
-    skip: SKIP_TESTS_ENV,
-    config: { ...config, tap },
-    selected: [".github/tools/src/scripts/mutation-config.test.ts"],
-  });
-});
 
 test("the default mutator targets exclude the moved configuration but retain source files", () => {
   const selected = (file: string) => {

@@ -20,6 +20,9 @@ import {
   type SelectionOptions,
 } from "./mutation-stryker.ts";
 
+// Every launch names the typed config, because no config file sits where Stryker would discover one.
+const LAUNCH = ["run", ".github/tools/src/scripts/mutation-config.ts"];
+
 test("named files become one comma-separated --mutate value", () => {
   assert.deepEqual(
     strykerArgs({
@@ -1036,7 +1039,7 @@ fs.writeFileSync("reports/mutation/stryker.json", "{}");`,
   ];
   run(...patterns);
   assert.deepEqual(invoked(), {
-    args: ["run", "--mutate", patterns.join(",")],
+    args: [...LAUNCH, "--mutate", patterns.join(",")],
     related: JSON.stringify([firstTest]),
     cost: null,
   });
@@ -1077,7 +1080,7 @@ fs.writeFileSync("reports/mutation/stryker.json", "{}");`,
   const sampledRange = `${first}:1:0-1:2`;
   assert.deepEqual(invoked(), {
     args: [
-      "run",
+      ...LAUNCH,
       "--mutate",
       sampledRange,
       "--incremental",
@@ -1108,12 +1111,12 @@ fs.writeFileSync("reports/mutation/stryker.json", "{}");`,
 
   run(second);
   assert.deepEqual(invoked(), {
-    args: ["run", "--mutate", second],
+    args: [...LAUNCH, "--mutate", second],
     related: "[]",
     cost: null,
   });
   run();
-  assert.deepEqual(invoked(), { args: ["run"], related: "[]", cost: null });
+  assert.deepEqual(invoked(), { args: LAUNCH, related: "[]", cost: null });
   const skipped = path.join(root, "reports/mutation/stryker-skipped.txt");
   const instrumented = path.join(root, "instrumented.json");
   fs.rmSync(instrumented);

@@ -19,6 +19,8 @@ const src = `${workspace}/src`;
 const runner = `${src}/scripts/analysis-tools.ts`;
 const pins = { oxlint: "1.98.0", knip: "6.56.0" } as const;
 type Tool = keyof typeof pins;
+const oxlintConfig = `${workspace}/.oxlintrc.json`;
+const knipConfig = `${workspace}/knip.json`;
 const manifest = JSON.parse(
   readFileSync(resolve(repo, "package.json"), "utf8"),
 ) as {
@@ -53,7 +55,7 @@ function fixture(t: TestContext) {
     `${workspace}/package.json`,
     JSON.stringify({ name: "fixture-tools", type: "module" }),
   );
-  for (const config of [".oxlintrc.json", "knip.json"]) {
+  for (const config of [oxlintConfig, knipConfig]) {
     write(config, readFileSync(join(repo, config), "utf8"));
   }
 
@@ -218,19 +220,20 @@ const entries = [
   ],
 ] as const;
 
-const lintIgnore =
-  ".github/tools/src/evals/fixtures/execute/single-task-plan/files/src/limit.mjs";
+const lintIgnorePattern =
+  "src/evals/fixtures/execute/single-task-plan/files/src/limit.mjs";
+const lintIgnore = `${workspace}/${lintIgnorePattern}`;
 
 test("the analysis configs allow only documented roots and no suppressions", () => {
   const { $schema: _lintSchema, ...lint } = JSON.parse(
-    readFileSync(join(repo, ".oxlintrc.json"), "utf8"),
+    readFileSync(join(repo, oxlintConfig), "utf8"),
   );
   const { $schema: _knipSchema, ...knip } = JSON.parse(
-    readFileSync(join(repo, "knip.json"), "utf8"),
+    readFileSync(join(repo, knipConfig), "utf8"),
   );
   assert.deepEqual(lint, {
     categories: { correctness: "warn" },
-    ignorePatterns: [lintIgnore],
+    ignorePatterns: [lintIgnorePattern],
   });
   assert.deepEqual(knip, {
     workspaces: {
@@ -277,18 +280,18 @@ test("the pinned tools accept CLI, test, workflow and dynamic entry points", (t)
 for (const [pattern, file] of entries) {
   test(`Knip needs ${pattern} to recognize its live caller`, (t) => {
     const f = realTools(t);
-    const original = readFileSync(join(f.cwd, "knip.json"), "utf8");
+    const original = readFileSync(join(f.cwd, knipConfig), "utf8");
     const config = JSON.parse(original);
     const tools = config.workspaces[workspace];
     tools.entry = tools.entry.filter((entry: string) => entry !== pattern);
-    f.write("knip.json", JSON.stringify(config));
+    f.write(knipConfig, JSON.stringify(config));
     const missing = f.run();
     assert.equal(missing.status, 1, missing.output);
     assert.ok(
       missing.output.includes(`knip: ${workspace}/${file}: files`),
       missing.output,
     );
-    f.write("knip.json", original);
+    f.write(knipConfig, original);
     const restored = f.run();
     assert.equal(restored.status, 0, restored.output);
   });
@@ -302,17 +305,17 @@ test("the installed Oxlint ignores the staged limit.mjs stub until the exclusion
   );
   const ignored = f.run();
   assert.equal(ignored.status, 0, ignored.output);
-  const original = readFileSync(join(f.cwd, ".oxlintrc.json"), "utf8");
+  const original = readFileSync(join(f.cwd, oxlintConfig), "utf8");
   const config = JSON.parse(original);
   delete config.ignorePatterns;
-  f.write(".oxlintrc.json", JSON.stringify(config));
+  f.write(oxlintConfig, JSON.stringify(config));
   const reported = f.run();
   assert.equal(reported.status, 1, reported.output);
   assert.match(
     reported.output,
     /oxlint: \.github\/tools\/src\/evals\/fixtures\/execute\/single-task-plan\/files\/src\/limit\.mjs:1:\d+: .*no-unused-vars.*max/,
   );
-  f.write(".oxlintrc.json", original);
+  f.write(oxlintConfig, original);
   const restored = f.run();
   assert.equal(restored.status, 0, restored.output);
 });
@@ -349,6 +352,8 @@ test("a Knip suppressions file cannot hide unused tools files", (t) => {
   f.write(`${src}/orphan.ts`, "console.log('orphan');\n");
   const args = [
     "node_modules/knip/bin/knip.js",
+    "--config",
+    knipConfig,
     "--workspace",
     workspace,
     "--files",

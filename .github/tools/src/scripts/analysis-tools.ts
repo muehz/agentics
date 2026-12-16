@@ -9,7 +9,7 @@ const checks = {
     bin: "bin/oxlint",
     args: [
       "--config",
-      ".oxlintrc.json",
+      ".github/tools/.oxlintrc.json",
       "--no-ignore=vcs",
       "--format",
       "json",
@@ -23,7 +23,7 @@ const checks = {
     // the asset-roster command that release/cli.ts loads through a computed import.
     args: [
       "--config",
-      "knip.json",
+      ".github/tools/knip.json",
       "--workspace",
       ".github/tools",
       "--files",

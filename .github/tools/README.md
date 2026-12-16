@@ -23,8 +23,8 @@ shell and PowerShell files allowed by `src/conformance/shell-allowlist.json` are
 (`hooks/run-hook.cmd`, `hooks/fetch-hook.ps1`, `bin/agx`), portable consumer skill helpers
 (`skills/*/references/*.{sh,ps1}` and `skills/*/scripts/*.{sh,ps1}`), and frozen Go test fixtures.
 
-Scripts under `skills/*/scripts/` run on consumers' machines and must not depend on repository tooling. The root
-`stryker.config.mjs` remains Stryker's external entrypoint and delegates to the typed configuration.
+Scripts under `skills/*/scripts/` run on consumers' machines and must not depend on repository tooling. Stryker has no
+root config file: `mutation-stryker.ts` passes `src/scripts/mutation-config.ts` to it directly.
 
 ## plugin (maintainer CLI)
 

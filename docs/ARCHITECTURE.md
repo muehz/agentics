@@ -85,7 +85,6 @@ host-level or project-level config.
 │   │                               # scratch and evidence go in each folder's Git-ignored temp/
 │   └── surfaces/                   # Per-surface compatibility docs and the upstream review ledger
 ├── hooks.json                      # Antigravity PreToolUse and SessionStart hook config (native schema)
-├── stryker.config.mjs              # Stryker mutation-testing config for the TypeScript areas, run from the root
 ├── AGENTS.md                       # Canonical AI-assistant instructions
 ├── CODEOWNERS                      # Review routing for protected paths
 ├── CONTRIBUTING.md                 # Contribution guide (people)

@@ -332,10 +332,10 @@ exactly one entry, and no `SKILL.md` frontmatter holds these fields. A new skill
 file also holds `model-ladders-reviewed` and the Copilot `settings`. Conformance rules `eval-record-valid`,
 `eval-record-entry`, `eval-frontmatter-clean`, and `eval-digest` enforce this.
 
-**Indent rules live in `.editorconfig`; `.prettierrc` carries only what `.editorconfig` cannot express.** The two merge
-rather than compete — prettier reads both, and `.prettierrc` wins only for the keys it sets. Today that is one thing:
-`proseWrap: "always"` at `printWidth: 120`, so prose wraps at one width instead of at whatever each author typed. Keep
-indent widths in `.editorconfig`.
+**Indent rules live in `.editorconfig`; the `prettier` key in `package.json` carries only what `.editorconfig` cannot
+express.** The two merge rather than compete — prettier reads both, and `package.json` wins only for the keys it sets.
+Today that is one thing: `proseWrap: "always"` at `printWidth: 120`, so prose wraps at one width instead of at whatever
+each author typed. Keep indent widths in `.editorconfig`.
 
 **The prose-wrap override skips every file with YAML frontmatter, and that is load-bearing.** `proseWrap: "always"`
 folds a long `description:` into a multi-line YAML block, and the conformance suite reads that field with a same-line
@@ -401,13 +401,14 @@ failure, check the installed versions and the reported stage, correct the setup 
   `.github/tools/src`, including tests. Both ignore Git exclusions so the generated-output pattern `coverage` cannot
   hide the tracked `src/coverage` directory.
 
-Knip discovers npm scripts and workflow commands. [knip.json](knip.json) adds the documented non-imported entry points
-relative to `.github/tools`: `src/**/*.test.ts` (run directly by Node), `src/scripts/cloud-setup.ts` (invoked by
-`.github/scripts/cloud-setup.sh`), `src/release/commands/asset-roster.ts` (loaded dynamically by `src/release/cli.ts`),
-`src/evals/**/*.fixture.ts` (containment `node --test` fixture files), and the 19 explicit spawned eval test
-probes/workers/doubles and standalone OS-containment runners under `src/evals/`. [.oxlintrc.json](.oxlintrc.json)
-ignores only `.github/tools/src/evals/fixtures/execute/single-task-plan/files/src/limit.mjs`, an intentionally
-incomplete starter stub (`max` parameter unused) staged into `execute` workspace evals. The inline Node step in
+Knip discovers npm scripts and workflow commands. [knip.json](.github/tools/knip.json) adds the documented non-imported
+entry points relative to `.github/tools`: `src/**/*.test.ts` (run directly by Node), `src/scripts/cloud-setup.ts`
+(invoked by `.github/scripts/cloud-setup.sh`), `src/release/commands/asset-roster.ts` (loaded dynamically by
+`src/release/cli.ts`), `src/evals/**/*.fixture.ts` (containment `node --test` fixture files), and the 19 explicit
+spawned eval test probes/workers/doubles and standalone OS-containment runners under `src/evals/`.
+[.oxlintrc.json](.github/tools/.oxlintrc.json) ignores only
+`.github/tools/src/evals/fixtures/execute/single-task-plan/files/src/limit.mjs`, an intentionally incomplete starter
+stub (`max` parameter unused) staged into `execute` workspace evals. The inline Node step in
 [the release workflow](.github/workflows/release.md) calls `hasReleaseAttestation` from `src/release/commands/stage.ts`.
 Its offline test exercises the same export with a missing source archive.
 
@@ -490,8 +491,9 @@ Know these limits when you read a report:
 - A Stryker run that you stop with Ctrl-C leaves `.stryker-tmp/` behind. Delete it before `npm run plugin:validate`,
   which reads every `SKILL.md` and finds each copy there a duplicate.
 - gremlins mutates every line of a changed file, not only the changed lines. Its "mutated" cell shows `—`.
-- Stryker skips the test files in `EXCLUDED_TEST_FILES` in [`stryker.config.mjs`](stryker.config.mjs). A mutant that
-  only those tests would kill shows as a survivor or as not covered. The report lists the excluded files.
+- Stryker skips the test files in `EXCLUDED_TEST_FILES` in
+  [`mutation-config-values.ts`](.github/tools/src/scripts/mutation-config-values.ts). A mutant that only those tests
+  would kill shows as a survivor or as not covered. The report lists the excluded files.
 - Keep `GREMLINS_VERSION` in `validate-mutation.yml` and `validate.yml` aligned with
   [`hooks/go/Makefile`](hooks/go/Makefile). The weekly comparison records the installed tool version.
 

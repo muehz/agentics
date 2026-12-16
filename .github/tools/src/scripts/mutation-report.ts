@@ -224,7 +224,7 @@ function strykerMarkdown(
     `killed ${counts.killed}, survived ${counts.survived}, timed out ${counts.timeout}, not covered ${counts.noCoverage}, errors ${counts.errors}, dropped as equivalent ${dropped}`,
     "",
     table(rows),
-    "Test files in `EXCLUDED_TEST_FILES` (`stryker.config.mjs`) did not run, so a mutant that only they cover shows as a survivor or as not covered.",
+    "Test files in `EXCLUDED_TEST_FILES` (`mutation-config-values.ts`) did not run, so a mutant that only they cover shows as a survivor or as not covered.",
     "",
   ].join("\n");
 }

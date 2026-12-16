@@ -23,6 +23,7 @@ import {
   testCostReport,
 } from "./mutation-artifacts.ts";
 import {
+  MUTATION_CONFIG_FILE,
   MUTATION_CONFIG_FILES,
   isMutationConfigFile,
 } from "./mutation-config-values.ts";
@@ -820,7 +821,9 @@ async function main(argv: string[]) {
     launchPatterns = ranges;
   }
 
-  const result = await runStryker(strykerArgs(options, launchPatterns), {
+  // No config file sits where Stryker would discover one, so the launch names the typed config.
+  const [command, ...flags] = strykerArgs(options, launchPatterns);
+  const result = await runStryker([command!, MUTATION_CONFIG_FILE, ...flags], {
     env,
     maxMs:
       options.maxMinutes === undefined
