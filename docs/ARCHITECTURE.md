@@ -382,10 +382,10 @@ The Go coverage report on `main` updates only on a push that runs every shard.
   `Manifests`, `Docs`, `Repo` and `Hooks`. The hooks leg passes `--fast` through the action's `skip-module-tests` input,
   so the hook auditor checks gofmt, vet, the schema, freshness, the byte-for-byte rebuild of the six hook binaries and
   the launcher, and the dispatch smoke, and leaves the module tests to `go-suite`. The skills leg also tests the code
-  examples in forge's MCP security checklist and replays synthetic eval vectors. On every PR, including forks and
-  asset-only changes, Skills fetches the merge and its parents. It verifies the merge ID and first parent against the
-  event and rejects new tolerated rows by full row, path and occurrence count. Unavailable history fails the audit.
-  Maintainers still run full validation locally.
+  examples in forge's MCP security checklist and checks synthetic eval vectors against both the offline rules and the
+  trusted in-repo CLI. On every PR, including forks and asset-only changes, Skills fetches the merge and its parents. It
+  verifies the merge ID and first parent against the event and rejects new tolerated rows by full row, path and
+  occurrence count. Unavailable history fails the audit. Maintainers still run full validation locally.
 
     **Check / Manifests** runs on every Validate event, including fork and docs-only PRs, with read-only contents
     access. Its job summary shows the repository manifest rules and each pinned native validator's version and status.
@@ -409,7 +409,7 @@ The Go coverage report on `main` updates only on a push that runs every shard.
 - `ts-suite`: the scoped, uninstrumented tools suite on Ubuntu, with the typecheck of every npm workspace and the area
   boundaries. Weekly and manual runs add macOS and Windows. Windows uses three tools shards. Each Windows shard runs two
   test files at once by default. A manual dispatch can select four for a timing comparison. The pinned Go toolchain
-  builds the tools fixtures. No job runs the eval engine or its tests.
+  builds the tools fixtures. CI runs offline engine checks and skips model evaluations.
 - `go-analysis` and `tools-analysis` run [static analysis](../CONTRIBUTING.md#static-analysis) independently on Ubuntu.
   Each uses the same published selection proof as its suite. Only a proven empty Go shard list or tools workspace list
   skips the corresponding analysis on a pull request or push. Missing or inconsistent evidence runs both analyses and

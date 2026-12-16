@@ -4792,6 +4792,11 @@ function assertOfflineSkills(job: WorkflowJob) {
   );
   assert.ok(parity, "Skills must replay offline eval vectors");
   assert.equal(parity.if, "always() && matrix.domain == 'skills'");
+  assert.equal(
+    parity["continue-on-error"],
+    undefined,
+    "Skills must fail on an eval parity mismatch",
+  );
   assert.ok(job.steps.indexOf(checkout) < job.steps.indexOf(audit));
   assert.ok(job.steps.indexOf(audit) < job.steps.indexOf(parity));
   assert.doesNotMatch(
@@ -4808,6 +4813,14 @@ test("offline eval contract fork and asset-only PRs get Skills history and parit
   });
   const job: WorkflowJob = workflow.jobs.conformance;
   assertOfflineSkills(job);
+  const parity = job.steps.find((step) =>
+    step.run?.includes("eval-parity.test.ts"),
+  )!;
+  parity["continue-on-error"] = true;
+  assert.throws(
+    () => assertOfflineSkills(job),
+    /Skills must fail on an eval parity mismatch/,
+  );
   job.steps = job.steps.filter(
     (step) => !step.run?.includes("eval-parity.test.ts"),
   );

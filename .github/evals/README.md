@@ -27,10 +27,13 @@ comparison.
 Skills domain also runs `evals check` using the engine from the trusted auditor checkout. A missing engine entry or a
 failed comparison stops the audit and preserves the offline findings.
 
-Every PR, including forks and documentation-only changes, runs `Check / Skills` without engine credentials. It replays
-synthetic vectors and compares the tested merge with the event base. Each new row in a `*.tolerated.tsv` file fails,
-including a copy, a changed field or a row moved to another file. Removing rows is allowed. The remaining bank and
-exceptions must still pass the snapshot checks.
+Every PR, including forks and documentation-only changes, runs `Check / Skills` without engine credentials. It checks
+synthetic vectors against both the offline rules and the trusted in-repo CLI. Either implementation diverging from the
+expected verdict, rule and path counts, or digests fails the check.
+
+Skills also compares the tested merge with the event base. Each new row in a `*.tolerated.tsv` file fails, including a
+copy, a changed field or a row moved to another file. Removing rows is allowed. The remaining bank and exceptions must
+still pass the snapshot checks.
 
 To compare committed `HEAD` with a local base, resolve the base to a full commit ID first. Run from the Agentics root.
 
@@ -41,15 +44,15 @@ AGX_EVAL_BASE="$(git rev-parse --verify 'origin/main^{commit}')" node .github/to
 Without `AGX_EVAL_BASE`, a local run reports `eval history: no comparison base, checking the snapshot only`. An
 unreadable explicit base fails the audit. The snapshot checks read the working tree even with a base.
 
-When changing the engine, offline rules or synthetic vectors, compare the expectations with the in-repo CLI at the same
-revision. Update the expected results alongside any intentional rule changes.
+When changing the engine, offline rules or synthetic vectors, run the same parity test as CI. Update the expected
+results alongside any intentional rule changes.
 
 ```sh
-AGX_COMPARE_EVALS=1 node --test .github/tools/src/conformance/domains/skills/eval-parity.test.ts
+node --test .github/tools/src/conformance/domains/skills/eval-parity.test.ts
 ```
 
 Record the Agentics commit, command and results in the PR's `## Verification`, including the verdicts, rule and path
-counts, and digest comparisons. The vector test in CI replays the checked-in expectations.
+counts, and digest comparisons.
 
 ## Running evaluations
 

@@ -463,7 +463,7 @@ jobs:
         if: matrix.domain == 'skills'
         run: node --test .github/tools/src/skill-examples/mcp-safe-write.test.ts
 
-      - name: Replay offline eval vectors
+      - name: Compare offline eval vectors with the in-repo engine
         if: always() && matrix.domain == 'skills'
         run: node --test .github/tools/src/conformance/domains/skills/eval-parity.test.ts
 

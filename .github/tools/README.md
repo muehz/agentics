@@ -91,8 +91,9 @@ The `eval-check` family of `skills` checks the record, digests, banks and tolera
 conformance action inherits `AGX_EVAL_PR_BASE` from the calling step and `GITHUB_SHA` from the runner. The audit
 requires the checkout at that merge with the event base as first parent. Missing or inconsistent IDs fail the audit.
 Locally, set `AGX_EVAL_BASE` to a full commit ID to compare with committed `HEAD`. Without it, the CLI warns that it
-checks only the snapshot. See [offline checks](../evals/README.md#offline-checks) for commands and the required
-maintainer comparison when the engine, synthetic vectors or offline rules change.
+checks only the snapshot. The Skills job also runs the same synthetic vectors through the offline rules and the trusted
+in-repo CLI on every PR. See [offline checks](../evals/README.md#offline-checks) for the local parity command and the
+evidence to record when the engine, synthetic vectors or offline rules change.
 
 The same family also runs `evals check` as a child process from the in-repo eval engine under the suite's own trusted
 checkout: `<trusted>/.github/tools/evals/src/cli/main.ts`, found from this module's location and never from `--repo`.
