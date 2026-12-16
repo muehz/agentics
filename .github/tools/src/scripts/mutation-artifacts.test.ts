@@ -74,6 +74,11 @@ test("source policies preserve coverage input, Stryker globs and changed Go file
     source.strykerSourceGlobs(dir),
     strykerArgs({ area: dir })[2]!.split(","),
   );
+  assert.ok(
+    source
+      .strykerSourceGlobs(".github/tools/src")
+      .includes("!.github/tools/src/evals/**"),
+  );
   const paths = [
     ".github/tools/src/a.ts",
     ".github/tools/src/a.test.ts",
@@ -81,10 +86,11 @@ test("source policies preserve coverage input, Stryker globs and changed Go file
     ".github/tools/src/testing/a.ts",
     ".github/tools/src/testing",
     ".github/tools/src/testings/a.ts",
+    ".github/tools/src/evals/cli/main.ts",
+    ".github/tools/src/evals/cli/main.mjs",
     ".github/tools/src/line\nbreak/a.test.ts",
     ...MUTATION_CONFIG_FILES,
     ".github/tools/src-other/a.ts",
-    "evals/src/a.ts",
     "hooks/go/main.go",
     "hooks/go/a/a.go",
     "hooks/go/a/a_test.go",
@@ -103,6 +109,14 @@ test("source policies preserve coverage input, Stryker globs and changed Go file
   ]);
   assert.ok(selected("coverage").includes(".github/tools/src/a.mjs"));
   assert.ok(selected("coverage").includes(MUTATION_CONFIG_FILES[0]!));
+  assert.equal(
+    selected("coverage").includes(".github/tools/src/evals/cli/main.ts"),
+    false,
+  );
+  assert.equal(
+    selected("coverage").includes(".github/tools/src/evals/cli/main.mjs"),
+    false,
+  );
   assert.deepEqual(paths.filter(source.isGremlinsSource), [
     "hooks/go/main.go",
     "hooks/go/a/a.go",

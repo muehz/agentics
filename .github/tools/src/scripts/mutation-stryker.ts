@@ -26,7 +26,11 @@ import {
   MUTATION_CONFIG_FILES,
   isMutationConfigFile,
 } from "./mutation-config-values.ts";
-import { SOURCE_ROOTS, strykerSourceGlobs } from "./mutation-source.ts";
+import {
+  isExcludedSubtree,
+  SOURCE_ROOTS,
+  strykerSourceGlobs,
+} from "./mutation-source.ts";
 const require = createRequire(import.meta.url);
 
 import type { Mutant } from "@stryker-mutator/api/core";
@@ -379,7 +383,9 @@ function areaTestFiles(
     fs.globSync(pattern, { cwd: ROOT }),
 ) {
   const dir = restArea(area)?.dir ?? area;
-  return glob(`${dir}/**/*.test.ts`);
+  return glob(`${dir}/**/*.test.ts`).filter(
+    (file) => !isExcludedSubtree(file.split("\\").join("/")),
+  );
 }
 
 // Any quoted relative path to a TypeScript or JavaScript module counts as a reference: static and dynamic imports,
@@ -390,7 +396,9 @@ const REFERENCE = /["'`](\.{1,2}\/[^"'`\n]+?\.[cm]?[jt]s)["'`]/g;
 function areaSourceFiles() {
   return SOURCE_ROOTS.flatMap((area) =>
     fs.globSync(`${area}/**/*.{ts,mts,cts,js,mjs,cjs}`, { cwd: ROOT }),
-  ).map((file) => file.split("\\").join("/"));
+  )
+    .map((file) => file.split("\\").join("/"))
+    .filter((file) => !isExcludedSubtree(file));
 }
 
 // The test files that reach one of `files` through relative references, directly or through other files. Stryker

@@ -4,7 +4,7 @@ import { globSync } from "node:fs";
 
 import path from "node:path";
 import { isSkippedTest, readSkippedTests } from "./mutation-artifacts.ts";
-import { strykerSourceGlobs } from "./mutation-source.ts";
+import { isExcludedSubtree, strykerSourceGlobs } from "./mutation-source.ts";
 const root = path.resolve(import.meta.dirname, "../../../..");
 import {
   AREAS,
@@ -27,7 +27,10 @@ export function testFiles(
   )
     .map((file) => file.split("\\").join("/"))
     .filter(
-      (file) => !(file in EXCLUDED_TEST_FILES) && !isSkippedTest(skipped, file),
+      (file) =>
+        !isExcludedSubtree(file) &&
+        !(file in EXCLUDED_TEST_FILES) &&
+        !isSkippedTest(skipped, file),
     )
     .filter((file) => !wanted || wanted.has(file))
     .sort();

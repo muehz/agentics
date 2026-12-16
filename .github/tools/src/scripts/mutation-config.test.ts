@@ -55,15 +55,24 @@ test("the default mutator targets exclude the moved configuration but retain sou
     false,
   );
   assert.equal(selected(".github/tools/src/coverage/scope.ts"), true);
-  // The eval engine is mutation-tested in its own repository.
-  assert.equal(selected("evals/src/cli/main.ts"), false);
+  // The eval engine has dedicated test:evals and evals CI workflows, so tools mutation skips it.
+  assert.equal(selected(".github/tools/src/evals/cli/main.ts"), false);
+  assert.equal(selected(".github/tools/src/evals-extra/a.ts"), true);
 });
 
 test("test discovery still applies exclusion, explicit selection, and cost filtering", () => {
   const one = ".github/tools/src/scripts/mutation-config.test.ts";
+  const evalTest = ".github/tools/src/evals/cli/main.test.ts";
   assert.deepEqual(testFiles(JSON.stringify([one]), []), [one]);
   assert.deepEqual(testFiles(JSON.stringify([one]), [one]), []);
   assert.deepEqual(testFiles("[]", []), []);
+  assert.deepEqual(testFiles(JSON.stringify([evalTest]), []), []);
+  assert.equal(
+    testFiles("", []).some((file) =>
+      file.startsWith(".github/tools/src/evals/"),
+    ),
+    false,
+  );
   const excluded = Object.keys(EXCLUDED_TEST_FILES)[0]!;
   assert.deepEqual(testFiles(JSON.stringify([excluded]), []), []);
 });

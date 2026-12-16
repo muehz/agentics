@@ -48,7 +48,7 @@ test("tests, test helpers, test data, binaries, and docs are out of scope", () =
   const scope = selectScope([
     ".github/tools/src/plugin/args.test.ts",
     ".github/tools/src/release/testing/repo.ts",
-    "evals/src/cli/main.ts",
+    ".github/tools/src/evals/cli/main.ts",
     "hooks/go/internal/toolname/toolname_test.go",
     "hooks/go/cmd/hook/testdata/corpus/x.go",
     "hooks/bin/agx-linux-amd64",
