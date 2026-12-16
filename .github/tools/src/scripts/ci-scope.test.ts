@@ -635,7 +635,6 @@ test("relocated maintainer scripts retain full selection and summary expectation
     "ts-suite",
     "go-analysis",
     "tools-analysis",
-    "weekly-advisories",
     "format",
     "shellcheck",
     "gh-aw-lock-drift",
@@ -645,8 +644,7 @@ test("relocated maintainer scripts retain full selection and summary expectation
     jobs.map((id) => [
       id,
       {
-        result:
-          id === "manual" || id === "weekly-advisories" ? "skipped" : "success",
+        result: id === "manual" ? "skipped" : "success",
         ...(id === "scope" ? { outputs } : {}),
       },
     ]),

@@ -51,7 +51,6 @@ const CHEAP = [
 ] as const;
 const NATIVE = ["go-suite", "ts-suite"] as const;
 const ANALYSIS = ["go-analysis", "tools-analysis"] as const;
-const WEEKLY = ["weekly-advisories"] as const;
 const POST_MERGE = ["manual"] as const;
 const PR_ONLY = ["pr-metadata", "pr-version-fields"] as const;
 const ALL = [
@@ -59,7 +58,6 @@ const ALL = [
   ...CHEAP,
   ...NATIVE,
   ...ANALYSIS,
-  ...WEEKLY,
   ...POST_MERGE,
   ...PR_ONLY,
 ] as const;
@@ -128,8 +126,6 @@ function makeNeeds({
   for (const id of CHEAP) needs[id] = job("success");
   for (const id of [...NATIVE, ...ANALYSIS])
     needs[id] = job(nativeResult || "success");
-  for (const id of WEEKLY)
-    needs[id] = job(event === "schedule" ? "success" : "skipped");
   for (const id of POST_MERGE)
     needs[id] = job(
       postMergeResult ||
@@ -1061,27 +1057,21 @@ test("post-merge families skip on pull requests and pushes, and run on schedule 
   }
 });
 
-test("every event requires both analyses on full runs and advisory success only on schedule", () => {
+test("every event requires both analyses on full runs", () => {
   for (const event of [
     "pull_request",
     "push",
     "schedule",
     "workflow_dispatch",
   ]) {
-    for (const id of [...ANALYSIS, ...WEEKLY]) {
-      const weekly = id === "weekly-advisories";
-      const expected = weekly && event !== "schedule" ? "skipped" : "success";
-      for (const status of ["success", "failure", "cancelled", "skipped"]) {
-        if (status === expected) continue;
+    for (const id of ANALYSIS) {
+      for (const status of ["failure", "cancelled", "skipped"]) {
         const needs = makeNeeds({ event });
         needs[id].result = status;
         const result = invoke(needs, event);
         assert.equal(result.status, 1, `${event} ${id} ${status}`);
-        assert.equal(
-          result.stderr,
-          `ci-summary: ${weekly ? "weekly" : "analysis"}-job:${id}\n`,
-        );
-        assert.match(result.summary, row(id, expected, status));
+        assert.equal(result.stderr, `ci-summary: analysis-job:${id}\n`);
+        assert.match(result.summary, row(id, "success", status));
       }
     }
   }
@@ -1098,14 +1088,14 @@ test("Summary rejects an analysis skip even when the selected suite passed", () 
   }
 });
 
-test("every event requires the suite, analysis, advisory and manual job results even when skipped", () => {
+test("every event requires the suite, analysis and manual job results even when skipped", () => {
   for (const event of [
     "pull_request",
     "push",
     "schedule",
     "workflow_dispatch",
   ]) {
-    for (const id of [...NATIVE, ...ANALYSIS, ...WEEKLY, ...POST_MERGE]) {
+    for (const id of [...NATIVE, ...ANALYSIS, ...POST_MERGE]) {
       const needs = makeNeeds({ event });
       Reflect.deleteProperty(needs, id);
       assertRed(invoke(needs, event), new RegExp(`missing-job:${id}`));

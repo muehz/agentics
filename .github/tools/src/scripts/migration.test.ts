@@ -62,16 +62,6 @@ const COLD_ENTRIES: ColdEntry[] = [
     ],
   },
   {
-    module: "scripts/advisory-report.ts",
-    sites: [
-      {
-        file: VALIDATE,
-        job: "weekly-advisories",
-        step: "Check advisory report",
-      },
-    ],
-  },
-  {
     module: "scripts/ci-actions-lock.ts",
     sites: [
       {
@@ -639,23 +629,16 @@ test("every cold-start module runs before npm ci on its leg", () => {
   assertColdSites(readColdDocs(), readRepoText);
 });
 
-test("unregistered npm check steps fail the pre-install inventory", () => {
-  for (const [script, module] of [
-    ["go", "analysis-go"],
-    ["advisories", "advisory-report"],
-  ] as const) {
-    const docs = readColdDocs();
-    docs[VALIDATE]!.jobs!.scope!.steps.unshift({
-      name: "Unregistered check",
-      run: `npm run check:${script}`,
-    });
-    assert.throws(
-      () => assertColdListComplete(docs),
-      new RegExp(
-        `scripts/${module}\\.ts runs before npm ci .* job scope step "Unregistered check"`,
-      ),
-    );
-  }
+test("an unregistered npm check step fails the pre-install inventory", () => {
+  const docs = readColdDocs();
+  docs[VALIDATE]!.jobs!.scope!.steps.unshift({
+    name: "Unregistered check",
+    run: "npm run check:go",
+  });
+  assert.throws(
+    () => assertColdListComplete(docs),
+    /scripts\/analysis-go\.ts runs before npm ci .* job scope step "Unregistered check"/,
+  );
 });
 
 test("the native manifest report is registered at its exact cold-start step", () => {
@@ -947,19 +930,13 @@ test("early CI helpers and the test launcher load without installed dependencies
     "AGX_TOOLS_DIR",
     "AGX_BIN_DIR",
     "AGX_ORIGINAL_PATH",
-    "AGX_ADVISORY_REPORT",
-    "AGX_ADVISORY_DATA_REVISION",
     "AGX_GO_ANALYSIS_BIN",
   ])
     delete env[name];
 
   // Importing loads the whole static closure without running a gated CLI.
   for (const { module } of COLD_ENTRIES) {
-    if (
-      module === "scripts/cloud-setup.ts" ||
-      module === "scripts/advisory-report.ts"
-    )
-      continue;
+    if (module === "scripts/cloud-setup.ts") continue;
     const loaded = spawnSync(
       process.execPath,
       [
@@ -984,11 +961,7 @@ test("early CI helpers and the test launcher load without installed dependencies
       encoding: "utf8",
       timeout: 10_000,
     });
-  // These two scripts run on import. Exercise their failure paths without external inputs.
-  const advisory = run("advisory-report.ts");
-  assert.ifError(advisory.error);
-  assert.equal(advisory.status, 2, advisory.stderr);
-  assert.match(advisory.stderr, /^advisories: evidence unavailable\./);
+  // Cloud setup runs on import. Exercise its failure path without external inputs.
   const setup = run("cloud-setup.ts", ["--cold-start-probe"]);
   assert.ifError(setup.error);
   assert.notEqual(setup.status, 0);

@@ -1764,9 +1764,12 @@ test("scheduled suite receipts require each matrix leg's actual step outcomes", 
       race: "true",
     },
   };
-  await t.test("schedule requires the weekly advisory result", () => {
-    checkSummaryEdge(jobs, scope, "schedule", "weekly-advisories", root);
-  });
+  await t.test(
+    "schedule requires Go analysis with a complete platform inventory",
+    () => {
+      checkSummaryEdge(jobs, scope, "schedule", "go-analysis", root);
+    },
+  );
   await t.test(
     "weekly Summary names both a missing and a duplicated shard",
     () => {
@@ -2000,15 +2003,18 @@ test("damaged Manifests workflows cannot remove native reporting or erase a fail
   }
 });
 
-test("analysis uses the suite proofs and only the scheduled job reads advisory evidence", () => {
+test("analysis follows the suite proofs without a manual advisory report", () => {
   const source = readFile("validate.yml");
+  assert.doesNotMatch(
+    source,
+    /weekly-advisories|AGX_ADVISORY_|check:advisories|advisory-report\.ts/,
+  );
   const { jobs, permissions } = parseWorkflow(source);
   assert.deepEqual(permissions, { contents: "read" });
   const pin = "npm install --global --ignore-scripts npm@12.2.2";
   for (const [id, runs] of [
     ["go-analysis", [pin, "npm run check:go"]],
     ["tools-analysis", [pin, "npm ci --ignore-scripts", "npm run check:tools"]],
-    ["weekly-advisories", [pin, "npm run check:advisories"]],
   ] as const) {
     const job = jobs[id];
     assert.ok(job, id);
@@ -2025,39 +2031,17 @@ test("analysis uses the suite proofs and only the scheduled job reads advisory e
       assert.equal(step.if, undefined, id);
       assert.equal(step["continue-on-error"], undefined, id);
     }
-    if (id !== "weekly-advisories") {
-      assert.deepEqual(job.needs, ["scope"]);
-      assert.equal(
-        job.if,
-        id === "go-analysis" ? GO_SUITE_CONDITION : TS_SUITE_CONDITION,
-      );
-    }
+    assert.deepEqual(job.needs, ["scope"]);
+    assert.equal(
+      job.if,
+      id === "go-analysis" ? GO_SUITE_CONDITION : TS_SUITE_CONDITION,
+    );
   }
   const go = jobs["go-analysis"]!;
   assert.equal(go.env.GOTOOLCHAIN, "local");
   assert.equal(
     go.steps.find((s) => s.uses === SETUP_GO)?.with["go-version-file"],
     "hooks/go/go.mod",
-  );
-  const weekly = jobs["weekly-advisories"]!;
-  for (const event_name of [
-    "pull_request",
-    "push",
-    "schedule",
-    "workflow_dispatch",
-  ]) {
-    assert.equal(
-      actionsExpression(weekly.if, ["github"], [{ event_name }]),
-      event_name === "schedule",
-    );
-  }
-  assert.deepEqual(weekly.steps.at(-1)?.env, {
-    AGX_ADVISORY_REPORT: "${{ vars.AGX_ADVISORY_REPORT }}",
-    AGX_ADVISORY_DATA_REVISION: "${{ vars.AGX_ADVISORY_DATA_REVISION }}",
-  });
-  assert.doesNotMatch(
-    source.replace(jobBlock(source, "weekly-advisories"), ""),
-    /AGX_ADVISORY_|check:advisories|advisory-report\.ts/,
   );
 });
 
@@ -5181,7 +5165,6 @@ const MODULE_NODE_JOBS = [
   "go-suite",
   "go-analysis",
   "tools-analysis",
-  "weekly-advisories",
   "shellcheck",
   "gh-aw-lock-drift",
   "validate-windows-dispatch",

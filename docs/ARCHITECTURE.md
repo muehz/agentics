@@ -414,9 +414,6 @@ The Go coverage report on `main` updates only on a push that runs every shard.
   Each uses the same published selection proof as its suite. Only a proven empty Go shard list or tools workspace list
   skips the corresponding analysis on a pull request or push. Missing or inconsistent evidence runs both analyses and
   Summary reports the selection error. Weekly and manual runs require both.
-- `weekly-advisories` runs only on schedule. Its final step reads the
-  [trusted maintainer report](../CONTRIBUTING.md#weekly-advisory-report) and expected data revision from Actions
-  variables. The reader makes no provider request. Only a valid clean report for the scheduled checkout passes.
 - `coverage-report`: converts the hooks coverage profile to Cobertura with
   `.github/tools/src/coverage/cli.ts goprofile`. It holds a read-only token, fails on a missing profile, reports
   coverage and gates nothing.
@@ -448,10 +445,14 @@ The Go coverage report on `main` updates only on a push that runs every shard.
   test every mutant.
 - `validation-summary`: compares outcomes with the selected job inventory. Missing jobs and unexpected skips fail the
   summary. PRs and pushes can skip suites only with a validated selection and must skip `manual`. Weekly and manual runs
-  require both suites and `manual`. Summary also enforces the selected analyses and weekly report. It excludes coverage
-  and mutation. The run page shows the verdict, the release level on PRs and each check under its display name.
+  require both suites and `manual`. Summary also enforces the selected analyses and checks weekly platform receipts. It
+  excludes coverage and mutation. The run page shows the verdict, the release level on PRs and each check under its
+  display name.
 - `weekly-verdict` runs only on schedule. It requires `validation-summary` and `weekly-mutation` to succeed and checks
   the publication step's actual outcome. A skip or failure in any of the three fails the verdict.
+
+[GitHub Code Security and Dependabot alerts](../CONTRIBUTING.md#code-and-dependency-alerts) operate independently of the
+weekly verdict.
 
 On schedule, each platform leg uploads its own `receipt.json`. Summary downloads separate artifact directories for the
 run ID and attempt. It checks artifact names and compares the receipts with the independent roster in
