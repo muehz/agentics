@@ -39,8 +39,12 @@ updates:
     # The release preset is held at major 9: 10.x needs conventional-changelog-writer
     # 9, which release-notes-generator 14 does not use. Move it by hand, with the
     # config.test.ts pin, once a generator release supports writer 9.
+    #
+    # @types/node follows the Node major in engines.node, so its major moves with that.
     ignore:
       - dependency-name: "conventional-changelog-conventionalcommits"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
     schedule:
       interval: "weekly"
@@ -50,15 +54,38 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: "chore(deps)"
+    # A dependency joins the first group it matches. The release packages run in
+    # the job that holds the App token, so they are reviewed apart from the dev
+    # tooling. koffi is in no group: its version is also declared in koffi-pin.ts,
+    # so its bump needs a source edit and would block a grouped pull request.
     groups:
+      npm-release-major:
+        patterns:
+          - "semantic-release"
+          - "@semantic-release/*"
+          - "conventional-changelog-*"
+        update-types:
+          - "major"
+      npm-release-minor-patch:
+        patterns:
+          - "semantic-release"
+          - "@semantic-release/*"
+          - "conventional-changelog-*"
+        update-types:
+          - "minor"
+          - "patch"
       npm-major:
         patterns:
           - "*"
+        exclude-patterns:
+          - "koffi"
         update-types:
           - "major"
       npm-minor-patch:
         patterns:
           - "*"
+        exclude-patterns:
+          - "koffi"
         update-types:
           - "minor"
           - "patch"

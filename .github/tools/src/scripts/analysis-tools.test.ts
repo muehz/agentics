@@ -17,8 +17,6 @@ const repo = resolve(import.meta.dirname, "../../../..");
 const workspace = ".github/tools";
 const src = `${workspace}/src`;
 const runner = `${src}/scripts/analysis-tools.ts`;
-const pins = { oxlint: "1.98.0", knip: "6.56.0" } as const;
-type Tool = keyof typeof pins;
 const oxlintConfig = `${workspace}/.oxlintrc.json`;
 const knipConfig = `${workspace}/knip.json`;
 const manifest = JSON.parse(
@@ -27,11 +25,17 @@ const manifest = JSON.parse(
   scripts: Record<string, string>;
   devDependencies: Record<string, string>;
 };
+// Read from the manifest, so a dependency bump needs no matching edit here.
+const pins = {
+  oxlint: manifest.devDependencies.oxlint!,
+  knip: manifest.devDependencies.knip!,
+};
+type Tool = keyof typeof pins;
 
 test("the root npm scripts expose both TypeScript analyzers through check:tools", () => {
   assert.equal(manifest.scripts["check:tools"], `node ${runner}`);
   for (const [tool, version] of Object.entries(pins))
-    assert.equal(manifest.devDependencies[tool], version);
+    assert.match(version ?? "", /^\d+\.\d+\.\d+$/, tool);
 });
 
 function fixture(t: TestContext) {
