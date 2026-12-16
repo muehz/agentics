@@ -59,7 +59,7 @@ for (const areas of [[], ["tools"]]) {
         repoRoot: root,
         toolCacheDir: join(root, "cache"),
         nodeVersion: "26.12.1",
-        enginesNode: "^22.23.5 || ^24.22.3 || >=26.12.1",
+        enginesNode: ">=26.12.1",
         env: {},
         runner,
         write: (stream, text) => {

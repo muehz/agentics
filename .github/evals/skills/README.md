@@ -11,8 +11,8 @@ conformance rule enforces the parts of the contract that a program can check, an
 
 ## Consumers
 
-- the in-repo eval engine in [`.github/tools/evals/`](../../tools/evals/README.md), run as
-  `node .github/tools/evals/src/cli/main.ts` (see [the in-repo eval engine](../README.md#the-in-repo-eval-engine))
+- the in-repo eval engine in [`.github/tools/src/evals/`](../../tools/src/evals/README.md), run as
+  `node .github/tools/src/evals/cli/main.ts` (see [the in-repo eval engine](../README.md#the-in-repo-eval-engine))
 - `/agentics:forge eval` for skills — consults the pinned bank first; self-designs only when the bank or a category
   heading is missing
 

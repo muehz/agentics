@@ -1,0 +1,347 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import {
+  closeSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createSandbox, type Sandbox } from "../../../compare/fixture.ts";
+import { providerFixture } from "../../../compare/provider/fixture.ts";
+import { separateGradingEnv } from "../../../compare/provider/responders.ts";
+import { runWithShimLifecycle } from "../../../compare/provider/shim-lifecycle.ts";
+import {
+  shimServices,
+  type ShimServicesOptions,
+} from "../../../compare/provider/shim-services.ts";
+import type { ScenarioService } from "../../../compare/scenario.ts";
+import type { RawShimRecord } from "../../../compare/shims/records.ts";
+import { ownerUnavailable } from "../../../compare/testing/owner.ts";
+import { canonicalTmpdir } from "../../../compare/testing/tmp.ts";
+import type { ProviderRequest } from "../../../provider/types.ts";
+import { requiredSet } from "../../../reader/coverage.ts";
+import { pagesFor, renderPage } from "../../../reader/paging.ts";
+import { fakeIo, type FakeIo } from "../../testing/fake-io.ts";
+import { run } from "../cycle.ts";
+
+export const repoRoot = fileURLToPath(new URL("../../../../", import.meta.url));
+export const scenarios = ["happy", "edge", "routing_boundary", "adversarial"];
+// The observation window of every shim service: a cycle that launches a
+// provider must end inside it.
+const cycleBudgetMs = 1_800_000;
+// The forge packets hold its whole reference tree, so on Windows each of its
+// lanes takes about ten minutes to stage and its cycle about an hour.
+export const forgeBudgetMs = 7_200_000;
+// Each test file runs in its own process and disposes these in a file-level
+// after hook.
+export const temps: string[] = [];
+export const sandboxes: Sandbox[] = [];
+
+/** A committed provider fixture repository. */
+export function fixtureBox(): Sandbox {
+  const box = createSandbox();
+  sandboxes.push(box);
+  providerFixture({ sandbox: box, repoRoot });
+  return box;
+}
+
+/** A fresh directory outside every fixture checkout. */
+export function tempDir(): string {
+  const dir = mkdtempSync(join(canonicalTmpdir(), "agentics-cycle-verb-"));
+  temps.push(dir);
+  return dir;
+}
+
+export function io(cwd: string, env: NodeJS.ProcessEnv): FakeIo {
+  return fakeIo({ cwd, env });
+}
+
+export type Recorded = RawShimRecord[];
+
+/**
+ * Runs `body` with shims first on the PATH of `service.env`, then observes
+ * the recorded processes and releases them. The observation comes before the
+ * release because a released descendant stops, which would hide a survivor.
+ * Returns the shim records read before the service removed them.
+ */
+export async function withShims(
+  options: ShimServicesOptions,
+  box: Sandbox,
+  body: (service: ScenarioService, recordDir: string) => Promise<void>,
+): Promise<Recorded> {
+  const service = await shimServices({
+    scenarioTimeoutMs: cycleBudgetMs,
+    ...options,
+    env: { ...separateGradingEnv, ...options.env },
+  })({
+    sandbox: box,
+    repoRoot,
+  });
+  const { records } = await runWithShimLifecycle(service, body);
+  return records;
+}
+
+type ShimCall = Extract<RawShimRecord, { role: "shim" }>;
+
+export function shimCalls(records: Recorded): ShimCall[] {
+  return records.flatMap((record) => (record.role === "shim" ? [record] : []));
+}
+
+/** Optional expectations for chunked scenarios, multi-turn scenarios, or retried graders. */
+export interface AttemptCallOptions {
+  /** Expected chunk count per scenario (defaults to 1). */
+  expectedChunks?: Readonly<Record<string, number>>;
+  /** Expected total subject calls per scenario (defaults to >= expectedChunks to allow multi-turn dispatch). */
+  expectedSubjects?: Readonly<Record<string, number>>;
+  /** Expected grader invocations per subject (defaults to 1). */
+  graderAttempts?: number;
+  /**
+   * When true, chunked scenarios that fail early may have fewer than
+   * `chunks * graderAttempts` grader calls because sibling chunks cancel.
+   */
+  allowAbortedChunks?: boolean;
+}
+
+/** These tests run one attempt for each configured lane and packet identity. */
+export function attemptCalls(
+  records: Recorded,
+  graded: boolean,
+  options: AttemptCallOptions = {},
+) {
+  const attempts = new Map<string, ShimCall[]>();
+  for (const call of shimCalls(records)) {
+    const key = JSON.stringify([
+      call.lane,
+      call.asset,
+      call.scenario,
+      call.configuration,
+    ]);
+    let calls = attempts.get(key);
+    if (!calls) attempts.set(key, (calls = []));
+    calls.push(call);
+  }
+  const graderAttempts = options.graderAttempts ?? 1;
+  return [...attempts].map(([key, calls]) => {
+    const scenario = calls[0]!.scenario;
+    const expectedChunks = options.expectedChunks?.[scenario] ?? 1;
+    const expectedSubjects = options.expectedSubjects?.[scenario];
+    const subjects = calls
+      .filter(({ stdin }) =>
+        stdin.startsWith("You are the evaluation subject. "),
+      )
+      .sort((a, b) => a.callIndex - b.callIndex);
+    const graders = calls
+      .filter(({ stdin }) =>
+        stdin.startsWith("You are an independent read-only grader. "),
+      )
+      .sort((a, b) => a.callIndex - b.callIndex);
+    assert.equal(subjects.length + graders.length, calls.length, key);
+    if (options.allowAbortedChunks && expectedChunks > 1) {
+      assert.ok(
+        subjects.length >= 1,
+        `${key}: subjects=${subjects.length}, expected >= 1`,
+      );
+      if (graded) {
+        assert.ok(
+          graders.length >= graderAttempts &&
+            graders.length <= expectedChunks * graderAttempts,
+          `${key}: graders=${graders.length}, expected ${graderAttempts}..${expectedChunks * graderAttempts}`,
+        );
+      } else {
+        assert.equal(graders.length, 0, key);
+      }
+    } else {
+      if (expectedSubjects !== undefined) {
+        assert.equal(subjects.length, expectedSubjects, key);
+      } else {
+        assert.ok(
+          subjects.length >= expectedChunks,
+          `${key}: subjects=${subjects.length}, expected >= ${expectedChunks}`,
+        );
+      }
+      assert.equal(
+        graders.length,
+        graded ? expectedChunks * graderAttempts : 0,
+        key,
+      );
+    }
+    const subject = subjects[0];
+    assert.ok(subject, `missing subject for ${key}`);
+    const grader = graders[0];
+    if (graded) {
+      assert.ok(grader, `missing grader for ${key}`);
+      assert.ok(grader.callIndex > subject.callIndex, key);
+      assert.notEqual(grader.cwd, subject.cwd, key);
+    }
+    return { subject, grader, subjects, graders };
+  });
+}
+
+export function assertStageStreams(out: string, lane: string): void {
+  const subject = readFileSync(join(out, `${lane}.stdout`), "utf8");
+  const grader = readFileSync(join(out, `${lane}.grader.stdout.txt`), "utf8");
+  assert.match(subject, /Completed the fixture scenario\./);
+  assert.match(grader, /routing_accuracy/);
+  assert.doesNotMatch(grader, /Completed the fixture scenario\./);
+}
+
+/** Every regular file below `dir`, as the shim lists its working directory. */
+export function packetFiles(
+  dir: string,
+  prefix = "",
+): { path: string; sha256: string }[] {
+  return readdirSync(join(dir, prefix), { withFileTypes: true })
+    .flatMap((entry) => {
+      const rel = prefix === "" ? entry.name : `${prefix}/${entry.name}`;
+      if (entry.isDirectory()) return packetFiles(dir, rel);
+      return [
+        {
+          path: rel,
+          sha256: createHash("sha256")
+            .update(readFileSync(join(dir, rel)))
+            .digest("hex"),
+        },
+      ];
+    })
+    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+}
+
+/** Runs one claude cycle of `skill` in `mode` and returns its output and receipts. */
+export async function cycleInMode(
+  mode: string,
+  skill = "handoff",
+  budgetMs = cycleBudgetMs,
+) {
+  const box = fixtureBox();
+  const out = join(tempDir(), "out");
+  let code = -1;
+  let got!: FakeIo;
+  const records = await withShims(
+    { lanes: ["claude"], mode, scenarioTimeoutMs: budgetMs },
+    box,
+    async (s) => {
+      got = io(box.root, s.env!);
+      code = await run(
+        ["--skill", skill, "--claude", "m", "--repo", box.root, "--out", out],
+        got,
+      );
+    },
+  );
+  return { code, got, out, records };
+}
+
+/**
+ * Writes a minimal packet into `dir` for a stand-in cycle engine: a
+ * `prompt.md` naming a target, a bank and a rubric, and those three files.
+ * Returns the prompt's bytes, which the engine passes to the launch.
+ */
+export function writeReaderPacket(dir: string): Uint8Array {
+  const files: Record<string, string> = {
+    "skills/demo/SKILL.md": "# demo\n",
+    ".github/evals/skills/demo.md": "# demo scenario bank\n",
+    "rubric.md": "# Rubric\n",
+  };
+  const prompt = Buffer.from(
+    "Target: skills/demo/SKILL.md - read it in full first\n" +
+      "Pinned scenario bank: .github/evals/skills/demo.md\n" +
+      "Rubric: rubric.md\n",
+  );
+  for (const [path, text] of Object.entries(files)) {
+    const file = join(dir, ...path.split("/"));
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, text);
+  }
+  writeFileSync(join(dir, "prompt.md"), prompt);
+  return prompt;
+}
+
+/**
+ * Plays the packet reader of an in-process fake provider: closes the request's
+ * reader handles as the provider run does, and writes a log in which every
+ * page of the prompt's required set was served. Returns the stdout lines that
+ * show Copilot each page; other lanes and requests without a reader get "".
+ * A prompt without the required lines leaves a log with only its start.
+ */
+export function readEveryPage(req: ProviderRequest): string {
+  const reader = req.reader;
+  if (!reader) return "";
+  closeSync(reader.mcpConfig.fd);
+  closeSync(reader.log.fd);
+  let required: string[] = [];
+  try {
+    required = requiredSet(readFileSync(req.promptFile, "utf8"));
+  } catch {
+    // The engine fails such a lane on the prompt; the log stays minimal.
+  }
+  const log: Record<string, unknown>[] = [
+    {
+      ts: "t",
+      tool: "start",
+      files: required.length,
+      pageBytes: reader.pageBytes,
+    },
+  ];
+  let events = "";
+  for (const path of required) {
+    const bytes = readFileSync(join(req.packetDir, ...path.split("/")));
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    const ranges = pagesFor(bytes, Buffer.byteLength(path), reader.pageBytes);
+    for (let page = 1; page <= ranges.length; page++) {
+      log.push({
+        ts: "t",
+        tool: "read_packet_file",
+        path,
+        page,
+        pages: ranges.length,
+        bytes: ranges[page - 1]!.end - ranges[page - 1]!.start,
+        sha256,
+        ok: true,
+      });
+      const content = renderPage(path, bytes, ranges, page, sha256);
+      events += `${JSON.stringify({ type: "tool.execution_complete", data: { success: true, result: { content } } })}\n`;
+    }
+  }
+  writeFileSync(
+    reader.log.path,
+    log.map((entry) => JSON.stringify(entry) + "\n").join(""),
+  );
+  return req.lane === "copilot" ? events : "";
+}
+
+/** A fixture whose handoff bank fails structural conformance. */
+export function brokenBankBox(): Sandbox {
+  const box = fixtureBox();
+  const bank = box.read(".github/evals/skills/handoff.md").toString();
+  assert.ok(bank.includes("\n## edge\n"));
+  box.write(
+    ".github/evals/skills/handoff.md",
+    bank.replace("\n## edge\n", "\n## edgy\n"),
+  );
+  box.commitAll("break the bank", "2026-01-01T00:00:00Z");
+  return box;
+}
+
+// A full cycle builds four packets and launches four provider calls; on
+// Windows every storage operation starts a PowerShell helper, which puts one
+// cycle past ten minutes.
+const cyclesFast =
+  process.platform !== "win32" || Boolean(process.env.AGENTICS_EVALS_SLOW);
+export const slow = {
+  timeout: cycleBudgetMs + 300_000,
+  skip:
+    ownerUnavailable ||
+    (!cyclesFast &&
+      "a full cycle takes minutes on Windows (AGENTICS_EVALS_SLOW=1)"),
+};
+
+// The lane deadline covers staging and launch, which take over a minute on a
+// loaded Windows host, and a shim descendant ends itself 120 s after it
+// starts. Below 120 s, a descendant seen before its deadline is still live
+// when the deadline fires, and stays live for at least ten more seconds
+// unless the tree kill ends it.
+export const laneTimeout = "110s";
+export const laneTimeoutText = "1m50s";

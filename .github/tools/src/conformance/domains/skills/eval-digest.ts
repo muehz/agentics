@@ -1,5 +1,5 @@
 /** Check passing evaluations against the trusted engine's current digest format. */
-import { computeRootDigest } from "../../../../evals/src/digest/digest.ts";
+import { computeRootDigest } from "../../../evals/digest/digest.ts";
 import { errorMessage, type Failure } from "../../check.ts";
 import { RepoFileError } from "../../repo-file-error.ts";
 import { oneLine } from "../../text.ts";

@@ -1,4 +1,5 @@
 export const SOURCE_ROOTS = [".github/tools/src"] as const;
+const EXCLUDED_SUBTREES = [".github/tools/src/evals"] as const;
 export const MUTATION_CONFIG_FILE =
   ".github/tools/src/scripts/mutation-config.ts";
 export const MUTATION_CONFIG_FILES: readonly string[] = [
@@ -6,6 +7,12 @@ export const MUTATION_CONFIG_FILES: readonly string[] = [
   ".github/tools/src/scripts/mutation-config-values.ts",
   ".github/tools/src/scripts/mutation-source.ts",
 ];
+
+export function isExcludedSubtree(file: string): boolean {
+  return EXCLUDED_SUBTREES.some(
+    (dir) => file === dir || file.startsWith(`${dir}/`),
+  );
+}
 
 export function isMutationConfigFile(file: string): boolean {
   return MUTATION_CONFIG_FILES.includes(file);
@@ -22,6 +29,9 @@ export function strykerSourceGlobs(dir: string): string[] {
   return [
     `${dir}/**/*.ts`,
     ...EXCLUDE_PATTERNS.map((pattern) => `!${dir}/${pattern}`),
+    ...EXCLUDED_SUBTREES.filter(
+      (sub) => sub === dir || sub.startsWith(`${dir}/`),
+    ).map((sub) => `!${sub}/**`),
   ];
 }
 
@@ -46,6 +56,7 @@ export function isProductionSource(
   policy: "coverage" | "stryker",
 ): boolean {
   if (!SOURCE_ROOTS.some((root) => file.startsWith(`${root}/`))) return false;
+  if (isExcludedSubtree(file)) return false;
   if (policy === "coverage")
     return !coverageExclusions.some((pattern) => pattern.test(file));
   return (

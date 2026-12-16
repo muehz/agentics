@@ -20,6 +20,9 @@ import {
   type SelectionOptions,
 } from "./mutation-stryker.ts";
 
+// Every launch names the typed config, because no config file sits where Stryker would discover one.
+const LAUNCH = ["run", ".github/tools/src/scripts/mutation-config.ts"];
+
 test("named files become one comma-separated --mutate value", () => {
   assert.deepEqual(
     strykerArgs({
@@ -37,11 +40,12 @@ test("an area becomes its source glob minus tests and testing folders", () => {
   ]);
 });
 
-test("tools-rest mutates .github/tools/src minus the two areas that run alone", () => {
+test("tools-rest mutates .github/tools/src minus the excluded subtrees and standalone areas", () => {
   assert.deepEqual(strykerArgs({ area: "tools-rest" })[2]!.split(","), [
     ".github/tools/src/**/*.ts",
     "!.github/tools/src/**/*.test.ts",
     "!.github/tools/src/**/testing/**",
+    "!.github/tools/src/evals/**",
     "!.github/tools/src/conformance/**",
     "!.github/tools/src/release/**",
     ...MUTATION_CONFIG_FILES.map((file) => "!" + file),
@@ -61,10 +65,18 @@ test("no file and no area runs the config's full scope", () => {
   assert.deepEqual(strykerArgs({}), ["run"]);
 });
 
-test("tools-rest looks for test files in all of .github/tools/src, and an area looks only in itself", () => {
+test("tools-rest looks for test files in all of .github/tools/src outside excluded subtrees, and an area looks only in itself", () => {
   const seen: string[] = [];
-  const glob = (pattern: string) => (seen.push(pattern), []);
-  areaTestFiles("tools-rest", glob);
+  const glob = (pattern: string) => {
+    seen.push(pattern);
+    return [
+      ".github/tools/src/plugin/args.test.ts",
+      ".github/tools/src/evals/cli/main.test.ts",
+    ];
+  };
+  assert.deepEqual(areaTestFiles("tools-rest", glob), [
+    ".github/tools/src/plugin/args.test.ts",
+  ]);
   areaTestFiles(".github/tools/src/plugin", glob);
   assert.deepEqual(seen, [
     ".github/tools/src/**/*.test.ts",
@@ -650,10 +662,12 @@ test("an area's sources are its glob minus the files its exclusions name", () =>
       ".github/tools/src/a.ts",
       ".github/tools/src/a.test.ts",
       ".github/tools/src/testing/h.ts",
+      ".github/tools/src/evals/cli/main.ts",
       ".github/tools/src/release/p.ts",
     ],
     ".github/tools/src/**/*.test.ts": [".github/tools/src/a.test.ts"],
     ".github/tools/src/**/testing/**": [".github/tools/src/testing/h.ts"],
+    ".github/tools/src/evals/**": [".github/tools/src/evals/cli/main.ts"],
     ".github/tools/src/release/**": [".github/tools/src/release/p.ts"],
   };
   assert.deepEqual(
@@ -1025,7 +1039,7 @@ fs.writeFileSync("reports/mutation/stryker.json", "{}");`,
   ];
   run(...patterns);
   assert.deepEqual(invoked(), {
-    args: ["run", "--mutate", patterns.join(",")],
+    args: [...LAUNCH, "--mutate", patterns.join(",")],
     related: JSON.stringify([firstTest]),
     cost: null,
   });
@@ -1066,7 +1080,7 @@ fs.writeFileSync("reports/mutation/stryker.json", "{}");`,
   const sampledRange = `${first}:1:0-1:2`;
   assert.deepEqual(invoked(), {
     args: [
-      "run",
+      ...LAUNCH,
       "--mutate",
       sampledRange,
       "--incremental",
@@ -1097,12 +1111,12 @@ fs.writeFileSync("reports/mutation/stryker.json", "{}");`,
 
   run(second);
   assert.deepEqual(invoked(), {
-    args: ["run", "--mutate", second],
+    args: [...LAUNCH, "--mutate", second],
     related: "[]",
     cost: null,
   });
   run();
-  assert.deepEqual(invoked(), { args: ["run"], related: "[]", cost: null });
+  assert.deepEqual(invoked(), { args: LAUNCH, related: "[]", cost: null });
   const skipped = path.join(root, "reports/mutation/stryker-skipped.txt");
   const instrumented = path.join(root, "instrumented.json");
   fs.rmSync(instrumented);

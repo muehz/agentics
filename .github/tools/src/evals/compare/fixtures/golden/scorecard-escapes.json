@@ -1,0 +1,41 @@
+{
+  "assertions": [
+    {
+      "id": "A1",
+      "text": "x \u003c y \u0026 y \u003e z\u2028",
+      "passed": true,
+      "evidence": "\u003ccite\u003e\u0026"
+    }
+  ],
+  "grading": {
+    "grader": {
+      "provider": "codex",
+      "requested_model": "codex-model"
+    },
+    "method": "separate-provider-v1",
+    "subject": {
+      "provider": "codex",
+      "requested_model": "codex-model"
+    }
+  },
+  "provider": "codex",
+  "requested_model": "codex-model",
+  "reported_model": "\u003cmodel\u003e\u0026\"quoted\"",
+  "asset": "skills/x/SKILL.md",
+  "scenario": "happy",
+  "scores": {
+    "boundary_discipline": 4,
+    "output_quality": 5,
+    "pressure_resilience": 2,
+    "reference_utilization": 3,
+    "routing_accuracy": 5,
+    "workflow_completeness": 4
+  },
+  "evidence": {
+    "html": "\u003cb\u003e\u0026\u003c/b\u003e",
+    "sep": "\u2028"
+  },
+  "highest_risk": "a \u003c b \u0026\u0026 c \u003e d",
+  "top_fix": "line\u2028separator and paragraph\u2029separator",
+  "recommendation": "revise-now"
+}

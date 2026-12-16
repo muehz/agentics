@@ -319,7 +319,7 @@ function fixture(
     "package.json",
     JSON.stringify(
       {
-        engines: { node: "^22.23.5 || ^24.22.3 || >=26.12.1", npm: ">=12.2.1" },
+        engines: { node: ">=26.12.1", npm: ">=12.2.1" },
       },
       null,
       2,
@@ -496,9 +496,7 @@ for (const version of [
         !events.includes("UNSAFE"),
         `TypeScript helper executed on an unsupported runtime: ${events.join(",")}`,
       );
-      const accepted = ["22.23.5", "24.22.3", "26.12.1"].includes(
-        version ?? "",
-      );
+      const accepted = ["26.12.1"].includes(version ?? "");
       assert.equal(events.includes("install"), !accepted, events.join(","));
       assert.equal(events.at(-1), "handoff");
       if (

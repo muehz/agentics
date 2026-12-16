@@ -720,7 +720,7 @@ test("negative: an npm install before a cold-start step is rejected unless its i
     [
       "an install through --prefix",
       "matrix.check == 'tests'",
-      "npm --prefix .github/release ci --ignore-scripts",
+      "npm --prefix .github/tools ci --ignore-scripts",
     ],
     ["npm clean-install", "matrix.check == 'tests'", "npm clean-install"],
     [

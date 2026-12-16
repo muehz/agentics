@@ -13,11 +13,11 @@ hooks/go/surfaces/*/payloads/
 .github/tools/src/conformance/domains/skills/eval-vectors.json
 
 # Eval engine fixtures, vectors, snapshots, and bundled artifact sources are compared byte for byte.
-.github/tools/evals/src/**/fixtures/
-.github/tools/evals/src/encoding/vectors/*.json
-.github/tools/evals/src/process/vectors/darwin-x64.json
-.github/tools/evals/src/process/vectors/darwin-arm64.json
-.github/tools/evals/fixtures/
+.github/tools/src/evals/**/fixtures/
+.github/tools/src/evals/encoding/vectors/*.json
+.github/tools/src/evals/process/vectors/darwin-x64.json
+.github/tools/src/evals/process/vectors/darwin-arm64.json
+.github/tools/src/evals/fixtures/
 
 .github/evals/runs/
 

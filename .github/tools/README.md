@@ -6,8 +6,10 @@ Maintainer-only dev tools. Nothing here ships in the plugin.
 
 Maintainer scripts and their tests live in `.github/tools/src/scripts/`. Use erasable TypeScript and `node:test`. Follow
 the repository's [supported Node and npm versions](../../CONTRIBUTING.md#prerequisites). Node runs the files directly
-without a build step. Update script callers and fixtures when changing them. The `node-test.ts` launcher runs the tools
-workspace tests with at least four test files at once.
+without a build step. Update script callers and fixtures when changing them. The unified `node-test.ts` launcher runs
+both the tools suite (`npm run test:tools`) and the eval engine suite (`npm run test:evals`), supporting test-file
+concurrency (`AGX_TEST_CONCURRENCY` / `AGENTICS_TEST_CONCURRENCY`), sharding (`AGENTICS_TEST_SHARD`), per-test timeouts,
+and process-concurrency caps.
 
 Run `npm run test:tools` and `npm run test:typecheck` for changes. The tools suite needs the Go version pinned in
 `hooks/go/go.mod` for script test fixtures. Go mutation baselines set `GOTOOLCHAIN=local`, so put the pinned Go
@@ -21,8 +23,8 @@ shell and PowerShell files allowed by `src/conformance/shell-allowlist.json` are
 (`hooks/run-hook.cmd`, `hooks/fetch-hook.ps1`, `bin/agx`), portable consumer skill helpers
 (`skills/*/references/*.{sh,ps1}` and `skills/*/scripts/*.{sh,ps1}`), and frozen Go test fixtures.
 
-Scripts under `skills/*/scripts/` run on consumers' machines and must not depend on repository tooling. The root
-`stryker.config.mjs` remains Stryker's external entrypoint and delegates to the typed configuration.
+Scripts under `skills/*/scripts/` run on consumers' machines and must not depend on repository tooling. Stryker has no
+root config file: `mutation-stryker.ts` passes `src/scripts/mutation-config.ts` to it directly.
 
 ## plugin (maintainer CLI)
 
@@ -96,11 +98,11 @@ in-repo CLI on every PR. See [offline checks](../evals/README.md#offline-checks)
 evidence to record when the engine, synthetic vectors or offline rules change.
 
 The same family also runs `evals check` as a child process from the in-repo eval engine under the suite's own trusted
-checkout: `<trusted>/.github/tools/evals/src/cli/main.ts`, found from this module's location and never from `--repo`.
+checkout: `<trusted>/.github/tools/src/evals/cli/main.ts`, found from this module's location and never from `--repo`.
 The checkout being audited therefore cannot supply the script. A missing engine entry or missing `yaml` dependency is an
-audit error: run `npm ci --ignore-scripts` at the repository root (or inside `.github/tools/evals/`).
-`AGX_CONFORMANCE_EVALS_CLI` replaces the script with the path it names, resolved against the working directory. It is a
-test seam; the audited checkout cannot set it and CI does not.
+audit error: run `npm ci --ignore-scripts` at the repository root. `AGX_CONFORMANCE_EVALS_CLI` replaces the script with
+the path it names, resolved against the working directory. It is a test seam; the audited checkout cannot set it and CI
+does not.
 
 ### Skill standards baseline
 
@@ -195,8 +197,8 @@ fails on anything else.
     npm run test:tools
 
 A few tests need something the plain tools install lacks: bash (the action tests), a POSIX host (the symlink, bundle and
-hook-build tests), `go` (the hook build), and `npm ci --ignore-scripts --prefix .github/release` (the plugin end-to-end
-test). Without one of these the test is reported as skipped with its reason, never as passed. Under `CI=true` a missing
+hook-build tests), `go` (the hook build), and the root `npm ci --ignore-scripts` install (the plugin end-to-end test).
+Without one of these the test is reported as skipped with its reason, never as passed. Under `CI=true` a missing
 prerequisite fails the test instead. The exception is a test that needs a POSIX host: it skips on Windows even under
 `CI=true`, because Windows cannot provide one.
 
@@ -225,7 +227,9 @@ installed.
 
 `coverage` turns test coverage into Cobertura XML for the CI coverage upload. It needs no Go toolchain. Each workspace
 writes its own lcov report with `npm --prefix <workspace> run test:coverage`, which runs the same tests as `test` under
-Node's coverage and writes `<workspace>/coverage/lcov.info`; test files and `testing/` helpers are excluded.
+Node's coverage and writes `<workspace>/coverage/lcov.info`; test files, `testing/` helpers, and
+`.github/tools/src/evals/` (tested separately via `npm run test:evals`) are excluded from `test:coverage` as well as the
+coverage and mutation scope.
 
     npm run test:tools:coverage
     node .github/tools/src/coverage/cli.ts lcov --root . --input .github/tools:.github/tools/coverage/lcov.info --out cobertura-typescript.xml
@@ -248,3 +252,38 @@ and exits `0` (no failures), `1` (failures), or `2` (`tsc` could not run). `npm 
 are in [`docs/ARCHITECTURE.md`](../../docs/ARCHITECTURE.md#area-boundaries).
 
     npm run test:boundaries
+
+## evals
+
+`.github/tools/src/evals/` is the in-repo eval engine module, sharing the single `.github/tools` npm workspace and root
+`npm ci --ignore-scripts` install, which provides `yaml` and `koffi`. Node `>= 26.12.1` runs `cli/main.ts` directly from
+erasable TypeScript with no build step:
+
+    node .github/tools/src/evals/cli/main.ts <verb>
+    npm run test:evals
+
+`npm run test:evals` verifies no tracked `.js` files exist under `src/evals/` (`check-tracked-javascript.ts`) and runs
+the engine test suite through the unified `src/scripts/node-test.ts` launcher. See
+[`src/evals/README.md`](src/evals/README.md) and [`src/evals/docs/README.md`](src/evals/docs/README.md) for commands,
+contract, architecture, and reference documentation.
+
+The engine operates under these principles:
+
+- **Engine code and eval data stay separated.** Skills (`skills/`), scenario banks (`.github/evals/skills/`), workspace
+  smoke banks (`.github/evals/workspace/`), and the eval record (`.github/evals/skills.yaml`) live outside
+  `.github/tools/src/evals/` so they evolve beside the skills they measure; `src/evals/` owns the program, its bundled
+  fixtures (`src/evals/fixtures/`), and the [contract](src/evals/docs/CONTRACT.md).
+- **Contract boundary.** Conformance and maintainer workflows rely only on what `src/evals/docs/CONTRACT.md` specifies
+  (commands, options, line formats, data layout, exit statuses); internal modules may change freely.
+- **Trusted auditor execution.** Conformance runs `.github/tools/src/evals/cli/main.ts` from the trusted auditor
+  checkout (never from `--repo`), and bundled fixtures resolve from the engine's own `fixtures/` directory for the same
+  reason.
+- **Run from source with few pinned dependencies.** Sources use erasable TypeScript with no build step and depend at
+  runtime only on pinned `yaml` and `koffi`.
+- **Evidence over assertion.** Grading verbs retain the packet, provider outputs, and validated scorecard; results that
+  cannot be reconstructed from retained evidence do not count, and tests pin encodings, diagnostics, and native host
+  behavior.
+- **Paid runs are a person's decision.** CI (`.github/workflows/test-evals.yml`) runs typecheck, formatting, boundary
+  checks, and tests without Go and never calls a paid provider.
+- **Native platform verification.** Process and filesystem code under `src/evals/process`, `src/evals/storage`, and
+  `src/evals/platform` is verified on Windows and macOS via `.github/workflows/test-evals-native.yml` before merge.

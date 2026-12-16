@@ -1,0 +1,601 @@
+import { join, sep } from "node:path";
+import { message } from "../platform/error-message.ts";
+import { trimSpace } from "../encoding/text.ts";
+import type { CostStat, Lane } from "../results/aggregate.ts";
+import { classifyLanes } from "../results/classification.ts";
+import { loadAggregateLeaf } from "../runs/aggregate.ts";
+import type { CycleRecord } from "../runs/schema.ts";
+import { mkdirAll } from "../storage/directories.ts";
+import { artifactLanes, artifactPlan } from "./artifacts.ts";
+import { readBundledFixture } from "./bundled-fixtures.ts";
+import {
+  cyclePaired,
+  cycleScenarios,
+  effectiveGraderModel,
+  effectiveGraderEffort,
+  effectiveScenarioConcurrency,
+  effectiveSubScenarioChunkSize,
+  packetDir,
+  providerNames,
+  RecordFile,
+  resultDir,
+  Status,
+  subject,
+  type Config,
+  type ConfigurationRecord,
+  type CycleMilestone,
+  type Dependencies,
+  type Failure,
+  type Outcome,
+  type Source,
+  type Warning,
+} from "./config.ts";
+import { publishRecord, verifyPackets } from "./digest.ts";
+import { preflightCycleHooks } from "./hook-preflight.ts";
+import { abandonPackets, preparePackets } from "./packets.ts";
+import { preflight } from "./preflight.ts";
+import { SymlinkError, sourceFor, worktreeProvenance } from "./source.ts";
+import { workspaceSupportError } from "../provider/argv.ts";
+import { workspacePlan } from "./workspace.ts";
+
+const asError = (cause: unknown): Error =>
+  cause instanceof Error ? cause : new Error(String(cause));
+
+const wrap = (prefix: string, cause: unknown): Error =>
+  new Error(`${prefix}: ${message(cause)}`, { cause });
+
+const zeroCost = (): CostStat => ({
+  N: 0,
+  Mean: 0,
+  Min: 0n,
+  Max: 0n,
+  Spread: 0n,
+});
+
+/**
+ * The lane of a provider whose cards could not be aggregated. Its verdict is
+ * empty rather than the "error" an aggregated empty lane carries, so the
+ * classifier reports the lane as incomplete.
+ */
+function unreadLane(provider: string): Lane {
+  return {
+    Provider: provider,
+    RequestedModel: "",
+    ReportedModels: null,
+    N: 0,
+    Overall: 0,
+    MinScenario: 0,
+    Verdict: "",
+    ByCriterion: {},
+    ScenarioOveralls: null,
+    Recommendations: null,
+    TopFixes: null,
+    Missing: null,
+    Diagnostics: null,
+    Assertions: { Passed: 0, Total: 0 },
+    ScenarioAssertions: null,
+    AdjudicatedAssertions: { Passed: 0, Total: 0 },
+    DurationMS: zeroCost(),
+    Tokens: zeroCost(),
+  };
+}
+
+/** Use the same role bindings for fresh current and control leaves. */
+export function loadCycleLeaf(
+  reader: Dependencies["reader"],
+  output: string,
+  scenarios: readonly string[],
+  providers: readonly string[],
+  asset: string,
+  lanes: Config["providers"],
+) {
+  const cross = lanes.filter((p) => p.graderProvider !== undefined);
+  return loadAggregateLeaf(
+    reader,
+    output,
+    scenarios,
+    providers,
+    asset,
+    "",
+    Object.fromEntries(cross.map((p) => [p.name, p.model])),
+    null,
+    "",
+    false,
+    Object.fromEntries(cross.map((p) => [p.name, effectiveGraderModel(p)])),
+    Object.fromEntries(
+      cross.map((p) => [
+        p.name,
+        { subject: p.effort, grader: effectiveGraderEffort(p) },
+      ]),
+    ),
+    Object.fromEntries(lanes.map((p) => [p.name, p.graderProvider ?? p.name])),
+  );
+}
+
+/**
+ * Runs one cycle and returns its domain disposition and evidence. `env` is
+ * supplies the concurrency override and the provider executable search path
+ * when no preflight hook is supplied.
+ *
+ * The record is published only after every packet is proven to hold the
+ * digested bytes, and before the first provider starts, so a retained card
+ * always has the identity it was produced under beside it.
+ *
+ * A missing `launch` hook is a caller defect, not a cycle outcome: the call
+ * rejects when the first launch is reached.
+ */
+export async function run(
+  signal: AbortSignal,
+  config: Config,
+  deps: Dependencies,
+  env: Readonly<Record<string, string | undefined>>,
+): Promise<Outcome> {
+  const outcome: Outcome = {
+    classification: { Status: "", Reason: "", RetestRecommended: false },
+    // Every return below assigns the status.
+    status: Status.Incomplete,
+    err: null,
+    diagnostics: null,
+    report: null,
+    failures: null,
+    record: null,
+    comparison: "",
+  };
+  const diagnose = (errors: readonly Error[] | null) => {
+    if (errors !== null && errors.length !== 0)
+      (outcome.diagnostics ??= []).push(...errors);
+  };
+  const fail = (status: Status, err: Error): Outcome => {
+    outcome.status = status;
+    outcome.err = err;
+    diagnose([err]);
+    return outcome;
+  };
+
+  let scenarioConcurrency: number;
+  try {
+    scenarioConcurrency = effectiveScenarioConcurrency(config, env);
+    effectiveSubScenarioChunkSize(config, env);
+  } catch (cause) {
+    return fail(Status.ArgumentRejected, asError(cause));
+  }
+  let source: Source;
+  try {
+    source = await sourceFor(signal, config, deps.exportSymlink);
+  } catch (cause) {
+    // No rerun on this host can recreate the link, so it is the request
+    // that is refused, not the environment.
+    return fail(
+      cause instanceof SymlinkError
+        ? Status.ArgumentRejected
+        : Status.PreflightRejected,
+      asError(cause),
+    );
+  }
+  let removed = false;
+  const removeSource = async () => {
+    if (removed) return;
+    removed = true;
+    try {
+      await source.remove();
+    } catch (cause) {
+      diagnose([
+        wrap(`warning: could not remove ref export ${source.root}`, cause),
+      ]);
+    }
+  };
+
+  try {
+    // Preflight and every packet read the source; with a ref that is the
+    // export, never the live checkout. The caller's config stays as it was.
+    const cycle: Config = { ...config, repoRoot: source.root };
+    try {
+      if (deps.preflight) await deps.preflight(cycle);
+      else preflight(cycle, env);
+    } catch (cause) {
+      return fail(Status.PreflightRejected, asError(cause));
+    }
+
+    const scenarios = cycleScenarios(cycle);
+    const paired = cyclePaired(cycle);
+
+    // A ref export is removed before launch, so its fixture bytes are
+    // retained now.
+    let plan: Awaited<ReturnType<typeof artifactPlan>>;
+    try {
+      plan = await artifactPlan(
+        cycle.repoRoot,
+        subject(cycle),
+        scenarios,
+        undefined,
+        deps.fixtureRoot,
+      );
+    } catch (cause) {
+      return fail(Status.PreflightRejected, asError(cause));
+    }
+    let wsPlan: Awaited<ReturnType<typeof workspacePlan>>;
+    try {
+      wsPlan = await workspacePlan(
+        cycle.repoRoot,
+        subject(cycle),
+        scenarios,
+        undefined,
+        deps.fixtureRoot,
+      );
+    } catch (cause) {
+      return fail(Status.PreflightRejected, asError(cause));
+    }
+    for (const scenario of scenarios) {
+      if (plan.has(scenario) && wsPlan.has(scenario)) {
+        return fail(
+          Status.PreflightRejected,
+          new Error(
+            `scenario ${scenario} declares both Artifacts: and Workspace:; choose one execution mode`,
+          ),
+        );
+      }
+    }
+    const hostPlatform = deps.platform ?? process.platform;
+    for (const provider of cycle.providers) {
+      for (const scenario of scenarios) {
+        if (
+          (provider.name === "copilot" || provider.name === "agy") &&
+          plan.has(scenario)
+        )
+          return fail(
+            Status.ArgumentRejected,
+            new Error(
+              `${provider.name} cannot confine writes to declared outputs; artifact scenario ${scenario} refused`,
+            ),
+          );
+        const workspace = wsPlan.get(scenario)?.fixture;
+        if (workspace !== undefined) {
+          // Only the injected offline adapter can supply a probe later.
+          // Ordinary workspace policy (including Windows opt-in) applies now.
+          const canProbe =
+            deps.hookAdapter &&
+            provider.name === "codex" &&
+            hostPlatform === process.platform &&
+            (hostPlatform === "win32" || hostPlatform === "darwin");
+          const supportErr = workspaceSupportError(
+            provider.name,
+            hostPlatform,
+            {
+              env,
+              ...(workspace.spec.hooks !== undefined &&
+                !canProbe && {
+                  workspaceHooks: true,
+                }),
+            },
+          );
+          if (supportErr !== null)
+            return fail(
+              Status.ArgumentRejected,
+              new Error(
+                `${supportErr}; workspace scenario ${scenario} refused`,
+              ),
+            );
+        }
+      }
+    }
+
+    const configurations: ConfigurationRecord[] = [
+      { name: "with_skill", root: ".", snapshot: "", packets: null },
+    ];
+    if (paired) {
+      if (trimSpace(cycle.baseline) === "")
+        return fail(Status.PreflightRejected, new Error("blank baseline"));
+      configurations.push(
+        cycle.baseline === "none"
+          ? {
+              name: "without_skill",
+              root: "controls/without_skill",
+              snapshot: "",
+              packets: null,
+            }
+          : {
+              name: "old_skill",
+              root: "controls/old_skill",
+              snapshot: cycle.baseline,
+              packets: null,
+            },
+      );
+    }
+
+    const emitMilestone = (milestone: CycleMilestone): void => {
+      try {
+        deps.onMilestone?.(milestone);
+      } catch {
+        // Milestone reporting is observational only.
+      }
+    };
+
+    const stageStart = performance.now();
+    try {
+      await preparePackets(cycle, configurations, deps);
+    } catch (cause) {
+      diagnose(await abandonPackets(cycle, configurations));
+      return fail(Status.PreflightRejected, wrap("prepare packets", cause));
+    }
+    let record: CycleRecord;
+    let hookFactories: Awaited<ReturnType<typeof preflightCycleHooks>>;
+    try {
+      record = await verifyPackets(
+        cycle,
+        configurations,
+        source,
+        plan,
+        deps.fixtureRoot === undefined
+          ? undefined
+          : (skill, name) => readBundledFixture(skill, name, deps.fixtureRoot),
+      );
+      hookFactories = await preflightCycleHooks(
+        cycle,
+        configurations,
+        wsPlan,
+        config.repoRoot,
+        deps,
+        env,
+      );
+    } catch (cause) {
+      diagnose(await abandonPackets(cycle, configurations));
+      return fail(Status.PreflightRejected, asError(cause));
+    }
+    if (cycle.ref === "")
+      // Read from the verified digest, not before the build, so a commit made
+      // meanwhile cannot leave the record naming an older commit.
+      record.source = await worktreeProvenance(
+        signal,
+        source.root,
+        subject(cycle),
+        record.digest!,
+      );
+    await removeSource();
+    let published: CycleRecord;
+    try {
+      published = await publishRecord(cycle.outputDir, record);
+    } catch (cause) {
+      diagnose(await abandonPackets(cycle, configurations));
+      return fail(
+        Status.PreflightRejected,
+        wrap(`publish ${RecordFile}`, cause),
+      );
+    }
+    emitMilestone({
+      kind: "packets-staged",
+      scenarios: scenarios.length,
+      configurations: configurations.length,
+      packets: scenarios.length * configurations.length,
+      durationMs: Math.max(0, Math.round(performance.now() - stageStart)),
+    });
+
+    const failures: Failure[] = [];
+    let warnings: Warning[] | null = null;
+    const outputOf = (configuration: ConfigurationRecord) =>
+      join(cycle.outputDir, configuration.root.replaceAll("/", sep));
+
+    interface WorkUnit {
+      index: number;
+      scenario: string;
+      configuration: ConfigurationRecord;
+    }
+    interface UnitOutcome {
+      engineError: Error | null;
+      failures: Failure[];
+      warnings: Warning[];
+    }
+    const units: WorkUnit[] = [];
+    for (const scenario of scenarios) {
+      for (const configuration of configurations) {
+        units.push({ index: units.length, scenario, configuration });
+      }
+    }
+    const unitOutcomes: Array<UnitOutcome | undefined> = Array.from({
+      length: units.length,
+    });
+    const concurrency = Math.max(
+      1,
+      Math.min(scenarioConcurrency, units.length),
+    );
+    const providerSemaphores = new Map<
+      string,
+      { active: number; waiters: Array<() => void> }
+    >();
+    const acquireProviderSlot = (provider: string): Promise<() => void> => {
+      let state = providerSemaphores.get(provider);
+      if (state === undefined) {
+        state = { active: 0, waiters: [] };
+        providerSemaphores.set(provider, state);
+      }
+      const makeRelease = (): (() => void) => {
+        let released = false;
+        return () => {
+          if (released) return;
+          released = true;
+          const nextWaiter = state!.waiters.shift();
+          if (nextWaiter !== undefined) nextWaiter();
+          else state!.active--;
+        };
+      };
+      if (state.active < scenarioConcurrency) {
+        state.active++;
+        return Promise.resolve(makeRelease());
+      }
+      return new Promise<() => void>((resolve) => {
+        state!.waiters.push(() => resolve(makeRelease()));
+      });
+    };
+    let nextUnit = 0;
+    let completedUnits = 0;
+
+    if (!signal.aborted && units.length > 0) {
+      if (deps.launch === undefined)
+        throw new Error("cycle dependencies have no launch hook");
+      const launch = deps.launch;
+      const runWorker = async () => {
+        while (nextUnit < units.length) {
+          // Honoured between units. In-flight launches hold the same signal.
+          if (signal.aborted) return;
+          const unit = units[nextUnit++]!;
+          const { scenario, configuration } = unit;
+          const capture = plan.get(scenario);
+          const workspace = wsPlan.get(scenario)?.fixture;
+          const configurationOutput = outputOf(configuration);
+          const packet = packetDir(configurationOutput, scenario);
+          const workspaceHookFactory = hookFactories.get(packet);
+          const resultsDir = resultDir(configurationOutput, scenario);
+          const slot: UnitOutcome = {
+            engineError: null,
+            failures: [],
+            warnings: [],
+          };
+          unitOutcomes[unit.index] = slot;
+          const unitStart = performance.now();
+          try {
+            try {
+              await mkdirAll(resultsDir, 0o755);
+            } catch (cause) {
+              slot.engineError = wrap(`create ${scenario} results`, cause);
+              continue;
+            }
+            let attempts;
+            try {
+              attempts = await launch(signal, {
+                config: workspaceHookFactory ? config : cycle,
+                configuration: configuration.name,
+                scenario,
+                packet,
+                resultsDir,
+                expectedArtifactDeclarations: capture?.declarations ?? [],
+                captures: artifactLanes(
+                  resultsDir,
+                  cycle.providers,
+                  capture,
+                  env,
+                ),
+                ...(workspace !== undefined && {
+                  workspace,
+                  hostRepoRoot:
+                    workspaceHookFactory?.inputs.sourceRoot ?? config.repoRoot,
+                }),
+                ...(workspaceHookFactory && { workspaceHookFactory }),
+                chunkConcurrency: scenarioConcurrency,
+                acquireProviderSlot,
+              });
+            } catch (cause) {
+              slot.engineError = wrap(`prepare ${scenario} results`, cause);
+              continue;
+            }
+            for (const attempt of attempts) {
+              if (attempt.err !== null)
+                slot.failures.push({
+                  scenario,
+                  configuration: configuration.name,
+                  provider: attempt.provider,
+                  kind: attempt.kind,
+                  err: attempt.err,
+                });
+              if (attempt.warnings !== null && attempt.warnings.length > 0)
+                slot.warnings.push({
+                  scenario,
+                  provider: attempt.provider,
+                  message: attempt.warnings.join("; "),
+                });
+            }
+          } finally {
+            completedUnits++;
+            emitMilestone({
+              kind: "unit-complete",
+              completed: completedUnits,
+              total: units.length,
+              scenario,
+              configuration: configuration.name,
+              failed: slot.engineError !== null || slot.failures.length > 0,
+              durationMs: Math.max(
+                0,
+                Math.round(performance.now() - unitStart),
+              ),
+            });
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: concurrency }, () => runWorker()));
+    }
+
+    // Assemble diagnostics, failures, and warnings in canonical scenario and
+    // configuration order regardless of completion order.
+    const engineErrors: Error[] = [];
+    for (const slot of unitOutcomes) {
+      if (slot === undefined) continue;
+      if (slot.engineError !== null) engineErrors.push(slot.engineError);
+      failures.push(...slot.failures);
+      if (slot.warnings.length > 0) (warnings ??= []).push(...slot.warnings);
+    }
+    if (engineErrors.length > 0) {
+      outcome.err = engineErrors[0]!;
+      diagnose(engineErrors);
+    }
+
+    const expectedAsset = subject(cycle).asset;
+    const providers = providerNames(cycle.providers);
+    const loadStrict = (output: string) =>
+      loadCycleLeaf(
+        deps.reader,
+        output,
+        scenarios,
+        providers,
+        expectedAsset,
+        cycle.providers,
+      );
+    const loaded = deps.aggregateLoader
+      ? await deps.aggregateLoader(
+          cycle.outputDir,
+          scenarios,
+          providers,
+          expectedAsset,
+        )
+      : await loadStrict(cycle.outputDir);
+    // A read failure prevents aggregation. An incomplete shape still goes
+    // through the lane classifier, so this phase has one classification
+    // authority. The cards go too: a partial load may have stopped before
+    // every cell was read, and coverage printed from it would undercount by
+    // omission.
+    const lanes =
+      loaded.error === null ? loaded.leaf.Lanes : providers.map(unreadLane);
+    const classification = classifyLanes(lanes, scenarios.length);
+    outcome.report = {
+      config: cycle,
+      lanes,
+      aggregateErr: loaded.error,
+      warnings,
+      cards: loaded.error === null ? loaded.leaf.Cards : null,
+    };
+
+    let comparisonIncomplete = false;
+    for (const control of configurations.slice(1)) {
+      const result = await loadStrict(outputOf(control));
+      if (
+        result.error !== null ||
+        classifyLanes(result.leaf.Lanes, scenarios.length).Status ===
+          "incomplete"
+      )
+        comparisonIncomplete = true;
+    }
+
+    const incomplete =
+      engineErrors.length !== 0 ||
+      comparisonIncomplete ||
+      classification.Status === "incomplete" ||
+      failures.length !== 0;
+    outcome.classification = classification;
+    outcome.failures = failures;
+    outcome.record = published;
+    if (paired) outcome.comparison = incomplete ? "incomplete" : "complete";
+    outcome.status = incomplete ? Status.Incomplete : Status.Complete;
+    return outcome;
+  } finally {
+    // Reached with the export still present only on a return or rejection
+    // before publication.
+    await removeSource();
+  }
+}

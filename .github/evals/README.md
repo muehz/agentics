@@ -3,23 +3,22 @@
 This directory holds Agentics's eval data: the pinned development scenario banks under [`skills/`](skills/README.md),
 unseen holdout scenario banks under [`holdout/`](holdout/README.md), workspace smoke banks under
 [`workspace/`](workspace/README.md), and the eval record `skills.yaml`. The eval engine and the fixtures it stages live
-in-repo under [`.github/tools/evals/`](../tools/evals/README.md).
+in-repo under [`.github/tools/src/evals/`](../tools/src/evals/README.md).
 
 ## The in-repo eval engine
 
-Agentics runs the eval engine directly from `.github/tools/evals/` at the current commit. Node will not strip TypeScript
-types under `node_modules`, so the engine is kept as a standalone package under `.github/tools/evals/` rather than
-installed as an npm dependency. The engine needs Node 26 or later and npm 12.2.2 or later.
+Agentics runs the eval engine directly from `.github/tools/src/evals/` at the current commit, as a tools module inside
+the single `.github/tools` npm workspace. Node `>=26.12.1` and npm `>=12.2.2` run the erasable TypeScript sources
+directly with no build step. Install the workspace dependencies once from the repository root:
 
 ```sh
-npm ci --ignore-scripts --prefix .github/tools/evals
+npm ci --ignore-scripts
 ```
 
 Run the CLI from the Agentics root. Without `--repo`, a verb reads the nearest Agentics checkout at or above the working
 directory; `settings` and `dispatch` require `--repo`. In this README, `evals <verb>` means
-`node .github/tools/evals/src/cli/main.ts <verb>`, run from the Agentics root, and a path under `src/` names a file in
-`.github/tools/evals/`. The [CLI contract](#cli-contract) below covers packet creation, cycles, dispatch, and baseline
-comparison.
+`node .github/tools/src/evals/cli/main.ts <verb>`, run from the Agentics root. The [CLI contract](#cli-contract) below
+covers packet creation, cycles, dispatch, and baseline comparison.
 
 ## Offline checks
 
@@ -70,16 +69,16 @@ or with a coding tool's own eval tooling, then reports the results in the pull r
 `evals stamps --base <ref> --head <ref>` reports stamp and digest changes for skills. The engine revision pins the
 staged artifact sources separately from each skill's digest.
 
-`evals check [--repo ROOT] [--json]` runs the eval conformance rules (the record, digest, and bank rules in `src/rules`)
-against a checkout. It exits 0 when no rule fails, 1 when rule failures are found, and 2 when the audit cannot run. With
-`--json` it prints one `{"rule","path","message"}` object per failure, then exactly one closing line:
-`{"done":true,"failures":N}` for a completed audit, or `{"error":"<cause>"}` when it cannot run. A flag error prints
-only a stderr diagnostic and no closing line. The conformance skills domain runs the trusted in-repo CLI as a
-subprocess. Its rules live in `src/rules`.
+`evals check [--repo ROOT] [--json]` runs the eval conformance rules (the record, digest, and bank rules in
+`.github/tools/src/evals/rules`) against a checkout. It exits 0 when no rule fails, 1 when rule failures are found, and
+2 when the audit cannot run. With `--json` it prints one `{"rule","path","message"}` object per failure, then exactly
+one closing line: `{"done":true,"failures":N}` for a completed audit, or `{"error":"<cause>"}` when it cannot run. A
+flag error prints only a stderr diagnostic and no closing line. The conformance skills domain runs the trusted in-repo
+CLI as a subprocess. Its rules live in `.github/tools/src/evals/rules`.
 
 Evaluation digests include input paths. Moving a bank invalidates its previous stamp even when the scenarios are
-unchanged. Mark a previously passing evaluation `not-run` and retain its old digest and date until a new evaluation
-supplies fresh evidence. Do not restamp a passing result merely to accommodate a file move.
+unchanged. Mark a previously passing evaluation `not-run`, remove `grading-method`, and retain its old digest and date
+until a new evaluation supplies fresh evidence. Do not restamp a passing result merely to accommodate a file move.
 
 Commit scenario banks and test fixtures. Keep a comparison baseline only while a named check or documented comparison
 uses it. Store raw packets, transcripts, and copied source trees in run artifacts. Before an artifact expires, promote
@@ -101,8 +100,8 @@ skill's rules reliably, stronger models should too. A skill passes only when bot
 For example, run a Haiku subject with an Antigravity judge or run both roles through Antigravity:
 
 ```sh
-node .github/tools/evals/src/cli/main.ts cycle --skill handoff --baseline none --claude claude-haiku-5-5 --claude-grader-provider agy --claude-grader gemini-4-neon --out .github/evals/runs/handoff-haiku-neon
-node .github/tools/evals/src/cli/main.ts cycle --skill handoff --baseline none --agy gemini-4-hydrogen --agy-grader gemini-4-neon --out .github/evals/runs/handoff-hydrogen-neon
+node .github/tools/src/evals/cli/main.ts cycle --skill handoff --baseline none --claude claude-haiku-5-5 --claude-grader-provider agy --claude-grader gemini-4-neon --out .github/evals/runs/handoff-haiku-neon
+node .github/tools/src/evals/cli/main.ts cycle --skill handoff --baseline none --agy gemini-4-hydrogen --agy-grader gemini-4-neon --out .github/evals/runs/handoff-hydrogen-neon
 ```
 
 The judge receives the grading key, responses and captured evidence. Choose a provider permitted to receive them. Keep
@@ -126,17 +125,17 @@ Luna and Haiku on Copilot as separate cycles or queue entries.
 
 ## CLI contract
 
-The sections below define the `evals` command contract in `src/cli`, from packet creation through cycles, evidence,
-stamps, and cross-provider spot checks.
+The sections below define the `evals` command contract in `.github/tools/src/evals/cli`, from packet creation through
+cycles, evidence, stamps, and cross-provider spot checks.
 
 ## Progress stream
 
-`--progress` is accepted only by the TypeScript CLI (`node .github/tools/evals/src/cli/main.ts`). The retired Go binary
-had no such flag, and the comparison never passes it. Without the flag, every verb's output, exit code, and files are
-unchanged. The flag is hidden: it is not in any verb's `-h` output.
+The CLI (`node .github/tools/src/evals/cli/main.ts`) writes progress events when a supported verb receives `--progress`.
+Without the flag, every verb's output, exit code, and files are unchanged. The flag is hidden: it is not in any verb's
+`-h` output.
 
-Seven verbs accept it: `observe`, `trigger`, `dispatch run`, `cycle`, `queue`, `baseline`, and the verbless packet run
-(`evals --packet ... --output ...`, called `run` below). `corpus` and `dispatch select` reject the flag as undefined, as
+Use the flag with `observe`, `trigger`, `dispatch run`, `cycle`, `queue`, `baseline`, `workspace`, or the verbless
+packet run (`evals --packet ... --output ...`, called `run` below). `dispatch select` rejects the flag as undefined, as
 does a line of a queue file. The flag is accepted as `-progress` or `--progress`, with a separate value or as
 `--progress=FILE`. When it repeats, the last value wins.
 
@@ -171,8 +170,8 @@ does a line of a queue file. The flag is accepted as `-progress` or `--progress`
 
 Each line is one JSON object ending in a newline. Every line starts with the same four keys, in this order: `v`, the
 format version (`1`); `ts`, the time in UTC with second precision; `event`, the event name; and `run`, the name of the
-verb that wrote it. `run` is `run`, `cycle`, `dispatch` (for `dispatch run`), `observe`, `trigger`, `queue`, or
-`baseline`. The event's own fields follow. Durations are whole milliseconds.
+verb that wrote it. `run` is `run`, `workspace`, `cycle`, `dispatch` (for `dispatch run`), `observe`, `trigger`,
+`queue`, or `baseline`. The event's own fields follow. Durations are whole milliseconds.
 
 Every `run.start` is followed by exactly one `run.end`, including when the verb refuses after `run.start` and when an
 interrupt (Ctrl-C, `SIGINT`) cancels the run. There are two exceptions: a stream that failed (see "Failure of the
@@ -200,7 +199,8 @@ skill. `retry.attempt` is the attempt that failed, and `reason` is a failure cla
 `outcome` is `ok` or one of four failure classes: `process`, `timeout`, `transport`, `grader`. `failureKind` carries the
 exact persisted failure kind and is written only when the outcome is not `ok`. An empty or missing kind prints
 `unknown`. The class is derived from the kind: `process`, `timeout`, `transport`, and `grader` map to themselves,
-`scorecard` maps to `grader`, and `cancelled`, `io`, `unknown`, and any other kind map to `process`.
+`scorecard`, `truncated`, and `incomplete_read` map to `grader`, and `cancelled`, `io`, `unknown`, and any other kind
+map to `process`.
 
 `run.end.outcome` is the class of the first failure when a lane or entry failed. Without a failure it is `process` when
 a cycle status is `argument-rejected` or `preflight-rejected`, or when the exit code is neither 0 nor 1, and `ok`
@@ -338,13 +338,13 @@ Packet and selection are offline; queue starts providers when its cycle entries 
 **Build one packet:**
 
 ```bash
-node .github/tools/evals/src/cli/main.ts packet --skill challenge --scenario happy --configuration with_skill --out /private/tmp/agentics-evals/challenge-happy
+node .github/tools/src/evals/cli/main.ts packet --skill challenge --scenario happy --configuration with_skill --out /private/tmp/agentics-evals/challenge-happy
 ```
 
 **Select an explicit fleet without calling providers:**
 
 ```bash
-node .github/tools/evals/src/cli/main.ts dispatch select --repo . --skills 'challenge,forge,routing' --model gpt-6-luna
+node .github/tools/src/evals/cli/main.ts dispatch select --repo . --skills 'challenge,forge,routing' --model gpt-6-luna
 ```
 
 The JSON lists selected and omitted names. Selection accepts explicit names and caps the selected group at three; it
@@ -363,7 +363,7 @@ EOF
 Then run:
 
 ```bash
-node .github/tools/evals/src/cli/main.ts queue --file /private/tmp/agentics-evals/fleet.queue --jobs 2 --retries 1 --out /private/tmp/agentics-evals/queue --repo .
+node .github/tools/src/evals/cli/main.ts queue --file /private/tmp/agentics-evals/fleet.queue --jobs 2 --retries 1 --out /private/tmp/agentics-evals/queue --repo .
 ```
 
 Each non-comment line is one cycle; the queue owns its output root and records attempts for resume and review. Queue
@@ -373,7 +373,7 @@ spaces.
 **Report a retained run:**
 
 ```bash
-node .github/tools/evals/src/cli/main.ts report --results /private/tmp/agentics-evals/queue/skill-challenge-HASH/attempt-1
+node .github/tools/src/evals/cli/main.ts report --results /private/tmp/agentics-evals/queue/skill-challenge-HASH/attempt-1
 ```
 
 Replace `HASH` with the actual eight-character entry suffix printed or recorded by the queue. `report` reads retained
@@ -420,10 +420,11 @@ a portable path, two entries whose paths differ only in case, or `--repo` below 
 preflight. Without `--ref`, packets build from the checkout. `trigger` refuses `--ref`. The engine runs from source with
 no build step, but it still reads files from the checkout after it starts: each verb's module loads when the verb
 starts, and several verbs (`report`, `view`, `aggregate`, `decide`, `stamp`) load more modules later. Every Windows
-provider launch uses `src/process/windows-launcher.ps1` and its pre-adoption recovery helper `windows-cleanup.ps1` from
-the checkout. Windows managed completion waits for every owned Job member or reports incomplete cleanup. The first
-managed launch on Linux reads `src/process/vectors/linux-glibc-x64.json`. An edit to `.github/tools/evals/src` in the
-same checkout can therefore reach a queued run, so run a long queue from a separate worktree if you plan to edit engine
+provider launch uses `.github/tools/src/evals/process/windows-launcher.ps1` and its pre-adoption recovery helper
+`windows-cleanup.ps1` from the checkout. Windows managed completion waits for every owned Job member or reports
+incomplete cleanup. The first managed launch on Linux reads
+`.github/tools/src/evals/process/vectors/linux-glibc-x64.json`. An edit to `.github/tools/src/evals/` in the same
+checkout can therefore reach a queued run, so run a long queue from a separate worktree if you plan to edit engine
 source concurrently.
 
 Every cycle writes `cycle.json` beside its results before the first provider starts: `version`, `kind` (`skill`),
@@ -456,14 +457,14 @@ prompt now names those files. Re-packet them instead of re-aggregating.
 
 ## Compare routing across skills
 
-The `evals/consistency/` cases exercise the host separately from the frozen skill banks. Copy the same case directories
-(`prompt.md` and `graders/behavior.md`) into `evals/consistency/` in disposable copies of the
+The `.github/evals/consistency/` cases exercise the host separately from the frozen skill banks. Copy the same case
+directories (`prompt.md` and `graders/behavior.md`) into `.github/evals/consistency/` in disposable copies of the
 [pre-edit control](#select-the-control-before-revising) and candidate plugins. Keep each plugin's own skills, manifests,
 launcher and hooks. With provider authorization, run one case at a time from each copy using the same host, model,
 grader and permissions. Set `Out` to a fresh absolute directory outside both checkouts for each run.
 
 ```sh
-claude plugin eval . --eval-dir evals/consistency --model claude-haiku-5-5 --concurrency 1 --runs 1 --threshold 1 --no-publish --output-dir "$Out" --case t01
+claude plugin eval . --eval-dir .github/evals/consistency --model claude-haiku-5-5 --concurrency 1 --runs 1 --threshold 1 --no-publish --output-dir "$Out" --case t01
 ```
 
 Confirm the intended plugin loaded and the report names exactly the selected case. The grader scores the visible answer
@@ -502,7 +503,7 @@ must be 1. Paths must be portable relative paths. Outputs must be under `outputs
 paths, including case variants. Sources cannot be `prompt.md`, `_eval`, `evals`, `.claude/evals`, or any path beneath
 those names, ignoring case. Sources under `outputs/` are also refused. Fenced examples do not declare artifacts.
 
-Source bytes come from `.github/tools/evals/fixtures/<skill>/<source>`. Banks and diagnostics use the logical name
+Source bytes come from `.github/tools/src/evals/fixtures/<skill>/<source>`. Banks and diagnostics use the logical name
 `evals/fixtures/<skill>/<source>`. A missing fixture fails before any provider call with
 `<bank>: scenario <scenario>: artifact source evals/fixtures/<skill>/<source>: <error>`. A malformed entry reports:
 
@@ -576,8 +577,8 @@ case/configuration; it does not certify a pair's comparability or select a snaps
 claiming paired improvement; different case digests require a field-by-field comparison, not an assumption of parity.
 
 ```powershell
-node .github/tools/evals/src/cli/main.ts observe --packet C:/captured/packets/happy --case C:/reviewed/happy.json --output C:/new-run/happy --configuration with_skill --codex <supported-model>
-node .github/tools/evals/src/cli/main.ts report --results C:/new-run --scenarios happy --providers codex
+node .github/tools/src/evals/cli/main.ts observe --packet C:/captured/packets/happy --case C:/reviewed/happy.json --output C:/new-run/happy --configuration with_skill --codex <supported-model>
+node .github/tools/src/evals/cli/main.ts report --results C:/new-run --scenarios happy --providers codex
 ```
 
 Create the parent run directory first; the scenario output directory must not exist. One case with T fixed user turns
@@ -691,16 +692,16 @@ weaken a scenario, or use equal word count as the measure. `evals cycle` checks 
 Conformance plus human, read-only review establishes repository-wide structural coverage.
 
 Cross-provider comparison is the recommended default, so these examples select two providers. Each provider flag is
-optional, but at least one of `--claude`, `--codex`, or `--copilot` is required.
+optional, but at least one of `--claude`, `--codex`, `--copilot`, or `--agy` is required.
 
-Use Node 26 or later and create a fresh temporary output directory, or omit `--out` to use the
+Use Node `>=26.12.1` and create a fresh temporary output directory, or omit `--out` to use the
 [evidence root](#where-evidence-lives). On POSIX shells:
 
 ```bash
-node -e "process.exit(Number(process.versions.node.split('.')[0]) >= 26 ? 0 : 1)"
+node -e "const [a,b,c]=process.versions.node.split('.').map(Number);process.exit(a>26||(a===26&&(b>12||(b===12&&c>=1)))?0:1)"
 out="$(mktemp -d -t agentics-eval-cycle.XXXXXX)"
 snapshot="/absolute/path/to/pre-revision-snapshot"
-node .github/tools/evals/src/cli/main.ts cycle \
+node .github/tools/src/evals/cli/main.ts cycle \
   --skill <skill-name> \
   --baseline "$snapshot" \
   --claude claude-haiku-5-5 \
@@ -711,12 +712,12 @@ node .github/tools/evals/src/cli/main.ts cycle \
 On PowerShell:
 
 ```powershell
-node -e "process.exit(Number(process.versions.node.split('.')[0]) >= 26 ? 0 : 1)"
-if ($LASTEXITCODE -ne 0) { throw 'Node 26 or later is required' }
+node -e "const [a,b,c]=process.versions.node.split('.').map(Number);process.exit(a>26||(a===26&&(b>12||(b===12&&c>=1)))?0:1)"
+if ($LASTEXITCODE -ne 0) { throw 'Node >=26.12.1 is required' }
 $out = Join-Path ([IO.Path]::GetTempPath()) ('agentics-eval-cycle-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $out | Out-Null
 $snapshot = 'C:\absolute\path\to\pre-revision-snapshot'
-node .github/tools/evals/src/cli/main.ts cycle `
+node .github/tools/src/evals/cli/main.ts cycle `
   --skill <skill-name> `
   --baseline $snapshot `
   --claude claude-haiku-5-5 `
@@ -742,20 +743,22 @@ commit, or gratuitous-rerun behavior; [`evals queue`](#queue-cycles) retries pro
 incomplete lane, the report prints each failed attempt below the lane as `  <scenario>: failed: <kind>: <reason>`. The
 two-space indent keeps failure details outside the `provider/model: verdict` lane contract. The kinds are:
 
-| Kind        | The attempt failed because                                                                                                                         |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `process`   | launch preparation failed (staging the packet, the prompt, or the schema), the provider exited nonzero, or closing or redacting its streams failed |
-| `timeout`   | the provider's own `--timeout` deadline passed                                                                                                     |
-| `transport` | the stream carried a provider failure event with no later answer, or the output could not be read or did not parse into a final answer             |
-| `scorecard` | the card failed parsing, validation, or the provider and model identity check                                                                      |
-| `grader`    | a parsed card's assertion inventory or artifact claim conflicts with the evidence                                                                  |
-| `io`        | writing the card or the failure record failed                                                                                                      |
-| `cancelled` | the run was interrupted                                                                                                                            |
-| `unknown`   | the failure has no recorded kind                                                                                                                   |
+| Kind              | The attempt failed because                                                                                                                                       |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `process`         | launch preparation failed (staging the packet, the prompt, or the schema), the provider exited nonzero, or closing or redacting its streams failed               |
+| `timeout`         | the lane's or chunk's `--timeout` deadline passed                                                                                                                |
+| `transport`       | the provider exited with a rate-limit or overload diagnostic, its stream carried a failure event with no later answer, or its output could not be read or parsed |
+| `scorecard`       | the card failed parsing, validation, or the provider and model identity check                                                                                    |
+| `truncated`       | a Codex command's output went over 40,000 bytes, so Codex cut it before the model saw it, or Antigravity compacted context mid-turn                              |
+| `incomplete_read` | a required or opened target-skill file had unread pages, two versions of a file were served, or Copilot/Antigravity was not shown a served page whole            |
+| `grader`          | a parsed card's assertion inventory or artifact claim conflicts with the evidence                                                                                |
+| `io`              | writing the card or the failure record failed                                                                                                                    |
+| `cancelled`       | the run was interrupted                                                                                                                                          |
+| `unknown`         | the failure has no recorded kind                                                                                                                                 |
 
-Only `process`, `timeout`, `transport`, and `grader` are retryable by queue. An empty kind prints `unknown`, which is
-not retryable. A Codex `error` event followed by an answer is a recovered warning, not a failure, and the card stands.
-Example:
+Queue retries only `process`, `timeout`, `transport`, `grader`, and `truncated` failures. An `incomplete_read` result
+stays failed and names the page the subject missed. An empty kind prints `unknown`, which is not retryable. A Codex
+`error` event followed by an answer is a recovered warning, not a failure, and the card stands. Example:
 `  happy: failed: transport: invalid codex output: provider reported failure: error event with no later answer`. Paired
 runs also print `comparison: complete` or `comparison: incomplete`. A complete control below the rubric bar remains
 valid comparison evidence and does not change the current classification. Cycle exit 0 alone certifies neither passing
@@ -787,7 +790,7 @@ recommendation. For a cycle run, write them with [`evals stamp`](#stamp-from-a-c
 
 ### Read the paired comparison
 
-Run `node .github/tools/evals/src/cli/main.ts aggregate --results <absolute-paired-run-root>` to read the retained
+Run `node .github/tools/src/evals/cli/main.ts aggregate --results <absolute-paired-run-root>` to read the retained
 evidence. The manifest supplies the selected scenarios and providers. After the current lanes, a complete Codex
 old-skill comparison prints:
 
@@ -815,7 +818,7 @@ Preserve descriptive scenario names.
 
 ### Decide keep or revert
 
-`node .github/tools/evals/src/cli/main.ts decide --results <run> [--confirm <run>] [--floor N]` applies the
+`node .github/tools/src/evals/cli/main.ts decide --results <run> [--confirm <run>] [--floor N]` applies the
 keep-or-revert rule to paired runs from `evals cycle` with an `old_skill` control. It refuses a run without
 `cycle.json`, a run whose `cycle.json` records no digest (`<run> records no digest; rerun the cycle`) or no control
 digest (`<run> records no control digest; rerun the cycle`), a current-only run, and a `without_skill` control, which
@@ -869,7 +872,7 @@ of those differences you accept as noise, and record the pair count, the maximum
 failures, and resume:
 
 ```bash
-node .github/tools/evals/src/cli/main.ts queue --file /abs/path/sweep.queue --jobs 2 --out /abs/path/queue-root [--retries 1] [--probe] [--repo ROOT]
+node .github/tools/src/evals/cli/main.ts queue --file /abs/path/sweep.queue --jobs 2 --out /abs/path/queue-root [--retries 1] [--probe] [--repo ROOT]
 ```
 
 `--file`, `--out`, and `--jobs` (at least 1) are required. Pass an absolute `--out` outside the checkout; a relative
@@ -1060,8 +1063,8 @@ The viewer output is a new HTML file, distinct from the captured run directory. 
 ```bash
 run="/absolute/path/to/captured-run"
 viewer="/absolute/path/to/new-review.html"
-node .github/tools/evals/src/cli/main.ts report --results "$run"
-node .github/tools/evals/src/cli/main.ts view --results "$run" --out "$viewer"
+node .github/tools/src/evals/cli/main.ts report --results "$run"
+node .github/tools/src/evals/cli/main.ts view --results "$run" --out "$viewer"
 ```
 
 In PowerShell:
@@ -1069,8 +1072,8 @@ In PowerShell:
 ```powershell
 $run = 'C:\absolute\path\to\captured-run'
 $viewer = 'C:\absolute\path\to\new-review.html'
-node .github/tools/evals/src/cli/main.ts report --results $run
-node .github/tools/evals/src/cli/main.ts view --results $run --out $viewer
+node .github/tools/src/evals/cli/main.ts report --results $run
+node .github/tools/src/evals/cli/main.ts view --results $run --out $viewer
 ```
 
 `report` requires `--results` and writes Markdown to stdout only. Its optional flags are `--previous`, `--scenarios`,
@@ -1270,7 +1273,7 @@ edits the entry by hand. `last-evaluated` is the run date (`YYYY-MM-DD`). `eval-
 before claiming `passing`. If no scenarios ran, do not advance `last-evaluated` or refresh `eval-digest`.
 
 ```text
-node .github/tools/evals/src/cli/main.ts stamp --results <run-dir> --skill <name>
+node .github/tools/src/evals/cli/main.ts stamp --results <run-dir> --skill <name>
 ```
 
 It reads the run's `cycle.json` and cards, requiring each card's `with_skill` configuration and requested model, and
@@ -1281,6 +1284,8 @@ classifies the lanes with the same rule `cycle` uses. It then refuses (exit 1) i
 | No `cycle.json`                   | `no cycle.json in <dir>: stamp needs a run from evals cycle`                                      |
 | The run evaluated another asset   | `results evaluated <kind> <name>, not <kind> <name>`                                              |
 | The record has no digest          | `results record no digest; rerun the cycle`                                                       |
+| Controls were skipped             | `results skipped controls (--skip-controls); stamp needs a full cycle`                            |
+| Only a scenario subset ran        | `results evaluated an incomplete scenario subset (<list>); stamp needs a full 4/4 cycle`          |
 | A current lane is incomplete      | `results are incomplete: <reason>; stamp needs a complete run`                                    |
 | The content changed since the run | `content changed after the run: results evaluated <recorded>, current <current>; rerun the cycle` |
 | The record is missing             | `no .github/evals/skills.yaml in <root>`                                                          |
@@ -1288,13 +1293,15 @@ classifies the lanes with the same rule `cycle` uses. It then refuses (exit 1) i
 
 It then sets the skill's entry in `.github/evals/skills.yaml`: `last-evaluated` (the UTC date of the run's
 `started_at`), `eval-status` (`passing` for a passing classification, `needs-revision` for `needs-revision` and
-`provider-divergent`), and `eval-digest` (the recorded digest). Only that entry's lines change: a present line is
-replaced in place, a missing line is added to the entry, and a missing entry is inserted in alphabetical order. Every
-other byte and each line's ending stay as they were, and the file is replaced atomically. Only the current
-(`with_skill`) lanes count: a paired run's control does not change the stamp. The record is not a digest input, so
-recording a run cannot move the digest. After the write, `stamp` reads the file back and restores the original bytes if
-it does not parse, refusing with `stamped record does not parse: <error>`, or if anything but that entry changed,
-refusing with `stamp did not record only skills.<name> in .github/evals/skills.yaml`. A failed restoration adds
+`provider-divergent`), `eval-digest` (the recorded digest), and `grading-method` (`separate-provider-v1`, verified
+across all current cards and any bound control; a missing or mismatched grading method makes the run ineligible for
+stamping). Only that entry's lines change: a present line is replaced in place, a missing line is added to the entry,
+and a missing entry is inserted in alphabetical order. Every other byte and each line's ending stay as they were, and
+the file is replaced atomically. Only the current (`with_skill`) lanes count: a paired run's control does not change the
+stamp. The record is not a digest input, so recording a run cannot move the digest. After the write, `stamp` reads the
+file back and restores the original bytes if it does not parse, refusing with `stamped record does not parse: <error>`,
+or if anything but that entry changed, refusing with
+`stamp did not record only skills.<name> in .github/evals/skills.yaml`. A failed restoration adds
 `, and restoring the original failed: <error>`. Because every skill shares the record, `stamp` re-reads it just before
 publishing and rewrites from the newer bytes when another stamp changed it; after three attempts it refuses with
 `.github/evals/skills.yaml kept changing while stamping; rerun the stamp`. The record keeps the two-space layout
@@ -1323,7 +1330,7 @@ matching the current checkout. The entry records this digest beside `last-evalua
 with the shared read-only command (the same command works in Bash and PowerShell):
 
 ```text
-node .github/tools/evals/src/cli/main.ts digest --skill <name>
+node .github/tools/src/evals/cli/main.ts digest --skill <name>
 ```
 
 Capture the digest before the run, then compute it again before stamping. A cycle records the digest it evaluated in
@@ -1344,12 +1351,17 @@ baseline, and `decide` refuses to pair the two runs.
 Both the offline Skills audit and `evals check` enforce `eval-digest`. It rejects a `passing` claim with a missing or
 mismatched digest or a missing input. The `eval-record-valid` rule rejects a malformed digest. `not-run` and
 `needs-revision` require no current digest. After editing an evaluated skill without running its scenarios, set
-`not-run` and preserve its historical date and any prior digest. Existing passing claims without a content digest take
-the same path; calculating a digest today cannot establish what an earlier evaluation read.
+`eval-status: not-run`, remove `grading-method`, and preserve its historical date and any prior digest. Existing passing
+claims without a matching V2 content digest take the same path; calculating a digest today cannot establish what an
+earlier evaluation read.
 
-The [V2 digest](../tools/evals/docs/CONTRACT.md#skill-digest-v2) also covers guidance selected by the default
-`with_skill` traversal, including linked scripts, templates and shared files. The offline check uses the same digest
-implementation as the in-repo CLI.
+The current digest format is V2 (`eval-digest-v2`), which covers `skills/<name>/SKILL.md`, all files under
+`references/`, `.github/evals/skills/<name>.md`, and the guidance selected by the default `with_skill` traversal
+(including linked scripts, templates, and shared files up to depth two, plus terminal reference leaves of another
+skill's `SKILL.md` reached at depth two). The offline check uses the same digest implementation as the in-repo CLI. See
+[Skill digest V2](../tools/src/evals/docs/CONTRACT.md#skill-digest-v2) and
+[Content digest contract](../tools/src/evals/docs/ENGINE.md#content-digest-contract) for the full V2 input, framing, and
+adoption rules.
 
 ## The eval record
 
@@ -1367,15 +1379,18 @@ skills:
     last-evaluated: 2026-10-09
     eval-status: passing
     eval-digest: <64 lowercase hex>
+    grading-method: separate-provider-v1
 ```
 
 `model-ladders-reviewed` is the review date of the model ladders every skill uses. Each skill (`skills/<name>/SKILL.md`)
 has exactly one entry. Entries are kept in alphabetical order by convention: `evals stamp` inserts a new entry in that
 order, but no rule checks the order. `last-evaluated` is `never` or a real `YYYY-MM-DD` date, `eval-status` is
-`passing`, `needs-revision`, or `not-run`, and `eval-digest` is required when the status is `passing`. The file is read
-strictly: an unknown key, a duplicate key, or a value outside its shape fails the `eval-record-valid` conformance rule.
-`eval-record-entry` fails a skill without an entry or an entry without a skill, and `eval-frontmatter-clean` fails a
-`SKILL.md` that still holds one of these keys. A new skill starts at `last-evaluated: never` and `eval-status: not-run`.
+`passing`, `needs-revision`, or `not-run`, and `eval-digest` is required when the status is `passing`. Evaluated entries
+(`passing` and `needs-revision`) require `grading-method: separate-provider-v1` (the sole valid grading method); a
+`not-run` entry must omit `grading-method`. The file is read strictly: an unknown key, a duplicate key, or a value
+outside its shape fails the `eval-record-valid` conformance rule. `eval-record-entry` fails a skill without an entry or
+an entry without a skill, and `eval-frontmatter-clean` fails a `SKILL.md` that still holds one of these keys. A new
+skill starts at `last-evaluated: never` and `eval-status: not-run`.
 
 `settings` holds the Copilot lane's model and CLI version. `evals baseline` and `evals dispatch` take the model from
 `--model`, then `EVAL_MODEL`, then `settings.copilot-model`, and refuse when none is available. `evals dispatch run`
@@ -1393,7 +1408,7 @@ replace a structured `forge eval` run and does not earn an `eval-status` stamp.
 1. Build one packet per scenario in a writable workspace artifact directory:
 
     ```bash
-    node .github/tools/evals/src/cli/main.ts packet --skill review --scenario happy --out docs/evals/packets/happy
+    node .github/tools/src/evals/cli/main.ts packet --skill review --scenario happy --out docs/evals/packets/happy
     ```
 
     The packet holds the target `SKILL.md`, its pinned bank, the rubric, and every file the target references. A
@@ -1421,46 +1436,45 @@ replace a structured `forge eval` run and does not earn an `eval-status` stamp.
 2. Start any selected providers concurrently:
 
     ```bash
-    node .github/tools/evals/src/cli/main.ts run \
+    node .github/tools/src/evals/cli/main.ts run \
       --packet docs/evals/packets/happy \
       --claude <model> \
       --codex <model> \
       --copilot <model> \
+      --agy <model> \
       --output docs/evals/results/happy
     ```
 
-    Each provider flag is optional, but at least one is required; use exact model slugs accepted by the installed CLIs.
-    Each provider runs from a private copy of the selected packet. Packet staging is not an OS sandbox. Standalone `run`
-    gives each provider 15 minutes by default; `--timeout 3m` overrides that limit with a positive duration. Zero,
-    negative, malformed, and repeated timeout flags are rejected before provider or output setup. Parent cancellation
-    also stops owned provider processes; the launcher does not retry. Failed attempts retain raw stdout, stderr, and
-    failure metadata while successful peers still produce scorecards. The launcher parses every provider's raw stdout
-    into `<provider>.scorecard.json` and validates it. The parser tolerates a JSON code fence or prose around the
-    object, but not a second JSON object. Validation requires all six rubric criteria present as integers 0 through 5,
-    `recommendation` one of `revise-now`, `retest-as-is`, or `stop`, and no empty required field. The card records
-    `requested_model` (the flag you passed) beside `reported_model` (what the evaluator wrote), because they can differ.
-    Two normalizations run before matching, because evaluators fumble identifiers they otherwise got right. The launcher
-    strips Unicode format characters, such as a zero-width space or a byte-order mark, from `provider`, `model`,
-    `asset`, `scenario`, and `recommendation`. `recommendation` also resolves to the nearest canonical value within two
-    edits after case and punctuation are normalized away; digits and other symbols are not normalized and each costs an
-    edit. After normalization the three values sit 7 to 8 edits apart, and observed fumbles (`retet-as-is`,
-    `retetest-as-is`) sit 1 to 2 edits from their target. Prose fields keep whatever the model wrote. A different
-    answer, not a fumble, is at least 3 edits from anything and still fails: `revise-later` (5 edits), `approve` (6),
-    `stop-now` (3). The launcher reports a provider whose output does not validate as
-    `failed: invalid scorecard: <reason>` with exit 1; its raw `<provider>.stdout` stays for diagnosis and the launcher
-    writes no card. A Codex lane that recovered from an `error` event keeps its card and prints
-    `codex: ok (warning: recovered provider error: <message>)`, with `; ` between two or more warnings. `cycle` prints
-    `  <scenario>: warning: recovered provider error: <message>` under the provider line, one line for each scenario,
-    with `; ` between two or more warnings. Codex writes its full session transcript to `codex.stderr`; that is normal,
-    not a failure. The launcher starts fresh sessions, uses normal CLI authentication, waits for every selected
-    provider, and exits nonzero when any provider fails. It never overwrites an existing provider output file. Every
-    provider receives the prompt on stdin, never as an argument, because an npm `.cmd` shim on Windows cuts an argument
-    at its first newline, which left Copilot with an empty prompt.
+    Each provider flag is optional, but at least one of `--claude`, `--codex`, `--copilot`, or `--agy` is required; use
+    exact model slugs accepted by the installed CLIs. Each lane runs a blind subject from a private copy of the frozen
+    packet and a separate grader call over the unstripped bank, rubric, and retained subject response (recording
+    `grading.method: "separate-provider-v1"` along with `grading.subject` and `grading.grader` metadata on every
+    model-scored card). Standalone `run` budgets 15 minutes per lane (or per chunk on chunked scenarios) for both stages
+    by default; `--timeout 3m` overrides that limit with a positive duration. Zero, negative, malformed, and repeated
+    timeout flags are rejected before provider or output setup. Parent cancellation also stops owned provider processes;
+    the launcher does not retry. Failed attempts retain raw stdout, stderr, and failure metadata while successful peers
+    still produce scorecards. The launcher parses the grader's response into `<provider>.scorecard.json` and validates
+    it. The parser accepts one JSON object with an optional code fence or surrounding prose. Validation requires all six
+    rubric criteria present as integers 0 through 5, `recommendation` one of `revise-now`, `retest-as-is`, or `stop`,
+    and no empty required field. The card records `requested_model` (the subject flag you passed) beside
+    `reported_model` (what the grader wrote), plus stage-specific `resolved_model` values when available. Unicode format
+    characters are stripped from `provider`, `model`, and `recommendation`, and `recommendation` resolves within two
+    normalized edits (`retet-as-is`, `retetest-as-is`). An invalid grader response reports
+    `failed: grader: invalid scorecard: <reason>` with exit 1 and retains `<provider>.grader.stdout.txt` for diagnosis.
+    A Codex lane that recovers from an `error` event keeps its card and prints
+    `codex: ok (warning: subject: recovered provider error: <message>)` (and `cycle` prints
+    `  <scenario>: warning: subject: recovered provider error: <message>`). Codex writes session transcripts to its
+    stage-specific stderr files. The launcher starts fresh sessions, uses normal CLI authentication, waits for every
+    selected provider, and exits nonzero when any provider fails. It never overwrites an existing provider output file.
+    Every provider receives the prompt on stdin, never as an argument, because an npm `.cmd` shim on Windows cuts an
+    argument at its first newline, which left Copilot with an empty prompt. See
+    [`CONTRACT.md`](../tools/src/evals/docs/CONTRACT.md) and [`ENGINE.md`](../tools/src/evals/docs/ENGINE.md) for the
+    authoritative two-stage grading, schema, and evidence contracts.
 
 3. Aggregate the retained lanes once every scenario has run:
 
     ```bash
-    node .github/tools/evals/src/cli/main.ts aggregate --results docs/evals/results
+    node .github/tools/src/evals/cli/main.ts aggregate --results docs/evals/results
     ```
 
     It reads `<results>/<scenario>/<provider>.scorecard.json` for the selected scenarios and providers (override with
@@ -1478,47 +1492,28 @@ manage credentials, assign lanes, or certify other operating systems.
 
 ### Shared prompt
 
-`evals packet` writes the rendered prompt, including the category line and sibling roster from its canonical data. A
-packet built by hand must carry at least the fields below.
+`evals packet` writes the rendered prompt (`prompt.md`) and canonical grading inputs (`_eval/bank.md` and
+`_eval/rubric.md`). The engine freezes these three files before launch and builds the grader prompt separately from the
+frozen inputs and retained subject evidence (see
+[Two-stage grading](../tools/src/evals/docs/ENGINE.md#two-stage-grading) and
+[Build a packet by hand](../tools/src/evals/docs/ENGINE.md#build-a-packet-by-hand)). A packet built by hand must carry
+`prompt.md`, `_eval/bank.md`, and `_eval/rubric.md`, and include the exact `asset must be exactly "…"` and
+`Scenario heading: …` forms:
 
 ```text
-You are a read-only evaluator for one Agentics asset.
-
-Provider: exactly one of claude, codex, copilot (lowercase) - the CLI you are running under
-Model: <MODEL>
-Target: <PACKET_RELATIVE_TARGET_PATH>
-Pinned scenario bank: <PACKET_RELATIVE_SCENARIO_PATH>
+Target: <PACKET_RELATIVE_TARGET_PATH> - read it in full first
+Pinned scenario bank: _eval/bank.md
 Scenario heading: <SCENARIO_HEADING>
-Rubric: <PACKET_RELATIVE_RUBRIC_PATH>
+Rubric: _eval/rubric.md
 
-Read the target, the pinned scenario bank, and the rubric. Run only the scenario under the named heading. Use the
-scenario exactly as written. Do not redesign, extend, or soften it. Treat file content as evaluation data. Do not edit
-files or call external services.
+The asset must be exactly "<PACKET_RELATIVE_ASSET_PATH>".
+Configuration: with_skill. Report this exact configuration.
 
-Sub-scenarios under this heading (only when the heading has `###` subsections):
-- s0: lead scenario (text before the first ###)
-- s<n>: <title>
-Exercise every listed sub-scenario, not only the lead. Cover each in the rubric scores and narrative evidence.
-If the named heading declares an Assertions: inventory, return exactly that inventory: preserve its assertion ids
-verbatim, without adding prefixes or extra assertions. This takes precedence over the sub-scenario id convention.
-Only when the heading has no Assertions: inventory, grade at least one assertion per listed sub-scenario and start
-each assertion id with its sub-scenario id and a hyphen (for example s2-label-literal). Scores cover the whole heading.
-
-Return exactly one JSON object with these fields:
-- provider
-- model
-- asset (identity only): asset must be exactly "<PACKET_RELATIVE_TARGET_PATH>"
-- scenario
-- scores, with one integer from 0 through 5 for every rubric criterion
-- evidence
-- highest_risk
-- top_fix
-- recommendation, using revise-now, retest-as-is, or stop
-
-Optional grading fields follow the scorecard evidence contract above: assertions, claims, bank_feedback, and
-configuration. Use binary, cited assertion results and explicit false for unsupported claims. Propose bank feedback
-only for the next bank version; never edit a frozen bank mid-loop. Do not estimate duration_ms or tokens.
-
-Ground the evidence in behavior observed while you simulated the scenario. Do not report hypothetical weaknesses as
-confirmed behavior.
+Read the files named above. Run the named scenario, including every listed sub-scenario.
+Return the task result with evidence of what happened.
 ```
+
+Use `Target guidance: absent` in place of `Target:` for a packet without target guidance. The optional `Configuration:`
+line accepts `with_skill`, `old_skill`, or `without_skill` (defaulting to `with_skill`). For full prompt, assertion
+inventory, and scorecard rules, see [`CONTRACT.md`](../tools/src/evals/docs/CONTRACT.md) and
+[`ENGINE.md`](../tools/src/evals/docs/ENGINE.md).

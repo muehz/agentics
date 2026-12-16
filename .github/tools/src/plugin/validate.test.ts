@@ -22,7 +22,7 @@ import {
 } from "./validate.ts";
 
 const isWindows = process.platform === "win32";
-const ENGINES = "^22.23.5 || ^24.22.3 || >=26.12.1";
+const ENGINES = ">=26.12.1";
 
 const roots: string[] = [];
 function tempDir(): string {

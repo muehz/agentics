@@ -48,51 +48,51 @@
         "reason": "PowerShell twin of the sh helper, kept so the skill runs on Windows without a POSIX shell"
     },
     {
-        "path": ".github/tools/evals/src/compare/fixtures/paired-old-skill/controls/old_skill/packets/edge/skills/x/references/run.sh",
+        "path": ".github/tools/src/evals/compare/fixtures/paired-old-skill/controls/old_skill/packets/edge/skills/x/references/run.sh",
         "reason": "byte-pinned packet comparison fixture replayed by eval engine tests"
     },
     {
-        "path": ".github/tools/evals/src/compare/fixtures/paired-old-skill/controls/old_skill/packets/happy/skills/x/references/run.sh",
+        "path": ".github/tools/src/evals/compare/fixtures/paired-old-skill/controls/old_skill/packets/happy/skills/x/references/run.sh",
         "reason": "byte-pinned packet comparison fixture replayed by eval engine tests"
     },
     {
-        "path": ".github/tools/evals/src/compare/fixtures/paired-old-skill/packets/edge/skills/x/references/run.sh",
+        "path": ".github/tools/src/evals/compare/fixtures/paired-old-skill/packets/edge/skills/x/references/run.sh",
         "reason": "byte-pinned packet comparison fixture replayed by eval engine tests"
     },
     {
-        "path": ".github/tools/evals/src/compare/fixtures/paired-old-skill/packets/happy/skills/x/references/run.sh",
+        "path": ".github/tools/src/evals/compare/fixtures/paired-old-skill/packets/happy/skills/x/references/run.sh",
         "reason": "byte-pinned packet comparison fixture replayed by eval engine tests"
     },
     {
-        "path": ".github/tools/evals/src/compare/fixtures/pinned-manifest/packets/edge/skills/x/references/run.sh",
+        "path": ".github/tools/src/evals/compare/fixtures/pinned-manifest/packets/edge/skills/x/references/run.sh",
         "reason": "byte-pinned packet comparison fixture replayed by eval engine tests"
     },
     {
-        "path": ".github/tools/evals/src/compare/fixtures/pinned-manifest/packets/happy/skills/x/references/run.sh",
+        "path": ".github/tools/src/evals/compare/fixtures/pinned-manifest/packets/happy/skills/x/references/run.sh",
         "reason": "byte-pinned packet comparison fixture replayed by eval engine tests"
     },
     {
-        "path": ".github/tools/evals/src/compare/snapshot-windows.ps1",
+        "path": ".github/tools/src/evals/compare/snapshot-windows.ps1",
         "reason": "Windows native filesystem snapshot helper executed via PowerShell for byte-exact NTFS/WTF-8 capture"
     },
     {
-        "path": ".github/tools/evals/src/process/testing/windows-containment-bootstrap.ps1",
+        "path": ".github/tools/src/evals/process/testing/windows-containment-bootstrap.ps1",
         "reason": "Windows Job-object outer supervisor bootstrap script used by process containment tests"
     },
     {
-        "path": ".github/tools/evals/src/process/testing/windows-containment-native.ps1",
+        "path": ".github/tools/src/evals/process/testing/windows-containment-native.ps1",
         "reason": "Windows Job-object native containment harness executed via PowerShell in process tests"
     },
     {
-        "path": ".github/tools/evals/src/process/windows-cleanup.ps1",
+        "path": ".github/tools/src/evals/process/windows-cleanup.ps1",
         "reason": "Windows pre-adoption Job cleanup helper invoked by the eval engine process launcher"
     },
     {
-        "path": ".github/tools/evals/src/process/windows-launcher.ps1",
+        "path": ".github/tools/src/evals/process/windows-launcher.ps1",
         "reason": "Windows Job-object managed process launcher invoked by the eval engine"
     },
     {
-        "path": ".github/tools/evals/src/provider/vectors/windows-redaction-fixture.ps1",
+        "path": ".github/tools/src/evals/provider/vectors/windows-redaction-fixture.ps1",
         "reason": "Windows native sharing and pipe-busy fixture script used by redaction tests"
     }
 ]

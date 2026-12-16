@@ -1447,9 +1447,9 @@ test(
       remove(root, EVAL_RECORD_PATH);
       const marker = path.join(root, "planted-ran.txt");
       for (const file of [
-        "src/cli/main.ts",
-        "evals/src/cli/main.ts",
-        ".github/tools/evals/src/cli/main.ts",
+        "cli/main.ts",
+        "evals/cli/main.ts",
+        ".github/tools/src/evals/cli/main.ts",
       ]) {
         writeFile(
           root,

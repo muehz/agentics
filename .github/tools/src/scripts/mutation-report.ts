@@ -158,7 +158,10 @@ function merge(sections: readonly Section[]) {
   return { rows, counts };
 }
 
-const LEDGER = path.join(ROOT, ".github/mutation/equivalent.json");
+const LEDGER = path.join(
+  ROOT,
+  ".github/tools/src/scripts/mutation-equivalents.json",
+);
 
 // A ledger entry records a survivor that no test can kill. It matches on tool, file, mutator, and the trimmed source
 // line, so an edit to that line makes the entry stale instead of hiding a new survivor.
@@ -224,7 +227,7 @@ function strykerMarkdown(
     `killed ${counts.killed}, survived ${counts.survived}, timed out ${counts.timeout}, not covered ${counts.noCoverage}, errors ${counts.errors}, dropped as equivalent ${dropped}`,
     "",
     table(rows),
-    "Test files in `EXCLUDED_TEST_FILES` (`stryker.config.mjs`) did not run, so a mutant that only they cover shows as a survivor or as not covered.",
+    "Test files in `EXCLUDED_TEST_FILES` (`mutation-config-values.ts`) did not run, so a mutant that only they cover shows as a survivor or as not covered.",
     "",
   ].join("\n");
 }

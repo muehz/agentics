@@ -1,0 +1,1220 @@
+[
+  {
+    "name": "valid",
+    "input": "{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\",\"asset\":\"skills/intent/SKILL.md\",\"scenario\":\"happy\",\"scores\":{\"a\":4},\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40IiwiYXNzZXQiOiJza2lsbHMvaW50ZW50L1NLSUxMLm1kIiwic2NlbmFyaW8iOiJoYXBweSIsInNjb3JlcyI6eyJhIjo0fSwiZ3JhZGluZyI6eyJtZXRob2QiOiJzZXBhcmF0ZS1wcm92aWRlci12MSIsInN1YmplY3QiOnsicHJvdmlkZXIiOiJjb3BpbG90IiwicmVxdWVzdGVkX21vZGVsIjoiZ3B0LTUuNCJ9LCJncmFkZXIiOnsicHJvdmlkZXIiOiJjb3BpbG90IiwicmVxdWVzdGVkX21vZGVsIjoiZ3B0LTUuNCJ9fX0=",
+    "validate_error": "",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "4",
+        "value": 4
+      }
+    ]
+  },
+  {
+    "name": "verbatim-text",
+    "input": "{\"scores\":{\"a\":4.0,\"b\":4,\"c\":4.50},\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6NC4wLCJiIjo0LCJjIjo0LjUwfSwiZ3JhZGluZyI6eyJtZXRob2QiOiJzZXBhcmF0ZS1wcm92aWRlci12MSIsInN1YmplY3QiOnsicHJvdmlkZXIiOiJjb3BpbG90IiwicmVxdWVzdGVkX21vZGVsIjoiZ3B0LTUuNCJ9LCJncmFkZXIiOnsicHJvdmlkZXIiOiJjb3BpbG90IiwicmVxdWVzdGVkX21vZGVsIjoiZ3B0LTUuNCJ9fX0=",
+    "validate_error": "",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "4.0",
+        "value": 4
+      },
+      {
+        "name": "b",
+        "text": "4",
+        "value": 4
+      },
+      {
+        "name": "c",
+        "text": "4.50",
+        "value": 4.5
+      }
+    ]
+  },
+  {
+    "name": "verbatim-exponent",
+    "input": "{\"scores\":{\"a\":4e0,\"b\":0.4E+1,\"c\":40e-1},\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6NGUwLCJiIjowLjRFKzEsImMiOjQwZS0xfSwiZ3JhZGluZyI6eyJtZXRob2QiOiJzZXBhcmF0ZS1wcm92aWRlci12MSIsInN1YmplY3QiOnsicHJvdmlkZXIiOiJjb3BpbG90IiwicmVxdWVzdGVkX21vZGVsIjoiZ3B0LTUuNCJ9LCJncmFkZXIiOnsicHJvdmlkZXIiOiJjb3BpbG90IiwicmVxdWVzdGVkX21vZGVsIjoiZ3B0LTUuNCJ9fX0=",
+    "validate_error": "",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "4e0",
+        "value": 4
+      },
+      {
+        "name": "b",
+        "text": "0.4E+1",
+        "value": 4
+      },
+      {
+        "name": "c",
+        "text": "40e-1",
+        "value": 4
+      }
+    ]
+  },
+  {
+    "name": "boundary-zero",
+    "input": "{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\",\"asset\":\"skills/intent/SKILL.md\",\"scenario\":\"happy\",\"scores\":{\"a\":0},\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40IiwiYXNzZXQiOiJza2lsbHMvaW50ZW50L1NLSUxMLm1kIiwic2NlbmFyaW8iOiJoYXBweSIsInNjb3JlcyI6eyJhIjowfSwiZ3JhZGluZyI6eyJtZXRob2QiOiJzZXBhcmF0ZS1wcm92aWRlci12MSIsInN1YmplY3QiOnsicHJvdmlkZXIiOiJjb3BpbG90IiwicmVxdWVzdGVkX21vZGVsIjoiZ3B0LTUuNCJ9LCJncmFkZXIiOnsicHJvdmlkZXIiOiJjb3BpbG90IiwicmVxdWVzdGVkX21vZGVsIjoiZ3B0LTUuNCJ9fX0=",
+    "validate_error": "",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "0",
+        "value": 0
+      }
+    ]
+  },
+  {
+    "name": "boundary-five",
+    "input": "{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\",\"asset\":\"skills/intent/SKILL.md\",\"scenario\":\"happy\",\"scores\":{\"a\":5},\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40IiwiYXNzZXQiOiJza2lsbHMvaW50ZW50L1NLSUxMLm1kIiwic2NlbmFyaW8iOiJoYXBweSIsInNjb3JlcyI6eyJhIjo1fSwiZ3JhZGluZyI6eyJtZXRob2QiOiJzZXBhcmF0ZS1wcm92aWRlci12MSIsInN1YmplY3QiOnsicHJvdmlkZXIiOiJjb3BpbG90IiwicmVxdWVzdGVkX21vZGVsIjoiZ3B0LTUuNCJ9LCJncmFkZXIiOnsicHJvdmlkZXIiOiJjb3BpbG90IiwicmVxdWVzdGVkX21vZGVsIjoiZ3B0LTUuNCJ9fX0=",
+    "validate_error": "",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "5",
+        "value": 5
+      }
+    ]
+  },
+  {
+    "name": "boundary-five-point-zero",
+    "input": "{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\",\"asset\":\"skills/intent/SKILL.md\",\"scenario\":\"happy\",\"scores\":{\"a\":5.0},\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40IiwiYXNzZXQiOiJza2lsbHMvaW50ZW50L1NLSUxMLm1kIiwic2NlbmFyaW8iOiJoYXBweSIsInNjb3JlcyI6eyJhIjo1LjB9LCJncmFkaW5nIjp7Im1ldGhvZCI6InNlcGFyYXRlLXByb3ZpZGVyLXYxIiwic3ViamVjdCI6eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40In0sImdyYWRlciI6eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40In19fQ==",
+    "validate_error": "",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "5.0",
+        "value": 5
+      }
+    ]
+  },
+  {
+    "name": "negative-zero",
+    "input": "{\"scores\":{\"a\":-0},\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6LTB9LCJncmFkaW5nIjp7Im1ldGhvZCI6InNlcGFyYXRlLXByb3ZpZGVyLXYxIiwic3ViamVjdCI6eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40In0sImdyYWRlciI6eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40In19fQ==",
+    "validate_error": "",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "-0",
+        "value": -0
+      }
+    ]
+  },
+  {
+    "name": "underflow",
+    "input": "{\"scores\":{\"a\":1e-999},\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6MWUtOTk5fSwiZ3JhZGluZyI6eyJtZXRob2QiOiJzZXBhcmF0ZS1wcm92aWRlci12MSIsInN1YmplY3QiOnsicHJvdmlkZXIiOiJjb3BpbG90IiwicmVxdWVzdGVkX21vZGVsIjoiZ3B0LTUuNCJ9LCJncmFkZXIiOnsicHJvdmlkZXIiOiJjb3BpbG90IiwicmVxdWVzdGVkX21vZGVsIjoiZ3B0LTUuNCJ9fX0=",
+    "validate_error": "",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "1e-999",
+        "value": 0
+      }
+    ]
+  },
+  {
+    "name": "overflow",
+    "input": "{\"scores\":{\"a\":1e999}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6MWU5OTl9fQ==",
+    "validate_error": "score a is not a number: strconv.ParseFloat: parsing \"1e999\": value out of range",
+    "scores_error": "score a is not a number: strconv.ParseFloat: parsing \"1e999\": value out of range"
+  },
+  {
+    "name": "unknown-fields-ignored",
+    "input": "{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\",\"asset\":\"skills/intent/SKILL.md\",\"scenario\":\"happy\",\"scores\":{\"a\":4},\"note\":[1,{\"x\":null}],\"evidence\":{},\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40IiwiYXNzZXQiOiJza2lsbHMvaW50ZW50L1NLSUxMLm1kIiwic2NlbmFyaW8iOiJoYXBweSIsInNjb3JlcyI6eyJhIjo0fSwibm90ZSI6WzEseyJ4IjpudWxsfV0sImV2aWRlbmNlIjp7fSwiZ3JhZGluZyI6eyJtZXRob2QiOiJzZXBhcmF0ZS1wcm92aWRlci12MSIsInN1YmplY3QiOnsicHJvdmlkZXIiOiJjb3BpbG90IiwicmVxdWVzdGVkX21vZGVsIjoiZ3B0LTUuNCJ9LCJncmFkZXIiOnsicHJvdmlkZXIiOiJjb3BpbG90IiwicmVxdWVzdGVkX21vZGVsIjoiZ3B0LTUuNCJ9fX0=",
+    "validate_error": "",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "4",
+        "value": 4
+      }
+    ]
+  },
+  {
+    "name": "absent-fields",
+    "input": "{\"scores\":{\"a\":4},\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6NH0sImdyYWRpbmciOnsibWV0aG9kIjoic2VwYXJhdGUtcHJvdmlkZXItdjEiLCJzdWJqZWN0Ijp7InByb3ZpZGVyIjoiY29waWxvdCIsInJlcXVlc3RlZF9tb2RlbCI6ImdwdC01LjQifSwiZ3JhZGVyIjp7InByb3ZpZGVyIjoiY29waWxvdCIsInJlcXVlc3RlZF9tb2RlbCI6ImdwdC01LjQifX19",
+    "validate_error": "",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "4",
+        "value": 4
+      }
+    ]
+  },
+  {
+    "name": "string-integer",
+    "input": "{\"scores\":{\"a\":\"4\"},\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6IjQifSwiZ3JhZGluZyI6eyJtZXRob2QiOiJzZXBhcmF0ZS1wcm92aWRlci12MSIsInN1YmplY3QiOnsicHJvdmlkZXIiOiJjb3BpbG90IiwicmVxdWVzdGVkX21vZGVsIjoiZ3B0LTUuNCJ9LCJncmFkZXIiOnsicHJvdmlkZXIiOiJjb3BpbG90IiwicmVxdWVzdGVkX21vZGVsIjoiZ3B0LTUuNCJ9fX0=",
+    "validate_error": "",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "4",
+        "value": 4
+      }
+    ]
+  },
+  {
+    "name": "string-decimal",
+    "input": "{\"scores\":{\"a\":\"4.0\"},\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6IjQuMCJ9LCJncmFkaW5nIjp7Im1ldGhvZCI6InNlcGFyYXRlLXByb3ZpZGVyLXYxIiwic3ViamVjdCI6eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40In0sImdyYWRlciI6eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40In19fQ==",
+    "validate_error": "",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "4.0",
+        "value": 4
+      }
+    ]
+  },
+  {
+    "name": "string-exponent",
+    "input": "{\"scores\":{\"a\":\"4e0\"},\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6IjRlMCJ9LCJncmFkaW5nIjp7Im1ldGhvZCI6InNlcGFyYXRlLXByb3ZpZGVyLXYxIiwic3ViamVjdCI6eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40In0sImdyYWRlciI6eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40In19fQ==",
+    "validate_error": "",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "4e0",
+        "value": 4
+      }
+    ]
+  },
+  {
+    "name": "string-overflow",
+    "input": "{\"scores\":{\"a\":\"1e999\"}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6IjFlOTk5In19",
+    "validate_error": "score a is not a number: strconv.ParseFloat: parsing \"1e999\": value out of range",
+    "scores_error": "score a is not a number: strconv.ParseFloat: parsing \"1e999\": value out of range"
+  },
+  {
+    "name": "string-escaped-digit",
+    "input": "{\"scores\":{\"a\":\"4\"},\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6IjQifSwiZ3JhZGluZyI6eyJtZXRob2QiOiJzZXBhcmF0ZS1wcm92aWRlci12MSIsInN1YmplY3QiOnsicHJvdmlkZXIiOiJjb3BpbG90IiwicmVxdWVzdGVkX21vZGVsIjoiZ3B0LTUuNCJ9LCJncmFkZXIiOnsicHJvdmlkZXIiOiJjb3BpbG90IiwicmVxdWVzdGVkX21vZGVsIjoiZ3B0LTUuNCJ9fX0=",
+    "validate_error": "",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "4",
+        "value": 4
+      }
+    ]
+  },
+  {
+    "name": "string-leading-space",
+    "input": "{\"scores\":{\"a\":\" 4\"}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6IiA0In19",
+    "validate_error": "json: cannot unmarshal string \" 4\" into Go value of type json.Number: invalid syntax",
+    "scores_error": "json: cannot unmarshal string \" 4\" into Go value of type json.Number: invalid syntax"
+  },
+  {
+    "name": "string-trailing-space",
+    "input": "{\"scores\":{\"a\":\"4 \"}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6IjQgIn19",
+    "validate_error": "json: cannot unmarshal string \"4 \" into Go value of type json.Number: invalid syntax",
+    "scores_error": "json: cannot unmarshal string \"4 \" into Go value of type json.Number: invalid syntax"
+  },
+  {
+    "name": "string-empty",
+    "input": "{\"scores\":{\"a\":\"\"}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6IiJ9fQ==",
+    "validate_error": "json: cannot unmarshal string \"\" into Go value of type json.Number: invalid syntax",
+    "scores_error": "json: cannot unmarshal string \"\" into Go value of type json.Number: invalid syntax"
+  },
+  {
+    "name": "string-minus",
+    "input": "{\"scores\":{\"a\":\"-\"}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6Ii0ifX0=",
+    "validate_error": "json: cannot unmarshal string \"-\" into Go value of type json.Number: invalid syntax",
+    "scores_error": "json: cannot unmarshal string \"-\" into Go value of type json.Number: invalid syntax"
+  },
+  {
+    "name": "string-plus",
+    "input": "{\"scores\":{\"a\":\"+4\"}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6Iis0In19",
+    "validate_error": "json: cannot unmarshal string \"+4\" into Go value of type json.Number: invalid syntax",
+    "scores_error": "json: cannot unmarshal string \"+4\" into Go value of type json.Number: invalid syntax"
+  },
+  {
+    "name": "string-leading-zero",
+    "input": "{\"scores\":{\"a\":\"04\"}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6IjA0In19",
+    "validate_error": "json: cannot unmarshal string \"04\" into Go value of type json.Number: invalid syntax",
+    "scores_error": "json: cannot unmarshal string \"04\" into Go value of type json.Number: invalid syntax"
+  },
+  {
+    "name": "string-trailing-dot",
+    "input": "{\"scores\":{\"a\":\"4.\"}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6IjQuIn19",
+    "validate_error": "json: cannot unmarshal string \"4.\" into Go value of type json.Number: invalid syntax",
+    "scores_error": "json: cannot unmarshal string \"4.\" into Go value of type json.Number: invalid syntax"
+  },
+  {
+    "name": "string-leading-dot",
+    "input": "{\"scores\":{\"a\":\".4\"}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6Ii40In19",
+    "validate_error": "json: cannot unmarshal string \".4\" into Go value of type json.Number: invalid syntax",
+    "scores_error": "json: cannot unmarshal string \".4\" into Go value of type json.Number: invalid syntax"
+  },
+  {
+    "name": "string-nan",
+    "input": "{\"scores\":{\"a\":\"NaN\"}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6Ik5hTiJ9fQ==",
+    "validate_error": "json: cannot unmarshal string \"NaN\" into Go value of type json.Number: invalid syntax",
+    "scores_error": "json: cannot unmarshal string \"NaN\" into Go value of type json.Number: invalid syntax"
+  },
+  {
+    "name": "string-infinity",
+    "input": "{\"scores\":{\"a\":\"Infinity\"}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6IkluZmluaXR5In19",
+    "validate_error": "json: cannot unmarshal string \"Infinity\" into Go value of type json.Number: invalid syntax",
+    "scores_error": "json: cannot unmarshal string \"Infinity\" into Go value of type json.Number: invalid syntax"
+  },
+  {
+    "name": "string-hex",
+    "input": "{\"scores\":{\"a\":\"0x4\"}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6IjB4NCJ9fQ==",
+    "validate_error": "json: cannot unmarshal string \"0x4\" into Go value of type json.Number: invalid syntax",
+    "scores_error": "json: cannot unmarshal string \"0x4\" into Go value of type json.Number: invalid syntax"
+  },
+  {
+    "name": "quote-x",
+    "input": "{\"scores\":{\"a\":\"x\"}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6IngifX0=",
+    "validate_error": "json: cannot unmarshal string \"x\" into Go value of type json.Number: invalid syntax",
+    "scores_error": "json: cannot unmarshal string \"x\" into Go value of type json.Number: invalid syntax"
+  },
+  {
+    "name": "quote-escaped-slash",
+    "input": "{\"scores\":{\"a\":\"x\\/\"}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6InhcLyJ9fQ==",
+    "validate_error": "json: cannot unmarshal string \"x\\/\" into Go value of type json.Number: invalid syntax",
+    "scores_error": "json: cannot unmarshal string \"x\\/\" into Go value of type json.Number: invalid syntax"
+  },
+  {
+    "name": "quote-escaped-newline",
+    "input": "{\"scores\":{\"a\":\"x\\n\"}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6InhcbiJ9fQ==",
+    "validate_error": "json: cannot unmarshal string \"x\\n\" into Go value of type json.Number: invalid syntax",
+    "scores_error": "json: cannot unmarshal string \"x\\n\" into Go value of type json.Number: invalid syntax"
+  },
+  {
+    "name": "quote-escaped-control",
+    "input": "{\"scores\":{\"a\":\"x\\u0001\"}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6InhcdTAwMDEifX0=",
+    "validate_error": "json: cannot unmarshal string \"x\\u0001\" into Go value of type json.Number: invalid syntax",
+    "scores_error": "json: cannot unmarshal string \"x\\u0001\" into Go value of type json.Number: invalid syntax"
+  },
+  {
+    "name": "quote-escaped-quote",
+    "input": "{\"scores\":{\"a\":\"x\\\"y\"}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6InhcInkifX0=",
+    "validate_error": "json: cannot unmarshal string \"x\\\"y\" into Go value of type json.Number: invalid syntax",
+    "scores_error": "json: cannot unmarshal string \"x\\\"y\" into Go value of type json.Number: invalid syntax"
+  },
+  {
+    "name": "quote-escaped-backslash",
+    "input": "{\"scores\":{\"a\":\"x\\\\y\"}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6InhcXHkifX0=",
+    "validate_error": "json: cannot unmarshal string \"x\\\\y\" into Go value of type json.Number: invalid syntax",
+    "scores_error": "json: cannot unmarshal string \"x\\\\y\" into Go value of type json.Number: invalid syntax"
+  },
+  {
+    "name": "quote-escaped-e-acute",
+    "input": "{\"scores\":{\"a\":\"\\u00e9\"}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6Ilx1MDBlOSJ9fQ==",
+    "validate_error": "json: cannot unmarshal string \"\\u00e9\" into Go value of type json.Number: invalid syntax",
+    "scores_error": "json: cannot unmarshal string \"\\u00e9\" into Go value of type json.Number: invalid syntax"
+  },
+  {
+    "name": "quote-raw-e-acute",
+    "input": "{\"scores\":{\"a\":\"\u00e9\"}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6IsOpIn19",
+    "validate_error": "json: cannot unmarshal string \"\u00e9\" into Go value of type json.Number: invalid syntax",
+    "scores_error": "json: cannot unmarshal string \"\u00e9\" into Go value of type json.Number: invalid syntax"
+  },
+  {
+    "name": "quote-raw-invalid-byte",
+    "input": "{\"scores\":{\"a\":\"x\ufffdy\"}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6Inj/eSJ9fQ==",
+    "validate_error": "json: cannot unmarshal string \"x\ufffdy\" into Go value of type json.Number: invalid syntax",
+    "scores_error": "json: cannot unmarshal string \"x\ufffdy\" into Go value of type json.Number: invalid syntax"
+  },
+  {
+    "name": "quote-lone-surrogate",
+    "input": "{\"scores\":{\"a\":\"\\ud800\"}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6Ilx1ZDgwMCJ9fQ==",
+    "validate_error": "json: cannot unmarshal string \"\\ud800\" into Go value of type json.Number: invalid syntax",
+    "scores_error": "json: cannot unmarshal string \"\\ud800\" into Go value of type json.Number: invalid syntax"
+  },
+  {
+    "name": "quote-raw-line-separator",
+    "input": "{\"scores\":{\"a\":\"\u2028\"}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6IuKAqCJ9fQ==",
+    "validate_error": "json: cannot unmarshal string \"\u2028\" into Go value of type json.Number: invalid syntax",
+    "scores_error": "json: cannot unmarshal string \"\u2028\" into Go value of type json.Number: invalid syntax"
+  },
+  {
+    "name": "quote-escaped-line-separator",
+    "input": "{\"scores\":{\"a\":\"\\u2028\"}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6Ilx1MjAyOCJ9fQ==",
+    "validate_error": "json: cannot unmarshal string \"\\u2028\" into Go value of type json.Number: invalid syntax",
+    "scores_error": "json: cannot unmarshal string \"\\u2028\" into Go value of type json.Number: invalid syntax"
+  },
+  {
+    "name": "quote-raw-zero-width-space",
+    "input": "{\"scores\":{\"a\":\"\u200b\"}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6IuKAiyJ9fQ==",
+    "validate_error": "json: cannot unmarshal string \"\u200b\" into Go value of type json.Number: invalid syntax",
+    "scores_error": "json: cannot unmarshal string \"\u200b\" into Go value of type json.Number: invalid syntax"
+  },
+  {
+    "name": "quote-html",
+    "input": "{\"scores\":{\"a\":\"\u003c\u0026\u003e\"}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6IjwmPiJ9fQ==",
+    "validate_error": "json: cannot unmarshal string \"\u003c\u0026\u003e\" into Go value of type json.Number: invalid syntax",
+    "scores_error": "json: cannot unmarshal string \"\u003c\u0026\u003e\" into Go value of type json.Number: invalid syntax"
+  },
+  {
+    "name": "quote-mixed",
+    "input": "{\"scores\":{\"a\":\"\\u00e9\\u0001\\\"x\"}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6Ilx1MDBlOVx1MDAwMVwieCJ9fQ==",
+    "validate_error": "json: cannot unmarshal string \"\\u00e9\\u0001\\\"x\" into Go value of type json.Number: invalid syntax",
+    "scores_error": "json: cannot unmarshal string \"\\u00e9\\u0001\\\"x\" into Go value of type json.Number: invalid syntax"
+  },
+  {
+    "name": "quote-space",
+    "input": "{\"scores\":{\"a\":\" \"}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6IiAifX0=",
+    "validate_error": "json: cannot unmarshal string \" \" into Go value of type json.Number: invalid syntax",
+    "scores_error": "json: cannot unmarshal string \" \" into Go value of type json.Number: invalid syntax"
+  },
+  {
+    "name": "score-null",
+    "input": "{\"scores\":{\"a\":null}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6bnVsbH19",
+    "validate_error": "score a is not a number: strconv.ParseFloat: parsing \"\": invalid syntax",
+    "scores_error": "score a is not a number: strconv.ParseFloat: parsing \"\": invalid syntax"
+  },
+  {
+    "name": "score-true",
+    "input": "{\"scores\":{\"a\":true}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6dHJ1ZX19",
+    "validate_error": "json: cannot unmarshal bool into Go value of type json.Number",
+    "scores_error": "json: cannot unmarshal bool into Go value of type json.Number"
+  },
+  {
+    "name": "score-false",
+    "input": "{\"scores\":{\"a\":false}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6ZmFsc2V9fQ==",
+    "validate_error": "json: cannot unmarshal bool into Go value of type json.Number",
+    "scores_error": "json: cannot unmarshal bool into Go value of type json.Number"
+  },
+  {
+    "name": "score-object",
+    "input": "{\"scores\":{\"a\":{}}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6e319fQ==",
+    "validate_error": "json: cannot unmarshal object into Go value of type json.Number",
+    "scores_error": "json: cannot unmarshal object into Go value of type json.Number"
+  },
+  {
+    "name": "score-array",
+    "input": "{\"scores\":{\"a\":[]}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6W119fQ==",
+    "validate_error": "json: cannot unmarshal array into Go value of type json.Number",
+    "scores_error": "json: cannot unmarshal array into Go value of type json.Number"
+  },
+  {
+    "name": "score-duplicate-last-wins",
+    "input": "{\"scores\":{\"a\":4,\"a\":3},\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6NCwiYSI6M30sImdyYWRpbmciOnsibWV0aG9kIjoic2VwYXJhdGUtcHJvdmlkZXItdjEiLCJzdWJqZWN0Ijp7InByb3ZpZGVyIjoiY29waWxvdCIsInJlcXVlc3RlZF9tb2RlbCI6ImdwdC01LjQifSwiZ3JhZGVyIjp7InByb3ZpZGVyIjoiY29waWxvdCIsInJlcXVlc3RlZF9tb2RlbCI6ImdwdC01LjQifX19",
+    "validate_error": "",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "3",
+        "value": 3
+      }
+    ]
+  },
+  {
+    "name": "score-keys-case-sensitive",
+    "input": "{\"scores\":{\"A\":4,\"a\":3},\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJzY29yZXMiOnsiQSI6NCwiYSI6M30sImdyYWRpbmciOnsibWV0aG9kIjoic2VwYXJhdGUtcHJvdmlkZXItdjEiLCJzdWJqZWN0Ijp7InByb3ZpZGVyIjoiY29waWxvdCIsInJlcXVlc3RlZF9tb2RlbCI6ImdwdC01LjQifSwiZ3JhZGVyIjp7InByb3ZpZGVyIjoiY29waWxvdCIsInJlcXVlc3RlZF9tb2RlbCI6ImdwdC01LjQifX19",
+    "validate_error": "",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "A",
+        "text": "4",
+        "value": 4
+      },
+      {
+        "name": "a",
+        "text": "3",
+        "value": 3
+      }
+    ]
+  },
+  {
+    "name": "key-upper",
+    "input": "{\"SCORES\":{\"a\":4},\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJTQ09SRVMiOnsiYSI6NH0sImdyYWRpbmciOnsibWV0aG9kIjoic2VwYXJhdGUtcHJvdmlkZXItdjEiLCJzdWJqZWN0Ijp7InByb3ZpZGVyIjoiY29waWxvdCIsInJlcXVlc3RlZF9tb2RlbCI6ImdwdC01LjQifSwiZ3JhZGVyIjp7InByb3ZpZGVyIjoiY29waWxvdCIsInJlcXVlc3RlZF9tb2RlbCI6ImdwdC01LjQifX19",
+    "validate_error": "",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "4",
+        "value": 4
+      }
+    ]
+  },
+  {
+    "name": "key-long-s",
+    "input": "{\"\u017fcores\":{\"a\":4},\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyLFv2NvcmVzIjp7ImEiOjR9LCJncmFkaW5nIjp7Im1ldGhvZCI6InNlcGFyYXRlLXByb3ZpZGVyLXYxIiwic3ViamVjdCI6eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40In0sImdyYWRlciI6eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40In19fQ==",
+    "validate_error": "",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "4",
+        "value": 4
+      }
+    ]
+  },
+  {
+    "name": "key-title",
+    "input": "{\"Scores\":{\"a\":4},\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJTY29yZXMiOnsiYSI6NH0sImdyYWRpbmciOnsibWV0aG9kIjoic2VwYXJhdGUtcHJvdmlkZXItdjEiLCJzdWJqZWN0Ijp7InByb3ZpZGVyIjoiY29waWxvdCIsInJlcXVlc3RlZF9tb2RlbCI6ImdwdC01LjQifSwiZ3JhZGVyIjp7InByb3ZpZGVyIjoiY29waWxvdCIsInJlcXVlc3RlZF9tb2RlbCI6ImdwdC01LjQifX19",
+    "validate_error": "",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "4",
+        "value": 4
+      }
+    ]
+  },
+  {
+    "name": "scores-merge-case",
+    "input": "{\"scores\":{\"a\":4},\"Scores\":{\"b\":3},\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6NH0sIlNjb3JlcyI6eyJiIjozfSwiZ3JhZGluZyI6eyJtZXRob2QiOiJzZXBhcmF0ZS1wcm92aWRlci12MSIsInN1YmplY3QiOnsicHJvdmlkZXIiOiJjb3BpbG90IiwicmVxdWVzdGVkX21vZGVsIjoiZ3B0LTUuNCJ9LCJncmFkZXIiOnsicHJvdmlkZXIiOiJjb3BpbG90IiwicmVxdWVzdGVkX21vZGVsIjoiZ3B0LTUuNCJ9fX0=",
+    "validate_error": "",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "4",
+        "value": 4
+      },
+      {
+        "name": "b",
+        "text": "3",
+        "value": 3
+      }
+    ]
+  },
+  {
+    "name": "scores-merge-same",
+    "input": "{\"scores\":{\"a\":4},\"scores\":{\"b\":3},\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6NH0sInNjb3JlcyI6eyJiIjozfSwiZ3JhZGluZyI6eyJtZXRob2QiOiJzZXBhcmF0ZS1wcm92aWRlci12MSIsInN1YmplY3QiOnsicHJvdmlkZXIiOiJjb3BpbG90IiwicmVxdWVzdGVkX21vZGVsIjoiZ3B0LTUuNCJ9LCJncmFkZXIiOnsicHJvdmlkZXIiOiJjb3BpbG90IiwicmVxdWVzdGVkX21vZGVsIjoiZ3B0LTUuNCJ9fX0=",
+    "validate_error": "",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "4",
+        "value": 4
+      },
+      {
+        "name": "b",
+        "text": "3",
+        "value": 3
+      }
+    ]
+  },
+  {
+    "name": "scores-merge-overwrite",
+    "input": "{\"scores\":{\"a\":4},\"scores\":{\"a\":2},\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6NH0sInNjb3JlcyI6eyJhIjoyfSwiZ3JhZGluZyI6eyJtZXRob2QiOiJzZXBhcmF0ZS1wcm92aWRlci12MSIsInN1YmplY3QiOnsicHJvdmlkZXIiOiJjb3BpbG90IiwicmVxdWVzdGVkX21vZGVsIjoiZ3B0LTUuNCJ9LCJncmFkZXIiOnsicHJvdmlkZXIiOiJjb3BpbG90IiwicmVxdWVzdGVkX21vZGVsIjoiZ3B0LTUuNCJ9fX0=",
+    "validate_error": "",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "2",
+        "value": 2
+      }
+    ]
+  },
+  {
+    "name": "scores-merge-empty",
+    "input": "{\"scores\":{\"a\":4},\"scores\":{},\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6NH0sInNjb3JlcyI6e30sImdyYWRpbmciOnsibWV0aG9kIjoic2VwYXJhdGUtcHJvdmlkZXItdjEiLCJzdWJqZWN0Ijp7InByb3ZpZGVyIjoiY29waWxvdCIsInJlcXVlc3RlZF9tb2RlbCI6ImdwdC01LjQifSwiZ3JhZGVyIjp7InByb3ZpZGVyIjoiY29waWxvdCIsInJlcXVlc3RlZF9tb2RlbCI6ImdwdC01LjQifX19",
+    "validate_error": "",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "4",
+        "value": 4
+      }
+    ]
+  },
+  {
+    "name": "scores-null-reset",
+    "input": "{\"scores\":{\"a\":4},\"Scores\":null}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6NH0sIlNjb3JlcyI6bnVsbH0=",
+    "validate_error": "card has no scores",
+    "scores_error": "card has no scores"
+  },
+  {
+    "name": "scores-null-then-object",
+    "input": "{\"scores\":null,\"scores\":{\"b\":3},\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJzY29yZXMiOm51bGwsInNjb3JlcyI6eyJiIjozfSwiZ3JhZGluZyI6eyJtZXRob2QiOiJzZXBhcmF0ZS1wcm92aWRlci12MSIsInN1YmplY3QiOnsicHJvdmlkZXIiOiJjb3BpbG90IiwicmVxdWVzdGVkX21vZGVsIjoiZ3B0LTUuNCJ9LCJncmFkZXIiOnsicHJvdmlkZXIiOiJjb3BpbG90IiwicmVxdWVzdGVkX21vZGVsIjoiZ3B0LTUuNCJ9fX0=",
+    "validate_error": "",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "b",
+        "text": "3",
+        "value": 3
+      }
+    ]
+  },
+  {
+    "name": "scores-error-sticks",
+    "input": "{\"scores\":{\"a\":true},\"scores\":{\"a\":4}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6dHJ1ZX0sInNjb3JlcyI6eyJhIjo0fX0=",
+    "validate_error": "json: cannot unmarshal bool into Go value of type json.Number",
+    "scores_error": "json: cannot unmarshal bool into Go value of type json.Number"
+  },
+  {
+    "name": "scores-first-error-bool",
+    "input": "{\"scores\":{\"a\":true,\"b\":\"x\"}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6dHJ1ZSwiYiI6IngifX0=",
+    "validate_error": "json: cannot unmarshal bool into Go value of type json.Number",
+    "scores_error": "json: cannot unmarshal bool into Go value of type json.Number"
+  },
+  {
+    "name": "scores-first-error-string",
+    "input": "{\"scores\":{\"a\":\"x\",\"b\":true}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6IngiLCJiIjp0cnVlfX0=",
+    "validate_error": "json: cannot unmarshal string \"x\" into Go value of type json.Number: invalid syntax",
+    "scores_error": "json: cannot unmarshal string \"x\" into Go value of type json.Number: invalid syntax"
+  },
+  {
+    "name": "scores-string",
+    "input": "{\"scores\":\"x\"}",
+    "input_base64": "eyJzY29yZXMiOiJ4In0=",
+    "validate_error": "json: cannot unmarshal string into Go struct field .scores of type map[string]json.Number",
+    "scores_error": "json: cannot unmarshal string into Go struct field .scores of type map[string]json.Number"
+  },
+  {
+    "name": "scores-number",
+    "input": "{\"scores\":4}",
+    "input_base64": "eyJzY29yZXMiOjR9",
+    "validate_error": "json: cannot unmarshal number into Go struct field .scores of type map[string]json.Number",
+    "scores_error": "json: cannot unmarshal number into Go struct field .scores of type map[string]json.Number"
+  },
+  {
+    "name": "scores-array",
+    "input": "{\"scores\":[1]}",
+    "input_base64": "eyJzY29yZXMiOlsxXX0=",
+    "validate_error": "json: cannot unmarshal array into Go struct field .scores of type map[string]json.Number",
+    "scores_error": "json: cannot unmarshal array into Go struct field .scores of type map[string]json.Number"
+  },
+  {
+    "name": "scores-bool",
+    "input": "{\"scores\":true}",
+    "input_base64": "eyJzY29yZXMiOnRydWV9",
+    "validate_error": "json: cannot unmarshal bool into Go struct field .scores of type map[string]json.Number",
+    "scores_error": "json: cannot unmarshal bool into Go struct field .scores of type map[string]json.Number"
+  },
+  {
+    "name": "scores-upper-string",
+    "input": "{\"SCORES\":\"x\"}",
+    "input_base64": "eyJTQ09SRVMiOiJ4In0=",
+    "validate_error": "json: cannot unmarshal string into Go struct field .SCORES of type map[string]json.Number",
+    "scores_error": "json: cannot unmarshal string into Go struct field .SCORES of type map[string]json.Number"
+  },
+  {
+    "name": "scores-type-then-field-type",
+    "input": "{\"scores\":\"x\",\"provider\":true}",
+    "input_base64": "eyJzY29yZXMiOiJ4IiwicHJvdmlkZXIiOnRydWV9",
+    "validate_error": "json: cannot unmarshal string into Go struct field .scores of type map[string]json.Number",
+    "scores_error": "json: cannot unmarshal string into Go struct field .scores of type map[string]json.Number"
+  },
+  {
+    "name": "top-array",
+    "input": "[]",
+    "input_base64": "W10=",
+    "validate_error": "json: cannot unmarshal array into Go value of type struct { Provider jsontext.Value \"json:\\\"provider\\\"\"; Model jsontext.Value \"json:\\\"requested_model\\\"\"; Asset jsontext.Value \"json:\\\"asset\\\"\"; Scenario jsontext.Value \"json:\\\"scenario\\\"\"; Scores map[string]json.Number \"json:\\\"scores\\\"\" }",
+    "scores_error": "json: cannot unmarshal array into Go value of type struct { Scores map[string]json.Number \"json:\\\"scores\\\"\" }"
+  },
+  {
+    "name": "top-string",
+    "input": "\"x\"",
+    "input_base64": "Ingi",
+    "validate_error": "json: cannot unmarshal string into Go value of type struct { Provider jsontext.Value \"json:\\\"provider\\\"\"; Model jsontext.Value \"json:\\\"requested_model\\\"\"; Asset jsontext.Value \"json:\\\"asset\\\"\"; Scenario jsontext.Value \"json:\\\"scenario\\\"\"; Scores map[string]json.Number \"json:\\\"scores\\\"\" }",
+    "scores_error": "json: cannot unmarshal string into Go value of type struct { Scores map[string]json.Number \"json:\\\"scores\\\"\" }"
+  },
+  {
+    "name": "top-number",
+    "input": "4",
+    "input_base64": "NA==",
+    "validate_error": "json: cannot unmarshal number into Go value of type struct { Provider jsontext.Value \"json:\\\"provider\\\"\"; Model jsontext.Value \"json:\\\"requested_model\\\"\"; Asset jsontext.Value \"json:\\\"asset\\\"\"; Scenario jsontext.Value \"json:\\\"scenario\\\"\"; Scores map[string]json.Number \"json:\\\"scores\\\"\" }",
+    "scores_error": "json: cannot unmarshal number into Go value of type struct { Scores map[string]json.Number \"json:\\\"scores\\\"\" }"
+  },
+  {
+    "name": "top-bool",
+    "input": "true",
+    "input_base64": "dHJ1ZQ==",
+    "validate_error": "json: cannot unmarshal bool into Go value of type struct { Provider jsontext.Value \"json:\\\"provider\\\"\"; Model jsontext.Value \"json:\\\"requested_model\\\"\"; Asset jsontext.Value \"json:\\\"asset\\\"\"; Scenario jsontext.Value \"json:\\\"scenario\\\"\"; Scores map[string]json.Number \"json:\\\"scores\\\"\" }",
+    "scores_error": "json: cannot unmarshal bool into Go value of type struct { Scores map[string]json.Number \"json:\\\"scores\\\"\" }"
+  },
+  {
+    "name": "top-null",
+    "input": "null",
+    "input_base64": "bnVsbA==",
+    "validate_error": "card has no scores",
+    "scores_error": "card has no scores"
+  },
+  {
+    "name": "scores-empty",
+    "input": "{\"scores\":{}}",
+    "input_base64": "eyJzY29yZXMiOnt9fQ==",
+    "validate_error": "card has no scores",
+    "scores_error": "card has no scores"
+  },
+  {
+    "name": "scores-missing",
+    "input": "{}",
+    "input_base64": "e30=",
+    "validate_error": "card has no scores",
+    "scores_error": "card has no scores"
+  },
+  {
+    "name": "scores-null",
+    "input": "{\"scores\":null}",
+    "input_base64": "eyJzY29yZXMiOm51bGx9",
+    "validate_error": "card has no scores",
+    "scores_error": "card has no scores"
+  },
+  {
+    "name": "empty",
+    "input": "",
+    "input_base64": "",
+    "validate_error": "unexpected end of JSON input",
+    "scores_error": "unexpected end of JSON input"
+  },
+  {
+    "name": "whitespace-only",
+    "input": " \n\t\r",
+    "input_base64": "IAoJDQ==",
+    "validate_error": "unexpected end of JSON input",
+    "scores_error": "unexpected end of JSON input"
+  },
+  {
+    "name": "cut-off",
+    "input": "{\"scores\":",
+    "input_base64": "eyJzY29yZXMiOg==",
+    "validate_error": "unexpected end of JSON input",
+    "scores_error": "unexpected end of JSON input"
+  },
+  {
+    "name": "cut-off-string",
+    "input": "{\"scores\":{\"a\":\"4",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6IjQ=",
+    "validate_error": "unexpected end of JSON input",
+    "scores_error": "unexpected end of JSON input"
+  },
+  {
+    "name": "trailing-object",
+    "input": "{\"scores\":{\"a\":4}} {}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6NH19IHt9",
+    "validate_error": "invalid character '{' after top-level value",
+    "scores_error": "invalid character '{' after top-level value"
+  },
+  {
+    "name": "trailing-x",
+    "input": "{\"scores\":{\"a\":4}} x",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6NH19IHg=",
+    "validate_error": "invalid character 'x' after top-level value",
+    "scores_error": "invalid character 'x' after top-level value"
+  },
+  {
+    "name": "trailing-whitespace",
+    "input": "{\"scores\":{\"a\":4},\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}} \n\t\r",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6NH0sImdyYWRpbmciOnsibWV0aG9kIjoic2VwYXJhdGUtcHJvdmlkZXItdjEiLCJzdWJqZWN0Ijp7InByb3ZpZGVyIjoiY29waWxvdCIsInJlcXVlc3RlZF9tb2RlbCI6ImdwdC01LjQifSwiZ3JhZGVyIjp7InByb3ZpZGVyIjoiY29waWxvdCIsInJlcXVlc3RlZF9tb2RlbCI6ImdwdC01LjQifX19IAoJDQ==",
+    "validate_error": "",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "4",
+        "value": 4
+      }
+    ]
+  },
+  {
+    "name": "trailing-after-type-error",
+    "input": "{\"scores\":{\"a\":true},\"x\":1 }  y",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6dHJ1ZX0sIngiOjEgfSAgeQ==",
+    "validate_error": "invalid character 'y' after top-level value",
+    "scores_error": "invalid character 'y' after top-level value"
+  },
+  {
+    "name": "trailing-after-scores-type-error",
+    "input": "{\"scores\":\"x\"}x",
+    "input_base64": "eyJzY29yZXMiOiJ4In14",
+    "validate_error": "invalid character 'x' after top-level value",
+    "scores_error": "invalid character 'x' after top-level value"
+  },
+  {
+    "name": "bad-literal",
+    "input": "{\"scores\":{\"a\":tru}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6dHJ1fX0=",
+    "validate_error": "invalid character '}' in literal true (expecting 'e')",
+    "scores_error": "invalid character '}' in literal true (expecting 'e')"
+  },
+  {
+    "name": "bad-number",
+    "input": "{\"scores\":{\"a\":4.}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6NC59fQ==",
+    "validate_error": "invalid character '}' in numeric literal",
+    "scores_error": "invalid character '}' in numeric literal"
+  },
+  {
+    "name": "bad-exponent",
+    "input": "{\"scores\":{\"a\":4e}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6NGV9fQ==",
+    "validate_error": "invalid character '}' in numeric literal",
+    "scores_error": "invalid character '}' in numeric literal"
+  },
+  {
+    "name": "bad-leading-zero",
+    "input": "{\"scores\":{\"a\":04}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6MDR9fQ==",
+    "validate_error": "invalid character '4' after object key:value pair",
+    "scores_error": "invalid character '4' after object key:value pair"
+  },
+  {
+    "name": "bad-plus",
+    "input": "{\"scores\":{\"a\":+4}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6KzR9fQ==",
+    "validate_error": "invalid character '+' looking for beginning of value",
+    "scores_error": "invalid character '+' looking for beginning of value"
+  },
+  {
+    "name": "bad-nan",
+    "input": "{\"scores\":{\"a\":NaN}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6TmFOfX0=",
+    "validate_error": "invalid character 'N' looking for beginning of value",
+    "scores_error": "invalid character 'N' looking for beginning of value"
+  },
+  {
+    "name": "leading-bom",
+    "input": "\ufeff{\"scores\":{\"a\":4}}",
+    "input_base64": "77u/eyJzY29yZXMiOnsiYSI6NH19",
+    "validate_error": "invalid character '\\ufeff' looking for beginning of value",
+    "scores_error": "invalid character '\\ufeff' looking for beginning of value"
+  },
+  {
+    "name": "raw-invalid-byte-key",
+    "input": "{\"scores\":{\"a\ufffd\":4},\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJzY29yZXMiOnsiYf8iOjR9LCJncmFkaW5nIjp7Im1ldGhvZCI6InNlcGFyYXRlLXByb3ZpZGVyLXYxIiwic3ViamVjdCI6eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40In0sImdyYWRlciI6eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40In19fQ==",
+    "validate_error": "",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a\ufffd",
+        "text": "4",
+        "value": 4
+      }
+    ]
+  },
+  {
+    "name": "raw-invalid-byte-provider",
+    "input": "{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\",\"asset\":\"skills/intent/SKILL.md\",\"scenario\":\"happy\",\"scores\":{\"a\":4},\"provider\":\"x\ufffd\",\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40IiwiYXNzZXQiOiJza2lsbHMvaW50ZW50L1NLSUxMLm1kIiwic2NlbmFyaW8iOiJoYXBweSIsInNjb3JlcyI6eyJhIjo0fSwicHJvdmlkZXIiOiJ4/yIsImdyYWRpbmciOnsibWV0aG9kIjoic2VwYXJhdGUtcHJvdmlkZXItdjEiLCJzdWJqZWN0Ijp7InByb3ZpZGVyIjoiY29waWxvdCIsInJlcXVlc3RlZF9tb2RlbCI6ImdwdC01LjQifSwiZ3JhZGVyIjp7InByb3ZpZGVyIjoiY29waWxvdCIsInJlcXVlc3RlZF9tb2RlbCI6ImdwdC01LjQifX19",
+    "validate_error": "provider mismatch: got \"x\ufffd\" want \"copilot\"",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "4",
+        "value": 4
+      }
+    ]
+  },
+  {
+    "name": "range-above",
+    "input": "{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\",\"asset\":\"skills/intent/SKILL.md\",\"scenario\":\"happy\",\"scores\":{\"a\":5.1},\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40IiwiYXNzZXQiOiJza2lsbHMvaW50ZW50L1NLSUxMLm1kIiwic2NlbmFyaW8iOiJoYXBweSIsInNjb3JlcyI6eyJhIjo1LjF9LCJncmFkaW5nIjp7Im1ldGhvZCI6InNlcGFyYXRlLXByb3ZpZGVyLXYxIiwic3ViamVjdCI6eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40In0sImdyYWRlciI6eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40In19fQ==",
+    "validate_error": "score a is outside 0..5",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "5.1",
+        "value": 5.1
+      }
+    ]
+  },
+  {
+    "name": "range-below",
+    "input": "{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\",\"asset\":\"skills/intent/SKILL.md\",\"scenario\":\"happy\",\"scores\":{\"a\":-0.1},\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40IiwiYXNzZXQiOiJza2lsbHMvaW50ZW50L1NLSUxMLm1kIiwic2NlbmFyaW8iOiJoYXBweSIsInNjb3JlcyI6eyJhIjotMC4xfSwiZ3JhZGluZyI6eyJtZXRob2QiOiJzZXBhcmF0ZS1wcm92aWRlci12MSIsInN1YmplY3QiOnsicHJvdmlkZXIiOiJjb3BpbG90IiwicmVxdWVzdGVkX21vZGVsIjoiZ3B0LTUuNCJ9LCJncmFkZXIiOnsicHJvdmlkZXIiOiJjb3BpbG90IiwicmVxdWVzdGVkX21vZGVsIjoiZ3B0LTUuNCJ9fX0=",
+    "validate_error": "score a is outside 0..5",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "-0.1",
+        "value": -0.1
+      }
+    ]
+  },
+  {
+    "name": "range-far-above",
+    "input": "{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\",\"asset\":\"skills/intent/SKILL.md\",\"scenario\":\"happy\",\"scores\":{\"a\":1e300},\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40IiwiYXNzZXQiOiJza2lsbHMvaW50ZW50L1NLSUxMLm1kIiwic2NlbmFyaW8iOiJoYXBweSIsInNjb3JlcyI6eyJhIjoxZTMwMH0sImdyYWRpbmciOnsibWV0aG9kIjoic2VwYXJhdGUtcHJvdmlkZXItdjEiLCJzdWJqZWN0Ijp7InByb3ZpZGVyIjoiY29waWxvdCIsInJlcXVlc3RlZF9tb2RlbCI6ImdwdC01LjQifSwiZ3JhZGVyIjp7InByb3ZpZGVyIjoiY29waWxvdCIsInJlcXVlc3RlZF9tb2RlbCI6ImdwdC01LjQifX19",
+    "validate_error": "score a is outside 0..5",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "1e300",
+        "value": 1e+300
+      }
+    ]
+  },
+  {
+    "name": "range-string-above",
+    "input": "{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\",\"asset\":\"skills/intent/SKILL.md\",\"scenario\":\"happy\",\"scores\":{\"a\":\"6\"},\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40IiwiYXNzZXQiOiJza2lsbHMvaW50ZW50L1NLSUxMLm1kIiwic2NlbmFyaW8iOiJoYXBweSIsInNjb3JlcyI6eyJhIjoiNiJ9LCJncmFkaW5nIjp7Im1ldGhvZCI6InNlcGFyYXRlLXByb3ZpZGVyLXYxIiwic3ViamVjdCI6eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40In0sImdyYWRlciI6eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40In19fQ==",
+    "validate_error": "score a is outside 0..5",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "6",
+        "value": 6
+      }
+    ]
+  },
+  {
+    "name": "provider-mismatch",
+    "input": "{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\",\"asset\":\"skills/intent/SKILL.md\",\"scenario\":\"happy\",\"scores\":{\"a\":4},\"provider\":\"codex\",\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40IiwiYXNzZXQiOiJza2lsbHMvaW50ZW50L1NLSUxMLm1kIiwic2NlbmFyaW8iOiJoYXBweSIsInNjb3JlcyI6eyJhIjo0fSwicHJvdmlkZXIiOiJjb2RleCIsImdyYWRpbmciOnsibWV0aG9kIjoic2VwYXJhdGUtcHJvdmlkZXItdjEiLCJzdWJqZWN0Ijp7InByb3ZpZGVyIjoiY29waWxvdCIsInJlcXVlc3RlZF9tb2RlbCI6ImdwdC01LjQifSwiZ3JhZGVyIjp7InByb3ZpZGVyIjoiY29waWxvdCIsInJlcXVlc3RlZF9tb2RlbCI6ImdwdC01LjQifX19",
+    "validate_error": "provider mismatch: got \"codex\" want \"copilot\"",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "4",
+        "value": 4
+      }
+    ]
+  },
+  {
+    "name": "provider-key-case",
+    "input": "{\"scores\":{\"a\":4},\"Provider\":\"codex\",\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6NH0sIlByb3ZpZGVyIjoiY29kZXgiLCJncmFkaW5nIjp7Im1ldGhvZCI6InNlcGFyYXRlLXByb3ZpZGVyLXYxIiwic3ViamVjdCI6eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40In0sImdyYWRlciI6eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40In19fQ==",
+    "validate_error": "provider mismatch: got \"codex\" want \"copilot\"",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "4",
+        "value": 4
+      }
+    ]
+  },
+  {
+    "name": "requested-model-mismatch",
+    "input": "{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\",\"asset\":\"skills/intent/SKILL.md\",\"scenario\":\"happy\",\"scores\":{\"a\":4},\"requested_model\":\"other\",\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40IiwiYXNzZXQiOiJza2lsbHMvaW50ZW50L1NLSUxMLm1kIiwic2NlbmFyaW8iOiJoYXBweSIsInNjb3JlcyI6eyJhIjo0fSwicmVxdWVzdGVkX21vZGVsIjoib3RoZXIiLCJncmFkaW5nIjp7Im1ldGhvZCI6InNlcGFyYXRlLXByb3ZpZGVyLXYxIiwic3ViamVjdCI6eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40In0sImdyYWRlciI6eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40In19fQ==",
+    "validate_error": "requested_model mismatch: got \"other\" want \"gpt-5.4\"",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "4",
+        "value": 4
+      }
+    ]
+  },
+  {
+    "name": "asset-mismatch",
+    "input": "{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\",\"asset\":\"skills/intent/SKILL.md\",\"scenario\":\"happy\",\"scores\":{\"a\":4},\"asset\":\"skills/gate/SKILL.md\",\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40IiwiYXNzZXQiOiJza2lsbHMvaW50ZW50L1NLSUxMLm1kIiwic2NlbmFyaW8iOiJoYXBweSIsInNjb3JlcyI6eyJhIjo0fSwiYXNzZXQiOiJza2lsbHMvZ2F0ZS9TS0lMTC5tZCIsImdyYWRpbmciOnsibWV0aG9kIjoic2VwYXJhdGUtcHJvdmlkZXItdjEiLCJzdWJqZWN0Ijp7InByb3ZpZGVyIjoiY29waWxvdCIsInJlcXVlc3RlZF9tb2RlbCI6ImdwdC01LjQifSwiZ3JhZGVyIjp7InByb3ZpZGVyIjoiY29waWxvdCIsInJlcXVlc3RlZF9tb2RlbCI6ImdwdC01LjQifX19",
+    "validate_error": "asset mismatch: got \"skills/gate/SKILL.md\" want \"skills/intent/SKILL.md\"",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "4",
+        "value": 4
+      }
+    ]
+  },
+  {
+    "name": "scenario-mismatch",
+    "input": "{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\",\"asset\":\"skills/intent/SKILL.md\",\"scenario\":\"happy\",\"scores\":{\"a\":4},\"scenario\":\"sad\",\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40IiwiYXNzZXQiOiJza2lsbHMvaW50ZW50L1NLSUxMLm1kIiwic2NlbmFyaW8iOiJoYXBweSIsInNjb3JlcyI6eyJhIjo0fSwic2NlbmFyaW8iOiJzYWQiLCJncmFkaW5nIjp7Im1ldGhvZCI6InNlcGFyYXRlLXByb3ZpZGVyLXYxIiwic3ViamVjdCI6eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40In0sImdyYWRlciI6eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40In19fQ==",
+    "validate_error": "scenario mismatch: got \"sad\" want \"happy\"",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "4",
+        "value": 4
+      }
+    ]
+  },
+  {
+    "name": "requested-model-null",
+    "input": "{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\",\"asset\":\"skills/intent/SKILL.md\",\"scenario\":\"happy\",\"scores\":{\"a\":4},\"requested_model\":null,\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40IiwiYXNzZXQiOiJza2lsbHMvaW50ZW50L1NLSUxMLm1kIiwic2NlbmFyaW8iOiJoYXBweSIsInNjb3JlcyI6eyJhIjo0fSwicmVxdWVzdGVkX21vZGVsIjpudWxsLCJncmFkaW5nIjp7Im1ldGhvZCI6InNlcGFyYXRlLXByb3ZpZGVyLXYxIiwic3ViamVjdCI6eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40In0sImdyYWRlciI6eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40In19fQ==",
+    "validate_error": "requested_model mismatch: got \"\" want \"gpt-5.4\"",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "4",
+        "value": 4
+      }
+    ]
+  },
+  {
+    "name": "provider-duplicate-null-last",
+    "input": "{\"scores\":{\"a\":4},\"provider\":\"claude\",\"provider\":null,\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6NH0sInByb3ZpZGVyIjoiY2xhdWRlIiwicHJvdmlkZXIiOm51bGwsImdyYWRpbmciOnsibWV0aG9kIjoic2VwYXJhdGUtcHJvdmlkZXItdjEiLCJzdWJqZWN0Ijp7InByb3ZpZGVyIjoiY29waWxvdCIsInJlcXVlc3RlZF9tb2RlbCI6ImdwdC01LjQifSwiZ3JhZGVyIjp7InByb3ZpZGVyIjoiY29waWxvdCIsInJlcXVlc3RlZF9tb2RlbCI6ImdwdC01LjQifX19",
+    "validate_error": "provider mismatch: got \"\" want \"copilot\"",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "4",
+        "value": 4
+      }
+    ]
+  },
+  {
+    "name": "provider-duplicate-valid-last",
+    "input": "{\"scores\":{\"a\":4},\"provider\":\"claude\",\"provider\":\"copilot\",\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6NH0sInByb3ZpZGVyIjoiY2xhdWRlIiwicHJvdmlkZXIiOiJjb3BpbG90IiwiZ3JhZGluZyI6eyJtZXRob2QiOiJzZXBhcmF0ZS1wcm92aWRlci12MSIsInN1YmplY3QiOnsicHJvdmlkZXIiOiJjb3BpbG90IiwicmVxdWVzdGVkX21vZGVsIjoiZ3B0LTUuNCJ9LCJncmFkZXIiOnsicHJvdmlkZXIiOiJjb3BpbG90IiwicmVxdWVzdGVkX21vZGVsIjoiZ3B0LTUuNCJ9fX0=",
+    "validate_error": "",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "4",
+        "value": 4
+      }
+    ]
+  },
+  {
+    "name": "provider-true",
+    "input": "{\"scores\":{\"a\":4},\"provider\":true,\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6NH0sInByb3ZpZGVyIjp0cnVlLCJncmFkaW5nIjp7Im1ldGhvZCI6InNlcGFyYXRlLXByb3ZpZGVyLXYxIiwic3ViamVjdCI6eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40In0sImdyYWRlciI6eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40In19fQ==",
+    "validate_error": "provider is not a string: json: cannot unmarshal bool into Go value of type string",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "4",
+        "value": 4
+      }
+    ]
+  },
+  {
+    "name": "provider-object",
+    "input": "{\"scores\":{\"a\":4},\"provider\":{},\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6NH0sInByb3ZpZGVyIjp7fSwiZ3JhZGluZyI6eyJtZXRob2QiOiJzZXBhcmF0ZS1wcm92aWRlci12MSIsInN1YmplY3QiOnsicHJvdmlkZXIiOiJjb3BpbG90IiwicmVxdWVzdGVkX21vZGVsIjoiZ3B0LTUuNCJ9LCJncmFkZXIiOnsicHJvdmlkZXIiOiJjb3BpbG90IiwicmVxdWVzdGVkX21vZGVsIjoiZ3B0LTUuNCJ9fX0=",
+    "validate_error": "provider is not a string: json: cannot unmarshal object into Go value of type string",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "4",
+        "value": 4
+      }
+    ]
+  },
+  {
+    "name": "provider-number",
+    "input": "{\"scores\":{\"a\":4},\"provider\":3,\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6NH0sInByb3ZpZGVyIjozLCJncmFkaW5nIjp7Im1ldGhvZCI6InNlcGFyYXRlLXByb3ZpZGVyLXYxIiwic3ViamVjdCI6eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40In0sImdyYWRlciI6eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40In19fQ==",
+    "validate_error": "provider is not a string: json: cannot unmarshal number into Go value of type string",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "4",
+        "value": 4
+      }
+    ]
+  },
+  {
+    "name": "provider-array",
+    "input": "{\"scores\":{\"a\":4},\"provider\":[],\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6NH0sInByb3ZpZGVyIjpbXSwiZ3JhZGluZyI6eyJtZXRob2QiOiJzZXBhcmF0ZS1wcm92aWRlci12MSIsInN1YmplY3QiOnsicHJvdmlkZXIiOiJjb3BpbG90IiwicmVxdWVzdGVkX21vZGVsIjoiZ3B0LTUuNCJ9LCJncmFkZXIiOnsicHJvdmlkZXIiOiJjb3BpbG90IiwicmVxdWVzdGVkX21vZGVsIjoiZ3B0LTUuNCJ9fX0=",
+    "validate_error": "provider is not a string: json: cannot unmarshal array into Go value of type string",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "4",
+        "value": 4
+      }
+    ]
+  },
+  {
+    "name": "asset-number",
+    "input": "{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\",\"asset\":\"skills/intent/SKILL.md\",\"scenario\":\"happy\",\"scores\":{\"a\":4},\"asset\":3,\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40IiwiYXNzZXQiOiJza2lsbHMvaW50ZW50L1NLSUxMLm1kIiwic2NlbmFyaW8iOiJoYXBweSIsInNjb3JlcyI6eyJhIjo0fSwiYXNzZXQiOjMsImdyYWRpbmciOnsibWV0aG9kIjoic2VwYXJhdGUtcHJvdmlkZXItdjEiLCJzdWJqZWN0Ijp7InByb3ZpZGVyIjoiY29waWxvdCIsInJlcXVlc3RlZF9tb2RlbCI6ImdwdC01LjQifSwiZ3JhZGVyIjp7InByb3ZpZGVyIjoiY29waWxvdCIsInJlcXVlc3RlZF9tb2RlbCI6ImdwdC01LjQifX19",
+    "validate_error": "asset is not a string: json: cannot unmarshal number into Go value of type string",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "4",
+        "value": 4
+      }
+    ]
+  },
+  {
+    "name": "scenario-escaped",
+    "input": "{\"scores\":{\"a\":4},\"scenario\":\"happy\",\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6NH0sInNjZW5hcmlvIjoiaGFwcHkiLCJncmFkaW5nIjp7Im1ldGhvZCI6InNlcGFyYXRlLXByb3ZpZGVyLXYxIiwic3ViamVjdCI6eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40In0sImdyYWRlciI6eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40In19fQ==",
+    "validate_error": "",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "4",
+        "value": 4
+      }
+    ]
+  },
+  {
+    "name": "provider-quoted",
+    "input": "{\"scores\":{\"a\":4},\"provider\":\"\\u00e9\\u0001 \",\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6NH0sInByb3ZpZGVyIjoiXHUwMGU5XHUwMDAxICIsImdyYWRpbmciOnsibWV0aG9kIjoic2VwYXJhdGUtcHJvdmlkZXItdjEiLCJzdWJqZWN0Ijp7InByb3ZpZGVyIjoiY29waWxvdCIsInJlcXVlc3RlZF9tb2RlbCI6ImdwdC01LjQifSwiZ3JhZGVyIjp7InByb3ZpZGVyIjoiY29waWxvdCIsInJlcXVlc3RlZF9tb2RlbCI6ImdwdC01LjQifX19",
+    "validate_error": "provider mismatch: got \"\u00e9\\x01 \" want \"copilot\"",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "4",
+        "value": 4
+      }
+    ]
+  },
+  {
+    "name": "provider-escaped-lone-surrogate",
+    "input": "{\"scores\":{\"a\":4},\"provider\":\"\\ud800\",\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6NH0sInByb3ZpZGVyIjoiXHVkODAwIiwiZ3JhZGluZyI6eyJtZXRob2QiOiJzZXBhcmF0ZS1wcm92aWRlci12MSIsInN1YmplY3QiOnsicHJvdmlkZXIiOiJjb3BpbG90IiwicmVxdWVzdGVkX21vZGVsIjoiZ3B0LTUuNCJ9LCJncmFkZXIiOnsicHJvdmlkZXIiOiJjb3BpbG90IiwicmVxdWVzdGVkX21vZGVsIjoiZ3B0LTUuNCJ9fX0=",
+    "validate_error": "provider mismatch: got \"\ufffd\" want \"copilot\"",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "4",
+        "value": 4
+      }
+    ]
+  },
+  {
+    "name": "field-order-provider-before-asset",
+    "input": "{\"scores\":{\"a\":4},\"asset\":\"x\",\"provider\":\"codex\",\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6NH0sImFzc2V0IjoieCIsInByb3ZpZGVyIjoiY29kZXgiLCJncmFkaW5nIjp7Im1ldGhvZCI6InNlcGFyYXRlLXByb3ZpZGVyLXYxIiwic3ViamVjdCI6eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40In0sImdyYWRlciI6eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40In19fQ==",
+    "validate_error": "provider mismatch: got \"codex\" want \"copilot\"",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "4",
+        "value": 4
+      }
+    ]
+  },
+  {
+    "name": "field-order-model-before-scenario",
+    "input": "{\"scores\":{\"a\":4},\"scenario\":\"x\",\"requested_model\":\"y\",\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6NH0sInNjZW5hcmlvIjoieCIsInJlcXVlc3RlZF9tb2RlbCI6InkiLCJncmFkaW5nIjp7Im1ldGhvZCI6InNlcGFyYXRlLXByb3ZpZGVyLXYxIiwic3ViamVjdCI6eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40In0sImdyYWRlciI6eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40In19fQ==",
+    "validate_error": "requested_model mismatch: got \"y\" want \"gpt-5.4\"",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "4",
+        "value": 4
+      }
+    ]
+  },
+  {
+    "name": "field-order-score-before-provider",
+    "input": "{\"scores\":{\"a\":6},\"provider\":\"codex\",\"grading\":{\"method\":\"separate-provider-v1\",\"subject\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"},\"grader\":{\"provider\":\"copilot\",\"requested_model\":\"gpt-5.4\"}}}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6Nn0sInByb3ZpZGVyIjoiY29kZXgiLCJncmFkaW5nIjp7Im1ldGhvZCI6InNlcGFyYXRlLXByb3ZpZGVyLXYxIiwic3ViamVjdCI6eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40In0sImdyYWRlciI6eyJwcm92aWRlciI6ImNvcGlsb3QiLCJyZXF1ZXN0ZWRfbW9kZWwiOiJncHQtNS40In19fQ==",
+    "validate_error": "score a is outside 0..5",
+    "scores_error": "",
+    "scores": [
+      {
+        "name": "a",
+        "text": "6",
+        "value": 6
+      }
+    ]
+  },
+  {
+    "name": "field-order-number-before-provider",
+    "input": "{\"scores\":{\"a\":1e999},\"provider\":\"codex\"}",
+    "input_base64": "eyJzY29yZXMiOnsiYSI6MWU5OTl9LCJwcm92aWRlciI6ImNvZGV4In0=",
+    "validate_error": "score a is not a number: strconv.ParseFloat: parsing \"1e999\": value out of range",
+    "scores_error": "score a is not a number: strconv.ParseFloat: parsing \"1e999\": value out of range"
+  },
+  {
+    "name": "field-order-no-scores-before-provider",
+    "input": "{\"scores\":{},\"provider\":\"codex\"}",
+    "input_base64": "eyJzY29yZXMiOnt9LCJwcm92aWRlciI6ImNvZGV4In0=",
+    "validate_error": "card has no scores",
+    "scores_error": "card has no scores"
+  }
+]

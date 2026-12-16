@@ -1,0 +1,61 @@
+name: Test Evals
+
+on:
+  # The engine shares the root manifests and lockfile and the tools test launcher, so a change to
+  # those inputs alone must still run the eval suite.
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/tools/src/evals/**"
+      - ".github/tools/src/scripts/node-test.ts"
+      - ".github/tools/package.json"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/test-evals.yml"
+  push:
+    branches: [main]
+    paths:
+      - ".github/tools/src/evals/**"
+      - ".github/tools/src/scripts/node-test.ts"
+      - ".github/tools/package.json"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/test-evals.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test / Evals
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26.12.1
+
+      - name: Install npm 12
+        run: npm install --global --ignore-scripts npm@12.2.2
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Verify without Go
+        run: |
+          npm run test:typecheck
+          npm run format:check
+          npm run test:boundaries
+          npm run test:evals

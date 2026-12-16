@@ -32,34 +32,19 @@ updates:
 
   - package-ecosystem: "npm"
     directory: "/"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-    cooldown:
-      default-days: 7
-    open-pull-requests-limit: 5
-    commit-message:
-      prefix: "chore(deps)"
-    groups:
-      npm-major:
-        patterns:
-          - "*"
-        update-types:
-          - "major"
-      npm-minor-patch:
-        patterns:
-          - "*"
-        update-types:
-          - "minor"
-          - "patch"
-
-  - package-ecosystem: "npm"
-    directory: "/.github/release"
+    # Every npm dependency is declared in the root package.json. Dependabot cannot
+    # open a pull request that edits a manifest under .github/, so a dependency
+    # declared in a workspace there would never be updated.
+    #
     # The release preset is held at major 9: 10.x needs conventional-changelog-writer
     # 9, which release-notes-generator 14 does not use. Move it by hand, with the
     # config.test.ts pin, once a generator release supports writer 9.
+    #
+    # @types/node follows the Node major in engines.node, so its major moves with that.
     ignore:
       - dependency-name: "conventional-changelog-conventionalcommits"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
     schedule:
       interval: "weekly"
@@ -69,38 +54,38 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: "chore(deps)"
+    # A dependency joins the first group it matches. The release packages run in
+    # the job that holds the App token, so they are reviewed apart from the dev
+    # tooling. koffi is in no group: its version is also declared in koffi-pin.ts,
+    # so its bump needs a source edit and would block a grouped pull request.
     groups:
-      release-npm-major:
+      npm-release-major:
         patterns:
-          - "*"
+          - "semantic-release"
+          - "@semantic-release/*"
+          - "conventional-changelog-*"
         update-types:
           - "major"
-      release-npm-minor-patch:
+      npm-release-minor-patch:
         patterns:
-          - "*"
+          - "semantic-release"
+          - "@semantic-release/*"
+          - "conventional-changelog-*"
         update-types:
           - "minor"
           - "patch"
-
-  - package-ecosystem: "npm"
-    directory: "/.github/tools/evals"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-    cooldown:
-      default-days: 7
-    open-pull-requests-limit: 5
-    commit-message:
-      prefix: "chore(deps)"
-    groups:
-      evals-npm-major:
+      npm-major:
         patterns:
           - "*"
+        exclude-patterns:
+          - "koffi"
         update-types:
           - "major"
-      evals-npm-minor-patch:
+      npm-minor-patch:
         patterns:
           - "*"
+        exclude-patterns:
+          - "koffi"
         update-types:
           - "minor"
           - "patch"

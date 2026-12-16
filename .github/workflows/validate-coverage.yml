@@ -173,9 +173,6 @@ jobs:
       - name: Install the pinned TypeScript toolchain
         run: npm ci --ignore-scripts
 
-      - name: Install the pinned release tooling
-        run: npm ci --ignore-scripts --prefix .github/release
-
       - name: Set up the TypeScript fixture toolchain
         uses: actions/setup-go@v7.1.0
         with:

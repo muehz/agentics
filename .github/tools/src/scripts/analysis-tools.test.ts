@@ -17,19 +17,25 @@ const repo = resolve(import.meta.dirname, "../../../..");
 const workspace = ".github/tools";
 const src = `${workspace}/src`;
 const runner = `${src}/scripts/analysis-tools.ts`;
-const pins = { oxlint: "1.98.0", knip: "6.56.0" } as const;
-type Tool = keyof typeof pins;
+const oxlintConfig = `${workspace}/.oxlintrc.json`;
+const knipConfig = `${workspace}/knip.json`;
 const manifest = JSON.parse(
   readFileSync(resolve(repo, "package.json"), "utf8"),
 ) as {
   scripts: Record<string, string>;
   devDependencies: Record<string, string>;
 };
+// Read from the manifest, so a dependency bump needs no matching edit here.
+const pins = {
+  oxlint: manifest.devDependencies.oxlint!,
+  knip: manifest.devDependencies.knip!,
+};
+type Tool = keyof typeof pins;
 
 test("the root npm scripts expose both TypeScript analyzers through check:tools", () => {
   assert.equal(manifest.scripts["check:tools"], `node ${runner}`);
   for (const [tool, version] of Object.entries(pins))
-    assert.equal(manifest.devDependencies[tool], version);
+    assert.match(version ?? "", /^\d+\.\d+\.\d+$/, tool);
 });
 
 function fixture(t: TestContext) {
@@ -53,7 +59,7 @@ function fixture(t: TestContext) {
     `${workspace}/package.json`,
     JSON.stringify({ name: "fixture-tools", type: "module" }),
   );
-  for (const config of [".oxlintrc.json", "knip.json"]) {
+  for (const config of [oxlintConfig, knipConfig]) {
     write(config, readFileSync(join(repo, config), "utf8"));
   }
 
@@ -132,6 +138,9 @@ jobs:
     ".github/scripts/cloud-setup.sh",
     `node ${src}/scripts/cloud-setup.ts\n`,
   );
+  for (const [, file] of entries.slice(3)) {
+    f.write(`${workspace}/${file}`, `console.log(${JSON.stringify(file)});`);
+  }
   return f;
 }
 
@@ -142,16 +151,94 @@ const entries = [
     "src/release/commands/asset-roster.ts",
   ],
   ["src/scripts/cloud-setup.ts", "src/scripts/cloud-setup.ts"],
+  ["src/evals/**/*.fixture.ts", "src/evals/sample.fixture.ts"],
+  [
+    "src/evals/compare/shims/shim-descendant-probe.ts",
+    "src/evals/compare/shims/shim-descendant-probe.ts",
+  ],
+  [
+    "src/evals/compare/shims/shim-suite-worker.ts",
+    "src/evals/compare/shims/shim-suite-worker.ts",
+  ],
+  [
+    "src/evals/compare/shims/shim-suite.ts",
+    "src/evals/compare/shims/shim-suite.ts",
+  ],
+  [
+    "src/evals/compare/shims/survivors-probe.ts",
+    "src/evals/compare/shims/survivors-probe.ts",
+  ],
+  [
+    "src/evals/process/testing/borrowed-stdin-probe.ts",
+    "src/evals/process/testing/borrowed-stdin-probe.ts",
+  ],
+  [
+    "src/evals/process/testing/borrowed-stdin-windows.ts",
+    "src/evals/process/testing/borrowed-stdin-windows.ts",
+  ],
+  [
+    "src/evals/process/testing/borrowed-stdin-worker.ts",
+    "src/evals/process/testing/borrowed-stdin-worker.ts",
+  ],
+  [
+    "src/evals/process/testing/compiler-smoke-windows.ts",
+    "src/evals/process/testing/compiler-smoke-windows.ts",
+  ],
+  [
+    "src/evals/process/testing/posix-lifecycle-container.ts",
+    "src/evals/process/testing/posix-lifecycle-container.ts",
+  ],
+  [
+    "src/evals/process/testing/process-prerequisite-probe.ts",
+    "src/evals/process/testing/process-prerequisite-probe.ts",
+  ],
+  [
+    "src/evals/process/testing/process-prerequisite-windows.ts",
+    "src/evals/process/testing/process-prerequisite-windows.ts",
+  ],
+  [
+    "src/evals/process/testing/process-prerequisite-worker.ts",
+    "src/evals/process/testing/process-prerequisite-worker.ts",
+  ],
+  [
+    "src/evals/process/testing/windows-containment-observation-deadline-runner.ts",
+    "src/evals/process/testing/windows-containment-observation-deadline-runner.ts",
+  ],
+  [
+    "src/evals/process/testing/windows-containment-witness-stub.ts",
+    "src/evals/process/testing/windows-containment-witness-stub.ts",
+  ],
+  [
+    "src/evals/provider/run-suite-worker.ts",
+    "src/evals/provider/run-suite-worker.ts",
+  ],
+  ["src/evals/provider/run-suite.ts", "src/evals/provider/run-suite.ts"],
+  [
+    "src/evals/provider/stdin-suite-worker.ts",
+    "src/evals/provider/stdin-suite-worker.ts",
+  ],
+  ["src/evals/provider/stdin-suite.ts", "src/evals/provider/stdin-suite.ts"],
+  [
+    "src/evals/testing/hook-guard-double.ts",
+    "src/evals/testing/hook-guard-double.ts",
+  ],
 ] as const;
+
+const lintIgnorePattern =
+  "src/evals/fixtures/execute/single-task-plan/files/src/limit.mjs";
+const lintIgnore = `${workspace}/${lintIgnorePattern}`;
 
 test("the analysis configs allow only documented roots and no suppressions", () => {
   const { $schema: _lintSchema, ...lint } = JSON.parse(
-    readFileSync(join(repo, ".oxlintrc.json"), "utf8"),
+    readFileSync(join(repo, oxlintConfig), "utf8"),
   );
   const { $schema: _knipSchema, ...knip } = JSON.parse(
-    readFileSync(join(repo, "knip.json"), "utf8"),
+    readFileSync(join(repo, knipConfig), "utf8"),
   );
-  assert.deepEqual(lint, { categories: { correctness: "warn" } });
+  assert.deepEqual(lint, {
+    categories: { correctness: "warn" },
+    ignorePatterns: [lintIgnorePattern],
+  });
   assert.deepEqual(knip, {
     workspaces: {
       [workspace]: {
@@ -197,22 +284,45 @@ test("the pinned tools accept CLI, test, workflow and dynamic entry points", (t)
 for (const [pattern, file] of entries) {
   test(`Knip needs ${pattern} to recognize its live caller`, (t) => {
     const f = realTools(t);
-    const original = readFileSync(join(f.cwd, "knip.json"), "utf8");
+    const original = readFileSync(join(f.cwd, knipConfig), "utf8");
     const config = JSON.parse(original);
     const tools = config.workspaces[workspace];
     tools.entry = tools.entry.filter((entry: string) => entry !== pattern);
-    f.write("knip.json", JSON.stringify(config));
+    f.write(knipConfig, JSON.stringify(config));
     const missing = f.run();
     assert.equal(missing.status, 1, missing.output);
     assert.ok(
       missing.output.includes(`knip: ${workspace}/${file}: files`),
       missing.output,
     );
-    f.write("knip.json", original);
+    f.write(knipConfig, original);
     const restored = f.run();
     assert.equal(restored.status, 0, restored.output);
   });
 }
+
+test("the installed Oxlint ignores the staged limit.mjs stub until the exclusion is removed", (t) => {
+  const f = realTools(t);
+  f.write(
+    lintIgnore,
+    "export function clampLimit(value, min, max) { if (value < min) return min; return value; }\n",
+  );
+  const ignored = f.run();
+  assert.equal(ignored.status, 0, ignored.output);
+  const original = readFileSync(join(f.cwd, oxlintConfig), "utf8");
+  const config = JSON.parse(original);
+  delete config.ignorePatterns;
+  f.write(oxlintConfig, JSON.stringify(config));
+  const reported = f.run();
+  assert.equal(reported.status, 1, reported.output);
+  assert.match(
+    reported.output,
+    /oxlint: \.github\/tools\/src\/evals\/fixtures\/execute\/single-task-plan\/files\/src\/limit\.mjs:1:\d+: .*no-unused-vars.*max/,
+  );
+  f.write(oxlintConfig, original);
+  const restored = f.run();
+  assert.equal(restored.status, 0, restored.output);
+});
 
 test("the installed Oxlint reports a warning in a test file as a finding", (t) => {
   const f = realTools(t);
@@ -246,6 +356,8 @@ test("a Knip suppressions file cannot hide unused tools files", (t) => {
   f.write(`${src}/orphan.ts`, "console.log('orphan');\n");
   const args = [
     "node_modules/knip/bin/knip.js",
+    "--config",
+    knipConfig,
     "--workspace",
     workspace,
     "--files",

@@ -17,7 +17,7 @@ import { checkEvalRecord } from "./eval-record.ts";
 import { applyTolerated } from "./eval-tolerated.ts";
 
 // Trust rule: the checkout being audited never supplies the code that audits it. The evals CLI this family runs is
-// the in-repo engine under the suite's own trusted checkout root (`<trusted>/.github/tools/evals/src/cli/main.ts`).
+// the in-repo engine under the suite's own trusted checkout root (`<trusted>/.github/tools/src/evals/cli/main.ts`).
 // The suite's root is computed from this module's location and from nothing else: never from `--repo`, a manifest, or
 // any file read from the audited checkout, and the audited checkout cannot set an environment variable. The retired
 // `AGX_CONFORMANCE_TOOLS` variable is not honoured as a trust source: setting it changes nothing.
@@ -33,10 +33,10 @@ export const NODE_FLAGS: readonly string[] = [
 ];
 
 /** The in-repo eval engine directory, relative to the trusted repository root. */
-const ENGINE_DIR = [".github", "tools", "evals"];
+const ENGINE_DIR = [".github", "tools", "src", "evals"];
 
 /** The engine's main entry, relative to the eval engine root. */
-const MAIN_ENTRY = ["src", "cli", "main.ts"];
+const MAIN_ENTRY = ["cli", "main.ts"];
 
 /** How many trailing stderr lines an audit error carries. */
 const STDERR_TAIL_LINES = 30;

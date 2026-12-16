@@ -167,17 +167,14 @@ function parseEntries(bytes: Buffer): Map<string, Entry> {
       );
     if (digest && !/^[0-9a-f]{64}$/.test(digest))
       throw new Error(`${at}.eval-digest must be 64 lowercase hex`);
-    if (entry.has("grading-method")) {
-      if (status === "not-run")
+    if (status === "not-run") {
+      if (entry.has("grading-method"))
         throw new Error(`${at}.grading-method must be omitted for not-run`);
-      if (
-        !["self-graded-v1", "separate-provider-v1"].includes(
-          field(entry, "grading-method", at),
-        )
-      )
-        throw new Error(
-          `${at}.grading-method must be self-graded-v1 or separate-provider-v1`,
-        );
+    } else if (
+      !entry.has("grading-method") ||
+      field(entry, "grading-method", at) !== "separate-provider-v1"
+    ) {
+      throw new Error(`${at}.grading-method must be separate-provider-v1`);
     }
     entries.set(name, { status, digest });
   }

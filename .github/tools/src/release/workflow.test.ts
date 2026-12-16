@@ -432,8 +432,8 @@ test("a token key in the install step is still reported next to the inserted com
     section,
     replaceFirst(
       section,
-      "              working-directory: .github/release\n",
-      "              working-directory: .github/release\n              env:\n                  GH_TOKEN: ${{ github.token }}\n",
+      "              if: env.MODE == 'analyze'\n              run: npm ci --ignore-scripts\n",
+      "              if: env.MODE == 'analyze'\n              run: npm ci --ignore-scripts\n              env:\n                  GH_TOKEN: ${{ github.token }}\n",
     ),
   );
   assert.notEqual(mutated, md);

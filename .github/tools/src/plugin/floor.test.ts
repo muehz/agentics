@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { checkNodeFloor, readEnginesNode } from "./floor.ts";
 import { runValidate } from "./validate.ts";
 
-const RANGE = "^22.23.5 || ^24.22.3 || >=26.12.1";
+const RANGE = ">=26.12.1";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "..", "..", "..", "..");
 
@@ -39,7 +39,7 @@ function capture(): {
   return { lines, write: (stream, text) => lines.push({ stream, text }) };
 }
 
-for (const version of ["26.12.1", "24.22.3", "22.23.5"]) {
+for (const version of ["26.12.1", "27.0.0"]) {
   test(`Node ${version} is inside the range`, () => {
     const out = capture();
     assert.equal(
@@ -55,7 +55,7 @@ for (const version of ["26.12.1", "24.22.3", "22.23.5"]) {
   });
 }
 
-for (const version of ["26.12.0", "24.22.2", "22.23.4", "23.0.0"]) {
+for (const version of ["26.12.0", "24.22.3", "22.23.5", "23.0.0"]) {
   test(`Node ${version} is outside the range`, () => {
     const out = capture();
     assert.equal(
@@ -135,7 +135,7 @@ test("the range comes from package.json when none is injected", () => {
 
 test("readEnginesNode reads the range from the repository", () => {
   const result = readEnginesNode(repoRoot);
-  assert.equal(result.ok, true);
+  assert.deepEqual(result, { ok: true, range: RANGE });
 });
 
 const badManifests: [string, (root: string) => void][] = [

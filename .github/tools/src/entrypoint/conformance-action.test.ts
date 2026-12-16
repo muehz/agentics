@@ -520,7 +520,7 @@ function localFixture(
     platform: process.platform,
     runner,
     nodeVersion: "26.12.1",
-    enginesNode: "^22.23.5 || ^24.22.3 || >=26.12.1",
+    enginesNode: ">=26.12.1",
     write: (_stream, text) => {
       output += text;
     },
