@@ -80,7 +80,8 @@ test("weekly reporting retains repeated raw identities and display lines even fo
     strykerReport("tools-rest", {
       [sourceFile]: {
         source: "  x++  \nfoo\nx++",
-        mutants: [1, 1, 3].map((line) => ({
+        mutants: [1, 1, 3].map((line, i) => ({
+          id: String(i),
           status: "Survived",
           mutatorName: "UpdateOperator",
           location: { start: { line } },
@@ -467,6 +468,7 @@ function producer() {
       source: "x++",
       mutants: [
         {
+          id: "0",
           status: "Survived",
           mutatorName: "UpdateOperator",
           location: { start: { line: 1, column: 1 } },
