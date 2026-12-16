@@ -132,20 +132,9 @@ jobs:
     ".github/scripts/cloud-setup.sh",
     `node ${src}/scripts/cloud-setup.ts\n`,
   );
-  f.write(`${src}/evals/sample.fixture.ts`, "console.log('fixture');");
-  f.write(`${src}/evals/sample-worker.ts`, "console.log('worker');");
-  f.write(
-    `${src}/evals/process/testing/windows-containment-observation-deadline-runner.ts`,
-    "console.log('deadline-runner');",
-  );
-  f.write(
-    `${src}/evals/process/testing/windows-containment-witness-stub.ts`,
-    "console.log('witness-stub');",
-  );
-  f.write(
-    `${src}/evals/testing/hook-guard-double.ts`,
-    "console.log('hook-guard-double');",
-  );
+  for (const [, file] of entries.slice(3)) {
+    f.write(`${workspace}/${file}`, `console.log(${JSON.stringify(file)});`);
+  }
   return f;
 }
 
@@ -158,8 +147,52 @@ const entries = [
   ["src/scripts/cloud-setup.ts", "src/scripts/cloud-setup.ts"],
   ["src/evals/**/*.fixture.ts", "src/evals/sample.fixture.ts"],
   [
-    "src/evals/**/*-{probe,worker,suite,windows,container}.ts",
-    "src/evals/sample-worker.ts",
+    "src/evals/compare/shims/shim-descendant-probe.ts",
+    "src/evals/compare/shims/shim-descendant-probe.ts",
+  ],
+  [
+    "src/evals/compare/shims/shim-suite-worker.ts",
+    "src/evals/compare/shims/shim-suite-worker.ts",
+  ],
+  [
+    "src/evals/compare/shims/shim-suite.ts",
+    "src/evals/compare/shims/shim-suite.ts",
+  ],
+  [
+    "src/evals/compare/shims/survivors-probe.ts",
+    "src/evals/compare/shims/survivors-probe.ts",
+  ],
+  [
+    "src/evals/process/testing/borrowed-stdin-probe.ts",
+    "src/evals/process/testing/borrowed-stdin-probe.ts",
+  ],
+  [
+    "src/evals/process/testing/borrowed-stdin-windows.ts",
+    "src/evals/process/testing/borrowed-stdin-windows.ts",
+  ],
+  [
+    "src/evals/process/testing/borrowed-stdin-worker.ts",
+    "src/evals/process/testing/borrowed-stdin-worker.ts",
+  ],
+  [
+    "src/evals/process/testing/compiler-smoke-windows.ts",
+    "src/evals/process/testing/compiler-smoke-windows.ts",
+  ],
+  [
+    "src/evals/process/testing/posix-lifecycle-container.ts",
+    "src/evals/process/testing/posix-lifecycle-container.ts",
+  ],
+  [
+    "src/evals/process/testing/process-prerequisite-probe.ts",
+    "src/evals/process/testing/process-prerequisite-probe.ts",
+  ],
+  [
+    "src/evals/process/testing/process-prerequisite-windows.ts",
+    "src/evals/process/testing/process-prerequisite-windows.ts",
+  ],
+  [
+    "src/evals/process/testing/process-prerequisite-worker.ts",
+    "src/evals/process/testing/process-prerequisite-worker.ts",
   ],
   [
     "src/evals/process/testing/windows-containment-observation-deadline-runner.ts",
@@ -169,11 +202,24 @@ const entries = [
     "src/evals/process/testing/windows-containment-witness-stub.ts",
     "src/evals/process/testing/windows-containment-witness-stub.ts",
   ],
+  [
+    "src/evals/provider/run-suite-worker.ts",
+    "src/evals/provider/run-suite-worker.ts",
+  ],
+  ["src/evals/provider/run-suite.ts", "src/evals/provider/run-suite.ts"],
+  [
+    "src/evals/provider/stdin-suite-worker.ts",
+    "src/evals/provider/stdin-suite-worker.ts",
+  ],
+  ["src/evals/provider/stdin-suite.ts", "src/evals/provider/stdin-suite.ts"],
   [
     "src/evals/testing/hook-guard-double.ts",
     "src/evals/testing/hook-guard-double.ts",
   ],
 ] as const;
+
+const lintIgnore =
+  ".github/tools/src/evals/fixtures/execute/single-task-plan/files/src/limit.mjs";
 
 test("the analysis configs allow only documented roots and no suppressions", () => {
   const { $schema: _lintSchema, ...lint } = JSON.parse(
@@ -184,7 +230,7 @@ test("the analysis configs allow only documented roots and no suppressions", () 
   );
   assert.deepEqual(lint, {
     categories: { correctness: "warn" },
-    ignorePatterns: [".github/tools/src/evals/fixtures/**"],
+    ignorePatterns: [lintIgnore],
   });
   assert.deepEqual(knip, {
     workspaces: {
@@ -248,11 +294,11 @@ for (const [pattern, file] of entries) {
   });
 }
 
-test("the installed Oxlint ignores staged eval fixtures until the exclusion is removed", (t) => {
+test("the installed Oxlint ignores the staged limit.mjs stub until the exclusion is removed", (t) => {
   const f = realTools(t);
   f.write(
-    `${src}/evals/fixtures/sample/files/stub.mjs`,
-    "export function stub(value, unused) { return value; }\n",
+    lintIgnore,
+    "export function clampLimit(value, min, max) { if (value < min) return min; return value; }\n",
   );
   const ignored = f.run();
   assert.equal(ignored.status, 0, ignored.output);
@@ -264,7 +310,7 @@ test("the installed Oxlint ignores staged eval fixtures until the exclusion is r
   assert.equal(reported.status, 1, reported.output);
   assert.match(
     reported.output,
-    /oxlint: \.github\/tools\/src\/evals\/fixtures\/sample\/files\/stub\.mjs:1:\d+: .*no-unused-vars.*unused/,
+    /oxlint: \.github\/tools\/src\/evals\/fixtures\/execute\/single-task-plan\/files\/src\/limit\.mjs:1:\d+: .*no-unused-vars.*max/,
   );
   f.write(".oxlintrc.json", original);
   const restored = f.run();

@@ -405,14 +405,12 @@ failure, check the installed versions and the reported stage, correct the setup 
 Knip discovers npm scripts and workflow commands. [knip.json](knip.json) adds the documented non-imported entry points
 relative to `.github/tools`: `src/**/*.test.ts` (run directly by Node), `src/scripts/cloud-setup.ts` (invoked by
 `.github/scripts/cloud-setup.sh`), `src/release/commands/asset-roster.ts` (loaded dynamically by `src/release/cli.ts`),
-and the eval engine's containment/subprocess test harnesses (`src/evals/**/*.fixture.ts`,
-`src/evals/**/*-{probe,worker,suite,windows,container}.ts`,
-`src/evals/process/testing/windows-containment-observation-deadline-runner.ts`,
-`src/evals/process/testing/windows-containment-witness-stub.ts`, and `src/evals/testing/hook-guard-double.ts`, spawned
-by eval tests or standalone OS-containment runners). [.oxlintrc.json](.oxlintrc.json) ignores
-`.github/tools/src/evals/fixtures/**`, which holds intentionally incomplete starter files staged into eval workspaces.
-The inline Node step in [the release workflow](.github/workflows/release.md) calls `hasReleaseAttestation` from
-`src/release/commands/stage.ts`. Its offline test exercises the same export with a missing source archive.
+`src/evals/**/*.fixture.ts` (containment `node --test` fixture files), and the 19 explicit spawned eval test
+probes/workers/doubles and standalone OS-containment runners under `src/evals/`. [.oxlintrc.json](.oxlintrc.json)
+ignores only `.github/tools/src/evals/fixtures/execute/single-task-plan/files/src/limit.mjs`, an intentionally
+incomplete starter stub (`max` parameter unused) staged into `execute` workspace evals. The inline Node step in
+[the release workflow](.github/workflows/release.md) calls `hasReleaseAttestation` from `src/release/commands/stage.ts`.
+Its offline test exercises the same export with a missing source archive.
 
 For a false positive, identify the live caller and reproduce the diagnostic in a small fixture. Document the reason for
 any narrow exception and test that removing it restores the diagnostic. Do not baseline findings, suppress whole
