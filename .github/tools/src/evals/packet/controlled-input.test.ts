@@ -14,7 +14,7 @@ import { createWindowsSymlinkUnits } from "../platform/testing/fs-fixtures.ts";
 import { test, type TestContext } from "node:test";
 import { openRoot, type Root, type RootedFile } from "../storage/root.ts";
 import {
-  DIRECTORY_READ_OP,
+  DIRECTORY_OPEN_OP,
   ErrNotExist,
   FilesystemError,
   isNotExist,
@@ -560,9 +560,10 @@ test(
         });
       } else await fs.symlink(target, path.join(directory, "target" + i));
     }
+    // Walking through a regular file fails while opening its directory stream, not while reading it.
     const nonDirError = win
       ? `readdir ${path.join(directory, "a", "b", "file")}: The system cannot find the path specified.`
-      : `${DIRECTORY_READ_OP} ${path.join(directory, "a", "b", "file")}: not a directory`;
+      : `${DIRECTORY_OPEN_OP} ${path.join(directory, "a", "b", "file")}: not a directory`;
     const rows: Row[] = [
       ...Array.from({ length: 40 }, (_, idx) => {
         const n = idx + 1;

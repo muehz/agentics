@@ -16,7 +16,11 @@ import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { openRoot } from "./root.ts";
 import { readFileBounded, readOpenedFileBounded } from "./read.ts";
-import { DIRECTORY_READ_OP, isNotExist } from "../platform/fs-error.ts";
+import {
+  DIRECTORY_OPEN_OP,
+  DIRECTORY_READ_OP,
+  isNotExist,
+} from "../platform/fs-error.ts";
 import { decodeByteString, encodeByteString } from "../encoding/byte-string.ts";
 import {
   backupSkipReason,
@@ -620,7 +624,8 @@ test(
       {
         name: "input",
         info: [true, false, false, false],
-        readError: `${win ? "readdir" : DIRECTORY_READ_OP} ${path.join(directory, "input")}: ${badPath}`,
+        // Enumerating a regular file fails while opening the directory stream, not while reading it.
+        readError: `${win ? "readdir" : DIRECTORY_OPEN_OP} ${path.join(directory, "input")}: ${badPath}`,
       },
       {
         name: "missing",
