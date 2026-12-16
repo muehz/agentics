@@ -1,26 +1,12 @@
 name: Test Evals
 
 on:
-  # The engine shares the root manifests and lockfile and the tools test launcher, so a change to
-  # those inputs alone must still run the eval suite.
+  # No path filters: the job classifies the diff itself, because the engine tests also read skills,
+  # eval data and the plugin manifest, and need only a subset of the suite for those.
   pull_request:
     branches: [main]
-    paths:
-      - ".github/tools/src/evals/**"
-      - ".github/tools/src/scripts/node-test.ts"
-      - ".github/tools/package.json"
-      - "package.json"
-      - "package-lock.json"
-      - ".github/workflows/test-evals.yml"
   push:
     branches: [main]
-    paths:
-      - ".github/tools/src/evals/**"
-      - ".github/tools/src/scripts/node-test.ts"
-      - ".github/tools/package.json"
-      - "package.json"
-      - "package-lock.json"
-      - ".github/workflows/test-evals.yml"
   workflow_dispatch:
 
 concurrency:
@@ -41,21 +27,38 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - uses: actions/setup-node@v7.2.0
         with:
           node-version: 26.12.1
 
+      - name: Select engine tests
+        id: select
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: node .github/tools/src/scripts/ci-evals-selection.ts classify
+
       - name: Install npm 12
+        if: steps.select.outputs.mode != 'none'
         run: npm install --global --ignore-scripts npm@12.2.2
 
       - name: Install dependencies
+        if: steps.select.outputs.mode != 'none'
         run: npm ci --ignore-scripts
 
       - name: Verify without Go
+        if: steps.select.outputs.mode == 'full'
+        env:
+          AGENTICS_TEST_SUMMARY: ${{ runner.temp }}/evals-test-summary.json
         run: |
           npm run test:typecheck
           npm run format:check
           npm run test:boundaries
           npm run test:evals
+
+      - name: Run checkout-dependent engine tests
+        if: steps.select.outputs.mode == 'integration'
+        run: node .github/tools/src/scripts/ci-evals-selection.ts integration

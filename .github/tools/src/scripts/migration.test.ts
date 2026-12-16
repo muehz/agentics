@@ -62,6 +62,16 @@ const COLD_ENTRIES: ColdEntry[] = [
     ],
   },
   {
+    module: "scripts/ci-evals-selection.ts",
+    sites: [
+      {
+        file: ".github/workflows/test-evals.yml",
+        job: "test",
+        step: "Select engine tests",
+      },
+    ],
+  },
+  {
     module: "scripts/ci-actions-lock.ts",
     sites: [
       {

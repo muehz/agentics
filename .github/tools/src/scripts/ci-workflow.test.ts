@@ -4013,43 +4013,77 @@ test("validate no longer runs the in-repo eval engine", () => {
 
 interface EvalsWorkflowDocument extends WorkflowDocument {
   on?: {
-    pull_request?: { paths?: string[] };
-    push?: { paths?: string[] };
+    pull_request?: Record<string, unknown>;
+    push?: Record<string, unknown>;
     workflow_dispatch?: unknown;
   };
 }
+
+const EVALS_SELECT_RUN =
+  "node .github/tools/src/scripts/ci-evals-selection.ts classify";
+const EVALS_INTEGRATION_RUN =
+  "node .github/tools/src/scripts/ci-evals-selection.ts integration";
+const EVALS_NOT_NONE = "steps.select.outputs.mode != 'none'";
 
 function assertEvalsCiWorkflow(source: string): void {
   assert.ok(
     !source.includes(".github/tools/evals"),
     "test-evals.yml must not reference legacy .github/tools/evals",
   );
+  assert.doesNotMatch(
+    source,
+    /\bsecrets\b|github\.token/,
+    "test-evals.yml must not reference a secret",
+  );
   const workflow = YAML.parse(source) as EvalsWorkflowDocument;
-  const expectedPaths = [
-    ".github/tools/src/evals/**",
-    ".github/tools/src/scripts/node-test.ts",
-    ".github/tools/package.json",
-    "package.json",
-    "package-lock.json",
-    ".github/workflows/test-evals.yml",
-  ];
-  assert.deepEqual(
-    workflow.on?.pull_request?.paths,
-    expectedPaths,
-    "test-evals.yml pull_request paths must watch the engine, its shared manifests, lockfile and launcher, and test-evals.yml",
-  );
-  assert.deepEqual(
-    workflow.on?.push?.paths,
-    expectedPaths,
-    "test-evals.yml push paths must watch the engine, its shared manifests, lockfile and launcher, and test-evals.yml",
-  );
+  for (const event of ["pull_request", "push"] as const) {
+    assert.deepEqual(
+      workflow.on?.[event],
+      { branches: ["main"] },
+      `test-evals.yml ${event} must run for main with no path filter; the job selects its own tests`,
+    );
+  }
   assert.ok(
     workflow.on !== undefined &&
       Object.hasOwn(workflow.on, "workflow_dispatch"),
     "test-evals.yml must keep workflow_dispatch",
   );
+  assert.deepEqual(
+    workflow.permissions,
+    { contents: "read" },
+    "test-evals.yml must hold contents: read only",
+  );
   const job = workflow.jobs.test;
   assert.ok(job, "test-evals.yml must define the test job");
+  assert.equal(
+    job.permissions,
+    undefined,
+    "test-evals.yml must hold contents: read only",
+  );
+  const checkout = job.steps.find((step) => step.uses === CHECKOUT);
+  assert.equal(
+    checkout?.with?.["fetch-depth"],
+    0,
+    "test-evals.yml must fetch the history the diff is computed from",
+  );
+  assert.equal(
+    checkout?.with?.["persist-credentials"],
+    false,
+    "test-evals.yml checkout must not persist credentials",
+  );
+  assert.deepEqual(
+    job.steps.find((step) => step.run !== undefined),
+    {
+      name: "Select engine tests",
+      id: "select",
+      env: {
+        BASE_SHA: "${{ github.event.pull_request.base.sha }}",
+        BEFORE_SHA: "${{ github.event.before }}",
+      },
+      run: EVALS_SELECT_RUN,
+    },
+    "test-evals.yml must classify the diff unconditionally in its first run: step, taking the commits through env",
+  );
   const defaultWorkingDir = (
     job.defaults?.run as { "working-directory"?: string } | undefined
   )?.["working-directory"];
@@ -4059,39 +4093,68 @@ function assertEvalsCiWorkflow(source: string): void {
     "test-evals.yml must not set defaults.run.working-directory",
   );
   const npmPin = `npm install --global --ignore-scripts npm@${npmFloor("package.json")}`;
-  assert.ok(
-    job.steps.some((step) => step.run?.trim() === npmPin),
-    "test-evals.yml must install pinned npm 12",
-  );
+  const npmPinStep = job.steps.find((step) => step.run?.trim() === npmPin);
+  assert.ok(npmPinStep, "test-evals.yml must install pinned npm 12");
   const npmCiMatches = source.match(/\bnpm ci --ignore-scripts\b/g) ?? [];
   assert.equal(
     npmCiMatches.length,
     1,
     "test-evals.yml must run exactly one root npm ci --ignore-scripts",
   );
+  const install = job.steps.find(
+    (step) => step.run?.trim() === "npm ci --ignore-scripts",
+  );
+  for (const step of [npmPinStep, install]) {
+    assert.equal(
+      step?.if,
+      EVALS_NOT_NONE,
+      "test-evals.yml must install nothing when no engine input changed",
+    );
+  }
   const verify = job.steps.find((step) => step.name === "Verify without Go");
   assert.ok(verify, "test-evals.yml must keep Verify without Go step");
+  assert.equal(
+    verify.if,
+    "steps.select.outputs.mode == 'full'",
+    "test-evals.yml Verify without Go must run in full mode",
+  );
   assert.equal(
     verify.env?.AGENTICS_CHECKOUT,
     undefined,
     "test-evals.yml must not set AGENTICS_CHECKOUT",
   );
   assert.equal(
+    verify.env?.AGENTICS_TEST_SUMMARY,
+    "${{ runner.temp }}/evals-test-summary.json",
+    "test-evals.yml Verify without Go must enable the test summary",
+  );
+  assert.equal(
     verify["working-directory"],
     undefined,
     "test-evals.yml Verify without Go must run from repo root",
   );
-  for (const cmd of [
-    "npm run test:typecheck",
-    "npm run format:check",
-    "npm run test:boundaries",
-    "npm run test:evals",
-  ]) {
-    assert.ok(
-      verify.run.includes(cmd),
-      `test-evals.yml Verify without Go must run ${cmd}`,
-    );
-  }
+  assert.deepEqual(
+    verify.run.trim().split("\n"),
+    [
+      "npm run test:typecheck",
+      "npm run format:check",
+      "npm run test:boundaries",
+      "npm run test:evals",
+    ],
+    "test-evals.yml Verify without Go must run typecheck, format check, boundaries and the eval suite",
+  );
+  const integration = job.steps.find(
+    (step) => step.run?.trim() === EVALS_INTEGRATION_RUN,
+  );
+  assert.equal(
+    integration?.if,
+    "steps.select.outputs.mode == 'integration'",
+    "test-evals.yml must run the checkout-dependent engine tests in integration mode",
+  );
+  assert.ok(
+    job.steps.indexOf(integration!) > job.steps.indexOf(install!),
+    "test-evals.yml must install dependencies before the checkout-dependent engine tests",
+  );
 }
 
 function assertEvalsNativeWorkflow(source: string): void {
@@ -4170,55 +4233,129 @@ function assertEvalsNativeWorkflow(source: string): void {
 test("test-evals.yml runs unified root checks and evals tests", () => {
   const source = readRelease("test-evals.yml");
   assertEvalsCiWorkflow(source);
-  for (const shared of [
-    ".github/tools/src/scripts/node-test.ts",
-    ".github/tools/package.json",
-    "package.json",
-    "package-lock.json",
-  ]) {
-    for (const event of ["pull_request", "push"] as const) {
+  for (const event of ["pull_request", "push"] as const) {
+    for (const filter of ["paths", "paths-ignore"]) {
       const workflow = YAML.parse(source) as EvalsWorkflowDocument;
-      const paths = workflow.on?.[event]?.paths ?? [];
-      workflow.on![event]!.paths = paths.filter((path) => path !== shared);
+      workflow.on![event]![filter] = [".github/tools/src/evals/**"];
       assert.throws(
         () => assertEvalsCiWorkflow(YAML.stringify(workflow)),
-        new RegExp(`test-evals\\.yml ${event} paths must watch`),
-        `${event} without ${shared}`,
+        new RegExp(
+          `test-evals\\.yml ${event} must run for main with no path filter`,
+        ),
+        `${event} with ${filter}`,
       );
     }
   }
-  assert.throws(
-    () =>
-      assertEvalsCiWorkflow(
-        source.replace(".github/tools/src/evals/**", ".github/tools/evals/**"),
-      ),
-    /must not reference legacy \.github\/tools\/evals/,
-  );
-  assert.throws(
-    () =>
-      assertEvalsCiWorkflow(source.replace("npm run test:boundaries\n", "")),
-    /must run npm run test:boundaries/,
-  );
-  assert.throws(
-    () =>
-      assertEvalsCiWorkflow(
-        source.replace(
-          "npm run test:evals",
-          "npm ci --ignore-scripts\n          npm run test:evals",
-        ),
-      ),
-    /must run exactly one root npm ci --ignore-scripts/,
-  );
-  assert.throws(
-    () =>
-      assertEvalsCiWorkflow(
-        source.replace(
-          "        shell: bash",
-          "        shell: bash\n        working-directory: .github/tools",
-        ),
-      ),
-    /must not set defaults\.run\.working-directory/,
-  );
+  const notNone = `        if: ${EVALS_NOT_NONE}\n`;
+  const cases = [
+    [
+      "a legacy engine path",
+      "jobs:",
+      "# .github/tools/evals/\njobs:",
+      /must not reference legacy \.github\/tools\/evals/,
+    ],
+    [
+      "a write permission",
+      "  contents: read",
+      "  contents: write",
+      /must hold contents: read only/,
+    ],
+    [
+      "a job permission",
+      "    runs-on: ubuntu-latest\n",
+      "    runs-on: ubuntu-latest\n    permissions:\n      contents: write\n",
+      /must hold contents: read only/,
+    ],
+    [
+      "a secret",
+      "          BEFORE_SHA:",
+      "          TOKEN: ${{ secrets.TOKEN }}\n          BEFORE_SHA:",
+      /must not reference a secret/,
+    ],
+    [
+      "a shallow checkout",
+      "          fetch-depth: 0\n",
+      "",
+      /must fetch the history the diff is computed from/,
+    ],
+    [
+      "persisted credentials",
+      "persist-credentials: false",
+      "persist-credentials: true",
+      /must not persist credentials/,
+    ],
+    [
+      "an install before the selection",
+      "      - name: Select engine tests\n",
+      "      - name: Warm up\n        run: npm install\n\n      - name: Select engine tests\n",
+      /must classify the diff unconditionally in its first run: step/,
+    ],
+    [
+      "an interpolated commit",
+      EVALS_SELECT_RUN,
+      `BEFORE_SHA=\${{ github.event.before }} ${EVALS_SELECT_RUN}`,
+      /taking the commits through env/,
+    ],
+    [
+      "an ungated npm pin",
+      `${notNone}        run: npm install --global`,
+      "        run: npm install --global",
+      /must install nothing when no engine input changed/,
+    ],
+    [
+      "an ungated npm ci",
+      `${notNone}        run: npm ci`,
+      "        run: npm ci",
+      /must install nothing when no engine input changed/,
+    ],
+    [
+      "a second npm ci",
+      "npm run test:evals",
+      "npm ci --ignore-scripts\n          npm run test:evals",
+      /must run exactly one root npm ci --ignore-scripts/,
+    ],
+    [
+      "a full suite outside full mode",
+      "        if: steps.select.outputs.mode == 'full'\n",
+      notNone,
+      /Verify without Go must run in full mode/,
+    ],
+    [
+      "a disabled summary",
+      "AGENTICS_TEST_SUMMARY:",
+      "AGENTICS_TEST_SUMMARY_OFF:",
+      /Verify without Go must enable the test summary/,
+    ],
+    [
+      "dropped boundaries",
+      "          npm run test:boundaries\n",
+      "",
+      /Verify without Go must run typecheck, format check, boundaries and the eval suite/,
+    ],
+    [
+      "an injected checkout",
+      "          AGENTICS_TEST_SUMMARY:",
+      "          AGENTICS_CHECKOUT: .\n          AGENTICS_TEST_SUMMARY:",
+      /must not set AGENTICS_CHECKOUT/,
+    ],
+    [
+      "a dropped integration run",
+      EVALS_INTEGRATION_RUN,
+      "echo skipped",
+      /must run the checkout-dependent engine tests in integration mode/,
+    ],
+    [
+      "a working directory default",
+      "        shell: bash",
+      "        shell: bash\n        working-directory: .github/tools",
+      /must not set defaults\.run\.working-directory/,
+    ],
+  ] as const;
+  for (const [name, from, to, expected] of cases) {
+    const mutated = source.replace(from, to);
+    assert.notEqual(mutated, source, `${name}: the mutation changed nothing`);
+    assert.throws(() => assertEvalsCiWorkflow(mutated), expected, name);
+  }
 });
 
 test("test-evals-native.yml runs root install/typecheck and unified tools launcher for evals", () => {
