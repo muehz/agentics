@@ -103,7 +103,7 @@ function evalRun(
     },
     Comparisons: [],
     ComparisonComplete: true,
-    GradingMethod: "self-graded-v1",
+    GradingMethod: "separate-provider-v1",
   };
 }
 
@@ -184,7 +184,7 @@ describe("stamp records a complete run", () => {
         lastEvaluated: "2026-01-02",
         digest: repo.digest,
       }),
-    ).replace("  zulu:", "    grading-method: self-graded-v1\n  zulu:");
+    ).replace("  zulu:", "    grading-method: separate-provider-v1\n  zulu:");
     assert.equal(readFileSync(repo.record, "latin1"), want);
     assert.equal(calls.length, 1);
     assert.equal(calls[0]!.file, repo.record);
@@ -194,7 +194,7 @@ describe("stamp records a complete run", () => {
         lastEvaluated: "2026-01-02",
         status: "passing",
         digest: repo.digest,
-        gradingMethod: "self-graded-v1",
+        gradingMethod: "separate-provider-v1",
       },
       run,
       warnings: [],
@@ -262,7 +262,7 @@ describe("stamp records a complete run", () => {
       lastEvaluated: "2026-01-02",
       status: "passing",
       digest: repo.digest,
-      gradingMethod: "self-graded-v1",
+      gradingMethod: "separate-provider-v1",
     };
     const calls: PublishCall[] = [];
     const { error } = await stamp(
@@ -302,7 +302,7 @@ describe("stamp records a complete run", () => {
 });
 
 describe("stamp refuses runs it cannot record", () => {
-  for (const method of [undefined, "future-method"])
+  for (const method of [undefined, "self-graded-v1", "future-method"])
     test(`negative: a complete assessment with unverified method ${method} writes nothing`, async () => {
       const repo = checkout();
       const run = evalRun({ digest: repo.digest });
@@ -593,7 +593,7 @@ describe("stamp shares the record with other writers", () => {
               .toString("latin1")
               .replace(
                 "  alpha:\n    last-evaluated: never\n    eval-status: not-run\n",
-                "  alpha:\n    last-evaluated: 2026-02-03\n    eval-status: passing\n",
+                "  alpha:\n    last-evaluated: 2026-02-03\n    eval-status: passing\n    grading-method: separate-provider-v1\n",
               );
             writeFileSync(repo.record, other, "latin1");
           }
@@ -606,13 +606,13 @@ describe("stamp shares the record with other writers", () => {
     const got = readFileSync(repo.record, "latin1");
     assert.ok(
       got.includes(
-        "  alpha:\n    last-evaluated: 2026-02-03\n    eval-status: passing\n",
+        "  alpha:\n    last-evaluated: 2026-02-03\n    eval-status: passing\n    grading-method: separate-provider-v1\n",
       ),
       got,
     );
     assert.ok(
       got.includes(
-        `  fixture:\n    last-evaluated: 2026-01-02\n    eval-status: passing\n    eval-digest: ${repo.digest}\n`,
+        `  fixture:\n    last-evaluated: 2026-01-02\n    eval-status: passing\n    eval-digest: ${repo.digest}\n    grading-method: separate-provider-v1\n`,
       ),
       got,
     );

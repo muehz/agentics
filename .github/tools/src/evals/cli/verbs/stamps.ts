@@ -70,11 +70,4 @@ export function writeStampReport(
         : "";
     output.write(`- \`${change.path}\`${suffix}\n`);
   }
-  if (report.methodChanges.length > 0) {
-    output.write(
-      "\n### Incomparable grading methods\n\n| Skill | Base method | Head method |\n| --- | --- | --- |\n",
-    );
-    for (const { skill, base, head } of report.methodChanges)
-      output.write(`| ${skill} | ${base} | ${head} |\n`);
-  }
 }

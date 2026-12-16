@@ -10,15 +10,26 @@ import { computeDigest, computeRootDigest } from "../digest/digest.ts";
 import { dirTree, type Tree } from "../repo/tree.ts";
 import { compareStamps, stampReportBetween } from "./stamps.ts";
 
-function record(statuses: Record<string, string>, date = "2026-09-01"): string {
+function record(
+  statuses: Record<string, string>,
+  date = "2026-09-01",
+  methods: Record<string, string> = {},
+): string {
   return (
     "model-ladders-reviewed: 2026-01-01\nsettings:\n  copilot-model: gpt-test\n  copilot-version: 1.0.0\nskills:\n" +
     Object.entries(statuses)
-      .map(
-        ([name, status]) =>
+      .map(([name, status]) => {
+        const method = Object.hasOwn(methods, name)
+          ? methods[name]!
+          : status === "passing" || status === "needs-revision"
+            ? "separate-provider-v1"
+            : "";
+        return (
           `  ${name}:\n    last-evaluated: ${date}\n    eval-status: ${status}\n` +
-          (status === "passing" ? `    eval-digest: ${"0".repeat(64)}\n` : ""),
-      )
+          (status === "passing" ? `    eval-digest: ${"0".repeat(64)}\n` : "") +
+          (method ? `    grading-method: ${method}\n` : "")
+        );
+      })
       .join("")
   );
 }
@@ -70,7 +81,6 @@ test("reports passing resets in bytewise asset order without digesting them", ()
       { path: "skills/gamma/SKILL.md", from: "passing", to: "needs-revision" },
     ],
     changed: [],
-    methodChanges: [],
     notComparable: "",
   });
 });
@@ -142,7 +152,7 @@ test("new assets omit from, missing entries are not not-run, and status moves ar
         tree({ alpha: from! }),
         tree({ alpha: to! }, { "skills/alpha/SKILL.md": "edited" }),
       ),
-      { reset: [], changed: [], methodChanges: [], notComparable: "" },
+      { reset: [], changed: [], notComparable: "" },
     );
   }
 });
@@ -183,7 +193,6 @@ test("reads base record first and labels missing and invalid record sides", () =
     assert.deepEqual(compareStamps(base, head), {
       reset: [],
       changed: [],
-      methodChanges: [],
       notComparable: `not comparable: ${side} predates .github/evals/skills.yaml; merge or rebase main`,
     });
   }
@@ -196,6 +205,26 @@ test("reads base record first and labels missing and invalid record sides", () =
     () => compareStamps(invalid, absent),
     /^Error: base: \.github\/evals\/skills.yaml: skills.alpha.eval-status/,
   );
+  for (const method of ["self-graded-v1", ""]) {
+    const legacy = tree(
+      { alpha: "passing" },
+      {
+        ".github/evals/skills.yaml": record(
+          { alpha: "passing" },
+          "2026-09-01",
+          { alpha: method },
+        ),
+      },
+    );
+    assert.throws(
+      () => compareStamps(legacy, good),
+      /^Error: base: \.github\/evals\/skills\.yaml: skills\.alpha\.grading-method must be separate-provider-v1/,
+    );
+    assert.throws(
+      () => compareStamps(good, legacy),
+      /^Error: head: \.github\/evals\/skills\.yaml: skills\.alpha\.grading-method must be separate-provider-v1/,
+    );
+  }
 });
 
 test("base symlinks fail stat and head symlinks fail digest when required", () => {
@@ -227,7 +256,6 @@ test("base symlinks fail stat and head symlinks fail digest when required", () =
   assert.deepEqual(compareStamps(tree({ alpha: "not-run" }), passingLink), {
     reset: [],
     changed: [],
-    methodChanges: [],
     notComparable: "",
   });
 });

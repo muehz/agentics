@@ -8,7 +8,11 @@ import { freshnessRules } from "./freshness.ts";
 import { RepoLinkError } from "./rules.ts";
 
 function record(status = "passing", digest = ""): string {
-  return `model-ladders-reviewed: 2026-01-01\nsettings:\n  copilot-model: gpt-test\n  copilot-version: 1.2.3\nskills:\n  alpha:\n    last-evaluated: 2026-11-07\n    eval-status: ${status}\n${digest ? `    eval-digest: ${digest}\n` : ""}`;
+  const method =
+    status === "passing" || status === "needs-revision"
+      ? "    grading-method: separate-provider-v1\n"
+      : "";
+  return `model-ladders-reviewed: 2026-01-01\nsettings:\n  copilot-model: gpt-test\n  copilot-version: 1.2.3\nskills:\n  alpha:\n    last-evaluated: 2026-11-07\n    eval-status: ${status}\n${digest ? `    eval-digest: ${digest}\n` : ""}${method}`;
 }
 function checkout() {
   const s = createSandbox();
@@ -257,6 +261,7 @@ test("editing shared guidance invalidates the dependent passing skill only", (t)
     last-evaluated: 2026-11-07
     eval-status: passing
     eval-digest: ${computeRootDigest(s.root, "gamma")}
+    grading-method: separate-provider-v1
 `;
   s.write(".github/evals/skills.yaml", claims);
   assert.deepEqual(freshnessRules(s.root), []);

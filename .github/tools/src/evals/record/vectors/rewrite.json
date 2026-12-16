@@ -6,9 +6,10 @@
         "values": {
             "lastEvaluated": "2026-11-07",
             "status": "passing",
-            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "gradingMethod": "separate-provider-v1"
         },
-        "output": "bW9kZWwtbGFkZGVycy1yZXZpZXdlZDogMjAyNi0wMS0wMQpzZXR0aW5nczoKICBjb3BpbG90LW1vZGVsOiBncHQtdGVzdAogIGNvcGlsb3QtdmVyc2lvbjogMS4yLjMKc2tpbGxzOgogIGFscGhhOgogICAgbGFzdC1ldmFsdWF0ZWQ6IDIwMjYtMTEtMDcKICAgIGV2YWwtc3RhdHVzOiBwYXNzaW5nCiAgICBldmFsLWRpZ2VzdDogYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYQo="
+        "output": "bW9kZWwtbGFkZGVycy1yZXZpZXdlZDogMjAyNi0wMS0wMQpzZXR0aW5nczoKICBjb3BpbG90LW1vZGVsOiBncHQtdGVzdAogIGNvcGlsb3QtdmVyc2lvbjogMS4yLjMKc2tpbGxzOgogIGFscGhhOgogICAgbGFzdC1ldmFsdWF0ZWQ6IDIwMjYtMTEtMDcKICAgIGV2YWwtc3RhdHVzOiBwYXNzaW5nCiAgICBldmFsLWRpZ2VzdDogYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYQogICAgZ3JhZGluZy1tZXRob2Q6IHNlcGFyYXRlLXByb3ZpZGVyLXYxCg=="
     },
     {
         "name": "crlf",
@@ -17,9 +18,10 @@
         "values": {
             "lastEvaluated": "2026-11-07",
             "status": "passing",
-            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "gradingMethod": "separate-provider-v1"
         },
-        "output": "bW9kZWwtbGFkZGVycy1yZXZpZXdlZDogMjAyNi0wMS0wMQ0Kc2V0dGluZ3M6DQogIGNvcGlsb3QtbW9kZWw6IGdwdC10ZXN0DQogIGNvcGlsb3QtdmVyc2lvbjogMS4yLjMNCnNraWxsczoNCiAgYWxwaGE6DQogICAgbGFzdC1ldmFsdWF0ZWQ6IDIwMjYtMTEtMDcNCiAgICBldmFsLXN0YXR1czogcGFzc2luZw0KICAgIGV2YWwtZGlnZXN0OiBhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhDQo="
+        "output": "bW9kZWwtbGFkZGVycy1yZXZpZXdlZDogMjAyNi0wMS0wMQ0Kc2V0dGluZ3M6DQogIGNvcGlsb3QtbW9kZWw6IGdwdC10ZXN0DQogIGNvcGlsb3QtdmVyc2lvbjogMS4yLjMNCnNraWxsczoNCiAgYWxwaGE6DQogICAgbGFzdC1ldmFsdWF0ZWQ6IDIwMjYtMTEtMDcNCiAgICBldmFsLXN0YXR1czogcGFzc2luZw0KICAgIGV2YWwtZGlnZXN0OiBhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhDQogICAgZ3JhZGluZy1tZXRob2Q6IHNlcGFyYXRlLXByb3ZpZGVyLXYxDQo="
     },
     {
         "name": "mixed-first-crlf",
@@ -28,9 +30,10 @@
         "values": {
             "lastEvaluated": "2026-11-07",
             "status": "passing",
-            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "gradingMethod": "separate-provider-v1"
         },
-        "output": "bW9kZWwtbGFkZGVycy1yZXZpZXdlZDogMjAyNi0wMS0wMQ0Kc2V0dGluZ3M6CiAgY29waWxvdC1tb2RlbDogZ3B0LXRlc3QKICBjb3BpbG90LXZlcnNpb246IDEuMi4zCnNraWxsczoKICBhbHBoYToKICAgIGxhc3QtZXZhbHVhdGVkOiAyMDI2LTExLTA3CiAgICBldmFsLXN0YXR1czogcGFzc2luZwogICAgZXZhbC1kaWdlc3Q6IGFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWENCg=="
+        "output": "bW9kZWwtbGFkZGVycy1yZXZpZXdlZDogMjAyNi0wMS0wMQ0Kc2V0dGluZ3M6CiAgY29waWxvdC1tb2RlbDogZ3B0LXRlc3QKICBjb3BpbG90LXZlcnNpb246IDEuMi4zCnNraWxsczoKICBhbHBoYToKICAgIGxhc3QtZXZhbHVhdGVkOiAyMDI2LTExLTA3CiAgICBldmFsLXN0YXR1czogcGFzc2luZwogICAgZXZhbC1kaWdlc3Q6IGFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWENCiAgICBncmFkaW5nLW1ldGhvZDogc2VwYXJhdGUtcHJvdmlkZXItdjENCg=="
     },
     {
         "name": "mixed-first-lf",
@@ -39,9 +42,10 @@
         "values": {
             "lastEvaluated": "2026-11-07",
             "status": "passing",
-            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "gradingMethod": "separate-provider-v1"
         },
-        "output": "bW9kZWwtbGFkZGVycy1yZXZpZXdlZDogMjAyNi0wMS0wMQpzZXR0aW5nczoNCiAgY29waWxvdC1tb2RlbDogZ3B0LXRlc3QNCiAgY29waWxvdC12ZXJzaW9uOiAxLjIuMw0Kc2tpbGxzOg0KICBhbHBoYToNCiAgICBsYXN0LWV2YWx1YXRlZDogMjAyNi0xMS0wNw0KICAgIGV2YWwtc3RhdHVzOiBwYXNzaW5nDQogICAgZXZhbC1kaWdlc3Q6IGFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWEK"
+        "output": "bW9kZWwtbGFkZGVycy1yZXZpZXdlZDogMjAyNi0wMS0wMQpzZXR0aW5nczoNCiAgY29waWxvdC1tb2RlbDogZ3B0LXRlc3QNCiAgY29waWxvdC12ZXJzaW9uOiAxLjIuMw0Kc2tpbGxzOg0KICBhbHBoYToNCiAgICBsYXN0LWV2YWx1YXRlZDogMjAyNi0xMS0wNw0KICAgIGV2YWwtc3RhdHVzOiBwYXNzaW5nDQogICAgZXZhbC1kaWdlc3Q6IGFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWEKICAgIGdyYWRpbmctbWV0aG9kOiBzZXBhcmF0ZS1wcm92aWRlci12MQo="
     },
     {
         "name": "insert-first",
@@ -50,9 +54,10 @@
         "values": {
             "lastEvaluated": "2026-11-07",
             "status": "passing",
-            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "gradingMethod": "separate-provider-v1"
         },
-        "output": "bW9kZWwtbGFkZGVycy1yZXZpZXdlZDogMjAyNi0wMS0wMQpzZXR0aW5nczoKICBjb3BpbG90LW1vZGVsOiBncHQtdGVzdAogIGNvcGlsb3QtdmVyc2lvbjogMS4yLjMKc2tpbGxzOgogIGFscGhhOgogICAgbGFzdC1ldmFsdWF0ZWQ6IDIwMjYtMTEtMDcKICAgIGV2YWwtc3RhdHVzOiBwYXNzaW5nCiAgICBldmFsLWRpZ2VzdDogYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYQogIGJldGE6CiAgICBsYXN0LWV2YWx1YXRlZDogbmV2ZXIKICAgIGV2YWwtc3RhdHVzOiBub3QtcnVuCiAgZ2FtbWE6CiAgICBsYXN0LWV2YWx1YXRlZDogbmV2ZXIKICAgIGV2YWwtc3RhdHVzOiBub3QtcnVuCg=="
+        "output": "bW9kZWwtbGFkZGVycy1yZXZpZXdlZDogMjAyNi0wMS0wMQpzZXR0aW5nczoKICBjb3BpbG90LW1vZGVsOiBncHQtdGVzdAogIGNvcGlsb3QtdmVyc2lvbjogMS4yLjMKc2tpbGxzOgogIGFscGhhOgogICAgbGFzdC1ldmFsdWF0ZWQ6IDIwMjYtMTEtMDcKICAgIGV2YWwtc3RhdHVzOiBwYXNzaW5nCiAgICBldmFsLWRpZ2VzdDogYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYQogICAgZ3JhZGluZy1tZXRob2Q6IHNlcGFyYXRlLXByb3ZpZGVyLXYxCiAgYmV0YToKICAgIGxhc3QtZXZhbHVhdGVkOiBuZXZlcgogICAgZXZhbC1zdGF0dXM6IG5vdC1ydW4KICBnYW1tYToKICAgIGxhc3QtZXZhbHVhdGVkOiBuZXZlcgogICAgZXZhbC1zdGF0dXM6IG5vdC1ydW4K"
     },
     {
         "name": "insert-middle",
@@ -61,9 +66,10 @@
         "values": {
             "lastEvaluated": "2026-11-07",
             "status": "passing",
-            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "gradingMethod": "separate-provider-v1"
         },
-        "output": "bW9kZWwtbGFkZGVycy1yZXZpZXdlZDogMjAyNi0wMS0wMQpzZXR0aW5nczoKICBjb3BpbG90LW1vZGVsOiBncHQtdGVzdAogIGNvcGlsb3QtdmVyc2lvbjogMS4yLjMKc2tpbGxzOgogIGFscGhhOgogICAgbGFzdC1ldmFsdWF0ZWQ6IG5ldmVyCiAgICBldmFsLXN0YXR1czogbm90LXJ1bgogIGJldGE6CiAgICBsYXN0LWV2YWx1YXRlZDogMjAyNi0xMS0wNwogICAgZXZhbC1zdGF0dXM6IHBhc3NpbmcKICAgIGV2YWwtZGlnZXN0OiBhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhCiAgZ2FtbWE6CiAgICBsYXN0LWV2YWx1YXRlZDogbmV2ZXIKICAgIGV2YWwtc3RhdHVzOiBub3QtcnVuCg=="
+        "output": "bW9kZWwtbGFkZGVycy1yZXZpZXdlZDogMjAyNi0wMS0wMQpzZXR0aW5nczoKICBjb3BpbG90LW1vZGVsOiBncHQtdGVzdAogIGNvcGlsb3QtdmVyc2lvbjogMS4yLjMKc2tpbGxzOgogIGFscGhhOgogICAgbGFzdC1ldmFsdWF0ZWQ6IG5ldmVyCiAgICBldmFsLXN0YXR1czogbm90LXJ1bgogIGJldGE6CiAgICBsYXN0LWV2YWx1YXRlZDogMjAyNi0xMS0wNwogICAgZXZhbC1zdGF0dXM6IHBhc3NpbmcKICAgIGV2YWwtZGlnZXN0OiBhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhCiAgICBncmFkaW5nLW1ldGhvZDogc2VwYXJhdGUtcHJvdmlkZXItdjEKICBnYW1tYToKICAgIGxhc3QtZXZhbHVhdGVkOiBuZXZlcgogICAgZXZhbC1zdGF0dXM6IG5vdC1ydW4K"
     },
     {
         "name": "insert-last",
@@ -72,9 +78,10 @@
         "values": {
             "lastEvaluated": "2026-11-07",
             "status": "passing",
-            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "gradingMethod": "separate-provider-v1"
         },
-        "output": "bW9kZWwtbGFkZGVycy1yZXZpZXdlZDogMjAyNi0wMS0wMQpzZXR0aW5nczoKICBjb3BpbG90LW1vZGVsOiBncHQtdGVzdAogIGNvcGlsb3QtdmVyc2lvbjogMS4yLjMKc2tpbGxzOgogIGFscGhhOgogICAgbGFzdC1ldmFsdWF0ZWQ6IG5ldmVyCiAgICBldmFsLXN0YXR1czogbm90LXJ1bgogIGJldGE6CiAgICBsYXN0LWV2YWx1YXRlZDogbmV2ZXIKICAgIGV2YWwtc3RhdHVzOiBub3QtcnVuCiAgZ2FtbWE6CiAgICBsYXN0LWV2YWx1YXRlZDogMjAyNi0xMS0wNwogICAgZXZhbC1zdGF0dXM6IHBhc3NpbmcKICAgIGV2YWwtZGlnZXN0OiBhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhCg=="
+        "output": "bW9kZWwtbGFkZGVycy1yZXZpZXdlZDogMjAyNi0wMS0wMQpzZXR0aW5nczoKICBjb3BpbG90LW1vZGVsOiBncHQtdGVzdAogIGNvcGlsb3QtdmVyc2lvbjogMS4yLjMKc2tpbGxzOgogIGFscGhhOgogICAgbGFzdC1ldmFsdWF0ZWQ6IG5ldmVyCiAgICBldmFsLXN0YXR1czogbm90LXJ1bgogIGJldGE6CiAgICBsYXN0LWV2YWx1YXRlZDogbmV2ZXIKICAgIGV2YWwtc3RhdHVzOiBub3QtcnVuCiAgZ2FtbWE6CiAgICBsYXN0LWV2YWx1YXRlZDogMjAyNi0xMS0wNwogICAgZXZhbC1zdGF0dXM6IHBhc3NpbmcKICAgIGV2YWwtZGlnZXN0OiBhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhCiAgICBncmFkaW5nLW1ldGhvZDogc2VwYXJhdGUtcHJvdmlkZXItdjEK"
     },
     {
         "name": "missing-digest",
@@ -83,20 +90,22 @@
         "values": {
             "lastEvaluated": "2026-11-07",
             "status": "passing",
-            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "gradingMethod": "separate-provider-v1"
         },
-        "output": "bW9kZWwtbGFkZGVycy1yZXZpZXdlZDogMjAyNi0wMS0wMQpzZXR0aW5nczoKICBjb3BpbG90LW1vZGVsOiBncHQtdGVzdAogIGNvcGlsb3QtdmVyc2lvbjogMS4yLjMKc2tpbGxzOgogIGFscGhhOgogICAgbGFzdC1ldmFsdWF0ZWQ6IDIwMjYtMTEtMDcKICAgIGV2YWwtc3RhdHVzOiBwYXNzaW5nCiAgICBldmFsLWRpZ2VzdDogYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYQo="
+        "output": "bW9kZWwtbGFkZGVycy1yZXZpZXdlZDogMjAyNi0wMS0wMQpzZXR0aW5nczoKICBjb3BpbG90LW1vZGVsOiBncHQtdGVzdAogIGNvcGlsb3QtdmVyc2lvbjogMS4yLjMKc2tpbGxzOgogIGFscGhhOgogICAgbGFzdC1ldmFsdWF0ZWQ6IDIwMjYtMTEtMDcKICAgIGV2YWwtc3RhdHVzOiBwYXNzaW5nCiAgICBldmFsLWRpZ2VzdDogYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYQogICAgZ3JhZGluZy1tZXRob2Q6IHNlcGFyYXRlLXByb3ZpZGVyLXYxCg=="
     },
     {
         "name": "replacement-unterminated-eof",
-        "input": "bW9kZWwtbGFkZGVycy1yZXZpZXdlZDogMjAyNi0wMS0wMQpzZXR0aW5nczoKICBjb3BpbG90LW1vZGVsOiBncHQtdGVzdAogIGNvcGlsb3QtdmVyc2lvbjogMS4yLjMKc2tpbGxzOgogIGFscGhhOgogICAgbGFzdC1ldmFsdWF0ZWQ6IG5ldmVyCiAgICBldmFsLXN0YXR1czogbm90LXJ1bgogICAgZXZhbC1kaWdlc3Q6IGJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmI=",
+        "input": "bW9kZWwtbGFkZGVycy1yZXZpZXdlZDogMjAyNi0wMS0wMQpzZXR0aW5nczoKICBjb3BpbG90LW1vZGVsOiBncHQtdGVzdAogIGNvcGlsb3QtdmVyc2lvbjogMS4yLjMKc2tpbGxzOgogIGFscGhhOgogICAgbGFzdC1ldmFsdWF0ZWQ6IG5ldmVyCiAgICBldmFsLXN0YXR1czogbmVlZHMtcmV2aXNpb24KICAgIGV2YWwtZGlnZXN0OiBiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiCiAgICBncmFkaW5nLW1ldGhvZDogc2VwYXJhdGUtcHJvdmlkZXItdjE=",
         "skill": "alpha",
         "values": {
             "lastEvaluated": "2026-11-07",
             "status": "passing",
-            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "gradingMethod": "separate-provider-v1"
         },
-        "output": "bW9kZWwtbGFkZGVycy1yZXZpZXdlZDogMjAyNi0wMS0wMQpzZXR0aW5nczoKICBjb3BpbG90LW1vZGVsOiBncHQtdGVzdAogIGNvcGlsb3QtdmVyc2lvbjogMS4yLjMKc2tpbGxzOgogIGFscGhhOgogICAgbGFzdC1ldmFsdWF0ZWQ6IDIwMjYtMTEtMDcKICAgIGV2YWwtc3RhdHVzOiBwYXNzaW5nCiAgICBldmFsLWRpZ2VzdDogYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYQ=="
+        "output": "bW9kZWwtbGFkZGVycy1yZXZpZXdlZDogMjAyNi0wMS0wMQpzZXR0aW5nczoKICBjb3BpbG90LW1vZGVsOiBncHQtdGVzdAogIGNvcGlsb3QtdmVyc2lvbjogMS4yLjMKc2tpbGxzOgogIGFscGhhOgogICAgbGFzdC1ldmFsdWF0ZWQ6IDIwMjYtMTEtMDcKICAgIGV2YWwtc3RhdHVzOiBwYXNzaW5nCiAgICBldmFsLWRpZ2VzdDogYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYQogICAgZ3JhZGluZy1tZXRob2Q6IHNlcGFyYXRlLXByb3ZpZGVyLXYx"
     },
     {
         "name": "insertion-unterminated-eof",
@@ -105,9 +114,10 @@
         "values": {
             "lastEvaluated": "2026-11-07",
             "status": "passing",
-            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "gradingMethod": "separate-provider-v1"
         },
-        "output": "bW9kZWwtbGFkZGVycy1yZXZpZXdlZDogMjAyNi0wMS0wMQpzZXR0aW5nczoKICBjb3BpbG90LW1vZGVsOiBncHQtdGVzdAogIGNvcGlsb3QtdmVyc2lvbjogMS4yLjMKc2tpbGxzOgogIGFscGhhOgogICAgbGFzdC1ldmFsdWF0ZWQ6IDIwMjYtMTEtMDcKICAgIGV2YWwtc3RhdHVzOiBwYXNzaW5nCiAgICBldmFsLWRpZ2VzdDogYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYQo="
+        "output": "bW9kZWwtbGFkZGVycy1yZXZpZXdlZDogMjAyNi0wMS0wMQpzZXR0aW5nczoKICBjb3BpbG90LW1vZGVsOiBncHQtdGVzdAogIGNvcGlsb3QtdmVyc2lvbjogMS4yLjMKc2tpbGxzOgogIGFscGhhOgogICAgbGFzdC1ldmFsdWF0ZWQ6IDIwMjYtMTEtMDcKICAgIGV2YWwtc3RhdHVzOiBwYXNzaW5nCiAgICBldmFsLWRpZ2VzdDogYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYQogICAgZ3JhZGluZy1tZXRob2Q6IHNlcGFyYXRlLXByb3ZpZGVyLXYxCg=="
     },
     {
         "name": "new-entry-unterminated-eof",
@@ -116,9 +126,10 @@
         "values": {
             "lastEvaluated": "2026-11-07",
             "status": "passing",
-            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "gradingMethod": "separate-provider-v1"
         },
-        "output": "bW9kZWwtbGFkZGVycy1yZXZpZXdlZDogMjAyNi0wMS0wMQpzZXR0aW5nczoKICBjb3BpbG90LW1vZGVsOiBncHQtdGVzdAogIGNvcGlsb3QtdmVyc2lvbjogMS4yLjMKc2tpbGxzOgogIGFscGhhOgogICAgbGFzdC1ldmFsdWF0ZWQ6IG5ldmVyCiAgICBldmFsLXN0YXR1czogbm90LXJ1bgogIGJldGE6CiAgICBsYXN0LWV2YWx1YXRlZDogMjAyNi0xMS0wNwogICAgZXZhbC1zdGF0dXM6IHBhc3NpbmcKICAgIGV2YWwtZGlnZXN0OiBhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhCg=="
+        "output": "bW9kZWwtbGFkZGVycy1yZXZpZXdlZDogMjAyNi0wMS0wMQpzZXR0aW5nczoKICBjb3BpbG90LW1vZGVsOiBncHQtdGVzdAogIGNvcGlsb3QtdmVyc2lvbjogMS4yLjMKc2tpbGxzOgogIGFscGhhOgogICAgbGFzdC1ldmFsdWF0ZWQ6IG5ldmVyCiAgICBldmFsLXN0YXR1czogbm90LXJ1bgogIGJldGE6CiAgICBsYXN0LWV2YWx1YXRlZDogMjAyNi0xMS0wNwogICAgZXZhbC1zdGF0dXM6IHBhc3NpbmcKICAgIGV2YWwtZGlnZXN0OiBhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhCiAgICBncmFkaW5nLW1ldGhvZDogc2VwYXJhdGUtcHJvdmlkZXItdjEK"
     },
     {
         "name": "no-skills-line",
@@ -127,7 +138,8 @@
         "values": {
             "lastEvaluated": "2026-11-07",
             "status": "passing",
-            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "gradingMethod": "separate-provider-v1"
         },
         "error": "evals/skills.yaml: no top-level skills: block"
     },
@@ -138,7 +150,8 @@
         "values": {
             "lastEvaluated": "2026-11-07",
             "status": "passing",
-            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "gradingMethod": "separate-provider-v1"
         },
         "error": "evals/skills.yaml: no top-level skills: block"
     },
@@ -149,7 +162,8 @@
         "values": {
             "lastEvaluated": "2026-11-07",
             "status": "passing",
-            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "gradingMethod": "separate-provider-v1"
         },
         "error": "evals/skills.yaml: rewrite produced an invalid record: yaml: unmarshal errors: line 7: mapping key \"alpha\" already defined at line 6"
     },
@@ -160,7 +174,8 @@
         "values": {
             "lastEvaluated": "2026-11-07",
             "status": "passing",
-            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "gradingMethod": "separate-provider-v1"
         },
         "error": "evals/skills.yaml: rewrite produced an invalid record: yaml: line 8: did not find expected key"
     },
@@ -171,9 +186,10 @@
         "values": {
             "lastEvaluated": "2026-11-07",
             "status": "passing",
-            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "gradingMethod": "separate-provider-v1"
         },
-        "output": "IyByZWNvcmQNCg0KbW9kZWwtbGFkZGVycy1yZXZpZXdlZDogMjAyNi0wMS0wMQpzZXR0aW5nczoKICBjb3BpbG90LW1vZGVsOiBncHQtdGVzdAogIGNvcGlsb3QtdmVyc2lvbjogMS4yLjMKc2tpbGxzOgogIGFscGhhOgogICAgbGFzdC1ldmFsdWF0ZWQ6IDIwMjYtMTEtMDcKICAgIGV2YWwtc3RhdHVzOiBwYXNzaW5nCiAgICBldmFsLWRpZ2VzdDogYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYQ0KICAgICMgaW5zaWRlIGFscGhhDQoKICAjIGJldHdlZW4gZW50cmllcwogIGJldGE6CiAgICBsYXN0LWV2YWx1YXRlZDogbmV2ZXIKICAgIGV2YWwtc3RhdHVzOiBub3QtcnVuCiMgYWZ0ZXIgc2tpbGxzDQoKICAjIGluZGVudGVkIGFmdGVyIHNraWxscwo="
+        "output": "IyByZWNvcmQNCg0KbW9kZWwtbGFkZGVycy1yZXZpZXdlZDogMjAyNi0wMS0wMQpzZXR0aW5nczoKICBjb3BpbG90LW1vZGVsOiBncHQtdGVzdAogIGNvcGlsb3QtdmVyc2lvbjogMS4yLjMKc2tpbGxzOgogIGFscGhhOgogICAgbGFzdC1ldmFsdWF0ZWQ6IDIwMjYtMTEtMDcKICAgIGV2YWwtc3RhdHVzOiBwYXNzaW5nCiAgICBldmFsLWRpZ2VzdDogYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYQ0KICAgIGdyYWRpbmctbWV0aG9kOiBzZXBhcmF0ZS1wcm92aWRlci12MQ0KICAgICMgaW5zaWRlIGFscGhhDQoKICAjIGJldHdlZW4gZW50cmllcwogIGJldGE6CiAgICBsYXN0LWV2YWx1YXRlZDogbmV2ZXIKICAgIGV2YWwtc3RhdHVzOiBub3QtcnVuCiMgYWZ0ZXIgc2tpbGxzDQoKICAjIGluZGVudGVkIGFmdGVyIHNraWxscwo="
     },
     {
         "name": "unicode-comments",
@@ -182,9 +198,10 @@
         "values": {
             "lastEvaluated": "2026-11-07",
             "status": "passing",
-            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "gradingMethod": "separate-provider-v1"
         },
-        "output": "IyByw6lzdW3DqSDwn6aJCm1vZGVsLWxhZGRlcnMtcmV2aWV3ZWQ6IDIwMjYtMDEtMDEKc2V0dGluZ3M6CiAgY29waWxvdC1tb2RlbDogZ3B0LXRlc3QKICBjb3BpbG90LXZlcnNpb246IDEuMi4zCnNraWxsczoKICBhbHBoYToKICAgIGxhc3QtZXZhbHVhdGVkOiAyMDI2LTExLTA3CiAgICBldmFsLXN0YXR1czogcGFzc2luZwogICAgZXZhbC1kaWdlc3Q6IGFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWEKICAjIOaXpeacrOiqngo="
+        "output": "IyByw6lzdW3DqSDwn6aJCm1vZGVsLWxhZGRlcnMtcmV2aWV3ZWQ6IDIwMjYtMDEtMDEKc2V0dGluZ3M6CiAgY29waWxvdC1tb2RlbDogZ3B0LXRlc3QKICBjb3BpbG90LXZlcnNpb246IDEuMi4zCnNraWxsczoKICBhbHBoYToKICAgIGxhc3QtZXZhbHVhdGVkOiAyMDI2LTExLTA3CiAgICBldmFsLXN0YXR1czogcGFzc2luZwogICAgZXZhbC1kaWdlc3Q6IGFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWEKICAgIGdyYWRpbmctbWV0aG9kOiBzZXBhcmF0ZS1wcm92aWRlci12MQogICMg5pel5pys6KqeCg=="
     },
     {
         "name": "merged-entry-count-refused",
@@ -193,7 +210,8 @@
         "values": {
             "lastEvaluated": "2026-11-07",
             "status": "passing",
-            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "gradingMethod": "separate-provider-v1"
         },
         "error": "evals/skills.yaml: rewrite produced an invalid record: top-level values changed"
     },
@@ -204,9 +222,10 @@
         "values": {
             "lastEvaluated": "2026-11-07",
             "status": "passing",
-            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "gradingMethod": "separate-provider-v1"
         },
-        "output": "bW9kZWwtbGFkZGVycy1yZXZpZXdlZDogMjAyNi0wMS0wMQpzZXR0aW5nczoKICBjb3BpbG90LW1vZGVsOiBncHQtdGVzdAogIGNvcGlsb3QtdmVyc2lvbjogMS4yLjMKc2tpbGxzOgogIGFscGhhOgogICAgZXZhbC1zdGF0dXM6IHBhc3NpbmcKICAgICMga2VlcCBmaWVsZCBjb21tZW50CiAgICBsYXN0LWV2YWx1YXRlZDogMjAyNi0xMS0wNwogICAgZXZhbC1kaWdlc3Q6IGFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWEK"
+        "output": "bW9kZWwtbGFkZGVycy1yZXZpZXdlZDogMjAyNi0wMS0wMQpzZXR0aW5nczoKICBjb3BpbG90LW1vZGVsOiBncHQtdGVzdAogIGNvcGlsb3QtdmVyc2lvbjogMS4yLjMKc2tpbGxzOgogIGFscGhhOgogICAgZXZhbC1zdGF0dXM6IHBhc3NpbmcKICAgICMga2VlcCBmaWVsZCBjb21tZW50CiAgICBsYXN0LWV2YWx1YXRlZDogMjAyNi0xMS0wNwogICAgZXZhbC1kaWdlc3Q6IGFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWEKICAgIGdyYWRpbmctbWV0aG9kOiBzZXBhcmF0ZS1wcm92aWRlci12MQo="
     },
     {
         "name": "skills-before-settings",
@@ -215,9 +234,10 @@
         "values": {
             "lastEvaluated": "2026-11-07",
             "status": "passing",
-            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "gradingMethod": "separate-provider-v1"
         },
-        "output": "bW9kZWwtbGFkZGVycy1yZXZpZXdlZDogMjAyNi0wMS0wMQpza2lsbHM6CiAgYWxwaGE6CiAgICBsYXN0LWV2YWx1YXRlZDogbmV2ZXIKICAgIGV2YWwtc3RhdHVzOiBub3QtcnVuCiAgYmV0YToKICAgIGxhc3QtZXZhbHVhdGVkOiAyMDI2LTExLTA3CiAgICBldmFsLXN0YXR1czogcGFzc2luZwogICAgZXZhbC1kaWdlc3Q6IGFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWEKIyBrZWVwIGJlZm9yZSBzZXR0aW5ncwpzZXR0aW5nczoKICBjb3BpbG90LW1vZGVsOiBncHQtdGVzdAogIGNvcGlsb3QtdmVyc2lvbjogMS4yLjMK"
+        "output": "bW9kZWwtbGFkZGVycy1yZXZpZXdlZDogMjAyNi0wMS0wMQpza2lsbHM6CiAgYWxwaGE6CiAgICBsYXN0LWV2YWx1YXRlZDogbmV2ZXIKICAgIGV2YWwtc3RhdHVzOiBub3QtcnVuCiAgYmV0YToKICAgIGxhc3QtZXZhbHVhdGVkOiAyMDI2LTExLTA3CiAgICBldmFsLXN0YXR1czogcGFzc2luZwogICAgZXZhbC1kaWdlc3Q6IGFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWEKICAgIGdyYWRpbmctbWV0aG9kOiBzZXBhcmF0ZS1wcm92aWRlci12MQojIGtlZXAgYmVmb3JlIHNldHRpbmdzCnNldHRpbmdzOgogIGNvcGlsb3QtbW9kZWw6IGdwdC10ZXN0CiAgY29waWxvdC12ZXJzaW9uOiAxLjIuMwo="
     },
     {
         "name": "invalid-name-uppercase",
@@ -226,7 +246,8 @@
         "values": {
             "lastEvaluated": "2026-11-07",
             "status": "passing",
-            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "gradingMethod": "separate-provider-v1"
         },
         "error": "evals/skills.yaml: invalid skill name \"Alpha\""
     },
@@ -237,7 +258,8 @@
         "values": {
             "lastEvaluated": "2026-11-07",
             "status": "passing",
-            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "gradingMethod": "separate-provider-v1"
         },
         "error": "evals/skills.yaml: invalid skill name \"\""
     },
@@ -248,7 +270,8 @@
         "values": {
             "lastEvaluated": "2026-11-07",
             "status": "passing",
-            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "gradingMethod": "separate-provider-v1"
         },
         "error": "evals/skills.yaml: invalid skill name \"alpha\\n\""
     },
@@ -259,7 +282,8 @@
         "values": {
             "lastEvaluated": "2026-11-07",
             "status": "passing",
-            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "gradingMethod": "separate-provider-v1"
         },
         "error": "evals/skills.yaml: invalid skill name \"bad_name\""
     },
@@ -270,7 +294,8 @@
         "values": {
             "lastEvaluated": "2026-11-07",
             "status": "passing",
-            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "gradingMethod": "separate-provider-v1"
         },
         "error": "evals/skills.yaml: invalid skill name \"é\""
     },
@@ -281,7 +306,8 @@
         "values": {
             "lastEvaluated": "wrong",
             "status": "passing",
-            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "gradingMethod": "separate-provider-v1"
         },
         "error": "evals/skills.yaml: skills.alpha.last-evaluated must be never or a YYYY-MM-DD date, got \"wrong\""
     },
@@ -303,7 +329,8 @@
         "values": {
             "lastEvaluated": "2026-11-07",
             "status": "passing",
-            "digest": "BAD"
+            "digest": "BAD",
+            "gradingMethod": "separate-provider-v1"
         },
         "error": "evals/skills.yaml: skills.alpha.eval-digest must be 64 lowercase hex, got \"BAD\""
     },
@@ -314,7 +341,8 @@
         "values": {
             "lastEvaluated": "2026-11-07",
             "status": "passing",
-            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n",
+            "gradingMethod": "separate-provider-v1"
         },
         "error": "evals/skills.yaml: skills.alpha.eval-digest must be 64 lowercase hex, got \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\\n\""
     },
@@ -336,7 +364,8 @@
         "values": {
             "lastEvaluated": "2026-11-07",
             "status": "passing",
-            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "gradingMethod": "separate-provider-v1"
         },
         "error": "evals/skills.yaml: settings.copilot-model must be a model identifier, got \"bad model\""
     },
@@ -347,7 +376,8 @@
         "values": {
             "lastEvaluated": "2026-11-07",
             "status": "passing",
-            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "gradingMethod": "separate-provider-v1"
         },
         "error": "evals/skills.yaml: file holds no mapping"
     }

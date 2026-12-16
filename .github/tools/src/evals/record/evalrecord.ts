@@ -44,10 +44,15 @@ export function isDigest(value: string): boolean {
   return /^[0-9a-f]{64}$/.test(value);
 }
 /** Returns the effective method of a validated evaluation record entry. */
-export function entryGradingMethod(entry: Entry): GradingMethod | null {
-  return entry.status === "not-run"
-    ? null
-    : (entry.gradingMethod ?? "self-graded-v1");
+export function entryGradingMethod(
+  entry: Entry,
+): "separate-provider-v1" | null {
+  if (entry.status === "not-run") return null;
+  if (entry.gradingMethod !== "separate-provider-v1")
+    throw new Error(
+      `evaluated entry (${quoteDiagnostic(entry.status)}) lacks grading-method separate-provider-v1`,
+    );
+  return entry.gradingMethod;
 }
 export function validateEntry(name: string, entry: Entry): void {
   validateEntryFields(name, entry, (_owner, _field, value) =>
@@ -73,14 +78,20 @@ function validateEntryFields(
       `skills.${name}.eval-digest must be 64 lowercase hex, got ${quote(entry, "digest", entry.digest)}`,
     );
   const method = entry.gradingMethod;
-  if (method === undefined) return;
-  if (entry.status === "not-run")
+  if (entry.status === "not-run") {
+    if (method !== undefined)
+      throw new Error(
+        `skills.${name}.grading-method must be omitted for not-run`,
+      );
+    return;
+  }
+  if (method === undefined)
     throw new Error(
-      `skills.${name}.grading-method must be omitted for not-run`,
+      `skills.${name}.grading-method must be separate-provider-v1`,
     );
-  if (method !== "self-graded-v1" && method !== "separate-provider-v1")
+  if (method !== "separate-provider-v1")
     throw new Error(
-      `skills.${name}.grading-method must be self-graded-v1 or separate-provider-v1, got ${quote(entry, "gradingMethod", method)}`,
+      `skills.${name}.grading-method must be separate-provider-v1, got ${quote(entry, "gradingMethod", method)}`,
     );
 }
 function validate(record: EvalRecord, quote: ValueQuote): void {

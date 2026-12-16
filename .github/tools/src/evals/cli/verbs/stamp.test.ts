@@ -117,7 +117,7 @@ function evalRun(
     Classification: { Status: status, Reason: "", RetestRecommended: false },
     Comparisons: [],
     ComparisonComplete: true,
-    GradingMethod: "self-graded-v1",
+    GradingMethod: "separate-provider-v1",
   };
 }
 
@@ -180,7 +180,28 @@ const stamped = (repo: Checkout) =>
       ],
       ["zulu", { status: "not-run", lastEvaluated: "never" }],
     ]),
-  ).replace("  zulu:", "    grading-method: self-graded-v1\n  zulu:");
+  ).replace("  zulu:", "    grading-method: separate-provider-v1\n  zulu:");
+
+function setGrading(file: string, malformed = false) {
+  const card = JSON.parse(readFileSync(file, "utf8")) as {
+    provider: string;
+    requested_model: string;
+  };
+  const grading = malformed
+    ? null
+    : {
+        method: "separate-provider-v1",
+        subject: {
+          provider: card.provider,
+          requested_model: card.requested_model,
+        },
+        grader: {
+          provider: card.provider,
+          requested_model: card.requested_model,
+        },
+      };
+  writeFileSync(file, JSON.stringify({ ...card, grading }));
+}
 
 test("only a fresh V2 run can restore a reset V1 pass", async (t) => {
   const repo = createSandbox();
@@ -212,11 +233,16 @@ test("only a fresh V2 run can restore a reset V1 pass", async (t) => {
   for (const [dir, digest, date] of [
     ["old", v1, "2025-12-01"],
     ["fresh", v2, "2026-01-02"],
-  ] as const)
-    writeCurrentRun(path.join(runs, dir), {
+  ] as const) {
+    const runDir = path.join(runs, dir);
+    writeCurrentRun(runDir, {
       variant: "passing",
       record: { name: "alpha", digest, startedAt: `${date}T03:04:05Z` },
     });
+    if (dir === "fresh")
+      for (const scenario of defaultScenarios)
+        setGrading(path.join(runDir, scenario, "claude.scorecard.json"));
+  }
   function evidence() {
     const files = new Map<string, Buffer>();
     for (const entry of readdirSync(runs, {
@@ -248,7 +274,7 @@ test("only a fresh V2 run can restore a reset V1 pass", async (t) => {
     .toString()
     .replace(
       "last-evaluated: never\n    eval-status: not-run",
-      `last-evaluated: 2025-12-01\n    eval-status: passing\n    eval-digest: ${v1}\n    grading-method: self-graded-v1`,
+      `last-evaluated: 2025-12-01\n    eval-status: passing\n    eval-digest: ${v1}\n    grading-method: separate-provider-v1`,
     );
   assert.match(
     await audit(passing, 1),
@@ -261,7 +287,7 @@ test("only a fresh V2 run can restore a reset V1 pass", async (t) => {
 
   const reset = passing
     .replace("eval-status: passing", "eval-status: not-run")
-    .replace("    grading-method: self-graded-v1\n", "");
+    .replace("    grading-method: separate-provider-v1\n", "");
   await audit(reset, 0);
   assert.deepEqual(parseRecord(repo.read(record)).skills.alpha, {
     status: "not-run",
@@ -284,7 +310,7 @@ test("only a fresh V2 run can restore a reset V1 pass", async (t) => {
     status: "passing",
     lastEvaluated: "2026-01-02",
     digest: v2,
-    gradingMethod: "self-graded-v1",
+    gradingMethod: "separate-provider-v1",
   });
   assert.deepEqual(evidence(), original);
 });
@@ -295,7 +321,7 @@ describe("stamp reads retained grading methods", () => {
     const dir = path.join(repo.root, "run");
     const before = readFileSync(repo.record, "latin1").replace(
       "  alpha:\n    last-evaluated: never\n    eval-status: not-run\n",
-      "  alpha:\n    last-evaluated: 2025-12-01\n    eval-status: passing\n",
+      "  alpha:\n    last-evaluated: 2025-12-01\n    eval-status: passing\n    grading-method: separate-provider-v1\n",
     );
     writeFileSync(repo.record, before, "latin1");
     return { ...repo, name, dir, before };
@@ -323,27 +349,6 @@ describe("stamp reads retained grading methods", () => {
     return { ...got, publications };
   }
 
-  function setGrading(file: string, malformed = false) {
-    const card = JSON.parse(readFileSync(file, "utf8")) as {
-      provider: string;
-      requested_model: string;
-    };
-    const grading = malformed
-      ? null
-      : {
-          method: "separate-provider-v1",
-          subject: {
-            provider: card.provider,
-            requested_model: card.requested_model,
-          },
-          grader: {
-            provider: card.provider,
-            requested_model: card.requested_model,
-          },
-        };
-    writeFileSync(file, JSON.stringify({ ...card, grading }));
-  }
-
   function assertStamped(
     repo: RetainedCheckout,
     got: Awaited<ReturnType<typeof stampRetained>>,
@@ -360,18 +365,33 @@ describe("stamp reads retained grading methods", () => {
     );
   }
 
-  for (const method of ["self-graded-v1", "separate-provider-v1"] as const)
-    test(`a retained ${method} run writes its grading method explicitly`, async () => {
-      const repo = retainedCheckout();
-      writeCurrentRun(repo.dir, {
-        variant: "passing",
-        record: { name: repo.name, digest: repo.digest },
-      });
-      if (method === "separate-provider-v1")
-        for (const scenario of defaultScenarios)
-          setGrading(path.join(repo.dir, scenario, "claude.scorecard.json"));
-      assertStamped(repo, await stampRetained(repo), method);
+  test("a retained separate-provider-v1 run writes its grading method explicitly", async () => {
+    const repo = retainedCheckout();
+    writeCurrentRun(repo.dir, {
+      variant: "passing",
+      record: { name: repo.name, digest: repo.digest },
     });
+    for (const scenario of defaultScenarios)
+      setGrading(path.join(repo.dir, scenario, "claude.scorecard.json"));
+    assertStamped(repo, await stampRetained(repo), "separate-provider-v1");
+  });
+
+  test("negative: a retained self-graded-v1 run is refused before writing", async () => {
+    const repo = retainedCheckout();
+    writeCurrentRun(repo.dir, {
+      variant: "passing",
+      record: { name: repo.name, digest: repo.digest },
+    });
+    const got = await stampRetained(repo);
+    assert.equal(got.code, 1, got.err);
+    assert.equal(got.out, "");
+    assert.equal(
+      got.err,
+      "evals stamp: results have no verified grading method; rerun the cycle\n",
+    );
+    assert.deepEqual(got.publications, []);
+    assert.equal(readFileSync(repo.record, "latin1"), repo.before);
+  });
 
   test("cross-provider stamp binds the retained grader before updating synthetic metadata", async () => {
     const repo = retainedCheckout();
@@ -494,29 +514,35 @@ describe("stamp reads retained grading methods", () => {
     assertStamped(repo, await stampRetained(repo), "separate-provider-v1");
   });
 
-  test("a write that drops the requested explicit legacy method is refused and restored", async () => {
+  test("negative: a write that drops separate-provider-v1 is restored and refused", async () => {
     const repo = retainedCheckout();
     writeCurrentRun(repo.dir, {
       variant: "passing",
       record: { name: repo.name, digest: repo.digest },
     });
+    for (const scenario of defaultScenarios)
+      setGrading(path.join(repo.dir, scenario, "claude.scorecard.json"));
     const got = await stampRetained(repo, (data, name, values) =>
-      rewrite(data, name, {
-        lastEvaluated: values.lastEvaluated,
-        status: values.status,
-        digest: values.digest,
-      }),
+      Buffer.from(
+        Buffer.from(rewrite(data, name, values))
+          .toString("latin1")
+          .replace(
+            `    eval-digest: ${repo.digest}\n    grading-method: separate-provider-v1\n`,
+            `    eval-digest: ${repo.digest}\n`,
+          ),
+        "latin1",
+      ),
     );
     assert.equal(got.code, 1, got.err);
     assert.equal(got.out, "");
     assert.equal(
       got.err,
-      "evals stamp: stamp did not record only skills.fixture in .github/evals/skills.yaml\n",
+      "evals stamp: stamped record does not parse: .github/evals/skills.yaml: skills.fixture.grading-method must be separate-provider-v1\n",
     );
     assert.equal(got.publications.length, 2);
-    assert.equal(
-      parseRecord(got.publications[0]!).skills.fixture!.gradingMethod,
-      undefined,
+    assert.throws(
+      () => parseRecord(got.publications[0]!),
+      /skills\.fixture\.grading-method must be separate-provider-v1/,
     );
     assert.deepEqual(got.publications[1], Buffer.from(repo.before, "latin1"));
     assert.equal(readFileSync(repo.record, "latin1"), repo.before);

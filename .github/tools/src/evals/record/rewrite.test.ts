@@ -158,37 +158,29 @@ const stamped: Values = {
   lastEvaluated: "2026-03-03",
   status: "passing",
   digest: "c".repeat(64),
+  gradingMethod: "separate-provider-v1",
 };
-const stampedLines = `    last-evaluated: 2026-03-03\n    eval-status: passing\n    eval-digest: ${"c".repeat(64)}\n`;
+const stampedLines = `    last-evaluated: 2026-03-03\n    eval-status: passing\n    eval-digest: ${"c".repeat(64)}\n    grading-method: separate-provider-v1\n`;
 const notRun = "    last-evaluated: never\n    eval-status: not-run\n";
 
 function rewriteText(input: string, name: string): string {
   return rewrite(Buffer.from(input), name, stamped).toString();
 }
 
-test("rewrite persists explicit methods and preserves neighboring record bytes", () => {
+test("rewrite persists separate-provider-v1, strips it on reset, and preserves neighboring record bytes", () => {
   const prefix = `${head}skills:\n  alpha:\n    # historical\n${stampedLines}`;
   const suffix = `  gamma:\n    # untouched\n${notRun}`;
   const original = `${prefix}  beta:\n${notRun}${suffix}`;
   const crlf = (text: string) => Buffer.from(text.replaceAll("\n", "\r\n"));
-  let previous = crlf(original);
-  for (const gradingMethod of [
-    "self-graded-v1",
-    "separate-provider-v1",
-  ] as const) {
-    const values = { ...stamped, gradingMethod };
-    const next = rewrite(previous, "beta", values);
-    assert.deepEqual(
-      next,
-      crlf(
-        `${prefix}  beta:\n${stampedLines}    grading-method: ${gradingMethod}\n${suffix}`,
-      ),
-    );
-    assert.deepEqual(parseRecord(next).skills.beta, values);
-    previous = next;
-  }
-  const reset = { ...stamped, status: "not-run", lastEvaluated: "never" };
-  const updated = rewrite(previous, "beta", reset);
+  const next = rewrite(crlf(original), "beta", stamped);
+  assert.deepEqual(next, crlf(`${prefix}  beta:\n${stampedLines}${suffix}`));
+  assert.deepEqual(parseRecord(next).skills.beta, stamped);
+  const reset: Values = {
+    lastEvaluated: "never",
+    status: "not-run",
+    digest: stamped.digest,
+  };
+  const updated = rewrite(next, "beta", reset);
   assert.deepEqual(
     updated,
     crlf(
@@ -200,41 +192,54 @@ test("rewrite persists explicit methods and preserves neighboring record bytes",
     false,
   );
 
-  const values = { ...stamped, gradingMethod: "separate-provider-v1" } as const;
   assert.deepEqual(
-    rewrite(crlf(`${prefix}${suffix}`), "beta", values),
-    crlf(
-      `${prefix}  beta:\n${stampedLines}    grading-method: separate-provider-v1\n${suffix}`,
-    ),
+    rewrite(crlf(`${prefix}${suffix}`), "beta", stamped),
+    crlf(`${prefix}  beta:\n${stampedLines}${suffix}`),
   );
+  for (const bad of [
+    { ...stamped, gradingMethod: undefined },
+    { ...stamped, gradingMethod: "self-graded-v1" as const },
+  ])
+    assert.throws(
+      () => rewrite(crlf(original), "beta", bad),
+      /skills\.beta\.grading-method must be separate-provider-v1/,
+    );
 });
 
-test("negative: readback cannot strip an explicitly requested legacy method", () => {
+test("negative: readback detects a stripped grading-method", () => {
   const input = `${head}skills:\n  alpha:\n${stampedLines}`;
   const before = parseRecord(input);
   const readback = parseRecord(input);
-  const values = { ...stamped, gradingMethod: "self-graded-v1" } as const;
-  assert.deepEqual(singleEntryDifference(before, readback, "alpha", values), {
+  const withoutMethod: Values = {
+    lastEvaluated: stamped.lastEvaluated,
+    status: stamped.status,
+    digest: stamped.digest,
+  };
+  assert.deepEqual(
+    singleEntryDifference(before, readback, "alpha", withoutMethod),
+    { kind: "target", name: "alpha" },
+  );
+  delete readback.skills.alpha!.gradingMethod;
+  assert.deepEqual(singleEntryDifference(before, readback, "alpha", stamped), {
     kind: "target",
     name: "alpha",
   });
 });
 
-test("rewriting a method preserves peer bytes across alternate YAML headers", () => {
-  const prefix = `${head}skills:\n  alpha:\n${stampedLines}`;
-  const values = { ...stamped, gradingMethod: "self-graded-v1" } as const;
+test("rewriting an evaluated entry preserves peer bytes across alternate YAML headers", () => {
+  const prefix = `${head}skills:\n  alpha:\n${notRun}`;
   for (const header of [
     "  beta: # owner",
     "  'beta':",
     "  beta: &peer",
     "  ?\n    beta\n  :",
   ]) {
-    const peer = `${header}\n${stampedLines}    grading-method: self-graded-v1 # keep this comment\n`;
-    const input = `${prefix}    grading-method: separate-provider-v1\n${peer}`;
-    const expected = `${prefix}    grading-method: self-graded-v1\n${peer}`;
-    assert.deepEqual(parseRecord(input).skills.beta, values, header);
-    const actual = rewrite(Buffer.from(input), "alpha", values);
-    assert.deepEqual(parseRecord(actual).skills.beta, values, header);
+    const peer = `${header}\n${stampedLines.replace("grading-method: separate-provider-v1", "grading-method: separate-provider-v1 # keep this comment")}`;
+    const input = `${prefix}${peer}`;
+    const expected = `${head}skills:\n  alpha:\n${stampedLines}${peer}`;
+    assert.deepEqual(parseRecord(input).skills.beta, stamped, header);
+    const actual = rewrite(Buffer.from(input), "alpha", stamped);
+    assert.deepEqual(parseRecord(actual).skills.beta, stamped, header);
     assert.equal(actual.toString(), expected, header);
   }
 });
@@ -260,29 +265,17 @@ test("a rewrite leaves the skills-level merge and its settings alias byte-identi
 });
 
 test("negative: rewriting a method alias cannot change a byte-identical peer", () => {
-  const prefix = `${head}skills:\n  alpha:\n${stampedLines}    grading-method: &method self-graded-v1\n  beta:\n${stampedLines}`;
-  const peer = `  gamma:\n${stampedLines}    grading-method: *method\n`;
+  const prefix = `${head}skills:\n  alpha:\n    last-evaluated: &method never\n    eval-status: not-run\n  beta:\n    last-evaluated: 2026-03-03\n    eval-status: passing\n    eval-digest: ${stamped.digest}\n`;
+  const peer = `  gamma:\n    last-evaluated: 2026-03-03\n    eval-status: passing\n    eval-digest: ${stamped.digest}\n    grading-method: *method\n`;
   const input = `${prefix}    grading-method: &method separate-provider-v1\n${peer}`;
-  const changed = `${prefix}    grading-method: self-graded-v1\n${peer}`;
   assert.equal(
     parseRecord(input).skills.gamma!.gradingMethod,
     "separate-provider-v1",
   );
-  assert.equal(
-    parseRecord(changed).skills.gamma!.gradingMethod,
-    "self-graded-v1",
-  );
-  assert.throws(
-    () =>
-      rewrite(Buffer.from(input), "beta", {
-        ...stamped,
-        gradingMethod: "self-graded-v1",
-      }),
-    {
-      message:
-        ".github/evals/skills.yaml: rewrite produced an invalid record: skills.gamma changed",
-    },
-  );
+  assert.throws(() => rewrite(Buffer.from(input), "beta", stamped), {
+    message:
+      '.github/evals/skills.yaml: rewrite produced an invalid record: skills.gamma.grading-method must be separate-provider-v1, got "never"',
+  });
 });
 
 test("existing entries are found by their whole line", () => {
@@ -334,7 +327,7 @@ test("negative: a rewrite that changes an aliased value elsewhere is refused", (
       "top-level values changed",
     ],
     [
-      "model-ladders-reviewed: 2026-01-01\nskills:\n  alpha:\n    last-evaluated: never\n    eval-status: &s needs-revision\n  beta:\n    last-evaluated: never\n    eval-status: &s not-run\nsettings:\n  copilot-model: *s\n  copilot-version: 1.2.3\n",
+      "model-ladders-reviewed: 2026-01-01\nskills:\n  alpha:\n    last-evaluated: never\n    eval-status: &s needs-revision\n    grading-method: separate-provider-v1\n  beta:\n    last-evaluated: never\n    eval-status: &s not-run\nsettings:\n  copilot-model: *s\n  copilot-version: 1.2.3\n",
       "beta",
       "top-level values changed",
     ],
@@ -344,7 +337,7 @@ test("negative: a rewrite that changes an aliased value elsewhere is refused", (
       "skills.gamma changed",
     ],
     [
-      `${head}skills:\n  alpha:\n    last-evaluated: never\n    eval-status: &s needs-revision\n  beta:\n    last-evaluated: never\n    eval-status: &s not-run\n  gamma:\n    last-evaluated: never\n    eval-status: *s\n`,
+      `${head}skills:\n  alpha:\n    last-evaluated: never\n    eval-status: &s needs-revision\n    grading-method: separate-provider-v1\n  beta:\n    last-evaluated: never\n    eval-status: &s passing\n    grading-method: separate-provider-v1\n  gamma:\n    last-evaluated: never\n    eval-status: *s\n    grading-method: separate-provider-v1\n`,
       "beta",
       "skills.gamma changed",
     ],

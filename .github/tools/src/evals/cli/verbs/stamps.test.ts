@@ -21,14 +21,20 @@ function record(
   return (
     "model-ladders-reviewed: 2026-01-01\nsettings:\n  copilot-model: gpt-test\n  copilot-version: 1.0.0\nskills:\n" +
     Object.entries(statuses)
-      .map(
-        ([name, status]) =>
+      .map(([name, status]) => {
+        const method = Object.hasOwn(methods, name)
+          ? methods[name]!
+          : status === "passing" || status === "needs-revision"
+            ? "separate-provider-v1"
+            : "";
+        return (
           `  ${name}:\n    last-evaluated: ${status === "not-run" ? "never" : "2026-01-01"}\n    eval-status: ${status}\n` +
           (status === "passing"
             ? `    eval-digest: ${digests?.get(name) ?? "0".repeat(64)}\n`
             : "") +
-          (methods[name] ? `    grading-method: ${methods[name]}\n` : ""),
-      )
+          (method ? `    grading-method: ${method}\n` : "")
+        );
+      })
       .join("")
   );
 }
@@ -357,7 +363,7 @@ test("digest, check and stamps agree on shared guidance, a root template and unr
   }
 });
 
-test("the actual stamps CLI reports cross-method evaluations in byte-sorted skill order", async () => {
+test("the actual stamps CLI omits grading-method tables when all evaluated entries use separate-provider-v1", async () => {
   const sandbox = createSandbox();
   try {
     sandbox.initGit();
@@ -373,47 +379,32 @@ test("the actual stamps CLI reports cross-method evaluations in byte-sorted skil
       asset(sandbox, name);
     sandbox.write(
       ".github/evals/skills.yaml",
-      record(
-        {
-          alpha: "passing",
-          "alpha-extra": "passing",
-          delta: "not-run",
-          "delta-extra": "not-run",
-          "head-only": "passing",
-          "same-method": "passing",
-          waiting: "passing",
-        },
-        {
-          "alpha-extra": "separate-provider-v1",
-          waiting: "separate-provider-v1",
-        },
-      ),
+      record({
+        alpha: "passing",
+        "alpha-extra": "passing",
+        delta: "not-run",
+        "delta-extra": "not-run",
+        "head-only": "passing",
+        "same-method": "passing",
+        waiting: "passing",
+      }),
     );
-    const base = commit(sandbox, "base with legacy and separate grades", 1);
+    const base = commit(sandbox, "base with separate-provider-v1", 1);
     asset(sandbox, "head-only");
     sandbox.write("skills/delta/SKILL.md", "edited delta\n");
     sandbox.write("skills/delta-extra/SKILL.md", "edited delta-extra\n");
     sandbox.write(
       ".github/evals/skills.yaml",
-      record(
-        {
-          alpha: "needs-revision",
-          "alpha-extra": "needs-revision",
-          delta: "not-run",
-          "delta-extra": "not-run",
-          "head-only": "passing",
-          "same-method": "passing",
-          unrecorded: "passing",
-          waiting: "not-run",
-        },
-        {
-          alpha: "separate-provider-v1",
-          "alpha-extra": "self-graded-v1",
-          "head-only": "separate-provider-v1",
-          "same-method": "self-graded-v1",
-          unrecorded: "separate-provider-v1",
-        },
-      ),
+      record({
+        alpha: "needs-revision",
+        "alpha-extra": "needs-revision",
+        delta: "not-run",
+        "delta-extra": "not-run",
+        "head-only": "passing",
+        "same-method": "passing",
+        unrecorded: "passing",
+        waiting: "not-run",
+      }),
     );
     const head = commit(sandbox, "head with resets and explicit grades", 2);
     assert.equal(
@@ -425,15 +416,42 @@ test("the actual stamps CLI reports cross-method evaluations in byte-sorted skil
         "- `skills/waiting/SKILL.md`: passing -> not-run\n" +
         "\n### Content changed while not-run\n\n" +
         "- `skills/delta-extra/SKILL.md`\n" +
-        "- `skills/delta/SKILL.md`\n" +
-        "\n### Incomparable grading methods\n\n" +
-        "| Skill | Base method | Head method |\n" +
-        "| --- | --- | --- |\n" +
-        "| alpha | self-graded-v1 | separate-provider-v1 |\n" +
-        "| alpha-extra | separate-provider-v1 | self-graded-v1 |\n",
+        "- `skills/delta/SKILL.md`\n",
     );
   } finally {
     sandbox.dispose();
+  }
+});
+
+test("negative: stamps refuses base or head revisions with self-graded-v1 or omitted grading-method", async () => {
+  for (const method of ["self-graded-v1", ""]) {
+    const sandbox = createSandbox();
+    try {
+      sandbox.initGit();
+      asset(sandbox, "alpha");
+      sandbox.write(
+        ".github/evals/skills.yaml",
+        record({ alpha: "passing" }, { alpha: method }),
+      );
+      const legacy = commit(sandbox, "legacy base", 1);
+      sandbox.write(".github/evals/skills.yaml", record({ alpha: "not-run" }));
+      const validHead = commit(sandbox, "valid head", 2);
+      const io = fakeIo({ cwd: sandbox.root, env: {} });
+      assert.equal(
+        await run(
+          ["--base", legacy, "--head", validHead, "--repo", sandbox.root],
+          io,
+        ),
+        1,
+      );
+      assert.equal(io.stdoutText, "");
+      assert.match(
+        io.stderrText,
+        /^evals stamps: base: \.github\/evals\/skills\.yaml: skills\.alpha\.grading-method must be separate-provider-v1/,
+      );
+    } finally {
+      sandbox.dispose();
+    }
   }
 });
 

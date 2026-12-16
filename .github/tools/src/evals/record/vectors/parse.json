@@ -2236,7 +2236,7 @@
     },
     {
         "name": "passing-no-digest",
-        "input": "model-ladders-reviewed: 2026-01-01\nsettings:\n  copilot-model: gpt-test\n  copilot-version: 1.2.3\nskills:\n  alpha:\n    last-evaluated: never\n    eval-status: passing\n",
+        "input": "model-ladders-reviewed: 2026-01-01\nsettings:\n  copilot-model: gpt-test\n  copilot-version: 1.2.3\nskills:\n  alpha:\n    last-evaluated: never\n    eval-status: passing\n    grading-method: separate-provider-v1\n",
         "record": {
             "modelLaddersReviewed": "2026-01-01",
             "settings": {
@@ -2246,6 +2246,7 @@
             "skills": {
                 "alpha": {
                     "digest": "",
+                    "gradingMethod": "separate-provider-v1",
                     "lastEvaluated": "never",
                     "status": "passing"
                 }

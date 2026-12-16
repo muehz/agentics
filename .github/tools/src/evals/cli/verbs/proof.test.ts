@@ -27,9 +27,13 @@ function checkout(status = "passing") {
   writeFileSync(join(root, "skills/alpha/SKILL.md"), "# alpha\n");
   writeFileSync(join(root, ".github/evals/skills/alpha.md"), "# alpha bank\n");
   const digest = computeRootDigest(root, "alpha");
+  const method =
+    status === "passing" || status === "needs-revision"
+      ? "    grading-method: separate-provider-v1\n"
+      : "";
   writeFileSync(
     join(root, ".github/evals/skills.yaml"),
-    `model-ladders-reviewed: 2026-01-01\nsettings:\n  copilot-model: gpt-test\n  copilot-version: 1.0.0\nskills:\n  alpha:\n    last-evaluated: 2026-01-02\n    eval-status: ${status}\n    eval-digest: ${digest}\n`,
+    `model-ladders-reviewed: 2026-01-01\nsettings:\n  copilot-model: gpt-test\n  copilot-version: 1.0.0\nskills:\n  alpha:\n    last-evaluated: 2026-01-02\n    eval-status: ${status}\n    eval-digest: ${digest}\n${method}`,
   );
   return {
     root,

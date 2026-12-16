@@ -101,7 +101,7 @@ test("dates stay strings, nulls validate empty, and binary is decoded", () => {
     "gpt-test",
   );
 });
-test("grading method is optional for evaluated entries and forbidden on not-run", () => {
+test("negative: grading method must be separate-provider-v1 for evaluated entries and omitted for not-run", () => {
   const unevaluated = parseRecord(valid).skills.alpha!;
   assert.equal(Object.hasOwn(unevaluated, "gradingMethod"), false);
   assert.equal(entryGradingMethod(unevaluated), null);
@@ -110,20 +110,59 @@ test("grading method is optional for evaluated entries and forbidden on not-run"
       "eval-status: not-run",
       `eval-status: ${status}`,
     );
-    const historical = parseRecord(evaluated).skills.alpha!;
-    assert.equal(Object.hasOwn(historical, "gradingMethod"), false);
-    assert.equal(entryGradingMethod(historical), "self-graded-v1");
-    for (const method of ["self-graded-v1", "separate-provider-v1"]) {
-      const entry = parseRecord(`${evaluated}    grading-method: ${method}\n`)
-        .skills.alpha!;
-      assert.equal(entry.gradingMethod, method);
-      assert.equal(entryGradingMethod(entry), method);
-    }
-    for (const invalid of ["", '""', "null", "~", "unknown-v1"])
+    assert.throws(
+      () => parseRecord(evaluated),
+      /skills\.alpha\.grading-method must be separate-provider-v1/,
+    );
+    assert.throws(
+      () =>
+        validateEntry("alpha", {
+          lastEvaluated: "2026-01-01",
+          status,
+          digest: "",
+        }),
+      /skills\.alpha\.grading-method must be separate-provider-v1/,
+    );
+    assert.throws(
+      () =>
+        entryGradingMethod({
+          lastEvaluated: "2026-01-01",
+          status,
+          digest: "",
+        }),
+      /separate-provider-v1/,
+    );
+    assert.throws(
+      () =>
+        entryGradingMethod({
+          lastEvaluated: "2026-01-01",
+          status,
+          digest: "",
+          gradingMethod: "self-graded-v1",
+        }),
+      /separate-provider-v1/,
+    );
+    const entry = parseRecord(
+      `${evaluated}    grading-method: separate-provider-v1\n`,
+    ).skills.alpha!;
+    assert.equal(entry.gradingMethod, "separate-provider-v1");
+    assert.equal(entryGradingMethod(entry), "separate-provider-v1");
+    for (const invalid of [
+      "",
+      '""',
+      "null",
+      "~",
+      "self-graded-v1",
+      "unknown-v1",
+    ])
       assert.throws(
         () => parseRecord(`${evaluated}    grading-method: ${invalid}\n`),
-        /skills\.alpha\.grading-method must be self-graded-v1 or separate-provider-v1/,
+        /skills\.alpha\.grading-method must be separate-provider-v1, got /,
       );
+    assert.throws(
+      () => parseRecord(`${evaluated}    grading-method: !!binary /w==\n`),
+      /skills\.alpha\.grading-method must be separate-provider-v1, got "\\xff"/,
+    );
   }
   for (const value of [
     "",
@@ -278,7 +317,7 @@ test("the same real passing record rejects a prefixed digest and accepts its bar
       .replace("last-evaluated: never", "last-evaluated: 2026-08-09")
       .replace(
         "eval-status: not-run",
-        `eval-status: passing\n    eval-digest: agentics-eval-${digest}`,
+        `eval-status: passing\n    eval-digest: agentics-eval-${digest}\n    grading-method: separate-provider-v1`,
       );
     sandbox.write(".github/evals/skills.yaml", prefixed);
     assert.deepEqual(recordRules(sandbox.root), [

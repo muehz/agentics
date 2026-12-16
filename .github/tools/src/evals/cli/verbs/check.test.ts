@@ -393,7 +393,7 @@ for (const [rel, readPath] of [
           .toString()
           .replace(
             "last-evaluated: never\n    eval-status: not-run",
-            `last-evaluated: 2026-01-01\n    eval-status: passing\n    eval-digest: ${"a".repeat(64)}`,
+            `last-evaluated: 2026-01-01\n    eval-status: passing\n    eval-digest: ${"a".repeat(64)}\n    grading-method: separate-provider-v1`,
           );
         sandbox.write(record, passing);
         const precheck = await runCli(

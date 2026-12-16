@@ -1,16 +1,14 @@
 import { computeDigest } from "../digest/digest.ts";
 import { FilesystemError, isNotExist } from "../platform/fs-error.ts";
-import { compareBytes, sortBytes } from "../encoding/text.ts";
+import { sortBytes } from "../encoding/text.ts";
 import { revisionTree, mergeBase, resolve } from "../gittree/tree.ts";
 import {
-  entryGradingMethod,
   readRecordTree,
   type Entry,
   type EvalRecord,
 } from "../record/evalrecord.ts";
 import { EVALS_RECORD_PATH } from "../repo/eval-paths.ts";
 import { glob, type Tree } from "../repo/tree.ts";
-import type { GradingMethod } from "../results/comparison.ts";
 
 export interface StampChange {
   path: string;
@@ -22,11 +20,6 @@ export interface StampChange {
 export interface StampReport {
   reset: StampChange[];
   changed: StampChange[];
-  methodChanges: {
-    skill: string;
-    base: GradingMethod;
-    head: GradingMethod;
-  }[];
   notComparable: string;
 }
 
@@ -52,7 +45,6 @@ export function compareStamps(base: Tree, head: Tree): StampReport {
   const report: StampReport = {
     reset: [],
     changed: [],
-    methodChanges: [],
     notComparable: "",
   };
   const records: EvalRecord[] = [];
@@ -77,14 +69,6 @@ export function compareStamps(base: Tree, head: Tree): StampReport {
     const afterEntry = entry(records[1]!, name);
     const from = beforeEntry?.status ?? "";
     const to = afterEntry?.status ?? "";
-    const baseMethod = beforeEntry && entryGradingMethod(beforeEntry);
-    const headMethod = afterEntry && entryGradingMethod(afterEntry);
-    if (baseMethod && headMethod && baseMethod !== headMethod)
-      report.methodChanges.push({
-        skill: name,
-        base: baseMethod,
-        head: headMethod,
-      });
     if (from === "passing" && (to === "not-run" || to === "needs-revision")) {
       report.reset.push({ path, from, to });
       continue;
@@ -122,7 +106,6 @@ export function compareStamps(base: Tree, head: Tree): StampReport {
     }
     if (before !== after) report.changed.push({ path, from, to });
   }
-  report.methodChanges.sort((a, b) => compareBytes(a.skill, b.skill));
   return report;
 }
 

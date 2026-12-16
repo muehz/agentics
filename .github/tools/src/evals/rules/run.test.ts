@@ -67,7 +67,10 @@ test("runRules reports actual unbound passing digest failures", () => {
         .read(".github/evals/skills.yaml")
         .toString()
         .replaceAll("last-evaluated: never", "last-evaluated: 2026-08-09")
-        .replaceAll("eval-status: not-run", "eval-status: passing"),
+        .replaceAll(
+          "eval-status: not-run",
+          "eval-status: passing\n    grading-method: separate-provider-v1",
+        ),
     );
     const result = runRules(s.root);
     assert.equal(result.error, null);
@@ -95,7 +98,10 @@ test("runRules orders actual record digest and bank failure groups", () => {
         .read(".github/evals/skills.yaml")
         .toString()
         .replaceAll("last-evaluated: never", "last-evaluated: 2026-08-09")
-        .replaceAll("eval-status: not-run", "eval-status: passing"),
+        .replaceAll(
+          "eval-status: not-run",
+          "eval-status: passing\n    grading-method: separate-provider-v1",
+        ),
     );
     s.write("skills/tdd/SKILL.md", "---\nname: tdd\n---\nSkill\n");
     const result = runRules(s.root);

@@ -17,10 +17,14 @@ function fixture(status = "passing", date = "2026-01-02") {
   box.write("skills/alpha/SKILL.md", "# alpha\n");
   box.write(".github/evals/skills/alpha.md", "# alpha bank\n");
   const digest = computeRootDigest(box.root, "alpha");
+  const method =
+    status === "passing" || status === "needs-revision"
+      ? "    grading-method: separate-provider-v1\n"
+      : "";
   const record = (name = "alpha", stamp = digest) =>
     box.write(
       ".github/evals/skills.yaml",
-      `${header}  ${name}:\n    last-evaluated: ${date}\n    eval-status: ${status}\n    eval-digest: ${stamp}\n`,
+      `${header}  ${name}:\n    last-evaluated: ${date}\n    eval-status: ${status}\n    eval-digest: ${stamp}\n${method}`,
     );
   record();
   return { ...box, digest, record };
@@ -34,7 +38,7 @@ test("proves matching stamps and reports sorted kind summaries", () => {
     const beta = computeRootDigest(box.root, "beta");
     box.write(
       ".github/evals/skills.yaml",
-      `${header}  beta:\n    last-evaluated: 2026-01-02\n    eval-status: passing\n    eval-digest: ${beta}\n  alpha:\n    last-evaluated: 2026-01-02\n    eval-status: passing\n    eval-digest: ${box.digest}\n`,
+      `${header}  beta:\n    last-evaluated: 2026-01-02\n    eval-status: passing\n    eval-digest: ${beta}\n    grading-method: separate-provider-v1\n  alpha:\n    last-evaluated: 2026-01-02\n    eval-status: passing\n    eval-digest: ${box.digest}\n    grading-method: separate-provider-v1\n`,
     );
     assert.deepEqual(proofAssetFiles(box.root, "skill"), ["alpha", "beta"]);
     const result = proveAssets(box.root, opts, []);

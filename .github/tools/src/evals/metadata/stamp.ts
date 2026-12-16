@@ -182,10 +182,7 @@ export async function stamp(
       `classification ${quoteDiagnostic(run.Classification.Status)} has no stamp status`,
     );
   const gradingMethod = run.GradingMethod;
-  if (
-    gradingMethod !== "self-graded-v1" &&
-    gradingMethod !== "separate-provider-v1"
-  )
+  if (gradingMethod !== "separate-provider-v1")
     return refuse("results have no verified grading method; rerun the cycle");
   let date: string;
   try {
