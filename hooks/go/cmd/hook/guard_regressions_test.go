@@ -364,10 +364,16 @@ func TestGuardRegressionToolEnv(t *testing.T) {
 }
 
 func TestGuardRegression(t *testing.T) {
-	fixture := loadGuardRegressions(t)
+	runGuardRegressions(t, loadGuardRegressions(t))
+}
+
+// runGuardRegressions counts completed checks so a filtered or skipped subtest
+// cannot qualify a captured case for release.
+func runGuardRegressions(t *testing.T, fixture guardRegressionFixture) (executed, grouped int) {
+	t.Helper()
 	guards := []string{"command-guardian", "secrets-guardian", "release-guardian"}
 	seen := map[string]bool{}
-	enabled, pending, executed, grouped := 0, 0, 0, 0
+	enabled, pending := 0, 0
 	for _, tc := range fixture.Cases {
 		if tc.ID == "" || seen[tc.ID] || len(tc.Origins) == 0 || tc.Provenance == "" || tc.Command == "" || len(tc.Capabilities) == 0 {
 			t.Fatalf("missing or duplicate case contract: %+v", tc)
@@ -409,19 +415,20 @@ func TestGuardRegression(t *testing.T) {
 							t.Fatal("regression contract requires block mode")
 						}
 						// Command lines are handler input only; none are launched by this test.
-						executed++
 						code, out, diagnostic := invokeWithLegalArgs(t, payload, surface, guard)
 						requireOutcome(t, surface, want.Decision, want.Reason, code, out, diagnostic)
+						executed++
 					})
 				}
 				t.Run(string(surface)+"/pre-tool", func(t *testing.T) {
-					grouped++
 					guardRegressionEvent(t, payload, surface, guards, tc.Expected)
+					grouped++
 				})
 			}
 		})
 	}
 	t.Logf("guard regression contract: enabled=%d provider_guard_executions=%d grouped_events=%d capability_pending=%d", enabled, executed, grouped, pending)
+	return executed, grouped
 }
 
 func guardRegressionEvent(t *testing.T, payload string, surface surface.ID, guards []string, expected map[string]guardRegressionExpectation) {

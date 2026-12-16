@@ -2,7 +2,7 @@ import { spawn as nodeSpawn, type SpawnOptions } from "node:child_process";
 import { statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Failure } from "../../check.ts";
+import { errorMessage, type Failure } from "../../check.ts";
 import {
   definedEnv,
   describeChildFailure,
@@ -10,6 +10,11 @@ import {
   type Env,
 } from "../tools/exec.ts";
 import type { Family } from "./index.ts";
+import { checkEvalBanks } from "./eval-bank.ts";
+import { checkEvalDigests } from "./eval-digest.ts";
+import { checkEvalHistory } from "./eval-history.ts";
+import { checkEvalRecord } from "./eval-record.ts";
+import { applyTolerated } from "./eval-tolerated.ts";
 
 // Trust rule: the checkout being audited never supplies the code that audits it. The evals CLI this family runs is
 // the in-repo engine under the suite's own trusted checkout root (`<trusted>/.github/tools/src/evals/cli/main.ts`).
@@ -353,7 +358,7 @@ export function tailLines(text: string, n: number): string {
 }
 
 /** The readable side of a child's output pipe, as far as the runner uses it. */
-export interface OutputStream {
+interface OutputStream {
   on(event: "data", listener: (chunk: Buffer) => void): unknown;
 }
 
@@ -460,9 +465,74 @@ export async function runEvalsCheck(
   }
 }
 
-/** The `eval-check` family: the eval record, digest and bank rules, reported under the rule ids `evals check` prints. */
+/** A failed history or engine comparison together with the findings already produced offline. */
+export class SupplementalEvalError extends Error {
+  readonly failures: Failure[];
+
+  constructor(failures: Failure[], cause: unknown) {
+    super(errorMessage(cause), { cause });
+    this.failures = failures;
+  }
+}
+
+function failureKey({ rule, path, message }: Failure): string {
+  return JSON.stringify([rule, path, message]);
+}
+
+/** Pairs matching findings across producers while preserving their order and within-producer multiplicity. */
+function mergeFindings(offline: Failure[], supplemental: Failure[]): Failure[] {
+  const unmatched = new Map<string, number>();
+  for (const finding of offline) {
+    const key = failureKey(finding);
+    unmatched.set(key, (unmatched.get(key) ?? 0) + 1);
+  }
+  return offline.concat(
+    supplemental.filter((finding) => {
+      const key = failureKey(finding);
+      const count = unmatched.get(key) ?? 0;
+      if (count === 0) return true;
+      unmatched.set(key, count - 1);
+      return false;
+    }),
+  );
+}
+
+/** The `eval-check` family checks the snapshot and committed history before the trusted engine comparison. */
 export const FAMILY: Family = {
   name: "eval-check",
   rules: [],
-  run: (root, context) => context.evalsCheck(root),
+  async run(root, context) {
+    const { failures, entries } = checkEvalRecord(root);
+    failures.push(...checkEvalDigests(root, entries));
+    failures.push(
+      ...checkEvalBanks(root, (skill, findings) =>
+        applyTolerated(root, skill, findings),
+      ),
+    );
+    let supplemental: Failure[];
+    try {
+      // Only a registered invocation supplies comparison inputs. Standalone snapshot
+      // callers (including the synthetic parity vectors) have no PR checkout.
+      if (context.evalsInvocation) {
+        const { env, diagnostics } = context.evalsInvocation;
+        if (env.GITHUB_EVENT_NAME === "pull_request") {
+          if (!env.AGX_EVAL_PR_BASE || !env.GITHUB_SHA)
+            throw new Error("eval history: missing PR base or merge");
+          failures.push(
+            ...checkEvalHistory(root, env.AGX_EVAL_PR_BASE, env.GITHUB_SHA),
+          );
+        } else if (env.AGX_EVAL_BASE !== undefined) {
+          failures.push(...checkEvalHistory(root, env.AGX_EVAL_BASE));
+        } else {
+          diagnostics(
+            "eval history: no comparison base, checking the snapshot only\n",
+          );
+        }
+      }
+      supplemental = await context.evalsCheck(root);
+    } catch (cause) {
+      throw new SupplementalEvalError(failures, cause);
+    }
+    return mergeFindings(failures, supplemental);
+  },
 };

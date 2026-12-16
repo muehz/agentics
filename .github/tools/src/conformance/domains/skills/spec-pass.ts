@@ -5,7 +5,7 @@ import { isFileErrorOfKind } from "./files.ts";
 import type { Family } from "./index.ts";
 
 /** The one rule id this family emits. */
-export const SPEC_PASS_RULE = "spec-pass-pinned";
+const SPEC_PASS_RULE = "spec-pass-pinned";
 
 const SPEC_AXIS_PATH = "skills/review/references/axes/spec-axis.md";
 const AXES_MODE_PATH = "skills/review/references/axes/axes-mode.md";

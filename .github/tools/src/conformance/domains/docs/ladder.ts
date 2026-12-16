@@ -9,7 +9,7 @@ export const LADDER_PATH = "skills/routing/references/model-ladders.md";
 export const PIN_PATH = "docs/maintainers/model-ids.md";
 
 /** One row of the pin table. */
-export interface Pin {
+interface Pin {
   usedIn: string;
   reason: string;
 }

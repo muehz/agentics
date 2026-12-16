@@ -3,15 +3,15 @@ import type {
   BacklogSnapshot,
   BacklogState,
 } from "./backlog-grooming-model.ts";
-export interface BatchSelection {
+interface BatchSelection {
   batch: BacklogIssue[];
   queued: number;
 }
-export interface MovableChild {
+interface MovableChild {
   issue: number;
   parent: number;
 }
-export interface StaleFeature {
+interface StaleFeature {
   number: number;
   reason: string;
   days: number;

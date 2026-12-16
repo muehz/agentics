@@ -25,8 +25,8 @@ import (
 type postureOracle int
 
 const (
-	// postureOracleNone holds a row whose decision the bytes alone pin.
-	postureOracleNone postureOracle = iota
+	// Zero means the recorded bytes alone pin the decision.
+	_ postureOracle = iota
 	// postureOracleDeny requires the host to read a deny.
 	postureOracleDeny
 	// postureOracleErrorShape requires the surface's fault shape, which no

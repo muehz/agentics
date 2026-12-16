@@ -167,7 +167,7 @@ export function stepReadsInput(
 // they count brackets.
 
 // Returns the text strictly inside the bracket pair that opens at text[open].
-export function sliceBalanced(text: string, open: number): string {
+function sliceBalanced(text: string, open: number): string {
   const opener = text.charAt(open);
   const closer = ({ "(": ")", "[": "]", "{": "}" } as Record<string, string>)[
     opener
@@ -190,7 +190,7 @@ export function sliceBalanced(text: string, open: number): string {
 }
 
 // Splits text on commas that sit outside every bracket pair and string.
-export function splitTopLevel(text: string): string[] {
+function splitTopLevel(text: string): string[] {
   const parts: string[] = [];
   let depth = 0;
   let quote = "";

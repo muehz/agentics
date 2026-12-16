@@ -1,7 +1,6 @@
 name: Mutation
 
-# Called by validate.yml on manual dispatch only, never run on its own. Grouping these jobs means every other run
-# shows one skipped Mutation entry instead of two.
+# Validate calls the same full matrix manually and weekly. Only the scheduled caller compares runs.
 
 on:
   workflow_call:
@@ -15,9 +14,7 @@ permissions:
   contents: read
 
 jobs:
-  # Report-only: no job here fails because a mutant survived. The Stryker legs
-  # reuse the last run's results from a cache, and GitHub removes a cache that no run has read for seven days,
-  # so a run after a long gap starts from scratch.
+  # Surviving mutants are advisory. Tool failures invalidate the measurement.
   mutation-full:
     name: Mutate
     runs-on: ubuntu-latest
@@ -32,17 +29,33 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { tool: gremlins, target: ./internal/shellwords }
-          - { tool: gremlins, target: ./internal/commandguard }
-          - { tool: gremlins, target: ./internal/secretsguard }
-          - { tool: gremlins, target: ./cmd/hook }
-          - { tool: gremlins, target: rest }
+          - { tool: gremlins, target: ./internal/shellwords, id: shellwords }
+          - {
+              tool: gremlins,
+              target: ./internal/commandguard,
+              id: commandguard,
+            }
+          - {
+              tool: gremlins,
+              target: ./internal/secretsguard,
+              id: secretsguard,
+            }
+          - { tool: gremlins, target: ./cmd/hook, id: hook }
+          - { tool: gremlins, target: rest, id: rest }
           # A leg saves its results only when it finishes, so each Stryker leg has to fit the time limit on a
           # first run with nothing saved. The large folders are split for that reason.
-          - { tool: stryker, target: .github/tools/src/conformance }
-          - { tool: stryker, target: .github/tools/src/release/commands }
-          - { tool: stryker, target: release-rest }
-          - { tool: stryker, target: tools-rest }
+          - {
+              tool: stryker,
+              target: .github/tools/src/conformance,
+              id: conformance,
+            }
+          - {
+              tool: stryker,
+              target: .github/tools/src/release/commands,
+              id: commands,
+            }
+          - { tool: stryker, target: release-rest, id: release-rest }
+          - { tool: stryker, target: tools-rest, id: tools-rest }
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -75,16 +88,17 @@ jobs:
       # only what changed since the last one. The key ends in the run id, so every finished leg saves a new cache
       # and the next run restores the newest one for its target.
       - name: Restore the last run's Stryker results
-        if: matrix.tool == 'stryker'
+        if: matrix.tool == 'stryker' && github.event_name == 'workflow_dispatch'
         uses: actions/cache@v6.1.0
         with:
           path: reports/mutation-incremental
           key: stryker-incremental-${{ matrix.target }}-${{ github.run_id }}
           restore-keys: stryker-incremental-${{ matrix.target }}-
 
-      # Stryker does not see a change in a file that the mutated files or their tests only depend on. A manual run
-      # with `fresh` set tests every mutant again.
+      # Dependency changes can escape incremental detection. The weekly caller always sets fresh.
+      # Keep --incremental even without a restored cache so the wrapper forwards --force.
       - name: Mutate one TypeScript area
+        id: stryker
         if: matrix.tool == 'stryker'
         env:
           TARGET: ${{ matrix.target }}
@@ -92,28 +106,52 @@ jobs:
         # shellcheck disable=SC2086 # FRESH is one flag or nothing
         run: npm run test:mutation -- --area "$TARGET" --incremental reports/mutation-incremental/stryker.json $FRESH
 
+      - name: Record weekly stryker success
+        if: github.event_name == 'schedule' && matrix.tool == 'stryker' && steps.stryker.outcome == 'success'
+        env:
+          TOOL: ${{ matrix.tool }}
+          TARGET: ${{ matrix.target }}
+        run: node .github/tools/src/scripts/mutation-weekly.ts --receipt
+
       - name: Install the pinned gremlins
         if: matrix.tool == 'gremlins'
         run: go install "github.com/go-gremlins/gremlins/cmd/gremlins@${GREMLINS_VERSION}"
 
       - name: Mutate hooks/go packages
+        id: gremlins
         if: matrix.tool == 'gremlins'
         env:
           TARGET: ${{ matrix.target }}
         run: node .github/tools/src/scripts/ci-mutation-hooks.ts
 
+      - name: Record weekly gremlins success
+        if: github.event_name == 'schedule' && matrix.tool == 'gremlins' && steps.gremlins.outcome == 'success'
+        env:
+          TOOL: ${{ matrix.tool }}
+          TARGET: ${{ matrix.target }}
+        run: node .github/tools/src/scripts/mutation-weekly.ts --receipt
+
       - name: Upload the raw results
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
         uses: actions/upload-artifact@v7.0.2
         with:
           name: mutation-${{ strategy.job-index }}
           path: reports/mutation/
           if-no-files-found: ignore
 
+      # Keep partial diagnostics under the target's name even if no success receipt was written.
+      - name: Upload weekly mutation results
+        if: ${{ !cancelled() && github.event_name == 'schedule' }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: mutation-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.id }}
+          path: reports/mutation/
+          if-no-files-found: error
+
   mutation-summary:
     name: Summary
     needs: [mutation-full]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-slim
     steps:
       - uses: actions/checkout@v7.0.1

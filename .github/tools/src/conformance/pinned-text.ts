@@ -6,7 +6,7 @@ import { oneLine } from "./text.ts";
 export type TextPin = { rel: string; literal: string };
 
 /** How the literal is tested against the family's text projection. */
-export type PinCheck =
+type PinCheck =
   | { kind: "required" | "forbidden" | "line" }
   | { kind: "count"; times: number };
 

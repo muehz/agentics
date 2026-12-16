@@ -20,10 +20,42 @@ directory; `settings` and `dispatch` require `--repo`. In this README, `evals <v
 `node .github/tools/src/evals/cli/main.ts <verb>`, run from the Agentics root. The [CLI contract](#cli-contract) below
 covers packet creation, cycles, dispatch, and baseline comparison.
 
-`npm run plugin:validate` runs `evals check` through `.github/tools/src/evals/cli/main.ts` as part of the conformance
-`skills` domain on every run, including CI.
+## Offline checks
 
-No CI job runs these evaluations. The author of a pull request that adds or changes a skill runs them with this engine
+`npm run plugin:validate` checks the eval record, digests, development banks and tolerated exceptions offline. The
+Skills domain also runs `evals check` using the engine from the trusted auditor checkout. A missing engine entry or a
+failed comparison stops the audit and preserves the offline findings.
+
+Every PR, including forks and documentation-only changes, runs `Check / Skills` without engine credentials. It checks
+synthetic vectors against both the offline rules and the trusted in-repo CLI. Either implementation diverging from the
+expected verdict, rule and path counts, or digests fails the check.
+
+Skills also compares the tested merge with the event base. Each new row in a `*.tolerated.tsv` file fails, including a
+copy, a changed field or a row moved to another file. Removing rows is allowed. The remaining bank and exceptions must
+still pass the snapshot checks.
+
+To compare committed `HEAD` with a local base, resolve the base to a full commit ID first. Run from the Agentics root.
+
+```sh
+AGX_EVAL_BASE="$(git rev-parse --verify 'origin/main^{commit}')" node .github/tools/src/conformance/cli.ts skills --repo .
+```
+
+Without `AGX_EVAL_BASE`, a local run reports `eval history: no comparison base, checking the snapshot only`. An
+unreadable explicit base fails the audit. The snapshot checks read the working tree even with a base.
+
+When changing the engine, offline rules or synthetic vectors, run the same parity test as CI. Update the expected
+results alongside any intentional rule changes.
+
+```sh
+node --test .github/tools/src/conformance/domains/skills/eval-parity.test.ts
+```
+
+Record the Agentics commit, command and results in the PR's `## Verification`, including the verdicts, rule and path
+counts, and digest comparisons.
+
+## Running evaluations
+
+No CI job runs model evaluations. The author of a pull request that adds or changes a skill runs them with this engine
 or with a coding tool's own eval tooling, then reports the results in the pull request, as
 [Evaluate a proposed skill change](../../CONTRIBUTING.md#evaluate-a-proposed-skill-change) describes.
 
@@ -41,8 +73,8 @@ staged artifact sources separately from each skill's digest.
 `.github/tools/src/evals/rules`) against a checkout. It exits 0 when no rule fails, 1 when rule failures are found, and
 2 when the audit cannot run. With `--json` it prints one `{"rule","path","message"}` object per failure, then exactly
 one closing line: `{"done":true,"failures":N}` for a completed audit, or `{"error":"<cause>"}` when it cannot run. A
-flag error prints only a stderr diagnostic and no closing line. The conformance skills domain runs it as a subprocess.
-The rules live in `.github/tools/src/evals/rules`.
+flag error prints only a stderr diagnostic and no closing line. The conformance skills domain runs the trusted in-repo
+CLI as a subprocess. Its rules live in `.github/tools/src/evals/rules`.
 
 Evaluation digests include input paths. Moving a bank invalidates its previous stamp even when the scenarios are
 unchanged. Mark a previously passing evaluation `not-run`, remove `grading-method`, and retain its old digest and date
@@ -1316,16 +1348,17 @@ digest. Symlink inputs are rejected. A paired run whose `--baseline` commit pred
 stamp lines into its control digest, so its control digest differs from one recorded before the move or taken on a later
 baseline, and `decide` refuses to pair the two runs.
 
-The `eval-digest` rule, which conformance's skills-domain `eval-check` family runs through `evals check`, fails a
-`passing` claim with a missing or mismatched digest or a missing input; `eval-record-valid` rejects a malformed digest.
-`not-run` and `needs-revision` require no current digest. After editing an evaluated skill without running its
-scenarios, set `eval-status: not-run`, remove `grading-method`, and preserve its historical date and any prior digest.
-Existing passing claims without a matching V2 content digest take the same path; calculating a digest today cannot
-establish what an earlier evaluation read.
+Both the offline Skills audit and `evals check` enforce `eval-digest`. It rejects a `passing` claim with a missing or
+mismatched digest or a missing input. The `eval-record-valid` rule rejects a malformed digest. `not-run` and
+`needs-revision` require no current digest. After editing an evaluated skill without running its scenarios, set
+`eval-status: not-run`, remove `grading-method`, and preserve its historical date and any prior digest. Existing passing
+claims without a matching V2 content digest take the same path; calculating a digest today cannot establish what an
+earlier evaluation read.
 
 The current digest format is V2 (`eval-digest-v2`), which covers `skills/<name>/SKILL.md`, all files under
-`references/`, `.github/evals/skills/<name>.md`, and the guidance selected by the default `with_skill` traversal (up to
-depth two, plus terminal reference leaves of another skill's `SKILL.md` reached at depth two). See
+`references/`, `.github/evals/skills/<name>.md`, and the guidance selected by the default `with_skill` traversal
+(including linked scripts, templates, and shared files up to depth two, plus terminal reference leaves of another
+skill's `SKILL.md` reached at depth two). The offline check uses the same digest implementation as the in-repo CLI. See
 [Skill digest V2](../tools/src/evals/docs/CONTRACT.md#skill-digest-v2) and
 [Content digest contract](../tools/src/evals/docs/ENGINE.md#content-digest-contract) for the full V2 input, framing, and
 adoption rules.

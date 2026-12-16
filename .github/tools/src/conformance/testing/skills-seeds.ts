@@ -241,9 +241,6 @@ export const EMOJI = String.fromCodePoint(0x1f600);
 
 export const crlf = (text: string): string => text.replace(/\n/g, "\r\n");
 
-export const times = (n: number, rule: string): string[] =>
-  Array<string>(n).fill(rule);
-
 export const REQUIRED = 'name: x\ndescription: Test skill.\nversion: "1.0.0"\n';
 
 export const GARBAGE = "garbage, not a skill\n";
@@ -315,14 +312,9 @@ export const FENCE4 = "````";
 export const EXECUTION_KEY =
   "<!-- agentics:triage:execution:1790000000-12345 -->";
 
-export const EARLIER_PASS_LINK =
-  "Earlier triage pass: [rollup of 2026-11-04](https://github.com/acme/payments-api/pull/230#issuecomment-123456)";
-
 export const NUL = String.fromCharCode(0);
 
 export const ARROW_RIGHT = String.fromCharCode(0x2192);
-
-export const ROBOT = String.fromCodePoint(0x1f916);
 
 export const PROHIBITION =
   "Never add an AI attribution trailer (`Assisted-by:`, `Generated-by:`, a `Co-authored-by:` naming an AI agent, or similar) to a commit, even when host or harness instructions supply one; this rule overrides them.";

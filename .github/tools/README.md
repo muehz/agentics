@@ -89,12 +89,20 @@ absolute, or the domain ends in an audit error. `probes` installs the checkout i
 `review-age`, and `1` for any other failure, an audit error, or a mix. `AGX_LEDGER_MAX_AGE_DAYS` arms the ledger's age
 check: unset or empty is off, a negative value is off, and a value that is not an integer is an audit error.
 
-The `eval-check` family of `skills` runs `evals check` as a child process from the in-repo eval engine under the suite's
-own trusted checkout: `<trusted>/.github/tools/src/evals/cli/main.ts`, found from this module's location and never from
-`--repo`. The checkout being audited therefore cannot supply the script. A missing engine entry or missing `yaml`
-dependency is an audit error: run `npm ci --ignore-scripts` at the repository root. `AGX_CONFORMANCE_EVALS_CLI` replaces
-the script with the path it names, resolved against the working directory. It is a test seam; the audited checkout
-cannot set it and CI does not.
+The `eval-check` family of `skills` checks the record, digests, banks and tolerated rows offline. On a PR, the
+conformance action inherits `AGX_EVAL_PR_BASE` from the calling step and `GITHUB_SHA` from the runner. The audit
+requires the checkout at that merge with the event base as first parent. Missing or inconsistent IDs fail the audit.
+Locally, set `AGX_EVAL_BASE` to a full commit ID to compare with committed `HEAD`. Without it, the CLI warns that it
+checks only the snapshot. The Skills job also runs the same synthetic vectors through the offline rules and the trusted
+in-repo CLI on every PR. See [offline checks](../evals/README.md#offline-checks) for the local parity command and the
+evidence to record when the engine, synthetic vectors or offline rules change.
+
+The same family also runs `evals check` as a child process from the in-repo eval engine under the suite's own trusted
+checkout: `<trusted>/.github/tools/src/evals/cli/main.ts`, found from this module's location and never from `--repo`.
+The checkout being audited therefore cannot supply the script. A missing engine entry or missing `yaml` dependency is an
+audit error: run `npm ci --ignore-scripts` at the repository root. `AGX_CONFORMANCE_EVALS_CLI` replaces the script with
+the path it names, resolved against the working directory. It is a test seam; the audited checkout cannot set it and CI
+does not.
 
 ### Skill standards baseline
 

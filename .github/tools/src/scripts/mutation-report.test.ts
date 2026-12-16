@@ -3,7 +3,13 @@ import test from "node:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { pathToFileURL } from "node:url";
+import type { TestContext } from "node:test";
+import type { WeeklyRecord } from "./mutation-record.ts";
+import { weeklyTargets } from "./mutation-weekly.ts";
+import { gremlinsResult, strykerReport } from "./testing/mutation-reports.ts";
 import {
   strykerSection,
   gremlinsSection,
@@ -13,6 +19,485 @@ import {
   entriesMarkdown,
   applyLedger,
 } from "./mutation-report.ts";
+
+const weeklyFile = ".github/tools/src/conformance/weekly-example.ts";
+const goFixtureFile = "weekly_fixture.go";
+const restFixturePackage = "./internal/weeklyfixture";
+
+function weeklyFixture(t: TestContext) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mutation-summary-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const artifacts = path.join(dir, "artifacts");
+  const record = path.join(dir, "record.json");
+  const ledger = path.join(dir, "ledger.json");
+  const preload = path.join(dir, "preload.mjs");
+  const calls = path.join(dir, "gh-calls");
+  const responses = path.join(dir, "gh-responses.json");
+  const goSources = weeklyTargets
+    .filter(({ tool }) => tool === "gremlins")
+    .map(({ target }) =>
+      path.posix.join(
+        "hooks/go",
+        target === "rest" ? restFixturePackage : target,
+        goFixtureFile,
+      ),
+    );
+  const env = {
+    ...process.env,
+    NODE_OPTIONS: "",
+    GH_TOKEN: "",
+    GITHUB_RUN_ID: "420",
+    GITHUB_RUN_ATTEMPT: "2",
+    GITHUB_RUN_NUMBER: "20",
+    GITHUB_REPOSITORY: "owner/repo",
+    GITHUB_SHA: execFileSync("git", ["rev-parse", "HEAD"], {
+      encoding: "utf8",
+    }).trim(),
+    GITHUB_EVENT_NAME: "schedule",
+    GITHUB_REF: "refs/heads/main",
+    GITHUB_WORKFLOW_REF:
+      "owner/repo/.github/workflows/validate.yml@refs/heads/main",
+    DEFAULT_BRANCH: "main",
+    GREMLINS_VERSION: "v0.6.0",
+  };
+  fs.writeFileSync(ledger, "[]");
+  fs.writeFileSync(
+    preload,
+    `import cp from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { syncBuiltinESMExports } from 'node:module';
+const { spawnSync, execFileSync } = cp;
+cp.spawnSync = (command, ...args) => command === 'go'
+  ? { status: 0, stdout: 'github.com/muehz/agentics/hooks/go/internal/weeklyfixture\\n' }
+  : spawnSync(command, ...args);
+cp.execFileSync = (command, args, ...rest) => {
+  if (command === 'git' && args[0] === 'cat-file' && args[1] === 'blob') {
+    const sources = ${JSON.stringify(goSources)};
+    const prefix = ${JSON.stringify(env.GITHUB_SHA + ":")};
+    if (args[2]?.startsWith(prefix) && sources.includes(args[2].slice(prefix.length))) {
+      return 'package weeklyfixture\\nvar sum = 1 + 2\\n';
+    }
+  }
+  if (command !== 'gh') return execFileSync(command, args, ...rest);
+  fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify(args) + '\\n');
+  const fixture = JSON.parse(fs.readFileSync(${JSON.stringify(responses)}, 'utf8'));
+  if (args[0] === 'api' && Object.hasOwn(fixture, args.at(-1))) {
+    return JSON.stringify(fixture[args.at(-1)]);
+  }
+  if (args[0] === 'run' && args[1] === 'download' && fixture.record) {
+    const folder = args[args.indexOf('--dir') + 1];
+    fs.writeFileSync(path.join(folder, 'record.json'), JSON.stringify(fixture.record));
+    return '';
+  }
+  throw new Error('unexpected fixture command: ' + JSON.stringify(args));
+};
+syncBuiltinESMExports();
+`,
+  );
+  const paths: Record<string, string> = {
+    conformance: weeklyFile,
+    commands: ".github/tools/src/release/commands/weekly-example.ts",
+    "release-rest": ".github/tools/src/release/weekly-example.ts",
+    "tools-rest": ".github/tools/src/scripts/weekly-example.ts",
+  };
+  for (const { tool, target, id } of weeklyTargets) {
+    const folder = path.join(artifacts, `mutation-420-2-${id}`);
+    fs.mkdirSync(folder, { recursive: true });
+    const pkg = id === "rest" ? restFixturePackage : target;
+    const statuses = [
+      "Survived",
+      "Survived",
+      "Killed",
+      "NoCoverage",
+      "Timeout",
+      "Ignored",
+      "CompileError",
+    ];
+    const raw = JSON.stringify(
+      tool === "gremlins"
+        ? {
+            packages: [
+              {
+                pkg,
+                baseline: { pkg, ok: true },
+                result: gremlinsResult([
+                  {
+                    file_name: goFixtureFile,
+                    mutations: [
+                      {
+                        line: 2,
+                        column: 13,
+                        type: "ARITHMETIC_BASE",
+                        status: "KILLED",
+                      },
+                    ],
+                  },
+                ]),
+              },
+            ],
+          }
+        : strykerReport(target, {
+            [paths[id]!]: {
+              source: "// first\na++\na++",
+              mutants:
+                id === "conformance"
+                  ? statuses.map((status, i) => ({
+                      id: String(i),
+                      status,
+                      mutatorName: "UpdateOperator",
+                      location: { start: { line: i === 0 ? 2 : 3 } },
+                    }))
+                  : [],
+            },
+          }),
+    );
+    fs.writeFileSync(path.join(folder, `${tool}.json`), raw);
+    fs.writeFileSync(
+      path.join(folder, "receipt.json"),
+      JSON.stringify({
+        run: "420",
+        attempt: "2",
+        tool,
+        target,
+        success: true,
+        sha256: createHash("sha256").update(raw).digest("hex"),
+      }),
+    );
+  }
+  const invoke = (options: string[] = [], out = record, token = "") =>
+    spawnSync(
+      process.execPath,
+      [
+        "--import",
+        pathToFileURL(preload).href,
+        path.join(import.meta.dirname, "mutation-report.ts"),
+        "--weekly",
+        "--dir",
+        artifacts,
+        "--record",
+        out,
+        "--ledger",
+        ledger,
+        ...options,
+      ],
+      { encoding: "utf8", env: { ...env, GH_TOKEN: token } },
+    );
+  return { artifacts, record, ledger, calls, responses, env, invoke };
+}
+
+test("weekly CLI reports a complete first run as unclassified and writes a seed record", (t) => {
+  const { invoke, record, env } = weeklyFixture(t);
+  const run = invoke();
+  assert.equal(run.status, 0, run.stderr);
+  const seed = JSON.parse(fs.readFileSync(record, "utf8"));
+  assert.equal(seed.complete, true);
+  assert.deepEqual(seed.counts, {
+    killed: 6,
+    survived: 2,
+    uncovered: 1,
+    timedOut: 1,
+    excluded: 1,
+    nonviable: 1,
+  });
+  assert.match(
+    run.stdout,
+    new RegExp(`Current run 420, attempt 2.*${env.GITHUB_SHA}`),
+  );
+  assert.match(run.stdout, /No baseline: weekly history unavailable/);
+  assert.match(run.stdout, /Unclassified survivors: 2/);
+  assert.doesNotMatch(run.stdout, /New survivors:/);
+  assert.match(run.stdout, /Configured test exclusions/);
+});
+
+function pairedHistory(
+  responses: string,
+  current: WeeklyRecord,
+  count: number,
+) {
+  const priorRun = 419;
+  const priorAttempt = 3;
+  const priorSha = "b".repeat(40);
+  const artifact = `weekly-mutation-${priorRun}-${priorAttempt}`;
+  const prior: WeeklyRecord = {
+    ...current,
+    run: String(priorRun),
+    attempt: String(priorAttempt),
+    runNumber: 19,
+    sha: priorSha,
+    receipts: current.receipts.map((receipt) => ({
+      ...receipt,
+      run: String(priorRun),
+      attempt: String(priorAttempt),
+    })),
+    // The same identity moves to different lines and has a different multiplicity.
+    survivors: [
+      { ...current.survivors[0]!, lines: Array<number>(count).fill(19), count },
+    ],
+    counts: { ...current.counts, survived: count },
+  };
+  const root = "repos/owner/repo/actions/";
+  fs.writeFileSync(
+    responses,
+    JSON.stringify({
+      [`${root}workflows/validate.yml/runs?event=schedule&branch=main&per_page=100`]:
+        [
+          {
+            total_count: 1,
+            workflow_runs: [
+              {
+                id: priorRun,
+                run_number: 19,
+                run_attempt: priorAttempt,
+                status: "completed",
+                head_sha: priorSha,
+                head_branch: "main",
+                path: current.workflow,
+                event: "schedule",
+                repository: { full_name: current.repository },
+                head_repository: { full_name: current.repository },
+              },
+            ],
+          },
+        ],
+      [`${root}runs/${priorRun}/artifacts?name=${artifact}&per_page=100`]: [
+        {
+          total_count: 1,
+          artifacts: [
+            {
+              name: artifact,
+              expired: false,
+              workflow_run: {
+                id: priorRun,
+                head_sha: priorSha,
+                head_branch: "main",
+              },
+            },
+          ],
+        },
+      ],
+      [`${root}runs/${priorRun}/attempts/${priorAttempt}/jobs?per_page=100`]: [
+        {
+          total_count: 1,
+          jobs: [
+            {
+              name: "Weekly checks / Weekly mutation evidence",
+              status: "completed",
+              conclusion: "success",
+              run_id: priorRun,
+              run_attempt: priorAttempt,
+              head_sha: priorSha,
+              steps: [
+                {
+                  name: "Publish weekly mutation record",
+                  conclusion: "success",
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      record: prior,
+    }),
+  );
+  return priorSha;
+}
+
+test("weekly CLI compares the published attempt by count and shows file and current lines", (t) => {
+  const { invoke, record, ledger, calls, responses } = weeklyFixture(t);
+  const first = invoke();
+  assert.equal(first.status, 0, first.stderr);
+  const current: WeeklyRecord = JSON.parse(fs.readFileSync(record, "utf8"));
+  const sha = pairedHistory(responses, current, 1);
+  const compared = invoke([], record, "fixture");
+  assert.equal(compared.status, 0, compared.stderr);
+  assert.match(
+    compared.stdout,
+    new RegExp(`Baseline run 419, attempt 3.*${sha}`),
+  );
+  assert.match(
+    compared.stdout,
+    /\*\*New survivors: 1\*\* · Existing survivors: 1/,
+  );
+  const row = compared.stdout
+    .split("\n")
+    .find((line) => line.includes(weeklyFile));
+  assert.equal(
+    row,
+    `| stryker | ${weeklyFile} | 2, 3 | UpdateOperator | a++ | **1** | 1 |`,
+  );
+  assert.match(
+    compared.stdout,
+    /Killed 6, survived 2, timed out 1, uncovered 1, excluded 1, nonviable 1/,
+  );
+  assert.match(fs.readFileSync(calls, "utf8"), /"run","download","419"/);
+
+  const { tool, file, mutator, source } = current.survivors[0]!;
+  fs.writeFileSync(
+    ledger,
+    JSON.stringify([
+      { tool, file, mutator, source, reason: "equivalent" },
+      {
+        tool,
+        file,
+        mutator,
+        source: "different",
+        reason: "<img src=x> | **unchecked**",
+      },
+    ]),
+  );
+  const filtered = invoke([], record, "fixture");
+  assert.equal(filtered.status, 0, filtered.stderr);
+  assert.match(filtered.stdout, /New survivors: 0\*\* · Existing survivors: 0/);
+  assert.match(filtered.stdout, /Matched equivalents: 2/);
+  assert.match(filtered.stdout, /Stale ledger entries \(1\)/);
+  assert.match(
+    filtered.stdout,
+    /&#60;img src=x&#62; &#124; &#42;&#42;unchecked&#42;&#42;/,
+  );
+  assert.doesNotMatch(filtered.stdout, /<img|\*\*unchecked\*\*/);
+  assert.equal(JSON.parse(fs.readFileSync(record, "utf8")).counts.survived, 2);
+});
+
+test("weekly CLI rejects a missing or invalid ledger before consulting history", (t) => {
+  const { invoke, record, ledger, calls } = weeklyFixture(t);
+  fs.unlinkSync(ledger);
+  for (const [content, diagnosis] of [
+    [undefined, "missing file"],
+    ["[", "malformed JSON"],
+    ["[{}]", "invalid tool"],
+  ] as const) {
+    if (content !== undefined) fs.writeFileSync(ledger, content);
+    const run = invoke([], record, "fixture");
+    assert.equal(run.status, 1, run.stderr);
+    const diagnostic: WeeklyRecord = JSON.parse(
+      fs.readFileSync(record, "utf8"),
+    );
+    assert.equal(diagnostic.complete, false);
+    assert.equal(diagnostic.receipts.length, weeklyTargets.length);
+    assert.match(
+      run.stdout,
+      new RegExp(`weekly equivalence ledger.*: ${diagnosis}`),
+    );
+    assert.match(run.stdout, /Unclassified survivors: 2/);
+    assert.doesNotMatch(
+      run.stdout,
+      /New survivors:|Matched equivalents:|Stale ledger entries/,
+    );
+    assert.equal(fs.existsSync(calls), false);
+  }
+});
+
+test("weekly CLI withholds history when workflow outcomes or matrix artifacts are incomplete", (t) => {
+  const { invoke, record, artifacts, calls, ledger } = weeklyFixture(t);
+  fs.writeFileSync(
+    ledger,
+    JSON.stringify([
+      {
+        tool: "stryker",
+        file: weeklyFile,
+        mutator: "UpdateOperator",
+        source: "a++",
+        reason: "equivalent",
+      },
+    ]),
+  );
+  const cases = [
+    {
+      flags: ["--matrix-result", "failure"],
+      issue: /mutation matrix did not succeed/,
+    },
+    {
+      flags: ["--download-outcome", "failure"],
+      issue: /mutation artifact download did not succeed/,
+    },
+    {
+      flags: ["--download-outcome", ""],
+      issue: /mutation artifact download did not succeed/,
+    },
+    {
+      flags: [],
+      issue: /gremlins .\/internal\/shellwords: missing artifact/,
+      missing: true,
+    },
+  ];
+  for (const { flags, issue, missing } of cases) {
+    if (missing)
+      fs.renameSync(
+        path.join(artifacts, "mutation-420-2-shellwords"),
+        path.join(path.dirname(artifacts), "moved"),
+      );
+    const run = invoke(flags, record, "fixture");
+    assert.equal(run.status, 1, run.stderr);
+    const diagnostic: WeeklyRecord = JSON.parse(
+      fs.readFileSync(record, "utf8"),
+    );
+    assert.equal(diagnostic.complete, false);
+    assert.equal(
+      diagnostic.receipts.length,
+      weeklyTargets.length - Number(missing ?? false),
+    );
+    assert.match(run.stdout, issue);
+    assert.match(run.stdout, /Observed terminal outcomes \(partial\)/);
+    assert.match(run.stdout, /Unclassified survivors: 2/);
+    assert.ok(
+      run.stdout.includes(
+        `| stryker | ${weeklyFile} | 2, 3 | UpdateOperator | a++ | 2 |`,
+      ),
+    );
+    assert.doesNotMatch(
+      run.stdout,
+      /New survivors:|Matched equivalents:|Stale ledger entries/,
+    );
+    assert.equal(fs.existsSync(calls), false);
+  }
+  fs.renameSync(artifacts, path.join(path.dirname(artifacts), "unavailable"));
+  const unavailable = invoke([], record, "fixture");
+  assert.equal(unavailable.status, 1, unavailable.stderr);
+  assert.match(
+    unavailable.stdout,
+    /Unclassified survivors: none observed in partial evidence/,
+  );
+  assert.doesNotMatch(unavailable.stdout, /New survivors:/);
+  assert.equal(fs.existsSync(calls), false);
+});
+
+test("weekly CLI names every affected target before truncating repeated issues", (t) => {
+  const { artifacts, ledger, record, invoke } = weeklyFixture(t);
+  const noisy = path.join(artifacts, "mutation-420-2-shellwords");
+  for (let i = 0; i < 40; i++) {
+    fs.writeFileSync(
+      path.join(noisy, `extra-${String(i).padStart(2, "0")}.txt`),
+      "",
+    );
+  }
+  fs.renameSync(
+    path.join(artifacts, "mutation-420-2-tools-rest"),
+    path.join(path.dirname(artifacts), "removed"),
+  );
+  fs.unlinkSync(ledger);
+  const run = invoke([], record, "fixture");
+  assert.equal(run.status, 1, run.stderr);
+  assert.match(run.stdout, /weekly equivalence ledger: missing file/);
+  assert.match(run.stdout, /stryker tools-rest: missing artifact/);
+  assert.match(
+    run.stdout,
+    /gremlins .\/internal\/shellwords: unexpected extra-00\.txt \(40 issues\)/,
+  );
+  assert.match(run.stdout, /9 more entries omitted/);
+  assert.doesNotMatch(run.stdout, /extra-39\.txt/);
+});
+
+test("weekly CLI surfaces a failed write even when all current reports are present", (t) => {
+  const { invoke, record, calls } = weeklyFixture(t);
+  fs.mkdirSync(record);
+  const run = invoke([], record, "fixture");
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /cannot write weekly record/);
+  assert.match(run.stdout, /Weekly report failed: cannot write weekly record/);
+  assert.doesNotMatch(run.stdout, /New survivors:/);
+  assert.equal(fs.existsSync(calls), false);
+});
 
 test("falsy report artifacts retain the existing no-result classification", (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mutation-falsy-"));

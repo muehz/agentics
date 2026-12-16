@@ -141,7 +141,7 @@ const BOOLEAN_RULE = { want: "a boolean", ok: isBoolean };
  * The documented value rule for each key that has one. A documented key without a row here takes any value; the
  * frontmatter rules already check `name` and `description`.
  */
-export const VALUE_RULES: Readonly<
+const VALUE_RULES: Readonly<
   Record<string, { want: string; ok: (node: FrontmatterNode) => boolean }>
 > = {
   "argument-hint": {

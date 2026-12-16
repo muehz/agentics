@@ -49,7 +49,7 @@ export const COPILOT_HOOKS = "hooks/hooks.copilot.json";
 const json = (value: unknown): string => JSON.stringify(value);
 
 /** A fresh checkout that passes every `manifests` rule, for a test to change once and audit. */
-export function cloneManifestsRepo(): string {
+function cloneManifestsRepo(): string {
   const root = mkdtempSync(path.join(tmpdir(), "agentics-manifestsrepo-"));
   writeFile(
     root,

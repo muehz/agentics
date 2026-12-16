@@ -31,6 +31,7 @@ import {
 import { captureIo, scratchDir } from "../testing/support.ts";
 import {
   DEFAULT_RETRY_DELAY_MS,
+  hasReleaseAttestation,
   prepareDraft,
   run,
   type StageOptions,
@@ -54,6 +55,24 @@ function stageOptions(assets: string): StageOptions {
     prerelease: false,
   };
 }
+
+test("the attestation check requires the rebuilt source tarball before querying GitHub", async (t) => {
+  const assets = scratchDir("agentics-attestation-");
+  const source = join(assets, `agentics-${STAGE_TAG}.tar.gz`);
+  // Keep gh unreachable even if a regression moves the lookup before the digest.
+  const path = process.env.PATH;
+  t.after(() => {
+    if (path === undefined) delete process.env.PATH;
+    else process.env.PATH = path;
+  });
+  process.env.PATH = assets;
+  await assert.rejects(hasReleaseAttestation(STAGE_REPO, assets, STAGE_TAG), {
+    name: "FileError",
+    kind: "missing",
+    path: source,
+    message: `${source}: does not exist`,
+  });
+});
 
 test("each stage fixture owns its own bundle, so corrupting one cannot change another", async (t) => {
   const first = await newStageFixture(t);

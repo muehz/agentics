@@ -1,7 +1,6 @@
 name: Manual
 
-# Called by validate.yml on manual dispatch only, never run on its own. These jobs run on macOS and Windows runners,
-# which cost several times an Ubuntu minute. Grouping them means every other run shows one skipped Manual entry.
+# Called by validate.yml, never run on its own. Only scheduled calls publish weekly platform receipts.
 
 on:
   workflow_call:
@@ -41,6 +40,7 @@ jobs:
       # from the runner image; its absence fails here, not as a later
       # missing-binary posture. -B forces all six builds; see go-suite.
       - name: Build the hook binaries from source
+        id: build
         shell: bash
         run: |
           make --version
@@ -55,6 +55,7 @@ jobs:
       # PreToolUse denial exits 2 with an empty stdout and its reason on
       # stderr; benign input exits 0 silently.
       - name: cmd dispatches the built binary and denies
+        id: deny
         env:
           CLAUDE_PLUGIN_ROOT: ${{ github.workspace }}
           CLAUDE_PLUGIN_DATA: ${{ runner.temp }}\guardian-block
@@ -72,6 +73,7 @@ jobs:
           exit 0
 
       - name: benign payload passes silently through the binary
+        id: allow
         env:
           CLAUDE_PLUGIN_ROOT: ${{ github.workspace }}
           CLAUDE_PLUGIN_DATA: ${{ runner.temp }}\guardian-pass
@@ -89,6 +91,7 @@ jobs:
       # published release for this version, the fetch path would restore the
       # hidden binary and the posture under test would never apply.
       - name: missing binary fails closed for the guard
+        id: missing
         env:
           CLAUDE_PLUGIN_ROOT: ${{ github.workspace }}
           CLAUDE_PLUGIN_DATA: ${{ runner.temp }}\posture
@@ -110,6 +113,7 @@ jobs:
       # plugin with no binary and run cmd.exe -> run-hook.cmd -> Windows
       # PowerShell -> fetch-hook.ps1 against a local release stand-in.
       - name: cmd fetches a missing binary through fetch-hook.ps1
+        id: fetch
         run: |
           go test -C hooks/go ./internal/conformance -run '^TestDispatcher' -count=1 -v
           if ($LASTEXITCODE -ne 0) { throw 'Windows fetch path checks failed' }
@@ -118,9 +122,33 @@ jobs:
       # this run proves them under Windows PowerShell 5.1; the pull-request runs prove them under PowerShell 7 only.
       # Both tests import only built-ins, so the job needs no npm ci.
       - name: Twin tables under Windows PowerShell 5.1
+        id: twins
         env:
           AGX_TWIN_POWERSHELL: powershell
         run: node --test .github/tools/src/entrypoint/polluter.test.ts .github/tools/src/scripts/scaffold-protection.test.ts
+
+      - name: Write platform receipt
+        id: receipt
+        if: >-
+          ${{ success() && github.event_name == 'schedule'
+              && runner.os == 'Windows' && runner.arch == 'X64'
+              && steps.build.outcome == 'success' && steps.deny.outcome == 'success'
+              && steps.allow.outcome == 'success' && steps.missing.outcome == 'success'
+              && steps.fetch.outcome == 'success' && steps.twins.outcome == 'success' }}
+        shell: bash
+        env:
+          RECEIPT: >-
+            {"run":"${{ github.run_id }}","attempt":"${{ github.run_attempt }}",
+             "suite":"dispatch","os":"windows-latest","check":"","workspace":"","shard":"","conclusion":"success"}
+        run: printf '%s\n' "$RECEIPT" > "$RUNNER_TEMP/receipt.json"
+
+      - name: Upload platform receipt
+        if: ${{ success() && github.event_name == 'schedule' && steps.receipt.outcome == 'success' }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ci-platform-${{ github.run_id }}-${{ github.run_attempt }}-dispatch-windows-latest-run
+          path: ${{ runner.temp }}/receipt.json
+          if-no-files-found: error
 
   # #571: native CI proof for the two newest hook platforms, Intel macOS and
   # Windows ARM64. validate-windows-dispatch above only ever runs on an x64
@@ -166,12 +194,14 @@ jobs:
 
       # Build and verify only the binary for this native host.
       - name: Build the hook binaries from source
+        id: build
         shell: bash
         run: node .github/tools/src/scripts/ci-native-smoke.ts build
 
       # This is the fact the job exists to prove: the runner is really the
       # target architecture, not an emulated or mislabeled one.
       - name: Confirm the runner is the target architecture (macOS)
+        id: mac_arch
         if: runner.os == 'macOS'
         shell: bash
         run: node .github/tools/src/scripts/ci-native-smoke.ts arch macos
@@ -179,6 +209,7 @@ jobs:
       # The module reads PROCESSOR_ARCHITECTURE from its own Node process, so this proves the runner only because
       # the setup-node step above installs ARM64 Node on windows-11-arm; an emulated x64 Node would report AMD64.
       - name: Confirm the runner is the target architecture (Windows)
+        id: win_arch
         if: runner.os == 'Windows'
         shell: pwsh
         run: node .github/tools/src/scripts/ci-native-smoke.ts arch windows
@@ -187,6 +218,7 @@ jobs:
       # digest and exit 0 instead of running as a hook - the smallest proof
       # that this exact native binary executes on this host at all.
       - name: Run the native binary directly (macOS)
+        id: mac_binary
         if: runner.os == 'macOS'
         shell: bash
         env:
@@ -196,6 +228,7 @@ jobs:
           echo "PASS: native darwin-amd64 binary ran and reported its source digest"
 
       - name: Run the native binary directly (Windows)
+        id: win_binary
         if: runner.os == 'Windows'
         shell: pwsh
         env:
@@ -213,6 +246,7 @@ jobs:
       # dispatcher that picked the wrong binary fails closed on the benign
       # payload instead of passing on an emulated one.
       - name: command-guardian dispatch smoke (macOS)
+        id: mac_dispatch
         if: runner.os == 'macOS'
         shell: bash
         env:
@@ -246,6 +280,7 @@ jobs:
           echo "PASS: dispatcher denies the destructive command and allows the benign one"
 
       - name: command-guardian dispatch smoke (Windows)
+        id: win_dispatch
         if: runner.os == 'Windows'
         shell: pwsh
         env:
@@ -270,3 +305,28 @@ jobs:
           if ($LASTEXITCODE -ne 0) { Write-Host $out; throw "benign payload should exit 0, got $LASTEXITCODE" }
 
           Write-Host "PASS: dispatcher denies the destructive command and allows the benign one"
+
+      - name: Write platform receipt
+        id: receipt
+        if: >-
+          ${{ success() && github.event_name == 'schedule' && steps.build.outcome == 'success'
+              && ((matrix.os == 'macos-15-intel' && runner.os == 'macOS' && runner.arch == 'X64'
+                   && steps.mac_arch.outcome == 'success' && steps.mac_binary.outcome == 'success'
+                   && steps.mac_dispatch.outcome == 'success')
+                  || (matrix.os == 'windows-11-arm' && runner.os == 'Windows' && runner.arch == 'ARM64'
+                      && steps.win_arch.outcome == 'success' && steps.win_binary.outcome == 'success'
+                      && steps.win_dispatch.outcome == 'success')) }}
+        shell: bash
+        env:
+          RECEIPT: >-
+            {"run":"${{ github.run_id }}","attempt":"${{ github.run_attempt }}",
+             "suite":"smoke","os":"${{ matrix.os }}","check":"","workspace":"","shard":"","conclusion":"success"}
+        run: printf '%s\n' "$RECEIPT" > "$RUNNER_TEMP/receipt.json"
+
+      - name: Upload platform receipt
+        if: ${{ success() && github.event_name == 'schedule' && steps.receipt.outcome == 'success' }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ci-platform-${{ github.run_id }}-${{ github.run_attempt }}-smoke-${{ matrix.os }}-run
+          path: ${{ runner.temp }}/receipt.json
+          if-no-files-found: error

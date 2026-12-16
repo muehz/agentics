@@ -31,7 +31,7 @@ function runActionStep(
   return { status: result.status, output: result.stdout + result.stderr };
 }
 
-export function writeExecutable(path: string, body: string): void {
+function writeExecutable(path: string, body: string): void {
   mkdirSync(join(path, ".."), { recursive: true });
   writeFileSync(path, body);
   chmodSync(path, 0o755);
@@ -39,7 +39,7 @@ export function writeExecutable(path: string, body: string): void {
 
 // The module the Run step starts, as the action runs it from the checkout. A mutation test passes a patched copy of its
 // source in place of the real one.
-export const releaseRunPath = ".github/tools/src/scripts/ci-release-run.ts";
+const releaseRunPath = ".github/tools/src/scripts/ci-release-run.ts";
 export const releaseRunSource = readFileSync(
   join(repoRoot, releaseRunPath),
   "utf8",
@@ -61,7 +61,7 @@ const realNode = process.execPath;
 // A stand-in for the command the Run step starts. `body` sees the command's own arguments as "$@". The step runs
 // `node <ci-release-run.ts>`, which starts `node <cli.ts> <args>` from PATH, so the shim is a `node` first on PATH: it
 // runs the module on the real Node, and for the command it drops the script path before it runs `body`.
-export function installCliShim(
+function installCliShim(
   root: string,
   body: string,
 ): { env: Record<string, string> } {

@@ -3,7 +3,6 @@ import type {
   BacklogSnapshot,
   BacklogIssue,
   BacklogPlan,
-  BacklogState,
   FeatureReference,
   GroomingGap,
 } from "./backlog-grooming-model.ts";

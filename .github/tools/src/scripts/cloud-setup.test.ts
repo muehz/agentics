@@ -367,7 +367,7 @@ esac
   write(
     root,
     "bin/go",
-    "#!/bin/bash\nif [ \"\${1:-}\" = env ]; then printf 'go1.27.4\\n'; else printf 'go version go1.27.4 linux/amd64\\n'; fi\n",
+    "#!/bin/bash\nif [ \"${1:-}\" = env ]; then printf 'go1.27.4\\n'; else printf 'go version go1.27.4 linux/amd64\\n'; fi\n",
   );
   const unameS = options.unameS ?? "Linux";
   const unameM = options.unameM ?? "x86_64";

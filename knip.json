@@ -1,0 +1,13 @@
+{
+    "$schema": "./node_modules/knip/schema.json",
+    "workspaces": {
+        ".github/tools": {
+            "entry": [
+                "src/**/*.test.ts",
+                "src/release/commands/asset-roster.ts",
+                "src/scripts/cloud-setup.ts"
+            ],
+            "project": ["src/**/*.ts"]
+        }
+    }
+}

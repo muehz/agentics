@@ -451,7 +451,7 @@ test("every pin table is present and the fixture source is ASCII", () => {
     new URL("./skills-repo.ts", import.meta.url),
     "utf8",
   );
-  assert.equal(/[^\x00-\x7f]/.test(source), false);
+  assert.equal(/\P{ASCII}/u.test(source), false);
 });
 
 test("firstDifference names the first differing path", () => {

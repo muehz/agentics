@@ -7,8 +7,6 @@ import { writeFile } from "./files.ts";
 import { fixtureGitEnv } from "./git-checkout.ts";
 import { removeTree } from "./host.ts";
 
-export { writeFile };
-
 export const HOOKS_MOD =
   "module github.com/muehz/agentics/hooks/go\n\ngo 1.27.3\n";
 
@@ -32,7 +30,7 @@ export function auditRepo(
 }
 
 /** A checkout that passes every `repo` rule, for tests to change once. */
-export function cloneRepoRepo(): string {
+function cloneRepoRepo(): string {
   const root = mkdtempSync(path.join(tmpdir(), "agentics-reporepo-"));
   writeFile(root, MARKER, "{}");
   writeFile(root, "README.md", "# Agentics\n\nA marketplace.\n");

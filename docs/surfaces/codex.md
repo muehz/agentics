@@ -92,6 +92,32 @@ The conformance `hooks freshness` check proves each platform binary committed un
 source digest and matches `hooks/SHA256SUMS`; the hooks module gates prove a forced rebuild of that source reproduces
 the manifest and those binaries. Codex materializes those exact artifacts into its cache.
 
+## Manifest validation
+
+**Check / Manifests** reports Codex CLI **0.167.0** as `native validation unsupported`. On 2026-12-15, the exact Linux
+x64 executable ran offline on Ubuntu 24.04.4 with Node 26.12.1 and a disposable, credential-free home.
+`codex plugin --help` listed `add`, `list`, `marketplace`, `remove`, and `help`. A `codex plugin validate --help` probe
+returned exit 2 and reported an unrecognized subcommand. This review earns no native pass, and CI leaves the pin
+uninstalled. Install and list results show discovery and registration behavior.
+
+Run the repository's Codex manifest checks from the checkout root.
+
+```bash
+node .github/tools/src/conformance/cli.ts manifests --repo .
+```
+
+To reproduce the capability review, use `package/vendor/x86_64-unknown-linux-musl/bin/codex` from the
+[@openai/codex@0.167.0-linux-x64 npm tarball](https://registry.npmjs.org/@openai/codex/-/codex-0.167.0-linux-x64.tgz).
+The tarball npm integrity is
+`sha512-FNc7danfUng9Sp6w+Fh7kofNHHZpA6VMyNKWsWrS3OwHly69gywTWeiuwrUPXpJSho8Df4xqRsHfHRPzj7zYQg==`. The executable
+SHA-256 is `cdcb45aaa01d0f14e298985e09465aebccd47f64ecd298aea44814af7b62bbda`. Put the verified executable on `PATH` as
+`codex` alongside the [verified Copilot CLI executable](copilot-cli.md#no-native-validator), then run
+`node .github/tools/src/scripts/ci-provider-native.ts qualify` on offline Ubuntu 24.04 x64.
+
+For a pin change, update the exact package, digest, reviewed command inventory, and this evidence. Enable a new
+validator only after it succeeds on a valid manifest and rejects a malformed one in a read-only, credential-free
+qualification. An enabled pin must have the verified executable available to CI and must validate the checkout.
+
 ## Hook protocol
 
 What Codex does with a command hook's exit code and streams, from [Hooks](https://learn.chatgpt.com/docs/hooks), read

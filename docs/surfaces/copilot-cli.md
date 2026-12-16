@@ -179,17 +179,30 @@ through unchanged.
 
 ## No native validator
 
-Copilot CLI ships **no native manifest validator**. There is no `copilot plugin validate`. A successful install is not
-validation. It proves the manifest parsed and resolved, not that it is correct.
+**Check / Manifests** reports Copilot CLI **1.0.124** as `native validation unsupported`. On 2026-12-15, the exact Linux
+x64 executable ran offline on Ubuntu 24.04.4 with Node 26.12.1 and a disposable, credential-free home.
+`copilot plugin --help` listed `install`, `uninstall`, `update`, `list`, `enable`, `disable`, and `marketplace`. A
+direct `copilot plugin validate --help` probe returned exit 1 and reported an unrecognized subcommand. This review earns
+no native pass, and CI leaves the pin uninstalled. Install and list results show discovery and registration behavior.
 
-Agentics requires its own semantic checks for repository validation on this surface:
+Run the repository manifest schema, Copilot precedence, and Copilot/Claude component parity checks from the checkout
+root.
 
 ```bash
-npm run plugin:validate
+node .github/tools/src/conformance/cli.ts manifests --repo .
 ```
 
-That run covers manifest schemas, the Copilot precedence invariant above, and Copilot/Claude component parity. Those are
-the invariants a validator would otherwise enforce.
+To reproduce the capability review, use `package/copilot` from the
+[@github/copilot-linux-x64@1.0.124 npm tarball](https://registry.npmjs.org/@github/copilot-linux-x64/-/copilot-linux-x64-1.0.124.tgz).
+The tarball npm integrity is
+`sha512-jWVsigXZTM6sqews+jrXeSdmn7YrXFe2kWTVPpcU8oH4Fn2P5XX/+nYaASbGufzrotNtOqp1gRoUBgMFmhJYpw==`. The executable
+SHA-256 is `c445bf04404990b961730cd8ffad536d97c71b67aa446aa63425be4db2563596`. Put the verified executable on `PATH` as
+`copilot` alongside the [verified Codex executable](codex.md#manifest-validation), then run
+`node .github/tools/src/scripts/ci-provider-native.ts qualify` on offline Ubuntu 24.04 x64.
+
+For a pin change, update the exact package, digest, reviewed command inventory, and this evidence. Enable a new
+validator only after it succeeds on a valid manifest and rejects a malformed one in a read-only, credential-free
+qualification. An enabled pin must have the verified executable available to CI and must validate the checkout.
 
 ## Install and discover
 

@@ -15,7 +15,11 @@ import {
 import { FAMILY as ARTIFACT_FAMILY } from "./artifacts.ts";
 import { FAMILY as ATTRIBUTION_FAMILY } from "./attribution.ts";
 import { FAMILY as BANK_FIXTURE_FAMILY } from "./bank-fixture-completeness.ts";
-import { FAMILY as EVAL_CHECK_FAMILY, runEvalsCheck } from "./eval-check.ts";
+import {
+  FAMILY as EVAL_CHECK_FAMILY,
+  runEvalsCheck,
+  SupplementalEvalError,
+} from "./eval-check.ts";
 import { FAMILY as FILE_SIZE_FAMILY } from "./file-size.ts";
 import { FAMILY as FLOW_EMISSION_FAMILY } from "./flow-emission.ts";
 import { FAMILY as INBOUND_ANCHOR_FAMILY } from "./inbound-anchor.ts";
@@ -76,7 +80,9 @@ export type SkillsContext = {
 export type ResolvedSkillsContext = Required<
   Pick<SkillsContext, "families" | "evalsCheck">
 > &
-  Pick<SkillsContext, "tracked"> & { tree?: SkillsTreeModel };
+  Pick<SkillsContext, "tracked" | "evalsInvocation"> & {
+    tree?: SkillsTreeModel;
+  };
 
 /** One family of rules, run as a unit. */
 export type Family = {
@@ -170,9 +176,8 @@ export const RULE_FAMILY: Readonly<Record<string, string>> =
 /**
  * Audits the skill layer. The families run in order and their failures are concatenated, never re-sorted. Without
  * `context.families` the run uses `DOMAIN_FAMILIES`, which the registry does. The first family that throws stops the
- * run: the failures of the families before it are returned with `error` set to the thrown message, and the failing
- * family's own failures, even ones attached to the thrown error, are dropped. This differs from `manifests`, where some
- * steps keep their partial failures. Without `context.tracked` the run lists tracked files with `options.env`, and only
+ * run and returns its error alongside completed findings, including offline eval findings when only the supplemental
+ * comparison failed. Without `context.tracked` the run lists tracked files with `options.env`, and only
  * once a walk reaches a work folder's `temp` directory or a `.worktrees` directory; the other options are accepted for
  * the domain signature and ignored.
  */
@@ -189,6 +194,7 @@ export async function run(
       (evalsInvocation === undefined
         ? runEvalsCheck
         : (root) => runEvalsCheck(root, evalsInvocation.env)),
+    evalsInvocation,
     tracked: context.tracked ?? skillsTrackedLookup(repoRoot, options.env),
     tree: new SkillsTreeModel(repoRoot, context.parseLines),
   };
@@ -198,6 +204,8 @@ export async function run(
     try {
       found = await family.run(repoRoot, resolved);
     } catch (cause) {
+      if (cause instanceof SupplementalEvalError)
+        failures.push(...cause.failures);
       return { failures, error: errorMessage(cause) };
     }
     failures.push(...found);

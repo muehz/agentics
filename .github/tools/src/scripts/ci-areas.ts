@@ -69,7 +69,7 @@ const ROOT_PROSE = new Set([
   "THIRD_PARTY_NOTICES.md",
 ]);
 const MANIFESTS = new Set(CI_ASSET_PLUGIN_MANIFEST_PATHS);
-export function assetPath(value: string): boolean {
+function assetPath(value: string): boolean {
   return (
     ROOT_PROSE.has(value) ||
     MANIFESTS.has(value) ||
@@ -211,6 +211,8 @@ export const SUMMARY_JOBS = {
   conformance: ["Check / Skills, Manifests, Docs, Repo, Hooks", "required"],
   "go-suite": ["Test / Go", "native"],
   "ts-suite": ["Test / TypeScript", "native"],
+  "go-analysis": ["Check / Go analysis", "analysis"],
+  "tools-analysis": ["Check / Tools analysis", "analysis"],
   format: ["Check / Format", "required"],
   shellcheck: ["Check / Shellcheck", "required"],
   "gh-aw-lock-drift": ["Check / gh-aw lock drift", "required"],
@@ -232,13 +234,17 @@ export function expectedJobResult(
     case "pr-only":
       return event === "pull_request" ? "success" : "skipped";
     case "post-merge":
-      return event === "workflow_dispatch" ? "success" : "skipped";
+      return event === "schedule" || event === "workflow_dispatch"
+        ? "success"
+        : "skipped";
     case "native":
-      if (
-        selection &&
-        !(id === "go-suite" ? selection.shards : selection.tsShards).length
-      )
-        return "skipped";
+    case "analysis": {
+      const shards =
+        id === "go-suite" || id === "go-analysis"
+          ? selection?.shards
+          : selection?.tsShards;
+      return shards?.length === 0 ? "skipped" : "success";
+    }
   }
   return "success";
 }
@@ -379,7 +385,7 @@ function matchesSchedule(rawOutputs: unknown, selection: Selection): boolean {
 }
 
 // The scope diagnostic comes first, then job violations in the summary CLI's
-// established order. An invalid selector gives every native suite a full run.
+// established order. An invalid selector requires both suites and analyses.
 export function assessJobs(needs: Record<JobId, Job>, event: string) {
   const errors = [];
   if (needs.scope.result !== "success") errors.push("selector-failed");
@@ -393,7 +399,13 @@ export function assessJobs(needs: Record<JobId, Job>, event: string) {
     errors.push("selector-invalid-schedule");
     selection = null;
   }
-  for (const group of ["required", "native", "post-merge", "pr-only"]) {
+  for (const group of [
+    "required",
+    "native",
+    "analysis",
+    "post-merge",
+    "pr-only",
+  ]) {
     for (const id of JOB_ORDER) {
       if (
         SUMMARY_JOBS[id][1] === group &&

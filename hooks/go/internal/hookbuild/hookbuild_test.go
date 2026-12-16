@@ -182,8 +182,7 @@ func TestBuildLauncherStampsAWindowsAmd64Binary(t *testing.T) {
 // test can resolve a target named through a variable.
 func makeVars(lines []string) func(string) string {
 	vars := map[string]string{}
-	var expand func(string) string
-	expand = func(s string) string {
+	expand := func(s string) string {
 		for name, value := range vars {
 			s = strings.ReplaceAll(s, "$("+name+")", value)
 		}

@@ -5,8 +5,8 @@
 
 export const CLI_COMMAND = "node .github/tools/src/plugin/cli.ts";
 
-export type Action = "setup" | "teardown" | "validate" | "status";
-export type ValidateMode = "full" | "fast";
+type Action = "setup" | "teardown" | "validate" | "status";
+type ValidateMode = "full" | "fast";
 
 export type ParsedArgs =
   | {

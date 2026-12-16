@@ -460,6 +460,44 @@ function runEnv(root: string, values: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   };
 }
 
+test("offline eval contract launcher forwards the fork PR identity to Skills and fails closed on missing inputs", (t) => {
+  const root = temporary(t);
+  const event = {
+    pull_request: {
+      base: { sha: "b".repeat(40) },
+      head: { sha: "d".repeat(40), repo: { fork: true } },
+    },
+  };
+  const eventPath = join(root, "event.json");
+  writeFileSync(eventPath, JSON.stringify(event));
+  const env = runEnv(root, {
+    AGX_CONFORMANCE_DOMAIN: "skills",
+    GITHUB_EVENT_NAME: "pull_request",
+    GITHUB_EVENT_PATH: eventPath,
+    GITHUB_SHA: "a".repeat(40),
+    AGX_EVAL_PR_BASE: event.pull_request.base.sha,
+    AGX_EVAL_BASE: "c".repeat(40),
+  });
+  const calls: ToolCall[] = [];
+  const spawn: Spawn = (call) => {
+    calls.push(call);
+    return { status: 0, stdout: "" };
+  };
+  assert.equal(run({ env, spawn }), 0);
+  const cli = calls.find((call) => call.tool === "node")!;
+  assert.equal(cli.args[1], "skills");
+  assert.equal(cli.env.GITHUB_EVENT_NAME, "pull_request");
+  assert.equal(cli.env.GITHUB_SHA, env.GITHUB_SHA);
+  assert.equal(cli.env.AGX_EVAL_PR_BASE, env.AGX_EVAL_PR_BASE);
+  for (const key of ["AGX_EVAL_PR_BASE", "GITHUB_SHA"]) {
+    const { lines, report } = reporter();
+    calls.length = 0;
+    assert.equal(run({ env: { ...env, [key]: "" }, spawn, report }), 1);
+    assert.deepEqual(lines, ["eval history: missing PR base or merge"]);
+    assert.deepEqual(calls, []);
+  }
+});
+
 test("run validates its inputs before anything starts", async (t) => {
   for (const [name, values, message] of [
     [

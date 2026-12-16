@@ -20,7 +20,7 @@ export interface BacklogIssue {
   comments: { author: string; body: string }[];
   children: BacklogChild[];
 }
-export interface BacklogPull {
+interface BacklogPull {
   number: number;
   title: string;
   draft: boolean;
@@ -36,7 +36,7 @@ export interface BacklogState {
   lastSuccess: string | null;
   ungrouped: Record<string, string>;
 }
-export interface FeatureContent {
+interface FeatureContent {
   title: string;
   outcome: string;
   why: string;
@@ -57,7 +57,7 @@ export interface BacklogPlan {
   featureUpdates: FeatureUpdate[];
   ungrouped: { issue: number; reason: string }[];
 }
-export type ParsePlanResult = { plan: BacklogPlan | null; errors: string[] };
+type ParsePlanResult = { plan: BacklogPlan | null; errors: string[] };
 
 export type GroomingGap = {
   subject: string;

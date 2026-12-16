@@ -1336,19 +1336,6 @@ func (p *psParser) peekKeyword() string {
 	return asciiLower(p.src[p.pos:i])
 }
 
-func (p *psParser) peekCharAfterTrivia(allowNewlines bool) byte {
-	savedPos, savedLine, savedSteps := p.pos, p.line, p.steps
-	savedOpaque := p.res.psOpacity
-	p.skipTrivia(allowNewlines)
-	var b byte
-	if p.pos < len(p.src) {
-		b = p.src[p.pos]
-	}
-	p.pos, p.line, p.steps = savedPos, savedLine, savedSteps
-	p.res.psOpacity = savedOpaque
-	return b
-}
-
 func (p *psParser) parseStatementList(stopByte byte, parent int, firstBefore Separator) {
 	first := true
 	for p.pos < len(p.src) {

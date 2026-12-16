@@ -8,6 +8,7 @@ interface Step {
   env?: Record<string, string>;
 }
 interface Entry {
+  id: string;
   tool: string;
   target: string;
 }
@@ -29,8 +30,12 @@ function readWorkflow(file = FILE): Workflow {
   return YAML.parse(fs.readFileSync(file, "utf8"));
 }
 import { areaSources } from "./mutation-stryker.ts";
+import { collectWeekly, weeklyTargets } from "./mutation-weekly.ts";
+import { gremlinsResult, strykerReport } from "./testing/mutation-reports.ts";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import YAML from "yaml";
@@ -46,7 +51,7 @@ const CALLER = path.resolve(
 interface CallerJob {
   if: string;
   uses: string;
-  with: Record<string, string>;
+  with: Record<string, string | boolean>;
   permissions?: unknown;
 }
 const MUTATION_JOBS = ["mutation-full", "mutation-summary"];
@@ -55,6 +60,8 @@ test("the mutation jobs are read-only, secret-free, and pinned", () => {
   const workflow = readWorkflow();
   assert.deepEqual(workflow.permissions, { contents: "read" });
   assert.deepEqual(Object.keys(workflow.on), ["workflow_call"]);
+  assert.deepEqual(Object.keys(workflow.jobs), MUTATION_JOBS);
+  assert.doesNotMatch(YAML.stringify(workflow), /GH_TOKEN|github\.token/);
   const caller = (
     YAML.parse(fs.readFileSync(CALLER, "utf8")) as {
       jobs: Record<string, CallerJob>;
@@ -143,9 +150,8 @@ test("gremlins is installed from one pinned version value", () => {
   assert.equal(makefile.match(/^GREMLINS_VERSION \?= (\S+)$/m)?.[1], "v0.6.0");
 });
 
-test("the mutation jobs start only by hand, and the full run has the 9 matrix entries and a 360-minute limit", () => {
+test("weekly and manual runs share all nine targets and the 360-minute limit", () => {
   const workflow = readWorkflow();
-  // A full run costs many runner hours, so no schedule, push, or pull request may start it.
   const caller = YAML.parse(fs.readFileSync(CALLER, "utf8")) as {
     on: Record<string, { inputs: Record<string, { type: string }> }>;
     jobs: Record<string, CallerJob>;
@@ -157,13 +163,19 @@ test("the mutation jobs start only by hand, and the full run has the 9 matrix en
     with: { fresh: "${{ inputs.fresh }}" },
   });
   assert.equal(caller.on.workflow_dispatch!.inputs.fresh!.type, "boolean");
+  assert.deepEqual(caller.jobs["weekly-matrix"], {
+    name: "Mutation / Weekly",
+    if: "github.event_name == 'schedule'",
+    uses: "./.github/workflows/validate-mutation.yml",
+    with: { fresh: true },
+  });
   const job = workflow.jobs["mutation-full"]!;
   assert.equal(job.if, undefined);
   assert.equal(job["timeout-minutes"], 360);
   assert.equal(job.strategy!["fail-fast"], false);
-  const entries = job.strategy!.matrix.include.map(
-    (e) => `${e.tool} ${e.target}`,
-  );
+  const targets = job.strategy!.matrix.include;
+  assert.deepEqual(targets, weeklyTargets, "weekly matrix identities");
+  const entries = targets.map((e) => `${e.tool} ${e.target}`);
   assert.deepEqual(entries, [
     "gremlins ./internal/shellwords",
     "gremlins ./internal/commandguard",
@@ -176,13 +188,49 @@ test("the mutation jobs start only by hand, and the full run has the 9 matrix en
     "stryker tools-rest",
   ]);
   const summary = workflow.jobs["mutation-summary"]!;
-  assert.deepEqual(summary.needs, ["mutation-full"]);
-  assert.equal(summary.if, "${{ !cancelled() }}");
+  assertManualSummary(summary, targets.length);
+  const disconnected = structuredClone(summary);
+  delete disconnected.needs;
+  assert.throws(
+    () => assertManualSummary(disconnected, targets.length),
+    /manual Summary needs the mutation matrix/,
+  );
+  const partial = structuredClone(summary);
+  const report = partial.steps.find((step) =>
+    step.run?.includes("mutation-report.ts"),
+  )!;
+  report.run = report.run!.replace(" --full", "");
+  assert.throws(
+    () => assertManualSummary(partial, targets.length),
+    /manual Summary must report the full matrix/,
+  );
+});
+
+function assertManualSummary(summary: Job, count: number) {
+  assert.deepEqual(
+    summary.needs,
+    ["mutation-full"],
+    "manual Summary needs the mutation matrix",
+  );
+  assert.equal(
+    summary.if,
+    "${{ !cancelled() && github.event_name == 'workflow_dispatch' }}",
+  );
+  assert.deepEqual(
+    summary.steps.find((step) =>
+      step.uses?.startsWith("actions/download-artifact@"),
+    )?.with,
+    { pattern: "mutation-*", path: "reports/all" },
+  );
   const report = summary.steps.find((step) =>
     /mutation-report\.ts/.test(step.run ?? ""),
   )!;
-  assert.match(report.run!, new RegExp(`--expect ${entries.length} >>`));
-});
+  assert.equal(
+    report.run,
+    `node .github/tools/src/scripts/mutation-report.ts --dir reports/all --full --expect ${count} >> "$GITHUB_STEP_SUMMARY"`,
+    "manual Summary must report the full matrix",
+  );
+}
 
 test("every Stryker matrix leg selects existing source files", () => {
   const entries =
@@ -202,7 +250,7 @@ test("the Stryker legs together mutate every source file exactly once", () => {
   assert.deepEqual([...legs].sort(), [...all].sort());
 });
 
-test("each Stryker leg restores and saves its own incremental results, and a manual run can ignore them", () => {
+test("only manual runs restore Stryker results and weekly runs force fresh execution", () => {
   const workflow = readWorkflow();
   assert.equal(workflow.on.workflow_call!.inputs.fresh.type, "boolean");
   const steps = workflow.jobs["mutation-full"]!.steps;
@@ -213,19 +261,186 @@ test("each Stryker leg restores and saves its own incremental results, and a man
     (step) => step.name === "Mutate one TypeScript area",
   );
   assert.ok(cache >= 0 && mutate > cache);
-  assert.equal(steps[cache]!.if, "matrix.tool == 'stryker'");
+  assert.equal(
+    steps[cache]!.if,
+    "matrix.tool == 'stryker' && github.event_name == 'workflow_dispatch'",
+  );
   assert.deepEqual(steps[cache]!.with, {
     path: "reports/mutation-incremental",
     key: "stryker-incremental-${{ matrix.target }}-${{ github.run_id }}",
     "restore-keys": "stryker-incremental-${{ matrix.target }}-",
   });
-  assert.match(
-    steps[mutate]!.run!,
-    /--area "\$TARGET" --incremental reports\/mutation-incremental\/stryker\.json \$FRESH$/,
+  assert.equal(
+    steps[mutate]!.run,
+    'npm run test:mutation -- --area "$TARGET" --incremental reports/mutation-incremental/stryker.json $FRESH',
   );
   assert.equal(
     steps[mutate]!.env!.FRESH,
     "${{ inputs.fresh && '--force' || '' }}",
+  );
+});
+
+function weeklyUpload(steps: Step[]) {
+  const uploads = steps.filter((step) =>
+    step.uses?.startsWith("actions/upload-artifact@"),
+  );
+  const [manual, weekly] = uploads;
+  assert.equal(uploads.length, 2, "distinct manual and weekly raw uploads");
+  assert.deepEqual(manual!.with, {
+    name: "mutation-${{ strategy.job-index }}",
+    path: "reports/mutation/",
+    "if-no-files-found": "ignore",
+  });
+  assert.equal(
+    manual!.if,
+    "${{ !cancelled() && github.event_name == 'workflow_dispatch' }}",
+  );
+  assert.equal(
+    weekly!.if,
+    "${{ !cancelled() && github.event_name == 'schedule' }}",
+  );
+  assert.deepEqual(weekly!.with, {
+    name: "mutation-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.id }}",
+    path: "reports/mutation/",
+    "if-no-files-found": "error",
+  });
+  return weekly!;
+}
+
+function receiptWriter(steps: Step[], weekly: Step, tool: string) {
+  const mutate = steps.find((step) => step.id === tool);
+  const writer = steps.find(
+    (step) => step.name === "Record weekly " + tool + " success",
+  );
+  assert.ok(mutate && writer, tool);
+  assert.equal(mutate.if, "matrix.tool == '" + tool + "'");
+  assert.equal(mutate.env?.TARGET, "${{ matrix.target }}");
+  assert.ok(
+    steps.indexOf(mutate) < steps.indexOf(writer) &&
+      steps.indexOf(writer) < steps.indexOf(weekly),
+  );
+  assert.deepEqual(writer.env, {
+    TOOL: "${{ matrix.tool }}",
+    TARGET: "${{ matrix.target }}",
+  });
+  assert.equal(
+    writer.if,
+    "github.event_name == 'schedule' && matrix.tool == '" +
+      tool +
+      "' && steps." +
+      tool +
+      ".outcome == 'success'",
+  );
+  assert.equal(
+    writer.run,
+    "node .github/tools/src/scripts/mutation-weekly.ts --receipt",
+  );
+  return writer.run;
+}
+
+test("weekly uploads keep partial results but only a successful tool with a raw file gets a receipt", (t) => {
+  const job = readWorkflow().jobs["mutation-full"]!;
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "mutation-steps-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const artifacts = path.join(root, "all");
+  fs.mkdirSync(artifacts);
+  const issueList = () =>
+    collectWeekly(artifacts, { run: "417", attempt: "2" }, () => ({
+      status: 0,
+      stdout: "github.com/muehz/agentics/hooks/go/internal/other\n",
+    })).issues;
+  const weekly = weeklyUpload(job.steps);
+  assert.deepEqual(job.strategy!.matrix.include, weeklyTargets);
+  for (const { id, tool, target } of weeklyTargets) {
+    const [, script, flag] = receiptWriter(job.steps, weekly, tool).split(" ");
+    const cwd = path.join(root, id);
+    const dir = path.join(cwd, "reports/mutation");
+    fs.mkdirSync(dir, { recursive: true });
+    const output = path.join(cwd, "output");
+    const issue = () =>
+      spawnSync(
+        process.execPath,
+        [path.resolve(path.dirname(FILE), "../..", script!), flag!],
+        {
+          cwd,
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            TOOL: tool,
+            TARGET: target,
+            GITHUB_RUN_ID: "417",
+            GITHUB_RUN_ATTEMPT: "2",
+            GITHUB_OUTPUT: output,
+          },
+        },
+      );
+    const missing = issue();
+    assert.equal(missing.status, 1);
+    assert.match(missing.stderr, new RegExp("ENOENT.*" + tool + "\\.json"));
+    assert.ok(!fs.existsSync(path.join(dir, "receipt.json")));
+    const pkg = target === "rest" ? "./internal/other" : target;
+    const raw =
+      tool === "gremlins"
+        ? {
+            packages: [
+              { pkg, baseline: { pkg, ok: true }, result: gremlinsResult() },
+            ],
+          }
+        : strykerReport(target, {
+            [areaSources(target)[0]!]: {
+              source: "x++;",
+              mutants: [
+                {
+                  id: "0",
+                  mutatorName: "UpdateOperator",
+                  replacement: "x--",
+                  status: "Killed",
+                  location: {
+                    start: { line: 1, column: 1 },
+                    end: { line: 1, column: 4 },
+                  },
+                },
+              ],
+            },
+          });
+    fs.writeFileSync(path.join(dir, tool + ".json"), JSON.stringify(raw));
+    const result = issue();
+    assert.equal(result.status, 0, result.stderr);
+    const name = String(weekly.with!.name)
+      .replace("${{ github.run_id }}", "417")
+      .replace("${{ github.run_attempt }}", "2")
+      .replace("${{ matrix.id }}", id);
+    assert.equal(fs.readFileSync(output, "utf8"), "artifact=" + name + "\n");
+    fs.cpSync(dir, path.join(artifacts, name), { recursive: true });
+  }
+  assert.deepEqual(issueList(), []);
+  const hook = path.join(artifacts, "mutation-417-2-hook");
+  const receipt = path.join(hook, "receipt.json");
+  const original = fs.readFileSync(receipt);
+  fs.copyFileSync(
+    path.join(artifacts, "mutation-417-2-shellwords", "receipt.json"),
+    receipt,
+  );
+  const swapped = issueList();
+  fs.writeFileSync(receipt, original);
+  assert.deepEqual(swapped, [
+    "gremlins ./cmd/hook: wrong receipt for ./internal/shellwords",
+  ]);
+  assert.deepEqual(issueList(), []);
+  const stale = JSON.parse(fs.readFileSync(receipt, "utf8"));
+  fs.writeFileSync(receipt, JSON.stringify({ ...stale, attempt: "1" }));
+  assert.match(issueList().join("\n"), /gremlins \.\/cmd\/hook: wrong receipt/);
+  fs.rmSync(hook, { recursive: true });
+  assert.match(
+    issueList().join("\n"),
+    /gremlins \.\/cmd\/hook: missing artifact/,
+  );
+  fs.cpSync(path.join(artifacts, "mutation-417-2-shellwords"), hook, {
+    recursive: true,
+  });
+  assert.match(
+    issueList().join("\n"),
+    /gremlins \.\/cmd\/hook: wrong receipt for \.\/internal\/shellwords/,
   );
 });
 

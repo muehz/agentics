@@ -23,7 +23,8 @@ export type CommandRun = (
 export type Report = (message: string) => void;
 
 const ROOT = path.resolve(import.meta.dirname, "../../../..");
-const MODULE_PREFIX = "github.com/muehz/agentics/hooks/go";
+/** Module path in the Go inventory and gremlins output. */
+export const MODULE_PREFIX = "github.com/muehz/agentics/hooks/go";
 const EXCLUDED = new Set([
   "./internal/shellwords",
   "./internal/commandguard",
@@ -63,8 +64,11 @@ function failure(name: string, result: CommandResult, report: Report): number {
   return result.status && result.status !== 0 ? result.status : 1;
 }
 
-// The packages `rest` covers, or the exit status of the failed listing.
-function restPackages(run: CommandRun, report: Report): string[] | number {
+/** Lists the packages shared by the rest leg and the independent weekly check, or returns a failure status. */
+export function restPackages(
+  run: CommandRun = nativeRun,
+  report: Report = console.error,
+): string[] | number {
   const listing = run(
     "go",
     ["list", "-f", "{{if .GoFiles}}{{.ImportPath}}{{end}}", "./..."],
@@ -82,6 +86,11 @@ function restPackages(run: CommandRun, report: Report): string[] | number {
         : line,
     )
     .filter((line) => !EXCLUDED.has(line));
+  const duplicate = packages.find((pkg, i) => packages.indexOf(pkg) !== i);
+  if (duplicate) {
+    report(`ci-mutation-hooks: duplicate package ${duplicate}`);
+    return 1;
+  }
   if (packages.length === 0) {
     report(
       "ci-mutation-hooks: no packages left to mutate after the exclusions",

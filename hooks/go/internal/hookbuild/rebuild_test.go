@@ -215,26 +215,26 @@ func TestVerifyOrder(t *testing.T) {
 		name string
 		// setup returns the Result, pin, manifest, and the exact error Verify
 		// must return: wantErr by value when non-nil, else wantText.
-		setup func(t *testing.T) (res hookbuild.Result, pin string, m hookprovenance.Manifest, wantErr error, wantText string)
+		setup func(t *testing.T) (res hookbuild.Result, pin string, m hookprovenance.Manifest, wantText string, wantErr error)
 	}{
-		{"failed contract target", func(t *testing.T) (hookbuild.Result, string, hookprovenance.Manifest, error, string) {
+		{"failed contract target", func(t *testing.T) (hookbuild.Result, string, hookprovenance.Manifest, string, error) {
 			res := hookbuild.Result{
 				Targets:  []hookbuild.Target{{Name: first}, {Name: second, Err: targetErr}, {Name: "agx-windows-amd64.exe", Err: otherErr}},
 				Launcher: &hookbuild.Target{Name: "agx.exe", Err: launcherErr},
 			}
-			return res, pin, hookprovenance.Manifest{}, targetErr, ""
+			return res, pin, hookprovenance.Manifest{}, "", targetErr
 		}},
-		{"failed launcher", func(t *testing.T) (hookbuild.Result, string, hookprovenance.Manifest, error, string) {
+		{"failed launcher", func(t *testing.T) (hookbuild.Result, string, hookprovenance.Manifest, string, error) {
 			res := hookbuild.Result{
 				Targets:  []hookbuild.Target{{Name: first, Path: filepath.Join(t.TempDir(), first)}},
 				Launcher: &hookbuild.Target{Name: "agx.exe", Err: launcherErr},
 			}
-			return res, pin, hookprovenance.Manifest{}, launcherErr, ""
+			return res, pin, hookprovenance.Manifest{}, "", launcherErr
 		}},
-		{"no targets", func(t *testing.T) (hookbuild.Result, string, hookprovenance.Manifest, error, string) {
-			return hookbuild.Result{}, pin, hookprovenance.Manifest{}, nil, "hookbuild: nothing was rebuilt"
+		{"no targets", func(t *testing.T) (hookbuild.Result, string, hookprovenance.Manifest, string, error) {
+			return hookbuild.Result{}, pin, hookprovenance.Manifest{}, "hookbuild: nothing was rebuilt", nil
 		}},
-		{"build information unreadable", func(t *testing.T) (hookbuild.Result, string, hookprovenance.Manifest, error, string) {
+		{"build information unreadable", func(t *testing.T) (hookbuild.Result, string, hookprovenance.Manifest, string, error) {
 			path := filepath.Join(t.TempDir(), first)
 			if err := os.WriteFile(path, []byte("not a binary"), 0o644); err != nil {
 				t.Fatal(err)
@@ -244,19 +244,19 @@ func TestVerifyOrder(t *testing.T) {
 				t.Fatal("buildinfo.ReadFile read a plain file")
 			}
 			res := hookbuild.Result{Targets: []hookbuild.Target{{Name: first, Path: path}}}
-			return res, pin, hookprovenance.Manifest{}, nil, readErr.Error()
+			return res, pin, hookprovenance.Manifest{}, readErr.Error(), nil
 		}},
-		{"toolchain off the pin", func(t *testing.T) (hookbuild.Result, string, hookprovenance.Manifest, error, string) {
+		{"toolchain off the pin", func(t *testing.T) (hookbuild.Result, string, hookprovenance.Manifest, string, error) {
 			res := hookbuild.Result{Targets: built(t)}
 			m := loadManifest(t, entry(exeHash, first), entry(exeHash, second))
-			return res, "go1.0", m, nil, fmt.Sprintf("the hook binaries were built with %s, but go.mod pins go1.0; build with that toolchain", runtime.Version())
+			return res, "go1.0", m, fmt.Sprintf("the hook binaries were built with %s, but go.mod pins go1.0; build with that toolchain", runtime.Version()), nil
 		}},
-		{"no manifest entry", func(t *testing.T) (hookbuild.Result, string, hookprovenance.Manifest, error, string) {
+		{"no manifest entry", func(t *testing.T) (hookbuild.Result, string, hookprovenance.Manifest, string, error) {
 			res := hookbuild.Result{Targets: built(t)}
 			m := loadManifest(t, entry(exeHash, first))
-			return res, pin, m, nil, "hookbuild: hooks/SHA256SUMS has no entry for bin/" + second
+			return res, pin, m, "hookbuild: hooks/SHA256SUMS has no entry for bin/" + second, nil
 		}},
-		{"file unreadable", func(t *testing.T) (hookbuild.Result, string, hookprovenance.Manifest, error, string) {
+		{"file unreadable", func(t *testing.T) (hookbuild.Result, string, hookprovenance.Manifest, string, error) {
 			targets := built(t)
 			if err := os.Remove(targets[1].Path); err != nil {
 				t.Fatal(err)
@@ -266,21 +266,21 @@ func TestVerifyOrder(t *testing.T) {
 				t.Fatal("FileSHA256 hashed a removed file")
 			}
 			m := loadManifest(t, entry(exeHash, first), entry(exeHash, second))
-			return hookbuild.Result{Targets: targets}, pin, m, nil, hashErr.Error()
+			return hookbuild.Result{Targets: targets}, pin, m, hashErr.Error(), nil
 		}},
-		{"hash mismatch", func(t *testing.T) (hookbuild.Result, string, hookprovenance.Manifest, error, string) {
+		{"hash mismatch", func(t *testing.T) (hookbuild.Result, string, hookprovenance.Manifest, string, error) {
 			m := loadManifest(t, entry(exeHash, first), entry(zeros, second))
-			return hookbuild.Result{Targets: built(t)}, pin, m, nil,
-				fmt.Sprintf("hookbuild: %s built as sha256 %s, but hooks/SHA256SUMS records %s", second, exeHash, zeros)
+			return hookbuild.Result{Targets: built(t)}, pin, m,
+				fmt.Sprintf("hookbuild: %s built as sha256 %s, but hooks/SHA256SUMS records %s", second, exeHash, zeros), nil
 		}},
-		{"verified", func(t *testing.T) (hookbuild.Result, string, hookprovenance.Manifest, error, string) {
+		{"verified", func(t *testing.T) (hookbuild.Result, string, hookprovenance.Manifest, string, error) {
 			m := loadManifest(t, entry(exeHash, first), entry(exeHash, second))
-			return hookbuild.Result{Targets: built(t)}, pin, m, nil, ""
+			return hookbuild.Result{Targets: built(t)}, pin, m, "", nil
 		}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			res, pin, m, wantErr, wantText := tc.setup(t)
+			res, pin, m, wantText, wantErr := tc.setup(t)
 			err := res.Verify(pin, m)
 			switch {
 			case wantErr != nil:

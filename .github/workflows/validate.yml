@@ -328,11 +328,8 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: node .github/tools/src/scripts/ci-version-fields.ts
 
-  # Claude Code and Antigravity are the surfaces for which this workflow runs
-  # provider-native manifest validators. The remaining surface checks enter
-  # through the semantic jobs below; install commands are not treated as
-  # validation, and this workflow does not pin noninteractive Cursor or VS Code
-  # installers. The native jobs supplement rather than replace those checks.
+  # Claude Code and Antigravity have their own native manifest validation jobs.
+  # Check / Manifests also reports the pinned Copilot CLI and Codex capabilities.
   validate-claude-native:
     name: Check / Claude plugin (strict)
     runs-on: ubuntu-slim
@@ -405,7 +402,7 @@ jobs:
   # `$/` is GitHub's self-repository reference: it resolves the action from this repository at the exact commit the
   # run is on, so the action source can never drift from the workflow that calls it. `$/` needs runner 2.336.0+
   # (github.com only, not GHES). The hooks leg cross-builds all six platform targets, so it runs on ubuntu-latest; the
-  # other legs fit on ubuntu-slim. No rule reads Git history, so every leg takes a shallow checkout.
+  # other legs fit on ubuntu-slim. On PRs Skills needs the tested merge and its first parent for eval history.
   conformance:
     name: Check / ${{ matrix.label }}
     runs-on: ${{ matrix.runner }}
@@ -426,6 +423,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
+          ref: ${{ github.sha }}
+          fetch-depth: ${{ matrix.domain == 'skills' && github.event_name == 'pull_request' && 2 || 1 }}
           persist-credentials: false
 
       - name: Reject tracked hook binaries and Windows launcher
@@ -433,11 +432,30 @@ jobs:
         shell: bash
         run: 'tracked=$(git ls-files -- hooks/bin bin/agx.exe) && test -z "$tracked"'
 
+      - name: Set up Node for native manifest checks
+        id: provider_node
+        if: matrix.domain == 'manifests'
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26.12.1
+
       - uses: $/.github/actions/conformance
+        id: repository
+        env:
+          AGX_EVAL_PR_BASE: ${{ github.event.pull_request.base.sha }}
+          AGX_NODE_SETUP: ${{ matrix.domain == 'manifests' && '26.12.1' || '' }}
         with:
           domain: ${{ matrix.domain }}
           skip-module-tests: ${{ matrix.domain == 'hooks' }}
           cache: ${{ inputs.cache != 'cold' }}
+
+      # Repository and native findings are independent. A failing conformance
+      # action still leaves the pinned Node available to report both providers.
+      - name: Report native manifest validation
+        if: ${{ !cancelled() && matrix.domain == 'manifests' && steps.provider_node.outcome == 'success' }}
+        env:
+          AGX_CI_MANIFEST_OUTCOME: ${{ steps.repository.outcome }}
+        run: node .github/tools/src/scripts/ci-provider-native.ts check
 
       # The examples run even when a skill-only change skips ts-suite. The action has already installed Node and the
       # pinned npm dependencies for the skills domain.
@@ -445,11 +463,14 @@ jobs:
         if: matrix.domain == 'skills'
         run: node --test .github/tools/src/skill-examples/mcp-safe-write.test.ts
 
+      - name: Compare offline eval vectors with the in-repo engine
+        if: always() && matrix.domain == 'skills'
+        run: node --test .github/tools/src/conformance/domains/skills/eval-parity.test.ts
+
   # Every Go test: the hooks module tests (internal/flow, the agx launcher and the hook binary included) with the 90%
   # statement-coverage floor, the same tests under -race, and the native fuzz targets. It runs whenever a change reaches
-  # the hooks module (ci-areas.ts: hooks or skills), on a pull request too; race and fuzz run only when the hooks
-  # themselves change. A manual dispatch adds macOS and Windows test legs. The Ubuntu test leg records the profile the
-  # Go coverage report reads.
+  # the hooks module (ci-areas.ts: hooks or skills). Hook changes and full runs select race and fuzz on Ubuntu.
+  # Weekly and manual runs add macOS and Windows tests. The Ubuntu test leg records the profile for Go coverage.
   go-suite:
     name: Test / Go
     runs-on: ${{ matrix.os }}
@@ -468,7 +489,7 @@ jobs:
       fail-fast: false
       matrix:
         # xcode-27 is GitHub's public-preview macOS 27 arm64 image. If the label changes, this leg stops queuing.
-        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest", "xcode-27", "windows-latest"]' || '["ubuntu-latest"]') }}
+        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["ubuntu-latest", "xcode-27", "windows-latest"]' || '["ubuntu-latest"]') }}
         # Run every check unless the complete validated selection disables race.
         check: >-
           ${{ fromJSON(needs.scope.result == 'success'
@@ -516,6 +537,7 @@ jobs:
           make --version
           make -B -C hooks/go build-all
           git diff --exit-code -- hooks/ bin/
+        id: go-build
 
       # The Ubuntu leg records a statement-coverage profile with every package
       # in the denominator, for the floor below and the Go coverage report.
@@ -527,10 +549,12 @@ jobs:
           CGO_ENABLED: "0"
           COVERAGE: ${{ matrix.os == 'ubuntu-latest' && '1' || '' }}
         run: node .github/tools/src/scripts/ci-hooks-test.ts test
+        id: go-test
 
       - name: Enforce the 90% coverage floor
         if: matrix.check == 'tests' && matrix.os == 'ubuntu-latest'
         run: node .github/tools/src/scripts/ci-hooks-test.ts floor
+        id: go-floor
 
       - name: Upload the coverage profile
         if: matrix.check == 'tests' && matrix.os == 'ubuntu-latest'
@@ -546,14 +570,17 @@ jobs:
         env:
           CGO_ENABLED: "1"
         run: go test -C hooks/go -count=1 -race ./...
+        id: go-race
 
       - name: Fuzz shell parsing
+        id: go-fuzz-shell
         if: matrix.check == 'fuzz'
         run: go test -C hooks/go -count=1 ./internal/shellwords -run '^$' -fuzz '^FuzzParse$' -fuzztime=30s
 
       - name: Fuzz provider normalization
         if: matrix.check == 'fuzz'
         run: go test -C hooks/go -count=1 ./internal/provider -run '^$' -fuzz '^FuzzNormalize$' -fuzztime=30s
+        id: go-fuzz-provider
 
       # A failing fuzz target writes its crashing input under the package's
       # testdata/fuzz directory, which dies with the runner. Exporting it is the
@@ -567,9 +594,33 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      - name: Write platform receipt
+        id: platform-receipt
+        if: ${{ !cancelled() && github.event_name == 'schedule' }}
+        env:
+          AGX_PLATFORM_SUITE: go
+          AGX_PLATFORM_OS: ${{ matrix.os }}
+          AGX_PLATFORM_CHECK: ${{ matrix.check }}
+          AGX_PLATFORM_OUTCOMES: >-
+            ${{ matrix.check == 'tests' && (matrix.os == 'ubuntu-latest'
+                && format('{0}|{1}|{2}', steps['go-build'].outcome, steps['go-test'].outcome, steps['go-floor'].outcome)
+                || format('{0}|{1}', steps['go-build'].outcome, steps['go-test'].outcome))
+                || matrix.check == 'race' && steps['go-race'].outcome
+                || matrix.check == 'fuzz' && format('{0}|{1}', steps['go-fuzz-shell'].outcome, steps['go-fuzz-provider'].outcome)
+                || '' }}
+        run: node .github/tools/src/scripts/ci-platforms.ts write
+
+      - name: Upload platform receipt
+        if: ${{ !cancelled() && github.event_name == 'schedule' && steps['platform-receipt'].outcome == 'success' }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ${{ steps['platform-receipt'].outputs.artifact }}
+          path: ${{ runner.temp }}/ci-platform/receipt.json
+          if-no-files-found: error
+
   # The only job that runs the tools node:test suite, the typecheck of every npm workspace and the area boundaries,
-  # scoped by the areas a change touches (ci-areas.ts). Automatic validation runs on Ubuntu. The ts-coverage job
-  # handles instrumentation separately. Manual dispatch adds the macOS and sharded Windows test runs.
+  # scoped by the areas a change touches (ci-areas.ts). PRs and pushes run on Ubuntu. The ts-coverage job
+  # handles instrumentation separately. Weekly and manual runs add macOS and sharded Windows tests.
   ts-suite:
     name: Test / TypeScript
     runs-on: ${{ matrix.os }}
@@ -590,7 +641,7 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest", "xcode-27", "windows-latest"]' || '["ubuntu-latest"]') }}
+        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["ubuntu-latest", "xcode-27", "windows-latest"]' || '["ubuntu-latest"]') }}
         workspace: >-
           ${{ fromJSON(needs.scope.result == 'success'
           && needs.scope.outputs.effective_selection == format('{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}|{9}',
@@ -646,11 +697,13 @@ jobs:
       - name: Typecheck every npm workspace
         if: runner.os == 'Linux'
         run: npm run test:typecheck
+        id: ts-typecheck
 
       # A rule the CLI cannot evaluate prints a SKIP line; with the pinned toolchain installed above, none should.
       - name: Check the area boundaries
         if: runner.os == 'Linux'
         run: npm run test:boundaries
+        id: ts-boundaries
 
       - name: Test the TypeScript workspace
         env:
@@ -658,6 +711,97 @@ jobs:
           TEST_SHARD: ${{ matrix.shard }}
           TEST_CONCURRENCY: ${{ inputs.windows-test-concurrency || '2' }}
         run: node .github/tools/src/scripts/ci-ts-test.ts
+        id: ts-test
+
+      - name: Write platform receipt
+        id: platform-receipt
+        if: ${{ !cancelled() && github.event_name == 'schedule' }}
+        env:
+          AGX_PLATFORM_SUITE: ts
+          AGX_PLATFORM_OS: ${{ matrix.os }}
+          AGX_PLATFORM_WORKSPACE: ${{ matrix.workspace }}
+          AGX_PLATFORM_SHARD: ${{ matrix.shard }}
+          AGX_PLATFORM_OUTCOMES: >-
+            ${{ runner.os == 'Linux' && format('{0}|{1}|{2}', steps['ts-test'].outcome,
+                steps['ts-typecheck'].outcome, steps['ts-boundaries'].outcome)
+                || steps['ts-test'].outcome }}
+        run: node .github/tools/src/scripts/ci-platforms.ts write
+
+      - name: Upload platform receipt
+        if: ${{ !cancelled() && github.event_name == 'schedule' && steps['platform-receipt'].outcome == 'success' }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ${{ steps['platform-receipt'].outputs.artifact }}
+          path: ${{ runner.temp }}/ci-platform/receipt.json
+          if-no-files-found: error
+
+  # Each analysis uses the same selection proof as its suite and runs independently of its result.
+  go-analysis:
+    name: Check / Go analysis
+    runs-on: ubuntu-latest
+    needs: [scope]
+    if: >-
+      ${{ !cancelled() && !(needs.scope.result == 'success'
+      && needs.scope.outputs.effective_selection == format('{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}|{9}',
+      needs.scope.outputs.mode, needs.scope.outputs.complete,
+      needs.scope.outputs.base || '', needs.scope.outputs.head || '',
+      needs.scope.outputs.merge || '', needs.scope.outputs.reason,
+      needs.scope.outputs.areas || '', needs.scope.outputs.shards,
+      needs.scope.outputs.ts_shards, needs.scope.outputs.race)
+      && needs.scope.outputs.shards == '[]') }}
+    env:
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26.12.1
+
+      - name: Install npm 12
+        run: npm install --global --ignore-scripts npm@12.2.2
+
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: hooks/go/go.mod
+          cache: ${{ inputs.cache != 'cold' }}
+          cache-dependency-path: hooks/go/go.mod
+
+      - name: Analyze Go
+        run: npm run check:go
+
+  tools-analysis:
+    name: Check / Tools analysis
+    runs-on: ubuntu-latest
+    needs: [scope]
+    if: >-
+      ${{ !cancelled() && !(needs.scope.result == 'success'
+      && needs.scope.outputs.effective_selection == format('{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}|{9}',
+      needs.scope.outputs.mode, needs.scope.outputs.complete,
+      needs.scope.outputs.base || '', needs.scope.outputs.head || '',
+      needs.scope.outputs.merge || '', needs.scope.outputs.reason,
+      needs.scope.outputs.areas || '', needs.scope.outputs.shards,
+      needs.scope.outputs.ts_shards, needs.scope.outputs.race)
+      && needs.scope.outputs.ts_shards == '[]') }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26.12.1
+
+      - name: Install npm 12
+        run: npm install --global --ignore-scripts npm@12.2.2
+
+      - name: Install pinned toolchain
+        run: npm ci --ignore-scripts
+
+      - name: Analyze tools
+        run: npm run check:tools
 
   # Coverage reporting, never on a pull request: the jobs live in validate-coverage.yml so a pull request shows one
   # skipped entry. They gate nothing, so validation-summary does not wait on them. The caller's token caps the called
@@ -807,25 +951,85 @@ jobs:
         env:
           GH_AW_VERSION: v1.4.8
 
-  # The macOS and Windows hook checks in validate-manual.yml run only on manual dispatch, never on a pull request, a
-  # push to main or the weekly schedule. A dispatch is never scoped, so it runs them in full. validation-summary
-  # expects exactly that split.
+  # Both full events run the native checks independently of the selector result.
   manual:
     name: Manual
     needs: [scope]
-    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     uses: ./.github/workflows/validate-manual.yml
     with:
       cache: ${{ inputs.cache }}
 
-  # Report-only mutation testing in validate-mutation.yml. No job fails because a mutant survived, and validation-summary
-  # does not wait on it. Manual dispatch only: a full run takes many runner hours.
+  # Manual mutation reports stay independent of Summary and weekly history.
   mutation:
     name: Mutation
     if: github.event_name == 'workflow_dispatch'
     uses: ./.github/workflows/validate-mutation.yml
     with:
       fresh: ${{ inputs.fresh }}
+
+  weekly-matrix:
+    name: Mutation / Weekly
+    if: github.event_name == 'schedule'
+    uses: ./.github/workflows/validate-mutation.yml
+    with:
+      fresh: true
+
+  # Only the comparison reads previous runs. History checks the job and publication step names.
+  weekly-mutation:
+    name: Weekly mutation evidence
+    needs: [weekly-matrix]
+    if: ${{ !cancelled() && github.event_name == 'schedule' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GOTOOLCHAIN: local
+      CGO_ENABLED: "0"
+      GREMLINS_VERSION: v0.6.0
+    outputs:
+      published: ${{ steps.publish.outcome }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26.12.1
+
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: hooks/go/go.mod
+          cache-dependency-path: hooks/go/go.mod
+
+      - name: Download weekly mutation results
+        id: download
+        uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: mutation-${{ github.run_id }}-${{ github.run_attempt }}-*
+          path: reports/all
+          merge-multiple: false
+
+      - name: Compare weekly mutation results
+        id: report
+        if: ${{ !cancelled() }}
+        env:
+          MATRIX_RESULT: ${{ needs.weekly-matrix.result }}
+          DOWNLOAD_OUTCOME: ${{ steps.download.outcome }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/tools/src/scripts/mutation-report.ts --weekly --dir reports/all --record reports/weekly/record.json --matrix-result "$MATRIX_RESULT" --download-outcome "$DOWNLOAD_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish weekly mutation record
+        id: publish
+        if: steps.report.outcome == 'success'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: weekly-mutation-${{ github.run_id }}-${{ github.run_attempt }}
+          path: reports/weekly/record.json
+          if-no-files-found: error
 
   validation-summary:
     name: Summary
@@ -840,6 +1044,8 @@ jobs:
         conformance,
         go-suite,
         ts-suite,
+        go-analysis,
+        tools-analysis,
         format,
         shellcheck,
         gh-aw-lock-drift,
@@ -855,7 +1061,32 @@ jobs:
         with:
           node-version: 26.12.1
 
+      - name: Download weekly platform receipts
+        id: platform-download
+        if: github.event_name == 'schedule'
+        uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: ci-platform-${{ github.run_id }}-${{ github.run_attempt }}-*
+          path: ${{ runner.temp }}/ci-platforms
+          merge-multiple: false
+
       - name: Report expected and actual jobs
+        if: ${{ !cancelled() }}
         env:
           AGX_CI_NEEDS_JSON: ${{ toJSON(needs) }}
+          AGX_PLATFORM_DIR: ${{ runner.temp }}/ci-platforms
+          AGX_PLATFORM_DOWNLOAD: ${{ steps['platform-download'].outcome }}
         run: node .github/tools/src/scripts/ci-summary.ts --needs-env AGX_CI_NEEDS_JSON --event-name-env GITHUB_EVENT_NAME --summary-env GITHUB_STEP_SUMMARY
+
+  weekly-verdict:
+    name: Summary / Weekly verdict
+    needs: [validation-summary, weekly-mutation]
+    if: ${{ !cancelled() && github.event_name == 'schedule' }}
+    runs-on: ubuntu-slim
+    steps:
+      - name: Require validation and published mutation evidence
+        env:
+          SUMMARY: ${{ needs.validation-summary.result }}
+          MUTATION: ${{ needs.weekly-mutation.result }}
+          PUBLISHED: ${{ needs.weekly-mutation.outputs.published }}
+        run: test "$SUMMARY" = success && test "$MUTATION" = success && test "$PUBLISHED" = success

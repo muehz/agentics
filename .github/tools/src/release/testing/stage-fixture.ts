@@ -30,7 +30,7 @@ export const PUBLISHED_BODY =
 const PRIMARY = "primary-credential";
 const OUTPUT_DELIMITER = "_GitHubActionsFileCommandDelimeter_";
 
-export interface StageResult {
+interface StageResult {
   code: number;
   stderr: string;
 }

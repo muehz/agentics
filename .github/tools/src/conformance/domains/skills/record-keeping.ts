@@ -38,7 +38,7 @@ const AUDIT_HEADING_KEPT =
  * What a pin checks: `required` and `forbidden` look for the literal in the whitespace-folded, lowercased text; `count`
  * requires exactly `times` occurrences there; `line` requires a line that equals the literal exactly.
  */
-export type RecordKeepingCheck =
+type RecordKeepingCheck =
   | { kind: "required" }
   | { kind: "forbidden" }
   | { kind: "count"; times: number }

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
 import type { Failure, RunOptions } from "../../check.ts";
+import { writeFile as writeOnlyFile } from "../../testing/files.ts";
 import {
   auditEveryFamily,
   auditSlice,
@@ -12,10 +13,10 @@ import {
   put,
 } from "../../testing/skills-seeds.ts";
 import {
-  addSkill,
   link,
   mkdir,
   remove,
+  skillMD,
   withSkillsRepo,
   writeFile,
 } from "../../testing/skills-repo.ts";
@@ -604,7 +605,7 @@ for (const owned of [
 ]) {
   test(`${owned} is rejected by its path alone`, async () => {
     await withSkillsRepo(async (root) => {
-      writeFile(root, owned, "obsolete");
+      writeOnlyFile(root, owned, "obsolete");
       assert.deepEqual(await findings(root), [planning(owned)]);
     });
   });
@@ -613,7 +614,7 @@ for (const owned of [
 for (const owned of ["skills/work/SKILL.md", ".github/evals/skills/work.md"]) {
   test(`${owned} is rejected by its path alone`, async () => {
     await withSkillsRepo(async (root) => {
-      writeFile(root, owned, "obsolete");
+      writeOnlyFile(root, owned, "obsolete");
       assert.deepEqual(await findings(root), [work(owned)]);
     });
   });
@@ -1146,7 +1147,9 @@ test("a retired reference in the github scripts directory", async () => {
 
 test("a skill directory under a retired path", async () => {
   assert.deepEqual(
-    await auditSlice(CONTENT_SLICE, (r) => addSkill(r, "ideation")),
+    await auditSlice(CONTENT_SLICE, (root) =>
+      writeOnlyFile(root, "skills/ideation/SKILL.md", skillMD("ideation")),
+    ),
     { failures: [planning("skills/ideation/SKILL.md")] },
   );
 });

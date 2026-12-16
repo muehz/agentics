@@ -194,6 +194,15 @@ export function run(options: StepOptions = {}): number {
     report("invalid skip-module-tests input");
     return 1;
   }
+  const domain = env.AGX_CONFORMANCE_DOMAIN ?? "";
+  if (
+    (domain === "skills" || domain === "all") &&
+    env.GITHUB_EVENT_NAME === "pull_request" &&
+    (!env.AGX_EVAL_PR_BASE || !env.GITHUB_SHA)
+  ) {
+    report("eval history: missing PR base or merge");
+    return 1;
+  }
   const verifier = verifierPath(env.RUNNER_TEMP ?? "", platform);
   const build = start({
     tool: "go",
@@ -211,7 +220,7 @@ export function run(options: StepOptions = {}): number {
   if (build.status !== 0) return build.status;
   const args = [
     path.join(auditor, ".github", "tools", "src", "conformance", "cli.ts"),
-    env.AGX_CONFORMANCE_DOMAIN ?? "",
+    domain,
     "--repo",
     env.AGX_CONFORMANCE_REPO ?? "",
   ];

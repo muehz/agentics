@@ -461,7 +461,7 @@ export async function teardownLocal(
  * The bytes in the stage: regular files and links by their `lstat` size, never following a link, which is what the
  * refresh counts, so this agrees with its `Staged …` line. An entry that vanishes meanwhile counts as nothing.
  */
-export function stageBytes(stageDir: string): number {
+function stageBytes(stageDir: string): number {
   let total = 0;
   let entries: string[];
   try {

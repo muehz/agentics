@@ -633,6 +633,8 @@ test("relocated maintainer scripts retain full selection and summary expectation
     "conformance",
     "go-suite",
     "ts-suite",
+    "go-analysis",
+    "tools-analysis",
     "format",
     "shellcheck",
     "gh-aw-lock-drift",
