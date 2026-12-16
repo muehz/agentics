@@ -935,7 +935,7 @@ test("FAMILY names eval-check and lists no rules", () => {
   assert.deepEqual(FAMILY.rules, []);
 });
 
-for (const [label, from, to] of [
+for (const [label, from, to, diagnostic] of [
   ["unknown root key", "settings:", "extra: 1\nsettings:"],
   ["duplicate skill", "  tdd:", "  tdd: {}\n  tdd:"],
   ["duplicate key", "not-run", "not-run\n    eval-status: passing"],
@@ -985,7 +985,12 @@ for (const [label, from, to] of [
     "not-run",
     "not-run\n    eval-digest: " + "A".repeat(64),
   ],
-  ["non-scalar digest", "not-run", "not-run\n    eval-digest: []"],
+  [
+    "non-scalar digest",
+    "not-run",
+    "not-run\n    eval-digest: []",
+    "skills.tdd.eval-digest must be a scalar",
+  ],
   [
     "method without a run",
     "not-run",
@@ -1006,6 +1011,7 @@ for (const [label, from, to] of [
       findings.map(({ rule, path }) => [rule, path]),
       [["eval-record-valid", EVAL_RECORD_PATH]],
     );
+    if (diagnostic) assert.equal(findings[0]!.message, diagnostic);
   });
 }
 
