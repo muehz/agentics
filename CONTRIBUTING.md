@@ -253,8 +253,8 @@ npm run test:evals
 ```
 
 If you changed platform-specific code (`process/`, `storage/`, or `platform/`), also run
-[`.github/workflows/evals-native.yml`](.github/workflows/evals-native.yml) on Windows and macOS before merge. See
-[`.github/tools/src/evals/README.md`](.github/tools/src/evals/README.md) and
+[`.github/workflows/test-evals-native.yml`](.github/workflows/test-evals-native.yml) on Windows and macOS before merge.
+See [`.github/tools/src/evals/README.md`](.github/tools/src/evals/README.md) and
 [`.github/evals/README.md`](.github/evals/README.md#the-in-repo-eval-engine).
 
 **If you changed the release tooling (`.github/tools/src/release/`, `.github/release/`) or the PR metadata jobs or
@@ -746,8 +746,8 @@ though the suite jobs passed. Rerun all jobs together so every receipt belongs t
 | Summary                                      | Compares each job's result with what the event and the changed areas call for, and writes the run page summary                                                                                                                                                                                                                                                                         |
 
 The Skills job compares offline rules with the eval engine on synthetic inputs. The separate
-[Evals CI](.github/workflows/evals-ci.yml) and [Evals Native](.github/workflows/evals-native.yml) workflows test the
-engine (`npm run test:evals`). None of these workflows run paid model evaluations.
+[Test Evals](.github/workflows/test-evals.yml) and [Test Evals Native](.github/workflows/test-evals-native.yml)
+workflows test the engine (`npm run test:evals`). None of these workflows run paid model evaluations.
 
 When a fuzz step fails, Go writes the crashing input under that package's `testdata/fuzz/` directory on the runner, and
 the job uploads it as the `fuzz-crashers` artifact. That artifact is the only copy that outlives the run — the log gives

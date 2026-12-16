@@ -43,8 +43,8 @@ host-level or project-level config.
 │   │                               # src/coverage/ converts lcov and Go coverage profiles to Cobertura; each has node:test suites
 │   └── workflows/
 │       ├── backlog-grooming.md     # gh-aw source for daily backlog grooming into Feature issues
-│       ├── evals-ci.yml            # Eval engine CI on Ubuntu: typecheck, format, boundaries, npm run test:evals
-│       ├── evals-native.yml        # Manual dispatch: eval engine typecheck and tests on Windows and macOS
+│       ├── test-evals.yml          # Eval engine CI on Ubuntu: typecheck, format, boundaries, npm run test:evals
+│       ├── test-evals-native.yml   # Manual dispatch: eval engine typecheck and tests on Windows and macOS
 │       ├── reminders.yml           # Opens the weekly upstream-review and monthly reference-repo review issues
 │       ├── release.md              # gh-aw source for release publication
 │       ├── validate.yml            # Validation entry point: PR metadata, checks, tests, the summary gate
@@ -354,10 +354,10 @@ and the `node:test` suite of the TypeScript dev tools in `.github/tools/`, which
 otherwise the step reports it as skipped. The eval engine lives as a first-class tools module under
 `.github/tools/src/evals/` (entry point `node .github/tools/src/evals/cli/main.ts`), runs directly from erasable
 TypeScript on Node `>=26.12.1` with no build step, and keeps its engine tests under `npm run test:evals` with dedicated
-CI workflows (`.github/workflows/evals-ci.yml` on Ubuntu and manual `.github/workflows/evals-native.yml` on Windows and
-macOS for platform-specific code under `src/evals/process`, `src/evals/storage`, and `src/evals/platform`). Paid
-provider lanes never run in CI — running providers is always a person's decision. The conformance `skills` domain runs
-`evals check` directly through `.github/tools/src/evals/cli/main.ts` from the trusted auditor checkout on every run
+CI workflows (`.github/workflows/test-evals.yml` on Ubuntu and manual `.github/workflows/test-evals-native.yml` on
+Windows and macOS for platform-specific code under `src/evals/process`, `src/evals/storage`, and `src/evals/platform`).
+Paid provider lanes never run in CI — running providers is always a person's decision. The conformance `skills` domain
+runs `evals check` directly through `.github/tools/src/evals/cli/main.ts` from the trusted auditor checkout on every run
 (never from the audited checkout), and the engine stages bundled fixtures from its own
 `.github/tools/src/evals/fixtures/` tree for the same trust-boundary reason. It also checks the record, digests, banks
 and tolerated exceptions offline; without `AGX_EVAL_BASE`, a local run reports that it checked only the snapshot (see
@@ -420,8 +420,8 @@ The Go coverage report on `main` updates only on a push that runs every shard.
 - `ts-suite`: the scoped, uninstrumented tools suite on Ubuntu, with the typecheck of every npm workspace and the area
   boundaries. Weekly and manual runs add macOS and Windows. Windows uses three tools shards. Each Windows shard runs two
   test files at once by default. A manual dispatch can select four for a timing comparison. The pinned Go toolchain
-  builds the tools fixtures. CI runs offline engine checks and skips model evaluations; `evals-ci.yml` and
-  `evals-native.yml` run `npm run test:evals` separately.
+  builds the tools fixtures. CI runs offline engine checks and skips model evaluations; `test-evals.yml` and
+  `test-evals-native.yml` run `npm run test:evals` separately.
 - `go-analysis` and `tools-analysis` run [static analysis](../CONTRIBUTING.md#static-analysis) independently on Ubuntu.
   Each uses the same published selection proof as its suite. Only a proven empty Go shard list or tools workspace list
   skips the corresponding analysis on a pull request or push. Missing or inconsistent evidence runs both analyses and

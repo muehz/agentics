@@ -1,6 +1,6 @@
-name: Evals Native
+name: Test Evals Native
 
-run-name: Evals Native (${{ inputs.os }}, ${{ inputs.tests == '' && 'full' || 'partial' }})
+run-name: Test Evals Native (${{ inputs.os }}, ${{ inputs.tests == '' && 'full' || 'partial' }})
 
 # Runs the eval engine CI steps on Windows and macOS. It never runs automatically:
 # those runners cost more than Ubuntu, so start it by hand after a change to
@@ -37,7 +37,7 @@ permissions:
 
 jobs:
   test:
-    name: Evals / Native (${{ matrix.label }})
+    name: Test / Evals native (${{ matrix.label }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     strategy:

@@ -215,4 +215,4 @@ These internal invariants guard against recurring runtime, parser, and cross-pla
 | `.github/tools/src/evals/scripts/`  | The tracked-JavaScript check (`check-tracked-javascript.ts`) and profile reporter              |
 | `.github/tools/src/evals/docs/`     | This documentation; [`docs/README.md`](README.md) indexes it                                   |
 | `.github/tools/src/scripts/`        | The unified `node-test.ts` test launcher shared across `.github/tools`                         |
-| `.github/workflows/evals-*.yml`     | Eval CI (`evals-ci.yml`) on Ubuntu and manual Native verification (`evals-native.yml`)         |
+| `.github/workflows/test-evals*.yml` | Eval CI (`test-evals.yml`) on Ubuntu and manual Native verification (`test-evals-native.yml`)  |

@@ -283,7 +283,7 @@ The engine operates under these principles:
 - **Evidence over assertion.** Grading verbs retain the packet, provider outputs, and validated scorecard; results that
   cannot be reconstructed from retained evidence do not count, and tests pin encodings, diagnostics, and native host
   behavior.
-- **Paid runs are a person's decision.** CI (`.github/workflows/evals-ci.yml`) runs typecheck, formatting, boundary
+- **Paid runs are a person's decision.** CI (`.github/workflows/test-evals.yml`) runs typecheck, formatting, boundary
   checks, and tests without Go and never calls a paid provider.
 - **Native platform verification.** Process and filesystem code under `src/evals/process`, `src/evals/storage`, and
-  `src/evals/platform` is verified on Windows and macOS via `.github/workflows/evals-native.yml` before merge.
+  `src/evals/platform` is verified on Windows and macOS via `.github/workflows/test-evals-native.yml` before merge.

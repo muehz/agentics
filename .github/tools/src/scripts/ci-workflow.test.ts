@@ -3964,8 +3964,8 @@ test("negative: Windows dispatcher guard rejects a dropped hook step", () => {
   }
 });
 
-// The in-repo eval engine lives under .github/tools/src/evals/ and runs in its own evals-ci.yml and
-// evals-native.yml workflows, so validate.yml must not run evals tests.
+// The in-repo eval engine lives under .github/tools/src/evals/ and runs in its own test-evals.yml and
+// test-evals-native.yml workflows, so validate.yml must not run evals tests.
 function assertNoEvalEngineRun(source: string, file: string): void {
   for (const needle of [
     "evals/src/",
@@ -4025,7 +4025,7 @@ interface EvalsWorkflowDocument extends WorkflowDocument {
 function assertEvalsCiWorkflow(source: string): void {
   assert.ok(
     !source.includes(".github/tools/evals"),
-    "evals-ci.yml must not reference legacy .github/tools/evals",
+    "test-evals.yml must not reference legacy .github/tools/evals",
   );
   const workflow = YAML.parse(source) as EvalsWorkflowDocument;
   const expectedPaths = [
@@ -4034,55 +4034,55 @@ function assertEvalsCiWorkflow(source: string): void {
     ".github/tools/package.json",
     "package.json",
     "package-lock.json",
-    ".github/workflows/evals-ci.yml",
+    ".github/workflows/test-evals.yml",
   ];
   assert.deepEqual(
     workflow.on?.pull_request?.paths,
     expectedPaths,
-    "evals-ci.yml pull_request paths must watch the engine, its shared manifests, lockfile and launcher, and evals-ci.yml",
+    "test-evals.yml pull_request paths must watch the engine, its shared manifests, lockfile and launcher, and test-evals.yml",
   );
   assert.deepEqual(
     workflow.on?.push?.paths,
     expectedPaths,
-    "evals-ci.yml push paths must watch the engine, its shared manifests, lockfile and launcher, and evals-ci.yml",
+    "test-evals.yml push paths must watch the engine, its shared manifests, lockfile and launcher, and test-evals.yml",
   );
   assert.ok(
     workflow.on !== undefined &&
       Object.hasOwn(workflow.on, "workflow_dispatch"),
-    "evals-ci.yml must keep workflow_dispatch",
+    "test-evals.yml must keep workflow_dispatch",
   );
   const job = workflow.jobs.test;
-  assert.ok(job, "evals-ci.yml must define the test job");
+  assert.ok(job, "test-evals.yml must define the test job");
   const defaultWorkingDir = (
     job.defaults?.run as { "working-directory"?: string } | undefined
   )?.["working-directory"];
   assert.equal(
     defaultWorkingDir,
     undefined,
-    "evals-ci.yml must not set defaults.run.working-directory",
+    "test-evals.yml must not set defaults.run.working-directory",
   );
   const npmPin = `npm install --global --ignore-scripts npm@${npmFloor("package.json")}`;
   assert.ok(
     job.steps.some((step) => step.run?.trim() === npmPin),
-    "evals-ci.yml must install pinned npm 12",
+    "test-evals.yml must install pinned npm 12",
   );
   const npmCiMatches = source.match(/\bnpm ci --ignore-scripts\b/g) ?? [];
   assert.equal(
     npmCiMatches.length,
     1,
-    "evals-ci.yml must run exactly one root npm ci --ignore-scripts",
+    "test-evals.yml must run exactly one root npm ci --ignore-scripts",
   );
   const verify = job.steps.find((step) => step.name === "Verify without Go");
-  assert.ok(verify, "evals-ci.yml must keep Verify without Go step");
+  assert.ok(verify, "test-evals.yml must keep Verify without Go step");
   assert.equal(
     verify.env?.AGENTICS_CHECKOUT,
     undefined,
-    "evals-ci.yml must not set AGENTICS_CHECKOUT",
+    "test-evals.yml must not set AGENTICS_CHECKOUT",
   );
   assert.equal(
     verify["working-directory"],
     undefined,
-    "evals-ci.yml Verify without Go must run from repo root",
+    "test-evals.yml Verify without Go must run from repo root",
   );
   for (const cmd of [
     "npm run test:typecheck",
@@ -4092,7 +4092,7 @@ function assertEvalsCiWorkflow(source: string): void {
   ]) {
     assert.ok(
       verify.run.includes(cmd),
-      `evals-ci.yml Verify without Go must run ${cmd}`,
+      `test-evals.yml Verify without Go must run ${cmd}`,
     );
   }
 }
@@ -4100,78 +4100,78 @@ function assertEvalsCiWorkflow(source: string): void {
 function assertEvalsNativeWorkflow(source: string): void {
   assert.ok(
     !source.includes(".github/tools/evals"),
-    "evals-native.yml must not reference legacy .github/tools/evals",
+    "test-evals-native.yml must not reference legacy .github/tools/evals",
   );
   assert.ok(
     source.includes(".github/tools/src/evals/"),
-    "evals-native.yml header comment must reference .github/tools/src/evals/",
+    "test-evals-native.yml header comment must reference .github/tools/src/evals/",
   );
   const workflow = YAML.parse(source) as EvalsWorkflowDocument;
   assert.deepEqual(
     Object.keys(workflow.on ?? {}),
     ["workflow_dispatch"],
-    "evals-native.yml must stay workflow_dispatch-only",
+    "test-evals-native.yml must stay workflow_dispatch-only",
   );
   const job = workflow.jobs.test;
-  assert.ok(job, "evals-native.yml must define the test job");
+  assert.ok(job, "test-evals-native.yml must define the test job");
   const setupNode = job.steps.find((step) =>
     step.uses?.startsWith("actions/setup-node@"),
   );
   assert.equal(
     setupNode?.with?.["cache-dependency-path"],
     "package-lock.json",
-    "evals-native.yml must point cache-dependency-path at root package-lock.json",
+    "test-evals-native.yml must point cache-dependency-path at root package-lock.json",
   );
   const npmPin = `npm install --global --ignore-scripts npm@${npmFloor("package.json")}`;
   assert.ok(
     job.steps.some((step) => step.run?.trim() === npmPin),
-    "evals-native.yml must install pinned npm 12",
+    "test-evals-native.yml must install pinned npm 12",
   );
   const npmCiMatches = source.match(/\bnpm ci --ignore-scripts\b/g) ?? [];
   assert.equal(
     npmCiMatches.length,
     1,
-    "evals-native.yml must run exactly one root npm ci --ignore-scripts",
+    "test-evals-native.yml must run exactly one root npm ci --ignore-scripts",
   );
   const typecheckStep = job.steps.find((step) =>
     step.run?.includes("npm run test:typecheck"),
   );
   assert.ok(
     typecheckStep,
-    "evals-native.yml must run root npm run test:typecheck",
+    "test-evals-native.yml must run root npm run test:typecheck",
   );
   assert.ok(
     typecheckStep["working-directory"] === undefined ||
       typecheckStep["working-directory"] === ".",
-    "evals-native.yml typecheck step must run from repo root",
+    "test-evals-native.yml typecheck step must run from repo root",
   );
   const verify = job.steps.find((step) => step.name === "Verify without Go");
-  assert.ok(verify, "evals-native.yml must keep Verify without Go step");
+  assert.ok(verify, "test-evals-native.yml must keep Verify without Go step");
   assert.equal(
     verify["working-directory"],
     ".github/tools",
-    "evals-native.yml Verify without Go must run in .github/tools",
+    "test-evals-native.yml Verify without Go must run in .github/tools",
   );
   assert.ok(
     verify.run.includes("npm run test:evals"),
-    "evals-native.yml must run npm run test:evals when TESTS is empty",
+    "test-evals-native.yml must run npm run test:evals when TESTS is empty",
   );
   assert.ok(
     !verify.run.includes("npm test"),
-    "evals-native.yml must not run legacy npm test",
+    "test-evals-native.yml must not run legacy npm test",
   );
   assert.ok(
     verify.run.includes("node src/scripts/node-test.ts $TESTS"),
-    "evals-native.yml must run node src/scripts/node-test.ts $TESTS",
+    "test-evals-native.yml must run node src/scripts/node-test.ts $TESTS",
   );
   assert.ok(
     !verify.run.includes("node scripts/node-test.ts"),
-    "evals-native.yml must not run legacy node scripts/node-test.ts",
+    "test-evals-native.yml must not run legacy node scripts/node-test.ts",
   );
 }
 
-test("evals-ci.yml runs unified root checks and evals tests", () => {
-  const source = readRelease("evals-ci.yml");
+test("test-evals.yml runs unified root checks and evals tests", () => {
+  const source = readRelease("test-evals.yml");
   assertEvalsCiWorkflow(source);
   for (const shared of [
     ".github/tools/src/scripts/node-test.ts",
@@ -4185,7 +4185,7 @@ test("evals-ci.yml runs unified root checks and evals tests", () => {
       workflow.on![event]!.paths = paths.filter((path) => path !== shared);
       assert.throws(
         () => assertEvalsCiWorkflow(YAML.stringify(workflow)),
-        new RegExp(`evals-ci\\.yml ${event} paths must watch`),
+        new RegExp(`test-evals\\.yml ${event} paths must watch`),
         `${event} without ${shared}`,
       );
     }
@@ -4224,8 +4224,8 @@ test("evals-ci.yml runs unified root checks and evals tests", () => {
   );
 });
 
-test("evals-native.yml runs root install/typecheck and unified tools launcher for evals", () => {
-  const source = readRelease("evals-native.yml");
+test("test-evals-native.yml runs root install/typecheck and unified tools launcher for evals", () => {
+  const source = readRelease("test-evals-native.yml");
   assertEvalsNativeWorkflow(source);
   assert.throws(
     () =>
@@ -5601,13 +5601,13 @@ test("negative: the shellcheck guard rejects the old scripts, a wrong subcommand
 const INLINE_BLOCKS = [
   [".github/actions/conformance/action.yml", ACTION_JOB, "Check the auditor"],
   [".github/actions/release/action.yml", ACTION_JOB, "Build the hook verifier"],
-  [".github/workflows/evals-ci.yml", "test", "Verify without Go"],
+  [".github/workflows/test-evals.yml", "test", "Verify without Go"],
   [
-    ".github/workflows/evals-native.yml",
+    ".github/workflows/test-evals-native.yml",
     "test",
     "Exclude workspace and temp from Windows Defender",
   ],
-  [".github/workflows/evals-native.yml", "test", "Verify without Go"],
+  [".github/workflows/test-evals-native.yml", "test", "Verify without Go"],
   [
     ".github/workflows/validate-coverage.yml",
     "coverage-report",
@@ -5922,8 +5922,8 @@ test("exactly the 23 inline run: blocks stay multi-line and the 23 moved steps c
   assert.deepEqual(counts, {
     ".github/actions/conformance/action.yml": 1,
     ".github/actions/release/action.yml": 1,
-    ".github/workflows/evals-ci.yml": 1,
-    ".github/workflows/evals-native.yml": 2,
+    ".github/workflows/test-evals.yml": 1,
+    ".github/workflows/test-evals-native.yml": 2,
     ".github/workflows/validate-coverage.yml": 3,
     ".github/workflows/validate-manual.yml": 9,
     ".github/workflows/validate.yml": 6,

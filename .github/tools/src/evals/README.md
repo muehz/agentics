@@ -47,10 +47,10 @@ Run these from the repository root.
 `AGENTICS_TEST_CONCURRENCY` (or `AGX_TEST_CONCURRENCY`) sets how many test files run at once.
 
 CI installs dependencies from the root lockfile, checks types, formatting, and area boundaries, and runs
-`npm run test:evals` on Ubuntu (`.github/workflows/evals-ci.yml`). The Native workflow
-(`.github/workflows/evals-native.yml`) checks types and runs the eval engine tests on Windows and macOS. Both workflows
-verify without setting up Go (omitting `actions/setup-go`). Start Native from the Actions tab or with
-`gh workflow run evals-native.yml -f os=both` after a change to platform-specific code (`process/`, `storage/`, or
+`npm run test:evals` on Ubuntu (`.github/workflows/test-evals.yml`). The Native workflow
+(`.github/workflows/test-evals-native.yml`) checks types and runs the eval engine tests on Windows and macOS. Both
+workflows verify without setting up Go (omitting `actions/setup-go`). Start Native from the Actions tab or with
+`gh workflow run test-evals-native.yml -f os=both` after a change to platform-specific code (`process/`, `storage/`, or
 `platform/`).
 
 ## Running against Agentics

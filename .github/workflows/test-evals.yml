@@ -1,4 +1,4 @@
-name: Evals CI
+name: Test Evals
 
 on:
   # The engine shares the root manifests and lockfile and the tools test launcher, so a change to
@@ -11,7 +11,7 @@ on:
       - ".github/tools/package.json"
       - "package.json"
       - "package-lock.json"
-      - ".github/workflows/evals-ci.yml"
+      - ".github/workflows/test-evals.yml"
   push:
     branches: [main]
     paths:
@@ -20,7 +20,7 @@ on:
       - ".github/tools/package.json"
       - "package.json"
       - "package-lock.json"
-      - ".github/workflows/evals-ci.yml"
+      - ".github/workflows/test-evals.yml"
   workflow_dispatch:
 
 concurrency:
@@ -32,7 +32,7 @@ permissions:
 
 jobs:
   test:
-    name: Evals / Test (Ubuntu)
+    name: Test / Evals
     runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults:
