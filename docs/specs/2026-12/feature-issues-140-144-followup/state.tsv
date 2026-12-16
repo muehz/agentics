@@ -1,0 +1,4 @@
+ts	session	phase	event	target	status	why	evidence	next
+2026-12-16T22:33:05Z	95e86768-c262-4239-b24e-5f7678796f9e	intent	create	intent.md	ok	close the eval engine CI gaps left after #126-#139	intent.md	intent record the challenge result
+2026-12-16T22:33:06Z	95e86768-c262-4239-b24e-5f7678796f9e	intent	challenge	intent.md	ok	#132 done by #139, weekly jobs strict as written, all issues close on merge	intent.md	intent ask for approval
+2026-12-16T22:33:54Z	95e86768-c262-4239-b24e-5f7678796f9e	intent	approve	intent.md	ok	direction approved after challenge Q1-Q3	text=865709dce7f70c4cbd8568bf8f8c7f0b62b5048c78983cd7d33d00ee530e6a17	spec define the solution
