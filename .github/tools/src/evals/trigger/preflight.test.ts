@@ -18,10 +18,7 @@ import { openRoot } from "../storage/root.ts";
 import { readFile } from "./queries.ts";
 import { parseSelection, preflight, preflightFleet } from "./preflight.ts";
 import { readRoster, type RosterEntry } from "./roster.ts";
-import {
-  agenticsCheckout,
-  needsAgenticsCheckout,
-} from "../testing/agentics.ts";
+import { requireAgenticsCheckout } from "../testing/agentics.ts";
 
 // One repository is shared by every case that only reads it; a case that has
 // to change the repository gets its own small one, because each rooted
@@ -577,9 +574,9 @@ test("negative: a sibling without a frontmatter description or with a second doc
 // oracle: TestTriggerBanksParse
 test(
   "every committed query bank passes preflight against the repository",
-  { skip: needsAgenticsCheckout || slowOnly },
+  { skip: slowOnly },
   async () => {
-    const repo = agenticsCheckout!;
+    const repo = requireAgenticsCheckout();
     const skills = path.join(repo, ".github", "evals", "skills");
     const names = (await readdir(skills))
       .filter((name) => name.endsWith(".trigger.json"))

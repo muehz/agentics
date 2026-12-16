@@ -10,6 +10,7 @@ import {
   RACE_INPUTS,
   areaOf,
   planFor,
+  selectPaths,
 } from "./ci-areas.ts";
 
 test("the four areas and hook shard are fixed and ordered", () => {
@@ -41,15 +42,15 @@ test("a skills-only change runs the hooks shard but no TypeScript suite and no r
   assert.ok(!RACE_INPUTS.includes("skills"));
 });
 
-test("canonical and legacy directory paths map to their area", () => {
+test("canonical directory paths map to their area and unmapped root paths return null", () => {
   assert.equal(areaOf("hooks/go/cmd/hook/main.go"), "hooks");
   assert.equal(areaOf(".github/evals/skills/example.md"), "evals");
-  assert.equal(areaOf("evals/references/example.md"), "evals");
+  assert.equal(areaOf("evals/references/example.md"), null);
   assert.equal(areaOf(".github/evals"), null);
   assert.equal(areaOf(".github/evals-extra/skills/example.md"), null);
   assert.equal(areaOf("skills/diagnose/references/find-polluter.sh"), "skills");
   assert.equal(areaOf(".github/tools/src/file.ts"), "tools");
-  assert.equal(areaOf("tools/src/file.ts"), "tools");
+  assert.equal(areaOf("tools/src/file.ts"), null);
   assert.equal(areaOf(".github/tools"), null);
   assert.equal(areaOf(".github/tools-extra/src/file.ts"), null);
   assert.equal(areaOf("lib/src/index.ts"), null);
@@ -57,6 +58,27 @@ test("canonical and legacy directory paths map to their area", () => {
   assert.equal(areaOf("docs/x.md"), null);
   assert.equal(areaOf(".github/workflows/validate.yml"), null);
   assert.equal(areaOf("package.json"), null);
+});
+
+test("unmapped root tools and evals paths fall back to full selection", () => {
+  const identity = {
+    base: "a".repeat(40),
+    head: "b".repeat(40),
+    merge: "c".repeat(40),
+  };
+  for (const unmapped of ["tools/src/file.ts", "evals/references/example.md"]) {
+    const selection = selectPaths(identity, [unmapped]);
+    assert.equal(selection.mode, "full", unmapped);
+    assert.equal(selection.reason, "other-path", unmapped);
+  }
+  assert.equal(
+    selectPaths(identity, [".github/tools/src/file.ts"]).areas,
+    "tools",
+  );
+  assert.equal(
+    selectPaths(identity, [".github/evals/skills/example.md"]).areas,
+    "evals",
+  );
 });
 
 test("scripts and the two exact inventory paths retain CI infrastructure scope", () => {

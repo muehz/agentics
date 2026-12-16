@@ -23,10 +23,7 @@ import { RUBRIC_FILE, SKILL_RUNNER_FILE } from "./target.ts";
 import type { Root } from "../storage/root.ts";
 import { tree, put, minimal, link } from "./testing/configuration.ts";
 import { compareBytes } from "../encoding/text.ts";
-import {
-  agenticsCheckout,
-  needsAgenticsCheckout,
-} from "../testing/agentics.ts";
+import { requireAgenticsCheckout } from "../testing/agentics.ts";
 import { createSandbox as createRetainedSandbox } from "../testing/fixture.ts";
 
 if (process.platform !== "win32") {
@@ -81,9 +78,9 @@ for (const [skill, scenario, configuration] of [
 ] as const) {
   test(
     `current repository TypeScript ${skill}/${scenario}/${configuration} builds current tree metadata and shared bytes`,
-    { timeout: 120_000, skip: needsAgenticsCheckout },
+    { timeout: 120_000 },
     async (t) => {
-      const repository = agenticsCheckout!;
+      const repository = requireAgenticsCheckout();
       const scratch = mkdtempSync(
         join(canonicalTmpdir(), "agentics-configuration-current-"),
       );

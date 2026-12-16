@@ -18,10 +18,7 @@ import { bankAssertions } from "../evidence/validate.ts";
 import { checkBank } from "../rules/banks.ts";
 import { copyRepositoryInputs, createSandbox } from "../testing/fixture.ts";
 import { resolveCli, runCli } from "../testing/run-cli.ts";
-import {
-  agenticsCheckout,
-  needsAgenticsCheckout,
-} from "../testing/agentics.ts";
+import { requireAgenticsCheckout } from "../testing/agentics.ts";
 import { withPagingBase64 } from "./testing/recorded-prompt.ts";
 
 const cases = [
@@ -366,11 +363,11 @@ for (const row of coherentBanks) {
 
 test(
   "the mixed tilde and four-backtick bank agrees with the actual conformance CLI",
-  { timeout: 120000, skip: needsAgenticsCheckout },
+  { timeout: 120000 },
   async (t) => {
     const sandbox = createSandbox();
     try {
-      const repo = agenticsCheckout!;
+      const repo = requireAgenticsCheckout();
       // The full skills CLI reads its contract assets before reaching the bank audit.
       copyRepositoryInputs(sandbox, repo, [
         "skills",

@@ -11,11 +11,7 @@ import {
   tinyCheckout,
 } from "../../testing/fixture.ts";
 import { resolveCli, runCli } from "../../testing/run-cli.ts";
-import {
-  agenticsCheckout,
-  needsAgenticsCheckout,
-  requireAgenticsCheckout,
-} from "../../testing/agentics.ts";
+import { requireAgenticsCheckout } from "../../testing/agentics.ts";
 import { bundledFixtureRoot } from "../../cycle/bundled-fixtures.ts";
 import { bankArtifactDeclarations } from "../../evidence/schema.ts";
 import { bankRules } from "../../rules/banks.ts";
@@ -282,9 +278,9 @@ test("check failure encoding retains empty path and message keys in order", () =
 
 test(
   "the actual TypeScript check CLI passes the current checkout",
-  { timeout: 60000, skip: needsAgenticsCheckout },
+  { timeout: 60000 },
   async () => {
-    const agentics = agenticsCheckout!;
+    const agentics = requireAgenticsCheckout();
     const result = await runCli(
       resolveCli(),
       ["check", "--repo", agentics, "--json"],
