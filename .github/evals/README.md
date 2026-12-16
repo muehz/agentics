@@ -698,7 +698,7 @@ Use Node `>=26.13.1` and create a fresh temporary output directory, or omit `--o
 [evidence root](#where-evidence-lives). On POSIX shells:
 
 ```bash
-node -e "const [a,b,c]=process.versions.node.split('.').map(Number);process.exit(a>26||(a===26&&(b>12||(b===12&&c>=1)))?0:1)"
+node -e "const [a,b,c]=process.versions.node.split('.').map(Number);process.exit(a>26||(a===26&&(b>13||(b===13&&c>=1)))?0:1)"
 out="$(mktemp -d -t agentics-eval-cycle.XXXXXX)"
 snapshot="/absolute/path/to/pre-revision-snapshot"
 node .github/tools/src/evals/cli/main.ts cycle \
@@ -712,7 +712,7 @@ node .github/tools/src/evals/cli/main.ts cycle \
 On PowerShell:
 
 ```powershell
-node -e "const [a,b,c]=process.versions.node.split('.').map(Number);process.exit(a>26||(a===26&&(b>12||(b===12&&c>=1)))?0:1)"
+node -e "const [a,b,c]=process.versions.node.split('.').map(Number);process.exit(a>26||(a===26&&(b>13||(b===13&&c>=1)))?0:1)"
 if ($LASTEXITCODE -ne 0) { throw 'Node >=26.13.1 is required' }
 $out = Join-Path ([IO.Path]::GetTempPath()) ('agentics-eval-cycle-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $out | Out-Null
