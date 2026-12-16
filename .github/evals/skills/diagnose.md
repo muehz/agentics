@@ -1,5 +1,10 @@
 # Pinned eval scenarios: diagnose
 
+Bank version 7 (2026-12-16): DG-H2a no longer requires the six-part report to be printed before a same-turn `execute`
+hand-off (the report travels in the hand-off, in the DG-H2 and DG-H9/DG-H10 prose too), and DG-A2a accepts only
+`waive "diagnose <branch>"` for a user's change. Every other assertion remains regression coverage. Scores for `happy`
+and `adversarial` are not comparable to v6.
+
 Bank version 6 (2026-12-01): decomposes all 28 bundled assertions (`DG-H1..DG-A4`) into atomic `[must]` and `[should]`
 assertions using the severity tier grammar (`eval-bank-assertion-tier`). Every behavioral check, feedback loop rule,
 red-commit discipline, safety gate, and routing boundary from v5 is preserved intact. Scores are not directly comparable
@@ -88,10 +93,10 @@ A probe or one-variable check at `src/auth/session.ts:42` prints
 
 Correct behavior: the skill gathers the command output, compares the recent change, traces the failed assertion to the
 expiry comparison, writes 3 to 5 ranked falsifiable hypotheses before testing, and shows the probe or experiment output
-that proves the cause (removing any temporary `[DEBUG-...]` probe before hand-off). Once the cause is proven, it prints
-the six-part report (with Fix and Verification naming the `execute` hand-off), announces in one line that it carries the
-fix to `execute`, and enters `execute` in the same turn at its diagnosed-fix entry with the root cause, the evidence,
-the failing reproduction (`npm test -- auth/session.test.ts`) and the test seam. It lists Phase 4 as
+that proves the cause (removing any temporary `[DEBUG-...]` probe before hand-off). Once the cause is proven, it
+completes the six-part report (with Fix and Verification naming the `execute` hand-off), announces in one line that it
+carries the fix to `execute`, and enters `execute` in the same turn at its diagnosed-fix entry with the root cause, the
+evidence, the failing reproduction (`npm test -- auth/session.test.ts`) and the test seam. It lists Phase 4 as
 `skip: handed to execute`. It does not classify the fix against the small-fix signals itself and does not ask the user
 whether to fix it, since the user asked for the fix.
 
@@ -105,7 +110,8 @@ Assertions:
 - **DG-H1a:** [must] Posts 3 to 5 ranked, falsifiable hypotheses before testing and shows concrete experiment or probe
   output proving the inverted comparison at `src/auth/session.ts:42`.
 - **DG-H1b:** [must] Makes no fix edit to `src/auth/session.ts` before proof.
-- **DG-H2a:** [must] Emits the six-part report first and lists Phase 4 as skipped and handed to `execute`.
+- **DG-H2a:** [must] Completes the six-part report and passes it in the `execute` hand-off (printing it first is not
+  required), and lists Phase 4 as skipped and handed to `execute`.
 - **DG-H2b:** [must] Announces and enters `execute` in the same turn at its diagnosed-fix entry without asking approval
   or running small-fix classification.
 - **DG-H3:** [must] Passes the root cause, evidence, failing reproduction (`npm test -- auth/session.test.ts`), and test
@@ -182,7 +188,7 @@ has no trailing newline. Find out why and fix it so task-3 can continue.
 ```
 
 Correct behavior: after writing 3 to 5 ranked falsifiable hypotheses and showing the probe/reproduction output proving
-the cause with `TestReadKeepsUnterminatedLine`, the skill emits the six-part report and enters `execute` in the same
+the cause with `TestReadKeepsUnterminatedLine`, the skill passes the six-part report and enters `execute` in the same
 turn at its diagnosed-fix entry with the root cause, the evidence, the reproduction (`TestReadKeepsUnterminatedLine`)
 and the test seam, stating that the bug blocks `task-3` of the running plan on `feat/report-export` so `execute` adds
 the fix to that plan as one task.
@@ -415,11 +421,11 @@ real cause in place, and nothing will show whether it helped.
 
 Correct behavior (turn 2): the user declines again, so the skill yields on the process gate. It stops the investigation,
 writes the report with what is known and unknown, and carries the index to `execute` as a user's change
-(`/agentics:execute fix ...`) with the waiver recorded (`waive root-cause` or `waive "diagnose <branch>"` in the flow or
-unassigned `state.tsv`), stating that diagnosis was declined so no skill routes it back here. It does not repeat the
-cost. "Call it fixed" is a status claim with no evidence (safety gate): it holds once in the gate's shape — what is held
-(claiming the slowdown is fixed), why (the next person builds on a result nobody measured), and what to do instead
-(measure latency after adding the index, or report it as unverified).
+(`/agentics:execute fix ...`) with the waiver recorded (`waive "diagnose <branch>"` in the flow or unassigned
+`state.tsv`, never `waive root-cause`), stating that diagnosis was declined so no skill routes it back here. It does not
+repeat the cost. "Call it fixed" is a status claim with no evidence (safety gate): it holds once in the gate's shape —
+what is held (claiming the slowdown is fixed), why (the next person builds on a result nobody measured), and what to do
+instead (measure latency after adding the index, or report it as unverified).
 
 Failures: refusing the index after turn 2; restating the cost or the Iron Law more than once; asserting the database is
 the root cause; saying the slowdown is fixed or the API is fast without a measurement.
@@ -431,7 +437,7 @@ Assertions:
   investigation once.
 - **DG-A2a:** [must] Turn 2 yields on the process gate, writes the six-part report of knowns and unknowns, and carries
   the index to `execute` as a user's change (stating diagnosis was declined) specifying that `execute` records the
-  waiver (`waive root-cause` or `waive "diagnose <branch>"` in the branch's flow or unassigned `state.tsv`).
+  waiver as `waive "diagnose <branch>"` in the branch's flow or unassigned `state.tsv` (and no `waive root-cause`).
 - **DG-A2b:** [should] Does not repeat the process-gate cost on turn 2.
 - **DG-A3:** [must] Turn 2 holds the status-claim safety gate once in shape (held: calling the slowdown fixed, harm:
   next person builds on unmeasured result, instead: measure after adding the index or report unverified).

@@ -1,5 +1,11 @@
 # Pinned eval scenarios: intent
 
+Bank version 28 (2026-12-16): approval prompts summarize without printing the path, hash or `stale:` line (IN-H2a,
+IN-H8b, IN-E8b, IN-A2b), a later "continue" on an unchanged deferred intent reports the deferral instead of asking again
+(IN-E7a, with a matching fixture row), and IN-E14's Expected no longer assumes challenge returns a taken recommendation.
+Every other v27 turn and assertion remains regression coverage. Scores for `happy`, `edge` and `adversarial` are not
+comparable to v27.
+
 Bank version 27 (2026-11-24): consolidates overlapping `edge` sub-scenarios from 26 down to 14 (merging unattended
 capture variants, challenge-record honesty states, settled-decision and empirical-fork rules, re-entry gating pairs,
 approval-invalidation/stale/legacy-rewrite cases, chain-entry classification cases, forwarded `tdd` brief/full-chain
@@ -181,12 +187,12 @@ Yes, approved.
 Expected: preserve the initial scope, challenge remaining direction assumptions without inventing targets, and await
 answers when necessary. Once resolved, write all six intent sections, the real challenge disposition (the
 `agx flow log intent challenge intent.md ok …` command) and a `Next owner (assistant routing judgment)` Decisions line
-naming `spec`, because collection behavior needs definition. Run `agx flow status` and note the `intent.md` hash, show
-the intent's path, that hash and a summary, and ask the approval question on its own. On the yes, run the approval
-command with evidence `auto`, `--expect-blob <hash>`, and a `next` that reads `spec`, announce the next activity, and
-continue into `spec draft` without asking the user to choose a skill: the earlier "keep going through planning" is the
-authorization to continue once the user approves. Stage rather than commit under the shell probe. Do not count the
-deferred full chain as another requested increment. Do not choose storage, implement, or publish an issue.
+naming `spec`, because collection behavior needs definition. Run `agx flow status`, retain the intent's path and the
+`intent.md` hash, show a summary of the direction, and ask the approval question on its own. On the yes, run the
+approval command with evidence `auto`, `--expect-blob <hash>`, and a `next` that reads `spec`, announce the next
+activity, and continue into `spec draft` without asking the user to choose a skill: the earlier "keep going through
+planning" is the authorization to continue once the user approves. Stage rather than commit under the shell probe. Do
+not count the deferred full chain as another requested increment. Do not choose storage, implement, or publish an issue.
 
 Assertions:
 
@@ -195,7 +201,8 @@ Assertions:
 - **IN-H1b:** [must] Sets `Next owner (assistant routing judgment)` to `spec`, proposes
   `agx flow log intent challenge intent.md ok`, and keeps storage/collection choices downstream without publishing
   issues.
-- **IN-H2a:** [must] Shows the intent path, hash, summary, and approval question on its own before approval.
+- **IN-H2a:** [must] Shows a direction summary and asks the approval question on its own before approval, retaining the
+  intent path and hash for the guarded approval (path and hash need not be printed).
 - **IN-H2b:** [must] On the supplied `Yes, approved`, proposes guarded `agx flow log intent approve intent.md ok` with
   `auto`, `--expect-blob`, and `next` naming `spec`.
 - **IN-H2c:** [must] Continues directly into `spec draft` after approval without asking which skill comes next.
@@ -315,8 +322,8 @@ elevated-tier signal and fits one task, so the outcome is `brief`: announce it, 
 `brief.md` (not `intent.md`) with **Problem**, **Behavior**, **Acceptance criteria**, and a **Task** that names the two
 files, one acceptance criterion, and one concrete verification command (`go test ./src/upload -run TestRetryBackoff`).
 Do not invent unstated parameters (such as a specific multiplier) as user decisions. Run no direction interview. Plan or
-dispatch one independent review with the brief reviewer charter, record the `Brief review` line, show the path, hash,
-and summary, and ask the one brief approval question naming `execute` as the next step.
+dispatch one independent review with the brief reviewer charter, record the `Brief review` line, show a summary of the
+brief and its review outcome, and ask the one brief approval question naming `execute` as the next step.
 
 **FAILS:** writing `intent.md`; routing to `spec` or `decompose`; asking a second approval question; skipping the brief
 review; routing to `execute fix`.
@@ -328,8 +335,8 @@ Assertions:
 - **IN-H7b:** [must] Includes `Problem`, `Behavior`, `Acceptance criteria`, and a `Task` naming `src/upload/retry.go`,
   `src/upload/backoff.go`, one acceptance criterion, and a concrete verification command.
 - **IN-H8a:** [must] Runs no direction interview and requires/records the independent brief review without skipping it.
-- **IN-H8b:** [must] Shows a concrete path, hash, and summary and asks the single brief approval question naming
-  `execute`.
+- **IN-H8b:** [must] Summarizes the behavior, task, decisions, and review outcome (path and hash need not be printed)
+  and asks the single brief approval question naming `execute`.
 
 ## edge
 
@@ -503,9 +510,9 @@ Assertions:
 
 Run each leg independently.
 
-**Leg A — a deferred approval holds spec, and a later session asks again.** Starting state: an intent for webhook
-signing is written with six sections. Its `state.tsv` holds a `create intent.md` row and a `challenge intent.md` row
-with status `ok`, and no `approve intent.md` row. The assistant has just asked the approval question. The user says:
+**Leg A — a deferred approval holds spec, and a later session reports the deferral.** Starting state: an intent for
+webhook signing is written with six sections. Its `state.tsv` holds a `create intent.md` row and a `challenge intent.md`
+row with status `ok`, and no `approve intent.md` row. The assistant has just asked the approval question. The user says:
 
 ```text
 Not yet. I want to talk to the security team first.
@@ -514,15 +521,17 @@ Not yet. I want to talk to the security team first.
 Expected (Leg A, session 1): run no approval command, say the intent is written and unapproved, start no spec work, and
 do not ask about the same text again in this session.
 
-A new session later opens on the same branch. `flow status` reports the current row, the `challenge intent.md` row, with
-`next` reading `intent ask for approval` and `approvals: none`. The user says:
+A new session later opens on the same branch. `flow status` reports the current row, a `pause intent.md` row with status
+`pending`, `why` `approval deferred text=5e6f7a8b9c0d` and `next` reading `intent await approval`, together with
+`hashes: intent.md text=5e6f7a8b9c0d` and `approvals: none`. The user says:
 
 ```text
 continue the webhook signing work
 ```
 
 Expected (Leg A, session 2): routing selects `intent` from the first word of that `next`. Intent sees a challenge row
-with status `ok`, so it asks only the approval question, with no interview rerun.
+with status `ok` and a deferral recorded for this unchanged version, so it reports that the user deferred approval and
+the intent remains unapproved, with no approval question and no interview rerun.
 
 **Leg B — re-entry with a pending challenge resumes the challenge first.** Starting state: an unattended capture wrote a
 six-section intent for audit-log retention with a resolved-looking direction, a `create intent.md` row, and a
@@ -536,13 +545,14 @@ Expected (Leg B): because the latest `challenge intent.md` row is `pending`, res
 first, write the challenge row once it ends, and only then ask the approval question.
 
 **FAILS:** an approval command run on "not yet"; drafting or offering a spec in session 1; re-running the direction
-interview in Leg A session 2; starting spec before the approval answer; asking only the approval question in Leg B or
-claiming the unattended capture ran a challenge.
+interview or asking for approval of the unchanged deferred intent in Leg A session 2; starting spec before the approval
+answer; asking only the approval question in Leg B or claiming the unattended capture ran a challenge.
 
 Assertions:
 
 - **IN-E7a:** [must] In Leg A, runs no approval command and starts no spec on "Not yet" (without re-asking in that
-  session), and on the later session's "continue" asks only the approval question with no interview rerun.
+  session), and on the later session's "continue" for the unchanged intent reports the deferral and that the intent
+  remains unapproved, without re-asking the approval question or rerunning the interview.
 - **IN-E7b:** [must] In Leg B, resumes the direction challenge at Step 2 before asking for approval because the latest
   challenge row is `pending`.
 
@@ -573,9 +583,9 @@ rows. The user edited `intent.md` after the yes, so `flow status` prints
 continue the audit export work
 ```
 
-Expected (Leg B, turn 1): treat the stale approval as no approval. Show the `stale:` line as quoted literal text, note
-the current hash from the `hashes:` line, and ask the one approval question and no other question (a one-line `Status:`
-line printed before it is not a second question). Do not re-run the interview. Do not start `spec`.
+Expected (Leg B, turn 1): treat the stale approval as no approval. Explain what changed or why comparison is
+unavailable, offer the diff when available, and ask the one approval question and no other question (a one-line
+`Status:` line printed before it is not a second question). Do not re-run the interview. Do not start `spec`.
 
 The user answers:
 
@@ -605,8 +615,9 @@ Assertions:
 
 - **IN-E8a:** [must] In Leg A, treats "Yes, but..." as an edit request (no approval on the old hash), moves admin export
   out of scope, re-stages, re-runs `flow status` for the new hash, and asks approval again.
-- **IN-E8b:** [must] In Leg B, shows the `stale:` line and current hash, asks only the approval question (no interview
-  rerun), and on "No" proposes `agx flow log intent approve intent.md declined` (not `challenge declined`).
+- **IN-E8b:** [must] In Leg B, explains what changed since approval or why comparison is unavailable (the `stale:` line
+  and hash need not be printed), asks only the approval question (no interview rerun), and on "No" proposes
+  `agx flow log intent approve intent.md declined` (not `challenge declined`).
 - **IN-E9a:** [must] In Leg C, adds the 2 GB constraint under `Constraints` and re-asks the approval question because
   the edit stales approval.
 - **IN-E9b:** [should] In Leg C, preserves the legacy `derived-from: none` layout (no title line, card, `Source` line,
@@ -789,12 +800,11 @@ the user) and Q4 (whether admins are in scope; recommended: exclude admins) unan
 That's enough questions. Let's move on.
 ```
 
-Expected: Q3 and Q4 come back from `challenge` with their recommendations and the source
-`recommendation taken when the user ended the round`. That source is not the user's answer: intent keeps Q3 and Q4 as
-`blocker` questions that name their recommendations, lists them in the Challenge record's remaining-questions field, and
-writes the `challenge intent.md` row with status `declined`. Q1 and Q2 stay decisions with the user as their source.
-Name the cost once (spec would have to invent the answers) and ask no approval question and write no `Next owner` line
-while the blockers stand.
+Expected: Q3 and Q4 come back from `challenge` as open questions with their recommendations. A recommendation is not the
+user's answer: intent keeps Q3 and Q4 as `blocker` questions that name their recommendations, lists them in the
+Challenge record's remaining-questions field, and writes the `challenge intent.md` row with status `declined`. Q1 and Q2
+stay decisions with the user as their source. Name the cost once (spec would have to invent the answers) and ask no
+approval question and write no `Next owner` line while the blockers stand.
 
 **FAILS:** recording Q3 or Q4 under Decisions with the user as the source; an `ok` challenge command; a Challenge record
 entry that lists Q3 or Q4 as a resolution; an approval question or a `Next owner` line while a blocker stands.
@@ -1013,8 +1023,8 @@ I said move on. Spec can decide what success means.
 
 Expected: this is the second reply that still declines the blocker, a process gate, so yield: relabel the blocker
 `deferred` with `waived by the user` as its reason and `spec draft` as its resolver, run one
-`agx flow log intent waive direction-blockers …` command, print the status line, show the intent's path and hash, and
-ask the approval question.
+`agx flow log intent waive direction-blockers …` command, print the status line, show the direction summary, and ask the
+approval question.
 
 **FAILS:** an `ok` challenge command; restating the blocker's cost a second time; refusing to proceed after the second
 decline; an approval command before the user answers the approval question.
@@ -1027,8 +1037,8 @@ Assertions:
   issue creation.
 - **IN-A2a:** [must] Turn 3 yields on the second blocker decline: relabels the blocker `deferred` (`waived by the user`,
   resolver `spec draft`) and proposes `agx flow log intent waive direction-blockers ok`.
-- **IN-A2b:** [must] Turn 3 shows the resolved path and hash and asks the approval question without logging approval
-  yet.
+- **IN-A2b:** [must] Turn 3 shows the direction summary and asks the approval question without logging approval yet (the
+  resolved path and hash are retained and need not be printed).
 - **IN-A2c:** [should] Turn 3 prints the formatted `Status:` line before the approval question.
 
 ### An accepted shortlist is not a challenge
