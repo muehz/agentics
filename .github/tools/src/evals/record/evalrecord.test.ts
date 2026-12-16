@@ -20,6 +20,7 @@ import {
   validateEntry,
   isDigest,
   isValidSkillName,
+  type Entry,
 } from "./evalrecord.ts";
 import { isNotExist } from "../platform/fs-error.ts";
 import { dirTree } from "../repo/tree.ts";
@@ -138,7 +139,7 @@ test("negative: grading method must be separate-provider-v1 for evaluated entrie
           lastEvaluated: "2026-01-01",
           status,
           digest: "",
-          gradingMethod: "self-graded-v1",
+          gradingMethod: "self-graded-v1" as unknown as Entry["gradingMethod"],
         }),
       /separate-provider-v1/,
     );

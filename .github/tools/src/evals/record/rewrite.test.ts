@@ -198,7 +198,10 @@ test("rewrite persists separate-provider-v1, strips it on reset, and preserves n
   );
   for (const bad of [
     { ...stamped, gradingMethod: undefined },
-    { ...stamped, gradingMethod: "self-graded-v1" as const },
+    {
+      ...stamped,
+      gradingMethod: "self-graded-v1" as unknown as Values["gradingMethod"],
+    },
   ])
     assert.throws(
       () => rewrite(crlf(original), "beta", bad),
