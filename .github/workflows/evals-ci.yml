@@ -1,15 +1,25 @@
 name: Evals CI
 
 on:
+  # The engine shares the root manifests and lockfile and the tools test launcher, so a change to
+  # those inputs alone must still run the eval suite.
   pull_request:
     branches: [main]
     paths:
       - ".github/tools/src/evals/**"
+      - ".github/tools/src/scripts/node-test.ts"
+      - ".github/tools/package.json"
+      - "package.json"
+      - "package-lock.json"
       - ".github/workflows/evals-ci.yml"
   push:
     branches: [main]
     paths:
       - ".github/tools/src/evals/**"
+      - ".github/tools/src/scripts/node-test.ts"
+      - ".github/tools/package.json"
+      - "package.json"
+      - "package-lock.json"
       - ".github/workflows/evals-ci.yml"
   workflow_dispatch:
 

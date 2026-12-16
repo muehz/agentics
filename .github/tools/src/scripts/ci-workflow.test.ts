@@ -4030,17 +4030,21 @@ function assertEvalsCiWorkflow(source: string): void {
   const workflow = YAML.parse(source) as EvalsWorkflowDocument;
   const expectedPaths = [
     ".github/tools/src/evals/**",
+    ".github/tools/src/scripts/node-test.ts",
+    ".github/tools/package.json",
+    "package.json",
+    "package-lock.json",
     ".github/workflows/evals-ci.yml",
   ];
   assert.deepEqual(
     workflow.on?.pull_request?.paths,
     expectedPaths,
-    "evals-ci.yml pull_request paths must watch .github/tools/src/evals/** and evals-ci.yml",
+    "evals-ci.yml pull_request paths must watch the engine, its shared manifests, lockfile and launcher, and evals-ci.yml",
   );
   assert.deepEqual(
     workflow.on?.push?.paths,
     expectedPaths,
-    "evals-ci.yml push paths must watch .github/tools/src/evals/** and evals-ci.yml",
+    "evals-ci.yml push paths must watch the engine, its shared manifests, lockfile and launcher, and evals-ci.yml",
   );
   assert.ok(
     workflow.on !== undefined &&
@@ -4169,6 +4173,23 @@ function assertEvalsNativeWorkflow(source: string): void {
 test("evals-ci.yml runs unified root checks and evals tests", () => {
   const source = readRelease("evals-ci.yml");
   assertEvalsCiWorkflow(source);
+  for (const shared of [
+    ".github/tools/src/scripts/node-test.ts",
+    ".github/tools/package.json",
+    "package.json",
+    "package-lock.json",
+  ]) {
+    for (const event of ["pull_request", "push"] as const) {
+      const workflow = YAML.parse(source) as EvalsWorkflowDocument;
+      const paths = workflow.on?.[event]?.paths ?? [];
+      workflow.on![event]!.paths = paths.filter((path) => path !== shared);
+      assert.throws(
+        () => assertEvalsCiWorkflow(YAML.stringify(workflow)),
+        new RegExp(`evals-ci\\.yml ${event} paths must watch`),
+        `${event} without ${shared}`,
+      );
+    }
+  }
   assert.throws(
     () =>
       assertEvalsCiWorkflow(
