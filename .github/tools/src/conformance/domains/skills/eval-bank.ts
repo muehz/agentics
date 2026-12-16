@@ -223,9 +223,10 @@ function collectNames(raw: string, names: Set<string>): void {
     if (close < 0) continue;
     const run = runs[i]!;
     const span = raw.slice(run.index + run[0].length, runs[close]!.index);
-    const name = /^(?:\/(?:agentics:)?|\$agentics:)([a-z][a-z0-9-]*)(?: |$)/.exec(
-      span,
-    )?.[1];
+    const name =
+      /^(?:\/(?:agentics:)?|\$agentics:)([a-z][a-z0-9-]*)(?: |$)/.exec(
+        span,
+      )?.[1];
     if (name) names.add(name);
     i = close;
   }

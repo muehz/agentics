@@ -176,8 +176,16 @@ const malformed: [string, string, string][] = [
     "scenario-duplicate",
   ],
   ["unknown inline skill", withHappy(lead + " ``/missing arg``"), "skill-name"],
-  ["unknown /agentics skill", withHappy(lead + " `/agentics:lost`"), "skill-name"],
-  ["unknown $agentics skill", withHappy(lead + " `$agentics:lost`"), "skill-name"],
+  [
+    "unknown /agentics skill",
+    withHappy(lead + " `/agentics:lost`"),
+    "skill-name",
+  ],
+  [
+    "unknown $agentics skill",
+    withHappy(lead + " `$agentics:lost`"),
+    "skill-name",
+  ],
   [
     "partial assertion inventory",
     withHappy(lead + "\n### Next\n" + another + "\n" + inventory),
