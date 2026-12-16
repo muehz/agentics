@@ -1307,53 +1307,55 @@ test("the release level is left out off pull requests and when it is not a known
   }
 });
 
-test(
-  "the weekly verdict requires both independent results and a successful publication",
-  { skip: requireInterpreter("bash") },
-  () => {
-    const { jobs } = YAML.parse(
-      fs.readFileSync(
-        path.join(ROOT, ".github/workflows/validate.yml"),
-        "utf8",
-      ),
-    );
-    assert.deepEqual(jobs["validation-summary"].needs, JOB_ORDER);
-    const verdict = jobs["weekly-verdict"];
-    assert.ok(verdict, "missing schedule-only final verdict");
-    assert.deepEqual(verdict.needs, ["validation-summary", "weekly-mutation"]);
-    assert.equal(
-      verdict.if,
-      "${{ !cancelled() && github.event_name == 'schedule' }}",
-    );
-    const [check] = verdict.steps;
-    assert.deepEqual(check.env, {
-      SUMMARY: "${{ needs.validation-summary.result }}",
-      MUTATION: "${{ needs.weekly-mutation.result }}",
-      PUBLISHED: "${{ needs.weekly-mutation.outputs.published }}",
-    });
-    assert.equal(check.if, undefined);
-    assert.equal(check["continue-on-error"], undefined);
-    const results = ["success", "failure", "skipped", "cancelled", ""];
-    for (const key of Object.keys(check.env)) {
-      for (const result of results) {
-        const env = {
-          SUMMARY: "success",
-          MUTATION: "success",
-          PUBLISHED: "success",
-          [key]: result,
-        };
-        const run = spawnSync(findInterpreter("bash")!, ["-c", check.run], {
-          env: { ...process.env, ...env },
-        });
-        assert.equal(
-          run.status,
-          result === "success" ? 0 : 1,
-          key + "=" + result,
-        );
+test("the weekly verdict requires both independent results and a successful publication", async (t) => {
+  const { jobs } = YAML.parse(
+    fs.readFileSync(path.join(ROOT, ".github/workflows/validate.yml"), "utf8"),
+  );
+  assert.deepEqual(jobs["validation-summary"].needs, JOB_ORDER);
+  const verdict = jobs["weekly-verdict"];
+  assert.ok(verdict, "missing schedule-only final verdict");
+  assert.deepEqual(verdict.needs, ["validation-summary", "weekly-mutation"]);
+  assert.equal(
+    verdict.if,
+    "${{ !cancelled() && github.event_name == 'schedule' }}",
+  );
+  const [check] = verdict.steps;
+  assert.deepEqual(check.env, {
+    SUMMARY: "${{ needs.validation-summary.result }}",
+    MUTATION: "${{ needs.weekly-mutation.result }}",
+    PUBLISHED: "${{ needs.weekly-mutation.outputs.published }}",
+  });
+  assert.equal(check.if, undefined);
+  assert.equal(check["continue-on-error"], undefined);
+  await t.test(
+    "the Bash step fails unless every result is success",
+    {
+      skip: requireInterpreter("bash"),
+    },
+    () => {
+      const bash = findInterpreter("bash")!;
+      const results = ["success", "failure", "skipped", "cancelled", ""];
+      for (const key of Object.keys(check.env)) {
+        for (const result of results) {
+          const env = {
+            SUMMARY: "success",
+            MUTATION: "success",
+            PUBLISHED: "success",
+            [key]: result,
+          };
+          const run = spawnSync(bash, ["-c", check.run], {
+            env: { ...process.env, ...env },
+          });
+          assert.equal(
+            run.status,
+            result === "success" ? 0 : 1,
+            key + "=" + result,
+          );
+        }
       }
-    }
-  },
-);
+    },
+  );
+});
 
 test("every summary label names the job's display name in validate.yml", () => {
   const workflow = fs.readFileSync(
