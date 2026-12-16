@@ -45,3 +45,9 @@ run before Node exists.
   2026-11-10, because winget offers no later version.
 - Each consumer helper has two implementations to keep in step.
 - Reverting this decision means restoring the Bash entrypoints from history.
+
+## Update (2026-12-16)
+
+Once the eval engine merged into `.github/tools`, `engines.node` standardized on `>=26.12.1` across the root
+`package.json`, `.github/tools/package.json`, and `.github/release/package.json`. The untested Node 22 and 24 floor
+alternatives were dropped so the declared range matches the Node 26 line verified in CI and cloud bootstrap.

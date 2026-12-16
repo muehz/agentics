@@ -7,20 +7,21 @@ import test from "node:test";
 import { satisfies, parseRange } from "./node-range.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "../../../..");
-const RANGE = "^22.23.5 || ^24.22.3 || >=26.12.1";
+const RANGE = ">=26.12.1";
 
 test("the repository range admits supported Node lines only", () => {
+  for (const version of ["26.12.1", "26.99.0", "27.0.0"]) {
+    assert.ok(satisfies(RANGE, version), `${version} must satisfy ${RANGE}`);
+  }
   for (const version of [
     "22.23.5",
     "22.99.0",
+    "23.0.0",
     "24.22.3",
     "24.99.1",
-    "26.12.1",
-    "27.0.0",
+    "25.0.0",
+    "26.12.0",
   ]) {
-    assert.ok(satisfies(RANGE, version), `${version} must satisfy ${RANGE}`);
-  }
-  for (const version of ["22.23.4", "23.0.0", "24.22.2", "25.0.0", "26.12.0"]) {
     assert.ok(!satisfies(RANGE, version), `${version} must not satisfy`);
   }
 });
@@ -33,6 +34,23 @@ test("a single >= range keeps its old meaning", () => {
 test("a caret range does not cross a major version", () => {
   assert.ok(!satisfies("^24.22.0", "25.0.0"));
   assert.ok(satisfies("^24.22.0", "24.30.0"));
+});
+
+test("an OR union of caret and >= comparators matches each branch", () => {
+  const union = "^22.23.5 || ^24.22.3 || >=26.12.1";
+  for (const version of [
+    "22.23.5",
+    "22.99.0",
+    "24.22.3",
+    "24.99.1",
+    "26.12.1",
+    "27.0.0",
+  ]) {
+    assert.ok(satisfies(union, version), `${version} must satisfy ${union}`);
+  }
+  for (const version of ["22.23.4", "23.0.0", "24.22.2", "25.0.0", "26.12.0"]) {
+    assert.ok(!satisfies(union, version), `${version} must not satisfy`);
+  }
 });
 
 test("unsupported ranges are rejected, not guessed", () => {

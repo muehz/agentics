@@ -354,7 +354,7 @@ function validatePath(withTools: boolean, boundariesOutput = "") {
       repoRoot: root,
       toolCacheDir: path.join(root, "cache"),
       nodeVersion: "26.12.1",
-      enginesNode: "^22.23.5 || ^24.22.3 || >=26.12.1",
+      enginesNode: ">=26.12.1",
       env: {},
       runner: (command): CommandResult => {
         calls.push(command);
