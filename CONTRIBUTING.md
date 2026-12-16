@@ -21,7 +21,7 @@ assistants. What lives here:
 | Maintainer tooling and the conformance suite | `.github/tools/src/` (TypeScript)                                                                  |
 | Provider manifests and marketplaces          | `.antigravity-plugin/`, `.claude-plugin/`, `.github/plugin/`, `.codex-plugin/`, `.agents/plugins/` |
 | Repository documentation                     | `docs/` (see [`docs/README.md`](docs/README.md)) and the root documents                            |
-| Eval scenario banks and the eval record      | `.github/evals/` (the eval engine lives in `.github/tools/evals/`)                                 |
+| Eval scenario banks and the eval record      | `.github/evals/` (the eval engine lives in `.github/tools/src/evals/`)                             |
 
 What does **not** live here:
 
@@ -39,8 +39,8 @@ Use lowercase kebab-case for documentation, skill, and work-item directories. Go
 short lowercase names without separators, such as `secretpatterns` and `windowsraceverify`. Keep filenames required by
 providers and tools, including `SKILL.md` and `AGENTS.md`, in their required form.
 
-Shared evaluation data lives in `.github/evals/`; the eval engine lives in `.github/tools/evals/`. Maintainer procedures
-live in `docs/maintainers/`, and work items follow `docs/specs/YYYY-MM/<purpose>-<topic>/`.
+Shared evaluation data lives in `.github/evals/`; the eval engine lives in `.github/tools/src/evals/`. Maintainer
+procedures live in `docs/maintainers/`, and work items follow `docs/specs/YYYY-MM/<purpose>-<topic>/`.
 
 ## Maintainer scripts
 
@@ -54,23 +54,22 @@ Scripts under `skills/*/scripts/` run on consumers' machines and must not depend
 
 ## Prerequisites
 
-| Tool                                     | Needed for                                                                        | Notes                                                                                                                                                       |
-| ---------------------------------------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `git`                                    | Everything                                                                        | The maintainer CLI is Node and needs no POSIX shell, so it runs on Windows; `cloud-setup.sh` is the one maintainer shell script and runs on Linux and macOS |
-| At least one host CLI                    | Trying your change in a real session                                              | `claude`, `copilot`, `codex`, or `agy`; the maintainer CLI detects whichever are installed                                                                  |
-| Go toolchain (see `go.mod` files)        | Hook checks and TypeScript test fixtures                                          | `hooks/go` is the only Go module and takes no external module; the tools script tests need its pinned Go version on `PATH`                                  |
-| Node.js ^22.23.5, ^24.22.3 or >= 26.12.1 | The maintainer CLI, `npm install`, prettier, release, tools and eval engine tests | Node 25 is excluded: npm 12 does not support it. Exact tool versions are pinned by `package.json` + `package-lock.json`                                     |
-| npm >= 12.2.2                            | `npm install`, `npm ci`                                                           | Node 22 bundles npm 10 and Node 24 and 26 bundle npm 11, so on every line run `npm install --global npm@12.2.2` after installing Node                       |
-| Installed packages                       | `--validate` and `--validate --fast`                                              | Run `npm ci --ignore-scripts` or `npm install` at the repository root; the conformance `skills` domain needs the `yaml` package                             |
+| Tool                              | Needed for                                                                        | Notes                                                                                                                                                       |
+| --------------------------------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `git`                             | Everything                                                                        | The maintainer CLI is Node and needs no POSIX shell, so it runs on Windows; `cloud-setup.sh` is the one maintainer shell script and runs on Linux and macOS |
+| At least one host CLI             | Trying your change in a real session                                              | `claude`, `copilot`, `codex`, or `agy`; the maintainer CLI detects whichever are installed                                                                  |
+| Go toolchain (see `go.mod` files) | Hook checks and TypeScript test fixtures                                          | `hooks/go` is the only Go module and takes no external module; the tools script tests need its pinned Go version on `PATH`                                  |
+| Node.js >= 26.12.1                | The maintainer CLI, `npm install`, prettier, release, tools and eval engine tests | Exact tool versions are pinned by `package.json` + `package-lock.json`                                                                                      |
+| npm >= 12.2.2                     | `npm install`, `npm ci`                                                           | Node 26 bundles npm 11, so run `npm install --global npm@12.2.2` after installing Node                                                                      |
+| Installed packages                | `--validate`, `--validate --fast`, tools, and eval engine                         | Run `npm ci --ignore-scripts` or `npm install` at the repository root; this single install provides `typescript`, `yaml`, and `koffi` for `.github/tools`   |
 
-The maintainer CLI runs its TypeScript entrypoint directly, so a Node older than 22.18 cannot load it: Node's own load
-error appears instead of the range message. Use a Node in the range above.
+The maintainer CLI and eval engine run their TypeScript entrypoints directly on Node `>= 26.12.1` with no build step.
 
 The one dependency install step is `npm install`. It installs the pinned formatting toolchain (`husky`, `lint-staged`,
-`prettier`), the Stryker mutation-testing toolchain, and the packages both validate modes need (`typescript` and
-`yaml`), and it activates the pre-commit hook that formats staged files. Skip it and your commits go out unformatted;
-the CI `format` check then fails on your PR. Both `--validate` modes also fail without the packages: the conformance
-`skills` domain reports
+`prettier`), the Stryker mutation-testing toolchain, and the packages validation, tools, and the eval engine need
+(`typescript`, `yaml`, and `koffi` in the single `.github/tools` workspace), and it activates the pre-commit hook that
+formats staged files. Skip it and your commits go out unformatted; the CI `format` check then fails on your PR. Both
+`--validate` modes also fail without the packages: the conformance `skills` domain reports
 `ERROR skills: audit could not run: the yaml package is not installed; run npm ci --ignore-scripts at the repository root`.
 `npm ci --ignore-scripts` installs the same packages without activating the hook. Installing the plugin needs no
 packages. The release tooling in `.github/release/` is a separate pinned package; it needs
@@ -243,16 +242,19 @@ exercises installed provider CLIs.
 npm run test:hooks
 ```
 
-**If you changed anything under `.github/tools/evals/`:**
+**If you changed anything under `.github/tools/src/evals/`:**
 
 ```bash
-npm --prefix .github/tools/evals ci --ignore-scripts
-npm --prefix .github/tools/evals run typecheck
-npm --prefix .github/tools/evals run format:check
-AGENTICS_CHECKOUT="$PWD" npm --prefix .github/tools/evals test
+npm ci --ignore-scripts
+npm run test:typecheck
+npm run format:check
+npm run test:boundaries
+npm run test:evals
 ```
 
-See [`.github/tools/evals/README.md`](.github/tools/evals/README.md) and
+If you changed platform-specific code (`process/`, `storage/`, or `platform/`), also run
+[`.github/workflows/evals-native.yml`](.github/workflows/evals-native.yml) on Windows and macOS before merge. See
+[`.github/tools/src/evals/README.md`](.github/tools/src/evals/README.md) and
 [`.github/evals/README.md`](.github/evals/README.md#the-in-repo-eval-engine).
 
 **If you changed the release tooling (`.github/tools/src/release/`, `.github/release/`) or the PR metadata jobs or
@@ -439,6 +441,7 @@ skip work without installed dependencies: the boundary check prints `SKIP <rule>
 | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `npm run test:hooks`           | `ok` for each tested package (`?` for a package with no test files), and no `FAIL` line                                                                          |
 | `npm run test:tools`           | `ℹ fail 0` and `ℹ cancelled 0`                                                                                                                                   |
+| `npm run test:evals`           | `ℹ fail 0` and `ℹ cancelled 0`                                                                                                                                   |
 | `npm run test:typecheck`       | nothing after each `tsc --noEmit -p tsconfig.json` line                                                                                                          |
 | `npm run test:boundaries`      | `boundaries: 0 failures`                                                                                                                                         |
 | `npm run format:check`         | `All matched files use Prettier code style!`                                                                                                                     |
@@ -645,7 +648,7 @@ run page.
 | Check / Shellcheck                           | `shellcheck -S style` over every tracked `*.sh`, except the frozen corpus copies of `plugin.sh` and `verify-stage.sh` under `hooks/go/cmd/hook/testdata/corpus/scripts/`                                                                                                                                                                                                                                                                                                                                            |
 | Check / gh-aw lock drift                     | Recompiles the `release` and `backlog-grooming` gh-aw locks with pinned gh-aw and fails on any change, including an uncommitted lock                                                                                                                                                                                                                                                                                                                                                                                |
 | Test / Go (os, check)                        | Every Go test, when a change reaches the hooks module (hooks or skills), pull requests included. `tests` runs `go test ./...` over `hooks/go` (`internal/flow`, the agx launcher and the hook binary included), enforces the 90% statement-coverage floor, and checks that rebuilt runtimes reproduce the tracked checksum manifest; `race` reruns the tests under `-race`; `fuzz` runs each fuzz target for 30s. Race and fuzz run only when the hooks change. Manual dispatch adds macOS and Windows `tests` legs |
-| Test / TypeScript (os, workspace, shard)     | The tools npm tests, the typecheck of every npm workspace, and the area boundaries, only when a change touches their areas (`.github/tools/src/scripts/ci-areas.ts`): on Ubuntu when selected, and the tests on macOS and Windows on manual dispatch. Installs pinned Go for the tests that compile Go fixtures. No CI job runs the eval engine or its tests                                                                                                                                                        |
+| Test / TypeScript (os, workspace, shard)     | The tools npm tests, the typecheck of every npm workspace, and the area boundaries, only when a change touches their areas (`.github/tools/src/scripts/ci-areas.ts`): on Ubuntu when selected, and the tests on macOS and Windows on manual dispatch. Installs pinned Go for the tests that compile Go fixtures. Paid provider evals never run in CI; `evals-ci.yml` and `evals-native.yml` run `npm run test:evals` separately                                                                                     |
 | Coverage / TypeScript report                 | Converts the Ubuntu lcov reports into one Cobertura report with `.github/tools/src/coverage/cli.ts lcov`, writes line and branch coverage per workspace, and the source files no test loaded, to the job summary; a second job uploads the report as code coverage; never runs on a pull request; runs on pushes to main that touch its paths, the weekly schedule and manual dispatch                                                                                                                              |
 | Manual / Windows hook dispatch               | Builds the Windows `.exe` from source, then runs `hooks/run-hook.cmd` and that `.exe` through real `cmd.exe`; also covers the Windows fetch path through `fetch-hook.ps1`. Runs on manual dispatch only                                                                                                                                                                                                                                                                                                             |
 | Manual / Native hook smoke (os)              | On manual dispatch only, on `macos-15-intel` and `windows-11-arm`, rebuilds the runner's own binary and checks it against `hooks/SHA256SUMS`, confirms each runner is really the labeled architecture, runs the native binary directly, then a command-guardian deny/benign dispatch smoke through `run-hook.cmd` with fetching off and the other architecture's binary removed                                                                                                                                     |
@@ -789,9 +792,9 @@ change to wording, links, or formatting that cannot change behavior needs no eva
 
 Evaluate the skill with one or both of these:
 
-- **The Agentics eval engine**, which lives in [`.github/tools/evals/`](.github/tools/evals/README.md) and runs directly
-  at the current commit ([`.github/evals/README.md`](.github/evals/README.md#the-in-repo-eval-engine)). Run the skill's
-  pinned scenario bank (`.github/evals/skills/<name>.md`) against the changed skill and against `main` with
+- **The Agentics eval engine**, which lives in [`.github/tools/src/evals/`](.github/tools/src/evals/README.md) and runs
+  directly at the current commit ([`.github/evals/README.md`](.github/evals/README.md#the-in-repo-eval-engine)). Run the
+  skill's pinned scenario bank (`.github/evals/skills/<name>.md`) against the changed skill and against `main` with
   `evals cycle`; if the description changed, also run its trigger bank with `evals trigger`
   ([`.github/evals/README.md`](.github/evals/README.md#cli-contract)). Name the commit you ran in the evidence.
 - **A coding tool's own eval tooling**, such as `claude plugin eval` for Claude Code, for behavior the engine cannot
@@ -821,8 +824,8 @@ that order. `--capture` writes the verdicts and scorecards into one directory. `
 reports any criterion that fell below the bar:
 
 ```bash
-node .github/tools/evals/src/cli/main.ts baseline --capture .github/evals/runs/<date>
-node .github/tools/evals/src/cli/main.ts baseline --compare .github/evals/runs/<date>
+node .github/tools/src/evals/cli/main.ts baseline --capture .github/evals/runs/<date>
+node .github/tools/src/evals/cli/main.ts baseline --compare .github/evals/runs/<date>
 ```
 
 The directory comes first and the flags come after it. Run the commands from the repository root. A relative path
@@ -846,7 +849,7 @@ whose path the command prints.
 `evals proof` checks that every stamp agrees with its evidence and with the issue tracker:
 
 ```bash
-GH_TOKEN=$(gh auth token) node .github/tools/evals/src/cli/main.ts proof --since 2026-09-25
+GH_TOKEN=$(gh auth token) node .github/tools/src/evals/cli/main.ts proof --since 2026-09-25
 ```
 
 It checks four things for each skill.

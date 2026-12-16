@@ -41,5 +41,12 @@ a model.
 The [release runbook](maintainers/release-runbook.md) lists the settings the release workflow depends on and the steps
 for a failed run, a stranded tag, a rotated App key, a reinstalled App, and the admin-only manual path.
 
+Skill evaluation data and usage live under [`.github/evals/README.md`](../.github/evals/README.md). The integrated eval
+engine lives in the `.github/tools` workspace under
+[`.github/tools/src/evals/README.md`](../.github/tools/src/evals/README.md) (indexed in
+[`.github/tools/src/evals/docs/README.md`](../.github/tools/src/evals/docs/README.md)), with dedicated CI in
+[`evals-ci.yml`](../.github/workflows/evals-ci.yml) and manual Windows/macOS verification in
+[`evals-native.yml`](../.github/workflows/evals-native.yml).
+
 Repo-wide documents live at the root of this directory. More focused material lives beside the subject it describes or
 in a named subdirectory.

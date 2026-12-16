@@ -2,7 +2,7 @@
 
 Dedicated disposable temp-repo `Workspace:` evaluation banks for tool-heavy Agentics skills (`decompose`, `execute`,
 `gh`, `git`, `scaffold`, `tdd`). Each bank pairs a realistic single-task prompt with either one of the zero-dependency
-smoke fixtures bundled in `.github/tools/evals/fixtures/` (`evals/fixtures/<skill>/<case>`) or `empty`, plus
+smoke fixtures bundled in `.github/tools/src/evals/fixtures/` (`evals/fixtures/<skill>/<case>`) or `empty`, plus
 deterministic post-run file/git checks (`file-exists`, `file-absent`, `file-unchanged`, `file-matches`, `commit-count`,
 `git-clean`, `branch-name`).
 
@@ -41,7 +41,7 @@ single sub-scenario rather than the canonical bank's sub-scenarios, and invoke t
 
 ```bash
 # Example on Linux / macOS (both Claude and Codex supported):
-node .github/tools/evals/src/cli/main.ts packet --repo . --skill tdd --scenario happy --configuration with_skill --out /tmp/ws-tdd-packet
+node .github/tools/src/evals/cli/main.ts packet --repo . --skill tdd --scenario happy --configuration with_skill --out /tmp/ws-tdd-packet
 cp .github/evals/workspace/tdd.md /tmp/ws-tdd-packet/_eval/bank.md
 node -e '
 const fs = require("node:fs");
@@ -54,7 +54,7 @@ const text = fs.readFileSync(p, "utf8").replace(
 );
 fs.writeFileSync(p, text);
 '
-node .github/tools/evals/src/cli/main.ts --packet /tmp/ws-tdd-packet --output /tmp/ws-tdd-out \
+node .github/tools/src/evals/cli/main.ts --packet /tmp/ws-tdd-packet --output /tmp/ws-tdd-out \
   --claude claude-haiku-5-5 --claude-grader claude-sonnet-5-5 \
   --codex gpt-6-luna --codex-grader gpt-6.1-terra --effort high
 ```
@@ -62,8 +62,8 @@ node .github/tools/evals/src/cli/main.ts --packet /tmp/ws-tdd-packet --output /t
 ```powershell
 # Example on Windows (Codex opt-in only):
 $env:AGENTICS_EVAL_ALLOW_WINDOWS_CODEX_WORKSPACE = "1"
-node .github\tools\evals\src\cli\main.ts packet --repo . --skill tdd --scenario happy --configuration with_skill --out "$env:TEMP\ws-tdd-packet"
-Copy-Item evals\workspace\tdd.md "$env:TEMP\ws-tdd-packet\_eval\bank.md" -Force
+node .github\tools\src\evals\cli\main.ts packet --repo . --skill tdd --scenario happy --configuration with_skill --out "$env:TEMP\ws-tdd-packet"
+Copy-Item .github\evals\workspace\tdd.md "$env:TEMP\ws-tdd-packet\_eval\bank.md" -Force
 node -e '
 const fs = require("node:fs");
 const root = process.env.TEMP + "\\ws-tdd-packet";
@@ -76,6 +76,6 @@ const text = fs.readFileSync(p, "utf8").replace(
 );
 fs.writeFileSync(p, text);
 '
-node .github\tools\evals\src\cli\main.ts --packet "$env:TEMP\ws-tdd-packet" --output "$env:TEMP\ws-tdd-out" `
+node .github\tools\src\evals\cli\main.ts --packet "$env:TEMP\ws-tdd-packet" --output "$env:TEMP\ws-tdd-out" `
   --codex gpt-6-luna --codex-grader gpt-6.1-terra --effort high
 ```

@@ -33,14 +33,18 @@ host-level or project-level config.
 │   ├── scripts/
 │   │   └── cloud-setup.sh          # Bootstrap: checks Go and Node, then hands off to src/scripts/cloud-setup.ts
 │   ├── tools/                      # Maintainer-only TypeScript dev tools (the tools area), not shipped;
-│   │                               # evals/ holds the in-repo eval engine (src/cli/main.ts, fixtures/, own package-lock.json);
-│   │                               # src/plugin/ is the maintainer CLI (setup, validate, teardown, status); src/scripts/ holds maintainer scripts and tests; src/conformance/ is the
-│   │                               # TypeScript conformance suite, five domains plus the opt-in probes; src/release/ is the release
-│   │                               # command (cli.ts, eight subcommands) and the semantic-release plugin (plugin.ts),
-│   │                               # which the release workflow runs on Node 26.12.1; src/coverage/ converts lcov and Go
-│   │                               # coverage profiles to Cobertura; each has node:test suites
+│   │                               # single .github/tools npm workspace (root package-lock.json installs koffi and yaml);
+│   │                               # src/evals/ holds the in-repo eval engine (cli/main.ts, fixtures/);
+│   │                               # src/plugin/ is the maintainer CLI (setup, validate, teardown, status);
+│   │                               # src/scripts/ holds maintainer scripts, the unified node-test.ts launcher, and tests;
+│   │                               # src/conformance/ is the TypeScript conformance suite (five domains plus opt-in probes);
+│   │                               # src/release/ is the release command (cli.ts, eight subcommands) and semantic-release
+│   │                               # plugin (plugin.ts), which the release workflow runs on Node 26.12.1;
+│   │                               # src/coverage/ converts lcov and Go coverage profiles to Cobertura; each has node:test suites
 │   └── workflows/
 │       ├── backlog-grooming.md     # gh-aw source for daily backlog grooming into Feature issues
+│       ├── evals-ci.yml            # Eval engine CI on Ubuntu: typecheck, format, boundaries, npm run test:evals
+│       ├── evals-native.yml        # Manual dispatch: eval engine typecheck and tests on Windows and macOS
 │       ├── reminders.yml           # Opens the weekly upstream-review and monthly reference-repo review issues
 │       ├── release.md              # gh-aw source for release publication
 │       ├── validate.yml            # Validation entry point: PR metadata, checks, tests, the summary gate
@@ -102,16 +106,17 @@ in `docs/surfaces/`.
 
 Maintainer commands use the [supported Node and npm versions](../CONTRIBUTING.md#prerequisites).
 
-The repository has four areas: `hooks`, `evals`, `tools`, and `skills`. Each area is the top-level directory of the same
-name, except `tools`, which lives at `.github/tools` with the rest of the maintainer infrastructure. Each area depends
-only on what the table allows, and a check fails when a dependency or import breaks a rule.
+The repository has four areas: `hooks`, `evals`, `tools`, and `skills`. `hooks` and `skills` are top-level directories;
+`tools` (`.github/tools`) and `evals` (`.github/evals`) live under `.github/` with the rest of the maintainer
+infrastructure. Each area depends only on what the table allows, and a check fails when a dependency or import breaks a
+rule.
 
-| Area     | Go                                  | TypeScript (`<area>/src`)                                         |
-| -------- | ----------------------------------- | ----------------------------------------------------------------- |
-| `hooks`  | `hooks/go` requires no module, ever | none                                                              |
-| `evals`  | none                                | none; eval data only (the engine lives in `.github/tools/evals/`) |
-| `tools`  | none                                | depends on no area                                                |
-| `skills` | none                                | none; skill scripts depend on nothing in the repository           |
+| Area     | Go                                  | TypeScript (`<area>/src`)                                             |
+| -------- | ----------------------------------- | --------------------------------------------------------------------- |
+| `hooks`  | `hooks/go` requires no module, ever | none                                                                  |
+| `evals`  | none                                | none; eval data only (the engine lives in `.github/tools/src/evals/`) |
+| `tools`  | none                                | depends on no area                                                    |
+| `skills` | none                                | none; skill scripts depend on nothing in the repository               |
 
 Six rules enforce the table:
 
@@ -345,15 +350,22 @@ hooks audit runs once. It needs a Go toolchain only to build the trusted hook ve
 it exports as `AGX_HOOK_VERIFIER`. It then runs `npm run test:typecheck` over the one npm workspace (`.github/tools`)
 and the `node:test` suite of the TypeScript dev tools in `.github/tools/`, which need Node in the `engines.node` range
 (as does the TypeScript conformance suite). The typecheck runs only when TypeScript is installed, which
-`npm ci --ignore-scripts` does; otherwise the step reports it as skipped. The eval engine lives in
-`.github/tools/evals/` and has its own CI workflows (`.github/workflows/evals-ci.yml` and `evals-native.yml`). The
-conformance `skills` domain runs `evals check` directly through `.github/tools/evals/src/cli/main.ts` from the trusted
-auditor checkout on every run, including CI. Each run ends with a `=== Timing summary ===` of every stage.
-`npm run plugin:validate:fast` is the edit-loop mode: it passes `--fast` to the `hooks` run (the domain then calls
-`hooktool audit --skip-tests`) and sets `AGX_CONFORMANCE_SHORT=1` for the `all --exclude hooks` run, and it skips the
-tools test suite. It still needs Go (for the hook verifier) and Node in the `engines.node` range. A pull request needs
-the full `--validate`. Installing the plugin does not need a Go toolchain: the install paths run `cli.ts manifests`, the
-fast `manifests` domain only, and the CLI setup path stops with one line naming the range when Node is outside it.
+`npm ci --ignore-scripts` does (installing `typescript`, `yaml`, and `koffi` for the single `.github/tools` workspace);
+otherwise the step reports it as skipped. The eval engine lives as a first-class tools module under
+`.github/tools/src/evals/` (entry point `node .github/tools/src/evals/cli/main.ts`), runs directly from erasable
+TypeScript on Node `>=26.12.1` with no build step, and keeps its engine tests under `npm run test:evals` with dedicated
+CI workflows (`.github/workflows/evals-ci.yml` on Ubuntu and manual `.github/workflows/evals-native.yml` on Windows and
+macOS for platform-specific code under `src/evals/process`, `src/evals/storage`, and `src/evals/platform`). Paid
+provider lanes never run in CI — running providers is always a person's decision. The conformance `skills` domain runs
+`evals check` directly through `.github/tools/src/evals/cli/main.ts` from the trusted auditor checkout on every run
+(never from the audited checkout), and the engine stages bundled fixtures from its own
+`.github/tools/src/evals/fixtures/` tree for the same trust-boundary reason. Each run ends with a
+`=== Timing summary ===` of every stage. `npm run plugin:validate:fast` is the edit-loop mode: it passes `--fast` to the
+`hooks` run (the domain then calls `hooktool audit --skip-tests`) and sets `AGX_CONFORMANCE_SHORT=1` for the
+`all --exclude hooks` run, and it skips the tools test suite. It still needs Go (for the hook verifier) and Node in the
+`engines.node` range. A pull request needs the full `--validate`. Installing the plugin does not need a Go toolchain:
+the install paths run `cli.ts manifests`, the fast `manifests` domain only, and the CLI setup path stops with one line
+naming the range when Node is outside it.
 
 `.github/workflows/validate.yml` defines the validation jobs. PRs run the cheap checks and the conformance rule legs
 every time. The `scope` job reads the immutable Git base, head and merge trees: only a complete, allowlisted asset-only
@@ -390,7 +402,8 @@ groups. The Go coverage report on `main` updates only on a push that runs every 
 - `ts-suite`: the scoped, uninstrumented tools suite on Ubuntu, with the typecheck of every npm workspace and the area
   boundaries. Manual dispatch also runs macOS and Windows. Windows uses three tools shards. Each Windows shard runs two
   test files at once by default. A manual dispatch can select four for a timing comparison. The pinned Go toolchain
-  builds the tools fixtures. No job runs the eval engine or its tests.
+  builds the tools fixtures. No `validate.yml` job runs paid provider evals or `npm run test:evals` (`evals-ci.yml` and
+  `evals-native.yml` run the eval engine suite separately).
 - `coverage-report`: converts the hooks coverage profile to Cobertura with
   `.github/tools/src/coverage/cli.ts goprofile`. It holds a read-only token, fails on a missing profile, reports
   coverage and gates nothing.

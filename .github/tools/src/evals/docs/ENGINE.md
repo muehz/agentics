@@ -1,17 +1,16 @@
 # Engine reference
 
-The TypeScript engine, run as `node src/cli/main.ts <verb>`, is Agentics's primary evaluation tool. It requires Node 26
-or later and npm 12.2.1 or later (`engines` in the root `package.json`). Install the dependencies (`yaml` and `koffi`)
-with `npm install` or `npm ci --ignore-scripts` from the repository root first. In this reference, `evals <verb>` means
-`node src/cli/main.ts <verb>`. The [CLI contract](#cli-contract) below covers packet creation, cycles, dispatch, and
-baseline comparison. [`CONTRACT.md`](CONTRACT.md) lists the parts Agentics relies on.
+The TypeScript engine, run as `node .github/tools/src/evals/cli/main.ts <verb>`, is Agentics's primary evaluation tool.
+It requires Node `>=26.12.1` and npm `>=12.2.2` (`engines` in the root `package.json`). Install the workspace
+dependencies (`yaml` and `koffi`) with `npm install` or `npm ci --ignore-scripts` from the repository root first. In
+this reference, `evals <verb>` means `node .github/tools/src/evals/cli/main.ts <verb>`. The
+[CLI contract](#cli-contract) below covers packet creation, cycles, dispatch, and baseline comparison.
+[`CONTRACT.md`](CONTRACT.md) lists the parts Agentics relies on.
 
-- The skill banks, the eval record and the baselines stay in [muehz/agentics](https://github.com/muehz/agentics). Its
-  [bank README](https://github.com/muehz/agentics/blob/main/.github/evals/skills/README.md) pins the scenario format,
-  and its [baselines README](https://github.com/muehz/agentics/blob/main/.github/evals/baselines/README.md) says which
-  comparison inputs belong in Git.
-- `runs/` under an Agentics checkout is ignored local output. CI uploads raw results and preflight evidence as artifacts
-  with 30-day retention.
+- The skill banks, workspace smoke banks, and eval record live under `.github/evals/`. The
+  [bank README](../../../../evals/skills/README.md) pins the scenario format, and the
+  [workspace smoke README](../../../../evals/workspace/README.md) documents disposable temp-repo smoke banks.
+- `.github/evals/runs/` is ignored local output.
 
 Windows filesystem and path probes call `kernel32.dll` and `ntdll.dll` in-process through pinned `koffi` so metadata,
 enumeration, publication, and path resolution make fresh Win32 observations without spawning a child process.
@@ -37,11 +36,11 @@ available. Neither backend opens FIFO/device targets for data. A symlink target 
 observation; the tree and concurrently written file contents are not an atomic snapshot. This is not a security boundary
 against hard links or privileged mount changes.
 
-macOS uses the descriptor-relative C helper in `src/compare/native/snapshot-darwin.c`. It requires the Xcode
-command-line tools (`/usr/bin/clang`) and APFS. The helper is compiled into a private directory per Node process; no
-binary is committed. Snapshot roots must be canonical paths with no linked component: macOS `/tmp` and `/var` are links.
-The comparison creates sandboxes under the canonical temporary directory. The tree and temporary directory must be on
-the same APFS volume; set `TMPDIR` to a directory on the tree's volume when necessary.
+macOS uses the descriptor-relative C helper in `.github/tools/src/evals/compare/native/snapshot-darwin.c`. It requires
+the Xcode command-line tools (`/usr/bin/clang`) and APFS. The helper is compiled into a private directory per Node
+process; no binary is committed. Snapshot roots must be canonical paths with no linked component: macOS `/tmp` and
+`/var` are links. The comparison creates sandboxes under the canonical temporary directory. The tree and temporary
+directory must be on the same APFS volume; set `TMPDIR` to a directory on the tree's volume when necessary.
 
 The helper opens directories relative to directory descriptors with `O_DIRECTORY | O_NOFOLLOW` and classifies entries
 without following links. Symlinks retain their target text. Regular files are cloned with `clonefileat(CLONE_NOFOLLOW)`
@@ -71,13 +70,13 @@ guarantee against device side effects. Hard links and privileged mount changes a
 Missing capabilities, permissions, unsupported platforms, and read failures make a comparison inconclusive. There is no
 ordinary-path fallback. Digest/settings commands themselves do not require the snapshot backend.
 
-Snapshot limits are defined in `src/compare/snapshot-contract.ts` and passed as structured request data to each worker.
-The caller and worker share one absolute 30-second deadline, including worker startup. Limits are 100,000 entries, depth
-128, 64 MiB per file and 256 MiB total; exceeding a limit fails the snapshot rather than truncating it. Failures retain
-fixed codes for limits, timeout, capability, startup, protocol, handle identity and native filesystem errors, plus a
-validated native status when available. Raw exception text and PowerShell CLIXML are never forwarded. Windows runs one
-native helper per snapshot, so comparison runs include PowerShell startup/compilation time. The deadline bounds caller
-waiting, not the duration of an uninterruptible filesystem operation inside the OS.
+Snapshot limits are defined in `.github/tools/src/evals/compare/snapshot-contract.ts` and passed as structured request
+data to each worker. The caller and worker share one absolute 30-second deadline, including worker startup. Limits are
+100,000 entries, depth 128, 64 MiB per file and 256 MiB total; exceeding a limit fails the snapshot rather than
+truncating it. Failures retain fixed codes for limits, timeout, capability, startup, protocol, handle identity and
+native filesystem errors, plus a validated native status when available. Raw exception text and PowerShell CLIXML are
+never forwarded. Windows runs one native helper per snapshot, so comparison runs include PowerShell startup/compilation
+time. The deadline bounds caller waiting, not the duration of an uninterruptible filesystem operation inside the OS.
 
 The Windows helper uses a short fixed command to load its trusted source asset; it does not require permission to
 execute `.ps1` files or a change to the machine's script policy. Paths and limits travel only as structured request
@@ -85,20 +84,20 @@ data. Native Windows failures carry stable codes and optional native status as e
 exception chain, including when helper compilation fails. Only the TypeScript boundary validates those codes and maps
 them to fixed diagnostics; PowerShell never infers a code from exception messages.
 
-`evals stamps --base <ref> --head <ref>` reports stamp and digest changes for skills. `fixtures/<skill>/` in this
-repository holds the staged artifact sources. The engine ships them, so they are not part of an Agentics checkout and
-not part of a skill's digest (see [Bundled fixtures](#bundled-fixtures)).
+`evals stamps --base <ref> --head <ref>` reports stamp and digest changes for skills.
+`.github/tools/src/evals/fixtures/<skill>/` holds the staged artifact sources. The engine owns them separately from
+`.github/evals/`, so they are not part of a skill's digest (see [Bundled fixtures](#bundled-fixtures)).
 
-`evals check [--repo ROOT] [--json]` runs the eval conformance rules (the record, digest, and bank rules in `src/rules`)
-against a checkout. It exits 0 when no rule fails, 1 when rule failures are found, and 2 when the audit cannot run. With
-`--json` it prints one `{"rule","path","message"}` object per failure, then exactly one closing line:
-`{"done":true,"failures":N}` for a completed audit, or `{"error":"<cause>"}` when it cannot run. A flag error prints
-only a stderr diagnostic and no closing line. The conformance skills domain runs it as a subprocess. The rules live in
-`src/rules`, including `eval-bank-bare-multi-prompt`, which flags categories that place multiple independent bare
-prompts under one `## <category>` heading without `###` sub-headings or mix bare prompts before `###` headings with an
-`Assertions:` inventory (while permitting sequential multi-turn scenarios with turn labels or turn-qualified criteria),
-and `eval-bank-assertion-tier`, which flags malformed assertion severity tier tags or empty text after a tier tag inside
-`Assertions:` lists.
+`evals check [--repo ROOT] [--json]` runs the eval conformance rules (the record, digest, and bank rules in
+`.github/tools/src/evals/rules`) against a checkout. It exits 0 when no rule fails, 1 when rule failures are found, and
+2 when the audit cannot run. With `--json` it prints one `{"rule","path","message"}` object per failure, then exactly
+one closing line: `{"done":true,"failures":N}` for a completed audit, or `{"error":"<cause>"}` when it cannot run. A
+flag error prints only a stderr diagnostic and no closing line. The conformance skills domain runs it as a subprocess.
+The rules live in `.github/tools/src/evals/rules`, including `eval-bank-bare-multi-prompt`, which flags categories that
+place multiple independent bare prompts under one `## <category>` heading without `###` sub-headings or mix bare prompts
+before `###` headings with an `Assertions:` inventory (while permitting sequential multi-turn scenarios with turn labels
+or turn-qualified criteria), and `eval-bank-assertion-tier`, which flags malformed assertion severity tier tags or empty
+text after a tier tag inside `Assertions:` lists.
 
 Evaluation digests include input paths. Moving a bank invalidates its previous stamp even when the scenarios are
 unchanged. Mark a previously passing evaluation `not-run`, remove `grading-method` and retain its old digest and date
@@ -113,10 +112,11 @@ only the inputs needed by an active comparison, with the source revision, bank i
 Tests pin JSON, text, diagnostics and byte-level output, and exercise platform-specific operations on the host OS. Both
 CI and Native verification run with Go removed from `PATH` in the shell that installs dependencies and runs the checks.
 
-**Recorded expectations.** Encoding tests read JSON, text, and time cases under `src/encoding/vectors/`. The
-vendor-output tests check envelopes against all 21 rows in `src/compare/shims/fixtures/vendor-output-go.json` on every
-platform. Provider tests read environment, response, and schema cases from `src/provider/fixtures/recorded-cases/` and
-native sharing and pipe-busy diagnostics from `src/provider/fixtures/redaction-windows-native.json`.
+**Recorded expectations.** Encoding tests read JSON, text, and time cases under
+`.github/tools/src/evals/encoding/vectors/`. The vendor-output tests check envelopes against all 21 rows in
+`.github/tools/src/evals/compare/shims/fixtures/vendor-output-go.json` on every platform. Provider tests read
+environment, response, and schema cases from `.github/tools/src/evals/provider/fixtures/recorded-cases/` and native
+sharing and pipe-busy diagnostics from `.github/tools/src/evals/provider/fixtures/redaction-windows-native.json`.
 
 **Native checks.** The POSIX suite exercises executable access relative to a directory descriptor, metadata and errno,
 and descriptor exhaustion with an `EMFILE` open check. Linux permission-denial cases that depend on non-root access run
@@ -124,9 +124,9 @@ as a non-root user. Windows tests exercise native paths, file identity, and fail
 containment tests use Node workers inside the Job and report a skip when the required native containment is unavailable.
 Review test skip reasons alongside the result.
 
-**Frozen tables.** The Unicode data in `src/encoding/unicode-tables.ts` comes from the Go 1.27.4 standard library. The
-errno data in `src/platform/errno-tables.ts` comes from the Go 1.27.3 syscall tables. The
-[third-party notices](../THIRD_PARTY_NOTICES.md) record the attribution and license terms.
+**Frozen tables.** The Unicode data in `.github/tools/src/evals/encoding/unicode-tables.ts` comes from the Go 1.27.4
+standard library. The errno data in `.github/tools/src/evals/platform/errno-tables.ts` comes from the Go 1.27.3 syscall
+tables. The [third-party notices](../../../../../THIRD_PARTY_NOTICES.md) record the attribution and license terms.
 
 ## Eval lanes
 
@@ -146,13 +146,13 @@ Pass the Claude lane's API identifier, with hyphens. The Claude CLI rejects `cla
 ### Choose a grader
 
 On `run`, `cycle`, and each `queue` line, prefix all grader flags with the **subject** CLI. Each side can be `claude`,
-`codex`, `copilot`, or `agy`. Selecting a grader creates no additional subject lane. These examples assume the engine is
-beside an Agentics checkout and the packet already exists for the standalone run.
+`codex`, `copilot`, or `agy`. Selecting a grader creates no additional subject lane. These examples run from the
+repository root (assuming the packet already exists for the standalone run):
 
 ```sh
-node src/cli/main.ts cycle --repo ../agentics --skill handoff --baseline none --claude claude-haiku-5-5 --claude-grader-provider codex --claude-grader gpt-6.2-sol --claude-grader-effort high
-node src/cli/main.ts cycle --repo ../agentics --skill handoff --agy gemini-4-hydrogen --agy-grader-provider codex --agy-grader gpt-6.2-sol
-node src/cli/main.ts run --packet ./packet --output ./results --claude claude-haiku-5-5 --claude-grader-provider agy --claude-grader gemini-4-neon
+node .github/tools/src/evals/cli/main.ts cycle --repo . --skill handoff --baseline none --claude claude-haiku-5-5 --claude-grader-provider codex --claude-grader gpt-6.2-sol --claude-grader-effort high
+node .github/tools/src/evals/cli/main.ts cycle --repo . --skill handoff --agy gemini-4-hydrogen --agy-grader-provider codex --agy-grader gpt-6.2-sol
+node .github/tools/src/evals/cli/main.ts run --packet ./packet --output ./results --claude claude-haiku-5-5 --claude-grader-provider agy --claude-grader gemini-4-neon
 ```
 
 For a queue, put one cycle's flags per line and supply the repo and output root to `queue`. For example, reverse the
@@ -313,25 +313,6 @@ Graders should give a cited reason for each criterion in `evidence`. Where the r
 `output_quality` means a substantive repair is needed before use, and a 4 means the result is usable with at most minor
 polish. Assertion coverage alone cannot establish quality. These instructions leave passing floors unchanged.
 
-### Offline calibration
-
-Run `node scripts/compare-grades.ts grades.json [labels.json]` from the engine checkout. This read-only helper prints
-counts and never launches providers or writes scorecards. Use a single pinned bank, renderer, rubric and grading
-protocol. Check the response, bank, rubric, guidance and other inputs against reader hashes before grouping grades. The
-helper validates the supplied identifiers and inventories. It cannot authenticate the underlying inputs or establish
-reviewer independence.
-
-Both files contain a `rows` array. Use one row per unique response SHA-256 (`sha`, lowercase hex). In the grades file,
-`scores` maps each of the six criterion names to an array of integers from 0 to 5. Each `assertions` entry has an `id`
-and a `passed` boolean array. Keep the same column order and width within a row, original first followed by one or more
-repeats. The labels file uses the same digests and inventories, with a nonblank `reviewer` and one adjudicated integer
-or boolean in place of each array. Collect those labels independently, blind to the grader's scores, including
-borderline outputs and outputs that pass all assertions.
-
-`stable/total` counts unanimous items across all readings. `repeatStable/repeatTotal` excludes the original and requires
-at least two repeats. `agreement` counts individual readings matching independent labels and is `null` without labels.
-Unanimity can coexist with a wrong judgment. Resolve disputed labels before using the comparison to revise a rubric.
-
 ### Sub-scenario chunking
 
 When a `## <scenario>` heading contains strictly more than `--sub-scenario-chunk-size` unfenced `###` sub-scenarios
@@ -360,8 +341,8 @@ non-chunked runs; per-chunk at chunk scorecard publication handoff on chunked sc
 publication checking parent cancellation only). The publisher requires an unused scorecard path. If publication
 succeeds, a cancellation or timeout after handoff leaves the card published. Only validated grader scores reach the
 published card. The engine adds `grading.method` with the value `separate-provider-v1` and the provider, requested
-model, and available resolved model for both stages. A retained model-scored card with no `grading` field reads as
-`self-graded-v1`. An explicit `grading` value must be a complete `separate-provider-v1` object.
+model, and available resolved model for both stages. Every retained model-scored card requires a complete
+`separate-provider-v1` `grading` object (observation and scoreless scorecards are exempt from `grading`).
 
 **Bank-authoring invariants for chunked and multi-turn scenarios.** Because `--sub-scenario-chunk-size` splits
 non-artifact `###` sub-scenarios across independent chunks, every `###` sub-scenario in a bank must be self-contained:
@@ -421,9 +402,9 @@ Assertions:
 ## Packet reader
 
 The subjects and graders of `run`, `cycle`, `queue`, `dispatch`, and `baseline` read their staged workspaces through a
-small MCP server in `src/reader/`. It serves the staged files one page at a time as UTF-8 JSON-RPC through
-`list_packet_files` and `read_packet_file`. The lane's own read and shell tools are turned off. An artifact subject lane
-keeps its write tools. Grader reader logs (`<lane>.grader.reader.jsonl`) stay separate from the subject's
+small MCP server in `.github/tools/src/evals/reader/`. It serves the staged files one page at a time as UTF-8 JSON-RPC
+through `list_packet_files` and `read_packet_file`. The lane's own read and shell tools are turned off. An artifact
+subject lane keeps its write tools. Grader reader logs (`<lane>.grader.reader.jsonl`) stay separate from the subject's
 `<lane>.reader.jsonl` and never enter `_eval/reader-receipts.json`. `observe`, `trigger`, and the queue probe launch
 without the packet reader.
 
@@ -500,18 +481,18 @@ Copilot and Antigravity (`agy`) artifact scenarios stay refused; see
 
 ## CLI contract
 
-The sections below define the `evals` command contract in `src/cli`, from packet creation through cycles, evidence,
-stamps, and cross-provider spot checks.
+The sections below define the `evals` command contract in `.github/tools/src/evals/cli`, from packet creation through
+cycles, evidence, stamps, and cross-provider spot checks.
 
 ## Offline quality suites
 
 Use `quality --help` for these commands. The top-level usage retains its existing output. Try the synthetic suite from
-the engine root with
+the repository root with
 
 ```sh
-node src/cli/main.ts quality check --suite fixtures/quality/example
-node src/cli/main.ts quality preview --suite fixtures/quality/example --case A
-node src/cli/main.ts quality report --suite fixtures/quality/example --evidence fixtures/quality/current.json
+node .github/tools/src/evals/cli/main.ts quality check --suite .github/tools/src/evals/fixtures/quality/example
+node .github/tools/src/evals/cli/main.ts quality preview --suite .github/tools/src/evals/fixtures/quality/example --case A
+node .github/tools/src/evals/cli/main.ts quality report --suite .github/tools/src/evals/fixtures/quality/example --evidence .github/tools/src/evals/fixtures/quality/current.json
 ```
 
 Supply each option once as separate flag and value arguments, in any order. Paths can be absolute or relative to the
@@ -522,9 +503,9 @@ checkout, starts a provider, runs a fixture or writes files.
 
 ### Preparing a suite
 
-The consuming repository owns the suite, separate from its Markdown banks. Provide three regular files of strict UTF-8
-JSON, each at most 16 MiB. All fields below are required. Extra or repeated properties are invalid. Strings must be
-nonblank. IDs (including skill, group and mode) are case-sensitive and match `[A-Za-z][A-Za-z0-9_-]{0,63}`.
+A quality suite lives separately from the Markdown scenario banks. Provide three regular files of strict UTF-8 JSON,
+each at most 16 MiB. All fields below are required. Extra or repeated properties are invalid. Strings must be nonblank.
+IDs (including skill, group and mode) are case-sensitive and match `[A-Za-z][A-Za-z0-9_-]{0,63}`.
 
 | File            | Contents                                                                                                                                                              |
 | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -638,8 +619,8 @@ judgments by human class and `eligible` counts binary judgments by human class.
 failures over human failures, `pass_recognition` counts correct passes over human passes and `agreement` counts both
 correct outcomes over all decisions. Each fraction is null when its denominator is zero.
 
-In the [synthetic calibration test](../src/cli/verbs/quality.test.ts), two graders each agree on 95 of 100 responses.
-One passes everything and detects 0 of 5 failures. The other detects all 5 but rejects 5 good answers. A third grader
+In the [synthetic calibration test](../cli/verbs/quality.test.ts), two graders each agree on 95 of 100 responses. One
+passes everything and detects 0 of 5 failures. The other detects all 5 but rejects 5 good answers. A third grader
 withholds all 5 failures, leaving a null detection rate and 5 excluded failures. These diagnostics set no release
 threshold.
 
@@ -850,10 +831,10 @@ model per provider. The engine scores the reply directly, without a grader.
 
 Choose exactly one of `--skill` and `--fleet`. Only fleet accepts `--split`. Run each split separately in a fresh
 directory. For example, to check two providers during development, run
-`node src/cli/main.ts trigger --repo <agentics> --fleet --claude <model> --codex <model>`. With two available banks,
-that schedules 144 attempts. A separate holdout run with the same lanes schedules 96. Each query gets three independent
-attempts. The `--timeout` budget applies per attempt and the `--scenario-concurrency` limit applies per provider across
-all banks.
+`node .github/tools/src/evals/cli/main.ts trigger --repo <agentics> --fleet --claude <model> --codex <model>`. With two
+available banks, that schedules 144 attempts. A separate holdout run with the same lanes schedules 96. Each query gets
+three independent attempts. The `--timeout` budget applies per attempt and the `--scenario-concurrency` limit applies
+per provider across all banks.
 
 Fleet reads the roster in directory order and looks for an exact `.github/evals/skills/<name>.trigger.json` match for
 each declared skill name. It ignores unrelated files. A skill with no bank remains a possible selection and appears
@@ -915,13 +896,13 @@ Packet and selection are offline; queue starts providers when its cycle entries 
 **Build one packet:**
 
 ```bash
-node src/cli/main.ts packet --skill challenge --scenario happy --configuration with_skill --out /private/tmp/agentics-evals/challenge-happy
+node .github/tools/src/evals/cli/main.ts packet --skill challenge --scenario happy --configuration with_skill --out /private/tmp/agentics-evals/challenge-happy
 ```
 
 **Select an explicit fleet without calling providers:**
 
 ```bash
-node src/cli/main.ts dispatch select --repo . --skills 'challenge,forge,routing' --model gpt-6-luna
+node .github/tools/src/evals/cli/main.ts dispatch select --repo . --skills 'challenge,forge,routing' --model gpt-6-luna
 ```
 
 The JSON lists selected and omitted names. Selection accepts explicit names and caps the selected group at three; it
@@ -940,7 +921,7 @@ EOF
 Then run:
 
 ```bash
-node src/cli/main.ts queue --file /private/tmp/agentics-evals/fleet.queue --jobs 2 --retries 1 --out /private/tmp/agentics-evals/queue --repo .
+node .github/tools/src/evals/cli/main.ts queue --file /private/tmp/agentics-evals/fleet.queue --jobs 2 --retries 1 --out /private/tmp/agentics-evals/queue --repo .
 ```
 
 Each non-comment line is one cycle; the queue owns its output root and records attempts for resume and review. Queue
@@ -950,7 +931,7 @@ spaces.
 **Report a retained run:**
 
 ```bash
-node src/cli/main.ts report --results /private/tmp/agentics-evals/queue/skill-challenge-HASH/attempt-1
+node .github/tools/src/evals/cli/main.ts report --results /private/tmp/agentics-evals/queue/skill-challenge-HASH/attempt-1
 ```
 
 Replace `HASH` with the actual eight-character entry suffix printed or recorded by the queue. `report` reads retained
@@ -997,11 +978,12 @@ a portable path, two entries whose paths differ only in case, or `--repo` below 
 preflight. Without `--ref`, packets build from the checkout. `trigger` refuses `--ref`. The engine runs from source with
 no build step, but it still reads files from the checkout after it starts: each verb's module loads when the verb
 starts, and several verbs (`report`, `view`, `aggregate`, `decide`, `stamp`) load more modules later. Every Windows
-provider launch uses `src/process/windows-launcher.ps1` and its pre-adoption recovery helper `windows-cleanup.ps1` from
-the checkout. Windows managed completion waits for every owned Job member or reports incomplete cleanup. The first
-managed launch on Linux reads `src/process/vectors/linux-glibc-x64.json`. An edit to `src` in the same checkout can
-therefore reach a queued run, so avoid modifying `.github/tools/evals/src/` in the same worktree during a long queue
-(see [Running against Agentics](../README.md#running-against-agentics)).
+provider launch uses `.github/tools/src/evals/process/windows-launcher.ps1` and its pre-adoption recovery helper
+`windows-cleanup.ps1` from the checkout. Windows managed completion waits for every owned Job member or reports
+incomplete cleanup. The first managed launch on Linux reads
+`.github/tools/src/evals/process/vectors/linux-glibc-x64.json`. An edit to `.github/tools/src/evals/` in the same
+checkout can therefore reach a queued run, so avoid modifying `.github/tools/src/evals/` in the same worktree during a
+long queue (see [Running against Agentics](../README.md#running-against-agentics)).
 
 Every cycle writes `cycle.json` beside its results before the first provider starts: `version`, `kind` (`skill`),
 `name`, `asset`, `digest` (the `evals digest` of the evaluated content), `source` (`kind: ref` with `ref` and `commit`,
@@ -1059,9 +1041,9 @@ must be 1. Paths must be portable relative paths. Outputs must be under `outputs
 paths, including case variants. Sources cannot be `prompt.md`, `_eval`, `evals`, `.claude/evals`, or any path beneath
 those names, ignoring case. Sources under `outputs/` are also refused. Fenced examples do not declare artifacts.
 
-Source bytes come from the engine's bundled fixtures, named `evals/fixtures/<skill>/<source>` and held under `fixtures/`
-in this repository, never from the checkout under evaluation ([Bundled fixtures](#bundled-fixtures)). A missing fixture
-fails before any provider call with
+Source bytes come from the engine's bundled fixtures, named `evals/fixtures/<skill>/<source>` and held under
+`.github/tools/src/evals/fixtures/`, never from the checkout under evaluation ([Bundled fixtures](#bundled-fixtures)). A
+missing fixture fails before any provider call with
 `<bank>: scenario <scenario>: artifact source evals/fixtures/<skill>/<source>: <error>`. A malformed entry reports:
 
 ```text
@@ -1146,18 +1128,18 @@ Workspace:
 ```
 
 - **Fixture staging and isolation.** `fixture` accepts `empty` or `evals/fixtures/<skill>/<case>` (resolved from the
-  engine's bundled fixtures under `fixtures/<skill>/<case>`, with optional `workspace.json` metadata and `files/` tree).
-  The engine stages a fresh temporary directory strictly outside the host repository checkout, initializes a local git
-  repository with deterministic author/committer identity, isolated `GIT_CONFIG_GLOBAL` (`""` on Windows so Git for
-  Windows does not fail `stat` on `NUL` inside the sandbox; `"/dev/null"` on POSIX) + `GIT_CONFIG_PARAMETERS` overrides
-  (`user.name`, `user.email`, `core.autocrlf=false`, `core.quotepath=false`, `core.excludesFile=`,
-  `core.attributesFile=`, `protocol.allow=never`, `credential.helper=`, and `safe.directory` scoped strictly to the
-  disposable repo path), `GIT_CEILING_DIRECTORIES`, zero remotes, and `[protocol] allow = never`, and removes the
-  temporary tree after capture using rooted, no-follow handle traversal and descriptor-based `fchmod`
-  (`removeWorkspaceTree`) so read-only attributes (including Windows read-only `.git` pack/object files and POSIX
-  read-only directories) are cleared without following symlinks or being vulnerable to `lstat`-to-`chmod` TOCTOU swaps.
-  Symlinks, `..` traversal, absolute paths, `.git` entries inside fixtures, irregular files, and host-checkout overlaps
-  are rejected before launch and during post-run capture.
+  engine's bundled fixtures under `.github/tools/src/evals/fixtures/<skill>/<case>`, with optional `workspace.json`
+  metadata and `files/` tree). The engine stages a fresh temporary directory strictly outside the host repository
+  checkout, initializes a local git repository with deterministic author/committer identity, isolated
+  `GIT_CONFIG_GLOBAL` (`""` on Windows so Git for Windows does not fail `stat` on `NUL` inside the sandbox;
+  `"/dev/null"` on POSIX) + `GIT_CONFIG_PARAMETERS` overrides (`user.name`, `user.email`, `core.autocrlf=false`,
+  `core.quotepath=false`, `core.excludesFile=`, `core.attributesFile=`, `protocol.allow=never`, `credential.helper=`,
+  and `safe.directory` scoped strictly to the disposable repo path), `GIT_CEILING_DIRECTORIES`, zero remotes, and
+  `[protocol] allow = never`, and removes the temporary tree after capture using rooted, no-follow handle traversal and
+  descriptor-based `fchmod` (`removeWorkspaceTree`) so read-only attributes (including Windows read-only `.git`
+  pack/object files and POSIX read-only directories) are cleared without following symlinks or being vulnerable to
+  `lstat`-to-`chmod` TOCTOU swaps. Symlinks, `..` traversal, absolute paths, `.git` entries inside fixtures, irregular
+  files, and host-checkout overlaps are rejected before launch and during post-run capture.
 - **Bounded subject execution.** The subject runs with its working directory set to the disposable temp repo while
   packet guidance (`SKILL.md`, references, `_eval/bank.md`, `_eval/rubric.md`) stays in a separate frozen packet served
   through the read-only MCP packet reader. Support and OS containment boundaries by provider and host OS:
@@ -1194,7 +1176,7 @@ Workspace:
   `grader`.
 
 **Bundled workspace smoke fixtures.** The engine ships five zero-dependency smoke fixtures under
-`fixtures/<skill>/<case>/` for the tool-heavy skills:
+`.github/tools/src/evals/fixtures/<skill>/<case>/` for the tool-heavy skills:
 
 | Fixture identity                          | Initial branch      | Purpose                                                                                               |
 | ----------------------------------------- | ------------------- | ----------------------------------------------------------------------------------------------------- |
@@ -1278,7 +1260,7 @@ combinations return `ArgumentRejected` in a cycle, and malformed hook inputs che
 | Codex on macOS arm64                            | Unqualified | Separate candidate. The blocked-guard cancellation test skips here. Nested cancellation is unverified.                                                            |
 | Codex on Linux, Claude, Copilot and Antigravity | Unsupported | Refusal only.                                                                                                                                                     |
 
-The refusal tests simulate host selection. The [offline interaction tests](../src/workspace/hooks-acceptance.test.ts)
+The refusal tests simulate host selection. The [offline interaction tests](../workspace/hooks-acceptance.test.ts)
 exercise the engine, packet reader and bridge with local provider, sandbox and guard doubles. They cover allowed, denied
 and recovery writes across two turns, grading, missing calls, partial failures and cleanup. They cannot establish CLI
 discovery, provider trust or sandbox enforcement. The standalone bridge refuses direct execution.
@@ -1305,18 +1287,18 @@ variants on Windows.
 
 **Registration bytes.** The private home contains this single-line `hooks.json` in UTF-8 with no trailing newline.
 `<node>` and `<bridge>` stand for the JSON-escaped absolute paths of the running Node executable and this engine's
-`src/workspace/hook-bridge.ts`.
+`.github/tools/src/evals/workspace/hook-bridge.ts`.
 
 ```text
 {"hooks":{"PreToolUse":[{"matcher":"*","hooks":[{"type":"command","command":"\"<node>\" \"<bridge>\"","timeout":25}]}]}}
 ```
 
-From the matching engine root, start the same `node` and paste these lines to inspect the registration and reproduce its
+From the repository root, start the same `node` and paste these lines to inspect the registration and reproduce its
 digest. Only the display adds a line break.
 
 ```js
 const { createHash } = await import("node:crypto");
-const { workspaceHookDefinition } = await import("./src/workspace/hook-profile.ts");
+const { workspaceHookDefinition } = await import("./.github/tools/src/evals/workspace/hook-profile.ts");
 const definition = workspaceHookDefinition();
 const definitionSha256 = createHash("sha256").update(definition, "utf8").digest("hex");
 console.log(definition, definitionSha256);
@@ -1378,8 +1360,8 @@ case/configuration; it does not certify a pair's comparability or select a snaps
 claiming paired improvement; different case digests require a field-by-field comparison, not an assumption of parity.
 
 ```powershell
-node src/cli/main.ts observe --packet C:/captured/packets/happy --case C:/reviewed/happy.json --output C:/new-run/happy --configuration with_skill --codex <supported-model>
-node src/cli/main.ts report --results C:/new-run --scenarios happy --providers codex
+node .github/tools/src/evals/cli/main.ts observe --packet C:/captured/packets/happy --case C:/reviewed/happy.json --output C:/new-run/happy --configuration with_skill --codex <supported-model>
+node .github/tools/src/evals/cli/main.ts report --results C:/new-run --scenarios happy --providers codex
 ```
 
 Create the parent run directory first; the scenario output directory must not exist. One case with T fixed user turns
@@ -1497,22 +1479,22 @@ not establish that it supports the judgment. Credit delivered results only when 
 proposals. Record ambiguous requirements as unresolved, preserving the original bank and card. Do not copy grader
 judgments into an approval without reviewing them, or manufacture acceptance by rewriting historical results.
 
-Before any paid campaign call, run `./.github/scripts/plugin.sh --validate` in Git Bash from the repository root, then
-perform a cross-skill, read-only comparison of scenario amount and standard. Structural parity is the bar. Do not expand
-a bank for size, weaken a scenario, or use equal word count as the measure. `evals cycle` checks the selected skill's
-bank only. Conformance plus human, read-only review establishes repository-wide structural coverage.
+Before any paid campaign call, run `npm run plugin:validate` from the repository root, then perform a cross-skill,
+read-only comparison of scenario amount and standard. Structural parity is the bar. Do not expand a bank for size,
+weaken a scenario, or use equal word count as the measure. `evals cycle` checks the selected skill's bank only.
+Conformance plus human, read-only review establishes repository-wide structural coverage.
 
 Cross-provider comparison is the recommended default, so these examples select two providers. Each provider flag is
 optional, but at least one of `--claude`, `--codex`, `--copilot`, or `--agy` is required.
 
-Use Node 26 or later and create a fresh temporary output directory, or omit `--out` to use the
+Use Node `>=26.12.1` and create a fresh temporary output directory, or omit `--out` to use the
 [evidence root](#where-evidence-lives). On POSIX shells:
 
 ```bash
 node -e "process.exit(Number(process.versions.node.split('.')[0]) >= 26 ? 0 : 1)"
 out="$(mktemp -d -t agentics-eval-cycle.XXXXXX)"
 snapshot="/absolute/path/to/pre-revision-snapshot"
-node src/cli/main.ts cycle \
+node .github/tools/src/evals/cli/main.ts cycle \
   --skill <skill-name> \
   --baseline "$snapshot" \
   --claude claude-haiku-5-5 \
@@ -1524,11 +1506,11 @@ On PowerShell:
 
 ```powershell
 node -e "process.exit(Number(process.versions.node.split('.')[0]) >= 26 ? 0 : 1)"
-if ($LASTEXITCODE -ne 0) { throw 'Node 26 or later is required' }
+if ($LASTEXITCODE -ne 0) { throw 'Node >=26.12.1 is required' }
 $out = Join-Path ([IO.Path]::GetTempPath()) ('agentics-eval-cycle-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $out | Out-Null
 $snapshot = 'C:\absolute\path\to\pre-revision-snapshot'
-node src/cli/main.ts cycle `
+node .github/tools/src/evals/cli/main.ts cycle `
   --skill <skill-name> `
   --baseline $snapshot `
   --claude claude-haiku-5-5 `
@@ -1623,14 +1605,14 @@ comparison fails, the command also prints `failed run preserved: <path>`. Inspec
 and stderr at that path.
 
 The `evals packet` plus `evals run` path and the `evals cycle` path gather evidence only. A maintainer owns the stamps
-in `.github/evals/skills.yaml`; see the
-[Forge eval workflow](https://github.com/muehz/agentics/blob/main/skills/forge/SKILL.md#eval-mode) for the
+in `.github/evals/skills.yaml`; see the [Forge eval workflow](../../../../../skills/forge/SKILL.md#eval-mode) for the
 recommendation. For a cycle run, write them with [`evals stamp`](#stamp-from-a-cycle-run).
 
 ### Read the paired comparison
 
-Run `node src/cli/main.ts aggregate --results <absolute-paired-run-root>` to read the retained evidence. The manifest
-supplies the selected scenarios and providers. After the current lanes, a complete Codex old-skill comparison prints:
+Run `node .github/tools/src/evals/cli/main.ts aggregate --results <absolute-paired-run-root>` to read the retained
+evidence. The manifest supplies the selected scenarios and providers. After the current lanes, a complete Codex
+old-skill comparison prints:
 
 ```text
 comparison with_skill vs old_skill (codex): complete (4/4 paired)
@@ -1669,16 +1651,16 @@ Preserve descriptive scenario names.
 
 ### Decide keep or revert
 
-`node src/cli/main.ts decide --results <run> [--confirm <run>] [--floor N]` applies the keep-or-revert rule to paired
-runs from `evals cycle` with an `old_skill` control. It refuses a run without `cycle.json`, a run whose `cycle.json`
-records no digest (`<run> records no digest; rerun the cycle`) or no control digest
-(`<run> records no control digest; rerun the cycle`), a current-only run, and a `without_skill` control, which the
-improvement rule above judges instead. With `--confirm`, the two runs must be different directories that record the same
-`kind`, `name`, `digest`, control `digest`, scenarios, and provider/requested-model (including grader provider, grader
-model and subject/grader effort) lanes, and their loaded scorecards must agree on grading method and per-lane effort;
-otherwise `decide` refuses them. Each refusal prints `evals decide: <message>` to stderr and names the run it concerns.
-`decide` reads retained evidence only. It never edits, reverts, or commits, and it exits 0 for every verdict, 1 for a
-refusal, and 2 for an argument error.
+`node .github/tools/src/evals/cli/main.ts decide --results <run> [--confirm <run>] [--floor N]` applies the
+keep-or-revert rule to paired runs from `evals cycle` with an `old_skill` control. It refuses a run without
+`cycle.json`, a run whose `cycle.json` records no digest (`<run> records no digest; rerun the cycle`) or no control
+digest (`<run> records no control digest; rerun the cycle`), a current-only run, and a `without_skill` control, which
+the improvement rule above judges instead. With `--confirm`, the two runs must be different directories that record the
+same `kind`, `name`, `digest`, control `digest`, scenarios, and provider/requested-model (including grader provider,
+grader model and subject/grader effort) lanes, and their loaded scorecards must agree on grading method and per-lane
+effort; otherwise `decide` refuses them. Each refusal prints `evals decide: <message>` to stderr and names the run it
+concerns. `decide` reads retained evidence only. It never edits, reverts, or commits, and it exits 0 for every verdict,
+1 for a refusal, and 2 for an argument error.
 
 A scenario mismatch reports
 `runs evaluated different content: scenarios <scenarios> in <run>, <scenarios> in <confirm>`. Printed lane labels escape
@@ -1725,7 +1707,7 @@ of those differences you accept as noise, and record the pair count, the maximum
 failures, and resume:
 
 ```bash
-node src/cli/main.ts queue --file /abs/path/sweep.queue --jobs 2 --out /abs/path/queue-root [--retries 1] [--probe] [--repo ROOT]
+node .github/tools/src/evals/cli/main.ts queue --file /abs/path/sweep.queue --jobs 2 --out /abs/path/queue-root [--retries 1] [--probe] [--repo ROOT]
 ```
 
 `--file`, `--out`, and `--jobs` (at least 1) are required. Pass an absolute `--out` outside the checkout; a relative
@@ -1925,8 +1907,8 @@ The viewer output is a new HTML file, distinct from the captured run directory. 
 ```bash
 run="/absolute/path/to/captured-run"
 viewer="/absolute/path/to/new-review.html"
-node src/cli/main.ts report --results "$run"
-node src/cli/main.ts view --results "$run" --out "$viewer"
+node .github/tools/src/evals/cli/main.ts report --results "$run"
+node .github/tools/src/evals/cli/main.ts view --results "$run" --out "$viewer"
 ```
 
 In PowerShell:
@@ -1934,8 +1916,8 @@ In PowerShell:
 ```powershell
 $run = 'C:\absolute\path\to\captured-run'
 $viewer = 'C:\absolute\path\to\new-review.html'
-node src/cli/main.ts report --results $run
-node src/cli/main.ts view --results $run --out $viewer
+node .github/tools/src/evals/cli/main.ts report --results $run
+node .github/tools/src/evals/cli/main.ts view --results $run --out $viewer
 ```
 
 `report` requires `--results` and writes Markdown to stdout only. Its optional flags are `--previous`, `--scenarios`,
@@ -2107,17 +2089,16 @@ fixture bundled with the engine under `evals/fixtures/`, in a scenario that `eva
 No protocol observes a commit, a test run, a push, a post, or any other external effect, so no criterion requires one to
 have happened. Starting state, command output, and service responses are fixture facts in the scenario.
 
-The [bank README](https://github.com/muehz/agentics/blob/main/.github/evals/skills/README.md) gives the bank format, and
-its section
-[What a criterion may name](https://github.com/muehz/agentics/blob/main/.github/evals/skills/README.md#what-a-criterion-may-name)
-applies these limits to a criterion.
+The [bank README](../../../../evals/skills/README.md) gives the bank format, and its section
+[What a criterion may name](../../../../evals/skills/README.md#what-a-criterion-may-name) applies these limits to a
+criterion.
 
 ## Changing a pinned bank
 
 A pinned bank (`.github/evals/skills/<name>.md`) stays frozen through a baseline and its revision loop. The
-[Change rule](https://github.com/muehz/agentics/blob/main/.github/evals/skills/README.md#change-rule) section of the
-bank README says when a bank changes and how an edit is made. The steps below add who proposes the change, who approves
-it, and what it does to stamps and comparisons. A fix agent, an evaluator, or a runner never edits a bank.
+[Change rule](../../../../evals/skills/README.md#change-rule) section of the bank README says when a bank changes and
+how an edit is made. The steps below add who proposes the change, who approves it, and what it does to stamps and
+comparisons. A fix agent, an evaluator, or a runner never edits a bank.
 
 **Triggers.** Propose a change when one of these appears:
 
@@ -2173,12 +2154,12 @@ that version only.
 required way to record a skill that `evals cycle` evaluated. Native-dispatch runs have no `evals stamp`: a maintainer
 edits the entry by hand. `last-evaluated` is the run date (`YYYY-MM-DD`). `eval-status` is `passing` or
 `needs-revision`, taken from Forge's most recent recommendation in the
-[Forge eval workflow](https://github.com/muehz/agentics/blob/main/skills/forge/SKILL.md#eval-mode). For a skill,
-`eval-digest` is the `evals digest --skill <name>` value captured before the run and confirmed unchanged after it; if it
-changed, rerun before claiming `passing`. If no scenarios ran, do not advance `last-evaluated` or refresh `eval-digest`.
+[Forge eval workflow](../../../../../skills/forge/SKILL.md#eval-mode). For a skill, `eval-digest` is the
+`evals digest --skill <name>` value captured before the run and confirmed unchanged after it; if it changed, rerun
+before claiming `passing`. If no scenarios ran, do not advance `last-evaluated` or refresh `eval-digest`.
 
 ```text
-node src/cli/main.ts stamp --results <run-dir> --skill <name>
+node .github/tools/src/evals/cli/main.ts stamp --results <run-dir> --skill <name>
 ```
 
 It reads the run's `cycle.json` and cards, requiring each card's `with_skill` configuration and requested model, and
@@ -2235,7 +2216,7 @@ matching the current checkout. The entry records this digest beside `last-evalua
 with the shared read-only command (the same command works in Bash and PowerShell):
 
 ```text
-node src/cli/main.ts digest --skill <name>
+node .github/tools/src/evals/cli/main.ts digest --skill <name>
 ```
 
 Capture the digest before the run, then compute it again before stamping. A cycle records the digest it evaluated in
@@ -2298,16 +2279,15 @@ symlink caught by the required bank precheck aborts the audit (exit 2).
 
 ## Bundled fixtures
 
-The artifact sources that `cycle` stages ship with the engine, at `fixtures/<skill>/<source>` in this repository.
-Disposable workspace smoke fixtures also ship here at `fixtures/<skill>/<case>/` (see
+The artifact sources that `cycle` stages ship with the engine at `.github/tools/src/evals/fixtures/<skill>/<source>`.
+Disposable workspace smoke fixtures also live there at `.github/tools/src/evals/fixtures/<skill>/<case>/` (see
 [Disposable temp-repo workspace execution](#disposable-temp-repo-workspace-execution)). The engine locates the directory
-from its own files, so a run never reads `evals/fixtures/` from the checkout it evaluates, and Agentics keeps none. A
-skill's bank names a source by the path `evals/fixtures/<skill>/<source>`, the name Agentics banks already use; the bank
-stays in Agentics and the bytes stay here.
+from its own files, so a run never reads `evals/fixtures/` from the checkout it evaluates. A skill's bank names a source
+by the logical path `evals/fixtures/<skill>/<source>`, while the fixture bytes stay under
+`.github/tools/src/evals/fixtures/`.
 
-- **Pinning.** The engine release pins the bytes. A change to a bundled fixture changes the inputs of the scenarios that
-  stage it, so it is reviewed like a bank change, and `src/cycle/bundled-fixtures.test.ts` pins the SHA-256 of each
-  file.
+- **Pinning.** A change to a bundled fixture changes the inputs of the scenarios that stage it, so it is reviewed like a
+  bank change, and `.github/tools/src/evals/cycle/bundled-fixtures.test.ts` pins the SHA-256 of each file.
 - **Digest.** The skill digest does not cover fixtures, so it depends only on the evaluated checkout, and two engine
   releases that differ only in a fixture compute the same digest. The run record carries the SHA-256 of each staged
   source, and `cycle` checks before launch that the staged bytes equal the bundled ones.
@@ -2344,9 +2324,8 @@ strictly: an unknown key, a duplicate key, or a value outside its shape fails th
 `SKILL.md` for the old `last-evaluated`, `eval-status`, and `eval-digest` keys. A new skill starts at
 `last-evaluated: never` and `eval-status: not-run`.
 
-Evaluated entries (`passing` and `needs-revision`) accept `grading-method` values `self-graded-v1` and
-`separate-provider-v1`. An omitted method on an evaluated entry reads as `self-graded-v1`. A `not-run` entry must omit
-`grading-method`.
+Evaluated entries (`passing` and `needs-revision`) require `grading-method: separate-provider-v1` (the sole valid
+grading method). A `not-run` entry must omit `grading-method`.
 
 `settings` holds the Copilot lane's model and CLI version. `evals baseline` and `evals dispatch` take the model from
 `--model`, then `EVAL_MODEL`, then `settings.copilot-model`, and refuse when none is available. `evals dispatch run`
@@ -2357,9 +2336,7 @@ cannot choose the model or CLI version. The workflow's optional `model` input ta
 `settings.copilot-model`, while the revision under evaluation still cannot choose the model.
 
 `evals stamps` reads each skill's status from the record in both trees. When either tree predates the file, it prints
-`not comparable: <side> predates .github/evals/skills.yaml; merge or rebase main` and exits 0. For skills present and
-evaluated in both revisions, it lists differing methods in the `Incomparable grading methods` table. The columns are
-`Skill`, `Base method`, and `Head method`, in skill-name byte order. A cross-method reset appears in both sections.
+`not comparable: <side> predates .github/evals/skills.yaml; merge or rebase main` and exits 0.
 
 ## Run a cross-provider spot check
 
@@ -2369,7 +2346,7 @@ replace a structured `forge eval` run and does not earn an `eval-status` stamp.
 1. Build one packet per scenario in a writable workspace artifact directory:
 
     ```bash
-    node src/cli/main.ts packet --skill review --scenario happy --out docs/evals/packets/happy
+    node .github/tools/src/evals/cli/main.ts packet --skill review --scenario happy --out docs/evals/packets/happy
     ```
 
     The packet holds the target `SKILL.md`, its pinned bank, the rubric, and every file the target references. A
@@ -2398,7 +2375,7 @@ replace a structured `forge eval` run and does not earn an `eval-status` stamp.
 2. Start any selected providers concurrently:
 
     ```bash
-    node src/cli/main.ts run \
+    node .github/tools/src/evals/cli/main.ts run \
       --packet docs/evals/packets/happy \
       --claude <model> \
       --codex <model> \
@@ -2438,7 +2415,7 @@ replace a structured `forge eval` run and does not earn an `eval-status` stamp.
 3. Aggregate the retained lanes once every scenario has run:
 
     ```bash
-    node src/cli/main.ts aggregate --results docs/evals/results
+    node .github/tools/src/evals/cli/main.ts aggregate --results docs/evals/results
     ```
 
     It reads `<results>/<scenario>/<provider>.scorecard.json` for the selected scenarios and providers (override with

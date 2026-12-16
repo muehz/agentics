@@ -1,14 +1,14 @@
 # Engine contract
 
-This package (`.github/tools/evals/`) owns the eval engine. The enclosing `muehz/agentics` repository owns the data the
-engine reads: its skills, the scenario banks and the eval record. This document states what Agentics's conformance and
-workflows rely on, and what counts as a breaking change to retained evidence or digests. The
-[engine reference](ENGINE.md) documents each command in full; this page lists the contract Agentics depends on.
+`.github/tools/src/evals/` is a module of the `.github/tools` npm workspace and owns the eval engine. `.github/evals/`
+and `skills/` own the data the engine reads: the skills, the scenario banks and the eval record. This document states
+what Agentics's conformance and workflows rely on, and what counts as a breaking change to retained evidence or digests.
+The [engine reference](ENGINE.md) documents each command in full; this page lists the contract Agentics depends on.
 
 ## Compatibility
 
-The engine lives in-repo under `.github/tools/evals/` and is always invoked directly at the current commit (there is no
-separate engine release or commit pin). A change is breaking when a current Agentics checkout or retained evidence
+The engine lives in-repo under `.github/tools/src/evals/` and is always invoked directly at the current commit (there is
+no separate engine release or commit pin). A change is breaking when a current Agentics checkout or retained evidence
 format that passed previously could fail, or get a different digest or answer, with the new engine. That includes:
 
 - removing or renaming a command, an option, an environment variable, or the entry point listed below;
@@ -19,19 +19,18 @@ format that passed previously could fail, or get a different digest or answer, w
 
 ## Running the engine from Agentics
 
-Agentics runs the engine directly from source under `.github/tools/evals/`, not from an installed package: Node refuses
-to strip TypeScript types under `node_modules`, and the engine has no build step.
+Agentics runs the engine directly from source under `.github/tools/src/evals/` with no build step, sharing the single
+`.github/tools` npm workspace.
 
-- **Location.** `.github/tools/evals/` inside the Agentics repository.
-- **Requirements.** Node 26 or later and npm 12.2.2 or later. Run `npm ci --ignore-scripts` inside
-  `.github/tools/evals/` before running provider lanes or the engine's test suite (`evals check` also works using the
-  root `node_modules/yaml`).
+- **Location.** `.github/tools/src/evals/` inside the `.github/tools` workspace.
+- **Requirements.** Node `>=26.12.1` and npm `>=12.2.2`. Run `npm ci --ignore-scripts` at the repository root before
+  running `evals check`, provider lanes, or `npm run test:evals`.
 - **Command.** From the Agentics checkout,
-  `node .github/tools/evals/src/cli/main.ts <command> --repo <agentics> [options]`. Without `--repo`, most commands use
+  `node .github/tools/src/evals/cli/main.ts <command> --repo <agentics> [options]`. Without `--repo`, most commands use
   the nearest directory at or above the working directory that holds `.claude-plugin/plugin.json`. `settings` and
   `dispatch` require `--repo`.
 - **Trust.** The engine that audits an Agentics checkout must not come from that checkout. Agentics's conformance runs
-  `.github/tools/evals/src/cli/main.ts` from the trusted auditor checkout, never a path read from the checkout under
+  `.github/tools/src/evals/cli/main.ts` from the trusted auditor checkout, never a path read from the checkout under
   audit.
 
 ### Supported process profiles
@@ -61,8 +60,9 @@ before launching any provider process with a `PosixProcessCapabilityError` namin
 | `trigger --fleet [--split development\|holdout] --repo <agentics> [lane options] [--out <dir>]`            | Trigger collisions across skills                         | The fleet results directory                                          |
 | `cycle`, `packet`, `run`, `observe`, `aggregate`, `report`, `view`, `decide`, `queue`, `baseline`, `proof` | Authors evaluating a skill change                        | The files each command writes, as the engine reference describes     |
 
-`node src/cli/main.ts` with no command prints the usage of the commands above. Options that usage lists are part of the
-contract. The top-level usage stays byte-for-byte stable. Use `quality --help` for the separate offline commands.
+`node .github/tools/src/evals/cli/main.ts` with no command prints the usage of the commands above. Options that usage
+lists are part of the contract. The top-level usage stays byte-for-byte stable. Use `quality --help` for the separate
+offline commands.
 
 ### Trigger evaluation
 
@@ -82,8 +82,8 @@ rejected preflight or missing provider executable exits 3.
 
 ### Optional offline quality checks
 
-The consuming repository owns an optional [quality suite](ENGINE.md#offline-quality-suites). No Agentics checkout,
-provider or change to existing banks is required. Quality results leave scores and stamp eligibility unchanged.
+An optional [quality suite](ENGINE.md#offline-quality-suites) can be checked offline without an Agentics checkout,
+provider, or change to existing banks. Quality results leave scores and stamp eligibility unchanged.
 
 - `quality check --suite DIR` validates all three files and emits version 1, operation `check`, the suite SHA-256,
   counts and group dispositions.
@@ -187,9 +187,9 @@ The existing scorecard output path holds only a validated grader result. The eng
 includes the provider runtime's `resolved_model` when available. When the grader model differs from the subject model,
 `cycle.json`, `configurations.json`, scorecards, and failure records also record `grader_model` distinctly alongside
 `requested_model` (which always stays the subject's requested model). The card's `reported_model` comes from the
-grader's response. A retained model-scored card with no `grading` field reads as `self-graded-v1`. If `grading` is
-present, it must be a complete `separate-provider-v1` object. Its subject provider and requested model must match the
-card. The subject remains the lane key. A different grading CLI is stored as `grader_provider` on the cycle and
+grader's response. Every retained model-scored card requires a complete `separate-provider-v1` `grading` object
+(observation and scoreless scorecards are exempt from `grading`). Its subject provider and requested model must match
+the card. The subject remains the lane key. A different grading CLI is stored as `grader_provider` on the cycle and
 configuration provider entries, failures, and dispatch record. Absence on a roster means the subject CLI. The scorecard
 records the judge in `grading.grader.provider`. Existing evidence remains read-only.
 
@@ -208,11 +208,10 @@ differing grader providers as `incompatible: grader provider differs`, differing
 `incompatible: grader model differs` or differing subject/grader effort as
 `incompatible: <provider> <role> effort differs (baseline <...>, candidate <...>)`.
 
-`stamp` requires a verified grading method and records it as `grading-method` in the evaluated
-`.github/evals/skills.yaml` entry. Evaluated entries accept `self-graded-v1` and `separate-provider-v1`. An omitted
-method on an evaluated entry reads as `self-graded-v1`. A `not-run` entry must omit the field. For skills present and
-evaluated in both revisions, `stamps` lists differing methods in its `Incomparable grading methods` table. A
-cross-method reset still appears in the reset section. See the [two-stage grading guide](ENGINE.md#two-stage-grading).
+`stamp` requires a verified `separate-provider-v1` grading method and records `grading-method: separate-provider-v1` in
+the evaluated `.github/evals/skills.yaml` entry. Evaluated entries (`passing` and `needs-revision`) require
+`grading-method: separate-provider-v1` as the sole valid method; a `not-run` entry must omit the field. See the
+[two-stage grading guide](ENGINE.md#two-stage-grading).
 
 ### Optional Workspace hooks
 
@@ -258,7 +257,7 @@ matching V2 digest can restore a pass. There is no V1 fallback or automatic migr
 ## Data the engine owns
 
 The engine ships the artifact fixtures that `cycle` stages. They live under
-`.github/tools/evals/fixtures/<skill>/<source>` ([Bundled fixtures](ENGINE.md#bundled-fixtures)). A bank in Agentics
+`.github/tools/src/evals/fixtures/<skill>/<source>` ([Bundled fixtures](ENGINE.md#bundled-fixtures)). A bank in Agentics
 names a source as `evals/fixtures/<skill>/<source>`. The engine resolves that identity to its own files and ignores any
 `evals/fixtures/` directory in the Agentics checkout. Changing a bundled fixture changes what a scenario stages, so it
 is a breaking change under [Compatibility](#compatibility) when a recorded result could differ.
@@ -272,5 +271,5 @@ failure. Missing declared outputs follow the existing capture and grading rules.
 ## Changing this contract
 
 A pull request that changes anything on this page updates the affected callers, tests, and eval record in the same pull
-request and runs full validation (`npm test` inside `.github/tools/evals/` with `AGENTICS_CHECKOUT` set to the repo
-root, plus `npm run plugin:validate`).
+request and runs full validation (`npm run test:evals`, `npm run test:typecheck`, `npm run format:check`,
+`npm run test:boundaries`, and `npm run plugin:validate`).

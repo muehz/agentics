@@ -7,6 +7,11 @@ this project.
 
 The hook executables under `hooks/bin/` are built with the Go toolchain and include the Go runtime and standard library.
 
+The encoding helpers under `.github/tools/src/evals/encoding/`, platform helpers under
+`.github/tools/src/evals/platform/`, and native Windows filesystem adapters under `.github/tools/src/evals/storage/`
+adapt Go 1.27.3 standard-library routines and generated Unicode tables. The adapted Windows filesystem sources carry
+Copyright 2024 The Go Authors. All rights reserved. The BSD-style license below applies to these adaptations as well.
+
 Full license text from <https://go.dev/LICENSE>:
 
 > Copyright 2009 The Go Authors.

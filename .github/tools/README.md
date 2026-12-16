@@ -6,8 +6,10 @@ Maintainer-only dev tools. Nothing here ships in the plugin.
 
 Maintainer scripts and their tests live in `.github/tools/src/scripts/`. Use erasable TypeScript and `node:test`. Follow
 the repository's [supported Node and npm versions](../../CONTRIBUTING.md#prerequisites). Node runs the files directly
-without a build step. Update script callers and fixtures when changing them. The `node-test.ts` launcher runs the tools
-workspace tests with at least four test files at once.
+without a build step. Update script callers and fixtures when changing them. The unified `node-test.ts` launcher runs
+both the tools suite (`npm run test:tools`) and the eval engine suite (`npm run test:evals`), supporting test-file
+concurrency (`AGX_TEST_CONCURRENCY` / `AGENTICS_TEST_CONCURRENCY`), sharding (`AGENTICS_TEST_SHARD`), per-test timeouts,
+and process-concurrency caps.
 
 Run `npm run test:tools` and `npm run test:typecheck` for changes. The tools suite needs the Go version pinned in
 `hooks/go/go.mod` for script test fixtures. Go mutation baselines set `GOTOOLCHAIN=local`, so put the pinned Go
@@ -88,11 +90,11 @@ absolute, or the domain ends in an audit error. `probes` installs the checkout i
 check: unset or empty is off, a negative value is off, and a value that is not an integer is an audit error.
 
 The `eval-check` family of `skills` runs `evals check` as a child process from the in-repo eval engine under the suite's
-own trusted checkout: `<trusted>/.github/tools/evals/src/cli/main.ts`, found from this module's location and never from
+own trusted checkout: `<trusted>/.github/tools/src/evals/cli/main.ts`, found from this module's location and never from
 `--repo`. The checkout being audited therefore cannot supply the script. A missing engine entry or missing `yaml`
-dependency is an audit error: run `npm ci --ignore-scripts` at the repository root (or inside `.github/tools/evals/`).
-`AGX_CONFORMANCE_EVALS_CLI` replaces the script with the path it names, resolved against the working directory. It is a
-test seam; the audited checkout cannot set it and CI does not.
+dependency is an audit error: run `npm ci --ignore-scripts` at the repository root. `AGX_CONFORMANCE_EVALS_CLI` replaces
+the script with the path it names, resolved against the working directory. It is a test seam; the audited checkout
+cannot set it and CI does not.
 
 ### Skill standards baseline
 
@@ -240,3 +242,38 @@ and exits `0` (no failures), `1` (failures), or `2` (`tsc` could not run). `npm 
 are in [`docs/ARCHITECTURE.md`](../../docs/ARCHITECTURE.md#area-boundaries).
 
     npm run test:boundaries
+
+## evals
+
+`.github/tools/src/evals/` is the in-repo eval engine module, sharing the single `.github/tools` npm workspace and root
+`npm ci --ignore-scripts` install (`yaml` and `koffi`). Node `>= 26.12.1` runs `cli/main.ts` directly from erasable
+TypeScript with no build step:
+
+    node .github/tools/src/evals/cli/main.ts <verb>
+    npm run test:evals
+
+`npm run test:evals` verifies no tracked `.js` files exist under `src/evals/` (`check-tracked-javascript.ts`) and runs
+the engine test suite through the unified `src/scripts/node-test.ts` launcher. See
+[`src/evals/README.md`](src/evals/README.md) and [`src/evals/docs/README.md`](src/evals/docs/README.md) for commands,
+contract, architecture, and reference documentation.
+
+The engine operates under these principles:
+
+- **Engine code and eval data stay separated.** Skills (`skills/`), scenario banks (`.github/evals/skills/`), workspace
+  smoke banks (`.github/evals/workspace/`), and the eval record (`.github/evals/skills.yaml`) live outside
+  `.github/tools/src/evals/` so they evolve beside the skills they measure; `src/evals/` owns the program, its bundled
+  fixtures (`src/evals/fixtures/`), and the [contract](src/evals/docs/CONTRACT.md).
+- **Contract boundary.** Conformance and maintainer workflows rely only on what `src/evals/docs/CONTRACT.md` specifies
+  (commands, options, line formats, data layout, exit statuses); internal modules may change freely.
+- **Trusted auditor execution.** Conformance runs `.github/tools/src/evals/cli/main.ts` from the trusted auditor
+  checkout (never from `--repo`), and bundled fixtures resolve from the engine's own `fixtures/` directory for the same
+  reason.
+- **Run from source with few pinned dependencies.** Sources use erasable TypeScript with no build step and depend at
+  runtime only on pinned `yaml` and `koffi`.
+- **Evidence over assertion.** Grading verbs retain the packet, provider outputs, and validated scorecard; results that
+  cannot be reconstructed from retained evidence do not count, and tests pin encodings, diagnostics, and native host
+  behavior.
+- **Paid runs are a person's decision.** CI (`.github/workflows/evals-ci.yml`) runs typecheck, formatting, boundary
+  checks, and tests without Go and never calls a paid provider.
+- **Native platform verification.** Process and filesystem code under `src/evals/process`, `src/evals/storage`, and
+  `src/evals/platform` is verified on Windows and macOS via `.github/workflows/evals-native.yml` before merge.

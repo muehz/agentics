@@ -40,13 +40,13 @@ Run `npm ci --ignore-scripts` from the repository root.
   the Go and TypeScript test suites.
 
 Both commands print a timing summary and run the in-repo eval conformance rules through
-[`.github/tools/evals/`](.github/evals/README.md#the-in-repo-eval-engine). See
+[`.github/tools/src/evals/`](.github/evals/README.md#the-in-repo-eval-engine). See
 [host-specific failures](CONTRIBUTING.md#known-host-traps) and [healthy output](CONTRIBUTING.md#healthy-output) for
 troubleshooting.
 
 ### Skill changes need evaluation
 
-Evaluate new skills and behavior changes with the [in-repo eval engine](.github/tools/evals/README.md), the coding
+Evaluate new skills and behavior changes with the [in-repo eval engine](.github/tools/src/evals/README.md), the coding
 tool's eval runner, or both. Report the results in the pull request's `## Verification`.
 [Evaluate a proposed skill change](CONTRIBUTING.md#evaluate-a-proposed-skill-change) defines what counts.
 
@@ -76,9 +76,10 @@ Run commands from the repository root.
 | Install this checkout into local CLIs               | `npm run plugin:setup`                                                                                           |
 | List installed plugins and marketplaces             | `npm run plugin:status`                                                                                          |
 | Remove local plugins and restore remote ones        | `npm run plugin:teardown`                                                                                        |
-| Run the in-repo eval engine                         | `node .github/tools/evals/src/cli/main.ts <verb>`                                                                |
+| Run the in-repo eval engine                         | `node .github/tools/src/evals/cli/main.ts <verb>`                                                                |
 | Test hooks                                          | `npm run test:hooks`                                                                                             |
 | Test the TypeScript tools                           | `npm run test:tools`                                                                                             |
+| Test the eval engine                                | `npm run test:evals`                                                                                             |
 | Check TypeScript types                              | `npm run test:typecheck`                                                                                         |
 | Check area boundaries                               | `npm run test:boundaries`                                                                                        |
 | Format the repository                               | `npm run format`                                                                                                 |

@@ -32,8 +32,9 @@ did.
 
 **Scorecard**: The graded result of one lane, with its scores and its grading method.
 
-**Grading method**: How a scorecard was graded: `self-graded-v1` for results from before the separate grader, and
-`separate-provider-v1` for the subject and grader as separate calls. Scores compare only within one method.
+**Grading method**: How a model-scored scorecard was graded. `separate-provider-v1` (subject and grader as separate
+calls) is the sole valid grading method for evaluated stamps and model-scored scorecards; `not-run` stamps omit
+`grading-method`, and observation or scoreless scorecards are exempt from `grading`.
 
 **Digest**: A 64-character SHA-256 hash of input paths and content. [V2](docs/ENGINE.md#content-digest-contract)
 includes a skill's `SKILL.md`, all its `references/`, its bank and the guidance its packet selects within the depth
@@ -44,8 +45,8 @@ limit, including linked scripts, templates and shared files.
 **Stamp**: A skill's entry in the eval record. An evaluation records its status, date, digest and grading method. A
 reset to `not-run` keeps the historical date and digest and drops the grading method.
 
-**Bundled fixture**: An artifact source the engine ships under `fixtures/` and stages for a scenario. A bank names it as
-`evals/fixtures/<skill>/<source>`.
+**Bundled fixture**: An artifact or workspace fixture the engine ships under `.github/tools/src/evals/fixtures/` and
+stages for a scenario. A bank names it as `evals/fixtures/<skill>/<source>`.
 
 **Contract**: [`docs/CONTRACT.md`](docs/CONTRACT.md), the parts of the engine Agentics relies on and the rule for what
 is a breaking change.

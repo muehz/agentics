@@ -3,25 +3,24 @@
 This directory holds Agentics's eval data: the pinned development scenario banks under [`skills/`](skills/README.md),
 unseen holdout scenario banks under [`holdout/`](holdout/README.md), workspace smoke banks under
 [`workspace/`](workspace/README.md), and the eval record `skills.yaml`. The eval engine and the fixtures it stages live
-in-repo under [`.github/tools/evals/`](../tools/evals/README.md).
+in-repo under [`.github/tools/src/evals/`](../tools/src/evals/README.md).
 
 ## The in-repo eval engine
 
-Agentics runs the eval engine directly from `.github/tools/evals/` at the current commit. Node will not strip TypeScript
-types under `node_modules`, so the engine is kept as a standalone package under `.github/tools/evals/` rather than
-installed as an npm dependency. The engine needs Node 26 or later and npm 12.2.2 or later.
+Agentics runs the eval engine directly from `.github/tools/src/evals/` at the current commit, as a tools module inside
+the single `.github/tools` npm workspace. Node `>=26.12.1` and npm `>=12.2.2` run the erasable TypeScript sources
+directly with no build step. Install the workspace dependencies once from the repository root:
 
 ```sh
-npm ci --ignore-scripts --prefix .github/tools/evals
+npm ci --ignore-scripts
 ```
 
 Run the CLI from the Agentics root. Without `--repo`, a verb reads the nearest Agentics checkout at or above the working
 directory; `settings` and `dispatch` require `--repo`. In this README, `evals <verb>` means
-`node .github/tools/evals/src/cli/main.ts <verb>`, run from the Agentics root, and a path under `src/` names a file in
-`.github/tools/evals/`. The [CLI contract](#cli-contract) below covers packet creation, cycles, dispatch, and baseline
-comparison.
+`node .github/tools/src/evals/cli/main.ts <verb>`, run from the Agentics root. The [CLI contract](#cli-contract) below
+covers packet creation, cycles, dispatch, and baseline comparison.
 
-`npm run plugin:validate` runs `evals check` through `.github/tools/evals/src/cli/main.ts` as part of the conformance
+`npm run plugin:validate` runs `evals check` through `.github/tools/src/evals/cli/main.ts` as part of the conformance
 `skills` domain on every run, including CI.
 
 No CI job runs these evaluations. The author of a pull request that adds or changes a skill runs them with this engine
@@ -38,12 +37,12 @@ or with a coding tool's own eval tooling, then reports the results in the pull r
 `evals stamps --base <ref> --head <ref>` reports stamp and digest changes for skills. The engine revision pins the
 staged artifact sources separately from each skill's digest.
 
-`evals check [--repo ROOT] [--json]` runs the eval conformance rules (the record, digest, and bank rules in `src/rules`)
-against a checkout. It exits 0 when no rule fails, 1 when rule failures are found, and 2 when the audit cannot run. With
-`--json` it prints one `{"rule","path","message"}` object per failure, then exactly one closing line:
-`{"done":true,"failures":N}` for a completed audit, or `{"error":"<cause>"}` when it cannot run. A flag error prints
-only a stderr diagnostic and no closing line. The conformance skills domain runs it as a subprocess. The rules live in
-`src/rules`.
+`evals check [--repo ROOT] [--json]` runs the eval conformance rules (the record, digest, and bank rules in
+`.github/tools/src/evals/rules`) against a checkout. It exits 0 when no rule fails, 1 when rule failures are found, and
+2 when the audit cannot run. With `--json` it prints one `{"rule","path","message"}` object per failure, then exactly
+one closing line: `{"done":true,"failures":N}` for a completed audit, or `{"error":"<cause>"}` when it cannot run. A
+flag error prints only a stderr diagnostic and no closing line. The conformance skills domain runs it as a subprocess.
+The rules live in `.github/tools/src/evals/rules`.
 
 Evaluation digests include input paths. Moving a bank invalidates its previous stamp even when the scenarios are
 unchanged. Mark a previously passing evaluation `not-run` and retain its old digest and date until a new evaluation
@@ -69,8 +68,8 @@ skill's rules reliably, stronger models should too. A skill passes only when bot
 For example, run a Haiku subject with an Antigravity judge or run both roles through Antigravity:
 
 ```sh
-node .github/tools/evals/src/cli/main.ts cycle --skill handoff --baseline none --claude claude-haiku-5-5 --claude-grader-provider agy --claude-grader gemini-4-neon --out .github/evals/runs/handoff-haiku-neon
-node .github/tools/evals/src/cli/main.ts cycle --skill handoff --baseline none --agy gemini-4-hydrogen --agy-grader gemini-4-neon --out .github/evals/runs/handoff-hydrogen-neon
+node .github/tools/src/evals/cli/main.ts cycle --skill handoff --baseline none --claude claude-haiku-5-5 --claude-grader-provider agy --claude-grader gemini-4-neon --out .github/evals/runs/handoff-haiku-neon
+node .github/tools/src/evals/cli/main.ts cycle --skill handoff --baseline none --agy gemini-4-hydrogen --agy-grader gemini-4-neon --out .github/evals/runs/handoff-hydrogen-neon
 ```
 
 The judge receives the grading key, responses and captured evidence. Choose a provider permitted to receive them. Keep
@@ -94,12 +93,12 @@ Luna and Haiku on Copilot as separate cycles or queue entries.
 
 ## CLI contract
 
-The sections below define the `evals` command contract in `src/cli`, from packet creation through cycles, evidence,
-stamps, and cross-provider spot checks.
+The sections below define the `evals` command contract in `.github/tools/src/evals/cli`, from packet creation through
+cycles, evidence, stamps, and cross-provider spot checks.
 
 ## Progress stream
 
-`--progress` is accepted only by the TypeScript CLI (`node .github/tools/evals/src/cli/main.ts`). The retired Go binary
+`--progress` is accepted only by the TypeScript CLI (`node .github/tools/src/evals/cli/main.ts`). The retired Go binary
 had no such flag, and the comparison never passes it. Without the flag, every verb's output, exit code, and files are
 unchanged. The flag is hidden: it is not in any verb's `-h` output.
 
@@ -306,13 +305,13 @@ Packet and selection are offline; queue starts providers when its cycle entries 
 **Build one packet:**
 
 ```bash
-node .github/tools/evals/src/cli/main.ts packet --skill challenge --scenario happy --configuration with_skill --out /private/tmp/agentics-evals/challenge-happy
+node .github/tools/src/evals/cli/main.ts packet --skill challenge --scenario happy --configuration with_skill --out /private/tmp/agentics-evals/challenge-happy
 ```
 
 **Select an explicit fleet without calling providers:**
 
 ```bash
-node .github/tools/evals/src/cli/main.ts dispatch select --repo . --skills 'challenge,forge,routing' --model gpt-6-luna
+node .github/tools/src/evals/cli/main.ts dispatch select --repo . --skills 'challenge,forge,routing' --model gpt-6-luna
 ```
 
 The JSON lists selected and omitted names. Selection accepts explicit names and caps the selected group at three; it
@@ -331,7 +330,7 @@ EOF
 Then run:
 
 ```bash
-node .github/tools/evals/src/cli/main.ts queue --file /private/tmp/agentics-evals/fleet.queue --jobs 2 --retries 1 --out /private/tmp/agentics-evals/queue --repo .
+node .github/tools/src/evals/cli/main.ts queue --file /private/tmp/agentics-evals/fleet.queue --jobs 2 --retries 1 --out /private/tmp/agentics-evals/queue --repo .
 ```
 
 Each non-comment line is one cycle; the queue owns its output root and records attempts for resume and review. Queue
@@ -341,7 +340,7 @@ spaces.
 **Report a retained run:**
 
 ```bash
-node .github/tools/evals/src/cli/main.ts report --results /private/tmp/agentics-evals/queue/skill-challenge-HASH/attempt-1
+node .github/tools/src/evals/cli/main.ts report --results /private/tmp/agentics-evals/queue/skill-challenge-HASH/attempt-1
 ```
 
 Replace `HASH` with the actual eight-character entry suffix printed or recorded by the queue. `report` reads retained
@@ -388,10 +387,11 @@ a portable path, two entries whose paths differ only in case, or `--repo` below 
 preflight. Without `--ref`, packets build from the checkout. `trigger` refuses `--ref`. The engine runs from source with
 no build step, but it still reads files from the checkout after it starts: each verb's module loads when the verb
 starts, and several verbs (`report`, `view`, `aggregate`, `decide`, `stamp`) load more modules later. Every Windows
-provider launch uses `src/process/windows-launcher.ps1` and its pre-adoption recovery helper `windows-cleanup.ps1` from
-the checkout. Windows managed completion waits for every owned Job member or reports incomplete cleanup. The first
-managed launch on Linux reads `src/process/vectors/linux-glibc-x64.json`. An edit to `.github/tools/evals/src` in the
-same checkout can therefore reach a queued run, so run a long queue from a separate worktree if you plan to edit engine
+provider launch uses `.github/tools/src/evals/process/windows-launcher.ps1` and its pre-adoption recovery helper
+`windows-cleanup.ps1` from the checkout. Windows managed completion waits for every owned Job member or reports
+incomplete cleanup. The first managed launch on Linux reads
+`.github/tools/src/evals/process/vectors/linux-glibc-x64.json`. An edit to `.github/tools/src/evals/` in the same
+checkout can therefore reach a queued run, so run a long queue from a separate worktree if you plan to edit engine
 source concurrently.
 
 Every cycle writes `cycle.json` beside its results before the first provider starts: `version`, `kind` (`skill`),
@@ -470,7 +470,7 @@ must be 1. Paths must be portable relative paths. Outputs must be under `outputs
 paths, including case variants. Sources cannot be `prompt.md`, `_eval`, `evals`, `.claude/evals`, or any path beneath
 those names, ignoring case. Sources under `outputs/` are also refused. Fenced examples do not declare artifacts.
 
-Source bytes come from `.github/tools/evals/fixtures/<skill>/<source>`. Banks and diagnostics use the logical name
+Source bytes come from `.github/tools/src/evals/fixtures/<skill>/<source>`. Banks and diagnostics use the logical name
 `evals/fixtures/<skill>/<source>`. A missing fixture fails before any provider call with
 `<bank>: scenario <scenario>: artifact source evals/fixtures/<skill>/<source>: <error>`. A malformed entry reports:
 
@@ -544,8 +544,8 @@ case/configuration; it does not certify a pair's comparability or select a snaps
 claiming paired improvement; different case digests require a field-by-field comparison, not an assumption of parity.
 
 ```powershell
-node .github/tools/evals/src/cli/main.ts observe --packet C:/captured/packets/happy --case C:/reviewed/happy.json --output C:/new-run/happy --configuration with_skill --codex <supported-model>
-node .github/tools/evals/src/cli/main.ts report --results C:/new-run --scenarios happy --providers codex
+node .github/tools/src/evals/cli/main.ts observe --packet C:/captured/packets/happy --case C:/reviewed/happy.json --output C:/new-run/happy --configuration with_skill --codex <supported-model>
+node .github/tools/src/evals/cli/main.ts report --results C:/new-run --scenarios happy --providers codex
 ```
 
 Create the parent run directory first; the scenario output directory must not exist. One case with T fixed user turns
@@ -661,14 +661,14 @@ Conformance plus human, read-only review establishes repository-wide structural 
 Cross-provider comparison is the recommended default, so these examples select two providers. Each provider flag is
 optional, but at least one of `--claude`, `--codex`, or `--copilot` is required.
 
-Use Node 26 or later and create a fresh temporary output directory, or omit `--out` to use the
+Use Node `>=26.12.1` and create a fresh temporary output directory, or omit `--out` to use the
 [evidence root](#where-evidence-lives). On POSIX shells:
 
 ```bash
 node -e "process.exit(Number(process.versions.node.split('.')[0]) >= 26 ? 0 : 1)"
 out="$(mktemp -d -t agentics-eval-cycle.XXXXXX)"
 snapshot="/absolute/path/to/pre-revision-snapshot"
-node .github/tools/evals/src/cli/main.ts cycle \
+node .github/tools/src/evals/cli/main.ts cycle \
   --skill <skill-name> \
   --baseline "$snapshot" \
   --claude claude-haiku-5-5 \
@@ -680,11 +680,11 @@ On PowerShell:
 
 ```powershell
 node -e "process.exit(Number(process.versions.node.split('.')[0]) >= 26 ? 0 : 1)"
-if ($LASTEXITCODE -ne 0) { throw 'Node 26 or later is required' }
+if ($LASTEXITCODE -ne 0) { throw 'Node >=26.12.1 is required' }
 $out = Join-Path ([IO.Path]::GetTempPath()) ('agentics-eval-cycle-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $out | Out-Null
 $snapshot = 'C:\absolute\path\to\pre-revision-snapshot'
-node .github/tools/evals/src/cli/main.ts cycle `
+node .github/tools/src/evals/cli/main.ts cycle `
   --skill <skill-name> `
   --baseline $snapshot `
   --claude claude-haiku-5-5 `
@@ -755,7 +755,7 @@ recommendation. For a cycle run, write them with [`evals stamp`](#stamp-from-a-c
 
 ### Read the paired comparison
 
-Run `node .github/tools/evals/src/cli/main.ts aggregate --results <absolute-paired-run-root>` to read the retained
+Run `node .github/tools/src/evals/cli/main.ts aggregate --results <absolute-paired-run-root>` to read the retained
 evidence. The manifest supplies the selected scenarios and providers. After the current lanes, a complete Codex
 old-skill comparison prints:
 
@@ -783,7 +783,7 @@ Preserve descriptive scenario names.
 
 ### Decide keep or revert
 
-`node .github/tools/evals/src/cli/main.ts decide --results <run> [--confirm <run>] [--floor N]` applies the
+`node .github/tools/src/evals/cli/main.ts decide --results <run> [--confirm <run>] [--floor N]` applies the
 keep-or-revert rule to paired runs from `evals cycle` with an `old_skill` control. It refuses a run without
 `cycle.json`, a run whose `cycle.json` records no digest (`<run> records no digest; rerun the cycle`) or no control
 digest (`<run> records no control digest; rerun the cycle`), a current-only run, and a `without_skill` control, which
@@ -837,7 +837,7 @@ of those differences you accept as noise, and record the pair count, the maximum
 failures, and resume:
 
 ```bash
-node .github/tools/evals/src/cli/main.ts queue --file /abs/path/sweep.queue --jobs 2 --out /abs/path/queue-root [--retries 1] [--probe] [--repo ROOT]
+node .github/tools/src/evals/cli/main.ts queue --file /abs/path/sweep.queue --jobs 2 --out /abs/path/queue-root [--retries 1] [--probe] [--repo ROOT]
 ```
 
 `--file`, `--out`, and `--jobs` (at least 1) are required. Pass an absolute `--out` outside the checkout; a relative
@@ -1028,8 +1028,8 @@ The viewer output is a new HTML file, distinct from the captured run directory. 
 ```bash
 run="/absolute/path/to/captured-run"
 viewer="/absolute/path/to/new-review.html"
-node .github/tools/evals/src/cli/main.ts report --results "$run"
-node .github/tools/evals/src/cli/main.ts view --results "$run" --out "$viewer"
+node .github/tools/src/evals/cli/main.ts report --results "$run"
+node .github/tools/src/evals/cli/main.ts view --results "$run" --out "$viewer"
 ```
 
 In PowerShell:
@@ -1037,8 +1037,8 @@ In PowerShell:
 ```powershell
 $run = 'C:\absolute\path\to\captured-run'
 $viewer = 'C:\absolute\path\to\new-review.html'
-node .github/tools/evals/src/cli/main.ts report --results $run
-node .github/tools/evals/src/cli/main.ts view --results $run --out $viewer
+node .github/tools/src/evals/cli/main.ts report --results $run
+node .github/tools/src/evals/cli/main.ts view --results $run --out $viewer
 ```
 
 `report` requires `--results` and writes Markdown to stdout only. Its optional flags are `--previous`, `--scenarios`,
@@ -1238,7 +1238,7 @@ edits the entry by hand. `last-evaluated` is the run date (`YYYY-MM-DD`). `eval-
 before claiming `passing`. If no scenarios ran, do not advance `last-evaluated` or refresh `eval-digest`.
 
 ```text
-node .github/tools/evals/src/cli/main.ts stamp --results <run-dir> --skill <name>
+node .github/tools/src/evals/cli/main.ts stamp --results <run-dir> --skill <name>
 ```
 
 It reads the run's `cycle.json` and cards, requiring each card's `with_skill` configuration and requested model, and
@@ -1291,7 +1291,7 @@ matching the current checkout. The entry records this digest beside `last-evalua
 with the shared read-only command (the same command works in Bash and PowerShell):
 
 ```text
-node .github/tools/evals/src/cli/main.ts digest --skill <name>
+node .github/tools/src/evals/cli/main.ts digest --skill <name>
 ```
 
 Capture the digest before the run, then compute it again before stamping. A cycle records the digest it evaluated in
@@ -1361,7 +1361,7 @@ replace a structured `forge eval` run and does not earn an `eval-status` stamp.
 1. Build one packet per scenario in a writable workspace artifact directory:
 
     ```bash
-    node .github/tools/evals/src/cli/main.ts packet --skill review --scenario happy --out docs/evals/packets/happy
+    node .github/tools/src/evals/cli/main.ts packet --skill review --scenario happy --out docs/evals/packets/happy
     ```
 
     The packet holds the target `SKILL.md`, its pinned bank, the rubric, and every file the target references. A
@@ -1389,7 +1389,7 @@ replace a structured `forge eval` run and does not earn an `eval-status` stamp.
 2. Start any selected providers concurrently:
 
     ```bash
-    node .github/tools/evals/src/cli/main.ts run \
+    node .github/tools/src/evals/cli/main.ts run \
       --packet docs/evals/packets/happy \
       --claude <model> \
       --codex <model> \
@@ -1428,7 +1428,7 @@ replace a structured `forge eval` run and does not earn an `eval-status` stamp.
 3. Aggregate the retained lanes once every scenario has run:
 
     ```bash
-    node .github/tools/evals/src/cli/main.ts aggregate --results docs/evals/results
+    node .github/tools/src/evals/cli/main.ts aggregate --results docs/evals/results
     ```
 
     It reads `<results>/<scenario>/<provider>.scorecard.json` for the selected scenarios and providers (override with
