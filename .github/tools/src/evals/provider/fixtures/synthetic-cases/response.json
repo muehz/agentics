@@ -1,0 +1,76 @@
+[
+  {
+    "name": "claude result document cut inside its result string",
+    "kind": "malformed",
+    "lane": "claude",
+    "raw": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"The check pas",
+    "error": "unexpected EOF"
+  },
+  {
+    "name": "codex stream cut inside its completion event",
+    "kind": "malformed",
+    "lane": "codex",
+    "raw": "{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"The check passes.\"}}\n{\"type\":\"turn.comp",
+    "error": "unexpected EOF"
+  },
+  {
+    "name": "copilot stream cut before its exit code",
+    "kind": "malformed",
+    "lane": "copilot",
+    "raw": "{\"type\":\"assistant.message\",\"data\":{\"content\":\"The check passes.\"}}\n{\"type\":\"result\",\"exitCode\":",
+    "error": "unexpected EOF"
+  },
+  {
+    "name": "codex takes the last agent message before turn completion",
+    "kind": "ambiguous",
+    "lane": "codex",
+    "raw": "{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"I will run the check first.\"}}\n{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"The check passes.\"}}\n{\"type\":\"turn.completed\"}",
+    "final": "The check passes."
+  },
+  {
+    "name": "codex takes the answer that follows a recovered error",
+    "kind": "ambiguous",
+    "lane": "codex",
+    "raw": "{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"I will run the check first.\"}}\n{\"type\":\"error\",\"message\":\"Reconnecting... 2/5\"}\n{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"The check passes.\"}}\n{\"type\":\"turn.completed\"}",
+    "final": "The check passes.",
+    "warnings": ["recovered provider error: Reconnecting... 2/5"]
+  },
+  {
+    "name": "copilot takes the last root assistant message",
+    "kind": "ambiguous",
+    "lane": "copilot",
+    "raw": "{\"type\":\"assistant.message\",\"data\":{\"content\":\"I will run the check first.\"}}\n{\"type\":\"assistant.message\",\"data\":{\"content\":\"The check passes.\"}}\n{\"type\":\"result\",\"exitCode\":0}",
+    "final": "The check passes."
+  },
+  {
+    "name": "copilot keeps the root message over a later tool call message",
+    "kind": "ambiguous",
+    "lane": "copilot",
+    "raw": "{\"type\":\"assistant.message\",\"data\":{\"content\":\"The check passes.\"}}\n{\"type\":\"assistant.message\",\"data\":{\"content\":\"nested output\",\"parentToolCallId\":\"call-1\"}}\n{\"type\":\"result\",\"exitCode\":0}",
+    "final": "The check passes."
+  },
+  {
+    "name": "claude ignores unknown fields on the result document",
+    "kind": "unexpected-field",
+    "lane": "claude",
+    "raw": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"future_field\":{\"result\":\"decoy\"},\"result\":\"The check passes.\"}",
+    "without": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"The check passes.\"}",
+    "final": "The check passes."
+  },
+  {
+    "name": "codex ignores unknown fields on the event and its item",
+    "kind": "unexpected-field",
+    "lane": "codex",
+    "raw": "{\"type\":\"item.completed\",\"future_field\":[1],\"item\":{\"type\":\"agent_message\",\"future_field\":\"decoy\",\"text\":\"The check passes.\"}}\n{\"type\":\"turn.completed\",\"future_field\":true}",
+    "without": "{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"The check passes.\"}}\n{\"type\":\"turn.completed\"}",
+    "final": "The check passes."
+  },
+  {
+    "name": "copilot ignores unknown fields on the event and its data",
+    "kind": "unexpected-field",
+    "lane": "copilot",
+    "raw": "{\"type\":\"assistant.message\",\"future_field\":1,\"data\":{\"content\":\"The check passes.\",\"future_field\":{\"content\":\"decoy\"}}}\n{\"type\":\"result\",\"exitCode\":0,\"future_field\":null}",
+    "without": "{\"type\":\"assistant.message\",\"data\":{\"content\":\"The check passes.\"}}\n{\"type\":\"result\",\"exitCode\":0}",
+    "final": "The check passes."
+  }
+]

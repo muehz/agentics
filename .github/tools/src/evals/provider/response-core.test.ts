@@ -15,13 +15,7 @@ type Row = {
 
 test(
   "negative: pure provider extraction matches recorded Go precedence and bytes",
-  {
-    skip:
-      process.platform !== "win32"
-        ? "recorded Go response cases are Windows-only"
-        : false,
-    timeout: 120_000,
-  },
+  { timeout: 120_000 },
   async (t) => {
     const rows = JSON.parse(
       readFileSync(
