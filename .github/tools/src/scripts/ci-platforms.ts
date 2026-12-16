@@ -44,6 +44,7 @@ export interface PlatformInventoryIssue {
   message: string;
 }
 
+/** Required filename for the single regular file in each unmerged platform artifact. */
 export const PLATFORM_RECEIPT_FILE = "receipt.json";
 
 const WEEKLY_IDENTITIES: readonly PlatformIdentity[] = [
