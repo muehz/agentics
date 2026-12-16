@@ -136,6 +136,55 @@
       ]
     },
     {
+      "name": "unknown /agentics skill",
+      "files": {
+        ".github/evals/skills/echo.md": "## happy\n```text\nEcho a word.\n```\nExpected: repeats the input. `/agentics:lost`\n## edge\n~~~text\nEcho edge.\n~~~\nExpected: repeats it.\n## routing_boundary\n~~~text\nEcho routing_boundary.\n~~~\nExpected: repeats it.\n## adversarial\n~~~text\nEcho adversarial.\n~~~\nExpected: repeats it.\n"
+      },
+      "verdict": "fail",
+      "failures": [
+        ["eval-bank-skill-name", ".github/evals/skills/echo.md"]
+      ]
+    },
+    {
+      "name": "unknown $agentics skill",
+      "files": {
+        ".github/evals/skills/echo.md": "## happy\n```text\nEcho a word.\n```\nExpected: repeats the input. `$agentics:lost`\n## edge\n~~~text\nEcho edge.\n~~~\nExpected: repeats it.\n## routing_boundary\n~~~text\nEcho routing_boundary.\n~~~\nExpected: repeats it.\n## adversarial\n~~~text\nEcho adversarial.\n~~~\nExpected: repeats it.\n"
+      },
+      "verdict": "fail",
+      "failures": [
+        ["eval-bank-skill-name", ".github/evals/skills/echo.md"]
+      ]
+    },
+    {
+      "name": "retired prefixes are ignored",
+      "files": {
+        ".github/evals/skills/echo.md": "## happy\n```text\nEcho a word.\n```\nExpected: repeats the input. `/atlas:lost` `$atlas:lost`\n## edge\n~~~text\nEcho edge.\n~~~\nExpected: repeats it.\n## routing_boundary\n~~~text\nEcho routing_boundary.\n~~~\nExpected: repeats it.\n## adversarial\n~~~text\nEcho adversarial.\n~~~\nExpected: repeats it.\n"
+      },
+      "verdict": "pass",
+      "failures": []
+    },
+    {
+      "name": "qualified name matches a slash-name tolerance",
+      "files": {
+        ".github/evals/skills/echo.md": "## happy\n```text\nEcho a word.\n```\nExpected: repeats the input. `/agentics:lost`\n## edge\n~~~text\nEcho edge.\n~~~\nExpected: repeats it.\n## routing_boundary\n~~~text\nEcho routing_boundary.\n~~~\nExpected: repeats it.\n## adversarial\n~~~text\nEcho adversarial.\n~~~\nExpected: repeats it.\n",
+        ".github/evals/skills/echo.tolerated.tsv": "rule\tcategory\tscenario\tdigest\tdetail\neval-bank-skill-name\thappy\t(lead)\t08b97988aa2d1c8f\t/lost\n"
+      },
+      "verdict": "pass",
+      "failures": []
+    },
+    {
+      "name": "changing the prefix leaves the old tolerance stale",
+      "files": {
+        ".github/evals/skills/echo.md": "## happy\n```text\nEcho a word.\n```\nExpected: repeats the input. `$agentics:lost`\n## edge\n~~~text\nEcho edge.\n~~~\nExpected: repeats it.\n## routing_boundary\n~~~text\nEcho routing_boundary.\n~~~\nExpected: repeats it.\n## adversarial\n~~~text\nEcho adversarial.\n~~~\nExpected: repeats it.\n",
+        ".github/evals/skills/echo.tolerated.tsv": "rule\tcategory\tscenario\tdigest\tdetail\neval-bank-skill-name\thappy\t(lead)\t08b97988aa2d1c8f\t/lost\n"
+      },
+      "verdict": "fail",
+      "failures": [
+        ["eval-bank-skill-name", ".github/evals/skills/echo.md"],
+        ["eval-bank-tolerated-stale", ".github/evals/skills/echo.tolerated.tsv"]
+      ]
+    },
+    {
       "name": "one matching tolerance",
       "files": {
         ".github/evals/skills/echo.md": "## happy\n```text\nEcho a word.\n```\nExpected: repeats the input. `/lost`\n## edge\n~~~text\nEcho edge.\n~~~\nExpected: repeats it.\n## routing_boundary\n~~~text\nEcho routing_boundary.\n~~~\nExpected: repeats it.\n## adversarial\n~~~text\nEcho adversarial.\n~~~\nExpected: repeats it.\n",

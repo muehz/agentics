@@ -1,4 +1,4 @@
-/** Replay the same synthetic checkouts offline and, on explicit request, against the trusted in-repo engine CLI. */
+/** Replay identical synthetic checkouts through the offline mirror and the trusted in-repo engine CLI. */
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
@@ -32,7 +32,6 @@ const data: {
 } = JSON.parse(
   readFileSync(new URL("./eval-vectors.json", import.meta.url), "utf8"),
 );
-const compare = process.env.AGX_COMPARE_EVALS === "1";
 const paths = new Set([
   "skills/echo/SKILL.md",
   "skills/echo/references/nested/Ω.md",
@@ -56,7 +55,11 @@ function checkEngine(cli: string, root: string, vector: Vector) {
     { encoding: "utf8", windowsHide: true },
   );
   if (result.error) throw result.error;
-  assert.equal(result.status, vector.verdict === "pass" ? 0 : 1, result.stderr);
+  assert.equal(
+    result.status,
+    vector.verdict === "pass" ? 0 : 1,
+    `engine exit status: ${result.stderr}`,
+  );
   check(vector, "engine", parseEvalsCheck(result.stdout));
   if ("digest" in vector) {
     const digest = execFileSync(
@@ -68,14 +71,14 @@ function checkEngine(cli: string, root: string, vector: Vector) {
   }
 }
 
-test(compare ? "in-repo engine parity" : "offline eval parity", async (t) => {
+test("offline eval parity with the in-repo engine", async (t) => {
   assert.ok(
     data.vectors.length && data.digests.length,
     "missing eval parity evidence",
   );
   for (const vector of data.digests)
     assert.match(vector.digest, /^[0-9a-f]{64}$/, vector.name);
-  const cli = compare ? evalsMainEntry(evalsRoot(trustedRoot())) : undefined;
+  const cli = evalsMainEntry(evalsRoot(trustedRoot()));
   for (const vector of [...data.vectors, ...data.digests]) {
     await t.test(vector.name, async (t) => {
       const root = mkdtempSync(path.join(tmpdir(), "agx-parity-"));
@@ -98,7 +101,7 @@ test(compare ? "in-repo engine parity" : "offline eval parity", async (t) => {
           "mirror digest",
         );
       check(vector, "mirror", failures);
-      if (cli) checkEngine(cli, root, vector);
+      checkEngine(cli, root, vector);
     });
   }
 });
