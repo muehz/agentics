@@ -803,28 +803,6 @@ jobs:
       - name: Analyze tools
         run: npm run check:tools
 
-  weekly-advisories:
-    name: Check / Weekly advisories
-    if: github.event_name == 'schedule'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-node@v7.2.0
-        with:
-          node-version: 26.12.1
-
-      - name: Install npm 12
-        run: npm install --global --ignore-scripts npm@12.2.2
-
-      - name: Check advisory report
-        env:
-          AGX_ADVISORY_REPORT: ${{ vars.AGX_ADVISORY_REPORT }}
-          AGX_ADVISORY_DATA_REVISION: ${{ vars.AGX_ADVISORY_DATA_REVISION }}
-        run: npm run check:advisories
-
   # Coverage reporting, never on a pull request: the jobs live in validate-coverage.yml so a pull request shows one
   # skipped entry. They gate nothing, so validation-summary does not wait on them. The caller's token caps the called
   # jobs' tokens, so it holds code-quality: write for the two upload jobs; every called job narrows its own token.
@@ -1068,7 +1046,6 @@ jobs:
         ts-suite,
         go-analysis,
         tools-analysis,
-        weekly-advisories,
         format,
         shellcheck,
         gh-aw-lock-drift,

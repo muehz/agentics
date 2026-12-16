@@ -214,7 +214,6 @@ export const SUMMARY_JOBS = {
   "ts-suite": ["Test / TypeScript", "native"],
   "go-analysis": ["Check / Go analysis", "analysis"],
   "tools-analysis": ["Check / Tools analysis", "analysis"],
-  "weekly-advisories": ["Check / Weekly advisories", "weekly"],
   format: ["Check / Format", "required"],
   shellcheck: ["Check / Shellcheck", "required"],
   "gh-aw-lock-drift": ["Check / gh-aw lock drift", "required"],
@@ -239,8 +238,6 @@ export function expectedJobResult(
       return event === "schedule" || event === "workflow_dispatch"
         ? "success"
         : "skipped";
-    case "weekly":
-      return event === "schedule" ? "success" : "skipped";
     case "native":
     case "analysis": {
       const shards =
@@ -407,7 +404,6 @@ export function assessJobs(needs: Record<JobId, Job>, event: string) {
     "required",
     "native",
     "analysis",
-    "weekly",
     "post-merge",
     "pr-only",
   ]) {

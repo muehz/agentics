@@ -426,26 +426,11 @@ Qualification exercises the installed Go binaries on clean and failing fixtures.
 analyzers in a miniature workspace and remove and restore each explicit Knip entry. Finish by running both full commands
 above against the checkout and checking that `git diff --exit-code -- hooks/go/go.mod` succeeds.
 
-### Weekly advisory report
+### Code and dependency alerts
 
-Only the scheduled run checks a trusted maintainer's report. The final step of `weekly-advisories` passes the GitHub
-Actions variables `AGX_ADVISORY_REPORT` and `AGX_ADVISORY_DATA_REVISION` as environment variables to
-`npm run check:advisories`. The reader works offline. It checks consistency and relies on the supplier to attest to the
-actual invocation and expected data revision. Missing evidence fails the job.
-
-`AGX_ADVISORY_REPORT` must be a flat JSON object with exactly eight unique string fields and no commas in keys or
-values. Keep raw output and private details out of both variables.
-
-- `context` must be `schedule` on GitHub Actions with `GITHUB_ACTIONS=true` and `GITHUB_EVENT_NAME=schedule`. For a
-  local maintainer check, use `maintainer` with `CI`, `GITHUB_ACTIONS`, `GITHUB_EVENT_NAME` and `GITHUB_SHA` unset.
-- `invocation` must be `actual`, `tool` must be `govulncheck`, `module` must be `golang.org/x/vuln` and `version` must
-  be `v1.8.0`.
-- `sha` must match the checkout's `HEAD` in 40 lowercase hexadecimal digits and, on Actions, `GITHUB_SHA` too.
-- `dataRevision` must exactly match `AGX_ADVISORY_DATA_REVISION`, a valid UTC timestamp in `YYYY-MM-DDTHH:mm:ssZ` form
-  with an optional fraction of one to nine digits before `Z`.
-- `outcome` must be `clean` (exit 0), `confirmed` (exit 1, review the maintainer report) or `unavailable` (exit 2, retry
-  after recovery). Missing, malformed or mismatched evidence also exits 2. Check the source, checkout and revision
-  before retrying.
+Agentics relies on GitHub Code Security for code scanning and Dependabot alerts for known vulnerabilities in
+dependencies. Review alerts in the repository's Security tab. These services run independently of Validate. Weekly
+validation needs no maintainer-supplied advisory report.
 
 ### Mutation testing
 
@@ -738,7 +723,6 @@ though the suite jobs passed. Rerun all jobs together so every receipt belongs t
 | Check / Skills, Manifests, Docs, Repo, Hooks | Agentics's own repository rules (`.github/tools/src/conformance`), one leg per area. Hooks runs the Go hook auditor without the module tests: gofmt, vet, the schema, source-only executable enforcement and verification of rebuilt runtimes and the launcher, and the dispatch smoke. Skills also runs the forge MCP safe-write examples                                             |
 | Check / Go analysis                          | Runs `npm run check:go` on Ubuntu whenever the Go suite is selected                                                                                                                                                                                                                                                                                                                    |
 | Check / Tools analysis                       | Runs `npm run check:tools` on Ubuntu whenever the TypeScript suite is selected                                                                                                                                                                                                                                                                                                         |
-| Check / Weekly advisories                    | Requires a clean [maintainer report](#weekly-advisory-report) on schedule only                                                                                                                                                                                                                                                                                                         |
 | Check / Format                               | Prettier `--check`. It never pushes; the pre-commit hook does the fixing                                                                                                                                                                                                                                                                                                               |
 | Check / Shellcheck                           | `shellcheck -S style` over every tracked `*.sh`, except the frozen corpus copies of `plugin.sh` and `verify-stage.sh` under `hooks/go/cmd/hook/testdata/corpus/scripts/`                                                                                                                                                                                                               |
 | Check / gh-aw lock drift                     | Recompiles the `release` and `backlog-grooming` gh-aw locks with pinned gh-aw and fails on any change, including an uncommitted lock                                                                                                                                                                                                                                                   |
