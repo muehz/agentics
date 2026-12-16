@@ -143,6 +143,7 @@ syncBuiltinESMExports();
               mutants:
                 id === "conformance"
                   ? statuses.map((status, i) => ({
+                      id: String(i),
                       status,
                       mutatorName: "UpdateOperator",
                       location: { start: { line: i === 0 ? 2 : 3 } },
