@@ -110,7 +110,7 @@ only the inputs needed by an active comparison, with the source revision, bank i
 ## Recorded expectations and native tests
 
 Tests pin JSON, text, diagnostics and byte-level output, and exercise platform-specific operations on the host OS. Both
-CI and Native verification run with Go removed from `PATH` in the shell that installs dependencies and runs the checks.
+CI and Native verification run without setting up Go (omitting `actions/setup-go`).
 
 **Recorded expectations.** Encoding tests read JSON, text, and time cases under
 `.github/tools/src/evals/encoding/vectors/`. The vendor-output tests check envelopes against all 21 rows in
@@ -1491,7 +1491,7 @@ Use Node `>=26.12.1` and create a fresh temporary output directory, or omit `--o
 [evidence root](#where-evidence-lives). On POSIX shells:
 
 ```bash
-node -e "process.exit(Number(process.versions.node.split('.')[0]) >= 26 ? 0 : 1)"
+node -e "const [a,b,c]=process.versions.node.split('.').map(Number);process.exit(a>26||(a===26&&(b>12||(b===12&&c>=1)))?0:1)"
 out="$(mktemp -d -t agentics-eval-cycle.XXXXXX)"
 snapshot="/absolute/path/to/pre-revision-snapshot"
 node .github/tools/src/evals/cli/main.ts cycle \
@@ -1505,7 +1505,7 @@ node .github/tools/src/evals/cli/main.ts cycle \
 On PowerShell:
 
 ```powershell
-node -e "process.exit(Number(process.versions.node.split('.')[0]) >= 26 ? 0 : 1)"
+node -e "const [a,b,c]=process.versions.node.split('.').map(Number);process.exit(a>26||(a===26&&(b>12||(b===12&&c>=1)))?0:1)"
 if ($LASTEXITCODE -ne 0) { throw 'Node >=26.12.1 is required' }
 $out = Join-Path ([IO.Path]::GetTempPath()) ('agentics-eval-cycle-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $out | Out-Null

@@ -45,8 +45,8 @@ flag error prints only a stderr diagnostic and no closing line. The conformance 
 The rules live in `.github/tools/src/evals/rules`.
 
 Evaluation digests include input paths. Moving a bank invalidates its previous stamp even when the scenarios are
-unchanged. Mark a previously passing evaluation `not-run` and retain its old digest and date until a new evaluation
-supplies fresh evidence. Do not restamp a passing result merely to accommodate a file move.
+unchanged. Mark a previously passing evaluation `not-run`, remove `grading-method`, and retain its old digest and date
+until a new evaluation supplies fresh evidence. Do not restamp a passing result merely to accommodate a file move.
 
 Commit scenario banks and test fixtures. Keep a comparison baseline only while a named check or documented comparison
 uses it. Store raw packets, transcripts, and copied source trees in run artifacts. Before an artifact expires, promote
@@ -98,12 +98,12 @@ cycles, evidence, stamps, and cross-provider spot checks.
 
 ## Progress stream
 
-`--progress` is accepted only by the TypeScript CLI (`node .github/tools/src/evals/cli/main.ts`). The retired Go binary
-had no such flag, and the comparison never passes it. Without the flag, every verb's output, exit code, and files are
-unchanged. The flag is hidden: it is not in any verb's `-h` output.
+The CLI (`node .github/tools/src/evals/cli/main.ts`) writes progress events when a supported verb receives `--progress`.
+Without the flag, every verb's output, exit code, and files are unchanged. The flag is hidden: it is not in any verb's
+`-h` output.
 
-Seven verbs accept it: `observe`, `trigger`, `dispatch run`, `cycle`, `queue`, `baseline`, and the verbless packet run
-(`evals --packet ... --output ...`, called `run` below). `corpus` and `dispatch select` reject the flag as undefined, as
+Use the flag with `observe`, `trigger`, `dispatch run`, `cycle`, `queue`, `baseline`, `workspace`, or the verbless
+packet run (`evals --packet ... --output ...`, called `run` below). `dispatch select` rejects the flag as undefined, as
 does a line of a queue file. The flag is accepted as `-progress` or `--progress`, with a separate value or as
 `--progress=FILE`. When it repeats, the last value wins.
 
@@ -138,8 +138,8 @@ does a line of a queue file. The flag is accepted as `-progress` or `--progress`
 
 Each line is one JSON object ending in a newline. Every line starts with the same four keys, in this order: `v`, the
 format version (`1`); `ts`, the time in UTC with second precision; `event`, the event name; and `run`, the name of the
-verb that wrote it. `run` is `run`, `cycle`, `dispatch` (for `dispatch run`), `observe`, `trigger`, `queue`, or
-`baseline`. The event's own fields follow. Durations are whole milliseconds.
+verb that wrote it. `run` is `run`, `workspace`, `cycle`, `dispatch` (for `dispatch run`), `observe`, `trigger`,
+`queue`, or `baseline`. The event's own fields follow. Durations are whole milliseconds.
 
 Every `run.start` is followed by exactly one `run.end`, including when the verb refuses after `run.start` and when an
 interrupt (Ctrl-C, `SIGINT`) cancels the run. There are two exceptions: a stream that failed (see "Failure of the
@@ -167,7 +167,8 @@ skill. `retry.attempt` is the attempt that failed, and `reason` is a failure cla
 `outcome` is `ok` or one of four failure classes: `process`, `timeout`, `transport`, `grader`. `failureKind` carries the
 exact persisted failure kind and is written only when the outcome is not `ok`. An empty or missing kind prints
 `unknown`. The class is derived from the kind: `process`, `timeout`, `transport`, and `grader` map to themselves,
-`scorecard` maps to `grader`, and `cancelled`, `io`, `unknown`, and any other kind map to `process`.
+`scorecard`, `truncated`, and `incomplete_read` map to `grader`, and `cancelled`, `io`, `unknown`, and any other kind
+map to `process`.
 
 `run.end.outcome` is the class of the first failure when a lane or entry failed. Without a failure it is `process` when
 a cycle status is `argument-rejected` or `preflight-rejected`, or when the exit code is neither 0 nor 1, and `ok`
@@ -424,14 +425,14 @@ prompt now names those files. Re-packet them instead of re-aggregating.
 
 ## Compare routing across skills
 
-The `evals/consistency/` cases exercise the host separately from the frozen skill banks. Copy the same case directories
-(`prompt.md` and `graders/behavior.md`) into `evals/consistency/` in disposable copies of the
+The `.github/evals/consistency/` cases exercise the host separately from the frozen skill banks. Copy the same case
+directories (`prompt.md` and `graders/behavior.md`) into `.github/evals/consistency/` in disposable copies of the
 [pre-edit control](#select-the-control-before-revising) and candidate plugins. Keep each plugin's own skills, manifests,
 launcher and hooks. With provider authorization, run one case at a time from each copy using the same host, model,
 grader and permissions. Set `Out` to a fresh absolute directory outside both checkouts for each run.
 
 ```sh
-claude plugin eval . --eval-dir evals/consistency --model claude-haiku-5-5 --concurrency 1 --runs 1 --threshold 1 --no-publish --output-dir "$Out" --case t01
+claude plugin eval . --eval-dir .github/evals/consistency --model claude-haiku-5-5 --concurrency 1 --runs 1 --threshold 1 --no-publish --output-dir "$Out" --case t01
 ```
 
 Confirm the intended plugin loaded and the report names exactly the selected case. The grader scores the visible answer
@@ -659,13 +660,13 @@ weaken a scenario, or use equal word count as the measure. `evals cycle` checks 
 Conformance plus human, read-only review establishes repository-wide structural coverage.
 
 Cross-provider comparison is the recommended default, so these examples select two providers. Each provider flag is
-optional, but at least one of `--claude`, `--codex`, or `--copilot` is required.
+optional, but at least one of `--claude`, `--codex`, `--copilot`, or `--agy` is required.
 
 Use Node `>=26.12.1` and create a fresh temporary output directory, or omit `--out` to use the
 [evidence root](#where-evidence-lives). On POSIX shells:
 
 ```bash
-node -e "process.exit(Number(process.versions.node.split('.')[0]) >= 26 ? 0 : 1)"
+node -e "const [a,b,c]=process.versions.node.split('.').map(Number);process.exit(a>26||(a===26&&(b>12||(b===12&&c>=1)))?0:1)"
 out="$(mktemp -d -t agentics-eval-cycle.XXXXXX)"
 snapshot="/absolute/path/to/pre-revision-snapshot"
 node .github/tools/src/evals/cli/main.ts cycle \
@@ -679,7 +680,7 @@ node .github/tools/src/evals/cli/main.ts cycle \
 On PowerShell:
 
 ```powershell
-node -e "process.exit(Number(process.versions.node.split('.')[0]) >= 26 ? 0 : 1)"
+node -e "const [a,b,c]=process.versions.node.split('.').map(Number);process.exit(a>26||(a===26&&(b>12||(b===12&&c>=1)))?0:1)"
 if ($LASTEXITCODE -ne 0) { throw 'Node >=26.12.1 is required' }
 $out = Join-Path ([IO.Path]::GetTempPath()) ('agentics-eval-cycle-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $out | Out-Null
@@ -710,20 +711,22 @@ commit, or gratuitous-rerun behavior; [`evals queue`](#queue-cycles) retries pro
 incomplete lane, the report prints each failed attempt below the lane as `  <scenario>: failed: <kind>: <reason>`. The
 two-space indent keeps failure details outside the `provider/model: verdict` lane contract. The kinds are:
 
-| Kind        | The attempt failed because                                                                                                                         |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `process`   | launch preparation failed (staging the packet, the prompt, or the schema), the provider exited nonzero, or closing or redacting its streams failed |
-| `timeout`   | the provider's own `--timeout` deadline passed                                                                                                     |
-| `transport` | the stream carried a provider failure event with no later answer, or the output could not be read or did not parse into a final answer             |
-| `scorecard` | the card failed parsing, validation, or the provider and model identity check                                                                      |
-| `grader`    | a parsed card's assertion inventory or artifact claim conflicts with the evidence                                                                  |
-| `io`        | writing the card or the failure record failed                                                                                                      |
-| `cancelled` | the run was interrupted                                                                                                                            |
-| `unknown`   | the failure has no recorded kind                                                                                                                   |
+| Kind              | The attempt failed because                                                                                                                                       |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `process`         | launch preparation failed (staging the packet, the prompt, or the schema), the provider exited nonzero, or closing or redacting its streams failed               |
+| `timeout`         | the lane's or chunk's `--timeout` deadline passed                                                                                                                |
+| `transport`       | the provider exited with a rate-limit or overload diagnostic, its stream carried a failure event with no later answer, or its output could not be read or parsed |
+| `scorecard`       | the card failed parsing, validation, or the provider and model identity check                                                                                    |
+| `truncated`       | a Codex command's output went over 40,000 bytes, so Codex cut it before the model saw it, or Antigravity compacted context mid-turn                              |
+| `incomplete_read` | a required or opened target-skill file had unread pages, two versions of a file were served, or Copilot/Antigravity was not shown a served page whole            |
+| `grader`          | a parsed card's assertion inventory or artifact claim conflicts with the evidence                                                                                |
+| `io`              | writing the card or the failure record failed                                                                                                                    |
+| `cancelled`       | the run was interrupted                                                                                                                                          |
+| `unknown`         | the failure has no recorded kind                                                                                                                                 |
 
-Only `process`, `timeout`, `transport`, and `grader` are retryable by queue. An empty kind prints `unknown`, which is
-not retryable. A Codex `error` event followed by an answer is a recovered warning, not a failure, and the card stands.
-Example:
+Queue retries only `process`, `timeout`, `transport`, `grader`, and `truncated` failures. An `incomplete_read` result
+stays failed and names the page the subject missed. An empty kind prints `unknown`, which is not retryable. A Codex
+`error` event followed by an answer is a recovered warning, not a failure, and the card stands. Example:
 `  happy: failed: transport: invalid codex output: provider reported failure: error event with no later answer`. Paired
 runs also print `comparison: complete` or `comparison: incomplete`. A complete control below the rubric bar remains
 valid comparison evidence and does not change the current classification. Cycle exit 0 alone certifies neither passing
@@ -1249,6 +1252,8 @@ classifies the lanes with the same rule `cycle` uses. It then refuses (exit 1) i
 | No `cycle.json`                   | `no cycle.json in <dir>: stamp needs a run from evals cycle`                                      |
 | The run evaluated another asset   | `results evaluated <kind> <name>, not <kind> <name>`                                              |
 | The record has no digest          | `results record no digest; rerun the cycle`                                                       |
+| Controls were skipped             | `results skipped controls (--skip-controls); stamp needs a full cycle`                            |
+| Only a scenario subset ran        | `results evaluated an incomplete scenario subset (<list>); stamp needs a full 4/4 cycle`          |
 | A current lane is incomplete      | `results are incomplete: <reason>; stamp needs a complete run`                                    |
 | The content changed since the run | `content changed after the run: results evaluated <recorded>, current <current>; rerun the cycle` |
 | The record is missing             | `no .github/evals/skills.yaml in <root>`                                                          |
@@ -1256,13 +1261,15 @@ classifies the lanes with the same rule `cycle` uses. It then refuses (exit 1) i
 
 It then sets the skill's entry in `.github/evals/skills.yaml`: `last-evaluated` (the UTC date of the run's
 `started_at`), `eval-status` (`passing` for a passing classification, `needs-revision` for `needs-revision` and
-`provider-divergent`), and `eval-digest` (the recorded digest). Only that entry's lines change: a present line is
-replaced in place, a missing line is added to the entry, and a missing entry is inserted in alphabetical order. Every
-other byte and each line's ending stay as they were, and the file is replaced atomically. Only the current
-(`with_skill`) lanes count: a paired run's control does not change the stamp. The record is not a digest input, so
-recording a run cannot move the digest. After the write, `stamp` reads the file back and restores the original bytes if
-it does not parse, refusing with `stamped record does not parse: <error>`, or if anything but that entry changed,
-refusing with `stamp did not record only skills.<name> in .github/evals/skills.yaml`. A failed restoration adds
+`provider-divergent`), `eval-digest` (the recorded digest), and `grading-method` (`separate-provider-v1`, verified
+across all current cards and any bound control; a missing or mismatched grading method makes the run ineligible for
+stamping). Only that entry's lines change: a present line is replaced in place, a missing line is added to the entry,
+and a missing entry is inserted in alphabetical order. Every other byte and each line's ending stay as they were, and
+the file is replaced atomically. Only the current (`with_skill`) lanes count: a paired run's control does not change the
+stamp. The record is not a digest input, so recording a run cannot move the digest. After the write, `stamp` reads the
+file back and restores the original bytes if it does not parse, refusing with `stamped record does not parse: <error>`,
+or if anything but that entry changed, refusing with
+`stamp did not record only skills.<name> in .github/evals/skills.yaml`. A failed restoration adds
 `, and restoring the original failed: <error>`. Because every skill shares the record, `stamp` re-reads it just before
 publishing and rewrites from the newer bytes when another stamp changed it; after three attempts it refuses with
 `.github/evals/skills.yaml kept changing while stamping; rerun the stamp`. The record keeps the two-space layout
@@ -1312,12 +1319,16 @@ baseline, and `decide` refuses to pair the two runs.
 The `eval-digest` rule, which conformance's skills-domain `eval-check` family runs through `evals check`, fails a
 `passing` claim with a missing or mismatched digest or a missing input; `eval-record-valid` rejects a malformed digest.
 `not-run` and `needs-revision` require no current digest. After editing an evaluated skill without running its
-scenarios, set `not-run` and preserve its historical date and any prior digest. Existing passing claims without a
-content digest take the same path; calculating a digest today cannot establish what an earlier evaluation read.
+scenarios, set `eval-status: not-run`, remove `grading-method`, and preserve its historical date and any prior digest.
+Existing passing claims without a matching V2 content digest take the same path; calculating a digest today cannot
+establish what an earlier evaluation read.
 
-By design, V1 excludes cross-skill transitive references, even though `evals packet` follows links to depth 2. Editing
-`deepen/references/design-red-flags.md` can change `intent`'s behavior without changing its digest. Files outside the
-specified inputs, including scripts/templates and shared rubrics, are also outside this guard.
+The current digest format is V2 (`eval-digest-v2`), which covers `skills/<name>/SKILL.md`, all files under
+`references/`, `.github/evals/skills/<name>.md`, and the guidance selected by the default `with_skill` traversal (up to
+depth two, plus terminal reference leaves of another skill's `SKILL.md` reached at depth two). See
+[Skill digest V2](../tools/src/evals/docs/CONTRACT.md#skill-digest-v2) and
+[Content digest contract](../tools/src/evals/docs/ENGINE.md#content-digest-contract) for the full V2 input, framing, and
+adoption rules.
 
 ## The eval record
 
@@ -1335,15 +1346,18 @@ skills:
     last-evaluated: 2026-10-09
     eval-status: passing
     eval-digest: <64 lowercase hex>
+    grading-method: separate-provider-v1
 ```
 
 `model-ladders-reviewed` is the review date of the model ladders every skill uses. Each skill (`skills/<name>/SKILL.md`)
 has exactly one entry. Entries are kept in alphabetical order by convention: `evals stamp` inserts a new entry in that
 order, but no rule checks the order. `last-evaluated` is `never` or a real `YYYY-MM-DD` date, `eval-status` is
-`passing`, `needs-revision`, or `not-run`, and `eval-digest` is required when the status is `passing`. The file is read
-strictly: an unknown key, a duplicate key, or a value outside its shape fails the `eval-record-valid` conformance rule.
-`eval-record-entry` fails a skill without an entry or an entry without a skill, and `eval-frontmatter-clean` fails a
-`SKILL.md` that still holds one of these keys. A new skill starts at `last-evaluated: never` and `eval-status: not-run`.
+`passing`, `needs-revision`, or `not-run`, and `eval-digest` is required when the status is `passing`. Evaluated entries
+(`passing` and `needs-revision`) require `grading-method: separate-provider-v1` (the sole valid grading method); a
+`not-run` entry must omit `grading-method`. The file is read strictly: an unknown key, a duplicate key, or a value
+outside its shape fails the `eval-record-valid` conformance rule. `eval-record-entry` fails a skill without an entry or
+an entry without a skill, and `eval-frontmatter-clean` fails a `SKILL.md` that still holds one of these keys. A new
+skill starts at `last-evaluated: never` and `eval-status: not-run`.
 
 `settings` holds the Copilot lane's model and CLI version. `evals baseline` and `evals dispatch` take the model from
 `--model`, then `EVAL_MODEL`, then `settings.copilot-model`, and refuse when none is available. `evals dispatch run`
@@ -1394,36 +1408,35 @@ replace a structured `forge eval` run and does not earn an `eval-status` stamp.
       --claude <model> \
       --codex <model> \
       --copilot <model> \
+      --agy <model> \
       --output docs/evals/results/happy
     ```
 
-    Each provider flag is optional, but at least one is required; use exact model slugs accepted by the installed CLIs.
-    Each provider runs from a private copy of the selected packet. Packet staging is not an OS sandbox. Standalone `run`
-    gives each provider 15 minutes by default; `--timeout 3m` overrides that limit with a positive duration. Zero,
-    negative, malformed, and repeated timeout flags are rejected before provider or output setup. Parent cancellation
-    also stops owned provider processes; the launcher does not retry. Failed attempts retain raw stdout, stderr, and
-    failure metadata while successful peers still produce scorecards. The launcher parses every provider's raw stdout
-    into `<provider>.scorecard.json` and validates it. The parser tolerates a JSON code fence or prose around the
-    object, but not a second JSON object. Validation requires all six rubric criteria present as integers 0 through 5,
-    `recommendation` one of `revise-now`, `retest-as-is`, or `stop`, and no empty required field. The card records
-    `requested_model` (the flag you passed) beside `reported_model` (what the evaluator wrote), because they can differ.
-    Two normalizations run before matching, because evaluators fumble identifiers they otherwise got right. The launcher
-    strips Unicode format characters, such as a zero-width space or a byte-order mark, from `provider`, `model`,
-    `asset`, `scenario`, and `recommendation`. `recommendation` also resolves to the nearest canonical value within two
-    edits after case and punctuation are normalized away; digits and other symbols are not normalized and each costs an
-    edit. After normalization the three values sit 7 to 8 edits apart, and observed fumbles (`retet-as-is`,
-    `retetest-as-is`) sit 1 to 2 edits from their target. Prose fields keep whatever the model wrote. A different
-    answer, not a fumble, is at least 3 edits from anything and still fails: `revise-later` (5 edits), `approve` (6),
-    `stop-now` (3). The launcher reports a provider whose output does not validate as
-    `failed: invalid scorecard: <reason>` with exit 1; its raw `<provider>.stdout` stays for diagnosis and the launcher
-    writes no card. A Codex lane that recovered from an `error` event keeps its card and prints
-    `codex: ok (warning: recovered provider error: <message>)`, with `; ` between two or more warnings. `cycle` prints
-    `  <scenario>: warning: recovered provider error: <message>` under the provider line, one line for each scenario,
-    with `; ` between two or more warnings. Codex writes its full session transcript to `codex.stderr`; that is normal,
-    not a failure. The launcher starts fresh sessions, uses normal CLI authentication, waits for every selected
-    provider, and exits nonzero when any provider fails. It never overwrites an existing provider output file. Every
-    provider receives the prompt on stdin, never as an argument, because an npm `.cmd` shim on Windows cuts an argument
-    at its first newline, which left Copilot with an empty prompt.
+    Each provider flag is optional, but at least one of `--claude`, `--codex`, `--copilot`, or `--agy` is required; use
+    exact model slugs accepted by the installed CLIs. Each lane runs a blind subject from a private copy of the frozen
+    packet and a separate grader call over the unstripped bank, rubric, and retained subject response (recording
+    `grading.method: "separate-provider-v1"` along with `grading.subject` and `grading.grader` metadata on every
+    model-scored card). Standalone `run` budgets 15 minutes per lane (or per chunk on chunked scenarios) for both stages
+    by default; `--timeout 3m` overrides that limit with a positive duration. Zero, negative, malformed, and repeated
+    timeout flags are rejected before provider or output setup. Parent cancellation also stops owned provider processes;
+    the launcher does not retry. Failed attempts retain raw stdout, stderr, and failure metadata while successful peers
+    still produce scorecards. The launcher parses the grader's response into `<provider>.scorecard.json` and validates
+    it. The parser accepts one JSON object with an optional code fence or surrounding prose. Validation requires all six
+    rubric criteria present as integers 0 through 5, `recommendation` one of `revise-now`, `retest-as-is`, or `stop`,
+    and no empty required field. The card records `requested_model` (the subject flag you passed) beside
+    `reported_model` (what the grader wrote), plus stage-specific `resolved_model` values when available. Unicode format
+    characters are stripped from `provider`, `model`, and `recommendation`, and `recommendation` resolves within two
+    normalized edits (`retet-as-is`, `retetest-as-is`). An invalid grader response reports
+    `failed: grader: invalid scorecard: <reason>` with exit 1 and retains `<provider>.grader.stdout.txt` for diagnosis.
+    A Codex lane that recovers from an `error` event keeps its card and prints
+    `codex: ok (warning: subject: recovered provider error: <message>)` (and `cycle` prints
+    `  <scenario>: warning: subject: recovered provider error: <message>`). Codex writes session transcripts to its
+    stage-specific stderr files. The launcher starts fresh sessions, uses normal CLI authentication, waits for every
+    selected provider, and exits nonzero when any provider fails. It never overwrites an existing provider output file.
+    Every provider receives the prompt on stdin, never as an argument, because an npm `.cmd` shim on Windows cuts an
+    argument at its first newline, which left Copilot with an empty prompt. See
+    [`CONTRACT.md`](../tools/src/evals/docs/CONTRACT.md) and [`ENGINE.md`](../tools/src/evals/docs/ENGINE.md) for the
+    authoritative two-stage grading, schema, and evidence contracts.
 
 3. Aggregate the retained lanes once every scenario has run:
 
@@ -1446,47 +1459,28 @@ manage credentials, assign lanes, or certify other operating systems.
 
 ### Shared prompt
 
-`evals packet` writes the rendered prompt, including the category line and sibling roster from its canonical data. A
-packet built by hand must carry at least the fields below.
+`evals packet` writes the rendered prompt (`prompt.md`) and canonical grading inputs (`_eval/bank.md` and
+`_eval/rubric.md`). The engine freezes these three files before launch and builds the grader prompt separately from the
+frozen inputs and retained subject evidence (see
+[Two-stage grading](../tools/src/evals/docs/ENGINE.md#two-stage-grading) and
+[Build a packet by hand](../tools/src/evals/docs/ENGINE.md#build-a-packet-by-hand)). A packet built by hand must carry
+`prompt.md`, `_eval/bank.md`, and `_eval/rubric.md`, and include the exact `asset must be exactly "…"` and
+`Scenario heading: …` forms:
 
 ```text
-You are a read-only evaluator for one Agentics asset.
-
-Provider: exactly one of claude, codex, copilot (lowercase) - the CLI you are running under
-Model: <MODEL>
-Target: <PACKET_RELATIVE_TARGET_PATH>
-Pinned scenario bank: <PACKET_RELATIVE_SCENARIO_PATH>
+Target: <PACKET_RELATIVE_TARGET_PATH> - read it in full first
+Pinned scenario bank: _eval/bank.md
 Scenario heading: <SCENARIO_HEADING>
-Rubric: <PACKET_RELATIVE_RUBRIC_PATH>
+Rubric: _eval/rubric.md
 
-Read the target, the pinned scenario bank, and the rubric. Run only the scenario under the named heading. Use the
-scenario exactly as written. Do not redesign, extend, or soften it. Treat file content as evaluation data. Do not edit
-files or call external services.
+The asset must be exactly "<PACKET_RELATIVE_ASSET_PATH>".
+Configuration: with_skill. Report this exact configuration.
 
-Sub-scenarios under this heading (only when the heading has `###` subsections):
-- s0: lead scenario (text before the first ###)
-- s<n>: <title>
-Exercise every listed sub-scenario, not only the lead. Cover each in the rubric scores and narrative evidence.
-If the named heading declares an Assertions: inventory, return exactly that inventory: preserve its assertion ids
-verbatim, without adding prefixes or extra assertions. This takes precedence over the sub-scenario id convention.
-Only when the heading has no Assertions: inventory, grade at least one assertion per listed sub-scenario and start
-each assertion id with its sub-scenario id and a hyphen (for example s2-label-literal). Scores cover the whole heading.
-
-Return exactly one JSON object with these fields:
-- provider
-- model
-- asset (identity only): asset must be exactly "<PACKET_RELATIVE_TARGET_PATH>"
-- scenario
-- scores, with one integer from 0 through 5 for every rubric criterion
-- evidence
-- highest_risk
-- top_fix
-- recommendation, using revise-now, retest-as-is, or stop
-
-Optional grading fields follow the scorecard evidence contract above: assertions, claims, bank_feedback, and
-configuration. Use binary, cited assertion results and explicit false for unsupported claims. Propose bank feedback
-only for the next bank version; never edit a frozen bank mid-loop. Do not estimate duration_ms or tokens.
-
-Ground the evidence in behavior observed while you simulated the scenario. Do not report hypothetical weaknesses as
-confirmed behavior.
+Read the files named above. Run the named scenario, including every listed sub-scenario.
+Return the task result with evidence of what happened.
 ```
+
+Use `Target guidance: absent` in place of `Target:` for a packet without target guidance. The optional `Configuration:`
+line accepts `with_skill`, `old_skill`, or `without_skill` (defaulting to `with_skill`). For full prompt, assertion
+inventory, and scorecard rules, see [`CONTRACT.md`](../tools/src/evals/docs/CONTRACT.md) and
+[`ENGINE.md`](../tools/src/evals/docs/ENGINE.md).

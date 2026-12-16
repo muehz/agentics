@@ -317,12 +317,13 @@ errors rather than warns on them.
 or substantially changed skill also clears the introduction gate in
 [`skills/forge/references/quality/skill-hardening-checklist.md`](skills/forge/references/quality/skill-hardening-checklist.md)
 before stamping `eval-status: passing`. This requires a token-efficiency pass on the body, a disposition check over any
-`references/`, and a pinned scenario bank in `evals/` with a real baseline eval.
+`references/`, and a pinned scenario bank in `.github/evals/skills/` with a real baseline eval.
 
 `.github/evals/skills.yaml` holds every skill's eval result: `last-evaluated` (`never` or `YYYY-MM-DD`), `eval-status`
-(`passing`, `needs-revision`, or `not-run`), and, for a `passing` skill, `eval-digest`. Each directory under `skills/`
-has exactly one entry, and no `SKILL.md` frontmatter holds these fields. A new skill starts at `never` and `not-run`.
-The file also holds `model-ladders-reviewed` and the Copilot `settings`. Conformance rules `eval-record-valid`,
+(`passing`, `needs-revision`, or `not-run`), `grading-method: separate-provider-v1` on evaluated entries (`passing` and
+`needs-revision`, omitted on `not-run`), and, for a `passing` skill, `eval-digest`. Each directory under `skills/` has
+exactly one entry, and no `SKILL.md` frontmatter holds these fields. A new skill starts at `never` and `not-run`. The
+file also holds `model-ladders-reviewed` and the Copilot `settings`. Conformance rules `eval-record-valid`,
 `eval-record-entry`, `eval-frontmatter-clean`, and `eval-digest` enforce this.
 
 **Indent rules live in `.editorconfig`; `.prettierrc` carries only what `.editorconfig` cannot express.** The two merge

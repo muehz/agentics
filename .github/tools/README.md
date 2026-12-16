@@ -219,7 +219,9 @@ installed.
 
 `coverage` turns test coverage into Cobertura XML for the CI coverage upload. It needs no Go toolchain. Each workspace
 writes its own lcov report with `npm --prefix <workspace> run test:coverage`, which runs the same tests as `test` under
-Node's coverage and writes `<workspace>/coverage/lcov.info`; test files and `testing/` helpers are excluded.
+Node's coverage and writes `<workspace>/coverage/lcov.info`; test files, `testing/` helpers, and
+`.github/tools/src/evals/` (tested separately via `npm run test:evals`) are excluded from `test:coverage` as well as the
+coverage and mutation scope.
 
     npm run test:tools:coverage
     node .github/tools/src/coverage/cli.ts lcov --root . --input .github/tools:.github/tools/coverage/lcov.info --out cobertura-typescript.xml

@@ -8,9 +8,10 @@ this project.
 The hook executables under `hooks/bin/` are built with the Go toolchain and include the Go runtime and standard library.
 
 The encoding helpers under `.github/tools/src/evals/encoding/`, platform helpers under
-`.github/tools/src/evals/platform/`, and native Windows filesystem adapters under `.github/tools/src/evals/storage/`
-adapt Go 1.27.3 standard-library routines and generated Unicode tables. The adapted Windows filesystem sources carry
-Copyright 2024 The Go Authors. All rights reserved. The BSD-style license below applies to these adaptations as well.
+`.github/tools/src/evals/platform/`, process and provider helpers under `.github/tools/src/evals/process/` and
+`.github/tools/src/evals/provider/`, and native Windows filesystem adapters under `.github/tools/src/evals/storage/`
+adapt Go 1.27.3 / 1.27.4 standard-library routines and generated Unicode tables. The BSD-style license below applies to
+these adaptations as well.
 
 Full license text from <https://go.dev/LICENSE>:
 
@@ -821,7 +822,7 @@ directly in this repository, distinct from the third-party adaptations recorded 
       eight adapted Gitleaks rows in `internal/secretpatterns/upstream.go` and the TSV cell-hardening adapted into
       `internal/flow` and frozen fixture `internal/shellwords/testdata/flow.sh`).
     - `.github/tools/`, provider manifests (`.claude-plugin/`, `.codex-plugin/`, `.antigravity-plugin/`,
-      `.github/plugin/`, `.agents/plugins/`), `evals/` scenario banks, and repository documentation (`docs/`,
+      `.github/plugin/`, `.agents/plugins/`), `.github/evals/` scenario banks, and repository documentation (`docs/`,
       `AGENTS.md`, `CONTRIBUTING.md`).
 
 ## Upstream review log
