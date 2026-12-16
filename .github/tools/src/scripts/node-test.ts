@@ -27,12 +27,10 @@ import {
 import { availableParallelism, tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
-import {
-  mergeSummaries,
-  renderMarkdown,
-  type SummaryDocument,
-  type SummaryGroup,
-  type TestSummary,
+import type {
+  SummaryDocument,
+  SummaryGroup,
+  TestSummary,
 } from "../evals/scripts/summary-reporter.ts";
 
 const MINIMUM = 4;
@@ -388,13 +386,17 @@ function readGroupSummary(file: string): TestSummary | undefined {
   }
 }
 
-function writeSummary(
+async function writeSummary(
   destination: string,
   shard: ShardSpec | undefined,
   exitCode: number,
   groups: SummaryGroup[],
   summaries: readonly TestSummary[],
-): void {
+): Promise<void> {
+  // Loaded on demand so that a run without a summary works from a copy of this
+  // file alone, with no sibling modules.
+  const { mergeSummaries, renderMarkdown } =
+    await import("../evals/scripts/summary-reporter.ts");
   const document: SummaryDocument = {
     schemaVersion: 1,
     platform: process.platform,
@@ -412,11 +414,11 @@ function writeSummary(
 }
 
 /** Runs groups in order, stopping at the first failure, and writes the summary if one was requested. */
-function runGroups(
+async function runGroups(
   groups: readonly TestGroup[],
   shard: ShardSpec | undefined,
   summaryPath: string | undefined,
-): number {
+): Promise<number> {
   const env = { ...process.env };
   // A test that launches this script itself must not overwrite this run's summary.
   delete env.AGENTICS_TEST_SUMMARY;
@@ -447,7 +449,7 @@ function runGroups(
     }
     if (summaryPath !== undefined) {
       try {
-        writeSummary(summaryPath, shard, exitCode, results, summaries);
+        await writeSummary(summaryPath, shard, exitCode, results, summaries);
       } catch (error) {
         console.error(`could not write the test summary: ${String(error)}`);
         return exitCode || 1;
@@ -459,7 +461,7 @@ function runGroups(
   return exitCode;
 }
 
-function main(patterns: string[]): number {
+async function main(patterns: string[]): Promise<number> {
   let fastLimit: number;
   let heavyLimit: number;
   let shard: ShardSpec | undefined;
@@ -480,6 +482,8 @@ function main(patterns: string[]): number {
       process.env.AGENTICS_TEST_PROCESS_CONCURRENCY,
       overallConcurrency,
     );
+    // Called only to reject an invalid timeout or reporter before any tests
+    // run; each group builds its own flags.
     extraFlags(process.env);
     shard = parseShard(process.env.AGENTICS_TEST_SHARD);
   } catch (error) {
@@ -529,4 +533,5 @@ function main(patterns: string[]): number {
   return runGroups(groups, shard, summaryPath);
 }
 
-if (import.meta.main) process.exit(main(process.argv.slice(2)));
+if (import.meta.main)
+  void main(process.argv.slice(2)).then((code) => process.exit(code));
