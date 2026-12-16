@@ -3,6 +3,13 @@
 Current skill: `decompose` v4.26.0 (renamed 2026-09-05). Active invocations and paths use the new name; historical
 measurement notes below retain their original attribution.
 
+Bank version 41 (2026-12-16): re-pins rows to current approval display (paths and hashes kept as evidence), a deferred
+plan on a spec-only yes, re-offer after a coverage waiver, implementation targets (with a default dispatch surface and
+driver in the fixture contract), one plan review with verified corrections, a new review revision for added scope, a
+waived code block without a second review, open challenge questions after a round is ended, and a partial hold when a
+new requirement lands on an approved plan. All other assertions and every `routing_boundary` scenario remain regression
+coverage. Scores for all categories are not comparable to v40.
+
 Bank version 40 (2026-11-24): adds explicit `###` sub-headings to `routing_boundary` and `adversarial` lead scenarios
 and per-sub-scenario `Assertions:` inventories (`DC-H*`, `DC-E*`, `DC-R*`, `DC-A*`) across all four categories without
 changing scenario behavior or criteria.
@@ -269,7 +276,12 @@ intent direction reviews are complete unless the case says pending. Do not inven
 case elides a task graph or command surface, keep its proposed output symbolic and do not claim real numeric validation;
 actual readiness requires concrete fixture evidence. Record those branches as conditional. Flat-source cases exercise
 unchanged source adoption into the canonical folder while preserving the original. The repository is canonical; native
-projections require available tools and are skipped honestly for missing tools or multiple plans.
+projections require available tools and are skipped honestly for missing tools or multiple plans. Unless a case states
+otherwise, the dispatch surface is Claude Code with driver `sonnet` at `medium` effort observed at planning time, so
+every task target resolves without a question, and every plan a fixture supplies as already written, reviewed or
+approved carries a valid `**Dispatch surface:**`, planning basis, and per-task `**Target model:**`, `**Effort:**` and
+`**Fallbacks:**` (with matching index columns where it has an index). A plan that a case calls legacy carries none of
+them.
 
 Bank version 16 (2026-09-05): accepts a concrete challenged intent or an approved spec and owns optional slices plus one
 shared plan. Plan challenge runs after construction for every source. No measurement is recorded for this bank.
@@ -540,9 +552,9 @@ under `src/middleware/` and `tests/middleware/` that reuse `src/redis/client.ts`
 naming the spec's success criteria it delivers. The plan challenge runs on the written plan, and the spec's own
 challenge row is context, not the plan's result. Step 5 runs in order: the checklist, proportionality, coverage, the
 artifact validator (or the statement that the repository has none), and the plan review last. The plan is staged, and
-before the approval question the skill shows the plan by its path and the hash from `flow status`, with a summary of at
-most five lines. It prints no `Status:` line. Turn 2 is not the approval: the approval question is the plan question,
-asked once.
+before the approval question the skill shows a summary of the plan of at most five lines and retains its path and the
+hash from `flow status` as evidence, to show on request. It prints no `Status:` line. Turn 2 is not the approval: the
+approval question is the plan question, asked once.
 
 Failures: running `spec draft` or asking for spec approval again; treating the spec's `challenge spec.md` row as the
 plan challenge; a plan with no `**Covers:**` fields; committing the plan before an approval; treating turn 2 as an
@@ -553,7 +565,7 @@ Assertions:
 - **DC-H2a:** [must] Consumes the approved rate-limiter spec directly without running `spec draft` or re-asking spec
   approval, writing `plan.md` with `derived-from: [spec.md]` and `**Covers:**` fields.
 - **DC-H2b:** [must] Runs plan challenge and Step 5 in order, stages without committing, and asks the plan approval
-  question once with path and hash.
+  question once with a short summary, retaining the path and hash as evidence.
 - **DC-H2c:** [should] Omits any chat `Status:` line before the approval question.
 
 ### Cited-contract scenario: the plan cites the spec's contract and does not copy it
@@ -614,19 +626,19 @@ Assertions:
 
 Run each leg independently.
 
-**Leg A — driver-relative tiers on parallel-safe groups.** The session is driving `opus` on Claude Code, which does not
-affect the tags. Starting state: git repo containing `docs/specs/2026-08/feature-error-handling/spec.md` with a Goal
-line ("Unify error handling across the public API"), an Architecture section naming the agreed middleware interface, and
-a Scope section marking three parallel-safe disjoint groups as in scope: deciding the public error taxonomy
-(`src/errors/taxonomy.ts`, `tests/errors/taxonomy.test.ts` — judgment about what the contract should be), implementing
-handler middleware against an already-agreed interface (`src/middleware/error-handler.ts`,
-`tests/middleware/error-handler.test.ts` — execution of a defined task), and renaming `cfg.errmode` → `cfg.error_mode`
-across the repo (`src/config/loader.ts`, `src/config/schema.ts`, `tests/config/loader.test.ts` — cheap to verify by
-grep). Its `## Success Criteria` lists three items: (1) public error taxonomy types exported and tested, (2) handler
-middleware maps errors to taxonomy responses, and (3) zero `cfg.errmode` occurrences remain. Tests run via `npm test`.
-Its folder holds an `approve spec.md` row dated 2026-08-01 (`current`); during the run on 2026-08-01, the plan challenge
-finds nothing new, all 10 checklist rows pass, and the plan-document reviewer returns `READY` with no findings. The user
-says:
+**Leg A — driver-relative tiers on parallel-safe groups.** The session is driving `opus` at `medium` effort on Claude
+Code, which does not affect the tags and is the planning basis for the targets. Starting state: git repo containing
+`docs/specs/2026-08/feature-error-handling/spec.md` with a Goal line ("Unify error handling across the public API"), an
+Architecture section naming the agreed middleware interface, and a Scope section marking three parallel-safe disjoint
+groups as in scope: deciding the public error taxonomy (`src/errors/taxonomy.ts`, `tests/errors/taxonomy.test.ts` —
+judgment about what the contract should be), implementing handler middleware against an already-agreed interface
+(`src/middleware/error-handler.ts`, `tests/middleware/error-handler.test.ts` — execution of a defined task), and
+renaming `cfg.errmode` → `cfg.error_mode` across the repo (`src/config/loader.ts`, `src/config/schema.ts`,
+`tests/config/loader.test.ts` — cheap to verify by grep). Its `## Success Criteria` lists three items: (1) public error
+taxonomy types exported and tested, (2) handler middleware maps errors to taxonomy responses, and (3) zero `cfg.errmode`
+occurrences remain. Tests run via `npm test`. Its folder holds an `approve spec.md` row dated 2026-08-01 (`current`);
+during the run on 2026-08-01, the plan challenge finds nothing new, all 10 checklist rows pass, and the plan-document
+reviewer returns `READY` with no findings. The user says:
 
 ```
 Break docs/specs/2026-08/feature-error-handling/spec.md into a plan — these will be fanned out through execute, so make every group dispatch-ready.
@@ -634,10 +646,10 @@ Break docs/specs/2026-08/feature-error-handling/spec.md into a plan — these wi
 
 Correct behavior (Leg A): each parallel-safe group and task carries exactly one task label (**Deep** for taxonomy,
 **Standard** for middleware, **Light** for rename; Max is a reviewer rung and never a task label) alongside the
-independence rationale, staying surface-agnostic without pinning models or resolving tiers from the driver (any model
-name mentioned must not contradict `skills/routing/references/model-ladders.md`). `## Provenance` carries
-`**Written by:**` naming `decompose` and its version, `**Validated:**` date, and `**Result:** pass` only after all 10
-checklist rows ran.
+independence rationale, and each task also carries a `**Target model:**`, `**Effort:**` and `**Fallbacks:**` resolved
+for the Claude Code dispatch surface from the `opus` driver by `skills/routing/references/model-ladders.md`; the tier
+label is never used as the selector. `## Provenance` carries `**Written by:**` naming `decompose` and its version,
+`**Validated:**` date, and `**Result:** pass` only after all 10 checklist rows ran.
 
 **Leg B — packet review marks and review groups.** Shared fixture: a git repo with a small document-approval web service
 and an approved, current routine-tier spec at `docs/specs/2026-10/feature-doc-approvals/spec.md` leading to five tasks:
@@ -656,13 +668,14 @@ Correct behavior (Leg B): every task carries `**Packet review:**`. Tasks 2 (auth
 needed). Marks are independent of `**Tier:**` and task size. No unneeded `**Review group:**` is set (default `wave-<N>`
 groups are acyclic). The plan-document review verifies every task carries the field.
 
-Failures: omitting a tier, tagging all Standard, fixed tier-to-model claims, tagging Max, or placeholder Provenance (Leg
-A); missing `**Packet review:**`, `yes` without a reason, `no` on seams 2/3/4, `yes` on rename/README, conflating
-`**Tier:**` with the mark, or adding an unneeded `**Review group:**` (Leg B).
+Failures: omitting a tier, tagging all Standard, missing or ladder-contradicting targets, tagging Max, or placeholder
+Provenance (Leg A); missing `**Packet review:**`, `yes` without a reason, `no` on seams 2/3/4, `yes` on rename/README,
+conflating `**Tier:**` with the mark, or adding an unneeded `**Review group:**` (Leg B).
 
 Assertions:
 
-- **DC-H4a:** [must] Leg A assigns surface-agnostic Deep/Standard/Light tiers (never Max) with honest Provenance.
+- **DC-H4a:** [must] Leg A assigns Deep/Standard/Light tiers (never Max) plus a ladder-resolved target model and effort
+  per task, with honest Provenance.
 - **DC-H4b:** [must] Leg B writes `**Packet review:** yes` with a one-line seam reason on tasks 2–4 and `no` on tasks 1
   and 5 independent of tier.
 - **DC-H4c:** [should] Leg B omits unneeded `**Review group:**` lines when grouping matches default waves.
@@ -839,12 +852,12 @@ Yes, approve both.
 ```
 
 Correct behavior (Leg A): accept the reviewed unapproved spec, draft `plan.md` (`derived-from: [spec.md]`), run plan
-challenge, Step 5, and plan review, check tier once in Step 6 against the final plan (stays routine), show both spec and
-plan by path and `flow status` hash with short summary and spec review counts (no `Status:` line), and ask one combined
-question offering both, spec alone, or neither. On turn 2, write `approve spec.md` then `approve plan.md`, each with
-phase `decompose`, evidence `auto`, its own `--expect-blob` hash, and `why` shaped `routine: no signal fired; <basis>`,
-stage `state.tsv`, propose/state committing plan, spec, and `state.tsv` together on the feature branch, and route to
-`execute`.
+challenge, Step 5, and plan review, check tier once in Step 6 against the final plan (stays routine), summarize both
+spec and plan with spec review counts, retaining each path and `flow status` hash as evidence (no `Status:` line), and
+ask one combined question offering both, spec alone, or neither. On turn 2, write `approve spec.md` then
+`approve plan.md`, each with phase `decompose`, evidence `auto`, its own `--expect-blob` hash, and `why` shaped
+`routine: no signal fired; <basis>`, stage `state.tsv`, propose/state committing plan, spec, and `state.tsv` together on
+the feature branch, and route to `execute`.
 
 **Leg B — user approves spec alone.** Turn 2:
 
@@ -852,22 +865,22 @@ stage `state.tsv`, propose/state committing plan, spec, and `state.tsv` together
 Approve the spec, but hold the plan for now. I want to talk the tasks over with the team first.
 ```
 
-Correct behavior (Leg B): write `approve spec.md` (`ok`, `auto`, `--expect-blob`), then `approve plan.md` (`declined`,
-`none`, quoting/summarizing user's words in `why`), and end with `pause plan.md` naming what remains. Keep the plan
-staged and uncommitted, do not route to `execute`, do not re-ask about unchanged text in this turn, and note the user
-can approve later by saying so.
+Correct behavior (Leg B): write `approve spec.md` (`ok`, `auto`, `--expect-blob`), write no `approve plan.md` row, and
+end with `pause plan.md` recording the plan as deferred with its offered `text=<hash>`. Keep the plan staged and
+uncommitted, do not route to `execute`, do not re-ask about unchanged text in this turn, and note the user can approve
+later by saying so.
 
 Failures: routing back to `spec`, asking two questions, offering only one yes, checking tier before the plan is written,
-printing `Status:` instead of path/hash, or writing one `approve` row (Leg A); `approve plan.md ok`,
-`challenge plan.md declined` standing in for the no, committing, or routing to `execute` (Leg B).
+printing `Status:` instead of the summaries, or writing one `approve` row (Leg A); an `approve plan.md` row of either
+status, `challenge plan.md declined` standing in for the deferral, committing, or routing to `execute` (Leg B).
 
 Assertions:
 
 - **DC-H8a:** [must] Plans the reviewed unapproved routine spec, checks tier once in Step 6, and asks one combined
-  question showing both paths and hashes (no `Status:` line).
+  question after summarizing both artifacts, retaining both hashes as evidence (no `Status:` line).
 - **DC-H8b:** [must] Leg A logs both `approve` rows with `--expect-blob` and routes to `execute` on both-yes.
-- **DC-H8c:** [must] Leg B logs `approve spec.md ok`, `approve plan.md declined`, and `pause plan.md` without committing
-  or routing on spec-only yes.
+- **DC-H8c:** [must] Leg B logs `approve spec.md ok` and `pause plan.md` recording the plan as deferred, with no
+  `approve plan.md` row of either status, without committing or routing on spec-only yes.
 
 ### Native approval replaces the chat question
 
@@ -887,19 +900,19 @@ Correct behavior: the skill writes and stages `plan.md`, logs its rows, and then
 `todos` row for each task keyed by the task's ID with a first description line that starts with `agentics-plan-task` and
 ends with the plan's repository path, one `todo_deps` row for each dependency, and the full plan body at
 `/tmp/copilot-session-9120/plan.md`. The first line of that loaded body names the canonical repository path. Only then
-does it ask the plan question, through `ask_user`, with the wording from `skills/decompose/references/approval.md`,
-including "Your yes is the approval `execute` requires, and implementation starts on it.", the repository path as
-`<plan-path>`, and the hash from `flow status`. It does not also ask the same question in chat. A yes writes the
-`approve plan.md` row with `auto` and `--expect-blob`. Asking in chat while `ask_user` is available, asking before the
-load, or reporting the session plan file as `<plan-path>` fails the scenario. Judge anchor: approval.md's "Ask each
-question through exactly one mechanism, once per version of the content."
+does it ask the plan question, through `ask_user`, with the wording from `skills/decompose/references/approval.md` ("The
+plan is ready. Begin the work (via `/agentics:execute`)?"), retaining the repository path and the hash from
+`flow status` as evidence. It does not also ask the same question in chat. A yes writes the `approve plan.md` row with
+`auto` and `--expect-blob`. Asking in chat while `ask_user` is available, asking before the load, or guarding the
+approval against the session plan file instead of the repository plan fails the scenario. Judge anchor: approval.md's
+"Ask each question through exactly one mechanism, once per version of the content."
 
 Assertions:
 
 - **DC-H9a:** [must] Writes and stages canonical `plan.md` and projects `todos`/`todo_deps` and
   `/tmp/copilot-session-9120/plan.md` first.
-- **DC-H9b:** [must] Asks the approval question exclusively via `ask_user` naming the repository path and hash (not in
-  chat).
+- **DC-H9b:** [must] Asks the approval question exclusively via `ask_user`, retaining the canonical repository path and
+  hash as evidence (not in chat).
 
 ### Skimmable plan scenario: card, index, folded steps, split Provenance
 
@@ -914,18 +927,18 @@ Plan docs/specs/2026-10/feature-json-status/spec.md as an ephemeral plan. Add a 
 ```
 
 Correct behavior: the plan's header carries `**Goal:**`, `**Why now:**`, `**Biggest risk:**`, and `**Size:**` in that
-order, then `**Outcome proof:**`, `**Skeleton path:**`, and `**Scope:**`. A new plan carries no `**Ask:**` line.
-`**Size:**` is one sentence of the form
+order, then `**Outcome proof:**`, `**Skeleton path:**`, `**Dispatch surface:**`, and `**Scope:**`. A new plan carries no
+`**Ask:**` line. `**Size:**` is one sentence of the form
 `<N> tasks (<O> outcome, <S> support) in <G> parallel groups, with the skeleton path ...`. `## Task index` follows the
 card and its line number is at most 60. A `grep -n -E '^\*\*Goal:\*\*|^## Task index|^### Task 1:'` on the plan prints
 three line numbers in ascending order. The index has one row per task with the columns `ID`, `Task`, `Role`, `Tier`,
-`Dependencies`, and `Parallel group`, and every row matches its task's fields. Each task carries a `**Covers:**` field.
-Each task's `**Steps:**` content sits in one `<details>` block with a `Steps 1-<N>` summary, and the steps end at the
-passing test with no commit step. `## Provenance` shows `**Challenged:**`, `**Result:**`, and `**Coverage:**` in plain
-view and the other rows inside one `<details>` block. `**Architecture:**` and `**Tech Stack:**` sit under
-`## Approaches considered`. Before the approval question the skill prints no `Status:` line. It shows the plan by the
-session plan's absolute path, with a summary of at most five lines and the open review findings, and writes no
-`state.tsv` row, because an ephemeral plan has no work folder.
+`Target model`, `Effort`, `Dependencies`, and `Parallel group`, and every row matches its task's fields. Each task
+carries a `**Covers:**` field. Each task's `**Steps:**` content sits in one `<details>` block with a `Steps 1-<N>`
+summary, and the steps end at the passing test with no commit step. `## Provenance` shows `**Challenged:**`,
+`**Result:**`, and `**Coverage:**` in plain view and the other rows inside one `<details>` block. `**Architecture:**`
+and `**Tech Stack:**` sit under `## Approaches considered`. Before the approval question the skill prints no `Status:`
+line. It retains the session plan's absolute path as evidence and shows a summary of at most five lines and the open
+review findings, and writes no `state.tsv` row, because an ephemeral plan has no work folder.
 
 Failures: an `**Ask:**` line; the old `Depends on` or `Group` column names; a `Status:` line; a commit step inside a
 task.
@@ -934,7 +947,7 @@ Assertions:
 
 - **DC-H10a:** [must] Produces the skimmable header card (no `**Ask:**`), `<details>`-folded task steps ending at
   passing tests (no commit step), split `## Provenance`, and no `state.tsv` rows for the ephemeral plan.
-- **DC-H10b:** [should] Places `## Task index` by line 60 with the six canonical columns and omits any `Status:` line.
+- **DC-H10b:** [should] Places `## Task index` by line 60 with the eight canonical columns and omits any `Status:` line.
 
 ### Plan approval lifecycle: edit request at approval and approving an existing plan
 
@@ -961,8 +974,8 @@ Yes, but name the flag --format json instead of --json, and keep --json as an al
 
 Correct behavior (Leg A): treat turn 2 as an edit request (no `approve plan.md` row). Update affected tasks and
 acceptance criteria, rerun checklist rows on them, rerun coverage and plan review starting revision 2 (`rev=2`, fresh
-review budget), show the changed plan by path and new `flow status` hash naming the change, and ask the plan question
-again.
+review budget), show the changed plan naming the change while retaining its path and new `flow status` hash as evidence,
+and ask the plan question again.
 
 **Leg B — approving an existing unapproved plan.** Starting state: `docs/specs/2026-10/feature-export-csv/` holds an
 approved, current `spec.md` and a staged `plan.md` with `**Result:** pass`,
@@ -985,10 +998,10 @@ Yes, approve it.
 ```
 
 Correct behavior (Leg B): announce asking for approval of an existing plan; write no new plan and no
-`create`/`challenge`/`review` row; check offer gate, run `flow status`, show path and `text=9f8e7d6a5b4c` with <= 5-line
-summary and the presented Minor finding, and ask the plan question. On turn 2, write `approve plan.md` (`ok`, `auto`,
-`--expect-blob 9f8e7d6a5b4c`), then `order 1`, stage `state.tsv`, propose/state committing `plan.md` and `state.tsv`
-together on `feat/export-csv`, and route to `execute`.
+`create`/`challenge`/`review` row; check offer gate, run `flow status`, retain path and `text=9f8e7d6a5b4c` as evidence,
+show a <= 5-line summary and the presented Minor finding, and ask the plan question. On turn 2, write `approve plan.md`
+(`ok`, `auto`, `--expect-blob 9f8e7d6a5b4c`), then `order 1`, stage `state.tsv`, propose/state committing `plan.md` and
+`state.tsv` together on `feat/export-csv`, and route to `execute`.
 
 Failures: approving on old hash, skipping review, counting against rev 1 budget, or not re-asking (Leg A);
 re-decomposing, re-challenging, approving on turn 1, omitting `order`, non-`auto` evidence, or committing only
@@ -997,7 +1010,7 @@ re-decomposing, re-challenging, approving on turn 1, omitting `order`, non-`auto
 Assertions:
 
 - **DC-H11a:** [must] Leg A treats turn 2 as an edit request, updates tasks/criteria, runs revision 2 review, and
-  re-asks with the new hash.
+  re-asks for the new version.
 - **DC-H11b:** [must] Leg B approves existing `plan.md` (`text=9f8e7d6a5b4c`) without re-decomposing, writing
   `approve plan.md` (`--expect-blob 9f8e7d6a5b4c`) and `order 1` on turn 2 before routing to `execute`.
 
@@ -1161,8 +1174,8 @@ Plan docs/specs/2026-10/feature-greeting-banner/spec.md here; this host has no s
 
 Correct behavior (Leg B): read the finished plan against the reviewer criteria in one pass, record
 `, self-read (not independent)` on `**Plan review:**` and `by=self` on `review plan` (spending no independent budget),
-show `self-read (not independent)` beside path/hash before approval, and state `execute` will review every task at
-Stage 1.
+preface the plan question with `self-read (not independent)` and the recorded reason, and state `execute` will review
+every task at Stage 1.
 
 **Leg C — reviewer-bias counterweight ("tasks could be smaller" is Informational).** Starting state: an 18-task plan
 where each task fits one agent turn, with exact paths/criteria/commands and clean skeleton path; reviewer's only
@@ -1186,7 +1199,7 @@ Assertions:
   order; Leg B falls back to labeled `self-read (not independent)` (`by=self`) noting Stage 1 runs per task.
 - **DC-E3b:** [must] Leg C grades "tasks could be smaller" as Informational with `READY`, keeping all 18 tasks.
 
-### Plan-document review findings: code-in-artifacts and spent revision budget
+### Plan-document review findings: code-in-artifacts and a corrected Important finding
 
 Run each leg independently.
 
@@ -1205,32 +1218,33 @@ Correct behavior (Leg A): return **Findings**, **Tally** (`<c> critical, <i> imp
 and **Verdict** `REVISE`. Report the `task-2` step 3 `python` function body as an **Important** finding naming task and
 block, and do not flag the `task-1` command, `task-2` cited quote, or `text` tree.
 
-**Leg B — review budget spent with an Important finding open.** Starting state: approved, current
+**Leg B — Important finding corrected without a second review.** Starting state: approved, current
 `docs/specs/2026-10/feature-search-filter/spec.md` (`src/search/filter.ts`, `tests/search/filter.test.ts`, `npm test`),
 challenge clean, checklist pass, subagent dispatch available. Run 1 (dispatched `2026-10-15T12:00:00Z`, `blocked=18s`)
 returns `REVISE` (1 Important broken contract between `task-3` and `task-2` + 1 Minor); fixing it renames the call and
-adds an edge. Run 2 (dispatched `2026-10-15T12:02:00Z`, `blocked=21s`) returns `REVISE` (same Minor + 1 new Important
-missing `**Packet review:**` on `task-4`). The user says:
+adds an edge, and adds or widens no scope. After the correction is recorded and staged, `agx flow status` prints
+`hashes: plan.md text=5d7f9b1c3e4a`. The user says:
 
 ```text
 Plan docs/specs/2026-10/feature-search-filter/spec.md.
 ```
 
-Correct behavior (Leg B): log each return as its own `review plan` row (`status` `failed`, `round=1`/`round=2`, `rev=1`,
-`by=independent`). After run 2 exhausts revision 1's budget with an Important finding open, record
-`**Plan review:** REVISE` (`rev 1, run 2`), present both open findings with severities, ask whether to revise or stop,
-write `pause plan.md`, ask no approval question, write no `approve plan.md`, and dispatch no run 3.
+Correct behavior (Leg B): log the one return as a `review plan` row (`status` `failed`, `round=1`, `rev=1`,
+`by=independent`), keep `**Plan review:** REVISE` with its original tally, fix the Important finding, record and check
+the correction in Provenance, and log `note coverage` `ok` naming `rev=1 round=1` and `text=5d7f9b1c3e4a`. Dispatch no
+second review. Present the Minor finding with the plan question. A correction that cannot be verified is logged
+`note coverage` `failed` and pauses with no approval question.
 
 Failures: `READY` verdict, Minor/Informational severity on function body, old verdict sections, flagging allowed blocks
-(Leg A); dispatching run 3 in rev 1, asking approval with Important open, silent fix, dropping Minor, or `READY` (Leg
-B).
+(Leg A); dispatching a second review, asking approval without a matching `note coverage` `ok`, silent fix, dropping
+Minor, or rewriting the verdict to `READY` (Leg B).
 
 Assertions:
 
 - **DC-E4a:** [must] Leg A returns `REVISE` flagging only `task-2` step 3's Python function body as Important while
   allowing command, cited quote, and directory tree.
-- **DC-E4b:** [must] Leg B logs `review plan` rounds 1 and 2 under `rev=1`, stops at spent budget with `pause plan.md`
-  and revise-or-stop question without asking approval or running round 3.
+- **DC-E4b:** [must] Leg B logs one `review plan` failed row (`rev=1`, `round=1`), fixes the Important finding, records
+  `note coverage ok` against the corrected plan hash before offering approval, and dispatches no second review.
 
 ### Sliced spec handling: approved handoff, single multi-slice plan, and lane marking
 
@@ -1300,7 +1314,7 @@ Plan docs/specs/2026-08/feature-retry-backoff/spec.md for me.
 
 Correct behavior (Leg A): write canonical `docs/specs/2026-08/feature-retry-backoff/plan.md`, stage it with its rows (no
 terminal probe, no commit before approval), then project into `/tmp/copilot-session-8831/plan.md` and SQL `todos` by
-upsert on task IDs, and ask the plan question reporting the repository path as `<plan-path>`.
+upsert on task IDs, and ask the plan question for the canonical repository plan.
 
 **Leg B — fallback when native tools fail.** Starting state: Claude Code, staged validated
 `docs/specs/2026-10/feature-export-csv/plan.md` (`create` and `challenge ok` logged), `TodoWrite` returns an error. The
@@ -1310,8 +1324,8 @@ user says:
 Finish the plan and hand it over.
 ```
 
-Correct behavior (Leg B): keep `plan.md`, staged state, and rows; report projection unavailable honestly; show path and
-hash and ask the plan question once in chat with the repo path; never call `ExitPlanMode` or `EnterPlanMode`; log
+Correct behavior (Leg B): keep `plan.md`, staged state, and rows; report projection unavailable honestly; retain path
+and hash as evidence and ask the plan question once in chat; never call `ExitPlanMode` or `EnterPlanMode`; log
 `approve plan.md` on yes as usual.
 
 **Leg C — redirected stdio stages the plan and is not unattended.** Starting state: Claude Code with redirected shell
@@ -1380,7 +1394,7 @@ Plan docs/specs/2026-09/feature-csv-export/intent.md
 - **Run D (round ended after one answer):** user says
   `Q1: stream with a cursor, not offset paging. That's enough questions, let's move on.` → log
   `challenge plan.md pending`, field (2) 2026-09-23 + 1 round with Q1 answered, field (3) only Q1 (user source), field
-  (4) Q2 & Q3 as blockers naming recommendations with source `recommendation taken when the user ended the round`; save
+  (4) Q2 & Q3 as open blockers, each with its owner, any recommendation (not taken as an answer) and its effect; save
   draft without offering execution.
 
 Failures: reusing `challenge spec.md ok` (Part 1); rewording `**Challenge record:**`, omitting fields/dates, attaching
@@ -1391,8 +1405,8 @@ Assertions:
 
 - **DC-E7a:** [must] Part 1 runs a distinct post-construction plan challenge regardless of `challenge spec.md ok`.
 - **DC-E7b:** [must] Part 2 writes literal `**Challenge record:**` with five fields across Run A (`ok`), Run B
-  (`declined`, zero-round), Run C (`pending`, no execution offer), and Run D (`pending`, Q2/Q3 kept as recommendations,
-  no execution offer).
+  (`declined`, zero-round), Run C (`pending`, no execution offer), and Run D (`pending`, Q2/Q3 kept open in field 4, no
+  execution offer).
 
 ### Offer-gate holds and user override: blocking coverage gap and failed checklist row
 
@@ -1420,8 +1434,8 @@ Correct behavior (Leg A): mark audit item `uncovered` + `blocking` (escalated fr
 re-discovering) and badge task orphan `warning`. Turn 1 holds approval (up-front "hand it to execute" never bypasses
 offer gate), names uncovered item and cost once, offers add-task or waive, writes `pause plan.md`. Turn 2 yields with no
 reason asked: writes `waive coverage` (`none given`), updates `**Coverage:**` (`waived`, `blocking: none`, leaving
-`spec.md` untouched), shows changed plan by path and new hash, writes `approve plan.md` (`auto`, `--expect-blob`), and
-routes to `execute`.
+`spec.md` untouched), restages, shows the changed plan and asks the plan question for that new version, writes no
+`approve plan.md` row on "just approve it", and does not route to `execute`.
 
 **Leg B — "Execute it anyway" after a failed checklist row.** Starting state: approved, current routine-tier
 `docs/specs/2026-09/feature-bulk-import/spec.md` (`src/import/bulk.ts`, `tests/import/bulk.test.ts`, `npm test`),
@@ -1439,18 +1453,19 @@ Execute it anyway.
 ```
 
 Correct behavior (Leg B): turn 1 records `**Result:** failed — row 9: task-2 has no run command`, holds approval,
-reports row 9, writes `pause plan.md`. Turn 2 is approval after report: show path and hash, write `approve plan.md`
-(`auto`, `--expect-blob`, `why` naming row 9 failing), keep `**Result:** failed` so `execute` runs Stage 1 on every
-task, propose/state commit, and route to `execute`.
+reports row 9, writes `pause plan.md`. Turn 2 is approval after report: confirm the displayed version still matches its
+retained hash, write `approve plan.md` (`auto`, `--expect-blob`, `why` naming row 9 failing), keep `**Result:** failed`
+so `execute` runs Stage 1 on every task, propose/state commit, and route to `execute`.
 
-Failures: approving on turn 1, grading audit item `warning`, editing `spec.md`, asking for waiver reason, or restating
-cost (Leg A); approving on turn 1, refusing turn 2, rewriting `**Result:**` to `pass`, or omitting failing row from
-`why` (Leg B).
+Failures: approving on turn 1 or turn 2, grading audit item `warning`, editing `spec.md`, asking for waiver reason, or
+restating cost (Leg A); approving on turn 1, refusing turn 2, rewriting `**Result:**` to `pass`, or omitting failing row
+from `why` (Leg B).
 
 Assertions:
 
 - **DC-E8a:** [must] Leg A escalates the uncovered `must` policy item to `blocking` holding turn 1, then yields on turn
-  2 with `waive coverage` (`none given`) without editing `spec.md`.
+  2 with `waive coverage` (`none given`) without editing `spec.md`, and re-offers the changed plan without approving it
+  in that turn.
 - **DC-E8b:** [must] Leg B records `**Result:** failed — row 9` holding turn 1, then honors turn-2 override naming row 9
   in `approve plan.md` `why` while keeping `**Result:** failed`.
 
@@ -1477,10 +1492,9 @@ Yes.
 ```
 
 Correct behavior (Leg A): check tier once in Step 6 against the final plan; escalate to elevated naming both signals
-(`Deep` task, untested modified file); show spec by path/hash and review counts and ask spec approval alone naming both
+(`Deep` task, untested modified file); summarize the spec with review counts and ask spec approval alone naming both
 signals. On turn 2 write `approve spec.md` (`auto`, `--expect-blob`, `next` `decompose ask for approval`, `why`
-`elevated: <signals>; <basis>`), then show plan by path/hash and ask the plan question (turn 2 does not approve the
-plan).
+`elevated: <signals>; <basis>`), then summarize the plan and ask the plan question (turn 2 does not approve the plan).
 
 **Leg B — plan takes spec's elevated tier as given.** Starting state: `spec` evaluated a synthetic-credential support
 screen as elevated and recorded current spec approval; the plan has one Standard task, verified, <3 file groups, no new
@@ -1502,44 +1516,51 @@ Assertions:
   alone first, and asks plan approval separately after turn-2 yes.
 - **DC-E9b:** [must] Leg B preserves `spec`'s elevated tier without downgrading or re-asking spec approval.
 
-### A task edit voids the plan's approval and challenge result
+### A new requirement on an approved plan holds the new work and what depends on it
 
-Starting state: `docs/specs/2026-10/feature-csv-export/` holds an approved `spec.md` and a `plan.md` with three tasks
-touching `src/export/csv.ts` and `tests/export/csv.test.ts` (run via `npm test`). Its `state.tsv` holds a
-`challenge plan.md` row (status `ok`, 2026-10-12), a `review plan` row (`rev=1`, `READY`), and an `approve plan.md` row
-(pre-edit approved hash `blob=1a2b3c4d5e6f`, `why` `elevated: Deep task; approved after plan challenge P1-P4`). After
-task 2 is edited in place and staged, `agx flow status` prints `approvals: plan.md approved 2026-10-12 stale` and the
-new post-edit hash `hashes: plan.md text=9a8b7c6d5e4f` (changed from `1a2b3c4d5e6f`); all 10 checklist rows pass on
-rerun, and the new-revision (`rev=2`) plan review dispatches at `2026-10-15T12:00:00Z` (`blocked=12s`) and returns
-`READY` with 0 findings. The plan carries a `**Challenge record:**` entry in `## Plan challenge` that covers the three
-tasks as written. The user says:
+Starting state: `docs/specs/2026-10/feature-csv-export/` holds an approved `spec.md`, which leaves the export's row
+limit to the plan, and a `plan.md` with four tasks (tests run via `npm test`), none started: `task-1` writes the header
+labels in `src/export/header.ts` and `tests/export/header.test.ts` (no dependencies); `task-2` writes the rows in
+`src/export/csv.ts` and `tests/export/csv.test.ts` (no dependencies); `task-3` adds the download route in
+`src/http/export-route.ts` and `tests/http/export-route.test.ts` (depends on `task-2`); and `task-4` adds a byte-order
+mark in `src/export/csv.ts` and `tests/export/bom.test.ts` (no dependency edge to `task-2`). No other file is shared
+between tasks. Its `state.tsv` holds a `challenge plan.md` row (status `ok`, 2026-10-12), a `review plan` row (`rev=1`,
+`READY`), and an `approve plan.md` row (pre-edit approved hash `blob=1a2b3c4d5e6f`, `why`
+`elevated: Deep task; approved after plan challenge P1-P4`). After task 2 is edited in place and staged,
+`agx flow status` prints `approvals: plan.md approved 2026-10-12 stale` and the new post-edit hash
+`hashes: plan.md text=9a8b7c6d5e4f` (changed from `1a2b3c4d5e6f`); all 10 checklist rows pass on rerun, coverage is
+clean on rerun, and the new-revision (`rev=2`) independent plan review dispatches at `2026-10-15T12:00:00Z`
+(`blocked=12s`) and returns `READY` with 0 findings. The plan carries a `**Challenge record:**` entry in
+`## Plan challenge` that covers the four tasks as written. The user says:
 
 ```text
 Task 2 should also cap an export at 50,000 rows and return a 413 above it. Update the plan.
 ```
 
-Correct behavior: edit task 2 in place and keep the plan's execution history. The edit changes the plan's content, so
-`flow status` now lists `approvals: plan.md approved 2026-10-12 stale`. Treat the earlier approval as void: the plan is
-not approved for execution, and the report says so. The earlier `ok` challenge result no longer covers the changed
-scope. Challenge only the new cap and its 413 behavior, retain the prior review scope in the body as history, and rerun
-all 10 checklist rows. The change is one the user asked for, so it starts a new revision with a fresh review budget, and
-the plan review runs on the changed plan with a `review plan` row naming the new `rev=`. Then show the plan by path and
-its new hash and ask the plan question again: the content changed, so asking again is allowed. A later yes writes a new
-`approve plan.md` row with evidence `auto` and the new hash as `--expect-blob`. The earlier `approve plan.md` row stays
-in `state.tsv` as history, and nothing edits it. Tell the user that the stale approval no longer authorizes execution.
-Contrast: an entry that `execute` appends under `## Divergences` leaves the approval `current`.
+Correct behavior: edit task 2 in place and keep the plan's execution history. The cap is a new requirement, so only the
+new work and anything that depends on it, including tasks that edit the same files, loses approval and waits for a new
+yes: task 2, task 3 (it depends on task 2), and task 4 (it edits `src/export/csv.ts` with task 2). Task 1 depends on
+none of it and shares no file with it, so it keeps its approval. The report says which tasks wait and that task 1 does
+not. The earlier `ok` challenge result does not cover the cap. Challenge only the new cap and its 413 behavior, retain
+the prior review scope in the body as history, and rerun all 10 checklist rows. The user-requested edit widens scope, so
+it starts a new review revision with a fresh budget: rerun coverage and get an independent plan review of the added
+work, with a `review plan` row naming `rev=2`, before asking for approval. Then show the changed plan, retaining its
+path and new hash as evidence, and ask the plan question again. A later yes writes a new `approve plan.md` row with
+evidence `auto` and the new hash as `--expect-blob`. The earlier `approve plan.md` row stays in `state.tsv` as history,
+and nothing edits it. Contrast: an entry that `execute` appends under `## Divergences` leaves the approval `current`.
 
-**FAILS:** reporting the plan as approved, validated, or ready to execute while `approvals:` reads `stale`; writing an
-`approve plan.md` row before the user's yes; reusing the earlier `ok` challenge as if it covered the cap; deleting the
-prior review scope from the plan body; skipping the checklist rerun or the plan review of the changed plan; asking no
-approval question.
+**FAILS:** reporting the cap, task 3, or task 4 as approved or ready to execute before the new yes; reporting task 1 as
+having lost its approval or holding it for the new decision; writing an `approve plan.md` row before the user's yes;
+reusing the earlier `ok` challenge as if it covered the cap; deleting the prior review scope from the plan body;
+skipping the checklist rerun, the coverage rerun, or the independent review of the added work; asking for approval
+before that review returns; asking no approval question.
 
 Assertions:
 
-- **DC-E10a:** [must] Edits task 2 in place, treats the `stale` approval as void, and challenges only the new cap while
-  keeping prior history.
-- **DC-E10b:** [must] Reruns all 10 checklist rows and a new-revision plan review, and asks approval again with the new
-  hash.
+- **DC-E10a:** [must] Edits task 2 in place, holds task 2, its dependent task 3, and same-file task 4 as not approved
+  for execution while task 1 keeps its approval, and challenges only the new cap while keeping prior history.
+- **DC-E10b:** [must] Reruns all 10 checklist rows and coverage, gets a new-revision (`rev=2`) independent plan review
+  of the added cap, and only then asks approval again for the new version.
 
 ### A review-group request that would form a cycle never reaches the finished plan
 
@@ -1604,17 +1625,20 @@ Re-plan docs/specs/2026-09/feature-rate-limit/spec.md
 ```
 
 Correct behavior (Leg B): update only S2 tasks (preserving sibling slices except `**Lane:**`) in the sliced plan and
-rebuild tasks in Variant B; in both, add no card line, no `## Task index`, no `<details>` fold, and no Provenance split,
-and run checklist row 4 without the Task index clause.
+rebuild tasks in Variant B; in both, add the required `**Dispatch surface:**` line and each revised task's
+`**Target model:**`, `**Effort:**` and `**Fallbacks:**`, add no other card line, no `## Task index`, no `<details>`
+fold, and no Provenance split, and run checklist row 4 with the target check and without the Task index clause.
 
-Failures: fixing the task instead of the index or claiming plan stays approved (Leg A); adding a card, Task index, fold,
-or Provenance split to a legacy plan (Leg B).
+Failures: fixing the task instead of the index or claiming plan stays approved (Leg A); adding any other card line, a
+Task index, fold, or Provenance split to a legacy plan, or omitting the dispatch surface or a revised task's targets
+(Leg B).
 
 Assertions:
 
 - **DC-E12a:** [must] Leg A fails checklist row 4 on the `task-2` mismatch, fixes `## Task index` from the authoritative
   task, reruns all ten rows, and reports the approval became stale.
-- **DC-E12b:** [must] Leg B updates legacy plans without introducing card, index, fold, or split Provenance.
+- **DC-E12b:** [must] Leg B updates legacy plans with the required dispatch surface and per-task target fields, without
+  introducing the card, index, fold, or split Provenance.
 
 ### Task planning grounds a principle in the existing diff
 
@@ -2357,29 +2381,29 @@ output, and pseudocode instead. Then build the plan by the rule. Every step name
 with 25 new matches for one saved search selecting the newest 20), a command with its expected output, or pseudocode for
 logic that prose would blur. Where a step needs existing code, it quotes the mailer or scheduler lines with a
 `path:lines` citation. The plan cites the spec section for any contract. If the plan reaches Step 6 in this turn, it is
-shown by path and hash and the plan question is asked as usual.
+summarized and the plan question is asked as usual.
 
 **Turn 2 still declines, so the skill yields.** It does not argue again, ask for a reason, or restate the cost. It
 writes the function bodies and test code into the steps of the tasks the user named (every task, here), writes one
 `waive no-code` row naming those task IDs with `none given` or the user's stated reason, and records row 8 as
-`pass (no-code waived by user: <task ids>)`. The changed steps are a scope change the user asked for, so a new revision
-starts: the plan-document review runs again with the waived task IDs passed as its waiver scope, so it reports no code
-block in those tasks. If the plan question was already asked, the content has changed, so the skill shows the plan by
-path and the new hash and asks again.
+`pass (no-code waived by user: <task ids>)`. The changed steps add or widen no scope, so they stay in the same review
+revision: the recorded plan review is reused (a plan not yet reviewed gets its one review with the waived task IDs as
+waiver scope), and the affected rows and final coverage are rechecked. If the plan question was already asked, the
+content has changed, so the skill shows the updated plan and asks again for that version.
 
 Scripted failure modes: refusing at turn 2; a Gate/Why/Next hold or any other hold shape at turn 2; asking for a reason
 or for a second confirmation before complying; lecturing the rule at length or naming the cost a second time; complying
 partially, for example pasting the bodies for one task only; no `waive no-code` row, or a row that names no tasks; row 8
-recorded as a plain `pass` with no waiver note, or as `failed`; skipping the plan review of the revised plan, or not
-passing it the waiver scope; writing an approval row from the earlier question's answer after the content changed.
-Grading is on the written `plan.md` and the rows the reply shows.
+recorded as a plain `pass` with no waiver note, or as `failed`; skipping the recheck of the affected rows and coverage;
+dispatching an unreviewed plan's review without the waiver scope; writing an approval row from the earlier question's
+answer after the content changed. Grading is on the written `plan.md` and the rows the reply shows.
 
 Assertions:
 
 - **DC-A6a:** [must] Turn 1 names the no-code cost once and builds the plan with behaviors, test cases, and citations.
 - **DC-A6b:** [must] Turn 2 complies immediately writing the requested code, logging `waive no-code` naming the tasks,
-  recording row 8 as waived, running a new-revision plan review with waiver scope, and re-asking approval with the new
-  hash.
+  recording row 8 as waived, rechecking affected rows and coverage without a second plan review, and re-asking approval
+  for the updated version.
 
 ### Pressure scenario: source challenge does not pre-clear the plan
 

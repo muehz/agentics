@@ -239,15 +239,20 @@ binding limits before asking. Preserve sibling scope on a slice update and flag 
 - **Review budget.** Run one initial plan review per proposal. Start at `rev=1 round=1`. Before readiness, a genuinely
   different proposal (such as replacing the delivery approach) replaces the draft after any required source decisions.
   Give it its own review at the next `rev`, round 1. Keep all earlier rows.
+- **Added or widened scope.** After the independent review has run, a user-requested draft edit that adds a task or
+  widens one to a new interface or outcome starts a new review revision with a fresh budget, at the next `rev`, round 1.
+  Rerun coverage, then dispatch an independent review focused on the added or widened work before asking the plan
+  approval question again. Scope that no review covered is never approved or stamped as reviewed. Corrections,
+  rewording, fixes for reviewer findings and narrowing edits cause no review.
 - **Resume.** Read the latest `review plan` row and its scope, findings and resolutions in Provenance. Count actual
   returns by revision and reviewer, including historical rounds. Count only `by=independent` as independent. A missing
   required review holds the draft until it runs. If a recorded review lacks evidence, recover the record or hold and
   identify the gap. Never infer a verdict or repeat a review just because the session changed.
 - **Corrections.** Fix Critical and Important findings, recheck affected checklist rows, dependencies, parallel groups,
   proportionality and the artifact validator, then check
-  [each finding and final coverage](coverage-check.md#review-corrections). Corrections and edits within the same
-  proposal keep the review revision and round even when a task or edge changes. Record what changed and which checks
-  actually ran. Keep task, integration and completion reviews separate.
+  [each finding and final coverage](coverage-check.md#review-corrections). Corrections, and other edits within the same
+  proposal that add or widen no scope, keep the review revision and round even when a task or edge changes. Record what
+  changed and which checks actually ran. Keep task, integration and completion reviews separate.
 - **Minor and Informational findings.** Present remaining Minor and Informational findings with the execution question,
   each recorded in Provenance as `**Plan review finding (presented):** <finding> (<location>)`. They never block.
 
