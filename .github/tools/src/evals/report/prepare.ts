@@ -45,7 +45,6 @@ import {
   emptyAggregateRun,
   type Configuration,
   type Data,
-  type Material,
   type Observation,
 } from "./types.ts";
 

@@ -2,9 +2,9 @@ import fs from "node:fs";
 import { join, isAbsolute, parse } from "node:path";
 import { readShimRecords } from "./records.ts";
 
-export type SurvivorLane = "claude" | "codex" | "copilot" | "agy";
-export type SurvivorRole = "shim" | "descendant";
-export interface SurvivorIdentity {
+type SurvivorLane = "claude" | "codex" | "copilot" | "agy";
+type SurvivorRole = "shim" | "descendant";
+interface SurvivorIdentity {
   readonly pid: number;
   readonly creationTime: string;
 }

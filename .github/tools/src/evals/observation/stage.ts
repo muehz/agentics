@@ -222,7 +222,7 @@ export function openStreamPair(
  * run. Each is created exclusively and private, so evidence a previous run
  * retained is never overwritten.
  */
-export function openStageStreams(
+function openStageStreams(
   output: string,
   stageName: string,
 ): [OutputHandle, OutputHandle] {

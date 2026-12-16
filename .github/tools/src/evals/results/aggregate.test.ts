@@ -148,7 +148,7 @@ test("the int64 cost lane matches the Go golden", () => {
   );
   assert.deepEqual(lane.DurationMS, {
     N: 2,
-    Mean: 9223372036854775807,
+    Mean: Number("9223372036854775807"),
     Min: MaxInt64 - 2n,
     Max: MaxInt64,
     Spread: 2n,
@@ -372,7 +372,7 @@ test("observed usage summarizes each metric independently without changing the v
   assert.deepEqual(scores.Tokens, absent);
   const legacy = aggregateLane(
     "codex",
-    cards.map(({ observedUsage, ...card }) => card),
+    cards.map(({ observedUsage: _observedUsage, ...card }) => card),
     AssetKind.Skill,
   );
   assert.deepEqual(scores, legacy);

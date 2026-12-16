@@ -24,7 +24,7 @@ export type { PacketInventory, PacketSelection };
  * A captured input as decoded. Its role is any string until validation proves
  * it is one of the roles the identity owner accepts.
  */
-export interface RetainedPacketInput {
+interface RetainedPacketInput {
   path: string;
   role: string;
 }

@@ -4,7 +4,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import type { PlatformAdapter } from "../types.ts";
 
-export interface PosixCaptureTrace {
+interface PosixCaptureTrace {
   pids: number[];
   pipes: string[];
   sockets: { readonly destroyed: boolean }[];

@@ -14,7 +14,7 @@ import { Recommendations, type Scorecard } from "./scorecard.ts";
  * resolve unambiguously. The three normalized values are 7 or 8 edits apart,
  * while every observed corruption was 1 or 2 edits from its target.
  */
-export const RecommendationTolerance = 2;
+const RecommendationTolerance = 2;
 
 /** Selects a validated rubric identity after decoding the response once. */
 export function parseScorecardForAsset(
@@ -92,7 +92,7 @@ export function editDistance(a: string, b: string): number {
   const ra = Array.from(a);
   const rb = Array.from(b);
   let prev = Array.from({ length: rb.length + 1 }, (_, j) => j);
-  let cur = new Array<number>(rb.length + 1).fill(0);
+  let cur = Array.from({ length: rb.length + 1 }, () => 0);
   for (let i = 1; i <= ra.length; i++) {
     cur[0] = i;
     for (let j = 1; j <= rb.length; j++) {
@@ -144,7 +144,7 @@ export function extractObject(out: Uint8Array): Uint8Array {
 }
 
 /** Finds the brace matching `start`, ignoring quoted characters, or -1. */
-export function matchBrace(out: Uint8Array, start: number): number {
+function matchBrace(out: Uint8Array, start: number): number {
   let depth = 0;
   let inString = false;
   for (let i = start; i < out.length; i++) {
@@ -162,7 +162,7 @@ export function matchBrace(out: Uint8Array, start: number): number {
 }
 
 /** Distinguishes a possible JSON object at `start` from a prose brace. */
-export function looksLikeObject(out: Uint8Array, start: number): boolean {
+function looksLikeObject(out: Uint8Array, start: number): boolean {
   let i = start + 1;
   while (
     i < out.length &&

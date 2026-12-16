@@ -220,7 +220,7 @@ test("costs at the int64 maximum match the Go golden", () => {
   );
   const control = scenarios.map((s) => card(s, uniformScores(5), 0n, 0n));
   const result = compare(codex(...current), codex(...control));
-  assert.equal(result.DurationMS.Current, 9223372036854775807);
+  assert.equal(result.DurationMS.Current, Number("9223372036854775807"));
   assert.deepEqual(
     indented(marshal(comparisonWire(result))),
     golden("comparison-int64-costs.json"),

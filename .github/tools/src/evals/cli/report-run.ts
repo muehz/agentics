@@ -21,7 +21,7 @@ export async function wiredReader(): Promise<ReportReader> {
 }
 
 /** Masks the credentials of `env` in a rendered page (the redaction default of `renderRedacted`). */
-export async function wiredRedact(
+async function wiredRedact(
   rendered: Uint8Array,
   env: NodeJS.ProcessEnv,
 ): Promise<Uint8Array> {

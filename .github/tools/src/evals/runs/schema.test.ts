@@ -138,7 +138,7 @@ test("source keeps its parsed values, with numbers as doubles and keys compared 
   assert.deepEqual(source.c, [1, { d: null }]);
   assert.equal(source.e, 1500);
   assert.equal(source.f, true);
-  assert.equal(source.n, 12345678901234567890);
+  assert.equal(source.n, Number("12345678901234567890"));
   assert.ok(Object.is(source.z, -0));
   assert.equal(source.u, 0);
   assert.equal(source.s, "�");

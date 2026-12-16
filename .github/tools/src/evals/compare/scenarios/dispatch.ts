@@ -15,13 +15,13 @@ import type { Scenario, ScenarioContext } from "../scenario.ts";
  * of every file under its working directory, so it must not be the
  * checkout, whose Git index differs between the two sides.
  */
-export const workDir = "work";
+const workDir = "work";
 
 /**
  * The `--out` value of every `run` scenario. It lies under the working
  * directory so that a seeded wrapper, which resolves files there, reaches it.
  */
-export const outputDir = `${workDir}/evidence`;
+const outputDir = `${workDir}/evidence`;
 
 const windows = process.platform === "win32";
 

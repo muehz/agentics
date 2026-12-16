@@ -371,11 +371,19 @@ const pathControls = new Set([
 ]);
 /** The TOML basic-string body of `value`, as task-4's argv writes it. */
 function tomlEscaped(value: string): string {
-  return value.replace(/[\\"\u0000-\u001f\u007f]/g, (char) =>
-    char === "\\" || char === '"'
-      ? `\\${char}`
-      : `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
-  );
+  let out = "";
+  for (let i = 0; i < value.length; i += 1) {
+    const char = value[i]!;
+    const code = value.charCodeAt(i);
+    if (char === "\\" || char === '"') {
+      out += `\\${char}`;
+    } else if (code <= 0x1f || code === 0x7f) {
+      out += `\\u${code.toString(16).padStart(4, "0")}`;
+    } else {
+      out += char;
+    }
+  }
+  return out;
 }
 /** Replaces every mask occurrence in one left-to-right pass, longest first. */
 function maskSubstrings(

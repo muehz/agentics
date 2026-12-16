@@ -12,7 +12,7 @@ import {
 import type { Scenario } from "../scenario.ts";
 
 /** The `--output` value of every scenario, relative to the sandbox root. */
-export const outputDir = "out";
+const outputDir = "out";
 
 /** The model every selected provider is given. */
 const model = "claude-haiku-5-5";

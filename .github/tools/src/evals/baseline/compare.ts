@@ -20,7 +20,7 @@ import {
 } from "./card.ts";
 
 /** A criterion at or above this score in the baseline must not fall below it. */
-export const BASELINE_BAR = 4;
+const BASELINE_BAR = 4;
 
 /** A lane line of a verdict file: `<provider>/<model>: <outcome>`. */
 export const BASELINE_LANE_PATTERN = /^[^ ]+\/[^ ]+: /;

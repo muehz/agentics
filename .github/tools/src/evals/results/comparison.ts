@@ -128,12 +128,12 @@ export function normalizeEffort(effort?: string): string | undefined {
 }
 
 /** Formats an optional effort level for diagnostics, naming omitted levels explicitly. */
-export function formatEffort(effort?: string): string {
+function formatEffort(effort?: string): string {
   return normalizeEffort(effort) ?? UNSPECIFIED_EFFORT;
 }
 
 /** Extracts subject and grader effort from a scored model card. */
-export function scorecardEffort(card: Scorecard | null): LaneEffort | null {
+function scorecardEffort(card: Scorecard | null): LaneEffort | null {
   if (
     card === null ||
     card.observation !== null ||

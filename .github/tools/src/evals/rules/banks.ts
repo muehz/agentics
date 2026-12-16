@@ -20,7 +20,7 @@ const requiredBankHeadings = [
 ];
 
 /** Repository-relative directory for pinned skill banks and their README. */
-export const skillBankDir = EVALS_SKILLS_DIR;
+const skillBankDir = EVALS_SKILLS_DIR;
 
 /** Audits the scenario-bank README and every shipped skill's pinned bank. */
 export function bankRules(repoRoot: string): Failure[] {

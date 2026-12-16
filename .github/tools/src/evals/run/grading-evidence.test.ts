@@ -688,7 +688,11 @@ test("grader evidence and MCP packet reader preserve non-ASCII UTF-8 glyphs acro
 
   // Negative check: lossy OEM/single-byte conversion mangles these exact symbols to `?`,
   // demonstrating why reading through an OEM-encoded shell pipe fails without UTF-8 transport.
-  const oemMangled = multiPageResponse.replace(/[^\x00-\x7f]/g, "?");
+  let oemMangled = "";
+  for (let i = 0; i < multiPageResponse.length; i += 1) {
+    oemMangled +=
+      multiPageResponse.charCodeAt(i) > 0x7f ? "?" : multiPageResponse[i];
+  }
   assert.notEqual(oemMangled, multiPageResponse);
   for (const symbol of ["✅", "❌", "❓", "➡️", "—", "·"]) {
     assert.equal(oemMangled.includes(symbol), false);

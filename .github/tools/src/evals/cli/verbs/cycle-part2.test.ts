@@ -48,7 +48,6 @@ after(() => {
 
 // One lookup-only service serves every case that stops before a launch.
 let lookupBox: Sandbox;
-let lookupService: ScenarioService;
 let lookupRecords: Promise<Recorded>;
 let releaseLookup: () => void;
 before(async () => {
@@ -68,7 +67,7 @@ before(async () => {
   );
   // A refused setup (a real provider CLI beside node or git) rejects
   // lookupRecords before the callback runs, so awaiting ready alone would hang.
-  lookupService = await Promise.race([
+  await Promise.race([
     ready,
     lookupRecords.then(() => {
       throw new Error("the lookup shims ended before they started");

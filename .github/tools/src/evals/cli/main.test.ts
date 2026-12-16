@@ -63,7 +63,7 @@ test("unknown verbs use Go quoting and do not dispatch prototype members", async
   for (const name of ["bogus", "toString", 'bad"\n', "corpus"]) {
     const io = makeIo();
     assert.equal(await main([name], io), 2);
-    const quoted = name === 'bad"\n' ? '"bad\\\"\\n"' : `"${name}"`;
+    const quoted = name === 'bad"\n' ? '"bad\\"\\n"' : `"${name}"`;
     assert.equal(
       io.stderrText,
       `evals: unknown verb ${quoted}\n${usageText}\n`,

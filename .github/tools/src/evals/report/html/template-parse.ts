@@ -38,7 +38,7 @@ export interface Command {
   line: number;
 }
 
-export interface TextNode {
+interface TextNode {
   kind: "text";
   text: string;
   line: number;
@@ -52,7 +52,7 @@ export interface PrintNode {
 }
 
 /** `{{$name := command}}` or, with `assign`, `{{$name = command}}`. */
-export interface DeclareNode {
+interface DeclareNode {
   kind: "declare";
   name: string;
   assign: boolean;
@@ -60,7 +60,7 @@ export interface DeclareNode {
   line: number;
 }
 
-export interface IfNode {
+interface IfNode {
   kind: "if";
   condition: Command;
   body: Node[];
@@ -68,7 +68,7 @@ export interface IfNode {
   line: number;
 }
 
-export interface WithNode {
+interface WithNode {
   kind: "with";
   subject: Command;
   body: Node[];
@@ -76,7 +76,7 @@ export interface WithNode {
   line: number;
 }
 
-export interface RangeNode {
+interface RangeNode {
   kind: "range";
   keyVariable: string | null;
   valueVariable: string | null;

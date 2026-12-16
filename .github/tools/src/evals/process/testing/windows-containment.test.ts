@@ -66,6 +66,7 @@ test(
     let primaryExit: Promise<unknown[]> | undefined;
     let outsiderPid: number | undefined;
     let outsiderTime: string | undefined;
+    let cleanupError: unknown;
     try {
       const readyDeadline = Date.now() + 8000;
       while (Date.now() < readyDeadline) {
@@ -145,29 +146,32 @@ test(
         );
         if (Number.isInteger(request.pid)) observed.add(request.pid);
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT")
+          cleanupError ??= error;
       }
       const pids = [...observed];
       const deadline = Date.now() + 5000;
-      while (observed.size && Date.now() < deadline) {
+      while (
+        cleanupError === undefined &&
+        observed.size &&
+        Date.now() < deadline
+      ) {
         for (const pid of observed) {
           try {
             process.kill(pid, 0);
           } catch (error) {
             if ((error as NodeJS.ErrnoException).code === "ESRCH")
               observed.delete(pid);
-            else throw error;
+            else {
+              cleanupError ??= error;
+              break;
+            }
           }
         }
-        if (observed.size)
+        if (cleanupError === undefined && observed.size)
           await new Promise((resolve) => setTimeout(resolve, 50));
       }
       const unresolved = [...observed];
-      assert.deepEqual(
-        unresolved,
-        [],
-        "both independently owned Jobs must terminate their observed members",
-      );
       for (const dir of [mainDir, outsiderDir])
         await rm(dir, {
           recursive: true,
@@ -175,10 +179,18 @@ test(
           maxRetries: 10,
           retryDelay: 100,
         });
-      t.diagnostic(
-        `owned nonmember-control processes ${pids.join(", ")} exited`,
-      );
+      if (cleanupError === undefined) {
+        assert.deepEqual(
+          unresolved,
+          [],
+          "both independently owned Jobs must terminate their observed members",
+        );
+        t.diagnostic(
+          `owned nonmember-control processes ${pids.join(", ")} exited`,
+        );
+      }
     }
+    if (cleanupError !== undefined) throw cleanupError;
   },
 );
 
@@ -229,6 +241,7 @@ test(
     const exited = once(child, "close");
     const timer = setTimeout(() => child.kill(), 15_000);
     timer.unref();
+    let cleanupError: unknown;
     try {
       const [code] = await exited;
       clearTimeout(timer);
@@ -276,35 +289,42 @@ test(
         );
         if (Number.isInteger(marker.childPid)) ownedIds.add(marker.childPid);
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT")
+          cleanupError ??= error;
       }
       const observed = [...ownedIds];
       const end = Date.now() + 5000;
-      while (ownedIds.size && Date.now() < end) {
+      while (cleanupError === undefined && ownedIds.size && Date.now() < end) {
         for (const pid of ownedIds) {
           try {
             process.kill(pid, 0);
           } catch (error) {
             if ((error as NodeJS.ErrnoException).code === "ESRCH")
               ownedIds.delete(pid);
-            else throw error;
+            else {
+              cleanupError ??= error;
+              break;
+            }
           }
         }
-        if (ownedIds.size)
+        if (cleanupError === undefined && ownedIds.size)
           await new Promise((resolve) => setTimeout(resolve, 50));
       }
       const unresolved = [...ownedIds];
       await rm(dir, { recursive: true, force: true });
-      assert.deepEqual(
-        unresolved,
-        [],
-        "trusted bootstrap must clean all observed pre-ack fixture processes",
-      );
-      if (reportedWorker)
-        t.diagnostic(
-          `owned pre-ack fixture processes ${observed.join(", ")} exited`,
+      if (cleanupError === undefined) {
+        assert.deepEqual(
+          unresolved,
+          [],
+          "trusted bootstrap must clean all observed pre-ack fixture processes",
         );
+        if (reportedWorker)
+          t.diagnostic(
+            `owned pre-ack fixture processes ${observed.join(", ")} exited`,
+          );
+      }
     }
+    if (cleanupError !== undefined) throw cleanupError;
   },
 );
 

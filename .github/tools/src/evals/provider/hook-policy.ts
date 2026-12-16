@@ -21,7 +21,7 @@ export interface HookCheck {
   readonly args: readonly string[];
 }
 
-export interface HookDiscovery extends HookCheck {
+interface HookDiscovery extends HookCheck {
   readonly contained: boolean;
   readonly registrations: readonly {
     readonly definition: string;

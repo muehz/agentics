@@ -1,56 +1,31 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { spawn } from "node:child_process";
 import {
   closeSync,
   existsSync,
-  fstatSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
-  readdirSync,
   rmSync,
   writeFileSync,
   writeSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { encodeVendorOutput } from "../compare/shims/vendor-output.ts";
 import { artifactCapture } from "../cycle/artifacts.ts";
-import { artifactStageName } from "../evidence/artifacts.ts";
 import type { Artifact } from "../evidence/bindings.ts";
-import { bankArtifactDeclarations } from "../evidence/schema.ts";
 import { digest } from "../evidence/validate.ts";
 import type { ArtifactStage } from "../observation/artifacts.ts";
-import { buildArgv } from "../provider/argv.ts";
 import { readerPageBytes } from "../provider/output-budget.ts";
-import { redactFile } from "../provider/redaction.ts";
-import { readRetainedStdout } from "../provider/response.ts";
-import {
-  runProvider,
-  type ProviderManagedSpec,
-  type ProviderOperations,
-} from "../provider/run.ts";
 import type { StageOverrides } from "../provider/stage.ts";
-import { promptInput } from "../provider/stdin.ts";
-import type { ProviderRequest, ProviderResult } from "../provider/types.ts";
 import { footer, header } from "../reader/paging.ts";
 import { AssetKind } from "../results/kind.ts";
-import {
-  marshalNormalizedScorecard,
-  type Scorecard,
-} from "../results/scorecard.ts";
 import {
   cycleArtifactEvidenceName,
   parseCycleArtifactEvidence,
 } from "../runs/artifacts.ts";
 import { FailureKind } from "../runs/failure.ts";
-import { publishNoReplaceWithReceipt } from "../storage/publication.ts";
 import { plainStaging } from "../testing/plain-stage.ts";
-import { openOutputs } from "./outputs.ts";
 import {
   assetKind,
   Failure,
@@ -59,8 +34,6 @@ import {
   request,
   within,
   type Selection,
-  type Dependencies,
-  type Transport,
 } from "./run.ts";
 
 import {
@@ -69,23 +42,18 @@ import {
   captureBank,
   capturedLane,
   cardBody,
-  checkTurnBanks,
   closed,
   completeLog,
   failing,
   failureRecord,
   fake,
-  frozenRubric,
   gate,
   hasFailureRecord,
   identityPrompt,
   kindOf,
   lane,
-  largeBank,
-  largePrompt,
   live,
   managed,
-  managedGrade,
   passedClaim,
   plainPrompt,
   readerPrompt,
@@ -99,9 +67,6 @@ import {
   target,
   tempDir,
   workspace,
-  writeCapture,
-  type Fixture,
-  type Outcome,
 } from "./run-harness.ts";
 
 test("negative: requested_model is the engine's model", async (t) => {

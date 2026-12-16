@@ -28,7 +28,7 @@ const TOOL_FREE_PERMISSIONS =
   "Use the frozen case files supplied inline. No command, file, network, or service tools are available. Describe selected actions and do not claim to have executed them.";
 
 /** Normalizes optional capability booleans onto a complete record. */
-export function normalizeCapabilities(
+function normalizeCapabilities(
   input: Partial<ObservationCapabilities>,
 ): ObservationCapabilities {
   return {

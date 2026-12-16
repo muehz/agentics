@@ -15,7 +15,7 @@ import {
 import type { Scenario, ScenarioContext } from "../scenario.ts";
 
 /** The `--out` value of every scenario that names one, relative to the sandbox root. */
-export const outputDir = "out";
+const outputDir = "out";
 
 /** The model every selected provider is given. */
 const model = "claude-haiku-5-5";

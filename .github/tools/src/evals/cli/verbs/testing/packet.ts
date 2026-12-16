@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { runCli } from "../../../testing/run-cli.ts";
 import { withAgenticsPrompt } from "../../../packet/testing/recorded-prompt.ts";
 
-export const cli = fileURLToPath(new URL("../../main.ts", import.meta.url));
+const cli = fileURLToPath(new URL("../../main.ts", import.meta.url));
 export const golden = fileURLToPath(
   new URL("../../../packet/fixtures/golden/", import.meta.url),
 );
@@ -33,11 +33,10 @@ export const required = [
   "--out",
   "out",
 ];
-export const missing = "--skill, --scenario, and --out are required";
-export const invalidConfiguration =
+const missing = "--skill, --scenario, and --out are required";
+const invalidConfiguration =
   "--configuration must be with_skill, old_skill, or without_skill";
-export const snapshotOnly =
-  "--snapshot is only valid with --configuration old_skill";
+const snapshotOnly = "--snapshot is only valid with --configuration old_skill";
 export const cases: [string, string[], string][] = [
   [
     "invalid configuration precedes required flags",

@@ -235,7 +235,7 @@ export function sliceBankScenario(
 }
 
 /** One `###` sub-scenario heading within a scenario section, with its original 1-based index. */
-export interface SubScenarioSpec {
+interface SubScenarioSpec {
   /** Original 1-based index of this `###` sub-scenario within the heading (`1..N`). */
   index: number;
   /** Trimmed heading title, or `"(untitled)"` for a bare `###` (matching `bankSubScenarios`). */

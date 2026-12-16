@@ -831,14 +831,18 @@ export async function withWindowsHandle<T>(
       timeout,
     }) + "\n",
   );
+  let result!: T;
   let primary: unknown;
+  let hasPrimary = false;
+  let cleanupError: unknown;
+  let hasCleanupError = false;
   try {
     const ready = (await next()) as { kind: string; pid: number };
     if (ready.kind !== "ready" || ready.pid !== child.pid)
       throw new Error("invalid native fixture readiness");
     clearTimeout(readiness);
     let serial = Promise.resolve();
-    const result = await Promise.race([
+    result = await Promise.race([
       action({
         pid: ready.pid,
         read: () => {
@@ -864,39 +868,52 @@ export async function withWindowsHandle<T>(
         throw new Error("native holder exited before action completed");
       }),
     ]);
-    return result;
   } catch (error) {
     primary = error;
-    throw error;
+    hasPrimary = true;
   } finally {
     try {
       if (!failure && child.exitCode === null && child.signalCode === null) {
         closing = true;
         child.stdin.end('{"operation":"close"}\n');
         const message = (await next()) as { kind: string };
-        if (message.kind !== "closed")
-          throw new Error("native holder did not acknowledge close");
-        await exited;
+        if (message.kind !== "closed") {
+          cleanupError = new Error("native holder did not acknowledge close");
+          hasCleanupError = true;
+          await killOwned(child);
+          await exited.catch(() => {});
+        } else {
+          await exited;
+        }
       } else {
         cleanup ??= killOwned(child);
         await cleanup;
         await exited.catch(() => {});
-        if (failure && primary === undefined) throw failure;
+        if (failure && !hasPrimary) {
+          cleanupError = failure;
+          hasCleanupError = true;
+        }
       }
     } catch (error) {
       await killOwned(child);
       await exited.catch(() => {});
-      if (primary === undefined) throw error;
-      throw new AggregateError(
-        [primary, error],
-        "fixture action and cleanup failed",
-      );
+      cleanupError = error;
+      hasCleanupError = true;
     } finally {
       clearTimeout(timer);
       clearTimeout(readiness);
       lines.close();
     }
   }
+  if (hasCleanupError) {
+    if (!hasPrimary) throw cleanupError;
+    throw new AggregateError(
+      [primary, cleanupError],
+      "fixture action and cleanup failed",
+    );
+  }
+  if (hasPrimary) throw primary;
+  return result;
 }
 
 const aclSource = String.raw`
@@ -957,17 +974,26 @@ export async function withOwnedAclDeny<T>(
   }
   if (typeof result.sddl !== "string" || !result.sddl)
     throw new Error("native ACL fixture omitted original descriptor");
+  let value!: T;
+  let actionError: unknown;
+  let failed = false;
+  let restored: { restored: boolean } | undefined;
   try {
-    return await action();
+    value = await action();
+  } catch (error) {
+    actionError = error;
+    failed = true;
   } finally {
-    const restored = (await native(aclSource, {
+    restored = (await native(aclSource, {
       name: spec.name,
       restore: true,
       sddl: result.sddl,
     })) as { restored: boolean };
-    if (restored.restored !== true)
-      throw new Error("native ACL fixture did not restore descriptor");
   }
+  if (restored.restored !== true)
+    throw new Error("native ACL fixture did not restore descriptor");
+  if (failed) throw actionError;
+  return value;
 }
 
 function linuxOnly(): void {

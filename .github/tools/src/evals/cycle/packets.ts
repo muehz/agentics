@@ -176,7 +176,7 @@ function wireRecord(c: ConfigurationRecord): WireConfigurationRecord {
 }
 
 /** Composes retained fields with packet-owned raw payloads. */
-export function manifestWire(m: Manifest): ConfigurationRunManifest {
+function manifestWire(m: Manifest): ConfigurationRunManifest {
   return {
     version: m.version,
     kind: m.kind,

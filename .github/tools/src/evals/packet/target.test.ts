@@ -37,7 +37,7 @@ test("negative: validateName rejects unsafe identifiers with complete Go-quoted 
     ["a\u2028", '"a\\u2028"'],
     ["a\u2029", '"a\\u2029"'],
     ["a\0b", '"a\\x00b"'],
-    ['a"b', '"a\\\"b"'],
+    ['a"b', '"a\\"b"'],
     ["a\\b", '"a\\\\b"'],
     ["a\x7f", '"a\\x7f"'],
     ["é", '"é"'],

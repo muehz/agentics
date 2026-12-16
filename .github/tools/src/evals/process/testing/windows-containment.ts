@@ -14,10 +14,7 @@ import { performance } from "node:perf_hooks";
 import { deflateRawSync } from "node:zlib";
 import { types } from "node:util";
 import { escapeWindowsArg } from "../resolve.ts";
-import {
-  ContainmentFrameError,
-  ContainmentFrames,
-} from "./windows-containment-framing.ts";
+import { ContainmentFrames } from "./windows-containment-framing.ts";
 import {
   parseContainmentJson,
   serializeOwnJson,
@@ -949,7 +946,7 @@ export async function withWindowsContainment(
         (async () => {
           await Promise.all(observed);
           await tail.catch(() => {});
-          await Promise.allSettled([...pendingUserWrites]);
+          await Promise.allSettled(pendingUserWrites);
           if (outboundWriteFailure) throw outboundWriteFailure;
           if (pendingSends.size !== 0) throw error("OBSERVATION_FAILED");
           return Object.freeze({
@@ -1194,12 +1191,13 @@ export async function withWindowsContainment(
     try {
       if (cleanupResult !== undefined) {
         confirmedEmpty = cleanupResult;
+      } else if (closed) {
+        confirmedEmpty = false;
       } else {
         const cleanup = new Promise<boolean>((resolve, reject) => {
           cleanupWaiter = { resolve: (v) => resolve(v === true), reject };
         });
         void cleanup.catch(() => {});
-        if (closed) throw error("CHANNEL_CLOSED");
         if (helperReady)
           await until(
             write({

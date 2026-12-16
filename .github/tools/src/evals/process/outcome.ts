@@ -10,7 +10,7 @@ const managedFlags = [
   "cleanupTimedOut",
 ] as const;
 
-export type ManagedFlag = (typeof managedFlags)[number];
+type ManagedFlag = (typeof managedFlags)[number];
 
 export interface ManagedOutcomeFacts {
   readonly terminal: boolean;

@@ -963,8 +963,16 @@ test("negative: a stream file inside the queue root is not opened and the eviden
     const streams = fakeIo({ cwd: repo, env: {} });
     const code = await runQueue(
       [
-        ...["--repo", repo, "--file", file, "--out", out],
-        ...["--jobs", "1", "--retries", "1"],
+        "--repo",
+        repo,
+        "--file",
+        file,
+        "--out",
+        out,
+        "--jobs",
+        "1",
+        "--retries",
+        "1",
         // The queue's own log is the file a stream there would corrupt.
         ...(streamed ? ["--progress", join(out, "queue.jsonl")] : []),
       ],
@@ -999,8 +1007,16 @@ test("negative: a stream file among an entry skill's digested references is not 
     const streams = fakeIo({ cwd: repo, env: {} });
     const code = await runQueue(
       [
-        ...["--repo", repo, "--file", file, "--out", join(repo, name)],
-        ...["--jobs", "1", "--retries", "0"],
+        "--repo",
+        repo,
+        "--file",
+        file,
+        "--out",
+        join(repo, name),
+        "--jobs",
+        "1",
+        "--retries",
+        "0",
         ...(streamed ? ["--progress", join(references, "p.jsonl")] : []),
       ],
       streams,
@@ -1066,7 +1082,14 @@ async function plainQueue(
   const probes: string[] = [];
   const code = await runQueue(
     [
-      ...["--repo", repo, "--file", file, "--out", out, "--jobs", "1"],
+      "--repo",
+      repo,
+      "--file",
+      file,
+      "--out",
+      out,
+      "--jobs",
+      "1",
       ...(options.extra ?? []),
     ],
     streams,

@@ -2,80 +2,39 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import {
-  closeSync,
   existsSync,
-  fstatSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
-  readdirSync,
-  rmSync,
   writeFileSync,
   writeSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, isAbsolute, join } from "node:path";
-import fs, { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import fs from "node:fs/promises";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { encodeVendorOutput } from "../compare/shims/vendor-output.ts";
 import { artifactCapture } from "../cycle/artifacts.ts";
-import { artifactStageName } from "../evidence/artifacts.ts";
 import type { Artifact } from "../evidence/bindings.ts";
 import { bankArtifactDeclarations } from "../evidence/schema.ts";
 import type { ArtifactStage } from "../observation/artifacts.ts";
-import { buildArgv } from "../provider/argv.ts";
-import { readerPageBytes } from "../provider/output-budget.ts";
-import { redactFile } from "../provider/redaction.ts";
-import { readRetainedStdout } from "../provider/response.ts";
-import {
-  runProvider,
-  type ProviderManagedSpec,
-  type ProviderOperations,
-} from "../provider/run.ts";
-import type { StageOverrides } from "../provider/stage.ts";
-import { promptInput } from "../provider/stdin.ts";
-import type { ProviderRequest, ProviderResult } from "../provider/types.ts";
-import { footer, header } from "../reader/paging.ts";
+import type { ProviderManagedSpec } from "../provider/run.ts";
 import { AssetKind, MaxNormalizedScorecardBytes } from "../results/kind.ts";
 import { parseStoredScorecard } from "../results/scorecard-parse.ts";
 import { combinedUsage } from "../results/usage.ts";
-import {
-  Criteria,
-  marshalNormalizedScorecard,
-  type Scorecard,
-} from "../results/scorecard.ts";
+import { Criteria, type Scorecard } from "../results/scorecard.ts";
 import { FailureKind } from "../runs/failure.ts";
-import { publishNoReplaceWithReceipt } from "../storage/publication.ts";
 import { plainStaging } from "../testing/plain-stage.ts";
-import { openOutputs } from "./outputs.ts";
-import {
-  assetKind,
-  Failure,
-  launch,
-  prepareSchema,
-  request,
-  within,
-  type Selection,
-  type Dependencies,
-  type Transport,
-} from "./run.ts";
+import { within } from "./run.ts";
 
 import {
   asset,
   bankPath,
-  captureBank,
-  capturedLane,
   cardBody,
   checkTurnBanks,
-  closed,
   completeLog,
-  failing,
-  failureRecord,
   fake,
   frozenRubric,
   gate,
-  hasFailureRecord,
   identityPrompt,
   kindOf,
   lane,
@@ -90,16 +49,9 @@ import {
   realPublisher,
   rubric,
   runFixture,
-  served,
-  sha,
   sourcePacket,
-  startRecord,
   target,
   tempDir,
-  workspace,
-  writeCapture,
-  type Fixture,
-  type Outcome,
 } from "./run-harness.ts";
 
 function codexResponse(
@@ -268,7 +220,11 @@ test("observed usage fits the final UTF-8 card before publication and preserves 
   assert.equal(enriched?.bytes.length, MaxNormalizedScorecardBytes);
   assert.deepEqual(enriched?.card.observed_usage, seed.card.observed_usage);
   assert.equal(enriched?.card.tokens, 6);
-  const { observed_usage, tokens, ...base } = seed.card;
+  const {
+    observed_usage: _observed_usage,
+    tokens: _tokens,
+    ...base
+  } = seed.card;
   const padding =
     MaxNormalizedScorecardBytes -
     Buffer.byteLength(JSON.stringify(base, null, 2) + "\n");
@@ -519,7 +475,11 @@ for (const boundary of ["chunk", "canonical"]) {
     assert.ok(seed);
     assert.ok(seed.card.observed_usage);
     assert.equal(seed.card.tokens, boundary === "chunk" ? 6 : 12);
-    const { observed_usage, tokens, ...base } = seed.card;
+    const {
+      observed_usage: _observed_usage,
+      tokens: _tokens,
+      ...base
+    } = seed.card;
     for (const expected of [seed.card, base]) {
       const serialized = JSON.stringify(expected, null, 2) + "\n";
       const padding =

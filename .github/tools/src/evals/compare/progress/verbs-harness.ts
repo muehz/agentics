@@ -6,7 +6,6 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
-  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -249,8 +248,14 @@ function normalizeShimLaunchOrder(observation: Observation): Observation {
   };
   // Launch indices and process IDs describe when a shim started, not its request.
   const invocations = shims
-    .map(({ callIndex, pid, ppid, heartbeat, ...request }) =>
-      JSON.stringify(request),
+    .map(
+      ({
+        callIndex: _callIndex,
+        pid: _pid,
+        ppid: _ppid,
+        heartbeat: _heartbeat,
+        ...request
+      }) => JSON.stringify(request),
     )
     .sort();
   const records = new Map(observation.records);
@@ -823,7 +828,6 @@ export {
   checkStream,
   checkUsage,
   completed,
-  launchSkip,
   limitOf,
   mainTs,
   plain,
@@ -835,7 +839,7 @@ export {
   verbs,
   withFlag,
 };
-export type { Cli, Observation, Verb };
+export type { Cli, Observation };
 
 export function registerVerbSuites(
   runs: readonly string[],

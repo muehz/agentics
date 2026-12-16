@@ -41,7 +41,7 @@ export class PosixProcessIdentityError extends Error {
   }
 }
 
-export interface NativeStart {
+interface NativeStart {
   pid: number;
   setupErrors: Error[];
   readFds?: Partial<Record<"stdout" | "stderr", number>>;

@@ -10,7 +10,7 @@ import {
 import { EVALS_RECORD_PATH } from "../repo/eval-paths.ts";
 import { glob, type Tree } from "../repo/tree.ts";
 
-export interface StampChange {
+interface StampChange {
   path: string;
   from?: string;
   to: string;

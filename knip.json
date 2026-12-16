@@ -5,7 +5,12 @@
             "entry": [
                 "src/**/*.test.ts",
                 "src/release/commands/asset-roster.ts",
-                "src/scripts/cloud-setup.ts"
+                "src/scripts/cloud-setup.ts",
+                "src/evals/**/*.fixture.ts",
+                "src/evals/**/*-{probe,worker,suite,windows,container}.ts",
+                "src/evals/process/testing/windows-containment-observation-deadline-runner.ts",
+                "src/evals/process/testing/windows-containment-witness-stub.ts",
+                "src/evals/testing/hook-guard-double.ts"
             ],
             "project": ["src/**/*.ts"]
         }

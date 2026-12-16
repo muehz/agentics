@@ -197,7 +197,7 @@ test("asset discovery is name-only and errors precede record reads", () => {
       message: `no skills/*/SKILL.md found under ${box.root}; --repo must be an Agentics checkout`,
     });
     assert.throws(() => proofAssetFiles(box.root, 'agent\n"'), {
-      message: 'unknown asset kind "agent\\n\\\""',
+      message: 'unknown asset kind "agent\\n\\""',
     });
     mkdirSync(join(box.root, "skills", "beta", "SKILL.md"), {
       recursive: true,

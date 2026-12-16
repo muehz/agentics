@@ -32,7 +32,7 @@ export const repoRoot = fileURLToPath(new URL("../../../../", import.meta.url));
 export const scenarios = ["happy", "edge", "routing_boundary", "adversarial"];
 // The observation window of every shim service: a cycle that launches a
 // provider must end inside it.
-export const cycleBudgetMs = 1_800_000;
+const cycleBudgetMs = 1_800_000;
 // The forge packets hold its whole reference tree, so on Windows each of its
 // lanes takes about ten minutes to stage and its cycle about an hour.
 export const forgeBudgetMs = 7_200_000;

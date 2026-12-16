@@ -4,7 +4,6 @@ import fs, { type FileHandle } from "node:fs/promises";
 import { constants, type BigIntStats } from "node:fs";
 import path from "node:path";
 import {
-  DIRECTORY_OPEN_OP,
   DIRECTORY_READ_OP,
   fromNodeError,
   FilesystemError,
@@ -634,7 +633,14 @@ class CheckedRoot implements Root {
             const native = cause as NodeJS.ErrnoException;
             if (native.syscall === "lstat" && typeof native.path === "string") {
               const basename = path.basename(native.path);
-              if (/^[\x00-\x7f]*$/.test(basename)) {
+              let ascii = true;
+              for (let i = 0; i < basename.length; i++) {
+                if (basename.charCodeAt(i) > 0x7f) {
+                  ascii = false;
+                  break;
+                }
+              }
+              if (ascii) {
                 const failure = pathError(
                   "fstatat",
                   openedName + "/" + basename,

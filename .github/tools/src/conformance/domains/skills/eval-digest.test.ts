@@ -46,7 +46,7 @@ function fixture(t: TestContext, eol = "\n", references = true): string {
     writeFile(root, rel, text.replaceAll("\n", eol));
   put(
     RECORD,
-    "model-ladders-reviewed: 2026-10-07\nsettings:\n  copilot-model: example\n  copilot-version: 1.2.3\nskills:\n  demo:\n    last-evaluated: 2026-10-07\n    eval-status: passing\n    eval-digest: " +
+    "model-ladders-reviewed: 2026-10-07\nsettings:\n  copilot-model: example\n  copilot-version: 1.2.3\nskills:\n  demo:\n    last-evaluated: 2026-10-07\n    eval-status: passing\n    grading-method: separate-provider-v1\n    eval-digest: " +
       DIGEST +
       "\n",
   );
@@ -228,7 +228,14 @@ for (const [label, change, reason] of changes) {
 for (const status of ["not-run", "needs-revision"]) {
   test("keeps a historical digest for " + status, async (t) => {
     const root = fixture(t);
-    mutateFile(root, RECORD, "passing", status);
+    mutateFile(
+      root,
+      RECORD,
+      status === "not-run"
+        ? "eval-status: passing\n    grading-method: separate-provider-v1\n"
+        : "eval-status: passing\n",
+      `eval-status: ${status}\n`,
+    );
     writeFile(root, NESTED, "changed");
     const before = readFileSync(path.join(root, RECORD));
     assert.deepEqual(await findings(root), []);

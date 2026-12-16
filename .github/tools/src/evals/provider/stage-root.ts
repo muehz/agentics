@@ -521,7 +521,8 @@ export async function openStageParent(
                 !leaf ||
                 leaf === "." ||
                 leaf === ".." ||
-                /[\/\0]/.test(leaf) ||
+                leaf.includes("/") ||
+                leaf.includes("\0") ||
                 (process.platform === "win32" && /[\\:]/.test(leaf))
               )
                 throw new Error("invalid staging entry name");

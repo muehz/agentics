@@ -129,8 +129,7 @@ export function writeOldSkillSnapshot(
 }
 
 /** The rubric a run packet names, the one legacy packets name. */
-export const runPacketRubric =
-  "skills/forge/references/evals/skill-eval-criteria.md";
+const runPacketRubric = "skills/forge/references/evals/skill-eval-criteria.md";
 
 /**
  * Write a legacy-layout packet for the `run` verb: `prompt.md` carrying the

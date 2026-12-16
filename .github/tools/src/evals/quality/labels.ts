@@ -3,7 +3,7 @@ import type { QualityInput } from "./input.ts";
 import type { ResolvedCohort, ResolvedSlot } from "./judgments.ts";
 import { closed, identifier, oneOf, QualityError, version1 } from "./suite.ts";
 
-export type Split = "development" | "qualification";
+type Split = "development" | "qualification";
 
 interface JoinedSlot {
   slot: ResolvedSlot;

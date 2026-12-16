@@ -71,7 +71,7 @@ test("defaults sort names and preserve Go parameter, alignment and zero rules", 
       "  -quote string\n    \tunpaired ` quote\n" +
       "  -timeout duration\n    \ttime limit (default 15m0s)\n" +
       "  -x\tenabled (default true)\n" +
-      '  -z FILE\n    \tread FILE\n    \tthen finish (default "a\\n\\\"b")\n' +
+      '  -z FILE\n    \tread FILE\n    \tthen finish (default "a\\n\\"b")\n' +
       "  -zero string\n    \tempty\n" +
       "  -zero-duration duration\n    \tno limit\n" +
       "  -é\n    \tunicode name\n",

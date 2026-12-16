@@ -609,7 +609,7 @@ test("synthetic judges share the same 100 distinct responses, cases and labels",
     );
     const reviews = JSON.parse(await readFile(files.labels, "utf8")).rows;
     return {
-      rows: rows.map(({ judgments, ...row }) => row),
+      rows: rows.map(({ judgments: _judgments, ...row }) => row),
       reviews,
     };
   }

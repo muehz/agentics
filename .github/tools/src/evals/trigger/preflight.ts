@@ -33,7 +33,7 @@ export interface FleetQuery extends Query {
   split: FleetSplit;
 }
 
-export interface FleetBank {
+interface FleetBank {
   skill: string;
   version: bigint;
   queries: FleetQuery[];

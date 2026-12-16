@@ -112,6 +112,14 @@ export function validateFixtureRef(
   };
 }
 
+function hasUnsafeBranchChar(branch: string): boolean {
+  for (let i = 0; i < branch.length; i++) {
+    const code = branch.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return /[ ~^:?*[\\]/.test(branch);
+}
+
 /** Validates a git branch name for `git init -b <branch>` and `branch-name` checks. */
 export function validateBranchName(branch: string): string {
   if (
@@ -126,7 +134,7 @@ export function validateBranchName(branch: string): string {
     branch.includes("//") ||
     branch.includes("@{") ||
     branch === "@" ||
-    /[\x00-\x1f\x7f ~^:?*[\\]/.test(branch)
+    hasUnsafeBranchChar(branch)
   ) {
     throw new WorkspaceContainmentError(
       `unsafe git branch name ${quoteDiagnostic(branch)}`,

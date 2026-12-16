@@ -1,23 +1,12 @@
-export {
-  buildLegacy,
-  buildLegacyBatch,
-  type LegacyBatchOptions,
-} from "./legacy.ts";
+export { buildLegacy, buildLegacyBatch } from "./legacy.ts";
 export {
   buildConfiguration,
   buildConfigurationBatch,
-  type ConfigurationBatchOptions,
-  type ConfigurationBatchOverrides,
-  type ConfigurationBatchTarget,
   type ConfigurationPacketOptions,
   type ConfigurationPacket,
 } from "./configuration.ts";
 export { catalog } from "./catalog.ts";
-export {
-  rewritePromptSubScenarios,
-  type Category,
-  type SubScenarioPromptItem,
-} from "./prompt.ts";
+export { type Category } from "./prompt.ts";
 export {
   skillTarget,
   targetForAsset,

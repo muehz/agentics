@@ -361,7 +361,11 @@ test("negative: C0, DEL and C1 controls print as escapes while ordinary and form
   assert.ok(text.includes("claude/model/β 'quoted' \\ "));
   assert.ok(text.includes(" format\u202e\u200d\n"));
   assert.ok(text.includes("   \\x00\\t\\n\\x1f\\x7f\\u0085\\u009f\n"));
-  assert.ok(!/[\u0000\u001f\u007f\u0085\u009f]/u.test(text));
+  assert.ok(
+    ![0x00, 0x1f, 0x7f, 0x85, 0x9f].some((code) =>
+      text.includes(String.fromCharCode(code)),
+    ),
+  );
 });
 
 test("a model name without control characters passes through unchanged", async () => {
@@ -428,7 +432,7 @@ test("cost lines print mean, spread and the present count, or n/a for no samples
       DurationMS: { N: 2, Mean: 1500.5, Min: 1000n, Max: 2001n, Spread: 1001n },
       Tokens: {
         N: 1,
-        Mean: 9223372036854775807,
+        Mean: Number("9223372036854775807"),
         Min: 0n,
         Max: 9223372036854775807n,
         Spread: 9223372036854775807n,
@@ -880,9 +884,7 @@ test("a configuration comparison computed from cards prints as the rows show", a
         s,
         testScorecard({
           scenario: s,
-          scores: {
-            ...Object.fromEntries(Criteria.map((c) => [c, scores[i]!])),
-          },
+          scores: Object.fromEntries(Criteria.map((c) => [c, scores[i]!])),
           durationMs: 1000n * BigInt(scores[i]!),
           tokens: null,
         }),

@@ -587,7 +587,7 @@ export function artifactCapture(
 }
 
 /** Per-invocation workspace hooks produced by an artifact lane lifecycle. */
-export interface ArtifactLaneHooks {
+interface ArtifactLaneHooks {
   readonly artifactWrites: string[];
   readonly preExecution: (dir: string) => Promise<void>;
   readonly postExecution?: (dir: string) => Promise<void>;

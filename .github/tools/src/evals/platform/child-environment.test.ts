@@ -92,7 +92,7 @@ await isolated(
       args: string[],
       options: SpawnSyncOptions,
     ) => {
-      const { env, ...policy } = options;
+      const { env: _env, ...policy } = options;
       const result = original(process.execPath, ["-e", report], options);
       assert.equal(result.status, 0, result.stderr.toString());
       launches.push({

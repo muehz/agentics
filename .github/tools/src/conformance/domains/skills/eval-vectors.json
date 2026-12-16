@@ -54,11 +54,31 @@
     {
       "name": "missing passing stamp",
       "files": {
-        ".github/evals/skills.yaml": "model-ladders-reviewed: 2026-10-12\nsettings: {copilot-model: echo, copilot-version: 2.0}\nskills: {echo: {last-evaluated: 2026-10-12, eval-status: passing}}\n"
+        ".github/evals/skills.yaml": "model-ladders-reviewed: 2026-10-12\nsettings: {copilot-model: echo, copilot-version: 2.0}\nskills: {echo: {last-evaluated: 2026-10-12, eval-status: passing, grading-method: separate-provider-v1}}\n"
       },
       "verdict": "fail",
       "failures": [
         ["eval-digest", ".github/evals/skills.yaml"]
+      ]
+    },
+    {
+      "name": "missing grading-method on passing",
+      "files": {
+        ".github/evals/skills.yaml": "model-ladders-reviewed: 2026-10-12\nsettings: {copilot-model: echo, copilot-version: 2.0}\nskills: {echo: {last-evaluated: 2026-10-12, eval-status: passing}}\n"
+      },
+      "verdict": "fail",
+      "failures": [
+        ["eval-record-valid", ".github/evals/skills.yaml"]
+      ]
+    },
+    {
+      "name": "self-graded-v1 rejected on evaluated entry",
+      "files": {
+        ".github/evals/skills.yaml": "model-ladders-reviewed: 2026-10-12\nsettings: {copilot-model: echo, copilot-version: 2.0}\nskills: {echo: {last-evaluated: 2026-10-12, eval-status: needs-revision, grading-method: self-graded-v1}}\n"
+      },
+      "verdict": "fail",
+      "failures": [
+        ["eval-record-valid", ".github/evals/skills.yaml"]
       ]
     },
     {
@@ -233,7 +253,7 @@
     {
       "name": "passing with nested reference",
       "files": {
-        ".github/evals/skills.yaml": "model-ladders-reviewed: 2026-10-12\nsettings: {copilot-model: echo, copilot-version: 2.0}\nskills: {echo: {last-evaluated: 2026-10-12, eval-status: passing, eval-digest: cd0599c74127886a748da9686c4720e3af4a922065f19e8079b5bd1354b75559}}\n",
+        ".github/evals/skills.yaml": "model-ladders-reviewed: 2026-10-12\nsettings: {copilot-model: echo, copilot-version: 2.0}\nskills: {echo: {last-evaluated: 2026-10-12, eval-status: passing, grading-method: separate-provider-v1, eval-digest: cd0599c74127886a748da9686c4720e3af4a922065f19e8079b5bd1354b75559}}\n",
         "skills/echo/references/nested/Ω.md": "café\r\n"
       },
       "verdict": "pass",
@@ -243,7 +263,7 @@
     {
       "name": "stale after nested reference changes",
       "files": {
-        ".github/evals/skills.yaml": "model-ladders-reviewed: 2026-10-12\nsettings: {copilot-model: echo, copilot-version: 2.0}\nskills: {echo: {last-evaluated: 2026-10-12, eval-status: passing, eval-digest: cd0599c74127886a748da9686c4720e3af4a922065f19e8079b5bd1354b75559}}\n",
+        ".github/evals/skills.yaml": "model-ladders-reviewed: 2026-10-12\nsettings: {copilot-model: echo, copilot-version: 2.0}\nskills: {echo: {last-evaluated: 2026-10-12, eval-status: passing, grading-method: separate-provider-v1, eval-digest: cd0599c74127886a748da9686c4720e3af4a922065f19e8079b5bd1354b75559}}\n",
         "skills/echo/references/nested/Ω.md": "new\n"
       },
       "verdict": "fail",

@@ -1,77 +1,32 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { spawn } from "node:child_process";
 import {
   closeSync,
   existsSync,
-  fstatSync,
-  mkdirSync,
-  mkdtempSync,
   readFileSync,
   readdirSync,
   rmSync,
   writeFileSync,
   writeSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, isAbsolute, join } from "node:path";
-import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
 import { encodeVendorOutput } from "../compare/shims/vendor-output.ts";
-import { artifactCapture } from "../cycle/artifacts.ts";
 import { artifactStageName } from "../evidence/artifacts.ts";
-import type { Artifact } from "../evidence/bindings.ts";
-import { bankArtifactDeclarations } from "../evidence/schema.ts";
-import type { ArtifactStage } from "../observation/artifacts.ts";
-import { buildArgv } from "../provider/argv.ts";
 import { readerPageBytes } from "../provider/output-budget.ts";
-import { redactFile } from "../provider/redaction.ts";
-import { readRetainedStdout } from "../provider/response.ts";
-import {
-  runProvider,
-  type ProviderManagedSpec,
-  type ProviderOperations,
-} from "../provider/run.ts";
-import type { StageOverrides } from "../provider/stage.ts";
-import { promptInput } from "../provider/stdin.ts";
-import type { ProviderRequest, ProviderResult } from "../provider/types.ts";
-import { footer, header } from "../reader/paging.ts";
-import { AssetKind } from "../results/kind.ts";
-import {
-  marshalNormalizedScorecard,
-  type Scorecard,
-} from "../results/scorecard.ts";
+import type { ProviderRequest } from "../provider/types.ts";
+import { marshalNormalizedScorecard } from "../results/scorecard.ts";
 import { FailureKind } from "../runs/failure.ts";
 import { publishNoReplaceWithReceipt } from "../storage/publication.ts";
-import { plainStaging } from "../testing/plain-stage.ts";
-import { openOutputs } from "./outputs.ts";
-import {
-  assetKind,
-  Failure,
-  launch,
-  prepareSchema,
-  request,
-  within,
-  type Selection,
-  type Dependencies,
-  type Transport,
-} from "./run.ts";
+import { Failure, within } from "./run.ts";
 
 import {
   asset,
-  bankPath,
   captureBank,
   capturedLane,
   cardBody,
-  checkTurnBanks,
-  closed,
   completeLog,
-  failing,
   failureRecord,
-  fake,
   frozenRubric,
-  gate,
   hasFailureRecord,
   identityPrompt,
   kindOf,
@@ -83,20 +38,9 @@ import {
   managedGrade,
   passedClaim,
   plainPrompt,
-  readerPrompt,
   realPublisher,
-  rubric,
-  runFixture,
-  served,
-  sha,
   sourcePacket,
-  startRecord,
-  target,
-  tempDir,
-  workspace,
   writeCapture,
-  type Fixture,
-  type Outcome,
 } from "./run-harness.ts";
 
 test("separate lane publishes only the grader score", async (t) => {

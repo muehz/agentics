@@ -20,7 +20,7 @@ import type { Scenario, ScenarioContext } from "../scenario.ts";
 export const queueOutputDir = "out";
 
 /** The queue file every scenario writes, relative to the sandbox root. */
-export const queueFileName = "queue.txt";
+const queueFileName = "queue.txt";
 
 const queueResponder = fileURLToPath(
   new URL("./responder.ts", import.meta.url),

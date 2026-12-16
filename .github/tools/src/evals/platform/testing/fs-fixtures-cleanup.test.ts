@@ -106,6 +106,7 @@ for (const mode of [0o111, 0o000]) {
             : []),
         ]);
         const held = await directoryHandle(root, parts);
+        let cleanupError: unknown;
         try {
           await held.chmod(mode);
           assert.equal((await held.stat()).mode & 0o777, mode);
@@ -140,9 +141,11 @@ for (const mode of [0o111, 0o000]) {
             await fs.lstat(root);
             await removePosixFixtureTree(root);
           } catch (error) {
-            if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+            if ((error as NodeJS.ErrnoException).code !== "ENOENT")
+              cleanupError = error;
           }
         }
+        if (cleanupError !== undefined) throw cleanupError;
       },
     );
   }

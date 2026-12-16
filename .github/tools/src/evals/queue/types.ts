@@ -106,7 +106,7 @@ export interface EventHead<K extends LoggedKind> {
 }
 
 /** Records the beginning of an attempt. */
-export interface StartEvent extends EventHead<"start"> {
+interface StartEvent extends EventHead<"start"> {
   entry: string;
   attempt: bigint;
   asset: string;
@@ -132,7 +132,7 @@ export interface EndEvent extends EventHead<"end"> {
 }
 
 /** Records a previously completed entry. */
-export interface SkipEvent extends EventHead<"skip"> {
+interface SkipEvent extends EventHead<"skip"> {
   entry: string;
   attempt: bigint;
 }
@@ -158,13 +158,13 @@ export interface SummaryEvent {
 }
 
 /** Reports an evidence or filesystem diagnostic. Never logged. */
-export interface DiagnosticEvent {
+interface DiagnosticEvent {
   event: "diagnostic";
   error: Error;
 }
 
 /** Reports a recovered attempt failure that escaped the cycle. Never logged. */
-export interface PanicEvent {
+interface PanicEvent {
   event: "panic";
   entry: string;
   attempt: bigint;

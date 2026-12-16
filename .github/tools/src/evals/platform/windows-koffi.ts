@@ -19,7 +19,7 @@ interface KoffiModule {
   load(path: string): NativeLibrary;
 }
 
-export interface ProviderIoFaults {
+interface ProviderIoFaults {
   writeLimit?: number;
   read?: number;
   write?: number;
@@ -29,7 +29,7 @@ export interface ProviderIoFaults {
   console?: boolean;
 }
 
-export interface ProviderIoResult {
+interface ProviderIoResult {
   openCode: number;
   ioCode: number;
   closeCode: number;
@@ -139,10 +139,9 @@ function readUtf16Units(
   count: number,
   byteOffset = 0,
 ): number[] {
-  const units = new Array<number>(count);
-  for (let i = 0; i < count; i++)
-    units[i] = buffer.readUInt16LE(byteOffset + i * 2);
-  return units;
+  return Array.from({ length: count }, (_, i) =>
+    buffer.readUInt16LE(byteOffset + i * 2),
+  );
 }
 
 function writePointer(
@@ -1263,7 +1262,7 @@ function createBindings(systemRoot: string): WindowsKoffiBindings {
   function localFixedDriveUnits(name: string): number[] | null {
     if (!name || name.includes("\0")) return null;
     // Exclude NT (\??\) and device (\\.\) namespaces.
-    if (/^\\\?\?\\/.test(name) || /^[\\/]{2}\.[\\/]/.test(name)) return null;
+    if (name.startsWith("\\??\\") || /^[\\/]{2}\.[\\/]/.test(name)) return null;
     const rawUnits = windowsPathUnits(name);
     let normalizedUnits: number[];
     const extendedDrive = /^[\\/]{2}\?[\\/]([A-Za-z]):[\\/]/.exec(name);

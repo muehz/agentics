@@ -390,9 +390,9 @@ export async function run(
         units.push({ index: units.length, scenario, configuration });
       }
     }
-    const unitOutcomes: Array<UnitOutcome | undefined> = new Array(
-      units.length,
-    );
+    const unitOutcomes: Array<UnitOutcome | undefined> = Array.from({
+      length: units.length,
+    });
     const concurrency = Math.max(
       1,
       Math.min(scenarioConcurrency, units.length),

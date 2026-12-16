@@ -3,7 +3,7 @@ import type { Transcript } from "./bindings.ts";
 import { decodeStruct, decodeValues, StreamError } from "./json-stream.ts";
 
 /** One entry of a transport-recorded todo list. */
-export interface TodoItem {
+interface TodoItem {
   text: string;
   completed: boolean;
   /** Claude's task status; Codex reports only the completed flag. */

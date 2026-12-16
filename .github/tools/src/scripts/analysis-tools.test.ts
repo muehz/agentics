@@ -132,6 +132,20 @@ jobs:
     ".github/scripts/cloud-setup.sh",
     `node ${src}/scripts/cloud-setup.ts\n`,
   );
+  f.write(`${src}/evals/sample.fixture.ts`, "console.log('fixture');");
+  f.write(`${src}/evals/sample-worker.ts`, "console.log('worker');");
+  f.write(
+    `${src}/evals/process/testing/windows-containment-observation-deadline-runner.ts`,
+    "console.log('deadline-runner');",
+  );
+  f.write(
+    `${src}/evals/process/testing/windows-containment-witness-stub.ts`,
+    "console.log('witness-stub');",
+  );
+  f.write(
+    `${src}/evals/testing/hook-guard-double.ts`,
+    "console.log('hook-guard-double');",
+  );
   return f;
 }
 
@@ -142,6 +156,23 @@ const entries = [
     "src/release/commands/asset-roster.ts",
   ],
   ["src/scripts/cloud-setup.ts", "src/scripts/cloud-setup.ts"],
+  ["src/evals/**/*.fixture.ts", "src/evals/sample.fixture.ts"],
+  [
+    "src/evals/**/*-{probe,worker,suite,windows,container}.ts",
+    "src/evals/sample-worker.ts",
+  ],
+  [
+    "src/evals/process/testing/windows-containment-observation-deadline-runner.ts",
+    "src/evals/process/testing/windows-containment-observation-deadline-runner.ts",
+  ],
+  [
+    "src/evals/process/testing/windows-containment-witness-stub.ts",
+    "src/evals/process/testing/windows-containment-witness-stub.ts",
+  ],
+  [
+    "src/evals/testing/hook-guard-double.ts",
+    "src/evals/testing/hook-guard-double.ts",
+  ],
 ] as const;
 
 test("the analysis configs allow only documented roots and no suppressions", () => {
@@ -151,7 +182,10 @@ test("the analysis configs allow only documented roots and no suppressions", () 
   const { $schema: _knipSchema, ...knip } = JSON.parse(
     readFileSync(join(repo, "knip.json"), "utf8"),
   );
-  assert.deepEqual(lint, { categories: { correctness: "warn" } });
+  assert.deepEqual(lint, {
+    categories: { correctness: "warn" },
+    ignorePatterns: [".github/tools/src/evals/fixtures/**"],
+  });
   assert.deepEqual(knip, {
     workspaces: {
       [workspace]: {
@@ -213,6 +247,29 @@ for (const [pattern, file] of entries) {
     assert.equal(restored.status, 0, restored.output);
   });
 }
+
+test("the installed Oxlint ignores staged eval fixtures until the exclusion is removed", (t) => {
+  const f = realTools(t);
+  f.write(
+    `${src}/evals/fixtures/sample/files/stub.mjs`,
+    "export function stub(value, unused) { return value; }\n",
+  );
+  const ignored = f.run();
+  assert.equal(ignored.status, 0, ignored.output);
+  const original = readFileSync(join(f.cwd, ".oxlintrc.json"), "utf8");
+  const config = JSON.parse(original);
+  delete config.ignorePatterns;
+  f.write(".oxlintrc.json", JSON.stringify(config));
+  const reported = f.run();
+  assert.equal(reported.status, 1, reported.output);
+  assert.match(
+    reported.output,
+    /oxlint: \.github\/tools\/src\/evals\/fixtures\/sample\/files\/stub\.mjs:1:\d+: .*no-unused-vars.*unused/,
+  );
+  f.write(".oxlintrc.json", original);
+  const restored = f.run();
+  assert.equal(restored.status, 0, restored.output);
+});
 
 test("the installed Oxlint reports a warning in a test file as a finding", (t) => {
   const f = realTools(t);

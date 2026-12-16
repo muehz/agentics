@@ -31,7 +31,7 @@ test("streams accept concatenated values and JSON whitespace", () => {
 test("negative: formatJsonSyntaxError rewrites literal and number diagnostics to Go text", () => {
   const rewrite = (text: string): string => {
     try {
-      [...decodeValues(text)];
+      Array.from(decodeValues(text));
     } catch (cause) {
       return formatJsonSyntaxError(text, (cause as Error).message);
     }

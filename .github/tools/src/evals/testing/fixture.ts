@@ -146,7 +146,7 @@ export function canSymlink(): boolean {
 
 export function tinyCheckout(
   sandbox: Sandbox,
-  options: { repoRoot: string },
+  _options: { repoRoot: string },
 ): void {
   sandbox.write(".claude-plugin/plugin.json", "{}\n");
   for (const name of ["alpha", "beta"]) {

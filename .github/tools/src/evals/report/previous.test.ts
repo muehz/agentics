@@ -490,7 +490,7 @@ test("negative: an invalid packet identity makes the current report incomplete b
 /** Adds a `claude` copy of each `with_skill` observation: two providers. */
 const withClaude = (d: Data) => {
   const list = observations(d);
-  for (const o of [...list]) list.push({ ...o, Provider: "claude" });
+  for (const o of list.slice()) list.push({ ...o, Provider: "claude" });
 };
 
 const scenarioStatuses = (d: Data, scenario: string) =>

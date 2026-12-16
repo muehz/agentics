@@ -830,7 +830,7 @@ test("negative: retained input bytes preserve Go invalid UTF-8 replacement and d
     const retained = Buffer.concat([
       Buffer.from('{"'),
       Buffer.from(raw),
-      Buffer.from('\":\"\"}'),
+      Buffer.from('":""}'),
     ]);
     await validateStoredArtifacts(
       rootWith(Buffer.alloc(0)),

@@ -63,6 +63,8 @@ test("native filesystem paths retain strings only when Node encodes the required
 });
 
 test("Windows native unit transport rejects malformed and sparse arrays", () => {
+  const sparse: unknown[] = [];
+  sparse.length = 1;
   for (const value of [
     null,
     "name",
@@ -73,7 +75,7 @@ test("Windows native unit transport rejects malformed and sparse arrays", () => 
     [NaN],
     [Infinity],
     ["65"],
-    new Array(1),
+    sparse,
   ])
     assert.equal(isWindowsPathUnits(value), false);
   for (const value of [[], [0, 0xffff], [0xd800, 0xdc00]])

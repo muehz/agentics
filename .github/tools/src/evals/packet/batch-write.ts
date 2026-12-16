@@ -101,7 +101,7 @@ async function mapBounded<T>(
 }
 
 /** Published packet file eligible to serve as a hardlink source for identical copies. */
-export interface PublishedSource {
+interface PublishedSource {
   readonly path: string;
   readonly bytes: Buffer;
 }

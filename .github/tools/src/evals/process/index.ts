@@ -4,13 +4,7 @@ import { startManaged as start } from "./managed.ts";
 import { posixAdapter } from "./posix.ts";
 import { windowsAdapter } from "./windows.ts";
 
-export type {
-  ManagedCommand,
-  ManagedSpec,
-  ManagedResult,
-  ManagedOutput,
-  ManagedExit,
-} from "./types.ts";
+export type { ManagedCommand, ManagedSpec, ManagedResult } from "./types.ts";
 export { lookPath } from "./resolve.ts";
 
 /** Select the qualified native owner and start one command. */

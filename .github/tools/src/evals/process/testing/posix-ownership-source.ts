@@ -5,7 +5,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import type { PlatformAdapter } from "../types.ts";
 
-export interface PosixOwnershipCalls {
+interface PosixOwnershipCalls {
   observed: number;
   signals: number[];
   reaps: number[];

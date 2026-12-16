@@ -7,7 +7,7 @@ import { encodeByteString } from "../../encoding/byte-string.ts";
  * byte, valid UTF-8 or not, is copied as is.
  */
 const replacements: readonly (Buffer | undefined)[] = (() => {
-  const table: (Buffer | undefined)[] = new Array(256).fill(undefined);
+  const table: (Buffer | undefined)[] = Array.from({ length: 256 });
   table[0x00] = Buffer.from(String.fromCodePoint(0xfffd));
   table[0x22] = Buffer.from("&#34;");
   table[0x26] = Buffer.from("&amp;");

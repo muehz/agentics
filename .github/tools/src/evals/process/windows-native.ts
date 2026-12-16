@@ -61,7 +61,7 @@ const JOB_BASIC_PROCESS_IDS = 3;
 const JOB_ASSOCIATE_COMPLETION_PORT = 7;
 
 /** The host cannot supply a required Windows Job capability. */
-export class WindowsNativeCapabilityError extends Error {
+class WindowsNativeCapabilityError extends Error {
   constructor(capability: string) {
     super(`Windows Job native operations unavailable: ${capability}`);
     this.name = "WindowsNativeCapabilityError";

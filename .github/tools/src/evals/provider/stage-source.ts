@@ -19,7 +19,7 @@ import {
   stageSpelling,
 } from "./stage-root.ts";
 
-export interface StageInput {
+interface StageInput {
   read(
     buffer: Buffer,
     offset: number,

@@ -42,7 +42,7 @@ export type Value =
   | ReadonlyMap<string, Value>
   | { readonly [key: string]: Value };
 
-export type TemplateFunction = (...args: Value[]) => Value;
+type TemplateFunction = (...args: Value[]) => Value;
 export type TemplateFunctions = Readonly<Record<string, TemplateFunction>>;
 
 export class TemplateExecError extends TemplateError {}
@@ -402,19 +402,21 @@ class Scope {
     this.variables.set(name, value);
   }
 
+  private resolve(name: string): Scope | null {
+    if (this.variables.has(name)) return this;
+    for (let scope = this.parent; scope; scope = scope.parent)
+      if (scope.variables.has(name)) return scope;
+    return null;
+  }
+
   get(name: string): Value {
-    for (let scope: Scope | null = this; scope; scope = scope.parent)
-      if (scope.variables.has(name)) return scope.variables.get(name);
-    return undefined;
+    return this.resolve(name)?.variables.get(name);
   }
 
   assign(name: string, value: Value): void {
-    for (let scope: Scope | null = this; scope; scope = scope.parent)
-      if (scope.variables.has(name)) {
-        scope.variables.set(name, value);
-        return;
-      }
-    throw new Error(`undefined variable "${name}"`);
+    const scope = this.resolve(name);
+    if (!scope) throw new Error(`undefined variable "${name}"`);
+    scope.variables.set(name, value);
   }
 }
 

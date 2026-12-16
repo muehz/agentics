@@ -6,7 +6,7 @@ import { children, nodeAt, skipSpace, type JsonNode } from "./json-nodes.ts";
 import type { Scorecard } from "./scorecard.ts";
 
 /** Records review agreement with one assertion grade. */
-export interface SemanticReviewAssertion {
+interface SemanticReviewAssertion {
   id: string;
   passed: boolean | null;
   reason: string;
@@ -31,8 +31,7 @@ export interface SemanticReview {
  * `raw` keeps its exact source text and defaults to empty, and `list` is a
  * nullable array of records.
  */
-export type ReceiptKind =
-  "string" | "int" | "bool" | "raw" | { list: ReceiptStruct };
+type ReceiptKind = "string" | "int" | "bool" | "raw" | { list: ReceiptStruct };
 
 /** Describes a record's type name and its fields as [JSON name, property, kind]. */
 export interface ReceiptStruct {

@@ -35,7 +35,7 @@ import {
  * value. Escapes, inner whitespace and malformed UTF-8 stay as written.
  * `text` carries the bytes losslessly in a byte string.
  */
-export interface RawValue {
+interface RawValue {
   readonly kind: "object" | "array" | "string" | "number" | "bool" | "null";
   readonly bytes: Uint8Array;
   readonly text: string;

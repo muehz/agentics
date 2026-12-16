@@ -7,7 +7,7 @@ import { encodeProgressLine, type ProgressEvent } from "./events.ts";
  * The verb's stderr stream. Declared structurally so the progress layer does
  * not import the CLI layer; the verbs' `Io.stderr` is assignable.
  */
-export interface ProgressWriter {
+interface ProgressWriter {
   write(chunk: string | Uint8Array): unknown;
 }
 

@@ -402,10 +402,16 @@ failure, check the installed versions and the reported stage, correct the setup 
   `.github/tools/src`, including tests. Both ignore Git exclusions so the generated-output pattern `coverage` cannot
   hide the tracked `src/coverage` directory.
 
-Knip discovers npm scripts and workflow commands. [knip.json](knip.json) adds three entry points relative to
-`.github/tools`. Node runs `src/**/*.test.ts` directly, `.github/scripts/cloud-setup.sh` invokes
-`src/scripts/cloud-setup.ts`, and `src/release/cli.ts` loads `src/release/commands/asset-roster.ts` by command name. The
-inline Node step in [the release workflow](.github/workflows/release.md) calls `hasReleaseAttestation` from
+Knip discovers npm scripts and workflow commands. [knip.json](knip.json) adds the documented non-imported entry points
+relative to `.github/tools`: `src/**/*.test.ts` (run directly by Node), `src/scripts/cloud-setup.ts` (invoked by
+`.github/scripts/cloud-setup.sh`), `src/release/commands/asset-roster.ts` (loaded dynamically by `src/release/cli.ts`),
+and the eval engine's containment/subprocess test harnesses (`src/evals/**/*.fixture.ts`,
+`src/evals/**/*-{probe,worker,suite,windows,container}.ts`,
+`src/evals/process/testing/windows-containment-observation-deadline-runner.ts`,
+`src/evals/process/testing/windows-containment-witness-stub.ts`, and `src/evals/testing/hook-guard-double.ts`, spawned
+by eval tests or standalone OS-containment runners). [.oxlintrc.json](.oxlintrc.json) ignores
+`.github/tools/src/evals/fixtures/**`, which holds intentionally incomplete starter files staged into eval workspaces.
+The inline Node step in [the release workflow](.github/workflows/release.md) calls `hasReleaseAttestation` from
 `src/release/commands/stage.ts`. Its offline test exercises the same export with a missing source archive.
 
 For a false positive, identify the live caller and reproduce the diagnostic in a small fixture. Document the reason for

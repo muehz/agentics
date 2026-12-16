@@ -35,7 +35,7 @@ import {
 } from "../config.ts";
 import { run } from "../run.ts";
 
-export const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
+const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 export const asset = "skills/alpha/SKILL.md";
 export const bank = ".github/evals/skills/alpha.md";
 export const model = "claude-test-model";
@@ -219,7 +219,7 @@ export function recorder(options: RecorderOptions = {}) {
   return { requests, signals, launch };
 }
 
-export const zeroCost = { N: 0, Mean: 0, Min: 0n, Max: 0n, Spread: 0n };
+const zeroCost = { N: 0, Mean: 0, Min: 0n, Max: 0n, Spread: 0n };
 
 export function lane(provider: string, n = 0, verdict = ""): Lane {
   return {

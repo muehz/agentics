@@ -37,7 +37,7 @@ export interface StampDeps {
 }
 
 /** Retains publication warnings even when the operation refuses a run. */
-export interface StampOutcome {
+interface StampOutcome {
   asset: string;
   values: Values;
   run: EvalRun | null;
@@ -59,7 +59,7 @@ export function stampDigest(root: string, kind: string, name: string): string {
 }
 
 /** Atomically publishes asset bytes through the storage owner. */
-export function publishAsset(
+function publishAsset(
   file: string,
   data: Uint8Array,
   perm: number,

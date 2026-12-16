@@ -74,11 +74,10 @@ function main(): void {
   if (unitCount < 0 || unitCount > 1048576)
     throw new Error("invalid path length");
   need(unitCount * 2 + 32);
-  const units = new Array<number>(unitCount);
-  for (let i = 0; i < unitCount; i++) {
-    units[i] = input.readUInt16LE(pos);
-    pos += 2;
-  }
+  const units = Array.from({ length: unitCount }, (_, i) =>
+    input.readUInt16LE(pos + i * 2),
+  );
+  pos += unitCount * 2;
   const byteLength = input.readInt32LE(pos);
   pos += 4;
   const absolute = input[pos]! !== 0;

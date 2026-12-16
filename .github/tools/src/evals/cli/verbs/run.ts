@@ -1,5 +1,5 @@
 import { stat } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { basename } from "node:path";
 import {
   defaultSubScenarioChunkSize,
   effectiveSubScenarioChunkSize,

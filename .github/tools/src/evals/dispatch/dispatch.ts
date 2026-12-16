@@ -72,7 +72,7 @@ export interface Config {
 }
 
 /** One skill's disposition; a null exit means the skill is still running. */
-export interface Outcome {
+interface Outcome {
   exit: number | null;
   outcome: string;
   error: string;

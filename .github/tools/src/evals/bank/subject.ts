@@ -3,7 +3,7 @@ import { FenceState } from "../fence/state.ts";
 import { parseAssertionItem, scanBank, type BankLine } from "./structure.ts";
 
 /** One user turn extracted from a scenario or sub-scenario. */
-export interface ScenarioTurn {
+interface ScenarioTurn {
   /** 1-based turn number within its case (`1..N`). */
   turnIndex: number;
   /** Fixture/context text introduced right before this turn's user prompt (e.g. inline `supply H-F4:`). */
@@ -15,7 +15,7 @@ export interface ScenarioTurn {
 }
 
 /** One independent conversation/case within a `SubScenarioTurns` unit. */
-export interface ScenarioCase {
+interface ScenarioCase {
   /** 1-based case number within its unit (`1..M`). */
   caseIndex: number;
   /** Optional case/leg/part/session label heading, or `null` for an unlabeled/single-case unit. */
@@ -27,7 +27,7 @@ export interface ScenarioCase {
 }
 
 /** One scenario unit (either a `###` sub-scenario or the category body when no `###` exists). */
-export interface SubScenarioTurns {
+interface SubScenarioTurns {
   /** `0` for category lead / no-`###` scenario; `1..N` for `###` sub-scenarios. */
   subIndex: number;
   /** Original `### <title>` heading line, or `null` for a lead / no-`###` unit. */

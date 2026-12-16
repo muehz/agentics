@@ -24,7 +24,6 @@ import {
   loadAggregateRun,
   type AggregateRun,
   type AggregateRunHooks,
-  type AggregateRunResult,
   type RunLoaderEnvironment,
 } from "../../runs/configuration-reader.ts";
 import {
@@ -33,7 +32,6 @@ import {
   type ConfigurationRunManifest,
 } from "../../runs/manifest.ts";
 import type { PacketInventory } from "../../runs/reader.ts";
-import type { Root } from "../../storage/root.ts";
 import { memoryRoot, type Tree } from "../../storage/testing.ts";
 import { cycleRecordText } from "../../compare/results-fixtures/runs.ts";
 import { defaultScenarios as cycleDefaultScenarios } from "../../cycle/config.ts";
@@ -827,13 +825,13 @@ describe("diagnostics", () => {
     assert.equal(code, 0);
     assert.deepEqual(
       [...io.stderrBytes],
-      [
-        ...Buffer.concat([
+      Array.from(
+        Buffer.concat([
           Buffer.from("bad "),
           Buffer.from([0xff]),
           Buffer.from(" path\n"),
         ]),
-      ],
+      ),
     );
     assert.ok(io.stdoutBytes.includes(Buffer.from([0x6d, 0xfe, 0x0a])));
     assert.ok(!io.stdoutBytes.includes(Buffer.from("�")));

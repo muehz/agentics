@@ -383,7 +383,7 @@ export function fitObservedUsage(card: Scorecard): Scorecard {
   const bytes = Buffer.byteLength(`${indentedScorecard(card)}\n`, "utf8");
   if (bytes <= MaxNormalizedScorecardBytes) return card;
 
-  const { observedUsage, ...base } = card;
+  const { observedUsage: _observedUsage, ...base } = card;
   base.tokens = null;
   marshalNormalizedScorecard(base);
   return base;

@@ -6,7 +6,7 @@ import {
 } from "./execute.ts";
 import type { FleetPlan, FleetSplit } from "./preflight.ts";
 
-export interface FleetRow {
+interface FleetRow {
   skill: string;
   /** Positive selections in roster order, with NONE last. */
   selections: number[];
@@ -16,7 +16,7 @@ export interface FleetRow {
   negativeFailures: number;
 }
 
-export interface FleetCollision {
+interface FleetCollision {
   expected: string;
   selected: string;
   count: number;
@@ -73,7 +73,7 @@ export function aggregateFleet(plan: FleetPlan, run: FleetRun): FleetResults {
     failures: 0,
     rows: plan.banks.map(({ skill }) => ({
       skill,
-      selections: new Array<number>(roster.length + 1).fill(0),
+      selections: Array.from({ length: roster.length + 1 }, () => 0),
       positiveFailures: 0,
       falsePositives: 0,
       correctNegatives: 0,

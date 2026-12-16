@@ -21,7 +21,7 @@ export class PreflightError extends Error {
 }
 
 /** Identifies a resolved provider executable. */
-export interface Selection extends Provider {
+interface Selection extends Provider {
   executable: string;
   graderExecutable?: string;
 }

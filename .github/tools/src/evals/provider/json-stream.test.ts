@@ -47,7 +47,7 @@ const cases: Case[] = [
     `{"a":`,
     `{} {}`,
     `\u00a0{}`,
-    `"a\\\" b"`,
+    `"a\\" b"`,
     `${"[".repeat(10000)}0${"]".repeat(10000)}`,
     `${"[".repeat(10001)}0${"]".repeat(10001)}`,
   ].map((raw) => input("compact", raw)),

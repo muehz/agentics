@@ -80,7 +80,7 @@ export type ControlBinding =
   { ok: true; control: AggregateLeaf } | { ok: false; refusal: Error };
 
 /** What the one load of a cycle run produced. */
-export type AssessedSource =
+type AssessedSource =
   /** The record names a control. */
   | { kind: "paired"; run: AggregateRun }
   /** The record names no control. */

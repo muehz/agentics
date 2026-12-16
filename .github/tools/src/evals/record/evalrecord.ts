@@ -36,7 +36,6 @@ export interface EvalRecord {
   settings: Settings;
   skills: Record<string, Entry>;
 }
-export type { EvalRecord as Record };
 export function isValidSkillName(name: string): boolean {
   return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.exec(name)?.[0] === name;
 }

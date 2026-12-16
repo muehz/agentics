@@ -419,7 +419,7 @@ export function createDarwinLibcOps(
 }
 
 /** The Darwin architectures this owner may select in production. */
-export const qualifiedDarwinArches: readonly string[] = ["arm64"];
+const qualifiedDarwinArches: readonly string[] = ["arm64"];
 
 /** Refuses a Darwin architecture or endianness that has not passed native lifecycle qualification. */
 export function requireQualifiedDarwinArch(
@@ -433,7 +433,7 @@ export function requireQualifiedDarwinArch(
 }
 
 /** Explicit candidate loader for captured Darwin ABI profiles. */
-export function loadDarwinNativeCandidate() {
+function loadDarwinNativeCandidate() {
   if (
     process.platform !== "darwin" ||
     endianness() !== "LE" ||

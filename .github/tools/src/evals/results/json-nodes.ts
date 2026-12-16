@@ -1,8 +1,7 @@
 import { parseStrict } from "../encoding/json-read.ts";
 
 /** The syntactic kind of a JSON value, read from its first byte. */
-export type JsonKind =
-  "object" | "array" | "string" | "number" | "bool" | "null";
+type JsonKind = "object" | "array" | "string" | "number" | "bool" | "null";
 
 /** A value's kind and its half-open byte range `[start, end)` in the source. */
 export interface JsonNode {

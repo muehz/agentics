@@ -7,7 +7,6 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
-  statSync,
 } from "node:fs";
 import { join, relative } from "node:path";
 import { after, test } from "node:test";
@@ -786,8 +785,14 @@ test("negative: a stream file at the path of --out is not created and the run is
     const code = await runDispatch(
       [
         "run",
-        ...["--repo", box.root, "--model", "m", "--skills", "alpha"],
-        ...["--out", out],
+        "--repo",
+        box.root,
+        "--model",
+        "m",
+        "--skills",
+        "alpha",
+        "--out",
+        out,
         ...(streamed ? ["--progress", out] : []),
       ],
       got,

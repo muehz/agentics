@@ -2069,7 +2069,9 @@ async function runChunkedScenario(params: {
     graderResolvedModel?: string;
   }
 
-  const outcomes: Array<ChunkOutcome | undefined> = new Array(chunks.length);
+  const outcomes: Array<ChunkOutcome | undefined> = Array.from({
+    length: chunks.length,
+  });
   let firstError: Error | null = null;
   const withReader = Boolean(selection.readerLog && selection.mcpConfig);
 

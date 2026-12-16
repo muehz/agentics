@@ -281,7 +281,7 @@ function harness(timeoutMs = 100) {
     },
     advance(ms: number) {
       time += ms;
-      for (const [id, timer] of [...ownTimers])
+      for (const [id, timer] of Array.from(ownTimers))
         if (timer.at <= time) {
           ownTimers.delete(id);
           timer.expire();

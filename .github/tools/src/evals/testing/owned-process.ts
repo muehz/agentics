@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { windowsOwnedJobSource } from "../platform/testing/fs-fixtures.ts";
 
-export interface ProcessResult {
+interface ProcessResult {
   stdout: Buffer;
   stderr: Buffer;
   exitCode: number | null;

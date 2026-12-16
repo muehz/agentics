@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 // Closed fixture names only: no caller-provided commands, paths or test patterns.
-export const installerCases = Object.freeze([
+const installerCases = Object.freeze([
   "installer prerequisite: actual native lookPath and pinned POSIX access",
   "installer resources, default three lanes and exact vendor-free PATH via actual lookPath",
   "negative: shim PATH hides real CLIs and leaves host env unchanged",
@@ -20,7 +20,7 @@ export const installerCases = Object.freeze([
   "quoted literal node executable path is used by the installed wrapper",
   "negative: PATH delimiter in a projected bin directory is refused before resources",
 ]);
-export const responderCases = Object.freeze([
+const responderCases = Object.freeze([
   "responder exact invocation and original byte snapshots",
   "responder frozen envelopes and invocation copy isolation",
   "responder wins over unreadable or malformed script and advances selection",
@@ -161,7 +161,7 @@ export const coreGroups: Readonly<
 );
 const select = (indices: readonly number[]) =>
   Object.freeze(indices.map((n) => installerCases[n - 1]!));
-export const survivorCases = Object.freeze([
+const survivorCases = Object.freeze([
   "C4 positive control: retained descendant",
   "negative: C4 leak propagates DIFF after cleanup",
   "negative: C4 scans before release",

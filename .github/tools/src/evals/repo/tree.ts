@@ -18,7 +18,7 @@ export interface TreeInfo {
   kind: TreeKind;
   size: number;
 }
-export interface TreeEntry {
+interface TreeEntry {
   name: string;
   kind: TreeKind;
 }

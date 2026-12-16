@@ -129,10 +129,11 @@ const result = await withWindowsContainment(
       try {
         await control.send('{"op":"last"}');
       } catch (error) {
+        const sendErrorCode = (error as NodeJS.ErrnoException | undefined)
+          ?.code;
         assert.ok(
-          ["QUEUE_OVERFLOW", "CHECKPOINT_OVERFLOW"].includes(
-            (error as NodeJS.ErrnoException | undefined)?.code!,
-          ),
+          sendErrorCode !== undefined &&
+            ["QUEUE_OVERFLOW", "CHECKPOINT_OVERFLOW"].includes(sendErrorCode),
           "the in-flight send may fail only with a sanitized overflow",
         );
         assert.equal(

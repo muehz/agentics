@@ -45,7 +45,7 @@ export interface FleetRun {
 }
 
 /** A misclassified query and the selection it received. */
-export interface Detail {
+interface Detail {
   queryId: string;
   observedSelection: string;
 }
@@ -297,7 +297,9 @@ export async function execute(
     skill: plan.config.skill,
     complete: attempts.length === expectedAttempts,
     expectedAttempts,
-    attempts: attempts.map(({ skill, shouldTrigger, ...attempt }) => attempt),
+    attempts: attempts.map(
+      ({ skill: _skill, shouldTrigger: _shouldTrigger, ...attempt }) => attempt,
+    ),
     summaries: [],
   };
 
@@ -393,8 +395,13 @@ async function runQueue(
     byProvider.push(providerTasks);
   }
 
-  const attemptRecords: Array<FleetAttempt | undefined> = new Array(totalTasks);
-  const attemptErrors: Array<Error | null> = new Array(totalTasks).fill(null);
+  const attemptRecords: Array<FleetAttempt | undefined> = Array.from({
+    length: totalTasks,
+  });
+  const attemptErrors: Array<Error | null> = Array.from(
+    { length: totalTasks },
+    () => null,
+  );
 
   const runTask = async (task: AttemptTask): Promise<void> => {
     const { provider, target, attempt, index } = task;

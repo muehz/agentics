@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { tmpdir } from "node:os";
-import { join, win32 } from "node:path";
+import { join } from "node:path";
 import { test } from "node:test";
 import { decodeByteString, encodeByteString } from "../encoding/byte-string.ts";
 import { WindowsLstatCapabilityError } from "../platform/windows-lstat.ts";

@@ -39,7 +39,7 @@ test("retains a current-only cohort and every empty eligible slot", () => {
   const cohort = bindCohort(suite, file);
   assert.equal(cohort.evidence_sha256, file.sha256);
   const { groups, slots, ...identity } = cohort;
-  const { version, rows, ...expected } = manifest;
+  const { version: _version, rows: _rows, ...expected } = manifest;
   assert.deepEqual(identity, { ...expected, evidence_sha256: file.sha256 });
   assert.deepEqual(groups, suite.groups);
   assert.deepEqual(

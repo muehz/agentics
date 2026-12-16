@@ -9,7 +9,7 @@ import {
 } from "./semantic-review.ts";
 
 /** Records an attributed correction to one assertion. */
-export interface AdjudicatedAssertion {
+interface AdjudicatedAssertion {
   id: string;
   passed: boolean | null;
   reason: string;

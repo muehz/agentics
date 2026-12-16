@@ -27,7 +27,7 @@ export function redactSecrets(
     }))
     .filter((candidate) => candidate.value.length >= 8)
     .sort((a, b) => b.value.length - a.value.length);
-  const counts = new Array<number>(secrets.length).fill(0);
+  const counts = Array.from({ length: secrets.length }, () => 0);
   const byFirstByte: (typeof candidates)[] = Array.from(
     { length: 256 },
     () => [],

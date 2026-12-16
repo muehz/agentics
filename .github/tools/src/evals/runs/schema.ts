@@ -29,7 +29,7 @@ export type CycleSourceValue =
   | { [key: string]: CycleSourceValue };
 
 /** Names the comparison lane and its digest. */
-export interface CycleControlRecord {
+interface CycleControlRecord {
   configuration: string;
   digest: string | null;
 }

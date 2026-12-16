@@ -24,7 +24,7 @@ const defaultClock: LifecycleClock = {
 };
 
 /** Awaits `pending` up to an absolute clock cutoff. */
-export async function beforeDeadline<T>(
+async function beforeDeadline<T>(
   pending: Promise<T>,
   deadline: number,
   clock: LifecycleClock = defaultClock,
@@ -116,7 +116,7 @@ export function copyC4(value: unknown): C4Observation {
 }
 
 /** Result of completing a captured service lifecycle (observe, optional pre-release hook, finish). */
-export interface CompletedServiceLifecycle {
+interface CompletedServiceLifecycle {
   readonly observedService: boolean;
   readonly c4?: C4Observation;
   readonly observationErrors: readonly string[];

@@ -11,7 +11,7 @@ export class InventoryError extends Error {
   }
 }
 
-export interface Assertion {
+interface Assertion {
   id: string;
   text: string;
 }

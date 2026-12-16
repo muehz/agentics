@@ -763,8 +763,14 @@ test("negative: a stream file among the skill's digested references changes no r
     const got = fakeIo({ cwd: box.root, env: {} });
     const code = await runCycleVerb(
       [
-        ...["--skill", "alpha", "--repo", box.root, "--claude", "m1"],
-        ...["--out", out],
+        "--skill",
+        "alpha",
+        "--repo",
+        box.root,
+        "--claude",
+        "m1",
+        "--out",
+        out,
         ...(streamed ? ["--progress", join(references, "progress.jsonl")] : []),
       ],
       got,

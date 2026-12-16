@@ -9,10 +9,10 @@ import {
 import type { Scenario } from "../scenario.ts";
 
 /** The `--output` value of every scenario, relative to the sandbox root. */
-export const outputDir = "out";
+const outputDir = "out";
 
 /** The `--packet` value of every scenario, relative to the sandbox root. */
-export const packetDir = "packet";
+const packetDir = "packet";
 
 /** The model every selected lane is given. */
 const model = "claude-haiku-5-5";

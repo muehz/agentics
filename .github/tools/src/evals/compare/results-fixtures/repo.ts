@@ -11,7 +11,7 @@ export interface RecordEntry {
 }
 
 /** One skill the checkout holds. */
-export interface SkillSpec {
+interface SkillSpec {
   name: string;
   /** Text after the front matter of `SKILL.md`. */
   body?: string;

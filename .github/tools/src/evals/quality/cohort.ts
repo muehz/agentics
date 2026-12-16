@@ -65,7 +65,7 @@ function readConfigurations(value: JSONValue | undefined): Configurations {
 }
 
 /** Only the envelope is bound here. The judgment reader must close and validate payload by status. */
-export interface Execution {
+interface Execution {
   readonly execution_id: string;
   readonly status: "ok" | "error";
   readonly payload: Record<string, JSONValue>;

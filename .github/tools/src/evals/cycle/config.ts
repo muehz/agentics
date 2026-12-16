@@ -59,7 +59,7 @@ export interface Provider {
  * Default stronger grader models for known floor subject models, keyed by
  * `<provider>/<subjectModel>`.
  */
-export const defaultGraderModels: ReadonlyMap<string, string> = new Map([
+const defaultGraderModels: ReadonlyMap<string, string> = new Map([
   ["claude/claude-haiku-5-5", "claude-sonnet-5-5"],
   ["codex/gpt-6-luna", "gpt-6.1-terra"],
   ["agy/gemini-4-hydrogen", "gemini-4-neon"],

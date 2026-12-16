@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { accessSync, constants, statSync } from "node:fs";
-import { lstat, mkdir, open, rm, writeFile } from "node:fs/promises";
+import { mkdir, open, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { compareBytes, quoteDiagnostic } from "../encoding/text.ts";
 import { isNotExist } from "../platform/fs-error.ts";
@@ -38,7 +38,7 @@ const defaultCaptureTimeoutMs = 30_000;
 const maxCaptureStderrBytes = 64 * 1024;
 
 /** Encodes a string as a safely quoted Git configuration value. */
-export function escapeGitConfigValue(value: string): string {
+function escapeGitConfigValue(value: string): string {
   return (
     '"' +
     value
@@ -578,7 +578,7 @@ export function safeCaptureGitFlags(homeDir: string): string[] {
  * Extracts `[remote "<name>"]` section names from raw `.git/config` bytes
  * without invoking `git`.
  */
-export function parseGitConfigRemotes(configText: string): string[] {
+function parseGitConfigRemotes(configText: string): string[] {
   const remotes: string[] = [];
   const seen = new Set<string>();
   const remoteHeader = /^\s*\[\s*remote\s+"([^"]+)"\s*\]\s*(?:[#;].*)?$/i;
@@ -598,124 +598,6 @@ export function parseGitConfigRemotes(configText: string): string[] {
 function isNodeNotExist(cause: unknown): boolean {
   const code = (cause as NodeJS.ErrnoException | undefined)?.code;
   return code === "ENOENT" || code === "ENOTDIR" || isNotExist(cause);
-}
-
-/**
- * Verifies `repoDir/.git` is a real directory (not a symlink or `.git` file
- * redirecting `gitdir:` outside the disposable repo), rejects `.git/commondir`
- * and object alternate redirections plus `.git/` control symlinks, parses any
- * remotes from `repoDir/.git/config` in memory, and replaces `repoDir/.git/config`
- * with an engine-owned minimal safe config so subject-controlled local config
- * entries (such as `diff.<driver>.textconv`, `filter.*`, `core.fsmonitor`,
- * `core.attributesFile`, or `include.path`) can NEVER execute commands during
- * post-run capture.
- */
-export async function sanitizeRepoGitConfigForCapture(
-  repoDir: string,
-  captureHomeDir: string,
-  fileMode = process.platform !== "win32",
-): Promise<{ remotes: string[] }> {
-  const dotGit = path.join(repoDir, ".git");
-  let dotGitInfo;
-  try {
-    dotGitInfo = await lstat(nodeFsPath(dotGit));
-  } catch (cause) {
-    throw new WorkspaceContainmentError(
-      `capture: disposable repository missing .git directory`,
-      { cause },
-    );
-  }
-  if (dotGitInfo.isSymbolicLink() || !dotGitInfo.isDirectory()) {
-    throw new WorkspaceContainmentError(
-      "capture: .git is not a real directory (possible gitdir escape or symlink)",
-    );
-  }
-
-  // Reject `.git/commondir` and object alternate redirections so capture Git
-  // can never load configuration, attributes, hooks, or objects from another
-  // subject-controlled or host directory.
-  for (const forbidden of [
-    ["commondir", ".git/commondir redirection is forbidden"],
-    [
-      path.join("objects", "info", "alternates"),
-      ".git/objects/info/alternates redirection is forbidden",
-    ],
-    [
-      path.join("objects", "info", "http-alternates"),
-      ".git/objects/info/http-alternates redirection is forbidden",
-    ],
-  ] as const) {
-    try {
-      await lstat(nodeFsPath(path.join(dotGit, forbidden[0])));
-      throw new WorkspaceContainmentError(`capture: ${forbidden[1]}`);
-    } catch (cause) {
-      if (cause instanceof WorkspaceContainmentError) throw cause;
-      if (!isNodeNotExist(cause)) throw cause;
-    }
-  }
-
-  // Reject symlinks on critical `.git/` control files/directories.
-  for (const rel of [
-    "HEAD",
-    "index",
-    "info",
-    path.join("info", "attributes"),
-    path.join("info", "exclude"),
-    "objects",
-    "refs",
-    "config.worktree",
-  ]) {
-    try {
-      const entryInfo = await lstat(nodeFsPath(path.join(dotGit, rel)));
-      if (entryInfo.isSymbolicLink()) {
-        throw new WorkspaceContainmentError(
-          `capture: .git/${rel.replaceAll("\\", "/")} symlink is forbidden`,
-        );
-      }
-    } catch (cause) {
-      if (cause instanceof WorkspaceContainmentError) throw cause;
-      if (!isNodeNotExist(cause)) throw cause;
-    }
-  }
-
-  // Remove any subject-planted worktree config file before writing the safe local config.
-  await rm(nodeFsPath(path.join(dotGit, "config.worktree")), { force: true });
-
-  const configPath = path.join(dotGit, "config");
-  let remotes: string[] = [];
-  try {
-    const cfgInfo = await lstat(nodeFsPath(configPath));
-    if (cfgInfo.isSymbolicLink() || !cfgInfo.isFile()) {
-      throw new WorkspaceContainmentError(
-        "capture: .git/config is not a regular file",
-      );
-    }
-    const handle = await open(nodeFsPath(configPath), "r");
-    try {
-      const buf = Buffer.alloc(Math.min(cfgInfo.size, 256 * 1024));
-      let offset = 0;
-      while (offset < buf.length) {
-        const { bytesRead } = await handle.read(
-          buf,
-          offset,
-          buf.length - offset,
-          null,
-        );
-        if (bytesRead === 0) break;
-        offset += bytesRead;
-      }
-      remotes = parseGitConfigRemotes(buf.subarray(0, offset).toString("utf8"));
-    } finally {
-      await handle.close();
-    }
-  } catch (cause) {
-    if (!isNodeNotExist(cause)) throw cause;
-  }
-
-  const hooks = path.join(captureHomeDir, "hooks").replaceAll("\\", "/");
-  const safeLocalConfig = buildSafeLocalGitConfig(hooks, fileMode);
-  await writeFile(nodeFsPath(configPath), safeLocalConfig, { mode: 0o600 });
-  return { remotes };
 }
 
 function buildSafeLocalGitConfig(hooks: string, fileMode: boolean): string {

@@ -16,7 +16,7 @@ const directory = Symbol("viewer directory operations");
 const candidateFile = Symbol("viewer candidate operations");
 
 /** The output directory a viewer is published into. */
-export interface ViewRoot {
+interface ViewRoot {
   readonly dir: string;
   readonly [directory]: {
     create(name: string): ViewCandidateFile;
@@ -27,7 +27,7 @@ export interface ViewRoot {
 }
 
 /** A candidate file opened for writing. */
-export interface ViewCandidateFile {
+interface ViewCandidateFile {
   /** The name included in write and close diagnostics. */
   readonly displayName: string;
   readonly [candidateFile]: {
@@ -36,7 +36,7 @@ export interface ViewCandidateFile {
   };
 }
 
-export type ViewWriteResult = WriteResult;
+type ViewWriteResult = WriteResult;
 
 interface ViewLinkResult {
   cleanupError: Error;

@@ -242,6 +242,7 @@ async function attempt(
   let held;
   let setupError;
   const stopReading = new AbortController();
+  let closeError: unknown;
   try {
     fds.push(openSync(stdout, "wx", 0o600));
     fds.push(openSync(stderr, "wx", 0o600));
@@ -356,10 +357,12 @@ async function attempt(
       try {
         closeSync(fd);
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "EBADF") throw error;
+        if ((error as NodeJS.ErrnoException).code !== "EBADF")
+          closeError ??= error;
       }
     }
   }
+  if (closeError !== undefined) throw closeError;
 }
 
 /** Runs inside an established Windows Job or Linux PID namespace. */

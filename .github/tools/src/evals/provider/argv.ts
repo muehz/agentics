@@ -574,17 +574,35 @@ function agySettings(request: ProviderRequest): Record<string, unknown> {
   };
 }
 
+function needsTomlBasicString(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (
+      code === 0x27 ||
+      code <= 0x08 ||
+      (code >= 0x0a && code <= 0x1f) ||
+      code === 0x7f
+    )
+      return true;
+  }
+  return false;
+}
+
 /**
  * A TOML string: literal (`'…'`, backslashes verbatim) unless the value holds
  * a quote or a control character, then basic with escapes.
  */
 function tomlString(value: string): string {
-  if (!/['\u0000-\u0008\u000a-\u001f\u007f]/.test(value)) return `'${value}'`;
-  return `"${value.replace(/[\\"\u0000-\u001f\u007f]/g, (char) =>
-    char === "\\" || char === '"'
-      ? `\\${char}`
-      : `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
-  )}"`;
+  if (!needsTomlBasicString(value)) return `'${value}'`;
+  let out = '"';
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code === 0x5c || code === 0x22) out += `\\${value[i]}`;
+    else if (code <= 0x1f || code === 0x7f)
+      out += `\\u${code.toString(16).padStart(4, "0")}`;
+    else out += value[i];
+  }
+  return `${out}"`;
 }
 
 function codexReaderArgs(

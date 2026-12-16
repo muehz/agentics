@@ -288,7 +288,7 @@ export async function buildConfiguration(
   }
 }
 
-export interface ConfigurationBatchTarget {
+interface ConfigurationBatchTarget {
   configuration: string;
   snapshotRoot: string;
   outputDirFor(scenario: string): string;

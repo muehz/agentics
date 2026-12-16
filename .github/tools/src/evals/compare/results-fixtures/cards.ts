@@ -17,7 +17,7 @@ export const defaultScenarios: readonly string[] = Object.freeze([
 ]);
 
 /** Per-criterion scores in scenario order: `vectors[criterion][i]` grades `scenarios[i]`. */
-export type ScoreVectors = Readonly<Record<string, readonly number[]>>;
+type ScoreVectors = Readonly<Record<string, readonly number[]>>;
 
 function nearestRealPath(target: string): string {
   const missing: string[] = [];
@@ -90,7 +90,7 @@ export function writeInside(
 }
 
 /** The path of one card relative to the run root, with `/` separators. */
-export function cardName(scenario: string, provider: string): string {
+function cardName(scenario: string, provider: string): string {
   return `${scenario}/${provider}.scorecard.json`;
 }
 
@@ -107,7 +107,7 @@ export const invalidCardKinds: readonly InvalidCardKind[] = Object.freeze([
 ]);
 
 /** The files that can accompany a card. */
-export interface CardCompanions {
+interface CardCompanions {
   stdout?: string | Uint8Array;
   stderr?: string | Uint8Array;
   failure?: string | Uint8Array;
@@ -292,7 +292,7 @@ export function writeLaneCards(
  * Writes the packet prompt that lists sub-scenarios, in the shape the packet
  * builder gives a bank with `###` headings.
  */
-export function writeSubScenarioPacket(
+function writeSubScenarioPacket(
   root: string,
   scenario: string,
   ids: readonly string[],

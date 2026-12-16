@@ -191,7 +191,7 @@ function parseLine(line: string): Record<string, unknown> | null {
 }
 
 /** One served file summarized from the packet reader log for the grader. */
-export interface ReaderFileReceipt {
+interface ReaderFileReceipt {
   path: string;
   role: "required" | "owned" | "optional";
   pages_served: number[];

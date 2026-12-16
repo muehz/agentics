@@ -15,7 +15,7 @@ import {
 import type { Scenario, ScenarioContext } from "../scenario.ts";
 
 /** The `--out` value of every scenario that names one, relative to the sandbox root. */
-export const outputDir = "out";
+const outputDir = "out";
 
 // A distinct model per lane, so that a swapped lane cannot compare equal.
 const claude = "claude-model-a";

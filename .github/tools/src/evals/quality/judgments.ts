@@ -12,7 +12,7 @@ const verdicts = [
   "error",
 ] as const;
 export type Verdict = (typeof verdicts)[number];
-export interface Judgment {
+interface Judgment {
   readonly reading: number;
   readonly verdict: Verdict;
 }

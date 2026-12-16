@@ -35,13 +35,6 @@ export function cleanEnv(extra: Env = {}): Env {
 
 const isScript = (spec: string): boolean => /\.(?:mjs|js|ts)$/i.test(spec);
 
-/** Resolve CLI paths relative to the caller, preserving PATH executable names. */
-export function resolveCliPath(spec: string, cwd: string): string {
-  return isScript(spec) || spec.includes("/") || spec.includes("\\")
-    ? path.resolve(cwd, spec)
-    : spec;
-}
-
 /** Resolve scripts through Node and executables directly. */
 export function resolveCli(
   spec = fileURLToPath(new URL("../cli/main.ts", import.meta.url)),

@@ -169,7 +169,7 @@ function attemptPanicked(
  * diagnostics go to `attempt-<k>.stdout` and `.stderr` beside the run.
  * `started` is called right after the start event is logged.
  */
-export async function runAttempt(
+async function runAttempt(
   signal: AbortSignal,
   q: QueueRun,
   entry: Entry,

@@ -132,7 +132,7 @@ export function formatTierFailureNote(byTier: TieredAssertionStat): string {
 }
 
 /** Places assertion counts alongside the scenario fields. */
-export interface ScenarioAssertionStat extends AssertionStat {
+interface ScenarioAssertionStat extends AssertionStat {
   Scenario: string;
   /** Present when any card in the lane carries explicit assertion tiers. */
   ByTier?: TieredAssertionStat;
@@ -274,7 +274,7 @@ export interface Lane {
  * absent `Values` list as null. A report can be
  * rendered from a hand-built lane.
  */
-export type CriterionStatWire = Omit<CriterionStat, "Values"> & {
+type CriterionStatWire = Omit<CriterionStat, "Values"> & {
   Values: readonly number[] | null;
 };
 
@@ -284,7 +284,7 @@ export type LaneWire = Omit<Lane, "ByCriterion"> & {
 };
 
 /** Shapes assertion counts in their recorded field order. */
-export function assertionStatWire(stat: AssertionStat): unknown {
+function assertionStatWire(stat: AssertionStat): unknown {
   return fields([
     ["Passed", stat.Passed],
     ["Total", stat.Total],
@@ -292,7 +292,7 @@ export function assertionStatWire(stat: AssertionStat): unknown {
 }
 
 /** Shapes by-tier assertion counts in their recorded field order. */
-export function tieredAssertionStatWire(stat: TieredAssertionStat): unknown {
+function tieredAssertionStatWire(stat: TieredAssertionStat): unknown {
   return fields([
     ["Must", assertionStatWire(stat.Must)],
     ["Should", assertionStatWire(stat.Should)],
@@ -300,7 +300,7 @@ export function tieredAssertionStatWire(stat: TieredAssertionStat): unknown {
 }
 
 /** Shapes a cost statistic with exact decimal integers. */
-export function costStatWire(stat: CostStat): unknown {
+function costStatWire(stat: CostStat): unknown {
   return fields([
     ["N", stat.N],
     ["Mean", stat.Mean],
@@ -311,7 +311,7 @@ export function costStatWire(stat: CostStat): unknown {
 }
 
 /** Shapes a criterion statistic in its recorded field order. */
-export function criterionStatWire(stat: CriterionStatWire): unknown {
+function criterionStatWire(stat: CriterionStatWire): unknown {
   return fields([
     ["Mean", stat.Mean],
     ["Spread", stat.Spread],

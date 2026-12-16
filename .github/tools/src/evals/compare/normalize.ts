@@ -16,7 +16,8 @@ export function normalizeText(text: string, masks: Masks = {}): string {
       masks.root.replaceAll("\\", "/"),
       masks.root.replaceAll("/", "\\"),
     ]);
-    for (const root of [...roots]) roots.add(JSON.stringify(root).slice(1, -1));
+    for (const root of Array.from(roots))
+      roots.add(JSON.stringify(root).slice(1, -1));
     for (const root of [...roots].sort((a, b) => b.length - a.length))
       text = text.replaceAll(root, "<ROOT>");
   }

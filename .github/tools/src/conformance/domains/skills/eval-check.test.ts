@@ -994,7 +994,14 @@ for (const [label, from, to, diagnostic] of [
   [
     "method without a run",
     "not-run",
-    "not-run\n    grading-method: self-graded-v1",
+    "not-run\n    grading-method: separate-provider-v1",
+  ],
+  ["missing method on evaluated entry", "not-run", "needs-revision"],
+  [
+    "retired self-graded-v1 method",
+    "not-run",
+    "needs-revision\n    grading-method: self-graded-v1",
+    "skills.tdd.grading-method must be separate-provider-v1",
   ],
   ["unknown method", "not-run", "needs-revision\n    grading-method: manual"],
 ] as const) {

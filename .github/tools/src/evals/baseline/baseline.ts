@@ -57,7 +57,7 @@ export const baselineSkills: readonly string[] = Object.freeze([
 ]);
 
 /** The fixed timeout of each baseline cycle: 15 minutes in nanoseconds. */
-export const baselineTimeout = 900_000_000_000n;
+const baselineTimeout = 900_000_000_000n;
 
 /** Selects the baseline campaign. */
 export interface Config {

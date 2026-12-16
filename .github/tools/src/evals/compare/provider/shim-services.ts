@@ -79,7 +79,7 @@ export interface ShimServicesOptions {
  */
 export const observationBudgetMs = 60_000;
 /** Time allowed after the observation deadline for release, records and removal. */
-export const cleanupBudgetMs = 60_000;
+const cleanupBudgetMs = 60_000;
 // Shims and descendants poll the release leaf every 100 ms.
 const releaseWaitMs = 10_000;
 const defaultScenarioTimeoutMs = 120_000;

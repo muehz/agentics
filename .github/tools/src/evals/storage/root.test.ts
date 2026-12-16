@@ -9,7 +9,6 @@ import { strict as assert } from "node:assert";
 import fs from "node:fs/promises";
 import { constants } from "node:fs";
 import nativeFS from "node:fs";
-import childProcess from "node:child_process";
 import { spawn, spawnSync } from "node:child_process";
 import { probeRawNames } from "../platform/testing/fs-fixtures.ts";
 import { tmpdir } from "node:os";
@@ -1029,7 +1028,7 @@ test(
   "negative: native Windows held-file metadata requires Go read access",
   { skip: process.platform !== "win32", timeout: 80000 },
   async (t) => {
-    const { root, directory, base } = await fixture(t);
+    const { root, directory } = await fixture(t);
     assert.equal((await root.lstat("input")).isFile(), true);
     await assert.rejects(root.readlink("input"), {
       message:

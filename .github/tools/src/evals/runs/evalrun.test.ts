@@ -18,7 +18,6 @@ import {
   type Scorecard,
 } from "../results/scorecard.ts";
 import { testScorecard, uniformScores } from "../results/testing.ts";
-import type { Root } from "../storage/root.ts";
 import { memoryRoot, type Tree } from "../storage/testing.ts";
 import { loadAggregateLeaf } from "./aggregate.ts";
 import {

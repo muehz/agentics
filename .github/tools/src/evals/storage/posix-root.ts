@@ -8,7 +8,7 @@ import { sameFileIdentity } from "./root-identity.ts";
 export type PosixWalkMode =
   "open" | "lstat" | "readlink" | "parent" | "rename-target";
 export type PosixLease = object;
-export interface PosixEntry {
+interface PosixEntry {
   path: string;
   info: BigIntStats;
   target?: string;

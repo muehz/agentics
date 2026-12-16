@@ -1,5 +1,5 @@
 export const SOURCE_ROOTS = [".github/tools/src"] as const;
-export const EXCLUDED_SUBTREES = [".github/tools/src/evals"] as const;
+const EXCLUDED_SUBTREES = [".github/tools/src/evals"] as const;
 export const MUTATION_CONFIG_FILE =
   ".github/tools/src/scripts/mutation-config.ts";
 export const MUTATION_CONFIG_FILES: readonly string[] = [

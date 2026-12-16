@@ -277,7 +277,7 @@ export function validateScalarTag(
     )
       actual = "!!float";
   } else if (
-    /^\./.test(value) &&
+    value.startsWith(".") &&
     /^\.[0-9](?:_?[0-9])*(?:[eE][-+]?[0-9](?:_?[0-9])*)?$/.test(value) &&
     Number.isFinite(Number(value.replaceAll("_", "")))
   )

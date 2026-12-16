@@ -24,7 +24,7 @@ import {
 } from "./cards.ts";
 
 /** A provider and the model the run requested for it. */
-export interface RecordProvider {
+interface RecordProvider {
   name: string;
   requestedModel: string;
   graderProvider?: string;
@@ -167,10 +167,7 @@ export const pairedBase = fileURLToPath(
 );
 
 /** Scenarios of the committed paired base, in manifest order. */
-export const pairedScenarios: readonly string[] = Object.freeze([
-  "happy",
-  "edge",
-]);
+const pairedScenarios: readonly string[] = Object.freeze(["happy", "edge"]);
 
 function copyTree(source: string, target: string): void {
   mkdirSync(target, { recursive: true });

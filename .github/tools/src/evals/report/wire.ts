@@ -23,7 +23,7 @@ import type { ReportAdjudicatedAssertion } from "./types.ts";
  */
 
 /** Indents a value already shaped for the ordered JSON writer. */
-export function wireText(wire: unknown): string {
+function wireText(wire: unknown): string {
   return indentJson(marshal(wire));
 }
 

@@ -9,29 +9,23 @@ import {
 import type { ProviderRequest } from "./types.ts";
 
 test("provider facade exposes the planned real consumer functions", () => {
-  for (const name of [
-    "runProvider",
-    "providerEnv",
-    "providerSecrets",
-    "renderSecrets",
-    "buildArgv",
-    "applyRunSchema",
-    "batchShim",
-    "extractProviderOutput",
-    "readOutput",
-    "redactSecrets",
-    "stagePacket",
-    "promptInput",
-  ])
-    assert.equal(
-      typeof (provider as Record<string, unknown>)[name],
-      "function",
-      `provider export ${name}`,
-    );
-  assert.equal(
-    (provider as Record<string, unknown>).maxRawOutputBytes,
-    16 << 20,
-  );
+  const functions = {
+    runProvider: provider.runProvider,
+    providerEnv: provider.providerEnv,
+    providerSecrets: provider.providerSecrets,
+    renderSecrets: provider.renderSecrets,
+    buildArgv: provider.buildArgv,
+    applyRunSchema: provider.applyRunSchema,
+    batchShim: provider.batchShim,
+    extractProviderOutput: provider.extractProviderOutput,
+    readOutput: provider.readOutput,
+    redactSecrets: provider.redactSecrets,
+    stagePacket: provider.stagePacket,
+    promptInput: provider.promptInput,
+  };
+  for (const [name, value] of Object.entries(functions))
+    assert.equal(typeof value, "function", `provider export ${name}`);
+  assert.equal(provider.maxRawOutputBytes, 16 << 20);
 });
 
 function elapsedControl(boundary: "lookup" | "redact" | "nil") {
