@@ -191,6 +191,11 @@ A failed task blocks every task to its right on the same path.
   `record/yaml-scalar.ts`, comments only. Reason: the first rehearsal showed three mutants that make the module throw
   while loading. Stryker reports them as runtime errors, which the strict report counts as unfinished, so each carries a
   scoped exclusion and the report's strictness is unchanged.
+- **2026-12-16, execute wave 6, task-12 scope (user-authorized)** — task-12 also fixes the Validate failures that this
+  change set did not cause: the TypeScript and Go mutation jobs that cannot start, the Go test failures on macOS and
+  Windows, the Windows hook dispatch job, and the TypeScript test failures on Windows. Reason: the user asked for the
+  pull request to carry a fully green Validate run, including failures unrelated to this work. This replaces the plan's
+  report-only handling of unrelated failures.
 
 ## Documentation impact
 
