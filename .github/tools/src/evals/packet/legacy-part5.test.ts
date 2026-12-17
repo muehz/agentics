@@ -128,6 +128,11 @@ test("current TypeScript builders pass this checkout and preserve raw-byte fixtu
       ["_eval/bank.md", `.github/evals/skills/${row.skill}.md`],
       ["_eval/rubric.md", RUBRIC_FILE],
     ]);
+    if (row.repo === agentics)
+      aliases.set(
+        "_eval/subject-input.md",
+        `.github/evals/skills/subjects/${row.skill}.md`,
+      );
     const output = await tree(row.tsOut);
     if (row.repo === rawRepo) {
       assert.deepEqual(files, [
