@@ -195,7 +195,12 @@ func TestPublicationRefusesAnOccupiedOutput(t *testing.T) {
 }
 
 func TestPublicationScratchIsStable(t *testing.T) {
-	dest := filepath.Join(t.TempDir(), "out")
+	// OpenPublication resolves links and 8.3 short names in the destination, so compare against the resolved form.
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(root, "out")
 	pub, err := hookbuild.OpenPublication(dest, false)
 	if err != nil {
 		t.Fatal(err)
