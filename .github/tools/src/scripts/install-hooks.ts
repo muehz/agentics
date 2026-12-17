@@ -34,7 +34,10 @@ export function resolveHooksLayout(repoRoot = root): HooksLayout {
   if (!raw) {
     throw new Error("Cannot locate Git common directory: empty output.");
   }
-  const commonDir = fs.realpathSync(path.resolve(repoRoot, raw));
+  // The main checkout gets a relative path back and a linked worktree an
+  // absolute one, and both must yield the same hooksPath. Only the native
+  // realpath expands Windows 8.3 short names and restores on-disk casing.
+  const commonDir = fs.realpathSync.native(path.resolve(repoRoot, raw));
   const huskyDir = path.join(commonDir, "hooks", "husky");
   const hooksDir = path.join(huskyDir, "_");
   const hooksPath = hooksDir.replaceAll("\\", "/");

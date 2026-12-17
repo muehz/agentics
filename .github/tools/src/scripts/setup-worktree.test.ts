@@ -45,19 +45,21 @@ function hooksEnv() {
   return env;
 }
 
-// Runs setup against the real npm. npm exports npm_config_prefix and
-// npm_config_global_prefix to the scripts it launches, as
-// `npm --prefix .github/tools test` does under --validate. Node's Windows
-// npm.cmd shim reads that prefix to locate the global npm, so a child that
-// inherits them runs Node's bundled npm rather than the one on the user's PATH.
+// Runs setup against the real npm. Node's Windows npm.cmd shim reads
+// npm_config_prefix to locate the global npm and falls back to Node's bundled
+// one. npm exports that variable and npm_config_global_prefix to the scripts
+// it launches, pointing at the package under `npm --prefix .github/tools test`,
+// so there they are dropped. Outside an npm script they are the host's own
+// setting, and may be the only thing that leads to the upgraded npm.
 function runSetup(root: string, probe: string, husky = "") {
   const env: NodeJS.ProcessEnv = {
     ...hooksEnv(),
     HUSKY: husky,
     NODE_OPTIONS: `--require=${JSON.stringify(probe)}`,
   };
-  for (const key of Object.keys(env))
-    if (/^npm_config_(?:global_)?prefix$/i.test(key)) delete env[key];
+  if (process.env.npm_lifecycle_event !== undefined)
+    for (const key of Object.keys(env))
+      if (/^npm_config_(?:global_)?prefix$/i.test(key)) delete env[key];
   return spawnSync(
     process.execPath,
     [".github/tools/src/scripts/setup-worktree.ts"],
@@ -138,7 +140,7 @@ test("hook installer handles HUSKY=0 without installed dependencies", (t) => {
 
 function expectedHooksDir(root: string): string {
   const raw = git(root, "rev-parse", "--git-common-dir").trim();
-  const commonDir = fs.realpathSync(path.resolve(root, raw));
+  const commonDir = fs.realpathSync.native(path.resolve(root, raw));
   return path.join(commonDir, "hooks", "husky", "_");
 }
 
@@ -251,7 +253,12 @@ test("setup downloads modules from relocated working directories", (t) => {
   fs.mkdirSync(path.dirname(hook), { recursive: true });
   fs.writeFileSync(hook, "fixture", { mode: 0o755 });
   const hooksPath = path
-    .join(fs.realpathSync(path.join(root, ".git")), "hooks", "husky", "_")
+    .join(
+      fs.realpathSync.native(path.join(root, ".git")),
+      "hooks",
+      "husky",
+      "_",
+    )
     .replaceAll("\\", "/");
   const log = path.join(root, "commands.jsonl");
   const probe = path.join(root, "intercept.cjs");
@@ -334,7 +341,12 @@ function runWithFakeNpm(t: TestContext, version: string) {
   fs.mkdirSync(path.dirname(hook), { recursive: true });
   fs.writeFileSync(hook, "fixture", { mode: 0o755 });
   const hooksPath = path
-    .join(fs.realpathSync(path.join(root, ".git")), "hooks", "husky", "_")
+    .join(
+      fs.realpathSync.native(path.join(root, ".git")),
+      "hooks",
+      "husky",
+      "_",
+    )
     .replaceAll("\\", "/");
   const bin = path.join(root, "fake-bin");
   fs.mkdirSync(bin);
