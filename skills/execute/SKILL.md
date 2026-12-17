@@ -1,7 +1,7 @@
 ---
 name: execute
 description: "Use when an approved plan, an approved brief, or one already-decomposed task is ready to implement, or when a small fix is ready to make. Carry tasks through implementation and verification, run independent work in parallel where useful, and preserve the agreed scope and approval boundaries."
-version: "5.6.0"
+version: "5.6.1"
 user-invocable: true
 disable-model-invocation: false
 argument-hint: "[auto [pause]|pair|arena] [plan path, brief path, inline task list, or one task] [S<n>] | fix <one-sentence change>"

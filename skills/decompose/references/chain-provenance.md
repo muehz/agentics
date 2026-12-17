@@ -37,15 +37,16 @@ records the go-ahead to execute the plan. `decompose` writes it when the user an
 That yes also confirms the plan's standing orders, so right after it `decompose` writes one `order <n>` row with
 evidence `auto` for each line of the plan's `## Standing orders` section ([save-and-stage.md](save-and-stage.md) gives
 the call). When `execute` materializes a session plan, it verifies the user's yes covers that exact plan. Invoking
-`execute` alone gives no approval. Require the same guarded decision for an unapproved repository plan. `execute` never
-writes an `approve plan.md` row for a plan with no `### Task` entry. It refuses such a plan and routes to `decompose`.
-An intent's approval is the user's yes to the one approval question `intent` asks. The yes is recorded as an
-`approve intent.md` row, like the others. No spec work starts without it. The middle path's `brief.md` is a chain
-artifact too. It is hashed and approved like an intent: the user's yes to its one approval question is an
-`approve brief.md` row. Rewriting approved text makes the approval read `stale`. Intent, spec and brief changes require
-fresh approval. For a plan, verify [review corrections](coverage-check.md#review-corrections) against the approved
-version, then follow [readiness and approval rules](../../execute/references/flow-approval-and-audit.md). A successful
-comparison preserves the original go-ahead without approving the edited text.
+`execute` alone gives no approval. Require the same guarded decision for an unapproved repository plan outside
+[direct intake](../../execute/references/mode-procedures.md#approval-decision-table). `execute` never writes an
+`approve plan.md` row for a plan with no `### Task` entry. It refuses such a plan and routes to `decompose`. An intent's
+approval is the user's yes to the one approval question `intent` asks. The yes is recorded as an `approve intent.md`
+row, like the others. No spec work starts without it. The middle path's `brief.md` is a chain artifact too. It is hashed
+and approved like an intent: the user's yes to its one approval question is an `approve brief.md` row. Rewriting
+approved text makes the approval read `stale`. Intent, spec and brief changes require fresh approval. For a plan, verify
+[review corrections](coverage-check.md#review-corrections) against the approved version, then follow
+[readiness and approval rules](../../execute/references/flow-approval-and-audit.md). A successful comparison preserves
+the original go-ahead without approving the edited text.
 
 Record these facts as `note` rows in `state.tsv` without editing approved text.
 

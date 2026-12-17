@@ -92,6 +92,12 @@ with no `state.tsv` starts an empty flow on its first row without a pre-existing
 | 5     | Routed or forwarded unapproved plan                                                         | Forward to `decompose` for readiness ([forwarding](../../routing/references/forwarding.md#target-classification)).                                  |
 | 6     | Otherwise                                                                                   | Present the proposed work and ask once for explicit approval to start.                                                                              |
 
+In row 4 a plan is **standalone** only when initial review was never required for it. That holds for a plan with no
+`decompose` **Written by** line, no **Plan review** line, no `derived-from` header naming a source file and no
+`create plan.md` or `review plan` row, such as one the user wrote by hand. It also holds for a legacy plan whose **Plan
+review** line reads `not triggered` and whose trail has no `review plan` row. Any other plan is not standalone, whether
+its review passed, failed or left no record, so row 4 does not approve it.
+
 - Keep direct approval for new standalone, brief and inline work. For a reviewed plan show the outline, risks,
   verification and commit cadence. Require an explicit yes to that version
   ([approval](../../routing/references/contracts/approval.md)). An edit request leaves the offer unapproved. Return a
