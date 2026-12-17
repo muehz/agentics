@@ -113,25 +113,60 @@ export function attemptCalls(
   options: AttemptCallOptions = {},
 ) {
   const attempts = new Map<string, ShimCall[]>();
-  for (const call of shimCalls(records)) {
-    const key = JSON.stringify([
+  const isGrader = ({ stdin }: ShimCall) =>
+    stdin.startsWith("You are an independent read-only grader. ");
+  const identity = (call: ShimCall) =>
+    JSON.stringify([call.lane, call.asset, call.scenario, call.configuration]);
+  const graderCalls = shimCalls(records).filter(isGrader);
+  // A subject session is not told its scenario, and a resumed turn is not told
+  // its asset either: that is the asset of the turn before it in the same
+  // place. Otherwise the call belongs to the one graded attempt that agrees
+  // with what it does know.
+  const resumed = new Map<ShimCall, string>();
+  const opened = new Map<string, string>();
+  for (const call of [...shimCalls(records)].sort(
+    (a, b) => a.callIndex - b.callIndex,
+  )) {
+    if (isGrader(call)) continue;
+    const place = JSON.stringify([
       call.lane,
-      call.asset,
       call.scenario,
       call.configuration,
     ]);
+    if (call.asset !== "") opened.set(place, call.asset);
+    else resumed.set(call, opened.get(place) ?? "");
+  }
+  const attemptKey = (call: ShimCall) => {
+    if (isGrader(call)) return identity(call);
+    const asset = resumed.get(call) ?? call.asset;
+    const keys = new Set(
+      graderCalls
+        .filter(
+          (grader) =>
+            grader.lane === call.lane &&
+            grader.configuration === call.configuration &&
+            (asset === "" || grader.asset === asset) &&
+            (call.scenario === "" || grader.scenario === call.scenario),
+        )
+        .map(identity),
+    );
+    return keys.size === 1 ? [...keys][0]! : identity(call);
+  };
+  for (const call of shimCalls(records)) {
+    const key = attemptKey(call);
     let calls = attempts.get(key);
     if (!calls) attempts.set(key, (calls = []));
     calls.push(call);
   }
   const graderAttempts = options.graderAttempts ?? 1;
   return [...attempts].map(([key, calls]) => {
-    const scenario = calls[0]!.scenario;
+    const scenario = (JSON.parse(key) as string[])[2]!;
     const expectedChunks = options.expectedChunks?.[scenario] ?? 1;
     const expectedSubjects = options.expectedSubjects?.[scenario];
     const subjects = calls
-      .filter(({ stdin }) =>
-        stdin.startsWith("You are the evaluation subject. "),
+      .filter(
+        ({ stdin }) =>
+          !stdin.startsWith("You are an independent read-only grader. "),
       )
       .sort((a, b) => a.callIndex - b.callIndex);
     const graders = calls
@@ -273,7 +308,15 @@ export function readEveryPage(req: ProviderRequest): string {
   closeSync(reader.log.fd);
   let required: string[] = [];
   try {
-    required = requiredSet(readFileSync(req.promptFile, "utf8"));
+    const prompt = readFileSync(req.promptFile, "utf8");
+    if (reader.role === "session") {
+      // Only a conversation's first message names the skill to read; later
+      // turns leave a log with only its start.
+      const target = /read `([^`]+)` in full/.exec(prompt)?.[1];
+      required = target === undefined ? [] : [target];
+    } else {
+      required = requiredSet(prompt);
+    }
   } catch {
     // The engine fails such a lane on the prompt; the log stays minimal.
   }

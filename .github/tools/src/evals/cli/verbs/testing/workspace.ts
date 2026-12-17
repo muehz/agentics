@@ -85,7 +85,8 @@ function grade(req: ProviderRequest) {
 interface RequestEvidence {
   req: ProviderRequest;
   prompt: string;
-  bank: string;
+  /** The grader's bank. A subject session has none. */
+  bank?: string;
   checks?: string;
   snapshot?: string;
 }
@@ -147,17 +148,17 @@ export function workspaceHarness(
         const observed: RequestEvidence = {
           req,
           prompt: readFileSync(req.promptFile, "utf8"),
-          bank: read("bank.md"),
         };
         requests.push(observed);
         const grader = req.reader?.role === "grader";
         if (grader) {
+          observed.bank = read("bank.md");
           observed.checks = read("workspace-checks.json");
           observed.snapshot = read("workspace-snapshots/plan.md");
         } else {
           assert.ok(req.workingDirectory);
           assert.ok(existsSync(join(req.workingDirectory, ".git")));
-          assert.equal(existsSync(join(stage.dir, "_eval/rubric.md")), false);
+          assert.equal(existsSync(join(stage.dir, "_eval")), false);
           writeFileSync(
             join(req.workingDirectory, "plan.md"),
             "Draft " + syntheticKey,
@@ -199,9 +200,11 @@ export function assertWorkspaceRun(
   lane: "claude" | "codex" = "codex",
 ) {
   const calls = h.requests.filter(({ req }) => req.lane === lane);
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 3);
   const subject = calls[0]!,
-    grader = calls[1]!;
+    second = calls[1]!,
+    grader = calls[2]!;
+  assert.equal(second.req.workingDirectory, subject.req.workingDirectory);
   assert.equal(subject.req.workspaceExecution, true);
   assert.ok(subject.req.reader);
   assert.notEqual(subject.req.reader.role, "grader");
@@ -210,10 +213,13 @@ export function assertWorkspaceRun(
   assert.equal(existsSync(dirname(subject.req.workingDirectory)), false);
   for (const path of [h.repo, h.packetDir, h.out])
     assert.ok(subject.req.workspaceDenyReadPaths?.includes(path), path);
-  assert.match(subject.bank, /Create plan\.md\.[\s\S]*Create review\.md\./);
+  assert.match(subject.prompt, /Create plan\.md\./);
+  assert.doesNotMatch(subject.prompt, /Create review\.md/);
+  assert.match(second.prompt, /Create review\.md\./);
+  assert.doesNotMatch(second.prompt, /Create plan\.md/);
   assert.doesNotMatch(
-    subject.bank + subject.prompt,
-    /Canonical decoy|Wrong task|Other case only|Draft exists|Review exists|Assertions:|Workspace:|file-exists/,
+    subject.prompt + second.prompt,
+    /### |Canonical decoy|Wrong task|Other case only|Draft exists|Review exists|Assertions:|Workspace:|file-exists/,
   );
   assert.equal(grader.req.reader?.role, "grader");
   assert.equal(grader.req.workspaceExecution, undefined);

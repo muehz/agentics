@@ -7,6 +7,7 @@ import {
   type ProviderRequest,
 } from "./types.ts";
 import { quoteDiagnostic } from "../encoding/text.ts";
+import type { Conversation } from "./session.ts";
 import { decodeByteString, encodeByteString } from "../encoding/byte-string.ts";
 
 /**
@@ -21,6 +22,26 @@ export function batchSafe(value: string): boolean {
   for (const char of value)
     if (char.codePointAt(0)! < 0x20 && char !== "\t") return false;
   return !(/[ \t]/.test(value) && value.endsWith("\\"));
+}
+
+/**
+ * Claude's session flags. A request without a conversation is one unsaved
+ * process. A subject message can begin with a slash, which print mode would
+ * otherwise read as a CLI command instead of passing to the model.
+ */
+function claudeSessionArgs(conversation: Conversation | undefined): string[] {
+  switch (conversation?.kind) {
+    case undefined:
+      return ["--no-session-persistence"];
+    case "single":
+      return ["--no-session-persistence", "--disable-slash-commands"];
+    case "start":
+      if (conversation.id === undefined)
+        throw new Error("claude needs a session id to start a conversation");
+      return ["--session-id", conversation.id, "--disable-slash-commands"];
+    case "resume":
+      return ["--resume", conversation.id, "--disable-slash-commands"];
+  }
 }
 
 /** The reader tools as Claude names them in `--allowedTools`. */
@@ -474,12 +495,11 @@ function claudeWorkspaceArgv(
     "--model",
     request.model,
     ...(effort !== undefined ? ["--effort", effort] : []),
-    "--no-session-persistence",
+    ...claudeSessionArgs(request.conversation ?? { kind: "single" }),
     "--output-format",
     "json",
     "--setting-sources",
     "",
-    "--disable-slash-commands",
     "--strict-mcp-config",
     ...(reader ? ["--mcp-config", reader.mcpConfig.path] : []),
     "--tools",
@@ -640,7 +660,7 @@ function claudeReaderArgv(
     "--model",
     request.model,
     ...(effort !== undefined ? ["--effort", effort] : []),
-    "--no-session-persistence",
+    ...claudeSessionArgs(request.conversation),
     "--output-format",
     "json",
   ];
@@ -707,7 +727,7 @@ export function buildArgv(
         request.model,
         ...(effort !== undefined ? ["--effort", effort] : []),
         "--safe-mode",
-        "--no-session-persistence",
+        ...claudeSessionArgs(request.conversation),
         "--output-format",
         request.claudeTaskTools ? "stream-json" : "json",
       ];
@@ -764,6 +784,9 @@ export function buildArgv(
             "workspace execution applies only to subject turns without outputSchemaPath",
           );
       }
+      const conversation = request.conversation;
+      const persistent =
+        conversation?.kind === "start" || conversation?.kind === "resume";
       const args = [
         ...(request.codexToolFree ? ["--ask-for-approval", "never"] : []),
         "exec",
@@ -772,7 +795,7 @@ export function buildArgv(
         ...(effort !== undefined
           ? ["-c", `model_reasoning_effort=${JSON.stringify(effort)}`]
           : []),
-        "--ephemeral",
+        ...(persistent ? [] : ["--ephemeral"]),
         "--ignore-user-config",
         "--ignore-rules",
         "--skip-git-repo-check",
@@ -875,6 +898,9 @@ export function buildArgv(
             request.workspaceExecution === true,
           ),
         );
+      // A resumed thread otherwise asks for approval, which `exec` cannot give.
+      if (conversation?.kind === "resume")
+        args.push("-c", 'approval_policy="never"', "resume", conversation.id);
       args.push("-");
       if (request.workspaceHooks !== undefined) checkHookLaunch(request, args);
       return args;
@@ -894,6 +920,13 @@ export function buildArgv(
         "--output-format",
         "json",
       ];
+      // Copilot takes the same flag to create a session and to resume it.
+      const session = request.conversation;
+      if (session !== undefined && session.kind !== "single") {
+        if (session.id === undefined)
+          throw new Error("copilot needs a session id to start a conversation");
+        args.push("--session-id", session.id);
+      }
       // The allow rule names the whole server: the batch launcher refuses the
       // parentheses a per-tool rule needs.
       if (reader)
@@ -925,6 +958,8 @@ export function buildArgv(
         "--output-format",
         "stream-json",
       ];
+      if (request.conversation?.kind === "resume")
+        args.push("--conversation", request.conversation.id);
       if (request.outputSchemaPath) {
         args.push("--json-schema", request.outputSchemaPath);
       } else if (request.jsonSchema) {

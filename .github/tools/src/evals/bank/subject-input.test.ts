@@ -120,15 +120,25 @@ test("each chunk is served only its own cases", () => {
   assert.doesNotMatch(calls[1]!.turns.join("\n"), /First|Third/);
 });
 
-test("a case's alone text is served only when no case in its call has a second turn", () => {
-  const calls = servedCalls(bank, "happy", 1, input)!;
-  assert.equal(
-    calls[2]!.turns[0],
-    "## happy\n\n### Third\n\nThe user says:\n\n```\nClose the report.\n```\n",
+test("a case with declared turns is served from them, not from its alone text", () => {
+  for (const chunkSize of [0, 1]) {
+    const served = servedCalls(bank, "happy", chunkSize, input)!
+      .flatMap((call) => call.turns)
+      .join("\n");
+    assert.match(served, /Close the report\./);
+    assert.doesNotMatch(served, /The user says/);
+  }
+});
+
+test("a case with alone text and no declared turns is served that text", () => {
+  const only = parseSubjectInput(
+    "%% scenario happy\n%% case\n### Only\n%% alone\nThe user says hello.\n",
   );
-  const whole = servedCalls(bank, "happy", 0, input)!;
-  assert.match(whole[0]!.turns[0]!, /#### Turn 1\n\n```\nClose the report\./);
-  assert.doesNotMatch(whole[0]!.turns[0]!, /The user says/);
+  const parsed = declaredScenarioTurns("## happy\n### Only\n", "happy", only)!;
+  assert.equal(
+    renderSubjectBankForTurn(parsed, 1),
+    "## happy\n\n### Only\n\nThe user says hello.\n",
+  );
 });
 
 test("independent conversations keep their own text and end separately", () => {

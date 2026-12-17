@@ -611,7 +611,11 @@ export interface ArtifactLaneLifecycle {
    * multi-turn scenario) while disabling output allowlist checks, capture, and
    * packet-mutation verification for that invocation.
    */
-  prepareExecution(options?: { captureOutputs?: boolean }): ArtifactLaneHooks;
+  prepareExecution(options?: {
+    captureOutputs?: boolean;
+    /** False for a process that resumes a workspace already holding the inputs. */
+    stageInputs?: boolean;
+  }): ArtifactLaneHooks;
   /** Returns a frozen copy of the captured records for grading, or undefined when no stage exists. */
   snapshotCapture(
     declarations?: readonly ArtifactDeclaration[],
@@ -657,11 +661,12 @@ export function createArtifactLaneLifecycle(options: {
       const hooks: ArtifactLaneHooks = {
         artifactWrites,
         preExecution: async (dir) => {
-          try {
-            await stageArtifactInputs(dir, inputs);
-          } catch (cause) {
-            throw wrap("stage provider packet", cause);
-          }
+          if (execOptions.stageInputs !== false)
+            try {
+              await stageArtifactInputs(dir, inputs);
+            } catch (cause) {
+              throw wrap("stage provider packet", cause);
+            }
           if (!activeStage) return;
           try {
             snapshot = await artifactPacketSnapshot(dir, inputs, openDir);

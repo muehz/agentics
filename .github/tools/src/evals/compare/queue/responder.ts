@@ -17,7 +17,6 @@ import {
   badCard,
   fixtureStage,
   ok,
-  promptIdentity,
   type Invocation,
   type ResponderResult,
 } from "../provider/responders.ts";
@@ -84,6 +83,14 @@ function firstCall(env: Record<string, string>): boolean {
   }
 }
 
+// A subject is not told its scenario, so that comes from where the lane keeps
+// its reader files.
+function isHappy(invocation: Invocation): boolean {
+  if (/^Scenario heading: happy\r?$/m.test(invocation.stdin)) return true;
+  const wiring = invocation.argv.join("\n").replaceAll("\\", "/");
+  return /\/happy\/+[^/]*\.(?:mcp\.json|reader\.jsonl)/.test(wiring);
+}
+
 function probeAnswer(mode: string): ResponderResult {
   switch (mode) {
     case "probe-ok-dot":
@@ -107,7 +114,7 @@ export default function respond(invocation: Invocation): ResponderResult {
   if (
     mode === "fail-first-transport" &&
     fixtureStage(invocation) !== "grader" &&
-    promptIdentity(invocation.stdin).scenario === "happy" &&
+    isHappy(invocation) &&
     firstCall(invocation.env)
   )
     return { stdout: "not a provider envelope\n" };

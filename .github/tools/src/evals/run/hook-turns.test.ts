@@ -34,7 +34,7 @@ import {
 import { within, type Transport } from "./run.ts";
 
 const bank =
-  "## happy\nWorkspace:\n- **fixture:** `empty`\n- **hooks:** `agentics-pre-tool`\n";
+  "## happy\nDo the task.\n\nWorkspace:\n- **fixture:** `empty`\n- **hooks:** `agentics-pre-tool`\n";
 
 // Start at the cycle's pinned input boundary. Real stages, journals and
 // publication, with inert guard bytes and no provider process.

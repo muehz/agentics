@@ -144,7 +144,7 @@ export function encodeVendorOutput(
   }
   if (lane === "codex")
     return Buffer.from(
-      `{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":${quote}}}\n{"type":"turn.completed"}\n`,
+      `{"type":"thread.started","thread_id":"thread-0"}\n{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":${quote}}}\n{"type":"turn.completed"}\n`,
     );
   if (lane === "copilot")
     return Buffer.from(

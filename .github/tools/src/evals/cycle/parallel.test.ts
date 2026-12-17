@@ -584,9 +584,7 @@ test(
             transport: async (req) => {
               const stagedPrompt = readFileSync(req.promptFile, "utf8");
               if (req.reader && req.reader.role !== "grader") {
-                const isWithout = stagedPrompt.includes(
-                  "Target guidance: absent",
-                );
+                const isWithout = !stagedPrompt.includes("skill available");
                 const logLines =
                   [
                     JSON.stringify({
@@ -609,28 +607,6 @@ test(
                             ok: true,
                           }),
                         ]),
-                    JSON.stringify({
-                      ts: "2026-11-25T00:00:02Z",
-                      tool: "read_packet_file",
-                      path: "_eval/bank.md",
-                      page: 1,
-                      pages: 1,
-                      bytes: 10,
-                      sha256: digest(
-                        readFileSync(path.join(req.packetDir, "_eval/bank.md")),
-                      ),
-                      ok: true,
-                    }),
-                    JSON.stringify({
-                      ts: "2026-11-25T00:00:03Z",
-                      tool: "read_packet_file",
-                      path: "_eval/rubric.md",
-                      page: 1,
-                      pages: 1,
-                      bytes: 10,
-                      sha256: "c".repeat(64),
-                      ok: true,
-                    }),
                   ].join("\n") + "\n";
                 writeFileSync(req.reader.log.path, logLines);
                 writeSync(
@@ -879,30 +855,6 @@ test(
                         sha256: "a".repeat(64),
                         ok: true,
                       }),
-                      JSON.stringify({
-                        ts: "2026-11-25T00:00:02Z",
-                        tool: "read_packet_file",
-                        path: `.github/evals/skills/${skillName}.md`,
-                        page: 1,
-                        pages: 1,
-                        bytes: 10,
-                        sha256: digest(
-                          readFileSync(
-                            path.join(req.packetDir, "_eval/bank.md"),
-                          ),
-                        ),
-                        ok: true,
-                      }),
-                      JSON.stringify({
-                        ts: "2026-11-25T00:00:03Z",
-                        tool: "read_packet_file",
-                        path: "skills/forge/references/evals/skill-eval-criteria.md",
-                        page: 1,
-                        pages: 1,
-                        bytes: 10,
-                        sha256: "c".repeat(64),
-                        ok: true,
-                      }),
                     ].join("\n") + "\n";
                   writeFileSync(req.reader.log.path, logLines);
                   writeSync(
@@ -989,8 +941,8 @@ test(
     assert.equal(outcome.status, Status.Complete, String(outcome.diagnostics));
     assert.equal(
       subjectCalls,
-      3,
-      "2 chunks for happy + 1 single-shot for edge",
+      7,
+      "one session per happy case in 2 chunks, and 1 for edge",
     );
     assert.equal(
       peak,

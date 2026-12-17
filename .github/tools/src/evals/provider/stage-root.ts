@@ -241,7 +241,7 @@ export async function openStageParent(
       : native("removeat", label, () => fs.rmdir(nodeFsPath(physical)));
   return {
     async createDirectoryExclusive(name) {
-      if (!/^agentics-evals-stage-[A-Z2-7]{26}$/.test(name))
+      if (!/^(?:agentics-evals-stage|workdir)-[A-Z2-7]{26}$/.test(name))
         throw new Error("invalid stage name");
       await verify(parent);
       const physical = path.join(parent.physical, name);
