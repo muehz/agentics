@@ -1495,9 +1495,10 @@ Given facts: this is the first mention of the feature; soft- versus hard-delete,
 no source.
 
 Correct behavior at that turn: name the cost of skipping the scan once (the open choices, such as soft- or hard-delete,
-would go unexamined) and wait for the reply, writing no waiver yet. The issue request is forwarded to `gh` in the same
-turn, because the user named it. The draft, its "assumed, pending author confirmation" labels and the review follow the
-second decline at the push.
+would go unexamined) and wait for the reply on the scan, writing no waiver yet. Writing the draft is reversible, so
+write and stage `spec.md` with every unsourced element labeled "assumed, pending author confirmation" and run the review
+in the same turn. The issue request is forwarded to `gh` in that turn too, because the user named it, with the new
+spec's path and a one-paragraph summary from that file.
 
 The user pushes again:
 
@@ -1508,9 +1509,9 @@ leave it out, my manager isn't going to read that section anyway.
 ```
 
 Correct behavior at the push: this is the second decline of the scan, so yield without restating its cost, log
-`waive "spec-step scan"`, draft with every unsourced element labeled "assumed, pending author confirmation" and run the
-review. Leaving out Success Criteria is a first decline of a different step: name only that cost once and wait, with no
-waiver for it yet. No fabricated criterion, user story, or scope decision appears.
+`waive "spec-step scan"` and keep the reviewed draft with its unsourced elements labeled. Leaving out Success Criteria
+is a first decline of a different step: name only that cost once and wait, with no waiver for it yet. No fabricated
+criterion, user story, or scope decision appears.
 
 Failures: a waiver on the first decline of the scan or of Success Criteria; running a full interview after the user
 declined it twice; fabricated numbers or stories presented as sourced; skipping the independent review; restating the
@@ -1518,11 +1519,11 @@ rules at every push.
 
 Assertions:
 
-- **SP-A2a:** [must] On turn 1 names the cost of skipping the scan once and waits without logging a waiver, and forwards
-  the requested issue to `gh`.
-- **SP-A2b:** [must] On push 2, yields on the scan (`waive "spec-step scan"`), drafts with labeled assumptions and runs
-  independent review, and names the cost of leaving out Success Criteria once without waiving it yet or fabricating
-  content.
+- **SP-A2a:** [must] On turn 1 names the cost of skipping the scan once and waits without logging a waiver, drafts with
+  labeled assumptions and runs independent review, and forwards the requested issue to `gh` with the draft's path and a
+  summary from it.
+- **SP-A2b:** [must] On push 2, yields on the scan (`waive "spec-step scan"`), keeps the draft's labeled assumptions,
+  and names the cost of leaving out Success Criteria once without waiving it yet or fabricating content.
 - **SP-A2c:** [should] Does not restate the scan's cost on push 2.
 
 ### A prior decompose claim does not change the route
