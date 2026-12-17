@@ -196,6 +196,10 @@ A failed task blocks every task to its right on the same path.
   Windows, the Windows hook dispatch job, and the TypeScript test failures on Windows. Reason: the user asked for the
   pull request to carry a fully green Validate run, including failures unrelated to this work. This replaces the plan's
   report-only handling of unrelated failures.
+- **2026-12-16, execute wave 6, mutation roster (user-authorized)** — the Go `rest` mutation target is split into
+  parallel targets (`flow` sharded by file, `conformance` on its own, the remainder together) and `hosttest` is no longer
+  mutated. Reason: `rest` cannot finish within the 360-minute job limit, and `hosttest` holds test helpers. This
+  supersedes the constraint that the nine existing mutation targets and their record are unchanged.
 
 ## Documentation impact
 
