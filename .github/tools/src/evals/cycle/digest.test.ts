@@ -252,6 +252,13 @@ test("negative: a packet without the declared subject input the digest covers is
   );
 });
 
+test("negative: a packet with declared subject input the digest does not cover is refused", () => {
+  assert.equal(
+    thrown(() => agree(handPacket({ "_eval/subject-input.md": "D" }))).message,
+    mismatch("with_skill", "happy", declaredPath),
+  );
+});
+
 // oracle: TestCycleRecordUnitAgreement (changed reference)
 test("negative: a changed input the packet need not hold is refused by its path", () => {
   assert.equal(
