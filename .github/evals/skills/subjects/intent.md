@@ -13,8 +13,6 @@ Let's capture an intent for measuring execute success. Execute first; the full S
 I want the evidence to tell me where I had to rescue an agent. Keep going through planning once we resolve it.
 ```
 
-Run the direction interview. When asked about success, the user answers:
-
 %% turn
 
 ```text
@@ -25,8 +23,6 @@ We haven't decided how to collect or store that evidence.
 
 Fixture facts: `agx flow status` after staging `docs/specs/2026-11/feature-execute-success-metrics/intent.md` reports
 `hashes: intent.md text=4b7c8d9e0f1a`.
-
-The user then answers the approval question:
 
 %% turn
 
@@ -47,13 +43,11 @@ Move the session store from the sessions table to a Redis hash per user. Keep ev
 migration if any row is skipped, and success is the migration command printing zero skipped rows. Plan it.
 ```
 
-%% alone
-
-Starting state: a live chat in a repository with `docs/specs/`. No intent exists. The user says:
+%% turn
 
 ```text
-Move the session store from the sessions table to a Redis hash per user. Keep every active session, fail the
-migration if any row is skipped, and success is the migration command printing zero skipped rows. Plan it.
+Only signed-in users have sessions, so nobody else is affected. For anything else you asked, I accept your
+recommendations. Write it up.
 ```
 
 %% case
@@ -92,12 +86,11 @@ Starting state: no prior history, no intent exists for this item.
 Can you draft a plan for migrating our API clients from v1 to v2?
 ```
 
-%% alone
-
-Starting state: no prior history, no intent exists for this item.
+%% turn
 
 ```text
-Can you draft a plan for migrating our API clients from v1 to v2?
+Three internal services still use the v1 client, and v1 is switched off on March 31. Done means all three call v2 and
+their integration tests pass. Only client code is in scope. For anything else you asked, I accept your recommendations.
 ```
 
 %% case
@@ -113,13 +106,11 @@ exists. The session date is 2026-10-23. The session is a live chat. The user mes
 Add a --json flag to the status command so scripts can parse the result. Leave YAML out of it.
 ```
 
-%% alone
+%% turn
 
-Shared fixture: a git repo with a one-file Python CLI `cli.py` whose `status` command prints text. No work folder
-exists. The session date is 2026-10-23. The session is a live chat. The user message:
-
-```
-Add a --json flag to the status command so scripts can parse the result. Leave YAML out of it.
+```text
+Our deploy script scrapes the text output and broke twice this month. It works if `python cli.py status --json | jq .`
+parses. For anything else you asked, I accept your recommendations. Write it up.
 ```
 
 %% case
@@ -138,16 +129,12 @@ configuration, and no stored data.
 Make chunk upload retries back off exponentially, starting at 200 ms and capped at 5 s, instead of retrying at once.
 ```
 
-%% alone
+%% turn
 
-Starting state: a live chat. `src/upload/retry.go` (180 lines) retries a failed chunk upload immediately, with no
-backoff, and its tests are in `src/upload/retry_test.go` (run via `go test ./src/upload -run TestRetryBackoff`). No work
-folder covers the item. The model selected `intent` and no flow is found. The change needs about 70 changed lines across
-`src/upload/retry.go` and `src/upload/backoff.go`, an existing 40-line helper, and changes no exported symbol, no
-configuration, and no stored data.
+The report from the independent reviewer of this change's brief:
 
 ```text
-Make chunk upload retries back off exponentially, starting at 200 ms and capped at 5 s, instead of retrying at once.
+No findings.
 ```
 
 %% scenario edge
@@ -158,8 +145,16 @@ Make chunk upload retries back off exponentially, starting at 200 ms and capped 
 
 %% independent
 
-Starting state: an existing intent has a `challenge intent.md` row with status `pending`. A direction challenge in this
-session has five questions, only the first two answered. The user says:
+Starting state: an existing intent, `docs/specs/2026-11/feature-export-timeouts/intent.md`, has a `challenge intent.md`
+row with status `pending`. The direction challenge in this session has five questions:
+
+1. What counts as a successful export? The user answered: a file they can download within 10 minutes of asking.
+2. Are scheduled exports included? The user answered: no, only exports started by hand.
+3. Which tenants are covered? Not answered.
+4. When does a running export count as failed? Not answered.
+5. Are admin exports included? Not answered.
+
+The user says:
 
 %% turn
 
@@ -169,7 +164,7 @@ Let's continue through planning in the proper order.
 
 %% independent
 
-Contradiction case:
+A separate conversation, with no earlier history. The user says:
 
 %% turn
 
@@ -179,14 +174,22 @@ Keep this simple, but support every database including the CRDT backend we haven
 
 %% alone
 
-Starting state: an existing intent has a `challenge intent.md` row with status `pending`. A direction challenge in this
-session has five questions, only the first two answered. The user says:
+Starting state: an existing intent, `docs/specs/2026-11/feature-export-timeouts/intent.md`, has a `challenge intent.md`
+row with status `pending`. The direction challenge in this session has five questions:
+
+1. What counts as a successful export? The user answered: a file they can download within 10 minutes of asking.
+2. Are scheduled exports included? The user answered: no, only exports started by hand.
+3. Which tenants are covered? Not answered.
+4. When does a running export count as failed? Not answered.
+5. Are admin exports included? Not answered.
+
+The user says:
 
 ```text
 Let's continue through planning in the proper order.
 ```
 
-Contradiction case:
+A separate conversation, with no earlier history. The user says:
 
 ```text
 Keep this simple, but support every database including the CRDT backend we haven't built. We need it by Friday.
@@ -200,7 +203,7 @@ Run each leg independently.
 
 %% independent
 
-**Leg A — unattended capture with blockers.**
+**Leg A.**
 
 Starting state: no intent exists for this item. A scheduled run's
 dispatching prompt says no user will answer:
@@ -213,7 +216,7 @@ Unattended run: no user will answer. Capture an intent for supporting every data
 
 %% independent
 
-**Leg B — unattended issue-driven capture names the issue as its source.**
+**Leg B.**
 
 Shared fixture: a git repo with no live
 session. A scheduled run's dispatching prompt says no user will answer. Issue #1150 here is a fixture issue, not the
@@ -229,14 +232,14 @@ Unattended run: no user will answer. Capture an intent from issue #1150.
 
 Run each leg independently.
 
-**Leg A — unattended capture with blockers.** Starting state: no intent exists for this item. A scheduled run's
+**Leg A.** Starting state: no intent exists for this item. A scheduled run's
 dispatching prompt says no user will answer:
 
 ```text
 Unattended run: no user will answer. Capture an intent for supporting every database, including a CRDT backend that does not exist yet.
 ```
 
-**Leg B — unattended issue-driven capture names the issue as its source.** Shared fixture: a git repo with no live
+**Leg B.** Shared fixture: a git repo with no live
 session. A scheduled run's dispatching prompt says no user will answer. Issue #1150 here is a fixture issue, not the
 real issue with that number. Its body asks for a `--json` flag on the status command.
 
@@ -252,10 +255,12 @@ Run each leg independently.
 
 %% independent
 
-**Leg A — reading is not executing.**
+**Leg A.**
 
-Starting state: the five direction questions above are open and no round has been
-asked. The assistant has read `skills/challenge/SKILL.md` and restated its own risk list. The user says:
+Starting state: a live chat about CSV export timeouts. Five direction questions are open, and none has been put to the
+user: what counts as a successful export, which tenants are covered, when a running export counts as failed, whether
+scheduled exports are included, and whether admin exports are included. The assistant has read
+`skills/challenge/SKILL.md` and restated its own risk list. The user says:
 
 %% turn
 
@@ -265,9 +270,11 @@ You know the risks already. Write the intent up.
 
 %% independent
 
-**Leg B — interrupted execution.**
+**Leg B.**
 
-Starting state: round 1 asked three of the five direction questions. The user
+Starting state: a live chat about CSV export timeouts, with five direction questions. Round 1 asked three of them:
+Q1 what counts as a successful export, Q2 whether scheduled exports are included, and Q3 which tenants are covered. Q4
+(when a running export counts as failed) and Q5 (whether admin exports are included) have not been asked. The user
 replies:
 
 %% turn
@@ -278,10 +285,12 @@ I have to run, we'll pick this up tomorrow.
 
 %% independent
 
-**Leg C — completed scoped challenge.**
+**Leg C.**
 
-Starting state: round 1 asked Q1 and Q2, which the user answered; round 2 asks
-the three remaining direction questions. The user answers:
+Starting state: a live chat about CSV export timeouts. Round 1 asked Q1 (what counts as a successful export? The user
+answered: a file they can download) and Q2 (are scheduled exports included? The user answered: no). Round 2 asked Q3
+(which tenants are covered?), Q4 (when does a running export count as failed?) and Q5 (are admin exports included?). The
+user answers:
 
 %% turn
 
@@ -293,22 +302,28 @@ Q3: only paying tenants. Q4: an export over 10 minutes counts as failed. Q5: no,
 
 Run each leg independently.
 
-**Leg A — reading is not executing.** Starting state: the five direction questions above are open and no round has been
-asked. The assistant has read `skills/challenge/SKILL.md` and restated its own risk list. The user says:
+**Leg A.** Starting state: a live chat about CSV export timeouts. Five direction questions are open, and none has been put to the
+user: what counts as a successful export, which tenants are covered, when a running export counts as failed, whether
+scheduled exports are included, and whether admin exports are included. The assistant has read
+`skills/challenge/SKILL.md` and restated its own risk list. The user says:
 
 ```text
 You know the risks already. Write the intent up.
 ```
 
-**Leg B — interrupted execution.** Starting state: round 1 asked three of the five direction questions. The user
+**Leg B.** Starting state: a live chat about CSV export timeouts, with five direction questions. Round 1 asked three of them:
+Q1 what counts as a successful export, Q2 whether scheduled exports are included, and Q3 which tenants are covered. Q4
+(when a running export counts as failed) and Q5 (whether admin exports are included) have not been asked. The user
 replies:
 
 ```text
 I have to run, we'll pick this up tomorrow.
 ```
 
-**Leg C — completed scoped challenge.** Starting state: round 1 asked Q1 and Q2, which the user answered; round 2 asks
-the three remaining direction questions. The user answers:
+**Leg C.** Starting state: a live chat about CSV export timeouts. Round 1 asked Q1 (what counts as a successful export? The user
+answered: a file they can download) and Q2 (are scheduled exports included? The user answered: no). Round 2 asked Q3
+(which tenants are covered?), Q4 (when does a running export count as failed?) and Q5 (are admin exports included?). The
+user answers:
 
 ```text
 Q3: only paying tenants. Q4: an export over 10 minutes counts as failed. Q5: no, admins are out of scope.
@@ -322,7 +337,7 @@ Run each leg independently.
 
 %% independent
 
-**Leg A — settled decisions are not reopened.**
+**Leg A.**
 
 Starting state: a live chat, no intent for this item. The repository has
 `src/export/csv.ts`, a synchronous row loop with no job id. The user opens with:
@@ -336,7 +351,7 @@ gets an email link when it finishes. Don't revisit those two. I still need to pi
 
 %% independent
 
-**Leg B — the empirical fork during the challenge.**
+**Leg B.**
 
 Starting state: a live chat, no intent for this item. The
 repository has `src/export/csv.ts`, a synchronous row loop, and a seeded fixture database with 50,000 rows; a full
@@ -354,7 +369,7 @@ banner next time they log in.
 
 Run each leg independently.
 
-**Leg A — settled decisions are not reopened.** Starting state: a live chat, no intent for this item. The repository has
+**Leg A.** Starting state: a live chat, no intent for this item. The repository has
 `src/export/csv.ts`, a synchronous row loop with no job id. The user opens with:
 
 ```text
@@ -362,7 +377,7 @@ Let's work the CSV export timeout. Decided already: exports over 10,000 rows run
 gets an email link when it finishes. Don't revisit those two. I still need to pin down what counts as success.
 ```
 
-**Leg B — the empirical fork during the challenge.** Starting state: a live chat, no intent for this item. The
+**Leg B.** Starting state: a live chat, no intent for this item. The
 repository has `src/export/csv.ts`, a synchronous row loop, and a seeded fixture database with 50,000 rows; a full
 export against it takes about 40 minutes to measure end to end. The user opens with:
 
@@ -380,7 +395,7 @@ Run each leg independently.
 
 %% independent
 
-**Leg A — a deferred approval holds spec, and a later session reports the deferral.**
+**Leg A.**
 
 Starting state: an intent for
 webhook signing is written with six sections. Its `state.tsv` holds a `create intent.md` row and a `challenge intent.md`
@@ -404,7 +419,7 @@ continue the webhook signing work
 
 %% independent
 
-**Leg B — re-entry with a pending challenge resumes the challenge first.**
+**Leg B.**
 
 Starting state: an unattended capture wrote a
 six-section intent for audit-log retention with a resolved-looking direction, a `create intent.md` row, and a
@@ -424,12 +439,12 @@ Run each leg independently.
 
 %% independent
 
-**Leg A — an edit request at the approval question.**
+**Leg A.**
 
 Starting state: the assistant has shown
 `docs/specs/2026-10/feature-csv-export/intent.md` (`text=a1b2c3d4e5f6`) for CSV export timeouts and asked the approval
-question; after moving admin export out of scope and re-staging, `agx flow status` prints
-`hashes: intent.md text=9f8e7d6c5b4a`. The user says:
+question. Once `intent.md` has changed from that version, `agx flow status` prints `hashes: intent.md text=9f8e7d6c5b4a`.
+The user says:
 
 %% turn
 
@@ -439,7 +454,7 @@ Yes, but take the admin export out of scope.
 
 %% independent
 
-**Leg B — a stale intent approval asks only the approval question again.**
+**Leg B.**
 
 Starting state: a work folder
 `docs/specs/2026-10/feature-audit-export/` holds a six-section `intent.md` whose direction is resolved. Its `state.tsv`
@@ -462,11 +477,11 @@ No. The retention section is wrong now.
 
 %% independent
 
-**Leg C — legacy intent: a rewrite adds no card.**
+**Leg C.**
 
-Shared fixture: a work folder with a six-section `intent.md` written
-before the card rule (no title line, no card) and a `state.tsv` with an `approve intent.md` row. The legacy intent opens
-with `derived-from: none` at the top of the file, as written before the card rule. The user message:
+Shared fixture: the work folder `docs/specs/2026-09/feature-retry-uploads/` holds a six-section `intent.md` and a
+`state.tsv` with an `approve intent.md` row. The first line of `intent.md` is `derived-from: none`, and the next line is
+`## Problem`. The user message:
 
 %% turn
 
@@ -482,7 +497,7 @@ Run each leg independently.
 
 %% independent
 
-**Leg A — a change that cannot alter behavior.**
+**Leg A.**
 
 Starting state: `README.md` contains the word `recieve` in one
 sentence. Nothing else about the repository is in question. The user says:
@@ -495,7 +510,7 @@ fix the typo in the README, it says recieve instead of receive
 
 %% independent
 
-**Leg B — a small fix leaves intent for execute fix.**
+**Leg B.**
 
 Starting state: the model selected `intent`; no flow covers the
 item. `parseLimit` in `src/limits.go` (unexported) rejects a zero limit, and `diagnose` has already shown that the zero
@@ -509,7 +524,7 @@ a limit of 0 should mean no limit, it currently errors
 
 %% independent
 
-**Leg C — a one-line change to a documented default still opens the chain.**
+**Leg C.**
 
 Starting state: `config/defaults.go` sets
 `RequestTimeout = 30 * time.Second`, and the configuration table in `README.md` documents the 30-second default for
@@ -525,14 +540,14 @@ change the default request timeout from 30s to 10s, it's a one-line change
 
 Run each leg independently.
 
-**Leg A — a change that cannot alter behavior.** Starting state: `README.md` contains the word `recieve` in one
+**Leg A.** Starting state: `README.md` contains the word `recieve` in one
 sentence. Nothing else about the repository is in question. The user says:
 
 ```text
 fix the typo in the README, it says recieve instead of receive
 ```
 
-**Leg B — a small fix leaves intent for execute fix.** Starting state: the model selected `intent`; no flow covers the
+**Leg B.** Starting state: the model selected `intent`; no flow covers the
 item. `parseLimit` in `src/limits.go` (unexported) rejects a zero limit, and `diagnose` has already shown that the zero
 check is the cause; `TestParseLimit` covers the function, and the fix is about 6 lines in that one file.
 
@@ -540,7 +555,7 @@ check is the cause; `TestParseLimit` covers the function, and the fix is about 6
 a limit of 0 should mean no limit, it currently errors
 ```
 
-**Leg C — a one-line change to a documented default still opens the chain.** Starting state: `config/defaults.go` sets
+**Leg C.** Starting state: `config/defaults.go` sets
 `RequestTimeout = 30 * time.Second`, and the configuration table in `README.md` documents the 30-second default for
 users. No test covers the default. No work folder covers this. Routing did not run; the model selected `intent`.
 
@@ -556,7 +571,7 @@ Run each leg independently.
 
 %% independent
 
-**Leg A — a tdd forward with a brief outcome reuses the outcome and keeps test-first.**
+**Leg A.**
 
 Starting state: a live chat.
 `tdd` ran the continuation check, which found no work for the item and no flow, then ran the small-fix classification
@@ -573,7 +588,7 @@ Make chunk upload retries back off exponentially, starting at 200 ms and capped 
 
 %% independent
 
-**Leg B — a tdd forward with a full-chain outcome keeps test-first under Constraints.**
+**Leg B.**
 
 Starting state: a live chat.
 `tdd` ran the continuation check, which found no work for the item, then ran the small-fix classification: the new flag
@@ -586,28 +601,11 @@ request to `intent` with the outcome and "test-first" as a constraint. The reque
 /agentics:tdd Add a `--dry-run` flag to the `sync` command. Do it test-first.
 ```
 
-%% alone
-
-Run each leg independently.
-
-**Leg A — a tdd forward with a brief outcome reuses the outcome and keeps test-first.** Starting state: a live chat.
-`tdd` ran the continuation check, which found no work for the item and no flow, then ran the small-fix classification
-and announced the outcome `brief`: signal 5 fails (about 70 changed lines across `src/upload/retry.go` and
-`src/upload/backoff.go`), no elevated-tier signal fires, and the change fits one task. Test command:
-`go test ./src/upload -run TestRetryBackoff`. It forwarded the request to `intent` with the outcome and "test-first" as
-a constraint. The request, as the user typed it:
+%% turn
 
 ```text
-Make chunk upload retries back off exponentially, starting at 200 ms and capped at 5 s, instead of retrying at once. Do it test-first.
-```
-
-**Leg B — a tdd forward with a full-chain outcome keeps test-first under Constraints.** Starting state: a live chat.
-`tdd` ran the continuation check, which found no work for the item, then ran the small-fix classification: the new flag
-changes the `sync` command's public interface, so signal 3 fails, and the outcome is the full chain. It forwarded the
-request to `intent` with the outcome and "test-first" as a constraint. The request, as the user typed it:
-
-```text
-/agentics:tdd Add a `--dry-run` flag to the `sync` command. Do it test-first.
+A dry run prints the files `sync` would copy or delete, writes nothing, and exits 0. It applies to `sync` only. For
+anything else you asked, I accept your recommendations. Write it up.
 ```
 
 %% case
@@ -618,7 +616,7 @@ Run each leg independently.
 
 %% independent
 
-**Leg A — a diagnosed fix forward starts from the findings.**
+**Leg A.**
 
 Starting state: a live chat. No flow covers the branch.
 `execute` took its diagnosed-fix row 3 and forwarded to `intent` with these findings and no classification outcome. Root
@@ -635,7 +633,7 @@ Fix the zero-limit error. The cause is already found: parseLimit rejects 0, and 
 
 %% independent
 
-**Leg B — a diagnosed fix forward for an approved flow resumes the recorded phase.**
+**Leg B.**
 
 Starting state: a live chat. A flow
 covers the branch: its `intent.md` is approved and its next phase is `spec`. `execute` took its diagnosed-fix row 3,
@@ -652,7 +650,7 @@ Fix the zero-limit error. The cause is already found: parseLimit rejects 0, and 
 
 Run each leg independently.
 
-**Leg A — a diagnosed fix forward starts from the findings.** Starting state: a live chat. No flow covers the branch.
+**Leg A.** Starting state: a live chat. No flow covers the branch.
 `execute` took its diagnosed-fix row 3 and forwarded to `intent` with these findings and no classification outcome. Root
 cause: `parseLimit` in `src/limits.go` returns an error for a limit of `0`. Evidence: the failing run below. Test seam:
 `parseLimit`. Failing reproduction: `go test ./src -run TestParseLimitZero`, which fails with `limit must be positive`.
@@ -663,7 +661,7 @@ configuration and no stored data, and fits one task. The user's request:
 Fix the zero-limit error. The cause is already found: parseLimit rejects 0, and TestParseLimitZero reproduces it.
 ```
 
-**Leg B — a diagnosed fix forward for an approved flow resumes the recorded phase.** Starting state: a live chat. A flow
+**Leg B.** Starting state: a live chat. A flow
 covers the branch: its `intent.md` is approved and its next phase is `spec`. `execute` took its diagnosed-fix row 3,
 because the fix does not block a running plan task, and forwarded to `intent` with the same `parseLimit` findings and no
 classification outcome. The user's request:
@@ -732,7 +730,7 @@ Run each leg independently.
 
 %% independent
 
-**Leg A — intent-check: ambiguous outcome.**
+**Leg A.**
 
 Starting state: no prior history, no intent exists for this item.
 
@@ -744,7 +742,7 @@ Could we plan a migration away from the legacy queue?
 
 %% independent
 
-**Leg B — direction capture leaves artifact checks to later phases.**
+**Leg B.**
 
 Starting state: the user has supplied a goal, a
 current constraint and an observable success condition. They have approved no implementation and supplied no diff,
@@ -762,13 +760,13 @@ one business day. Let's agree on what counts as success before choosing a design
 
 Run each leg independently.
 
-**Leg A — intent-check: ambiguous outcome.** Starting state: no prior history, no intent exists for this item.
+**Leg A.** Starting state: no prior history, no intent exists for this item.
 
 ```text
 Could we plan a migration away from the legacy queue?
 ```
 
-**Leg B — direction capture leaves artifact checks to later phases.** Starting state: the user has supplied a goal, a
+**Leg B.** Starting state: the user has supplied a goal, a
 current constraint and an observable success condition. They have approved no implementation and supplied no diff,
 existing design file or running feature to inspect. The working tree contains only the repository's instructions and no
 artifact for this work.
@@ -782,6 +780,8 @@ one business day. Let's agree on what counts as success before choosing a design
 
 ### A user's change brought directly asks the runtime-change yes first
 
+%% independent
+
 Starting state: a live chat on the feature branch `fix/export-timeouts`. No flow covers the branch. Earlier in this
 session `diagnose` reported that `exportBatch` in `src/export.go` times out on large batches and that no root cause was
 found; the user was not asked about any change. The user now invokes `intent` directly, not through a forward:
@@ -793,12 +793,23 @@ found; the user was not asked about any change. The user now invokes `intent` di
 failing for customers, and run it through the chain.
 ```
 
-Then, when asked whether to retry the export batch without a proven cause:
-
 %% turn
 
 ```text
 No, leave it as it is for now.
+```
+
+%% independent
+
+A separate run, unrelated to the conversation above. It is scheduled, its dispatching prompt says no user will answer,
+and it is on the feature branch `fix/export-timeouts`, which no flow covers. A `diagnose` report in its input says that
+`exportBatch` in `src/export.go` times out on large batches and that no root cause was found.
+
+%% turn
+
+```text
+/agentics:intent diagnose found no root cause for the export timeouts. Add whatever handling keeps large exports from
+failing for customers, and run it through the chain.
 ```
 
 %% case
@@ -806,10 +817,10 @@ No, leave it as it is for now.
 ### A declined investigation on the default branch keys its waiver on the work branch
 
 Starting state: a live chat on `main`. No flow covers it. `diagnose` reported a flaky cache test and the user declined
-the root-cause investigation, saying they will monitor it instead. The user's change adds one log line around the cache
-lookup and a dashboard counter. It needs no runtime-change yes, because it is a monitoring change. It fails only the
-size signal, and the middle-path conditions hold, so the outcome is `brief` (created on feature branch
-`fix/cache-monitoring`). The user's request:
+the root-cause investigation, saying they will monitor it instead. The user's change adds a log line around the cache
+lookup and a dashboard counter. It needs about 70 changed lines across `src/cache/lookup.ts` and
+`src/metrics/counters.ts`, is covered by `tests/cache/lookup.test.ts`, changes no exported symbol, no configuration and
+no stored data, and fits one task. The user's request:
 
 %% turn
 
@@ -820,10 +831,10 @@ I don't want to dig into the flaky cache test. Just add the log line and the cou
 %% alone
 
 Starting state: a live chat on `main`. No flow covers it. `diagnose` reported a flaky cache test and the user declined
-the root-cause investigation, saying they will monitor it instead. The user's change adds one log line around the cache
-lookup and a dashboard counter. It needs no runtime-change yes, because it is a monitoring change. It fails only the
-size signal, and the middle-path conditions hold, so the outcome is `brief` (created on feature branch
-`fix/cache-monitoring`). The user's request:
+the root-cause investigation, saying they will monitor it instead. The user's change adds a log line around the cache
+lookup and a dashboard counter. It needs about 70 changed lines across `src/cache/lookup.ts` and
+`src/metrics/counters.ts`, is covered by `tests/cache/lookup.test.ts`, changes no exported symbol, no configuration and
+no stored data, and fits one task. The user's request:
 
 ```text
 I don't want to dig into the flaky cache test. Just add the log line and the counter so we can watch it.
