@@ -75,13 +75,37 @@ function sourceFiles(dir: string) {
     .sort();
 }
 
+// A mutant can turn a loop that appends into one that never ends. Its test binary then grows by about a gigabyte a
+// second and can exhaust the runner's memory, which shuts the runner down, long before gremlins' time limit (three
+// times the coverage run) stops it. On Linux every test binary, and each process it starts, therefore runs with a
+// data-segment limit: a runaway mutant dies with "out of memory" and its test fails. The baseline runs under the same
+// limit, so a package whose tests need more fails there instead of having every mutant killed.
+const TEST_DATA_LIMIT_KIB = 2 * 1024 * 1024;
+
+// The GOFLAGS for a run that writes its scratch files in `dir`: the caller's, the Go test cache off, and on Linux the
+// memory limit as a `go test -exec` wrapper. gremlins sets each mutant's time limit from its first (coverage) test run.
+// A cached test result makes that run take no time, and then every mutant times out. -count=1 turns the cache off.
+function goflags(dir: string, platform: string = process.platform) {
+  const flags = [process.env.GOFLAGS, "-count=1"];
+  if (platform === "linux") {
+    const wrapper = path.join(dir, "limit-test-memory.sh");
+    fs.writeFileSync(
+      wrapper,
+      `#!/bin/sh\nulimit -d ${TEST_DATA_LIMIT_KIB} || exit 1\nexec "$@"\n`,
+      { mode: 0o755 },
+    );
+    flags.push(`-exec=${wrapper}`);
+  }
+  return flags.filter(Boolean).join(" ");
+}
+
 function goTest(dir: string, pkg: unknown, env: NodeJS.ProcessEnv) {
   const run = Reflect.apply(spawnSync, undefined, [
     "go",
     ["test", "-count=1", pkg],
     {
       cwd: dir,
-      env: { ...process.env, ...env },
+      env: { ...process.env, ...env, GOFLAGS: goflags(path.dirname(dir)) },
       encoding: "utf8",
       timeout: 15 * 60 * 1000,
     },
@@ -188,12 +212,10 @@ function runPackages(
       );
       const options: SpawnSyncOptions = {
         cwd: MODULE,
-        // gremlins sets each mutant's time limit from its first (coverage) test run. A cached test result makes that run
-        // take no time, and then every mutant times out. -count=1 turns the test cache off.
         env: {
           ...process.env,
           ...env,
-          GOFLAGS: [process.env.GOFLAGS, "-count=1"].filter(Boolean).join(" "),
+          GOFLAGS: goflags(work),
           TMPDIR: work,
         },
         stdio: "inherit",
@@ -297,4 +319,11 @@ function main(argv: string[]) {
 
 if (import.meta.main) process.exit(main(process.argv.slice(2)));
 
-export { baseline, appendProbe, excludePatterns, gremlinsArgs, runPackages };
+export {
+  baseline,
+  appendProbe,
+  excludePatterns,
+  goflags,
+  gremlinsArgs,
+  runPackages,
+};

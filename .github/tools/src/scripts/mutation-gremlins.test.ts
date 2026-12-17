@@ -9,6 +9,7 @@ import {
   baseline,
   appendProbe,
   excludePatterns,
+  goflags,
   gremlinsArgs,
   runPackages,
 } from "./mutation-gremlins.ts";
@@ -191,7 +192,7 @@ test("results already written survive a run that stops early", (t) => {
   assert.equal(JSON.parse(fs.readFileSync(out, "utf8")).packages.length, 1);
 });
 
-test("gremlins runs with the Go test cache off", (t) => {
+test("gremlins runs with the Go test cache off and, on Linux, the memory limit", (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mutation-out-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   let seen: string | undefined;
@@ -205,6 +206,28 @@ test("gremlins runs with the Go test cache off", (t) => {
     },
   );
   assert.match(seen!, /(^| )-count=1( |$)/);
+  if (process.platform === "linux")
+    assert.match(seen!, /(^| )-exec=\S+limit-test-memory\.sh( |$)/);
+});
+
+test("on Linux each test binary runs through a wrapper that caps its data segment", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mutation-out-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const flags = goflags(dir, "linux");
+  assert.match(flags, /(^| )-count=1( |$)/);
+  const wrapper = /(?:^| )-exec=(\S+)/.exec(flags)?.[1];
+  assert.equal(wrapper, path.join(dir, "limit-test-memory.sh"));
+  assert.match(
+    fs.readFileSync(wrapper, "utf8"),
+    /^ulimit -d 2097152 \|\| exit 1$/m,
+  );
+  if (process.platform === "linux") {
+    const run = spawnSync(wrapper, ["sh", "-c", "ulimit -d"], {
+      encoding: "utf8",
+    });
+    assert.equal(run.stdout.trim(), "2097152");
+  }
+  assert.doesNotMatch(goflags(dir, "win32"), /-exec=/);
 });
 
 test("a gremlins result file that does not parse is a tool failure", (t) => {
