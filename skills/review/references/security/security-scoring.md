@@ -12,8 +12,8 @@ actor can reach it, and no effective control stops it. It is not severity.
 
 How bad a real finding is (its impact, and the preconditions an attacker needs, such as a login, a role or a position on
 the internal network) sets its severity by the taxonomy in [security-principles.md](security-principles.md). A
-precondition never lowers the score. An IDOR that needs any logged-in user is as real as one that needs none; it is
-rated lower, not reported less.
+precondition never lowers the score. An IDOR that needs any logged-in user is as real as one that needs none; the
+taxonomy sets the rating of each.
 
 ## Rubric (five anchors)
 
