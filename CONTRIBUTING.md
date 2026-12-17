@@ -251,9 +251,11 @@ npm run test:boundaries
 npm run test:evals
 ```
 
-If you changed platform-specific code (`process/`, `storage/`, or `platform/`), also run
-[`.github/workflows/test-evals-native.yml`](.github/workflows/test-evals-native.yml) on Windows and macOS before merge.
-See [`.github/tools/src/evals/README.md`](.github/tools/src/evals/README.md) and
+If you changed platform-specific code (`process/`, `storage/`, or `platform/`), also dispatch
+[`.github/workflows/test-evals-native.yml`](.github/workflows/test-evals-native.yml) on Windows and macOS before merge
+(`gh workflow run test-evals-native.yml -f os=both`). Pull requests do not start it; Validate runs it weekly. The
+[testing notes](.github/tools/src/evals/docs/ARCHITECTURE.md#compare-and-testing-test-only) describe how Test Evals
+picks its tests from the diff. See [`.github/tools/src/evals/README.md`](.github/tools/src/evals/README.md) and
 [`.github/evals/README.md`](.github/evals/README.md#the-in-repo-eval-engine).
 
 **If you changed the release tooling (`.github/tools/src/release/`, `.github/release/`) or the PR metadata jobs or
@@ -448,9 +450,13 @@ requests and pushes skip mutation testing.
 - Every Monday at 06:17 UTC, Validate runs five gremlins and four Stryker targets. Stryker starts fresh because cached
   results can miss dependency changes. Open **Weekly mutation evidence** for the comparison. Its
   `weekly-mutation-<run>-<attempt>` artifact contains `record.json` with unfiltered survivor counts.
+- The same run also mutates four eval engine targets (`evals-*`), compared under **Weekly engine mutation evidence**.
+  Its `evals-weekly-record-<run>-<attempt>` artifact holds that record. The
+  [testing notes](.github/tools/src/evals/docs/ARCHITECTURE.md#compare-and-testing-test-only) list the targets.
 - Manual dispatch runs the same targets. Stryker can reuse results for unchanged files and tests unless you select
   `fresh`. `Mutation / Summary` merges the indexed artifacts and keeps the manual fallback to an empty ledger. Even a
-  fresh manual run stays outside weekly history. The normal `Summary` runs independently.
+  fresh manual run stays outside weekly history. The normal `Summary` runs independently. The engine targets never reuse
+  saved results, and a dispatch publishes no engine record.
 
 Check **Evidence issues** first. Missing targets, failed baselines or tools, unfinished mutants and an unreadable or
 invalid ledger make the weekly report incomplete. Inspect `mutation-<run>-<attempt>-<target>` for partial results. Fix
@@ -743,13 +749,18 @@ though the suite jobs passed. Rerun all jobs together so every receipt belongs t
 | Manual / Native hook smoke (os)              | Weekly and on manual dispatch, on `macos-15-intel` and `windows-11-arm`, rebuilds the runner's own binary and checks it against `hooks/SHA256SUMS`, confirms each runner is really the labeled architecture, runs the native binary directly, then a command-guardian deny/benign dispatch smoke through `run-hook.cmd` with fetching off and the other architecture's binary removed  |
 | Coverage / Go report and upload              | Converts the Ubuntu Go profile to Cobertura and uploads it as code coverage; never on a pull request                                                                                                                                                                                                                                                                                   |
 | Mutation / Mutate and Mutation / Weekly      | Manual and scheduled runs share the full gremlins and Stryker matrix. Only manual runs use `Mutation / Summary`                                                                                                                                                                                                                                                                        |
+| Mutation / Engine                            | Manual and scheduled runs mutate the four eval engine Stryker targets, with nothing saved; the artifacts carry the `evals-mutation-` prefix                                                                                                                                                                                                                                            |
 | Weekly mutation evidence                     | Scheduled runs check each target, compare survivors and publish the current record                                                                                                                                                                                                                                                                                                     |
-| Summary / Weekly verdict                     | Scheduled runs require both `Summary` and `Weekly mutation evidence` to succeed, including record publication                                                                                                                                                                                                                                                                          |
+| Weekly engine mutation evidence              | Scheduled runs compare the engine targets and publish `evals-weekly-record-*`; manual runs produce a rehearsal that publishes nothing                                                                                                                                                                                                                                                  |
+| Evals native                                 | Scheduled runs only: calls `test-evals-native.yml` for the Windows and macOS engine legs, then checks their four receipts                                                                                                                                                                                                                                                              |
+| Coverage / Eval engine                       | Runs the engine suite with coverage on Ubuntu and validates the merged report; never on a pull request; no threshold                                                                                                                                                                                                                                                                   |
+| Summary / Weekly verdict                     | Scheduled runs require `Summary`, `Weekly mutation evidence` (with its record published), `Evals native` and `Weekly engine mutation evidence` to succeed                                                                                                                                                                                                                              |
 | Summary                                      | Compares each job's result with what the event and the changed areas call for, and writes the run page summary                                                                                                                                                                                                                                                                         |
 
 The Skills job compares offline rules with the eval engine on synthetic inputs. The separate
 [Test Evals](.github/workflows/test-evals.yml) and [Test Evals Native](.github/workflows/test-evals-native.yml)
-workflows test the engine (`npm run test:evals`). None of these workflows run paid model evaluations.
+workflows test the engine. Test Evals selects its tests from the diff, and Test Evals Native runs weekly and on manual
+dispatch. None of these workflows run paid model evaluations.
 
 When a fuzz step fails, Go writes the crashing input under that package's `testdata/fuzz/` directory on the runner, and
 the job uploads it as the `fuzz-crashers` artifact. That artifact is the only copy that outlives the run — the log gives
