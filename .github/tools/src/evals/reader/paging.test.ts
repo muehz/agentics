@@ -81,11 +81,11 @@ describe("header and footer", () => {
     assert.equal(footer(1, 1), "[packet-reader] end of page 1 of 1");
     assert.equal(
       footer(2, 3),
-      "[packet-reader] end of page 2 of 3 - INCOMPLETE: read page 3; stopping causes incomplete_read",
+      "[packet-reader] end of page 2 of 3 - INCOMPLETE: read page 3 before answering",
     );
     assert.equal(
       footer(1, 4),
-      "[packet-reader] end of page 1 of 4 - INCOMPLETE: read pages 2-4; stopping causes incomplete_read",
+      "[packet-reader] end of page 1 of 4 - INCOMPLETE: read pages 2-4 before answering",
     );
     assert.equal(
       footer(1, 4, false),

@@ -85,13 +85,13 @@ const releaseWaitMs = 10_000;
 const defaultScenarioTimeoutMs = 120_000;
 
 /**
- * The engines stage each provider call in a temporary directory with a random
- * name. The `shims` record already has it masked; a scenario whose streams
+ * The engines stage each provider call, and each subject conversation, in a
+ * temporary directory with a random name. The `shims` record already has it masked; a scenario whose streams
  * or files name the directory adds this mask to its own.
  */
 export const stageDirectoryMask: RegexMask = {
-  pattern: /agentics-evals-stage-[A-Z2-7]{26}/g,
-  replacement: "agentics-evals-stage-<ID>",
+  pattern: /(agentics-evals-stage|workdir)-[A-Z2-7]{26}/g,
+  replacement: "$1-<ID>",
 };
 /**
  * The `normalize` of a scenario whose provider leaves a descendant running.
@@ -309,7 +309,12 @@ export function shimServices(
         text
           .replaceAll(JSON.stringify(home).slice(1, -1), "<SHIMS>")
           .replaceAll(home, "<SHIMS>")
-          .replace(stageDirectoryMask.pattern, stageDirectoryMask.replacement);
+          .replace(stageDirectoryMask.pattern, stageDirectoryMask.replacement)
+          // A multi-turn subject names its own session.
+          .replace(
+            /[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/g,
+            "<SESSION>",
+          );
       return {
         env: installed.env,
         observationDeadlineMs,

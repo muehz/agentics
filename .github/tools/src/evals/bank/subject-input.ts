@@ -14,11 +14,14 @@
  *   turns is served whole, as a single turn.
  * - `%% independent` starts another conversation inside the current case. Its
  *   text is served with each of that conversation's turns.
- * - `%% alone` holds the text served for the current case when no case in the
- *   same call has a second turn, in place of the case's other text.
+ * - `%% alone` holds the whole text of a case that declares no turns and no
+ *   setup of its own. A case with `%% turn` blocks is served from those, because
+ *   every case runs in its own session.
  * - `%% file <path>` supplies a file for the subject to read, as one fenced
- *   block. Before a case's first turn it comes with every turn; after a
- *   `%% turn` it comes with that turn and the ones after it.
+ *   block whose contents are not parsed for directives. The file is at that
+ *   path in the working directory of each of the case's conversations: from
+ *   the start when it is declared before the case's first turn, and from its
+ *   turn onward when it is declared after a `%% turn`.
  * - `%% unsupplied <path>` states why the current case supplies no file at a
  *   path its assertions name. Nothing is served.
  */
@@ -48,13 +51,8 @@ export interface SubjectInputCase {
   /** Text served with every turn of every conversation in the case. */
   setup: string;
   conversations: SubjectInputConversation[];
-  /**
-   * Text served in place of `setup` and `conversations` when no case in the
-   * same call has a second turn. Empty when the case is served one way.
-   */
+  /** Text served as the whole case when it declares no conversations. */
   alone: string;
-  /** 1-based position in the whole scenario, which a chunk's slice keeps. */
-  position?: number;
   /** Files supplied with every turn of the case. */
   files?: SubjectInputFile[];
   /** Why the case supplies no file at a path, by path. */
@@ -192,8 +190,27 @@ export function parseSubjectInput(text: string): SubjectInput {
     return path;
   };
   const lines = text.split("\n");
+  // The fence opening a `%% file` block, until its closing line is read.
+  let fence: string | null = null;
+  let fenced = false;
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index]!.replace(/\r+$/, "");
+    // A supplied file can hold directive examples, so its fence is opaque.
+    if (fence !== null) {
+      body.push(line);
+      if (line.length >= fence.length && line === fence[0]!.repeat(line.length))
+        fence = null;
+      continue;
+    }
+    if (target?.kind === "file" && !fenced && line.trim() !== "") {
+      const open = /^(`{3,}|~{3,})[^`]*$/.exec(line);
+      fenced = true;
+      if (open !== null) {
+        fence = open[1]!;
+        body.push(line);
+        continue;
+      }
+    }
     if (!line.startsWith("%%")) {
       body.push(line);
       continue;
@@ -201,6 +218,7 @@ export function parseSubjectInput(text: string): SubjectInput {
     const match =
       directive.exec(line) ?? fail(index + 1, "unrecognized directive");
     flush();
+    fenced = false;
     start = index + 1;
     const name = match[1]!;
     if (name.startsWith("scenario ")) {
@@ -222,7 +240,6 @@ export function parseSubjectInput(text: string): SubjectInput {
         setup: "",
         conversations: [],
         alone: "",
-        position: scenario.cases.length + 1,
       };
       paths = new Set();
       scenario.cases.push(unit);
@@ -232,6 +249,11 @@ export function parseSubjectInput(text: string): SubjectInput {
     } else if (name.startsWith("file ")) {
       if (unit.alone !== "") fail(start, "%% file must come before %% alone");
       const path = declarePath(name.slice("file ".length).trim());
+      if (path.split("/")[0]!.toLowerCase() === "skills")
+        fail(
+          start,
+          `${path} is under skills/, which holds the evaluated skill`,
+        );
       const conversation = unit.conversations.at(-1);
       let files: SubjectInputFile[];
       if (conversation === undefined) files = unit.files ??= [];
@@ -277,16 +299,16 @@ export function formatSubjectInput(input: SubjectInput): string {
         throw new Error("subject text has a line starting with %%");
     blocks.push([`%% ${name}`, ...text].join("\n\n"));
   };
+  const addFiles = (files: readonly SubjectInputFile[] = []): void => {
+    for (const file of files) {
+      let fence = "```";
+      while (file.content.includes(fence)) fence += "`";
+      blocks.push(`%% file ${file.path}\n\n${fence}\n${file.content}${fence}`);
+    }
+  };
   for (const [name, scenario] of input) {
     blocks.push(`%% scenario ${name}`);
     if (scenario.lead !== "") add("lead", scenario.lead);
-    const addFiles = (files: readonly SubjectInputFile[] = []): void => {
-      for (const file of files) {
-        let fence = "```";
-        while (file.content.includes(fence)) fence += "`";
-        add(`file ${file.path}`, `${fence}\n${file.content}${fence}`);
-      }
-    };
     const addTurns = (conversation: SubjectInputConversation): void => {
       conversation.turns.forEach((turn, index) => {
         add("turn", turn);
@@ -330,77 +352,26 @@ export function sliceSubjectInput(
   return new Map(input).set(scenario, { lead: declared.lead, cases });
 }
 
-/** Where a subject's packet holds a file that `unit` supplies. */
-function suppliedPacketPath(
-  unit: SubjectInputCase,
-  file: SubjectInputFile,
-): string {
-  return `_files/case-${unit.position}/${file.path}`;
-}
-
-/** `text` followed by where to read `files`, or `text` alone when there are none. */
-function withFileList(
-  text: string,
-  unit: SubjectInputCase,
-  files: readonly SubjectInputFile[] = [],
-): string {
-  if (files.length === 0) return text;
-  const list = [
-    "Files supplied with this case, at these packet paths:",
-    "",
-    ...files.map(
-      (file) => `- \`${file.path}\`: \`${suppliedPacketPath(unit, file)}\``,
-    ),
-  ].join("\n");
-  return text === "" ? list : `${text}\n\n${list}`;
-}
-
-function allFiles(unit: SubjectInputCase): SubjectInputFile[] {
-  return [
-    ...(unit.files ?? []),
-    ...unit.conversations.flatMap((item) =>
-      (item.turnFiles ?? []).flatMap((files) => files ?? []),
-    ),
-  ];
-}
-
-/** Whether a call serves `unit` as one text holding all of it. */
-function servedWhole(unit: SubjectInputCase, multiTurn: boolean): boolean {
-  return (!multiTurn && unit.alone !== "") || unit.conversations.length === 0;
-}
-
-const hasSecondTurn = (declared: SubjectInputScenario): boolean =>
-  declared.cases.some((unit) =>
-    unit.conversations.some((item) => item.turns.length > 1),
-  );
-
 /**
- * Returns the files a subject can read on 1-based `turn` of a call serving
- * `input`, as byte strings by packet path. Pass `Infinity` for every file the
- * call supplies on any turn.
+ * The files `conversation` is supplied, by the 0-based index of the message
+ * they arrive with, or undefined when it is supplied none. A case's own files
+ * arrive with the first message of each of its conversations.
  */
-export function declaredScenarioFiles(
-  input: SubjectInput,
-  scenario: string,
-  turn: number,
-): Map<string, string> {
-  const files = new Map<string, string>();
-  const declared = input.get(scenario.trim());
-  if (declared === undefined) return files;
-  const multiTurn = hasSecondTurn(declared);
-  for (const unit of declared.cases) {
-    const visible = servedWhole(unit, multiTurn)
-      ? allFiles(unit)
-      : [
-          ...(unit.files ?? []),
-          ...unit.conversations.flatMap((item) =>
-            (item.turnFiles ?? []).slice(0, turn).flatMap((list) => list ?? []),
-          ),
-        ];
-    for (const file of visible)
-      files.set(suppliedPacketPath(unit, file), file.content);
-  }
-  return files;
+function suppliedByTurn(
+  unit: SubjectInputCase,
+  conversation: SubjectInputConversation,
+): ReadonlyMap<string, string>[] | undefined {
+  const byTurn = Array.from(
+    { length: Math.max(1, conversation.turns.length) },
+    (_, turn) =>
+      new Map(
+        [
+          ...(turn === 0 ? (unit.files ?? []) : []),
+          ...(conversation.turnFiles?.[turn] ?? []),
+        ].map((file) => [file.path, file.content]),
+      ),
+  );
+  return byTurn.some((files) => files.size > 0) ? byTurn : undefined;
 }
 
 function bankHeadings(bankText: string, scenario: string): string[] | null {
@@ -450,46 +421,38 @@ export function declaredScenarioTurns(
   const target = scenario.trim();
   const found = declaredScenario(bankText, target, input);
   if (found === null) return null;
-  const multiTurn = hasSecondTurn(found.declared);
   let position = 0;
   let maxTurns = 0;
   const units = found.declared.cases.map((unit) => {
-    const alone = !multiTurn && unit.alone !== "";
+    // Each case is served in its own session, so `%% alone` applies only to a
+    // case that has no other declared turns.
+    const alone = unit.conversations.length === 0 && unit.alone !== "";
     // A case without turns is one turn holding all of its text.
-    const whole = servedWhole(unit, multiTurn);
+    const whole = alone || unit.conversations.length === 0;
     const conversations: readonly SubjectInputConversation[] = whole
-      ? [
-          {
-            setup: "",
-            turns: [
-              withFileList(
-                alone ? unit.alone : unit.setup,
-                unit,
-                allFiles(unit),
-              ),
-            ],
-          },
-        ]
+      ? [{ setup: "", turns: [alone ? unit.alone : unit.setup] }]
       : unit.conversations;
     const cases = conversations.map((conversation, index) => {
       maxTurns = Math.max(maxTurns, conversation.turns.length);
+      const files = suppliedByTurn(unit, conversation);
       return {
         caseIndex: index + 1,
         label: null,
         sharedSetup: conversation.setup,
+        ...(files && { files }),
         turns: conversation.turns.map((text, turn) => ({
           turnIndex: turn + 1,
           fixtureBefore: "",
           userPrompt: "",
           fixtureAfter: "",
-          text: withFileList(text, unit, conversation.turnFiles?.[turn]),
+          text,
         })),
       };
     });
     return {
       subIndex: unit.heading === null ? 0 : ++position,
       heading: unit.heading,
-      sharedSetup: whole ? "" : withFileList(unit.setup, unit, unit.files),
+      sharedSetup: whole ? "" : unit.setup,
       cases,
       turns: cases.flatMap((item) => item.turns),
     };

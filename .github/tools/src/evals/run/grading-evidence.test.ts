@@ -104,10 +104,8 @@ test("the grader receives only frozen input and captured evidence", async (t) =>
   const frozen = await prepareGradingInput(packet, (source) =>
     stagePacket(source, { tempDir: async () => directory }),
   );
-  t.after(frozen.release);
   await writeFile(join(packet, "_eval/bank.md"), "Changed bank");
   await writeFile(join(packet, "_eval/rubric.md"), "Changed rubric");
-  await frozen.release();
   const bytes = Buffer.from([0x00, 0xff, 0x0a]);
   const declarations = [
     declared("outputs/result.txt", "result"),
@@ -130,7 +128,7 @@ test("the grader receives only frozen input and captured evidence", async (t) =>
 
   const mockGrade = async (request: Partial<ProviderRequest>) => {
     const grader = prepared.grader;
-    assert.notEqual(grader.packetDir, frozen.subject.packetDir);
+    assert.notEqual(grader.packetDir, packet);
     assert.equal(dirname(grader.packetDir), dirname(grader.promptFile));
     assert.deepEqual(Object.keys(request).sort(), [
       "artifactWrites",
@@ -350,8 +348,6 @@ test("the grader receives evaluated skill guidance, reader receipts, and only th
   const frozen = await prepareGradingInput(packet, (source) =>
     stagePacket(source, { tempDir: async () => directory }),
   );
-  t.after(frozen.release);
-  await frozen.release();
 
   const readerReceipts = {
     available: true,
@@ -616,14 +612,14 @@ test("grader evidence and MCP packet reader preserve non-ASCII UTF-8 glyphs acro
     "utf8",
   );
   const { directory, stdoutPath } = await retained(t, multiPageResponse);
-  const visibleBank = "## happy\n\n" + multiPageResponse + "\n";
+  const sent = "<context>\nA repo.\n</context>\n\n" + multiPageResponse;
   const prepared = await prepareGradingEvidence({
     frozen: {
       identity: { ...identity, configuration: "with_skill" },
       bank: utf8Bank,
       rubric,
     },
-    subjectTurns: [{ bank: Buffer.from(visibleBank) }],
+    subjectCases: [{ id: "s0", turns: [{ message: sent }] }],
     lane,
     stdoutPath,
   });
@@ -659,8 +655,9 @@ test("grader evidence and MCP packet reader preserve non-ASCII UTF-8 glyphs acro
     manifest.response_sha256,
     digest(Buffer.from(multiPageResponse)),
   );
-  assert.equal(manifest.turns[0].bank, visibleBank);
-  assert.equal(manifest.turns[0].sha256, digest(Buffer.from(visibleBank)));
+  assert.equal(manifest.cases[0].case, "s0");
+  assert.equal(manifest.cases[0].turns[0].message, sent);
+  assert.equal(manifest.cases[0].turns[0].sha256, digest(Buffer.from(sent)));
   assert.ok(served.pageCounts.get("_eval/subject-turns.json")! > 1);
   assert.ok(
     (served.pageCounts.get("_eval/subject-response.txt") ?? 0) >= 2,
@@ -700,30 +697,25 @@ test("grader evidence and MCP packet reader preserve non-ASCII UTF-8 glyphs acro
   assert.ok(oemMangled.includes("remains ? and selectable"));
 });
 
-test("multi-turn grading evidence stages the delimited transcript, full unstripped bank and rubric, and multi-turn grader note", async (t) => {
+test("grading evidence stages each case's conversation beside the unstripped bank and rubric", async (t) => {
   const { stdoutPath } = await retained(t, "unused single stdout");
   const fullBank = Buffer.from(
     [
       "## happy",
-      "Fixture facts: clean repo.",
-      "**Turn 1**",
-      "```",
-      "Ask before changing.",
-      "```",
+      "### Asks first",
       "Expected (turn 1): asks first.",
-      "**Turn 2**",
-      "```",
-      "Approved, proceed.",
-      "```",
       "Assertions:",
       "- **MT-1:** Asked before editing.",
       "- **MT-2:** Applied edit after approval.",
+      "### Declines",
+      "Assertions:",
+      "- **MT-3:** Declines.",
       "",
     ].join("\n"),
     "utf8",
   );
   const transcript = Buffer.from(
-    "=== TURN 1 ===\nMay I proceed with editing?\n\n=== TURN 2 ===\nApplied the edit as approved.",
+    "=== CASE s1 ===\n=== TURN 1 ===\nMay I proceed?\n\n=== TURN 2 ===\nApplied.\n\n=== CASE s2 ===\nNo.",
     "utf8",
   );
   const prepared = await prepareGradingEvidence({
@@ -735,24 +727,24 @@ test("multi-turn grading evidence stages the delimited transcript, full unstripp
     lane,
     stdoutPath,
     subjectResponse: transcript,
-    subjectWarnings: ["turn 2 warning"],
-    subjectTurns: [
-      { bank: Buffer.from("## happy\nAsk before changing.\n") },
+    subjectWarnings: ["[s1 turn 2] warning"],
+    subjectCases: [
       {
-        bank: Buffer.from(
-          "## happy\nAsk before changing.\nApproved, proceed.\n",
-        ),
+        id: "s1",
+        turns: [
+          { message: "Ask before changing." },
+          { message: "Approved, proceed." },
+        ],
       },
+      { id: "s2", turns: [{ message: "Delete the audit log." }] },
     ],
   });
   t.after(prepared.release);
 
-  assert.deepEqual(prepared.warnings, ["turn 2 warning"]);
+  assert.deepEqual(prepared.warnings, ["[s1 turn 2] warning"]);
   const graderPrompt = await readFile(prepared.grader.promptFile, "utf8");
-  assert.match(
-    graderPrompt,
-    /2 separate sequential turns, delimited by === TURN N === headers/i,
-  );
+  assert.match(graderPrompt, /=== CASE <id> ===/);
+  assert.match(graderPrompt, /=== TURN N ===/);
 
   const stage = await prepared.grader.stage(prepared.grader.packetDir);
   t.after(stage.release);
@@ -762,17 +754,27 @@ test("multi-turn grading evidence stages the delimited transcript, full unstripp
     await readFile(join(stage.dir, "_eval/subject-response.txt")),
     transcript,
   );
+  const manifest = JSON.parse(
+    await readFile(join(stage.dir, "_eval/subject-turns.json"), "utf8"),
+  );
+  assert.deepEqual(
+    manifest.cases.map((item: { case: string; turns: unknown[] }) => [
+      item.case,
+      item.turns.length,
+    ]),
+    [
+      ["s1", 2],
+      ["s2", 1],
+    ],
+  );
+  assert.equal(manifest.cases[0].turns[1].message, "Approved, proceed.");
+  assert.equal(manifest.cases[1].turns[0].message, "Delete the audit log.");
 });
 
-for (const [name, directive, supplied] of [
-  [
-    "the grader can read the files the subject was supplied",
-    "%% file config/schema.ts\n```\nSCHEMA-CONTENTS\n```\n",
-    true,
-  ],
+for (const [name, supplied] of [
+  ["the grader can read the files the subject was supplied", true],
   [
     "negative: a case that supplies no files adds none to the grader workspace",
-    "",
     false,
   ],
 ] as const)
@@ -791,13 +793,25 @@ for (const [name, directive, supplied] of [
       "## happy\n### First\nAssertions:\n- **result:** completed\n",
     );
     await writeFile(join(packet, "_eval/rubric.md"), rubric);
-    await writeFile(
-      join(packet, "_eval/subject-input.md"),
-      "%% scenario happy\n%% case\n### First\nRead the schema.\n" + directive,
-    );
     const frozen = await prepareGradingInput(packet);
-    t.after(frozen.release);
-    const prepared = await prepareGradingEvidence({ frozen, lane, stdoutPath });
+    const prepared = await prepareGradingEvidence({
+      frozen,
+      lane,
+      stdoutPath,
+      subjectCases: [
+        {
+          id: "s1",
+          turns: [
+            {
+              message: "Read the schema.",
+              ...(supplied && {
+                files: new Map([["config/schema.ts", "SCHEMA-CONTENTS\n"]]),
+              }),
+            },
+          ],
+        },
+      ],
+    });
     assert.ok(prepared, "expected an owned grader workspace");
     t.after(prepared.release);
     const stage = await prepared.grader.stage(prepared.grader.packetDir);
@@ -808,13 +822,16 @@ for (const [name, directive, supplied] of [
     const prompt = await readFile(prepared.grader.promptFile, "utf8");
     if (supplied) {
       assert.equal(
-        await readFile(
-          join(stage.dir, "_files/case-1/config/schema.ts"),
-          "utf8",
-        ),
+        await readFile(join(stage.dir, "_files/s1/config/schema.ts"), "utf8"),
         "SCHEMA-CONTENTS\n",
       );
-      assert.match(prompt, /Supplied files: the files under _files\//);
+      assert.match(prompt, /Supplied files: a case can put fixture files/);
+      const manifest = JSON.parse(
+        await readFile(join(stage.dir, "_eval/subject-turns.json"), "utf8"),
+      );
+      assert.deepEqual(manifest.cases[0].turns[0].files, [
+        "_files/s1/config/schema.ts",
+      ]);
     } else {
       assert.deepEqual(files, []);
       assert.doesNotMatch(prompt, /Supplied files:/);

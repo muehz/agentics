@@ -426,16 +426,17 @@ export async function runProvider(
       const prompt = await ops.readPrompt(request.promptFile);
       const readerParagraph =
         reader?.role === "grader" ? GRADER_READER_PARAGRAPH : READER_PARAGRAPH;
-      const assembled = reader
-        ? Buffer.concat([
-            prompt,
-            Buffer.from(readerParagraph),
-            Buffer.from(readerArtifactParagraph(request.artifactWrites)),
-            Buffer.from(
-              readerWorkspaceParagraph(request.workspaceExecution === true),
-            ),
-          ])
-        : prompt;
+      const assembled =
+        reader && reader.role !== "session"
+          ? Buffer.concat([
+              prompt,
+              Buffer.from(readerParagraph),
+              Buffer.from(readerArtifactParagraph(request.artifactWrites)),
+              Buffer.from(
+                readerWorkspaceParagraph(request.workspaceExecution === true),
+              ),
+            ])
+          : prompt;
       const framed =
         request.lane === "agy"
           ? Buffer.from(

@@ -25,7 +25,7 @@ session is Claude Code with a dispatch tool.
 
 ```
 import type { Redis } from "ioredis";
-import { TIER_LIMITS, type Tier } from "../config/tiers";
+import { TIER_LIMITS, type Tier } from "../../../config/tiers";
 import { refillAndTake } from "./scripts";
 
 export class TokenBucket {

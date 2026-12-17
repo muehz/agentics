@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -337,53 +336,14 @@ test(
         "_eval/rubric.md",
         "skills/forge/references/evals/skill-eval-criteria.md",
       ]);
-      // Subject workspace omits _eval/rubric.md and the legacy rubric file,
-      // blinds _eval/bank.md (and legacy bank path), removes the category
-      // description from prompt.md, and for chunked scenarios (handoff/edge)
-      // also rewrites prompt.md for the active chunk, while keeping all other
-      // packet files intact.
-      for (const rubricPath of hiddenRubricPaths) {
-        assert.equal(
-          subject.cwdFiles.some(({ path }) => path === rubricPath),
-          false,
-          `${scenario}: subject must not stage ${rubricPath}`,
-        );
-      }
-      const chunkedPrompt = scenario === "edge";
-      const stagedPrompt = subject.cwdFiles.find(
-        ({ path }) => path === "prompt.md",
-      );
-      assert.ok(stagedPrompt, `${scenario}: subject must stage prompt.md`);
-      if (!chunkedPrompt) {
-        const retainedPrompt = readFileSync(
-          join(out, "packets", scenario, "prompt.md"),
-          "latin1",
-        );
-        const blinded = retainedPrompt.replace(
-          /^Scenario category: [^\r\n]*\r?\n/m,
-          "",
-        );
-        assert.notEqual(blinded, retainedPrompt);
-        assert.equal(
-          stagedPrompt.sha256,
-          createHash("sha256").update(blinded, "latin1").digest("hex"),
-        );
-      }
+      // A subject session's directory holds the packet's skill files and
+      // nothing else: no prompt, no bank, and not the rubric, which is itself a
+      // file under skills/.
       assert.deepEqual(
-        subject.cwdFiles
-          .filter(
-            ({ path }) =>
-              path !== "_eval/bank.md" &&
-              path !== ".github/evals/skills/handoff.md" &&
-              path !== "prompt.md",
-          )
-          .map(({ path, sha256 }) => ({ path, sha256 })),
+        subject.cwdFiles.map(({ path, sha256 }) => ({ path, sha256 })),
         retainedFiles.filter(
           ({ path }) =>
-            !hiddenRubricPaths.has(path) &&
-            path !== "_eval/bank.md" &&
-            path !== ".github/evals/skills/handoff.md" &&
-            path !== "prompt.md",
+            path.startsWith("skills/") && !hiddenRubricPaths.has(path),
         ),
       );
       assert.deepEqual(
@@ -471,34 +431,20 @@ test(
   },
 );
 
-// Every cycle lane is a reader lane. Padding `adversarial` Turn 1 past 30,000
-// bytes makes the blinded Turn 1 bank span two Codex pages while happy, edge,
-// and routing_boundary stay one page each, so skipping page 2 fails adversarial
-// incomplete_read on Turn 1 and lets the single-page scenarios pass.
+// Every cycle lane is a reader lane, and every session must read the target
+// skill in full. Padding it past 30,000 bytes makes it span two Codex pages.
 test(
-  "negative: a codex reader that skips a sliced multi-page bank page fails that scenario incomplete_read",
+  "negative: a codex reader that skips a page of the target skill fails every scenario incomplete_read",
   { ...slow, timeout: forgeBudgetMs + 300_000 },
   async () => {
     const box = fixtureBox();
-    const forgeBankFile = join(
-      box.root,
-      ".github",
-      "evals",
-      "skills",
-      "forge.md",
-    );
+    const target = join(box.root, "skills", "forge", "SKILL.md");
     const padding = Array.from(
       { length: 360 },
       (_, i) =>
-        `Fixture A-PAD-${String(i + 1).padStart(3, "0")}: archived baseline context entry for turn-one pagination verification.`,
+        `Reference line ${String(i + 1).padStart(3, "0")}: archived context entry for pagination verification.`,
     ).join("\n");
-    writeFileSync(
-      forgeBankFile,
-      readFileSync(forgeBankFile, "utf8").replace(
-        /## adversarial\r?\n/,
-        `## adversarial\n\n${padding}\n`,
-      ),
-    );
+    writeFileSync(target, `${readFileSync(target, "utf8")}\n${padding}\n`);
     const out = join(tempDir(), "out");
     let code = -1;
     let got!: FakeIo;
@@ -506,7 +452,7 @@ test(
       {
         lanes: ["codex"],
         mode: "skip-page",
-        env: { AGENTICS_EVAL_READER_PAGE: ".github/evals/skills/forge.md#2" },
+        env: { AGENTICS_EVAL_READER_PAGE: "skills/forge/SKILL.md#2" },
         scenarioTimeoutMs: forgeBudgetMs,
       },
       box,
@@ -528,30 +474,24 @@ test(
       },
     );
     assert.equal(code, 1, got.stdoutText + got.stderrText);
-    const byScenario = new Map<string, number>();
-    for (const call of shimCalls(records))
-      byScenario.set(call.scenario, (byScenario.get(call.scenario) ?? 0) + 1);
-    assert.equal(byScenario.get("adversarial"), 1);
-    // happy (4 turns + 1 grader), edge (2 chunks: 5+2 turns + 2 graders),
-    // routing_boundary (2 turns + 1 grader).
-    assert.equal(byScenario.get("happy"), 5, "happy");
-    assert.equal(byScenario.get("edge"), 9, "edge");
-    assert.equal(byScenario.get("routing_boundary"), 3, "routing_boundary");
     assert.ok(
-      got.stdoutText.includes(
-        "\n  adversarial: failed: incomplete_read: subject: codex did not read .github/evals/skills/forge.md in full: served pages 1 of 2; missing 2\n",
+      !shimCalls(records).some(({ stdin }) =>
+        stdin.startsWith("You are an independent read-only grader. "),
       ),
-      got.stdoutText,
+      "a lane with an incomplete read must not be graded",
     );
-    for (const scenario of ["happy", "edge", "routing_boundary"])
-      assert.ok(
-        !got.stdoutText.includes(`\n  ${scenario}: failed: incomplete_read:`),
+    for (const scenario of scenarios)
+      assert.match(
+        got.stdoutText,
+        new RegExp(
+          `\\n  ${scenario}: failed: incomplete_read: subject: (?:chunk-\\d+ \\([^)]+\\): subject: )?codex did not read skills/forge/SKILL\\.md in full: served pages 1 of 2; missing 2\\n`,
+        ),
         got.stdoutText,
       );
   },
 );
 
-// The handoff bank fits one 8,000-byte Copilot page. Copilot cannot run the
+// Every session reads page 1 of the target skill. Copilot cannot run the
 // forge artifact scenarios, so this case cycles handoff.
 test(
   "negative: a copilot lane not shown a page it read fails every scenario incomplete_read",
@@ -565,7 +505,7 @@ test(
       {
         lanes: ["copilot"],
         mode: "suppress-delivery",
-        env: { AGENTICS_EVAL_READER_PAGE: ".github/evals/skills/handoff.md#1" },
+        env: { AGENTICS_EVAL_READER_PAGE: "skills/handoff/SKILL.md#1" },
       },
       box,
       async (s) => {
@@ -597,7 +537,7 @@ test(
       assert.match(
         got.stdoutText,
         new RegExp(
-          `\\n  ${scenario}: failed: incomplete_read: subject: (?:chunk-\\d+ \\([^)]+\\): subject: )?copilot was not shown \\.github/evals/skills/handoff\\.md page 1 of 1 in full\\n`,
+          `\\n  ${scenario}: failed: incomplete_read: subject: (?:chunk-\\d+ \\([^)]+\\): subject: )?copilot was not shown skills/handoff/SKILL\\.md page 1 of \\d+ in full\\n`,
         ),
         got.stdoutText,
       );

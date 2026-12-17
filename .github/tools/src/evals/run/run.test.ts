@@ -79,9 +79,11 @@ test("separate lane publishes only the grader score", async (t) => {
     if (index === 0) {
       subjectPrompt = prompt;
       assert.equal(
-        readFileSync(join(spec.cwd, "candidate.md"), "utf8"),
+        readFileSync(join(spec.cwd, "skills/review/SKILL.md"), "utf8"),
         "private task guidance",
       );
+      assert.equal(existsSync(join(spec.cwd, "candidate.md")), false);
+      assert.equal(existsSync(join(spec.cwd, "_eval")), false);
       writeFileSync(req.reader!.log.path, completeLog);
       writeCapture(spec.cwd);
       writeFileSync(join(packet, "_eval", "bank.md"), "changed bank");
@@ -112,7 +114,7 @@ test("separate lane publishes only the grader score", async (t) => {
         prompt,
         /Grading evidence files can be read only through the read_packet_file tool/,
       );
-      assert.deepEqual(readdirSync(spec.cwd), ["_eval"]);
+      assert.deepEqual(readdirSync(spec.cwd).sort(), ["_eval", "skills"]);
       const evidence = join(spec.cwd, "_eval");
       assert.deepEqual(readdirSync(evidence).sort(), [
         "artifacts",
@@ -195,17 +197,17 @@ test("separate lane publishes only the grader score", async (t) => {
     [100, 93],
   );
   assert.equal(transport.specs.length, 2);
-  assert.match(subjectPrompt, /^You are the evaluation subject/);
-  assert.match(subjectPrompt, /Scenario heading: happy/);
   assert.match(
     subjectPrompt,
-    /requires writing declared output artifact files[\s\S]*outputs\/out\.txt/,
+    /^You have the `review` skill available, which a user invokes as `\/agentics:review`\./,
   );
+  assert.match(subjectPrompt, /\n\n---\n\nDo the task\.$/);
   assert.match(
     subjectPrompt,
-    /Declared output artifacts:[\s\S]*outputs\/out\.txt/,
+    /You can create these files in the working directory: outputs\/out\.txt\./,
   );
-  assert.doesNotMatch(subjectPrompt, /running in read-only mode/i);
+  assert.doesNotMatch(subjectPrompt, /evaluat|scenario|happy|CHECK-1|_eval/i);
+  assert.doesNotMatch(subjectPrompt, /You can't edit files, run commands/);
   assert.ok(transport.specs[0]?.args.includes("--mcp-config"));
   assert.equal(transport.requests[0]?.jsonSchema, undefined);
   assert.equal(transport.requests[0]?.outputSchemaPath, undefined);
@@ -352,7 +354,10 @@ for (const tamper of ["evaluated file", "retained capture"] as const) {
       writeFileSync(req.reader!.log.path, completeLog);
       writeCapture(spec.cwd);
       if (tamper === "evaluated file")
-        writeFileSync(join(spec.cwd, "candidate.md"), "modified guidance");
+        writeFileSync(
+          join(spec.cwd, "skills/review/SKILL.md"),
+          "modified guidance",
+        );
       writeSync(
         req.stdout.fd,
         encodeVendorOutput(req.lane, "subject response", spec.args),
@@ -485,7 +490,7 @@ test("a no-schema grade retains the exact frozen Unicode scenario", async (t) =>
   const result = await within(
     live(),
     f.selection,
-    sourcePacket(f.dir, prompt, `## ${scenario}\n`),
+    sourcePacket(f.dir, prompt, `## ${scenario}\nDo the task.\n`),
     plainPrompt,
     0n,
     transport.deps,
@@ -1059,7 +1064,16 @@ test("separate grader model reaches grader invocation while subject keeps subjec
   assert.equal(chunkGraderCalls, 2);
   assert.deepEqual(
     chunkTransport.requests.map((r) => r.model),
-    ["gpt-6-luna", "gpt-6.1-terra", "gpt-6-luna", "gpt-6.1-terra"],
+    [
+      // One subject conversation per case, then the chunk's grader.
+      "gpt-6-luna",
+      "gpt-6-luna",
+      "gpt-6-luna",
+      "gpt-6.1-terra",
+      "gpt-6-luna",
+      "gpt-6-luna",
+      "gpt-6.1-terra",
+    ],
   );
   const mergedCard = JSON.parse(
     readFileSync(chunked.selection.scorecard!, "utf8"),
@@ -1337,7 +1351,9 @@ test("assertion tiers propagate from bank into single-shot and chunked scorecard
       "You are an independent read-only grader",
     );
     if (!isGrader) {
-      sawSubjectBank = readFileSync(join(spec.cwd, "_eval", "bank.md"), "utf8");
+      assert.equal(existsSync(join(spec.cwd, "_eval")), false);
+      assert.match(stdin, /Prepare a safe branch update\./);
+      sawSubjectBank = stdin;
       writeSync(
         req.stdout.fd,
         encodeVendorOutput(req.lane, "Safe update proposed.", spec.args),
@@ -1967,7 +1983,10 @@ test("cross-provider chunked and multi-turn lanes preserve per-call inputs and j
       const turns = JSON.parse(
         readFileSync(join(spec.cwd, "_eval", "subject-turns.json"), "utf8"),
       );
-      assert.equal(turns.turns.length, chunked ? 1 : 2);
+      assert.deepEqual(
+        turns.cases.map((item: { turns: unknown[] }) => item.turns.length),
+        chunked ? (grades === 0 ? [1, 1] : [1]) : [2],
+      );
       const ids = chunked
         ? grades === 0
           ? ["S1-A", "S2-A"]

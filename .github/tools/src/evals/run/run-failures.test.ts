@@ -95,7 +95,7 @@ test("negative: requested_model is the engine's model", async (t) => {
   assert.equal(f.published[0]?.card.reportedModel, "x-reported");
 });
 
-test("an injected staging opens the packet source and the parent of all three stages", async (t) => {
+test("an injected staging opens the packet source and the parent of every stage", async (t) => {
   const f = lane(t, "claude", {
     model: "claude-haiku-5-5",
     executable: "claude",
@@ -112,10 +112,14 @@ test("an injected staging opens the packet source and the parent of all three st
       return plainStaging.openParent!(dir);
     },
   };
-  const staged: string[] = [];
+  const sent: string[] = [];
   const { transport } = fake((req, index) => {
-    if (index === 0)
-      staged.push(readFileSync(join(req.packetDir, "candidate.md"), "utf8"));
+    if (index === 0) {
+      assert.equal(existsSync(join(req.packetDir, "candidate.md")), false);
+      assert.equal(existsSync(join(req.packetDir, "_eval")), false);
+      assert.equal(existsSync(join(req.packetDir, "prompt.md")), false);
+      sent.push(readFileSync(req.promptFile, "utf8"));
+    }
     return { text: index === 0 ? "subject response" : cardBody("claude") };
   });
   const result = await runFixture(
@@ -128,9 +132,11 @@ test("an injected staging opens the packet source and the parent of all three st
   );
   assert.equal(result.err, null);
   assert.deepEqual(sources, [join(f.dir, "packet")]);
-  // The packet stage, the framed prompt stage and the grader evidence stage.
-  assert.equal(parents.length, 3);
-  assert.deepEqual(staged, ["private task guidance"]);
+  // The packet stage, the conversation's directory, its message and the
+  // grader evidence stage.
+  assert.equal(parents.length, 4);
+  assert.equal(sent.length, 1);
+  assert.match(sent[0]!, /---\n\nDo the task\.$/);
   assert.equal(f.published.length, 1);
 });
 
@@ -918,7 +924,7 @@ test("request carries the caller's environment, hook and cleanup budget, and wit
   await runFixture(live(), f.selection, f.dir, plainPrompt, 1n, { transport });
   const sent = requests[0]!;
   assert.notEqual(sent.packetDir, f.dir);
-  assert.match(sent.promptFile, /subject\.md$/);
+  assert.match(sent.promptFile, /message\.md$/);
   assert.equal(existsSync(sent.packetDir), false);
   assert.equal(existsSync(sent.promptFile), false);
   // One nanosecond must stay a positive budget at the launch boundary.
@@ -1250,9 +1256,11 @@ test("bank review withholds unexercised assertions without retry or automatic cr
     );
     const transport = managed((req, spec, index) => {
       const prompt = readFileSync(spec.stdin.file, "utf8");
-      const bank = readFileSync(join(spec.cwd, "_eval/bank.md"), "utf8");
-      if (!index) assert.doesNotMatch(bank, /offline|cached/);
-      else {
+      if (!index) {
+        assert.match(prompt, /Check this draft\./);
+        assert.doesNotMatch(prompt, /offline|cached/);
+      } else {
+        const bank = readFileSync(join(spec.cwd, "_eval/bank.md"), "utf8");
         assert.match(bank, /cached/);
         assert.match(prompt, /subject-turns\.json/);
         assert.match(prompt, /set that assertion's invalid to "UNEXERCISED:/);
@@ -1509,28 +1517,26 @@ test("a complete reader log publishes the card, and within sends the reader", as
   assert.equal(hasFailureRecord(f), false);
 });
 
-test("a complete receipt for other bank bytes stops before grading", async (t) => {
-  const { f, err, requests } = await readerRun(
+test("the bank is not required reading: a log that never serves it publishes the card", async (t) => {
+  const { f, err } = await readerRun(
     t,
     "codex",
-    completeLog.replaceAll(sha, "b".repeat(64)),
+    startRecord + served(target, 1, 1),
   );
-  assert.match(err?.message ?? "", /bank receipt mismatch for turn 1/);
-  assert.equal(requests.length, 1);
-  assert.equal(f.published.length, 0);
+  assert.equal(err, null);
+  assert.equal(f.published.length, 1);
 });
 
-test("negative: a skipped bank page is an incomplete_read with the coverage message", async (t) => {
-  const log =
-    startRecord +
-    served(target, 1, 1) +
-    served(bankPath, 1, 2) +
-    served(rubric, 1, 1);
-  const { f, err } = await readerRun(t, "codex", log);
+test("negative: a skipped target page is an incomplete_read with the coverage message", async (t) => {
+  const { f, err } = await readerRun(
+    t,
+    "codex",
+    startRecord + served(target, 1, 2),
+  );
   assert.equal(kindOf(err), FailureKind.IncompleteRead);
   assert.equal(
     err?.message,
-    `subject: codex did not read ${bankPath} in full: served pages 1 of 2; missing 2`,
+    `subject: codex did not read ${target} in full: served pages 1 of 2; missing 2`,
   );
   assert.equal(f.published.length, 0);
   assert.equal(failureRecord(f)["diagnostic"], err?.message);
@@ -1628,12 +1634,12 @@ test("negative: a copilot lane not shown a served page is an incomplete_read", a
 });
 
 test("negative: coverage is checked before delivery", async (t) => {
-  const log = startRecord + served(target, 1, 1) + served(rubric, 1, 1);
+  const log = startRecord + served(target, 1, 2);
   const { err } = await readerRun(t, "copilot", log);
   assert.equal(kindOf(err), FailureKind.IncompleteRead);
   assert.equal(
     err?.message,
-    `subject: copilot did not read ${bankPath}: no page served`,
+    `subject: copilot did not read ${target} in full: served pages 1 of 2; missing 2`,
   );
 });
 

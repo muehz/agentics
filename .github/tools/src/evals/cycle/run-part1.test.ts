@@ -111,24 +111,19 @@ test("default legacy cycle scores the frozen inputs with a separate grader", asy
               "prompt.md",
               "Edited prompt without reader instructions.\n",
             );
-            assert.match(
-              readFileSync(req.promptFile, "utf8"),
-              /evaluation subject/,
-            );
-            const subjectBank = readFileSync(
-              path.join(req.packetDir, bank),
-              "utf8",
-            );
-            assert.ok(subjectBank.includes("Happy request."));
-            assert.ok(!subjectBank.includes("Correct behavior:"));
-            assert.ok(!subjectBank.includes("## edge"));
+            const sent = readFileSync(req.promptFile, "utf8");
+            assert.ok(sent.includes("Happy request."));
+            assert.ok(!sent.includes("Correct behavior:"));
+            assert.ok(!sent.includes("## edge"));
           }
-          const stagedBank = readFileSync(
-            path.join(req.packetDir, "_eval", "bank.md"),
-            "utf8",
-          );
           if (stage === "grader") {
-            assert.equal(stagedBank, sliceBankScenario(pinnedBank, scenario));
+            assert.equal(
+              readFileSync(
+                path.join(req.packetDir, "_eval", "bank.md"),
+                "utf8",
+              ),
+              sliceBankScenario(pinnedBank, scenario),
+            );
             assert.equal(
               readFileSync(
                 path.join(req.packetDir, "_eval", "rubric.md"),
@@ -137,12 +132,7 @@ test("default legacy cycle scores the frozen inputs with a separate grader", asy
               rubric,
             );
           } else {
-            assert.ok(stagedBank.includes(`## ${scenario}`));
-            assert.ok(!stagedBank.includes("Correct behavior:"));
-            assert.equal(
-              existsSync(path.join(req.packetDir, "_eval", "rubric.md")),
-              false,
-            );
+            assert.equal(existsSync(path.join(req.packetDir, "_eval")), false);
           }
           const delivery = readEveryPage(req);
           const response = JSON.stringify({
