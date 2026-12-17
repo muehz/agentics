@@ -376,6 +376,36 @@ test("preflight snapshots skills guidance and strips legacy evaluator framing fo
   }
 });
 
+test("negative: the subject prompt omits the category description", async (t) => {
+  for (const eol of ["\n", "\r\n"]) {
+    const f = await fixture(t);
+    const description =
+      "a request that borders a neighboring skill; verify this skill defers";
+    await writeFile(
+      join(f.packet, "prompt.md"),
+      [
+        "You are a READ-ONLY evaluator for the Agentics `demo` skill. Do NOT modify any files.",
+        "Target: skills/demo/SKILL.md - read it in full first",
+        "Pinned scenario bank: _eval/bank.md",
+        "Scenario heading: happy",
+        `Scenario category: HAPPY - ${description}`,
+        "Rubric: _eval/rubric.md",
+        'The asset must be exactly "skills/demo/SKILL.md".',
+        "",
+      ].join(eol),
+    );
+    const inputs = await prepareGradingInput(f.packet, f.stage);
+    try {
+      const framed = await readFile(inputs.subject.promptFile, "utf8");
+      assert.doesNotMatch(framed, /Scenario category|defers/);
+      assert.match(framed, /Scenario heading: happy/);
+      assert.ok(inputs.prompt.toString("utf8").includes(description));
+    } finally {
+      await inputs.release();
+    }
+  }
+});
+
 test("read-only subject prompt strips dangling Do NOT modify line and instructs full verbatim outputs", async (t) => {
   const f = await fixture(t);
   await writeFile(

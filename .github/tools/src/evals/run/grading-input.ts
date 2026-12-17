@@ -132,6 +132,8 @@ function subjectInstructions(
       /^Provider: exactly one of[^\r\n]*\r?\nModel: the model you are running as[^\r\n]*\r?\n/m,
       "",
     )
+    // The description states what the category tests for.
+    .replace(/^Scenario category: [^\r\n]*\r?\n/m, "")
     .replace(/^Rubric: [^\r\n]*\r?\n/gm, "")
     .replace(/^Grading runner: [^\r\n]*\r?\n/gm, "")
     .replace(

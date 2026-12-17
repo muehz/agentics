@@ -69,12 +69,13 @@ function served(bank: string): { view: string; text: string }[] {
       if (parsed === null) continue;
       const turns = Math.max(1, parsed.maxTurns);
       for (let turn = 1; turn <= turns; turn++) {
-        const staged =
+        const staged: string | null =
           turns === 1
             ? stripBankForSubject(slice, scenario)
             : renderSubjectBankForTurn(parsed, turn);
         // Packet readers blind the staged text a second time.
-        const text = staged && stripBankForSubject(staged, scenario);
+        const text: string | null =
+          staged && stripBankForSubject(staged, scenario);
         assert.ok(text, `${label} turn ${turn} rendered nothing`);
         views.push({ view: `${label} turn ${turn}`, text });
       }
@@ -142,7 +143,7 @@ const regressions: [string, string[], string][] = [
 for (const [name, grading, secret] of regressions)
   test(`negative: ${name} stays hidden`, () => {
     const view = stripBankForSubject(withGrading(...grading), "happy");
-    assert.ok(view?.includes("Review the draft."));
+    assert.ok(view !== null && view.includes("Review the draft."));
     assert.ok(!view.includes(secret), view);
   });
 

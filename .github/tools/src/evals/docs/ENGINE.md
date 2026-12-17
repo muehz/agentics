@@ -297,8 +297,11 @@ line such as `When the assistant finishes, the user adds:` introduces the next p
 sole trailing generic `Fixture facts:` block applies from the start. Give later facts an explicit turn marker and a
 named fixture such as `Fixture T2:`. The renderer hides author paragraphs such as `Tests the … boundary` and
 `What this scenario pins …`. When the first follows a heading, it also hides the subtitle after `: ` in the heading and
-prompt roster. Use an explicit `Input:` label to resume after grading prose. A wrapped line beginning with the word
-“input” stays hidden. Arbitrary prose can still disclose answers. Review each rendered turn before running a new bank.
+prompt roster. Use an explicit `Input:` label to resume after grading prose. A wrapped grading line stays hidden when it
+begins with a lowercase word such as `context`, with the word “input”, or inside an assertion. When grading prose quotes
+a later user message as a code span on the line after `the user says`, the message is served and the prose after it is
+not. The subject’s copy of the packet prompt omits the category description. Arbitrary prose can still disclose answers.
+Review each rendered turn before running a new bank.
 
 Give each required variant a visible request and all prerequisite facts in time, using a separate case and prompt fence
 where appropriate. A variant described only in the answer key is unexercised.
