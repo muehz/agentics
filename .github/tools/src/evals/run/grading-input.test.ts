@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import {
   mkdir,
   mkdtemp,
@@ -11,13 +12,17 @@ import {
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { test, type TestContext } from "node:test";
+import { fileURLToPath } from "node:url";
+import { sliceBankSubScenarios } from "../bank/structure.ts";
 import { parseScenarioTurns } from "../bank/subject.ts";
+import { mustConfigurationContext } from "../packet/identity.ts";
 import { maxRawOutputBytes } from "../provider/redaction.ts";
 import { stagePacket, type StageOverrides } from "../provider/stage.ts";
 import { requiredSet } from "../reader/coverage.ts";
 import { plainStaging } from "../testing/plain-stage.ts";
 import {
   formatTurnContextPrompt,
+  prepareChunkGradingInput,
   prepareGradingInput,
   prepareTurnGradingInput,
 } from "./grading-input.ts";
@@ -376,11 +381,103 @@ test("preflight snapshots skills guidance and strips legacy evaluator framing fo
   }
 });
 
-test("negative: the subject prompt omits the category description", async (t) => {
+/** Everything the packet reader lists and serves from a staged subject directory. */
+function readerText(dir: string, log: string): string {
+  const serve = (calls: { name: string; arguments: object }[]): string[] => {
+    const result = spawnSync(
+      process.execPath,
+      [
+        fileURLToPath(new URL("../reader/server.ts", import.meta.url)),
+        "--root",
+        dir,
+        "--page-bytes",
+        "30000",
+        "--log",
+        log,
+      ],
+      {
+        encoding: "utf8",
+        input: calls
+          .map(
+            (params, id) =>
+              JSON.stringify({
+                jsonrpc: "2.0",
+                id,
+                method: "tools/call",
+                params,
+              }) + "\n",
+          )
+          .join(""),
+      },
+    );
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout
+      .trim()
+      .split("\n")
+      .map(
+        (line) =>
+          (
+            JSON.parse(line) as {
+              result: { content: { text: string }[] };
+            }
+          ).result.content[0]!.text,
+      );
+  };
+  const list = serve([{ name: "list_packet_files", arguments: {} }])[0]!;
+  const paths = list.split("\n").map((row) => row.split("\t")[0]!);
+  assert.ok(paths.includes("_eval/bank.md"), list);
+  return [
+    list,
+    ...serve(
+      paths.map((path) => ({
+        name: "read_packet_file",
+        arguments: { path, page: 1 },
+      })),
+    ),
+  ].join("\n");
+}
+
+async function directoryText(dir: string): Promise<string> {
+  const entries = await readdir(dir, { recursive: true, withFileTypes: true });
+  const files = entries.filter((entry) => entry.isFile());
+  return (
+    await Promise.all(
+      files.map((entry) =>
+        readFile(join(entry.parentPath, entry.name), "utf8"),
+      ),
+    )
+  ).join("\n");
+}
+
+test("negative: no subject copy of the packet carries the category description", async (t) => {
   for (const eol of ["\n", "\r\n"]) {
     const f = await fixture(t);
     const description =
       "a request that borders a neighboring skill; verify this skill defers";
+    const bank = [
+      "## happy",
+      "### First",
+      "```",
+      "Start the task.",
+      "```",
+      "The second user turn:",
+      "```",
+      "Continue the task.",
+      "```",
+      "Expected: finishes.",
+      "### Second",
+      "```",
+      "Start the other task.",
+      "```",
+      "Expected: finishes.",
+      "",
+    ].join(eol);
+    const context = mustConfigurationContext("- other: a sibling\n", {
+      key: "happy",
+      desc: description,
+    });
+    await writeFile(join(f.packet, "_eval/bank.md"), bank);
+    await writeFile(join(f.packet, "_eval/context.json"), context);
     await writeFile(
       join(f.packet, "prompt.md"),
       [
@@ -394,15 +491,44 @@ test("negative: the subject prompt omits the category description", async (t) =>
         "",
       ].join(eol),
     );
-    const inputs = await prepareGradingInput(f.packet, f.stage);
-    try {
-      const framed = await readFile(inputs.subject.promptFile, "utf8");
+    const inputs = await prepareGradingInput(f.packet);
+    t.after(inputs.release);
+    const turn = await prepareTurnGradingInput({
+      templatePacketDir: inputs.subject.packetDir,
+      fullFrozen: inputs,
+      parsedTurns: parseScenarioTurns(bank, "happy")!,
+      turnNumber: 2,
+      priorResponses: [{ turnNumber: 1, response: "Started." }],
+      artifactWrites: [],
+    });
+    t.after(turn.release);
+    const chunk = await prepareChunkGradingInput(
+      inputs.subject.packetDir,
+      inputs,
+      sliceBankSubScenarios(bank, "happy", 1)![1]!,
+    );
+    t.after(chunk.release);
+
+    for (const { subject } of [inputs, turn, chunk]) {
+      const framed = await readFile(subject.promptFile, "utf8");
       assert.doesNotMatch(framed, /Scenario category|defers/);
       assert.match(framed, /Scenario heading: happy/);
-      assert.ok(inputs.prompt.toString("utf8").includes(description));
-    } finally {
-      await inputs.release();
+      const staged = await directoryText(subject.packetDir);
+      assert.match(staged, /Scenario heading: happy/);
+      assert.doesNotMatch(staged, /Scenario category|defers/);
+      const served = readerText(
+        subject.packetDir,
+        join(f.temp, "..", "reader.jsonl"),
+      );
+      assert.doesNotMatch(served, /context\.json|defers/);
     }
+    // The grader's inputs keep the packet as frozen.
+    assert.ok(inputs.prompt.toString("utf8").includes(description));
+    assert.ok(chunk.prompt.toString("utf8").includes(description));
+    assert.deepEqual(
+      await readFile(join(f.packet, "_eval/context.json")),
+      context,
+    );
   }
 });
 

@@ -329,9 +329,17 @@ function isSubjectSectionStart(
   if (isGradingSectionStart(raw, assertionIds)) return false;
   // A line wrap in a grading paragraph can begin with any of these words
   // ("context, and runs ...", "the second turn the number is ..."). Lowercase
-  // text reopens the subject view only when it is punctuated as a label.
+  // text reopens the subject view only when it is punctuated as a label. A
+  // fixture or trace label can name its ID in uppercase (`fixture B:`); other
+  // uppercase words stay excluded because a wrapped "context from PR 12:" is
+  // still grading prose.
   const lead = stripMarkdownWrappers(trimmed.replace(/^#{4,6}\s+/, ""));
-  if (/^[a-z]/.test(lead) && !/^[a-z][a-z0-9_ -]*(?:\*\*|__)?\s*:/.test(lead))
+  if (
+    /^[a-z]/.test(lead) &&
+    !/^(?:[a-z][a-z0-9_ -]*|(?:fixture|trace)\s+[A-Z0-9][A-Z0-9_-]*)(?:\*\*|__)?\s*:/.test(
+      lead,
+    )
+  )
     return false;
   if (subjectFixtureStartPattern.test(trimmed)) {
     const label = stripMarkdownWrappers(trimmed.replace(/^#{4,6}\s+/, ""));
@@ -354,23 +362,59 @@ const danglingUserMessageLeadPattern =
 
 /**
  * Finds the last line of a code-span user message that the introducer at
- * `rawLines[idx]` quotes on the following lines, or null when it quotes none.
+ * `rawLines[idx]` quotes on the following lines. A code span closes at the
+ * first backtick run as long as the one that opened it. Returns
+ * `"unterminated"` when a span opens and its paragraph never closes it, and
+ * null when the introducer quotes no message.
  */
 function quotedUserMessageEnd(
   rawLines: readonly string[],
   idx: number,
-): number | null {
+): number | "unterminated" | null {
   if (!danglingUserMessageLeadPattern.test(trimSpace(rawLines[idx]!)))
     return null;
-  if (!trimSpace(rawLines[idx + 1] ?? "").startsWith("`")) return null;
-  let ticks = 0;
+  const opener = /^`+/.exec(trimSpace(rawLines[idx + 1] ?? ""))?.[0];
+  if (opener === undefined) return null;
   for (let end = idx + 1; end < rawLines.length; end++) {
     const line = trimSpace(rawLines[end]!);
-    if (line === "") return null;
-    ticks += line.split("`").length - 1;
-    if (ticks % 2 === 0) return end;
+    if (line === "") break;
+    const text = end === idx + 1 ? line.slice(opener.length) : line;
+    const runs = text.match(/`+/g) ?? [];
+    if (runs.some((run) => run.length === opener.length)) return end;
   }
-  return null;
+  // Three or more backticks can open a fenced block, which may hold blank
+  // lines and is served by the ordinary fence handling.
+  return opener.length < 3 ? "unterminated" : null;
+}
+
+const standaloneUserMessageLeadPattern =
+  /^the\s+user\s+(?:replies|answers|says|responds|pushes|adds|then\s+sends)$/i;
+
+/**
+ * Finds the last line of the user message quoted by a lowercase introducer at
+ * `rawLines[idx]`, or null. A wrapped grading line can begin with the same
+ * words, so the introducer must be a whole line that starts a sentence, and
+ * the code span must be all that follows it.
+ */
+function standaloneQuotedUserMessageEnd(
+  rawLines: readonly string[],
+  idx: number,
+): number | null {
+  if (!standaloneUserMessageLeadPattern.test(trimSpace(rawLines[idx]!)))
+    return null;
+  const previous = trimSpace(rawLines[idx - 1] ?? "");
+  if (previous !== "" && !/[.!?][)"'*_`]*$/.test(previous)) return null;
+  const end = quotedUserMessageEnd(rawLines, idx);
+  if (typeof end !== "number") return null;
+  const quoted = rawLines
+    .slice(idx + 1, end + 1)
+    .map(trimSpace)
+    .join("\n");
+  const opener = /^`+/.exec(quoted)![0];
+  const span = new RegExp(
+    `^${opener}[\\s\\S]*?(?<!\`)${opener}(?!\`)[.!?]?`,
+  ).exec(quoted);
+  return span?.[0] === quoted ? end : null;
 }
 
 const caseScopeIdPattern = /\b(case|leg|branch|part|session)\s+([A-Z0-9]+)\b/i;
@@ -972,8 +1016,13 @@ function stripSectionBodyLines(
       // served, and the grading prose after it stays hidden.
       const quotedEnd = resumesSubject
         ? quotedUserMessageEnd(rawLines, idx)
-        : null;
-      if (quotedEnd !== null) {
+        : inAssertionItem
+          ? null
+          : standaloneQuotedUserMessageEnd(rawLines, idx);
+      // Without the closing run there is no telling where the message ends
+      // and the grading prose resumes.
+      if (quotedEnd === "unterminated") resumesSubject = false;
+      if (typeof quotedEnd === "number") {
         if (kept.length > 0 && trimSpace(kept.at(-1)!) !== "") kept.push("");
         for (; idx <= quotedEnd; idx++) {
           kept.push(rawLines[idx]!.replace(/\r+$/, ""));

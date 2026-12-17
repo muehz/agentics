@@ -300,8 +300,8 @@ named fixture such as `Fixture T2:`. The renderer hides author paragraphs such a
 prompt roster. Use an explicit `Input:` label to resume after grading prose. A wrapped grading line stays hidden when it
 begins with a lowercase word such as `context`, with the word “input”, or inside an assertion. When grading prose quotes
 a later user message as a code span on the line after `the user says`, the message is served and the prose after it is
-not. The subject’s copy of the packet prompt omits the category description. Arbitrary prose can still disclose answers.
-Review each rendered turn before running a new bank.
+not. The subject’s copies of the packet prompt omit the category description, and its packet omits `_eval/context.json`,
+which repeats it. Arbitrary prose can still disclose answers. Review each rendered turn before running a new bank.
 
 Give each required variant a visible request and all prerequisite facts in time, using a separate case and prompt fence
 where appropriate. A variant described only in the answer key is unexercised.

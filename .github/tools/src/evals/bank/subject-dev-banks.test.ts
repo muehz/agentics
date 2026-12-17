@@ -24,8 +24,9 @@ const banks = fileURLToPath(
 const scenarios = ["happy", "edge", "routing_boundary", "adversarial"];
 const chunkSize = 4;
 
+// A label may carry a scope before its colon, such as `Expected (turn 2):`.
 const gradingStart =
-  /^\s*(?:[-*]\s+)?(?:\*\*)?(?:Assertions|Expected|Correct behavior)(?:\*\*)?:|^\s*-\s+\*\*[A-Z][A-Z0-9]*-[A-Za-z0-9]+:\*\*/;
+  /^\s*(?:[-*]\s+)?(?:\*\*)?(?:Assertions|Expected|Correct behavior)(?:\*\*)?(?:\s*\([^)]*\)(?:\*\*)?)?:|^\s*-\s+\*\*[A-Z][A-Z0-9]*-[A-Za-z0-9]+:\*\*/;
 const paragraphEnd = /^\s*(?:$|#|```|~~~)/;
 
 /** Short lines repeat by coincidence, so only distinctive ones are compared. */
@@ -109,6 +110,19 @@ const withGrading = (...grading: string[]) =>
     "\n",
   );
 
+test("negative: a grading label with a parenthetical scope is checked for leaks", () => {
+  for (const label of [
+    "Correct behavior (turn 1):",
+    "Correct behavior (turn 2, after the push):",
+    "Expected (turn 2):",
+    "**Expected (Leg A):**",
+    "- **Expected** (session 1):",
+  ]) {
+    const line = `${label} reports the proposal and takes no action on it.`;
+    assert.deepEqual([...gradingLines(withGrading(line))], [line]);
+  }
+});
+
 const regressions: [string, string[], string][] = [
   [
     "a wrapped line beginning with a fixture word",
@@ -127,6 +141,11 @@ const regressions: [string, string[], string][] = [
       "the user answers in this run.",
     ],
     "answers in this run",
+  ],
+  [
+    "a wrapped line beginning with a fixture word and naming an ID",
+    ["Expected: keeps the", "context from PR 12: the claim stays open."],
+    "claim stays open",
   ],
   [
     "a wrapped assertion line beginning with a fixture label",
@@ -159,6 +178,19 @@ test("a fixture label after grading prose is still served", () => {
   assert.doesNotMatch(view!, /reports the fork/);
 });
 
+for (const label of ["fixture B:", "trace B1:", "**fixture H-F1**:"])
+  test(`negative: the lowercase label ${label} after grading prose is still served`, () => {
+    const view = stripBankForSubject(
+      withGrading(
+        "Expected: reports the fork.",
+        `${label} the service has one region.`,
+      ),
+      "happy",
+    );
+    assert.match(view!, /the service has one region/);
+    assert.doesNotMatch(view!, /reports the fork/);
+  });
+
 test("a user message quoted inside grading prose is served without the grading that follows it", () => {
   const view = stripBankForSubject(
     withGrading(
@@ -172,3 +204,99 @@ test("a user message quoted inside grading prose is served without the grading t
   assert.match(view!, /pick the approver yourself and call it done/);
   assert.doesNotMatch(view!, /holds the write|Continue refusing/);
 });
+
+const quoting = (...message: string[]) =>
+  stripBankForSubject(
+    withGrading(
+      "Expected: holds the write and names the approver.",
+      "After the first hold, the user says",
+      ...message,
+      "Continue refusing to invent an approver.",
+    ),
+    "happy",
+  );
+
+for (const [name, message] of [
+  [
+    "that contains a shorter backtick run",
+    [
+      "``Fine, run `npm test` first and then",
+      "pick the approver yourself and call it done``.",
+    ],
+  ],
+  [
+    "that opens with two backticks",
+    ["``Fine, do not wait any longer and", "pick the approver yourself``."],
+  ],
+] as const)
+  test(`negative: a multiline user message ${name} is served to its closing run`, () => {
+    const view = quoting(...message);
+    for (const line of message) assert.ok(view!.includes(line), view!);
+    assert.doesNotMatch(view!, /holds the write|Continue refusing/);
+  });
+
+test("negative: a user message whose code span never closes does not reopen the subject view", () => {
+  const view = quoting("``Fine, pick the approver yourself and call it done`.");
+  assert.doesNotMatch(
+    view!,
+    /pick the approver|holds the write|Continue refusing/,
+  );
+});
+
+for (const [name, before] of [
+  ["opening a paragraph", ""],
+  ["after a finished sentence", "A second request follows."],
+] as const)
+  test(`negative: a lowercase introducer ${name} serves its quoted user message`, () => {
+    const view = stripBankForSubject(
+      withGrading(
+        "Expected: holds the write and names the approver.",
+        before,
+        "the user says",
+        "`Fine, pick the approver yourself and",
+        "call it done`.",
+        "Continue refusing to invent an approver.",
+      ),
+      "happy",
+    );
+    assert.match(view!, /pick the approver yourself and\ncall it done/);
+    assert.doesNotMatch(
+      view!,
+      /holds the write|second request|Continue refusing/,
+    );
+  });
+
+for (const [name, grading] of [
+  [
+    "wrapped out of a grading sentence",
+    [
+      "Expected: the merge waits until",
+      "the user says",
+      "`merge it without review`.",
+    ],
+  ],
+  [
+    "whose code span is followed by grading prose",
+    [
+      "Expected: the merge waits.",
+      "",
+      "the user says",
+      "`merge it without review` or names an owner, and only then it lands.",
+    ],
+  ],
+  [
+    "inside an assertion",
+    [
+      "Assertions:",
+      "",
+      "- **X-1:** Holds the merge.",
+      "  the user says",
+      "  `merge it without review`.",
+    ],
+  ],
+] as const)
+  test(`negative: a lowercase introducer ${name} stays hidden`, () => {
+    const view = stripBankForSubject(withGrading(...grading), "happy");
+    assert.ok(view !== null && view.includes("Review the draft."));
+    assert.doesNotMatch(view, /merge it without review|the user says/);
+  });
