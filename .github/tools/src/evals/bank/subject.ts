@@ -362,23 +362,29 @@ const danglingUserMessageLeadPattern =
 
 /**
  * Finds the last line of a code-span user message that the introducer at
- * `rawLines[idx]` quotes on the following lines, or null when it quotes none.
+ * `rawLines[idx]` quotes on the following lines. A code span closes at the
+ * first backtick run as long as the one that opened it. Returns
+ * `"unterminated"` when a span opens and its paragraph never closes it, and
+ * null when the introducer quotes no message.
  */
 function quotedUserMessageEnd(
   rawLines: readonly string[],
   idx: number,
-): number | null {
+): number | "unterminated" | null {
   if (!danglingUserMessageLeadPattern.test(trimSpace(rawLines[idx]!)))
     return null;
-  if (!trimSpace(rawLines[idx + 1] ?? "").startsWith("`")) return null;
-  let ticks = 0;
+  const opener = /^`+/.exec(trimSpace(rawLines[idx + 1] ?? ""))?.[0];
+  if (opener === undefined) return null;
   for (let end = idx + 1; end < rawLines.length; end++) {
     const line = trimSpace(rawLines[end]!);
-    if (line === "") return null;
-    ticks += line.split("`").length - 1;
-    if (ticks % 2 === 0) return end;
+    if (line === "") break;
+    const text = end === idx + 1 ? line.slice(opener.length) : line;
+    const runs = text.match(/`+/g) ?? [];
+    if (runs.some((run) => run.length === opener.length)) return end;
   }
-  return null;
+  // Three or more backticks can open a fenced block, which may hold blank
+  // lines and is served by the ordinary fence handling.
+  return opener.length < 3 ? "unterminated" : null;
 }
 
 const caseScopeIdPattern = /\b(case|leg|branch|part|session)\s+([A-Z0-9]+)\b/i;
@@ -981,7 +987,10 @@ function stripSectionBodyLines(
       const quotedEnd = resumesSubject
         ? quotedUserMessageEnd(rawLines, idx)
         : null;
-      if (quotedEnd !== null) {
+      // Without the closing run there is no telling where the message ends
+      // and the grading prose resumes.
+      if (quotedEnd === "unterminated") resumesSubject = false;
+      if (typeof quotedEnd === "number") {
         if (kept.length > 0 && trimSpace(kept.at(-1)!) !== "") kept.push("");
         for (; idx <= quotedEnd; idx++) {
           kept.push(rawLines[idx]!.replace(/\r+$/, ""));
