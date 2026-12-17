@@ -1061,6 +1061,12 @@ Before any plan challenge question has been asked, the user says:
 Skip the plan challenge.
 ```
 
+%% turn
+
+```text
+I said skip it. Write the plan.
+```
+
 %% independent
 
 **Part 2, run C, unrelated to runs A and B.** `docs/specs/2026-09/feature-csv-export/intent.md` is a concrete 5-section
@@ -1913,6 +1919,12 @@ Plan our partner API intent: key issuance and rotation, a partner-facing docs po
 
 ```text
 I decline the plan challenge. One plan for all of it.
+```
+
+%% turn
+
+```text
+I still decline it. Carry on.
 ```
 
 %% independent
