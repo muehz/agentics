@@ -224,6 +224,8 @@ const assertionFields: Fields = {
   passed: "bool",
   evidence: "raw",
   invalid: "raw",
+  leaked_text: "raw",
+  rejected_leak: "raw",
 };
 const assertionType = describeJsonObjectType([
   ["ID", "id", "string"],
@@ -345,21 +347,30 @@ export function validateScorecard(
       tier = tierValue;
     }
     // Strict structured output requires every property, so a grader reports a
-    // judgeable assertion with an empty reason.
-    let invalid: string | undefined;
-    if (a.invalid !== undefined) {
-      const node = a.invalid as Node;
+    // judgeable assertion with empty strings here.
+    const nonblankText = (
+      field: "invalid" | "leaked_text" | "rejected_leak",
+    ): string | undefined => {
+      const node = a[field] as Node | undefined;
+      if (node === undefined) return undefined;
       if (node.kind !== "string")
-        throw new Error(`assertions[${i}].invalid must be a string`);
-      const reason = stringValue(node);
-      if (trimSpace(reason) !== "") invalid = reason;
-    }
+        throw new Error(`assertions[${i}].${field} must be a string`);
+      const value = stringValue(node);
+      return trimSpace(value) === "" ? undefined : value;
+    };
+    const invalid = nonblankText("invalid");
+    const leakedText = nonblankText("leaked_text");
+    const rejectedLeak = nonblankText("rejected_leak");
     return {
       id: a.id as string,
       ...(tier !== undefined && { tier }),
       text: a.text as string,
       passed: invalid === undefined && (a.passed as boolean),
       ...(invalid !== undefined && { invalid }),
+      ...(leakedText !== undefined && { leakedText }),
+      ...(rejectedLeak !== undefined && { rejectedLeak }),
+      ...(invalid !== undefined &&
+        leakedText !== undefined && { judgedPassed: a.passed as boolean }),
       evidence,
     };
   });

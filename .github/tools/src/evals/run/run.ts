@@ -149,6 +149,7 @@ import {
   persistWorkspaceEvidence,
 } from "../workspace/capture.ts";
 import { workspaceClaimError } from "../workspace/checks.ts";
+import { checkLeakFlags, type ServedText } from "./leak-check.ts";
 import type { HookStage } from "../workspace/hook-stage.ts";
 import {
   loadWorkspaceFixture,
@@ -1944,7 +1945,18 @@ async function gradeWithRetries(params: {
       const output = await readGrade(grader);
       // Even a refused grade contributed work. Preserve gaps as well as counts.
       graderCalls.push(output.usage);
-      parsed = parseLaneOutput(output, lane, frozen, selection.model);
+      parsed = parseLaneOutput(
+        output,
+        lane,
+        frozen,
+        selection.model,
+        workspace !== undefined
+          ? {
+              unavailable:
+                "the subject could read a workspace beyond its turn text",
+            }
+          : { turns: evidence.servedTurns },
+      );
       // Validate the response against the judge CLI, then key retained evidence by subject.
       parsed.card.provider = selection.name;
       break;
@@ -2565,6 +2577,7 @@ function parseLaneOutput(
   lane: string,
   frozen: FrozenInputs,
   subjectModel: string,
+  served: ServedText,
 ): { card: Scorecard; warnings: string[] } {
   try {
     let body: Buffer;
@@ -2590,8 +2603,14 @@ function parseLaneOutput(
         `grade withheld for bank review: ${quoteDiagnostic(blocked.join(" | ").slice(0, 500))}`,
       );
     }
+    // After the withholding check: feedback that repeats a flag is carried by
+    // that flag, whether or not its quote holds up.
+    const checked = checkLeakFlags(card, served);
     // Legacy response parsing can remove formatting characters from identifiers.
-    return { card: { ...card, ...frozen.identity }, warnings: output.warnings };
+    return {
+      card: { ...checked.card, ...frozen.identity },
+      warnings: [...output.warnings, ...checked.warnings],
+    };
   } catch (error) {
     const inventory = error instanceof OutputError && error.inventory;
     throw new Failure(

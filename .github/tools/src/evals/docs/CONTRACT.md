@@ -172,10 +172,12 @@ Each `run` or `cycle` grader receives [per-turn bank evidence](ENGINE.md#turn-ev
 or chunk. The engine checks each subject reader's bank digest before grading. Subjects receive shared setup from turn
 one, without conditional delivery hints or recognized test-purpose prose. These rendering and grading changes can change
 results. A grader marks an assertion it cannot fairly judge with a nonblank `invalid` reason. The engine publishes that
-card, and a lane holding such an assertion gets the verdict `bank-review` and classifies `incomplete`. A new grader card
-with a `bank_feedback.unverifiable_assertions` entry that is not confined to assertions marked invalid fails as
-`scorecard` pending bank review, and the engine publishes neither that grade nor an aggregate depending on it. Retained
-scorecards remain readable. Compare fresh runs on the same engine and bank versions.
+card, and a lane holding such an assertion gets the verdict `bank-review` and classifies `incomplete`. A leak flag whose
+quoted `leaked_text` is in no served turn is discarded first: that assertion keeps the grader's pass or fail and records
+the flag as `rejected_leak`. A new grader card with a `bank_feedback.unverifiable_assertions` entry that is not confined
+to assertions marked invalid fails as `scorecard` pending bank review, and the engine publishes neither that grade nor
+an aggregate depending on it. Retained scorecards remain readable. Compare fresh runs on the same engine and bank
+versions.
 
 On `run`, `cycle`, and queue lines, `--<subject>-grader-provider` chooses the grading CLI independently of the subject.
 A change of CLI requires `--<subject>-grader MODEL`. All four providers can serve either role where the scenario permits

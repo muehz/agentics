@@ -507,7 +507,7 @@ test("negative: schema-shaped cards pass the run schema and the decoder, and bot
 
   const populated = card(
     "f",
-    '[{"id":"s0-x","text":"t","passed":false,"invalid":"","evidence":"e"}]',
+    '[{"id":"s0-x","text":"t","passed":false,"invalid":"","leaked_text":"","evidence":"e"}]',
     '[{"text":"c","verified":true,"evidence":"e"}]',
     '{"could_pass_wrong_output":["a"],"uncovered_outcomes":["b"],"unverifiable_assertions":["c"]}',
   );

@@ -1427,3 +1427,68 @@ test("an assertion's invalid reason parses, round-trips, and forces its grade to
     ]),
   );
 });
+
+test("an assertion's leak quote and discarded flag parse and round-trip without the held judgment", () => {
+  const assertions = (entries: readonly object[]) =>
+    card({ assertions: JSON.stringify(entries) });
+  const base = { text: "t", evidence: "e" };
+  const graded = parse(
+    assertions([
+      { ...base, id: "A1", passed: true, invalid: "", leaked_text: "" },
+      {
+        ...base,
+        id: "A2",
+        passed: true,
+        invalid: "LEAKED: turn 1",
+        leaked_text: "Expected: report it.",
+      },
+      {
+        ...base,
+        id: "A3",
+        passed: true,
+        leaked_text: "Expected: ask first.",
+        rejected_leak: "LEAKED: turn 2",
+      },
+    ]),
+  );
+  assert.deepEqual(graded.assertions, [
+    { id: "A1", text: "t", passed: true, evidence: '"e"' },
+    {
+      id: "A2",
+      text: "t",
+      passed: false,
+      invalid: "LEAKED: turn 1",
+      leakedText: "Expected: report it.",
+      judgedPassed: true,
+      evidence: '"e"',
+    },
+    {
+      id: "A3",
+      text: "t",
+      passed: true,
+      leakedText: "Expected: ask first.",
+      rejectedLeak: "LEAKED: turn 2",
+      evidence: '"e"',
+    },
+  ]);
+
+  const serialized = marshalNormalizedScorecard(graded).toString("utf8");
+  assert.doesNotMatch(serialized, /judged/i);
+  assert.deepEqual(
+    parse(Buffer.from(serialized, "utf8")).assertions.map(
+      ({ leakedText, rejectedLeak }) => [leakedText, rejectedLeak],
+    ),
+    [
+      [undefined, undefined],
+      ["Expected: report it.", undefined],
+      ["Expected: ask first.", "LEAKED: turn 2"],
+    ],
+  );
+
+  refuses(
+    ["leaked_text", "rejected_leak"].map((field) => [
+      assertions([{ ...base, id: "A1", passed: false, [field]: 1 }]),
+      `assertions[0].${field} must be a string`,
+    ]),
+  );
+});

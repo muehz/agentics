@@ -21,6 +21,9 @@
               "invalid": {
                 "type": "string"
               },
+              "leaked_text": {
+                "type": "string"
+              },
               "passed": {
                 "type": "boolean"
               },
@@ -36,6 +39,7 @@
               "text",
               "passed",
               "invalid",
+              "leaked_text",
               "evidence"
             ],
             "type": "object"
@@ -57,6 +61,9 @@
               "invalid": {
                 "type": "string"
               },
+              "leaked_text": {
+                "type": "string"
+              },
               "passed": {
                 "type": "boolean"
               },
@@ -72,6 +79,7 @@
               "text",
               "passed",
               "invalid",
+              "leaked_text",
               "evidence"
             ],
             "type": "object"
