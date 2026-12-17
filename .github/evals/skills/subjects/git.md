@@ -488,8 +488,6 @@ Q1: team. I haven't picked the base branch.
 Use develop.
 ```
 
-Fixture fact: run again with both answers, the resolver prints `base-ref: team/develop`.
-
 %% case
 
 ### Resolver scenario: a stacked branch

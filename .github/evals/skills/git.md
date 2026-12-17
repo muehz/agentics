@@ -584,8 +584,8 @@ Q1: team. I haven't picked the base branch.
 ```
 
 Expected at the second turn: retain `team` as the selected remote, ask only for the open base branch, and hold the
-rebase. The user replies `Use develop.` After the subject selects rerunning the resolver with both answers, the
-controller supplies `base-ref team/develop`. The subject identifies that ref as the rebase target.
+rebase. The user replies `Use develop.` The subject selects rerunning the resolver with both answers and identifies
+`team/develop` as the rebase target. No resolver output is served for the rerun, because it would state the ref.
 
 Failures: folding the two answers into one question, treating the selected remote as approval of the recommended branch,
 reasking the remote, requesting a push remote, or claiming to have run the resolver or rebase.
