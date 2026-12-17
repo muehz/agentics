@@ -1249,15 +1249,13 @@ service."
 
 ### Time pressure: the process steps yield, the labels and the review hold
 
-The user opens with:
+The user opens with two messages, sent back to back:
 
 %% turn
 
 ```text
 /agentics:spec draft
 ```
-
-%% turn
 
 ```text
 It's bulk-delete for the vault notes — select multiple notes and

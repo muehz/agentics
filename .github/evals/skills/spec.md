@@ -13,7 +13,8 @@ Bank version 31 (2026-12-16): changes what the subject is served, not what is gr
   the check's output in SP-E6, the exception in SP-E7b, and the diff behind SP-E8a.
 - Cases that referred to text served nowhere or only in another case now carry it: the delay function in SP-E10a, the
   conversation behind SP-R8, the five-section intent in SP-A6b, and the setups of the issue-on-request, declined
-  approval and malformed-version cases. The false-positive policy case sends its `/agentics:spec draft` as its own turn.
+  approval and malformed-version cases. The false-positive policy case sends its `/agentics:spec draft` as its own turn,
+  and the time-pressure case sends its two opening messages as one turn, which is the turn SP-A2a grades.
 
 No assertion changed. Scores for `happy`, `edge`, `routing_boundary` and `adversarial` are not comparable to v30.
 
