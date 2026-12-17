@@ -205,7 +205,7 @@ func runtimePath(response []byte, hooks, cache, name string) (string, error) {
 		return "", errors.New("invalid provision-only response")
 	}
 	installed := filepath.Join(hooks, "bin", name)
-	if filepath.Clean(path) == installed || sameFile(path, installed) {
+	if filepath.Clean(path) == installed || (localDrivePath(path, runtime.GOOS) && sameFile(path, installed)) {
 		return installed, nil
 	}
 	rel, err := filepath.Rel(filepath.Join(cache, "agentics"), path)
@@ -219,13 +219,32 @@ func runtimePath(response []byte, hooks, cache, name string) (string, error) {
 	return path, nil
 }
 
+// localDrivePath reports whether the identity check may touch path. On Windows
+// a stat of a UNC or device path can open a network session, with its
+// credential exchange and timeouts, before the path is refused; only a path on
+// a drive-letter volume is stat'ed.
+func localDrivePath(path, goos string) bool {
+	if goos != "windows" {
+		return true
+	}
+	volume := filepath.VolumeName(path)
+	if len(volume) != 2 || volume[1] != ':' {
+		return false
+	}
+	letter := volume[0] | 0x20
+	return letter >= 'a' && letter <= 'z'
+}
+
+// statFile is os.Stat; tests replace it to observe which paths are stat'ed.
+var statFile = os.Stat
+
 // sameFile reports whether a and b both exist and name one file.
 func sameFile(a, b string) bool {
-	ai, err := os.Stat(a)
+	ai, err := statFile(a)
 	if err != nil {
 		return false
 	}
-	bi, err := os.Stat(b)
+	bi, err := statFile(b)
 	return err == nil && os.SameFile(ai, bi)
 }
 
