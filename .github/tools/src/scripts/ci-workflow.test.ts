@@ -1343,36 +1343,235 @@ test("only schedule and dispatch widen both suites and run the reusable platform
   assert.deepEqual(jobs.mutation!.with, { fresh: "${{ inputs.fresh }}" });
 });
 
-test("only the comparison job can read mutation history and only on schedule", () => {
-  const { jobs } = parseWorkflow(readFile("validate.yml"));
-  const callers = Object.keys(jobs).filter(
-    (id) => jobs[id]!.uses === "./.github/workflows/validate-mutation.yml",
-  );
-  assert.deepEqual(callers, ["mutation", "weekly-matrix"]);
-  assert.equal(jobs["weekly-matrix"]!.permissions, undefined);
-  assert.deepEqual(jobs["weekly-mutation"]!.permissions, {
-    contents: "read",
-    actions: "read",
-  });
-  assert.equal(jobs.mutation!.permissions, undefined);
+// The events each mutation job runs on. The engine roster rehearses on a manual dispatch.
+const MUTATION_EVENTS: Record<string, readonly string[]> = {
+  mutation: ["workflow_dispatch"],
+  "weekly-matrix": ["schedule"],
+  "engine-matrix": ["schedule", "workflow_dispatch"],
+  "weekly-mutation": ["schedule"],
+  "engine-mutation": ["schedule", "workflow_dispatch"],
+  "weekly-verdict": ["schedule"],
+};
+
+function assertMutationEvents(jobs: Record<string, WorkflowJob>) {
   for (const event_name of [
     "pull_request",
     "push",
     "schedule",
     "workflow_dispatch",
   ]) {
-    for (const id of [...callers, "weekly-mutation", "weekly-verdict"]) {
+    for (const [id, events] of Object.entries(MUTATION_EVENTS)) {
       assert.equal(
         actionsExpression(
           jobs[id]!.if,
           ["github", "cancelled"],
           [{ event_name }, () => false],
         ),
-        event_name === (id === "mutation" ? "workflow_dispatch" : "schedule"),
-        id + " " + event_name,
+        events.includes(event_name),
+        `${id} must ${events.includes(event_name) ? "" : "not "}run on ${event_name}`,
       );
     }
   }
+}
+
+test("only the comparison jobs can read mutation history, each on its own events", () => {
+  const { jobs } = parseWorkflow(readFile("validate.yml"));
+  const callers = Object.keys(jobs).filter(
+    (id) => jobs[id]!.uses === "./.github/workflows/validate-mutation.yml",
+  );
+  assert.deepEqual(callers, ["mutation", "weekly-matrix", "engine-matrix"]);
+  for (const id of callers) assert.equal(jobs[id]!.permissions, undefined, id);
+  for (const id of ["weekly-mutation", "engine-mutation"])
+    assert.deepEqual(
+      jobs[id]!.permissions,
+      { contents: "read", actions: "read" },
+      id,
+    );
+  assertMutationEvents(jobs);
+  for (const [id, expected] of [
+    ["engine-matrix", /engine-matrix must run on workflow_dispatch/],
+    ["engine-mutation", /engine-mutation must run on workflow_dispatch/],
+  ] as const) {
+    const mutant = structuredClone(jobs);
+    mutant[id]!.if = jobs[id]!.if.replace(
+      /\(?github\.event_name == 'schedule' \|\| github\.event_name == 'workflow_dispatch'\)?/,
+      "github.event_name == 'schedule'",
+    );
+    assert.notEqual(mutant[id]!.if, jobs[id]!.if, id);
+    assert.throws(() => assertMutationEvents(mutant), expected, id);
+  }
+});
+
+const ENGINE_REPORT_RUN =
+  'node .github/tools/src/scripts/mutation-report.ts --weekly --roster evals --dir reports/engine --record reports/engine/record.json --matrix-result "$MATRIX_RESULT" --download-outcome "$DOWNLOAD_OUTCOME" $REHEARSAL >> "$GITHUB_STEP_SUMMARY"';
+
+function assertEngineEvidence(jobs: Record<string, WorkflowJob>) {
+  const job = jobs["engine-mutation"]!;
+  assert.equal(job.name, "Weekly engine mutation evidence");
+  assert.equal(job["runs-on"], "ubuntu-latest");
+  assert.deepEqual(
+    job.needs,
+    ["engine-matrix"],
+    "the engine comparison needs the engine matrix",
+  );
+  assert.equal(job.if, POST_MERGE_CONDITION);
+  assert.equal(job.env, undefined, "the engine comparison needs no Go");
+  assert.deepEqual(jobs["engine-matrix"]!.with, { roster: "evals" });
+  const [checkout, node, download, report, publish, ...rest] = job.steps;
+  assert.deepEqual(rest, [], "the engine comparison has five steps");
+  assert.deepEqual(checkout, {
+    uses: CHECKOUT,
+    with: { "persist-credentials": false },
+  });
+  assert.deepEqual(node, {
+    uses: SETUP_NODE,
+    with: { "node-version": "26.12.1" },
+  });
+  assert.deepEqual(download, {
+    name: "Download weekly engine mutation results",
+    id: "download",
+    uses: "actions/download-artifact@v8.0.2",
+    with: {
+      pattern:
+        "evals-mutation-${{ github.run_id }}-${{ github.run_attempt }}-*",
+      path: "reports/engine",
+      "merge-multiple": false,
+    },
+  });
+  assert.deepEqual(report, {
+    name: "Compare weekly engine mutation results",
+    id: "report",
+    if: "${{ !cancelled() }}",
+    env: {
+      MATRIX_RESULT: "${{ needs.engine-matrix.result }}",
+      DOWNLOAD_OUTCOME: "${{ steps.download.outcome }}",
+      DEFAULT_BRANCH: "${{ github.event.repository.default_branch }}",
+      GH_TOKEN: "${{ github.token }}",
+      REHEARSAL: report!.env.REHEARSAL,
+    },
+    run: ENGINE_REPORT_RUN,
+  });
+  for (const [event_name, flag] of [
+    ["schedule", ""],
+    ["workflow_dispatch", "--rehearsal"],
+  ])
+    assert.equal(
+      actionsExpression(report!.env.REHEARSAL!, ["github"], [{ event_name }]),
+      flag,
+      `the engine report must pass "${flag}" on ${event_name}`,
+    );
+  assert.deepEqual(publish!.with, {
+    name: "evals-weekly-record-${{ github.run_id }}-${{ github.run_attempt }}",
+    path: "reports/engine/record.json",
+    "if-no-files-found": "error",
+  });
+  assert.equal(publish!.name, "Publish weekly engine mutation record");
+  assert.equal(publish!.id, "publish");
+  assert.equal(publish!.uses, "actions/upload-artifact@v7.0.2");
+  for (const event_name of ["schedule", "workflow_dispatch"])
+    for (const publishable of ["true", "false", ""]) {
+      const published = actionsExpression(
+        publish!.if!,
+        ["github", "steps"],
+        [{ event_name }, { report: { outputs: { publishable } } }],
+      );
+      assert.equal(
+        published,
+        event_name === "schedule" && publishable === "true",
+        `the engine record publishes only on schedule with publishable evidence (${event_name}, "${publishable}")`,
+      );
+    }
+}
+
+test("the engine comparison reports on both events and publishes only a complete scheduled record", () => {
+  const source = readFile("validate.yml");
+  const { jobs } = parseWorkflow(source);
+  assertEngineEvidence(jobs);
+  const report = jobs["engine-mutation"]!.steps[3]!;
+  assert.ok(
+    source.includes(
+      "        # shellcheck disable=SC2086 # REHEARSAL is one flag or nothing\n        run: " +
+        ENGINE_REPORT_RUN,
+    ),
+    "the unquoted flag carries its shellcheck reason",
+  );
+  assert.equal(
+    report.env.REHEARSAL,
+    "${{ github.event_name == 'workflow_dispatch' && '--rehearsal' || '' }}",
+  );
+  const negatives: [
+    string,
+    (jobs: Record<string, WorkflowJob>) => void,
+    RegExp,
+  ][] = [
+    [
+      "publication without the schedule condition",
+      (mutant) => {
+        mutant["engine-mutation"]!.steps[4]!.if =
+          "steps.report.outputs.publishable == 'true'";
+      },
+      /the engine record publishes only on schedule with publishable evidence \(workflow_dispatch, "true"\)/,
+    ],
+    [
+      "publication without publishable evidence",
+      (mutant) => {
+        mutant["engine-mutation"]!.steps[4]!.if =
+          "github.event_name == 'schedule'";
+      },
+      /the engine record publishes only on schedule with publishable evidence \(schedule, "false"\)/,
+    ],
+    [
+      "a rehearsal flag on schedule",
+      (mutant) => {
+        mutant["engine-mutation"]!.steps[3]!.env.REHEARSAL = "'--rehearsal'";
+      },
+      /the engine report must pass "" on schedule/,
+    ],
+    [
+      "no rehearsal flag on dispatch",
+      (mutant) => {
+        mutant["engine-mutation"]!.steps[3]!.env.REHEARSAL = "''";
+      },
+      /the engine report must pass "--rehearsal" on workflow_dispatch/,
+    ],
+    [
+      "a comparison detached from the engine matrix",
+      (mutant) => {
+        mutant["engine-mutation"]!.needs = [];
+      },
+      /the engine comparison needs the engine matrix/,
+    ],
+  ];
+  for (const [name, edit, expected] of negatives) {
+    const mutant = structuredClone(jobs);
+    edit(mutant);
+    assert.throws(() => assertEngineEvidence(mutant), expected, name);
+  }
+});
+
+test("the engine record prefix has one publisher and no existing publisher depends on an engine job", () => {
+  const workflows = ["validate.yml", "validate-mutation.yml"].map((file) =>
+    parseWorkflow(readFile(file)),
+  );
+  const publishers = workflows.flatMap(({ jobs }) =>
+    Object.entries(jobs).flatMap(([id, job]) =>
+      (job.steps ?? [])
+        .filter((step) =>
+          String(step.with?.name ?? "").startsWith("evals-weekly-record-"),
+        )
+        .map((step) => `${id}: ${step.name}`),
+    ),
+  );
+  assert.deepEqual(publishers, [
+    "engine-mutation: Publish weekly engine mutation record",
+  ]);
+  const { jobs } = workflows[0]!;
+  const engine = new Set(["engine-matrix", "engine-mutation"]);
+  const dependents = Object.entries(jobs)
+    .filter(([, job]) => (job.needs ?? []).some((need) => engine.has(need)))
+    .map(([id]) => id);
+  assert.deepEqual(dependents, ["engine-mutation", "weekly-verdict"]);
+  assert.deepEqual(jobs["weekly-mutation"]!.needs, ["weekly-matrix"]);
 });
 
 test("weekly evidence reports even partial attempts and publishes only a successful record", () => {

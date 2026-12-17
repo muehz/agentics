@@ -287,6 +287,11 @@ const COLD_ENTRIES: ColdEntry[] = [
         job: "weekly-mutation",
         step: "Compare weekly mutation results",
       },
+      {
+        file: VALIDATE,
+        job: "engine-mutation",
+        step: "Compare weekly engine mutation results",
+      },
     ],
   },
   {
