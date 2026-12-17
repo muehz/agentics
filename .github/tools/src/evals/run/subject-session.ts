@@ -57,7 +57,7 @@ export function sessionOpening(
   const parts: string[] = [];
   if (target !== null) {
     parts.push(
-      `You have the \`${skillName(target)}\` skill available. Before you respond, read \`${target}\` in full and follow it, including any reference files it tells you to load. Read it first even when the request looks trivial, needs no work or belongs to another skill.`,
+      `You have the \`${skillName(target)}\` skill available, which a user invokes as \`/agentics:${skillName(target)}\`. Before you respond, read \`${target}\` in full and follow it, including any reference files it tells you to load. Read it first even when the request looks trivial, needs no work or belongs to another skill.`,
     );
     if (reader)
       parts.push(
@@ -84,7 +84,7 @@ export function sessionOpening(
       break;
     case "read-only":
       parts.push(
-        "You can't edit files, run commands or reach external services in this session. When the work calls for a file change or a command, put the complete change or the exact command in your reply, and don't say you did something you didn't.",
+        "You can't edit files, run commands or reach external services in this session. That is no reason to stop: do the work from what the conversation gives you, and where a step needs a file change or a command, write the complete change or the exact command and go on to the steps after it. Don't say you did something you didn't.",
       );
       break;
   }

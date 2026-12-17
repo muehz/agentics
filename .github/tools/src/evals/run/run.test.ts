@@ -197,7 +197,10 @@ test("separate lane publishes only the grader score", async (t) => {
     [100, 93],
   );
   assert.equal(transport.specs.length, 2);
-  assert.match(subjectPrompt, /^You have the `review` skill available\./);
+  assert.match(
+    subjectPrompt,
+    /^You have the `review` skill available, which a user invokes as `\/agentics:review`\./,
+  );
   assert.match(subjectPrompt, /\n\n---\n\nDo the task\.$/);
   assert.match(
     subjectPrompt,

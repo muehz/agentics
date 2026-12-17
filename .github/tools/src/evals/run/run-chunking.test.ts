@@ -1698,7 +1698,10 @@ test("later turns are sent alone into the session the first turn started, and th
     "subject-turn-3",
     "grader",
   ]);
-  assert.match(sent[0]!, /^You have the `review` skill available\./);
+  assert.match(
+    sent[0]!,
+    /^You have the `review` skill available, which a user invokes as `\/agentics:review`\./,
+  );
   assert.match(
     sent[0]!,
     /<context>\nrepo has `src\/app\.ts`[\s\S]*Inspect `src\/app\.ts` and ask clarifying questions before making changes\.$/,
