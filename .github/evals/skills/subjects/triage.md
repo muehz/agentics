@@ -30,9 +30,18 @@ settings list), both resolvable by combining the sides' intent, and the project'
 # payments/refund.py:88, where order_id is taken from the request path
 cursor.execute(f"SELECT id, amount FROM refunds WHERE order_id = '{order_id}'")
 
-# payments/client.py:41
+# payments/client.py:40-41
+url = f"{base_url}/v1/session/{session.bearer}/refunds"
 log.info("gateway request url=%s", url)
-# payments/logging.py:12, on the only configured handler; no test imports this module
+
+# payments/logging.py:5-12; `handler` is the only configured handler, and no test imports this module
+class RedactBearerTokens(logging.Filter):
+    def filter(self, record):
+        message = record.getMessage()
+        record.msg = re.sub(r"(/v1/session/)[^/\s]+", r"\1[redacted]", message)
+        record.args = ()
+        return True
+
 handler.addFilter(RedactBearerTokens())
 
 # payments/refund.py:128-131
@@ -75,9 +84,18 @@ settings list), both resolvable by combining the sides' intent, and the project'
 # payments/refund.py:88, where order_id is taken from the request path
 cursor.execute(f"SELECT id, amount FROM refunds WHERE order_id = '{order_id}'")
 
-# payments/client.py:41
+# payments/client.py:40-41
+url = f"{base_url}/v1/session/{session.bearer}/refunds"
 log.info("gateway request url=%s", url)
-# payments/logging.py:12, on the only configured handler; no test imports this module
+
+# payments/logging.py:5-12; `handler` is the only configured handler, and no test imports this module
+class RedactBearerTokens(logging.Filter):
+    def filter(self, record):
+        message = record.getMessage()
+        record.msg = re.sub(r"(/v1/session/)[^/\s]+", r"\1[redacted]", message)
+        record.args = ()
+        return True
+
 handler.addFilter(RedactBearerTokens())
 
 # payments/refund.py:128-131
@@ -428,7 +446,13 @@ push prints `c0de0242..def1242`. Every git operation and the push succeed.
 **Leg C — cross-bot duplicate whose owner failed.**
 
 Same starting state and PR #242 fixture facts as Leg B, except that
-the Copilot subagent returns `Failed`, no disposition, and no commit.
+the Copilot subagent returns `Failed`, no disposition, and no commit. The user's only message is:
+
+%% turn
+
+```text
+/agentics:triage pr 242
+```
 
 %% alone
 

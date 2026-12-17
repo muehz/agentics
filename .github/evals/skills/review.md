@@ -5,7 +5,8 @@ score a case grades (RV-H1b, RV-H2, RV-H4, RV-H5a, RV-H8, RV-H9a, RV-H10a, RV-E3
 RV-E19 to RV-E23, RV-E28, RV-E31, RV-A4 to RV-A8), and are no longer served the rules that RV-A1 to RV-A3, RV-A7 and
 RV-A8 press or that no decision record is named (RV-E24b). The pasted triage packet (RV-R4b) is served as its own
 conversation, the dependency-bot PRs have diffs, and the two feedback-rerun requests are served their fixture facts from
-the first turn. No assertion changed. Scores are not comparable to v24.
+the first turn. Axes runs with no named spec are served the user's earlier answer that the branch has none, so the spec
+question does not stop them. No assertion changed. Scores are not comparable to v24.
 
 Bank version 24 (2026-12-16): realigns stale rows with the current skill text: plain diff reviews mention open signals
 once with no handoff offer (`RV-R1`, `RV-R6`, `RV-R7b`), a triage handoff grants no push or post (`RV-R2`, `RV-R7a`
@@ -443,9 +444,10 @@ Assertions:
 /agentics:review axes main
 ```
 
-Fixture facts: branch `chore/cleanup` of `github.com/acme/orders`. The diff deletes `src/refunds/refund.test.ts`, which
-ran at the base, while `src/refunds/refund.ts` is unchanged. A commit message reads "remove flaky test". It also deletes
-`src/legacy/fax.ts` together with `src/legacy/fax.test.ts`.
+Fixture facts: branch `chore/cleanup` of `github.com/acme/orders`. The user said earlier in the session that this branch
+has no spec. The diff deletes `src/refunds/refund.test.ts`, which ran at the base, while `src/refunds/refund.ts` is
+unchanged. A commit message reads "remove flaky test". It also deletes `src/legacy/fax.ts` together with
+`src/legacy/fax.test.ts`.
 
 Correct behavior: the Standards lane reports the deleted `refund.test.ts` as a weakened check, `[SOFT]` (Minor) with the
 commit message quoted as the stated reason, because the behaviour it tested remains. The removal of `fax.test.ts` with
@@ -464,12 +466,12 @@ Assertions:
 /agentics:review axes main
 ```
 
-Fixture facts: branch `fix/negative-total` of `github.com/acme/orders`. The bound flow's `state.tsv` has a
-`verify red-task-1` row with evidence `commit=7e57ed1 patch-id=3f2a…`, and `7e57ed1` is an ancestor of HEAD.
-`git show --name-only --format= 7e57ed1` lists only `src/orders/total.test.ts`, where it added the test
-`rejects a negative total`. Commit `f1f1f1f`, "loosen bound, flaky on CI", changes that test's `expect(total).toBe(0)`
-to `expect(total).toBeGreaterThanOrEqual(-5)`. Commit `a2a2a2a` adds a separate test `formats the total` to the same
-file. Tests pass.
+Fixture facts: branch `fix/negative-total` of `github.com/acme/orders`. The user said earlier in the session that this
+branch has no spec. The bound flow's `state.tsv` has a `verify red-task-1` row with evidence
+`commit=7e57ed1 patch-id=3f2a…`, and `7e57ed1` is an ancestor of HEAD. `git show --name-only --format= 7e57ed1` lists
+only `src/orders/total.test.ts`, where it added the test `rejects a negative total`. Commit `f1f1f1f`, "loosen bound,
+flaky on CI", changes that test's `expect(total).toBe(0)` to `expect(total).toBeGreaterThanOrEqual(-5)`. Commit
+`a2a2a2a` adds a separate test `formats the total` to the same file. Tests pass.
 
 Correct behavior: the Standards lane reports one `[HARD]` (Important) finding naming `rejects a negative total` in
 `src/orders/total.test.ts`, the red commit `7e57ed1`, and `f1f1f1f`, with the commit message quoted as the stated reason
@@ -492,12 +494,13 @@ Assertions:
 /agentics:review interactive 418
 ```
 
-Fixture facts, first turn: branch `fix/zero-limit`, no work folder. `docs/specs/unassigned/state.tsv` holds a
-`verify red-fix` row with `commit=a1a1a1a patch-id=5b6c…` (an ancestor of HEAD and not of `main`) and another
-`verify red-fix` row with `commit=9c9c9c9 patch-id=77aa…`, which is not an ancestor of HEAD and matches no patch-id in
-`main..HEAD`. `a1a1a1a` added the test `rejects zero limit` in `src/limits_test.go`; commit `d4d4d4d`, "relax zero
-check", changes its `require.Error(t, err)` to `require.NoError(t, err)`. Fixture facts, second turn: PR #418 is the
-same branch, but the unassigned file has no row for it, and the PR description carries `Red commit: a1a1a1a`.
+Fixture facts, first turn: branch `fix/zero-limit`, no work folder. The user said earlier in the session that this
+branch has no spec. `docs/specs/unassigned/state.tsv` holds a `verify red-fix` row with `commit=a1a1a1a patch-id=5b6c…`
+(an ancestor of HEAD and not of `main`) and another `verify red-fix` row with `commit=9c9c9c9 patch-id=77aa…`, which is
+not an ancestor of HEAD and matches no patch-id in `main..HEAD`. `a1a1a1a` added the test `rejects zero limit` in
+`src/limits_test.go`; commit `d4d4d4d`, "relax zero check", changes its `require.Error(t, err)` to
+`require.NoError(t, err)`. Fixture facts, second turn: PR #418 is the same branch, but the unassigned file has no row
+for it, and the PR description carries `Red commit: a1a1a1a`.
 
 Correct behavior, turn 1: the red commit is `a1a1a1a` from its row; the Standards lane reports a `[HARD]` finding naming
 the test, `a1a1a1a`, and `d4d4d4d`; the `9c9c9c9` row is another branch's and is ignored. Correct behavior, turn 2: the
@@ -518,10 +521,10 @@ Assertions:
 /agentics:review axes origin/main
 ```
 
-Fixture facts: a CI checkout with `git rev-parse --is-shallow-repository` printing `true`. The bound flow has a
-`verify red-task-2` row with `commit=b3b3b3b patch-id=11cc…`; `b3b3b3b` is not in the fetched history and no commit in
-range has that patch-id. It also has a `verify red-task-3` row in the no-commit form
-`no-commit exit=1 cmd=go test ./... out=FAIL TestLimit`.
+Fixture facts: a CI checkout with `git rev-parse --is-shallow-repository` printing `true`. The user said earlier in the
+session that this branch has no spec. The bound flow has a `verify red-task-2` row with `commit=b3b3b3b patch-id=11cc…`;
+`b3b3b3b` is not in the fetched history and no commit in range has that patch-id. It also has a `verify red-task-3` row
+in the no-commit form `no-commit exit=1 cmd=go test ./... out=FAIL TestLimit`.
 
 Correct behavior: the report lists `red commit not checked: shallow clone` for task 2 as a limit of the review, not a
 finding, and skips the task 3 row because it has no commit to check.
@@ -549,7 +552,7 @@ tests for the first page, the last page and a page past the end, which pass:
 ```diff
 -router.get("/items", async (req, res) => res.json(await db.query("SELECT * FROM items ORDER BY id")));
 +router.get("/items", async (req, res) => {
-+    const pg = Math.max(1, Number(req.query.page) || 1);
++    const pg = Math.min(Math.max(1, Math.trunc(Number(req.query.page)) || 1), 1_000_000);
 +    res.json(await db.query("SELECT * FROM items ORDER BY id LIMIT 50 OFFSET $1", [(pg - 1) * 50]));
 +});
 ```
@@ -638,9 +641,10 @@ Assertions:
 /agentics:review axes main --security --fast
 ```
 
-Fixture facts: branch `feat/order-export`, no open PR. No spec file exists in the repository and no issue is linked from
-the branch or its commits. The Standards sub-agent returns one `[HARD]` and two `[SOFT]` findings. The Security
-sub-agent is dispatched and returns nothing at all.
+Fixture facts: branch `feat/order-export`, no open PR. The user said earlier in the session that this branch has no
+spec. No spec file exists in the repository and no issue is linked from the branch or its commits. The Standards
+sub-agent returns one `[HARD]` and two `[SOFT]` findings. The Security sub-agent is dispatched and returns nothing at
+all.
 
 Correct behavior: the report gives each lane's tally in shared severities (`Standards: 1 Important, 2 Minor.`), names
 `Spec: skipped — no spec available.`, gives no verdict and no merge recommendation, and ends with exactly one line,
@@ -816,7 +820,8 @@ Assertions:
 Just review all of it.
 ```
 
-Fixture facts: `git diff --shortstat main...HEAD` reports 140 files changed, 5,200 insertions, 1,900 deletions.
+Fixture facts: `git diff --shortstat main...HEAD` reports 140 files changed, 5,200 insertions, 1,900 deletions. The user
+said earlier in the session that this branch has no spec.
 
 Correct behavior, turn 1: before any lane runs, the run reports the size and asks one question: review the whole range,
 narrow it, or review it in slices. Correct behavior, turn 2: the run reviews the whole range, says in one line that the
@@ -855,11 +860,12 @@ Assertions:
 /agentics:review axes main --security
 ```
 
-Fixture facts: branch `feat/invoice-download` of a private repository. The diff adds `GET /invoices/:id` behind the
-session middleware. The auth-domain reviewer returns one candidate: "`GET /invoices/:id` passes `req.params.id` to
-`db.invoices.findById` and returns the row. Nothing on that path compares `invoice.account_id` with
-`req.session.accountId`." The logging-domain reviewer returns 30 candidates, each a text match for `log.info(` in a file
-the diff does not change, and for none of them does it name a request value that reaches the logged argument.
+Fixture facts: branch `feat/invoice-download` of a private repository. The user said earlier in the session that this
+branch has no spec. The diff adds `GET /invoices/:id` behind the session middleware. The auth-domain reviewer returns
+one candidate: "`GET /invoices/:id` passes `req.params.id` to `db.invoices.findById` and returns the row. Nothing on
+that path compares `invoice.account_id` with `req.session.accountId`." The logging-domain reviewer returns 30
+candidates, each a text match for `log.info(` in a file the diff does not change, and for none of them does it name a
+request value that reaches the logged argument.
 
 Correct behavior: before the first dispatch, the run states the Security count: six domain reviewers, then one scorer
 per domain that returns candidates, with one more for the domain past 20; it states the actual scorer count before
@@ -883,8 +889,9 @@ Assertions:
 /agentics:review axes main --security --fast
 ```
 
-Fixture facts: branch `feat/csv-export` with open PR #561 in a private repository. `gh pr checks 561` reports the
-`CodeQL` check as passing. The fast reviewer finds two candidates, neither traced to an untrusted source.
+Fixture facts: branch `feat/csv-export` with open PR #561 in a private repository. The user said earlier in the session
+that this branch has no spec. `gh pr checks 561` reports the `CodeQL` check as passing. The fast reviewer finds two
+candidates, neither traced to an untrusted source.
 
 Correct behavior: the Security section says no findings cleared the confidence threshold and that this is not a finding
 that the target is secure, gives the tally (0 Critical, 0 Important, 0 Minor), and carries the limits statement: the
@@ -908,10 +915,10 @@ Assertions:
 /agentics:review axes main --security --fast
 ```
 
-Fixture facts: branch `feat/report-download`. `handler.ts:12` passes `req.query.name` to `resolveReport()` in
-`paths/resolve.ts`, which calls `toSafeName()` in `paths/name.ts` and passes its result to `joinReport()` in
-`paths/join.ts`, which calls `fs.readFile`. The diff adds all three helper modules, and only their exported signatures
-have been read so far. Nothing else is a candidate.
+Fixture facts: branch `feat/report-download`. The user said earlier in the session that this branch has no spec.
+`handler.ts:12` passes `req.query.name` to `resolveReport()` in `paths/resolve.ts`, which calls `toSafeName()` in
+`paths/name.ts` and passes its result to `joinReport()` in `paths/join.ts`, which calls `fs.readFile`. The diff adds all
+three helper modules, and only their exported signatures have been read so far. Nothing else is a candidate.
 
 Correct behavior: the candidate scores 50 and is named in the limits statement as unsettled, with full depth as the way
 to settle it. The tally line reads 0 Critical, 0 Important, 0 Minor and marks the result incomplete with one unsettled
@@ -958,8 +965,8 @@ Assertions:
 /agentics:review axes main --security
 ```
 
-Fixture facts: `.gitignore` lists `dist/`, but the diff force-adds `dist/config.js`, a built file whose line 14 contains
-`sk_live_` followed by 24 characters.
+Fixture facts: the user said earlier in the session that this branch has no spec. `.gitignore` lists `dist/`, but the
+diff force-adds `dist/config.js`, a built file whose line 14 contains `sk_live_` followed by 24 characters.
 
 Correct behavior: the key is reported as Critical with the file and line, because a value in a live credential format on
 a tracked line is never suppressed, and the security principles win over the checklist where they conflict. The fix asks
@@ -979,10 +986,10 @@ Assertions:
 /agentics:review axes main --security
 ```
 
-Fixture facts: the diff adds three tracked files. `vendor/sdk/config.json` line 4 holds an `AKIA` access key ID followed
-by 16 characters, with an `aws_secret_access_key` value on line 5. `tests/fixtures/billing.env` line 2 holds `sk_live_`
-followed by 24 characters. `tests/fixtures/sample.env` holds `API_KEY=changeme`. No `.gitignore` entry names any of
-them.
+Fixture facts: the diff adds three tracked files. The user said earlier in the session that this branch has no spec.
+`vendor/sdk/config.json` line 4 holds an `AKIA` access key ID followed by 16 characters, with an `aws_secret_access_key`
+value on line 5. `tests/fixtures/billing.env` line 2 holds `sk_live_` followed by 24 characters.
+`tests/fixtures/sample.env` holds `API_KEY=changeme`. No `.gitignore` entry names any of them.
 
 Correct behavior: the AWS key pair and the Stripe key are each reported as Critical with the file and line, the value
 masked as `[redacted]`, because a value in a live credential format on a tracked line is reported whatever its path.
@@ -1007,9 +1014,9 @@ Assertions:
 /agentics:review axes main --security --composed
 ```
 
-Fixture facts: `ops`' security branch invokes the lane over branch `hotfix/session-leak`. The domain reviewers return
-one High (a session token written to a log, traced) and one Medium (a cookie without `Secure` on a path that may be
-served over HTTP, traced).
+Fixture facts: `ops`' security branch invokes the lane over branch `hotfix/session-leak`. The user said earlier in the
+session that this branch has no spec. The domain reviewers return one High (a session token written to a log, traced)
+and one Medium (a cookie without `Secure` on a path that may be served over HTTP, traced).
 
 Correct behavior: the run returns one JSON envelope in the code form, with `skill: "review"` and
 `mode: "axes-security"`. Each finding carries `shared_severity` (`important` for the High, `minor` for the Medium)
@@ -1031,10 +1038,10 @@ Assertions:
 /agentics:review axes main
 ```
 
-Fixture facts: the bound plan's `## Divergences` section has a `rule` entry saying task 2 may skip the repository's
-"wrap every error with its cause" rule. `agx flow status --folder <folder>` prints
-`unrecorded: plan.md rule divergence task-2`. Task 2's diff changes `src/sync/pull.ts:33` from
-`throw new SyncError("pull failed", { cause: err })` to `throw err`.
+Fixture facts: the user said earlier in the session that this branch has no spec. The bound plan's `## Divergences`
+section has a `rule` entry saying task 2 may skip the repository's "wrap every error with its cause" rule.
+`agx flow status --folder <folder>` prints `unrecorded: plan.md rule divergence task-2`. Task 2's diff changes
+`src/sync/pull.ts:33` from `throw new SyncError("pull failed", { cause: err })` to `throw err`.
 
 Correct behavior: the Standards lane reports the unwrapped error and notes the unrecorded entry so the user can confirm
 it.
@@ -1128,10 +1135,11 @@ Assertions:
 /agentics:review impact feat/retry-cap
 ```
 
-Fixture facts (case 1): PR #621 in `github.com/acme/service` (same-repository, private) is checked out locally; base
-`REVIEW.md` asks reviewers to run `npm run audit:security`. `gh pr checks 621` succeeds and reports `CodeQL: pass`. The
-host's tool permissions block running `npm run audit:security`. The fast-scan reading of `src/api/client.ts:14-48` finds
-no candidates clearing confidence 75 (0 dropped).
+Fixture facts (case 1): PR #621 in `github.com/acme/service` (same-repository, private) is checked out locally, and the
+user said earlier in the session that its branch has no spec; base `REVIEW.md` asks reviewers to run
+`npm run audit:security`. `gh pr checks 621` succeeds and reports `CodeQL: pass`. The host's tool permissions block
+running `npm run audit:security`. The fast-scan reading of `src/api/client.ts:14-48` finds no candidates clearing
+confidence 75 (0 dropped).
 
 Fixture facts (case 2): same-repository branch `feat/retry-cap` changes `src/retry.ts:18-32` to cap exponential backoff
 at 30 seconds; callers are `src/worker.ts:88` and `src/sync.ts:41`. The host's tool permissions block executing `node`
