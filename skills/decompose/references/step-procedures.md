@@ -242,8 +242,10 @@ binding limits before asking. Preserve sibling scope on a slice update and flag 
 - **Added or widened scope.** After the independent review has run, a user-requested draft edit that adds a task or
   widens one to a new interface or outcome starts a new review revision with a fresh budget, at the next `rev`, round 1.
   Rerun coverage, then dispatch an independent review focused on the added or widened work before asking the plan
-  approval question again. Scope that no review covered is never approved or stamped as reviewed. Corrections,
-  rewording, fixes for reviewer findings and narrowing edits cause no review.
+  approval question again. If the latest review failed, first fix its findings and verify them with the
+  [correction check](coverage-check.md#review-corrections), and hold this dispatch while any stays open: a focused
+  `READY` supersedes that failure without rereading its findings. Scope that no review covered is never approved or
+  stamped as reviewed. Corrections, rewording, fixes for reviewer findings and narrowing edits cause no review.
 - **Resume.** Read the latest `review plan` row and its scope, findings and resolutions in Provenance. Count actual
   returns by revision and reviewer, including historical rounds. Count only `by=independent` as independent. A missing
   required review holds the draft until it runs. If a recorded review lacks evidence, recover the record or hold and
