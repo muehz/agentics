@@ -151,6 +151,10 @@ const entries = [
     "src/release/commands/asset-roster.ts",
   ],
   ["src/scripts/cloud-setup.ts", "src/scripts/cloud-setup.ts"],
+  [
+    "src/evals/scripts/declare-subject-input.ts",
+    "src/evals/scripts/declare-subject-input.ts",
+  ],
   ["src/evals/**/*.fixture.ts", "src/evals/sample.fixture.ts"],
   [
     "src/evals/compare/shims/shim-descendant-probe.ts",
