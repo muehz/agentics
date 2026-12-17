@@ -185,6 +185,34 @@ test("the case roster shows declared headings in place of bank titles", () => {
   );
 });
 
+test("negative: cases that share a bank title cannot declare different headings", () => {
+  const twice = [
+    "## happy",
+    "### Same",
+    "Expected: one.",
+    "### Same",
+    "Expected: two.",
+    "",
+  ].join("\n");
+  const headings = (first: string, second: string) =>
+    parseSubjectInput(
+      `%% scenario happy\n%% case\n### ${first}\na\n%% case\n### ${second}\nb\n`,
+    );
+  assert.deepEqual(
+    [...declaredTitleMap(twice, "happy", headings("Served", "Served"))],
+    [["Same", "Served"]],
+  );
+  for (const [first, second] of [
+    ["One", "Two"],
+    ["Same", "Two"],
+    ["One", "Same"],
+  ] as const)
+    assert.throws(
+      () => declaredTitleMap(twice, "happy", headings(first, second)),
+      /different headings to cases that share a bank title/,
+    );
+});
+
 for (const [name, text, message] of [
   [
     "an unknown directive",

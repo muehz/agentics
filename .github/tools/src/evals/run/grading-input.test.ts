@@ -624,6 +624,29 @@ test("a bank with declared subject input serves that file, unstripped, on every 
   assert.equal(inputs.bank.toString("utf8"), bank);
 });
 
+test("declared subject input does not keep the evaluator framing in the subject prompt", async (t) => {
+  const f = await fixture(t);
+  await writeFile(join(f.packet, "_eval/bank.md"), "## happy\n");
+  await writeFile(
+    join(f.packet, "_eval/subject-input.md"),
+    "%% scenario happy\n",
+  );
+  await writeFile(
+    join(f.packet, "prompt.md"),
+    "You are a READ-ONLY evaluator for the Agentics `git` skill. Do NOT modify any files.\n\n" +
+      "Target: skills/demo/SKILL.md - read it in full first\n" +
+      "Pinned scenario bank: _eval/bank.md\n" +
+      "Scenario heading: happy\n" +
+      "Rubric: _eval/rubric.md\n" +
+      'The asset must be exactly "skills/demo/SKILL.md".\n',
+  );
+  const inputs = await prepareGradingInput(f.packet);
+  t.after(inputs.release);
+  const framed = await readFile(inputs.subject.promptFile, "utf8");
+  assert.match(framed, /^You are the evaluation subject\. /);
+  assert.doesNotMatch(framed, /READ-ONLY evaluator|Subject input: declared/);
+});
+
 test("read-only subject prompt strips dangling Do NOT modify line and instructs full verbatim outputs", async (t) => {
   const f = await fixture(t);
   await writeFile(
