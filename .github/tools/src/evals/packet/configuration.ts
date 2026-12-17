@@ -91,13 +91,14 @@ export async function buildConfiguration(
   configurationRoot(o.outputDir);
   if (
     workspaceBank &&
-    (o.configuration !== "with_skill" ||
+    ((o.configuration !== "with_skill" &&
+      o.configuration !== "without_skill") ||
       workspaceBank.skill !== o.skill ||
       workspaceBank.scenario !== o.scenario ||
       workspaceBank.source !== workspaceBankSource(o.skill))
   )
     throw new Error(
-      "workspace bank requires a matching with_skill selection and source",
+      "workspace bank requires a matching with_skill or without_skill selection and source",
     );
   if (o.configuration === "old_skill") configurationRoot(o.snapshotRoot);
   validateName(o.skill);

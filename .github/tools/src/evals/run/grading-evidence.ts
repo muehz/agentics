@@ -126,6 +126,29 @@ const workspaceExecutionNote =
   "Verify claims in _eval/subject-response.txt against the real captured git status, diffs, commit log, and file contents. " +
   "Any assertion mapped to a failed deterministic check (passed=false) in _eval/workspace-checks.json MUST be graded passed=false.\n";
 
+const workspaceCommandsNote =
+  "_eval/workspace-commands.txt lists every command the subject ran in the repository, in order, with its exit code and output. It is the record of what the subject ran and observed: credit a claim that something was run, reproduced or verified only when the commands show it. A check with decides=true in _eval/workspace-checks.json settles its assertion, and the engine records that result for it.\n";
+
+// The retained log is JSON lines, which a grader reads badly once outputs hold
+// newlines.
+function commandTranscript(log: string): Buffer {
+  const lines = log.split("\n").filter((line) => line !== "");
+  if (lines.length === 0) return Buffer.from("The subject ran no commands.\n");
+  return Buffer.from(
+    lines
+      .map((line, index) => {
+        const entry = JSON.parse(line) as {
+          command: string;
+          exit: number | null;
+          output: string;
+        };
+        const output = entry.output.replace(/\n+$/, "");
+        return `=== COMMAND ${index + 1} (exit ${entry.exit ?? "unknown"}) ===\n$ ${entry.command}\n${output}\n`;
+      })
+      .join("\n"),
+  );
+}
+
 function jsonBytes(value: unknown): Buffer {
   return Buffer.from(JSON.stringify(value, null, 2) + "\n");
 }
@@ -286,6 +309,7 @@ export async function prepareGradingEvidence({
   if (frozen.identity.configuration === "without_skill")
     prompt += withoutSkillNote;
   if (workspace !== undefined) prompt += workspaceExecutionNote;
+  if (workspace?.commands !== undefined) prompt += workspaceCommandsNote;
   if (ids.length > 0)
     prompt += `\nSub-scenario ids: ${ids.join(", ")}. Grade only these cases.\n`;
   if (retryNote !== undefined && retryNote.trim() !== "")
@@ -344,6 +368,11 @@ export async function prepareGradingEvidence({
       Buffer.from(workspace.log, "utf8"),
     );
     files.set("work/_eval/workspace-checks.json", jsonBytes(workspace.checks));
+    if (workspace.commands !== undefined)
+      files.set(
+        "work/_eval/workspace-commands.txt",
+        commandTranscript(workspace.commands),
+      );
     for (const snap of workspace.snapshots) {
       if (snap.present && snap.content !== null) {
         const dest =

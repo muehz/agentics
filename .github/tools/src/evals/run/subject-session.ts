@@ -22,7 +22,8 @@ import { parsePromptRoles } from "../reader/coverage.ts";
 export type SessionAccess =
   | { kind: "read-only" }
   | { kind: "artifacts"; paths: readonly string[] }
-  | { kind: "workspace" };
+  | { kind: "workspace" }
+  | { kind: "container" };
 
 const rosterStart =
   /^Sibling skills \(for routing-boundary judgment[^\n]*\):\r?\n/m;
@@ -75,6 +76,11 @@ export function sessionOpening(
     case "workspace":
       parts.push(
         "Your working directory is a git repository, and you can edit it and run commands in it. Stay inside it, and don't configure remotes or use the network.",
+      );
+      break;
+    case "container":
+      parts.push(
+        "The project is a git repository, and the `run` tool runs a bash command in its root. That is how you read and edit its files, run its tests and use git. It has no network, so don't configure remotes. The working directory your environment reports is not the project.",
       );
       break;
     case "artifacts":

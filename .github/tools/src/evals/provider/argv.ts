@@ -60,6 +60,8 @@ export const windowsCodexWorkspaceOptInEnv =
   "AGENTICS_EVAL_ALLOW_WINDOWS_CODEX_WORKSPACE";
 
 export interface WorkspaceSupportOptions {
+  /** Commands run in a container from this image, which contains them on any host. */
+  image?: string;
   executable?: string;
   workspaceHooks?: ProviderRequest["workspaceHooks"];
   allowWindowsCodexWorkspace?: boolean;
@@ -87,6 +89,13 @@ export function workspaceSupportError(
   platform: NodeJS.Platform = process.platform,
   options?: WorkspaceSupportOptions,
 ): string | null {
+  if (options?.image !== undefined) {
+    if (options.workspaceHooks !== undefined)
+      return "workspace hooks cannot run with a workspace container image";
+    return lane === "claude"
+      ? null
+      : `${lane} cannot run a workspace container; --image needs a claude subject`;
+  }
   return (
     ordinaryWorkspaceError(lane, platform, options) ??
     (options?.workspaceHooks !== undefined
@@ -556,6 +565,11 @@ export function readerMcpConfig(
 ): string {
   if (!request.reader) throw new Error("the request has no reader");
   const server = readerServer(request.reader, stagedRoot);
+  const shell = request.workspaceShell;
+  if (shell !== undefined && request.lane !== "claude")
+    throw new Error(
+      `${request.lane} cannot run a workspace container; --image needs a claude subject`,
+    );
   if (request.lane === "agy") {
     return JSON.stringify({
       mcpServers: {
@@ -573,6 +587,18 @@ export function readerMcpConfig(
   return JSON.stringify({
     mcpServers: {
       packet: request.lane === "claude" ? server : { type: "local", ...server },
+      ...(shell !== undefined && {
+        workspace: {
+          command: process.execPath,
+          args: [
+            shell.script,
+            "--container",
+            shell.container,
+            "--log",
+            shell.log,
+          ],
+        },
+      }),
     },
   });
 }
@@ -691,6 +717,7 @@ function claudeReaderArgv(
       "",
       "--allowedTools",
       ...claudeReaderTools,
+      ...(request.workspaceShell ? ["mcp__workspace__run"] : []),
     );
   if (request.jsonSchema) args.push("--json-schema", request.jsonSchema);
   return args;

@@ -128,8 +128,9 @@ function parseCheckEntry(
   raw: string,
   entryIndex: number,
   declaredAssertions: ReadonlyMap<string, string> | null,
+  key: "check" | "decide",
 ): WorkspaceCheck {
-  const context = `check entry ${entryIndex}`;
+  const context = `${key} entry ${entryIndex}`;
   // Format: `<id>` <kind> [`arg1` [`arg2` [`arg3`]]]
   const headMatch = /^`([^`]+)`\s+([a-z][a-z0-9-]*)(?:\s+(.*))?$/.exec(
     trimSpace(raw),
@@ -152,9 +153,15 @@ function parseCheckEntry(
       `${context}: workspace check assertion ID ${quoteDiagnostic(id)} unknown`,
     );
   }
+  if (key === "decide" && assertionId === undefined) {
+    throw new Error(
+      `${context}: decide needs the id of a declared assertion, got ${quoteDiagnostic(id)}`,
+    );
+  }
   const base = {
     id,
     ...(assertionId !== undefined && { assertion_id: assertionId }),
+    ...(key === "decide" && { decides: true as const }),
   };
 
   // Tokenize remaining backticked arguments (whitespace-separated).
@@ -180,6 +187,14 @@ function parseCheckEntry(
   }
 
   switch (kind) {
+    case "command": {
+      if (tokens.length !== 1 || trimSpace(tokens[0]!) === "") {
+        throw new Error(
+          `${context}: command requires exactly 1 backticked shell command`,
+        );
+      }
+      return { ...base, kind, command: tokens[0]! };
+    }
     case "file-exists":
     case "file-absent":
     case "file-unchanged": {
@@ -378,7 +393,7 @@ export function bankWorkspaceDeclaration(
       failure(
         i + 1,
         new Error(
-          "want - **<key>:** <value> (fixture, hooks, branch, snapshot, check)",
+          "want - **<key>:** <value> (fixture, hooks, branch, snapshot, check, decide)",
         ),
       );
     }
@@ -459,8 +474,9 @@ export function bankWorkspaceDeclaration(
           }
           break;
         }
-        case "check": {
-          checks.push(parseCheckEntry(value, i + 1, declaredAssertions));
+        case "check":
+        case "decide": {
+          checks.push(parseCheckEntry(value, i + 1, declaredAssertions, key));
           if (checks.length > maxWorkspaceChecks) {
             throw new Error(
               `workspace checks exceed limit of ${maxWorkspaceChecks}`,
@@ -470,7 +486,7 @@ export function bankWorkspaceDeclaration(
         }
         default:
           throw new Error(
-            `unknown workspace field ${quoteDiagnostic(key)}; allowed fields are fixture, hooks, branch, commit-message, max-diff-bytes, snapshot, check`,
+            `unknown workspace field ${quoteDiagnostic(key)}; allowed fields are fixture, hooks, branch, commit-message, max-diff-bytes, snapshot, check, decide`,
           );
       }
     } catch (cause) {

@@ -81,6 +81,18 @@ export interface ProviderRequest {
    * while keeping packet guidance served via the read-only MCP packet reader.
    */
   workspaceExecution?: boolean;
+  /**
+   * Gives a Claude reader session one more MCP tool, which runs commands in an
+   * already started workspace container. Excludes `workspaceExecution`: the CLI
+   * keeps no file or shell tools of its own on the host.
+   */
+  workspaceShell?: {
+    /** Absolute path of the shell server's entry point. */
+    script: string;
+    container: string;
+    /** Absolute path the server appends one JSON line per command to. */
+    log: string;
+  };
   /** Only an admitted disposable subject carries a fresh turn capability.
    * A declaration alone requests hooks but does not establish qualification. */
   workspaceHooks?: true | HookCapability;

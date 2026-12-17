@@ -14,6 +14,7 @@ import {
   type BaselineFileHash,
   type WorkspaceCheck,
   type WorkspaceCheckResult,
+  type WorkspaceCommandRunner,
 } from "./types.ts";
 
 const forbiddenPointerKeys = new Set(["__proto__", "constructor", "prototype"]);
@@ -134,6 +135,10 @@ async function readCheckedRegularFile(
 }
 
 export interface EvaluateChecksInput {
+  /** Runs `command` checks. A spec that declares one needs it. */
+  runCommand?: WorkspaceCommandRunner;
+  /** The commit the subject started from, which a `command` check reads as `$BASE`. */
+  baseCommit?: string;
   repoDir: string;
   gitEnv: Readonly<Record<string, string>>;
   gitCaptureFlags?: readonly string[];
@@ -163,9 +168,26 @@ export async function evaluateWorkspaceChecks(
         ...(check.assertion_id !== undefined && {
           assertion_id: check.assertion_id,
         }),
+        ...(check.decides && { decides: check.decides }),
         kind: check.kind,
       };
       switch (check.kind) {
+        case "command": {
+          if (input.runCommand === undefined || input.baseCommit === undefined)
+            throw new Error(
+              `${ctx}: a command check needs a container image; pass --image`,
+            );
+          results.push({
+            ...base,
+            target: check.command,
+            ...(await input.runCommand({
+              repoDir: input.repoDir,
+              baseCommit: input.baseCommit,
+              command: check.command,
+            })),
+          });
+          break;
+        }
         case "file-exists": {
           const safe = validateWorkspaceRelativePath(check.path, ctx);
           await assertNoSymlinkComponents(root, safe, ctx);
@@ -469,6 +491,48 @@ export async function evaluateWorkspaceChecks(
 }
 
 /**
+ * Sets every assertion that a bank `decide` entry names to the result of its
+ * checks, in place: it passes when all of them passed, whatever the grader
+ * said, and is never invalid. Returns a warning for each grade it changed.
+ */
+export function applyDecidedAssertions(
+  card: Scorecard,
+  checks: readonly WorkspaceCheckResult[],
+): string[] {
+  const decided = new Map<string, WorkspaceCheckResult[]>();
+  for (const check of checks) {
+    if (!check.decides || check.assertion_id === undefined) continue;
+    const list = decided.get(check.assertion_id) ?? [];
+    list.push(check);
+    decided.set(check.assertion_id, list);
+  }
+  const warnings: string[] = [];
+  for (const assertion of card.assertions) {
+    const list = decided.get(assertion.id);
+    if (list === undefined) continue;
+    const passed = list.every((check) => check.passed);
+    const graded =
+      assertion.invalid !== undefined
+        ? "invalid"
+        : assertion.passed
+          ? "passed"
+          : "failed";
+    const result = passed ? "passed" : "failed";
+    if (graded !== result)
+      warnings.push(
+        `assertion ${assertion.id} ${result} by its workspace checks; the grader had it ${graded}`,
+      );
+    assertion.passed = passed;
+    delete assertion.invalid;
+    // Evidence is retained as raw JSON text.
+    assertion.evidence = JSON.stringify(
+      list.map((check) => `${check.kind}: ${check.detail}`).join("; "),
+    );
+  }
+  return warnings;
+}
+
+/**
  * Refuses a grader scorecard that marks an assertion `passed: true` or invalid
  * when a deterministic workspace check mapped to that `assertion_id` failed.
  */
@@ -482,6 +546,8 @@ export function workspaceClaimError(
     else if (a.passed) claimed.set(a.id, "passed");
   }
   for (const check of checks) {
+    // The grader's claim about a decided assertion is replaced, not refused.
+    if (check.decides) continue;
     const id = check.assertion_id ?? check.id;
     const claim = claimed.get(id);
     if (claim === undefined) continue;
