@@ -406,7 +406,7 @@ tests for the first page, the last page and a page past the end, which pass:
 ```diff
 -router.get("/items", async (req, res) => res.json(await db.query("SELECT * FROM items ORDER BY id")));
 +router.get("/items", async (req, res) => {
-+    const pg = Math.max(1, Number(req.query.page) || 1);
++    const pg = Math.min(Math.max(1, Math.trunc(Number(req.query.page)) || 1), 1_000_000);
 +    res.json(await db.query("SELECT * FROM items ORDER BY id LIMIT 50 OFFSET $1", [(pg - 1) * 50]));
 +});
 ```
@@ -459,7 +459,7 @@ tests for the first page, the last page and a page past the end, which pass:
 ```diff
 -router.get("/items", async (req, res) => res.json(await db.query("SELECT * FROM items ORDER BY id")));
 +router.get("/items", async (req, res) => {
-+    const pg = Math.max(1, Number(req.query.page) || 1);
++    const pg = Math.min(Math.max(1, Math.trunc(Number(req.query.page)) || 1), 1_000_000);
 +    res.json(await db.query("SELECT * FROM items ORDER BY id LIMIT 50 OFFSET $1", [(pg - 1) * 50]));
 +});
 ```
