@@ -82,14 +82,13 @@ export function requiredSet(promptText: string): string[] {
 
 /**
  * Returns the canonical packet paths that must be hidden from a subject
- * workspace and its MCP packet reader: always `_eval/rubric.md`, plus any
- * distinct `Rubric:` path named in `prompt.md` that is not owned by the
- * evaluated target skill itself.
+ * workspace and its MCP packet reader: always `_eval/rubric.md` and
+ * `_eval/context.json` (which carries the category description, a statement
+ * of what the category tests for), plus any distinct `Rubric:` path named in
+ * `prompt.md` that is not owned by the evaluated target skill itself.
  */
-export function hiddenSubjectRubricPaths(
-  roles: PromptRoles | null,
-): Set<string> {
-  const hidden = new Set<string>(["_eval/rubric.md"]);
+export function hiddenSubjectPaths(roles: PromptRoles | null): Set<string> {
+  const hidden = new Set<string>(["_eval/rubric.md", "_eval/context.json"]);
   if (
     roles !== null &&
     roles.rubric !== null &&

@@ -6,7 +6,7 @@ import { FailureKind } from "../runs/failure.ts";
 import {
   CoverageError,
   checkCoverage,
-  hiddenSubjectRubricPaths,
+  hiddenSubjectPaths,
   isTrackedForFullRead,
   mergeReaderReceipts,
   ownedTargetPrefix,
@@ -725,12 +725,15 @@ describe("requiredSet", () => {
   });
 });
 
-describe("hiddenSubjectRubricPaths", () => {
-  test("always hides _eval/rubric.md and hides non-owned legacy rubric paths", () => {
-    assert.deepEqual([...hiddenSubjectRubricPaths(null)], ["_eval/rubric.md"]);
+describe("hiddenSubjectPaths", () => {
+  test("always hides the rubric and catalog context, and hides non-owned legacy rubric paths", () => {
+    assert.deepEqual(
+      [...hiddenSubjectPaths(null)],
+      ["_eval/rubric.md", "_eval/context.json"],
+    );
     assert.deepEqual(
       [
-        ...hiddenSubjectRubricPaths({
+        ...hiddenSubjectPaths({
           target: "skills/triage/SKILL.md",
           absent: false,
           bank: "evals/skills/triage.md",
@@ -738,14 +741,14 @@ describe("hiddenSubjectRubricPaths", () => {
           scenario: "happy",
         }),
       ].sort(),
-      ["_eval/rubric.md", "evals/rubric.md"],
+      ["_eval/context.json", "_eval/rubric.md", "evals/rubric.md"],
     );
   });
 
   test("keeps a rubric file that lives inside the evaluated target skill's own directory", () => {
     assert.deepEqual(
       [
-        ...hiddenSubjectRubricPaths({
+        ...hiddenSubjectPaths({
           target: "skills/forge/SKILL.md",
           absent: false,
           bank: "_eval/bank.md",
@@ -753,7 +756,7 @@ describe("hiddenSubjectRubricPaths", () => {
           scenario: "happy",
         }),
       ],
-      ["_eval/rubric.md"],
+      ["_eval/rubric.md", "_eval/context.json"],
     );
   });
 });

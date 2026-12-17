@@ -44,10 +44,7 @@ import {
 } from "../provider/stage.ts";
 import { tempDirectory } from "../provider/temp-directory.ts";
 import type { ProviderRequest } from "../provider/types.ts";
-import {
-  hiddenSubjectRubricPaths,
-  parsePromptRoles,
-} from "../reader/coverage.ts";
+import { hiddenSubjectPaths, parsePromptRoles } from "../reader/coverage.ts";
 import { promptIdentity, type PromptIdentity } from "../results/schema.ts";
 import { openRoot, type Root } from "../storage/root.ts";
 import { bankWorkspaceDeclaration } from "../workspace/schema.ts";
@@ -132,8 +129,6 @@ function subjectInstructions(
       /^Provider: exactly one of[^\r\n]*\r?\nModel: the model you are running as[^\r\n]*\r?\n/m,
       "",
     )
-    // The description states what the category tests for.
-    .replace(/^Scenario category: [^\r\n]*\r?\n/m, "")
     .replace(/^Rubric: [^\r\n]*\r?\n/gm, "")
     .replace(/^Grading runner: [^\r\n]*\r?\n/gm, "")
     .replace(
@@ -171,16 +166,22 @@ function subjectInstructions(
   return Buffer.from(task, "latin1");
 }
 
-function blindRoster(
+// The category description states what the category tests for, and a roster
+// title can name the verdict. This is applied to the staged `prompt.md` as
+// well as the framed prompt, because a subject can read its packet directory.
+function blindPrompt(
   prompt: Buffer,
   titles: ReadonlyMap<string, string>,
 ): Buffer {
-  if (titles.size === 0) return prompt;
-  const text = decodeByteString(prompt).replace(
-    /^(- s\d+: )([^\r\n]+)$/gm,
-    (_, prefix: string, title: string) => prefix + (titles.get(title) ?? title),
-  );
-  return Buffer.from(encodeByteString(text));
+  const original = decodeByteString(prompt);
+  const text = original
+    .replace(/^Scenario category: [^\r\n]*\r?\n/m, "")
+    .replace(
+      /^(- s\d+: )([^\r\n]+)$/gm,
+      (_, prefix: string, title: string) =>
+        prefix + (titles.get(title) ?? title),
+    );
+  return text === original ? prompt : Buffer.from(encodeByteString(text));
 }
 
 function subjectSafeBankText(bankText: string, scenario: string): string {
@@ -197,7 +198,7 @@ async function blindStagedSubjectDir(
   subjectBank: Buffer,
 ): Promise<void> {
   const roles = parsePromptRoles(promptText);
-  const hidden = hiddenSubjectRubricPaths(roles);
+  const hidden = hiddenSubjectPaths(roles);
   for (const rel of hidden) {
     try {
       portablePacketPath(rel);
@@ -449,7 +450,7 @@ export async function prepareGradingInput(
           : (stripBankForSubject(bankText, identity.scenario) ?? bankText),
       ),
     );
-    const subjectPrompt = blindRoster(
+    const subjectPrompt = blindPrompt(
       inputs.prompt,
       subjectTitleMap(lines, identity.scenario),
     );
@@ -526,7 +527,7 @@ export async function prepareChunkGradingInput(
     { chunkIndex: chunk.chunkIndex, chunkCount: chunk.chunkCount },
   );
   const chunkPrompt = Buffer.from(encodeByteString(chunkPromptText));
-  const subjectPrompt = blindRoster(
+  const subjectPrompt = blindPrompt(
     chunkPrompt,
     subjectTitleMap(
       scanBank(chunk.bankText, { carriageReturns: "all-trailing" }),
@@ -566,7 +567,7 @@ export async function prepareChunkGradingInput(
       // Leave invalid paths untouched so the reader refuses them as usual.
     }
   }
-  const omitFiles = hiddenSubjectRubricPaths(roles);
+  const omitFiles = hiddenSubjectPaths(roles);
 
   const staged = await stagePacket(frozenPacketDir, {
     ...staging,
@@ -708,7 +709,7 @@ export async function prepareTurnGradingInput(params: {
       // Leave invalid paths untouched so the reader refuses them as usual.
     }
   }
-  const omitFiles = hiddenSubjectRubricPaths(roles);
+  const omitFiles = hiddenSubjectPaths(roles);
 
   const staged = await stagePacket(templatePacketDir, {
     ...staging,

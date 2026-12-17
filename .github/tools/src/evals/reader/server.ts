@@ -28,7 +28,7 @@ import { stripBankForSubject } from "../bank/subject.ts";
 import { compareBytes } from "../encoding/text.ts";
 import { canonicalPath } from "./canonical.ts";
 import {
-  hiddenSubjectRubricPaths,
+  hiddenSubjectPaths,
   isTrackedForFullRead,
   ownedTargetPrefix,
   parsePromptRoles,
@@ -139,8 +139,8 @@ function snapshot(
       roles.rubric !== null ||
       roles.target !== null ||
       roles.absent);
-  const hiddenRubrics = isSubjectPacket
-    ? hiddenSubjectRubricPaths(roles)
+  const hidden = isSubjectPacket
+    ? hiddenSubjectPaths(roles)
     : new Set<string>();
   const slicePath =
     roles !== null && roles.bank !== null && roles.scenario !== null
@@ -148,7 +148,7 @@ function snapshot(
       : null;
   const scenario = roles?.scenario ?? null;
   return walk(root)
-    .filter((path) => !hiddenRubrics.has(path))
+    .filter((path) => !hidden.has(path))
     .map((path) => {
       const raw = readFileSync(join(root, ...path.split("/")));
       // Pages are cut from the decoded text, so a page never renders larger
