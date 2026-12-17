@@ -4,6 +4,10 @@ Each skill has one bank, `.github/evals/skills/<skill>.md`. The bank holds the s
 execute verbatim. Because the scenarios are pinned, a score delta between two runs means that the skill changed, not
 that a runner improvised a different test.
 
+What the eval subject is served is written separately, in `subjects/<skill>.md`
+([declared subject input](../../tools/src/evals/docs/ENGINE.md#declared-subject-input)). The bank is the grader's key. A
+pull request that changes a case's setup, facts or user messages changes both files.
+
 This file is the bank contract. The rules come from two decision records:
 [0022](../../../docs/adr/0022-eval-strategy.md) decides what a bank may assert and when it changes, and
 [0014](../../../docs/adr/0014-approval-and-pushback.md) decides which rules a skill holds under pressure. The bank

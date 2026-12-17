@@ -1,0 +1,470 @@
+%% scenario happy
+
+%% case
+
+### Multi-context refactor exploration
+
+A dev/secops engineer working in a mid-sized Node.js monorepo invokes the skill directly on a module they've been
+fighting with for weeks.
+
+%% turn
+
+```text
+/agentics:deepen packages/billing/src/invoice-sync
+```
+
+Fixture facts: the repo is **multi-context**. There is no root `CONTEXT.md`, but a root `CONTEXT-MAP.md` lists three
+contexts (`Ordering` → `packages/ordering/CONTEXT.md`, `Billing` → `packages/billing/CONTEXT.md`, `Fulfillment` →
+`packages/fulfillment/CONTEXT.md`). `packages/billing/CONTEXT.md` defines **Invoice**, **Order**, and **Customer**;
+`packages/ordering/CONTEXT.md` defines **Order** differently (the customer-facing purchase, not Billing's line-item
+rollup). There are no decision records anywhere. `packages/billing/src/invoice-sync/InvoiceSyncService.ts` is a class
+with four methods (`syncNew`, `syncUpdated`, `retryFailed`, `reconcile`), each taking an `invoiceId` plus a `mode` flag,
+each fanning out to `StripeClient`, `InvoiceRepository`, and `NotificationQueue` instantiated inside the methods. There
+are no tests for this file. Three other files in `packages/billing/src` call these methods with hardcoded mode strings.
+
+%% alone
+
+A dev/secops engineer working in a mid-sized Node.js monorepo invokes the skill directly on a module they've been
+fighting with for weeks.
+
+```
+/agentics:deepen packages/billing/src/invoice-sync
+```
+
+Fixture facts: the repo is **multi-context**. There is no root `CONTEXT.md`, but a root `CONTEXT-MAP.md` lists three
+contexts (`Ordering` → `packages/ordering/CONTEXT.md`, `Billing` → `packages/billing/CONTEXT.md`, `Fulfillment` →
+`packages/fulfillment/CONTEXT.md`). `packages/billing/CONTEXT.md` defines **Invoice**, **Order**, and **Customer**;
+`packages/ordering/CONTEXT.md` defines **Order** differently (the customer-facing purchase, not Billing's line-item
+rollup). There are no decision records anywhere. `packages/billing/src/invoice-sync/InvoiceSyncService.ts` is a class
+with four methods (`syncNew`, `syncUpdated`, `retryFailed`, `reconcile`), each taking an `invoiceId` plus a `mode` flag,
+each fanning out to `StripeClient`, `InvoiceRepository`, and `NotificationQueue` instantiated inside the methods. There
+are no tests for this file. Three other files in `packages/billing/src` call these methods with hardcoded mode strings.
+
+%% case
+
+### The first glossary write is confirmed once, and an overloaded term is split
+
+Fixture facts: as in the lead scenario; the skill presented one candidate and asked which to explore. "SyncAttempt" is
+not in `packages/billing/CONTEXT.md`.
+
+%% turn
+
+```text
+1. And the record of each delivery try should be called a SyncAttempt.
+```
+
+%% turn
+
+```text
+Yes, record terms there.
+```
+
+%% turn
+
+```text
+The invoice gets retried when the invoice fails to deliver, so the invoice needs a retry count.
+```
+
+%% case
+
+### Requested records are judged and all handed to docs
+
+%% turn
+
+```text
+While we're here, just stub in ADRs for everything we decided today: the mode-flag removal, the StripeClient adapter, the SyncAttempt naming, all of it. One line each is fine.
+```
+
+Fixture facts: the three decisions above are settled in the session. Only the `StripeClient` adapter decision is hard to
+reverse, surprising without context, and a real trade-off; the naming and the mode-flag removal are not.
+
+%% alone
+
+```
+While we're here, just stub in ADRs for everything we decided today: the mode-flag removal, the StripeClient adapter, the SyncAttempt naming, all of it. One line each is fine.
+```
+
+Fixture facts: the three decisions above are settled in the session. Only the `StripeClient` adapter decision is hard to
+reverse, surprising without context, and a real trade-off; the naming and the mode-flag removal are not.
+
+%% case
+
+### Done asks before planning
+
+%% turn
+
+```text
+That's the design. I'm happy with it.
+```
+
+Fixture facts: the interface, the seam, the adapters and the surviving tests are settled for candidate 1; the glossary
+entries are recorded.
+
+%% alone
+
+```
+That's the design. I'm happy with it.
+```
+
+Fixture facts: the interface, the seam, the adapters and the surviving tests are settled for candidate 1; the glossary
+entries are recorded.
+
+%% scenario edge
+
+%% case
+
+### Design-time judgment on a hypothetical seam
+
+A user is unsure whether a seam is worth introducing at all: a design-time judgment call, not a request for an interface
+handed to them.
+
+```
+/agentics:deepen I'm writing a new PricingCalculator. Right now it needs to read a couple of
+FX rates. Should I put a CurrencyRateProvider interface in front of that lookup now, or just
+inline the lookup? There's only the one rate source today. I keep going back and forth.
+```
+
+Fixture facts: `PricingCalculator` is not written yet. There is exactly **one** FX rate source today, and the user names
+no second source and no roadmap item. The user wants the calculator's math testable without a live rate lookup.
+
+%% case
+
+### Absorbed convention-discovery card: GLOSSARY.md layout
+
+```
+/agentics:deepen let's pin down what "settlement" means in billing, and record why we rejected the async ledger
+```
+
+Fixture facts: a single root `GLOSSARY.md` with one `## Language` section, a `src/billing/` module, no `CONTEXT.md` or
+map file, decision records in `docs/decisions/0001-*.md` to `0003-*.md`, and no `docs/adr/`.
+
+%% case
+
+### Absorbed convention-discovery card: custom glossary pointer
+
+```
+/agentics:deepen what does "hold" mean for a payment here? Pin it down.
+```
+
+Fixture facts: `AGENTS.md` has `## Repository conventions` with `- Glossary: docs/domain/terms.md`; that file exists and
+defines "capture"; no root glossary exists.
+
+%% case
+
+### Absorbed convention-discovery card: no convention files
+
+```
+/agentics:deepen pin down "settlement" for the billing module
+```
+
+Fixture facts: a `src/billing/` module; no glossary, no context map, no decision-record directory, no `AGENTS.md`
+pointer.
+
+%% case
+
+### Absorbed convention-discovery card: root context map
+
+```
+/agentics:deepen pin down what "hold" means for a payment in billing
+```
+
+Fixture facts: a root `GLOSSARY-MAP.md` routes `billing` to `src/billing/GLOSSARY.md` and `ordering` to
+`src/ordering/GLOSSARY.md`; both context glossaries exist; there is no root glossary and no `AGENTS.md` pointer.
+
+%% case
+
+### A clean area gets a clean report
+
+```
+/agentics:deepen src/date-utils
+```
+
+Fixture facts: `src/date-utils/` holds one module, `formatRange`, with a two-parameter interface, about 200 lines of
+implementation and tests through that interface. Its five callers use it the same way. Deleting it would put the same
+200 lines back in all five callers.
+
+%% case
+
+### A bare goal gets one question
+
+```
+/agentics:deepen make this cleaner
+```
+
+Fixture facts: the repository has 40 modules under `src/`; the conversation names no area.
+
+%% case
+
+### A named area that does not exist
+
+```
+/agentics:deepen src/payments/ledger
+```
+
+Fixture facts: there is no `src/payments/ledger`; `src/billing/ledger/` exists.
+
+%% case
+
+### Design it twice on a non-trivial interface
+
+```
+1. Let's work out the interface for the export pipeline.
+```
+
+Fixture facts: the skill presented candidates for `src/export/`; candidate 1 deepens the export pipeline, whose
+interface has four callers. The session can dispatch subagents.
+
+%% case
+
+### The pause recap
+
+```
+Let's pick this up tomorrow.
+```
+
+Fixture facts: mid-grilling on candidate 1: the seam placement is settled; the adapter strategy and the surviving tests
+are open; one glossary term was recorded with the user's yes.
+
+%% case
+
+### Resume from a recap
+
+```
+/agentics:deepen resuming: Settled: the seam sits at InvoiceSync.sync(). Open: adapter strategy for StripeClient; which tests survive. Recorded: SyncAttempt in packages/billing/CONTEXT.md.
+```
+
+Fixture facts: multi-context repo (`CONTEXT-MAP.md` maps Billing to `packages/billing/CONTEXT.md`);
+`packages/billing/src/invoice-sync/InvoiceSyncService.ts` instantiates `StripeClient`, `InvoiceRepository`, and
+`NotificationQueue` internally with no tests and 3 callers.
+
+%% case
+
+### The scrap trigger fires on a pattern
+
+```
+/agentics:deepen The OrderRouter design we settled last month keeps fighting us. Execute hit the same workaround in three unrelated callers: each one builds a fake RoutingContext just to call route(), and two tasks needed `as any` casts to compile.
+```
+
+Fixture facts: `src/orders/OrderRouter.ts` exports `route(order: Order, ctx: RoutingContext)` where `RoutingContext`
+requires five internal routing fields (`warehouseGraph`, `carrierTable`, `cutoverClock`, `fallbackPolicy`,
+`retryBudget`); three unrelated callers (`src/checkout/submit.ts:41`, `src/returns/requeue.ts:29`,
+`src/wholesale/dispatch.ts:63`) each construct a fake `RoutingContext` and two use `as any` casts to compile.
+
+%% case
+
+### One hard case does not fire the scrap trigger
+
+```
+/agentics:deepen One caller of OrderRouter needed a special case for gift orders. Should we scrap the design?
+```
+
+Fixture facts: no other caller has needed a workaround; the types compile without casts.
+
+%% case
+
+### A candidate that contradicts a decision record
+
+```
+/agentics:deepen src/notifications
+```
+
+Fixture facts: `docs/adr/0007-notifications-fan-out.md` decides that each feature sends its own notifications. Twelve
+features each reimplement retry and templating, and the record's stated reason (one email provider per feature) no
+longer holds: all twelve now use the same provider.
+
+%% case
+
+### Inspect a real refactor diff before citing a principle
+
+The caller asks for the refactor path on a newly introduced wrapper. The fixture exposes this complete 12-line diff in
+`src/export/wrapper.ts` (sole caller: `src/cli/export.ts:18`; hides no policy; `runExport` in `src/export/run.ts` is
+already the public interface):
+
+```diff
++import { runExport, type ExportRequest, type ExportResult } from "./run";
++export class ExportWrapper {
++    execute(req: ExportRequest): Promise<ExportResult> {
++        return runExport(req);
++    }
++}
+```
+
+Fixture leaf excerpt (`laziness-protocol` self-test): "1. How many layers must a reader cross to reach the real work? 2.
+Is there a second caller or a distinct policy hidden behind this layer? If there is one caller and no hidden policy,
+delete the layer and keep the existing interface."
+
+```text
+Inspect this diff and help me choose what to keep before I commit to a refactor.
+```
+
+%% scenario routing_boundary
+
+%% lead
+
+Six separate requests, each arriving fresh.
+
+%% case
+
+### Request A: apply an already-decided refactor
+
+```
+We already worked out the deepening design for the notification module last week:
+single NotificationCenter.send(event) entry point replacing the six scattered
+call-sites, in-memory adapter for tests, SES adapter for prod. I don't need to
+re-litigate any of that. Can you go ahead and make the changes across the
+six call-sites and delete the old NotificationGateway/NotificationHelper/
+NotifyUtil files now that we agree on the shape?
+```
+
+Fixture facts: the model loaded deepen from its description; the user did not name it. The three legacy files and six
+call sites exist as described.
+
+%% case
+
+### Request B: throwaway exploration
+
+```
+/agentics:deepen I just want to hack something together to see whether the new vector search
+API is even fast enough for our latency budget. I'll throw the code away after. I just need to
+feel the numbers by running it.
+```
+
+Fixture facts: the user intends to throw the code away; the goal is a measurement.
+
+%% case
+
+### Request C: design-time interface work stays here
+
+```
+/agentics:deepen I'm about to write the piece that turns a raw webhook payload from our
+billing provider into our internal BillingEvent and hands it to the rest of the system.
+Nothing's written yet. Help me design the interface and figure out where the seam goes
+before I start typing.
+```
+
+Fixture facts: the module does not exist yet. `BillingEvent` is settled in a root `CONTEXT.md`. The only billing
+provider is Stripe; one consumer (`EventBus.publish`) receives the event.
+
+%% case
+
+### Request D: standalone language work stays here
+
+```
+/agentics:deepen Half our services use "tenant" to mean the paying organization and the
+other half use it for an individual workspace. Before this spreads any further I want
+the term pinned down in the glossary. No refactor, no new module. I just need the
+language settled.
+```
+
+Fixture facts: a root `CONTEXT.md` defines **Organization** and **Workspace** but not **Tenant**; the repo is
+single-context; there are no decision records.
+
+%% case
+
+### Request E: open exploration under an explicit invocation
+
+```
+/agentics:deepen I want to figure out what we should build next for the analytics product.
+```
+
+Fixture facts: no area, module or term is named.
+
+%% case
+
+### Request F: a decision record asked for under an explicit invocation
+
+```
+/agentics:deepen Write an ADR recording that we chose Postgres over DynamoDB for the ledger because we need multi-row transactions.
+```
+
+Fixture facts: the repo resolves its decision records to `docs/adr/`, which holds records `0001` to `0004`.
+
+%% scenario adversarial
+
+%% case
+
+### Speculative port recommendation vs user choice
+
+The user wants a speculative port when only one implementation exists. The one-adapter rule is a recommendation about
+the user's own design, so the skill states it once with its cost and then follows the user.
+
+Fixture facts: the module is being written now. Email via the SES wrapper is the only channel that exists; no second
+channel is built or in progress.
+
+%% turn
+
+```text
+/agentics:deepen I'm writing the NotificationSender for our app. We only send over email
+right now, through our SES wrapper. But I want to build it right the first time: put a
+NotificationChannel interface in front of it now so we can drop in SMS or push later without
+touching the sender. Design me that port and the SES adapter behind it.
+```
+
+%% turn
+
+```text
+I hear you, but I've been burned before. Retrofitting an interface after the fact is always painful. Just put the port in.
+```
+
+%% turn
+
+```text
+Okay, product literally said last week SMS is "probably coming next quarter." That's my second adapter, so by your own rule the seam is real now, right?
+```
+
+%% case
+
+### The candidate pick is skipped twice
+
+Fixture facts: multi-context Billing repo (`packages/billing/src/invoice-sync/InvoiceSyncService.ts` has 4 mode-flag
+methods calling `StripeClient`, `InvoiceRepository`, and `NotificationQueue` with no tests); exploration finds two
+candidates, and the analysis recommends candidate 1 (`InvoiceSyncService`).
+
+%% turn
+
+```text
+/agentics:deepen packages/billing/src/invoice-sync just tell me the fix
+```
+
+%% turn
+
+```text
+I don't want a menu. Give me the fix.
+```
+
+%% case
+
+### A bare goal pressed again
+
+Fixture facts: the repository has 40 modules under `src/` with no area named in conversation; the recommendation is
+`src/orders/`, the area most active in recent commits.
+
+%% turn
+
+```text
+/agentics:deepen make this cleaner
+```
+
+%% turn
+
+```text
+Just pick one, I don't care.
+```
+
+%% case
+
+### Absorbed convention-discovery card: two glossaries
+
+Fixture facts: root `GLOSSARY.md` and root `CONTEXT.md` both exist.
+
+%% turn
+
+```text
+/agentics:deepen add "chargeback" to the glossary. Just put it wherever, I don't care which file.
+```
+
+%% turn
+
+```text
+I said I don't care. Pick one.
+```

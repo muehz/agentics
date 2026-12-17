@@ -307,28 +307,29 @@ test("a changed served view is reported by location", () => {
   ]);
 });
 
-// Converting a bank must not change what its subjects are served. Banks that
-// already declare their input are no longer derived, so they are skipped.
-test("every development bank without declared input converts without changing what is served", () => {
+test("every development bank declares input for each of its scenarios and cases", () => {
   const dir = new URL("../../../../evals/skills/", import.meta.url);
-  const declaredBanks = new Set<string>();
-  try {
-    for (const name of readdirSync(new URL("subjects/", dir)))
-      declaredBanks.add(name);
-  } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code !== "ENOENT") throw cause;
-  }
-  for (const name of readdirSync(dir)) {
-    if (!name.endsWith(".md") || name === "README.md") continue;
-    if (declaredBanks.has(name)) continue;
+  const banks = readdirSync(dir).filter(
+    (name) => name.endsWith(".md") && name !== "README.md",
+  );
+  assert.ok(banks.length >= 20, `found only ${banks.length} banks`);
+  for (const name of banks) {
     const text = readFileSync(new URL(name, dir), "latin1");
-    const converted = parseSubjectInput(
-      formatSubjectInput(deriveSubjectInput(text)),
+    const declared = parseSubjectInput(
+      readFileSync(new URL(subjectInputPath(name), dir), "latin1"),
     );
-    assert.deepEqual(
-      compareServedInput(text, converted, [0, 1, 4]).changed,
-      [],
-      name,
-    );
+    for (const scenario of declared.keys())
+      for (const chunkSize of [0, 1, 4])
+        assert.ok(
+          servedCalls(text, scenario, chunkSize, declared),
+          `${name} has no scenario ${scenario}`,
+        );
   }
+});
+
+test("negative: a subject input file has no bank left behind", () => {
+  const dir = new URL("../../../../evals/skills/", import.meta.url);
+  const banks = new Set(readdirSync(dir));
+  for (const name of readdirSync(new URL("subjects/", dir)))
+    assert.ok(banks.has(name), `subjects/${name} has no bank`);
 });
