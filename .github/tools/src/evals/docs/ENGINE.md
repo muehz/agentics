@@ -235,10 +235,11 @@ case headings, case numbers and other cases are never sent.
 The first message has three parts: an opening that names the target skill file to read, lists the installed skills, says
 that a `<context>` block holds facts to work from and states what the session may do (reply only, create the declared
 output files, or work in the staged repository); a `---` line; and the case's first user turn, with any fixture text
-around it in a `<context>` block. It does not include `prompt.md`. The session's working directory holds the evaluated
-`skills/` guidance and nothing else from the packet, so there is no bank, rubric or prompt for the subject or its packet
-reader to open. A `without_skill` session has an empty directory and an opening without a skill line. The full bank and
-rubric remain frozen in memory for the grader, and the retained packet on disk stays unchanged.
+around it in a `<context>` block, minus a leading `Fixture facts:` or `Shared fixture:` label. It does not include
+`prompt.md`. The session's working directory holds the evaluated `skills/` guidance and nothing else from the packet, so
+there is no bank, rubric or prompt for the subject or its packet reader to open. A `without_skill` session has an empty
+directory and an opening without a skill line. The full bank and rubric remain frozen in memory for the grader, and the
+retained packet on disk stays unchanged.
 
 Later turns of a case (such as `Turn 2`, or a second fenced user prompt) are sent to the same session, after the subject
 has answered the previous one, and carry only that turn's text and fixtures. The engine resumes the session with the

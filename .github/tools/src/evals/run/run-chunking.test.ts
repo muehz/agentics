@@ -1451,7 +1451,7 @@ test("a subject is sent the case's request and can read only the skill, while th
       checkedSubject = true;
       assert.ok(req.reader);
       sent = readFileSync(spec.stdin.file, "utf8");
-      assert.match(sent, /Fixture facts: repository has a single health/);
+      assert.match(sent, /<context>\nrepository has a single health/);
       assert.match(sent, /Add a readiness check to the service\./);
       for (const leak of [
         "Execution and evidence contract",
@@ -1701,7 +1701,7 @@ test("later turns are sent alone into the session the first turn started, and th
   assert.match(sent[0]!, /^You have the `review` skill available\./);
   assert.match(
     sent[0]!,
-    /Fixture facts: repo has `src\/app\.ts`[\s\S]*Inspect `src\/app\.ts` and ask clarifying questions before making changes\.$/,
+    /<context>\nrepo has `src\/app\.ts`[\s\S]*Inspect `src\/app\.ts` and ask clarifying questions before making changes\.$/,
   );
   assert.doesNotMatch(
     sent[0]!,

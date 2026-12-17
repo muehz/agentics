@@ -25,6 +25,10 @@ interface MessageParts {
   message: string;
 }
 
+// Banks introduce setup prose with a label that tells a reader it is test
+// data. The prose is served; the label is not.
+const setupLabel = /^(?:shared )?fixture(?: facts)?:[ \t]*/gim;
+
 const fencedBlock = /^(`{3,}|~{3,})([^\n`]*)\n([\s\S]*?)\n\1[ \t]*$/gm;
 
 // Declared turn text holds the user's words in a `text` fence with fixture
@@ -45,7 +49,8 @@ function splitDeclared(text: string): MessageParts {
 
 function render({ notes, message }: MessageParts): string {
   if (notes.length === 0) return message;
-  const context = `<context>\n${notes.join("\n\n")}\n</context>`;
+  const facts = notes.join("\n\n").replace(setupLabel, "").trim();
+  const context = `<context>\n${facts}\n</context>`;
   return message === "" ? context : `${context}\n\n${message}`;
 }
 

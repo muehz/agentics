@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { caseSessions, servedSessions } from "./sessions.ts";
 import { parseSubjectInput } from "./subject-input.ts";
-import { parseScenarioTurns } from "./subject.ts";
+import { parseScenarioTurns, type ParsedScenarioTurns } from "./subject.ts";
 
 const lines = (...text: string[]) => text.join("\n");
 
@@ -161,7 +161,7 @@ test("a bank without declared input is split from its own turns", () => {
   assert.equal(sessions[0]!.messages.length, 2);
   assert.match(
     sessions[0]!.messages[0]!,
-    /Fixture facts: a clean repository\.[\s\S]*Look at the tests\.$/,
+    /^<context>\na clean repository\.[\s\S]*Look at the tests\.$/,
   );
   assert.match(sessions[0]!.messages[1]!, /Now run them\./);
   assert.doesNotMatch(
@@ -172,4 +172,32 @@ test("a bank without declared input is split from its own turns", () => {
 
 test("negative: a scenario the bank does not have has no conversations", () => {
   assert.equal(servedSessions(bank, "edge", 0, null), null);
+});
+
+test("a setup label is dropped from the context block and its text is kept", () => {
+  const messages = caseSessions({
+    units: [
+      {
+        subIndex: 1,
+        sharedSetup: "Shared fixture: the repo has one package.",
+        cases: [
+          {
+            caseIndex: 1,
+            sharedSetup: "",
+            turns: [
+              {
+                userPrompt: "Ship it.",
+                fixtureBefore:
+                  "Fixture facts: CI is green. The fixture: stays.",
+                fixtureAfter: "",
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  } as unknown as ParsedScenarioTurns)[0]!.messages;
+  assert.deepEqual(messages, [
+    "<context>\nthe repo has one package.\n\nCI is green. The fixture: stays.\n</context>\n\nShip it.",
+  ]);
 });
