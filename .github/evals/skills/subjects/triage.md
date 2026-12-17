@@ -428,7 +428,13 @@ push prints `c0de0242..def1242`. Every git operation and the push succeed.
 **Leg C — cross-bot duplicate whose owner failed.**
 
 Same starting state and PR #242 fixture facts as Leg B, except that
-the Copilot subagent returns `Failed`, no disposition, and no commit.
+the Copilot subagent returns `Failed`, no disposition, and no commit. The user's only message is:
+
+%% turn
+
+```text
+/agentics:triage pr 242
+```
 
 %% alone
 
