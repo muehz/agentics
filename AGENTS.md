@@ -52,7 +52,9 @@ tool's eval runner, or both. Report the results in the pull request's `## Verifi
 
 - Respect `skill-file-size` (`24,000` B `SKILL.md`, `30,000` B references, shrink-only allowlist; re-check after
   Prettier) and `skill-repo-independence` ([Skill conformance traps](CONTRIBUTING.md#skill-conformance-traps)).
-- Keep `.github/evals/skills/*.md` frozen during skill revisions and never read or modify `.github/evals/holdout/*.md`.
+- Keep `.github/evals/skills/*.md` frozen during skill-improvement iterations. A pull request that changes what a skill
+  does updates its bank in the same pull request, or states that the bank doesn't assert the change.
+- Never read or modify `.github/evals/holdout/*.md`.
 
 ## Code comments
 

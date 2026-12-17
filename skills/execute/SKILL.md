@@ -135,7 +135,7 @@ Log decisions to `state.tsv` via `agx flow log` with a one-line `why` ([flow-sta
 
 ## Model tiers
 
-Bind each planned implementation to its [plan target](../routing/references/model-ladders.md#plan-task-targets), including retries and resume. Check provider evidence before commit or acceptance. Apply scoped pins immediately. Keep [separate reviews](references/execution-rubrics.md#model-tiers). Stage 1 = Deep. Quality/aggregate/final = Deep (Max after a Deep implementer, Standard only if all tasks are Light with `**Packet review:** no`).
+Bind each planned non-arena implementation to its [plan target](../routing/references/model-ladders.md#plan-task-targets), including retries and resume. Check provider evidence before commit or acceptance. Apply scoped pins immediately. Keep [separate reviews](references/execution-rubrics.md#model-tiers). Stage 1 = Deep. Quality/aggregate/final = Deep (Max after a Deep implementer, Standard only if all tasks are Light with `**Packet review:** no`).
 
 ## Parallel lanes
 

@@ -18,7 +18,8 @@ You run at the Deep tier, or at Max when the user selected Max for this review.
   [implementation targets](step-procedures.md#implementation-targets) and the
   [model ladder](../../routing/references/model-ladders.md). Judge the plan against these and the criteria below,
   nothing else.
-- **Tasks in scope:** `<"every task", or on a pre-4.22 plan the task IDs the update adds or changes>`.
+- **Tasks in scope:**
+  `<"every task", the task IDs with added or widened scope, or on a pre-4.22 plan the task IDs the update adds or changes>`.
 - **Waivers:** `<"none", or the task IDs a recorded no-code waiver covers>`. Report no code block in those tasks.
 
 ## Write boundary
