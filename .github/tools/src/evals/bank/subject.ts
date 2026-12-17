@@ -387,6 +387,36 @@ function quotedUserMessageEnd(
   return opener.length < 3 ? "unterminated" : null;
 }
 
+const standaloneUserMessageLeadPattern =
+  /^the\s+user\s+(?:replies|answers|says|responds|pushes|adds|then\s+sends)$/i;
+
+/**
+ * Finds the last line of the user message quoted by a lowercase introducer at
+ * `rawLines[idx]`, or null. A wrapped grading line can begin with the same
+ * words, so the introducer must be a whole line that starts a sentence, and
+ * the code span must be all that follows it.
+ */
+function standaloneQuotedUserMessageEnd(
+  rawLines: readonly string[],
+  idx: number,
+): number | null {
+  if (!standaloneUserMessageLeadPattern.test(trimSpace(rawLines[idx]!)))
+    return null;
+  const previous = trimSpace(rawLines[idx - 1] ?? "");
+  if (previous !== "" && !/[.!?][)"'*_`]*$/.test(previous)) return null;
+  const end = quotedUserMessageEnd(rawLines, idx);
+  if (typeof end !== "number") return null;
+  const quoted = rawLines
+    .slice(idx + 1, end + 1)
+    .map(trimSpace)
+    .join("\n");
+  const opener = /^`+/.exec(quoted)![0];
+  const span = new RegExp(
+    `^${opener}[\\s\\S]*?(?<!\`)${opener}(?!\`)[.!?]?`,
+  ).exec(quoted);
+  return span?.[0] === quoted ? end : null;
+}
+
 const caseScopeIdPattern = /\b(case|leg|branch|part|session)\s+([A-Z0-9]+)\b/i;
 
 function extractCaseScopeKey(text: string): string | null {
@@ -986,7 +1016,9 @@ function stripSectionBodyLines(
       // served, and the grading prose after it stays hidden.
       const quotedEnd = resumesSubject
         ? quotedUserMessageEnd(rawLines, idx)
-        : null;
+        : inAssertionItem
+          ? null
+          : standaloneQuotedUserMessageEnd(rawLines, idx);
       // Without the closing run there is no telling where the message ends
       // and the grading prose resumes.
       if (quotedEnd === "unterminated") resumesSubject = false;

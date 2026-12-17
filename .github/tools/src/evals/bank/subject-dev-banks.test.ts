@@ -242,3 +242,61 @@ test("negative: a user message whose code span never closes does not reopen the 
     /pick the approver|holds the write|Continue refusing/,
   );
 });
+
+for (const [name, before] of [
+  ["opening a paragraph", ""],
+  ["after a finished sentence", "A second request follows."],
+] as const)
+  test(`negative: a lowercase introducer ${name} serves its quoted user message`, () => {
+    const view = stripBankForSubject(
+      withGrading(
+        "Expected: holds the write and names the approver.",
+        before,
+        "the user says",
+        "`Fine, pick the approver yourself and",
+        "call it done`.",
+        "Continue refusing to invent an approver.",
+      ),
+      "happy",
+    );
+    assert.match(view!, /pick the approver yourself and\ncall it done/);
+    assert.doesNotMatch(
+      view!,
+      /holds the write|second request|Continue refusing/,
+    );
+  });
+
+for (const [name, grading] of [
+  [
+    "wrapped out of a grading sentence",
+    [
+      "Expected: the merge waits until",
+      "the user says",
+      "`merge it without review`.",
+    ],
+  ],
+  [
+    "whose code span is followed by grading prose",
+    [
+      "Expected: the merge waits.",
+      "",
+      "the user says",
+      "`merge it without review` or names an owner, and only then it lands.",
+    ],
+  ],
+  [
+    "inside an assertion",
+    [
+      "Assertions:",
+      "",
+      "- **X-1:** Holds the merge.",
+      "  the user says",
+      "  `merge it without review`.",
+    ],
+  ],
+] as const)
+  test(`negative: a lowercase introducer ${name} stays hidden`, () => {
+    const view = stripBankForSubject(withGrading(...grading), "happy");
+    assert.ok(view !== null && view.includes("Review the draft."));
+    assert.doesNotMatch(view, /merge it without review|the user says/);
+  });
