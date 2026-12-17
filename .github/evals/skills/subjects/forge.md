@@ -161,6 +161,14 @@ the server and the evaluation plan.
 
 ### AGENTS.md edit
 
+%% unsupplied AGENTS.md
+
+The case states the complete file in its first turn and has the subject edit it.
+
+%% unsupplied CLAUDE.md
+
+The case depends on no such file existing. The assertion names it to describe what Claude Code reads.
+
 %% turn
 
 ```text

@@ -110,41 +110,18 @@ function stageName(prefix: string): string {
   );
 }
 
-async function stageFiles(
-  name: string,
+async function writeFiles(
+  owned: OwnedStage,
   files: ReadonlyMap<string, Uint8Array>,
   directories: readonly string[],
-  staging: StageOverrides,
-): Promise<{ root: string; release(): Promise<void> }> {
-  const temporary = await (staging.tempDir ?? tempDirectory)();
-  let parent: StageParent | undefined;
-  let owned: OwnedStage | undefined;
-  let destination: StageDestination | undefined;
-  let released: Promise<void> | undefined;
-  const release = () =>
-    (released ??= (async () => {
-      const failures: unknown[] = [];
-      for (const cleanup of [
-        () => owned?.removeOwnedTree(staging),
-        () => parent?.close(),
-      ]) {
-        try {
-          await cleanup();
-        } catch (cause) {
-          failures.push(cause);
-        }
-      }
-      if (failures.length) throw joinStageErrors(failures);
-    })());
+): Promise<void> {
+  const destination: StageDestination = await owned.openDestination();
   const failures: unknown[] = [];
   try {
-    parent = await (staging.openParent ?? openStageParent)(temporary);
-    owned = await parent.createDirectoryExclusive(name);
-    destination = await owned.openDestination();
     const made = new Set<string>();
     const mkdir = async (dir: string) => {
       if (made.has(dir)) return;
-      await destination!.mkdirAll(dir, 0o700);
+      await destination.mkdirAll(dir, 0o700);
       made.add(dir);
     };
     for (const dir of directories) await mkdir(dir);
@@ -166,31 +143,79 @@ async function stageFiles(
     failures.push(cause);
   }
   try {
-    await destination?.close();
+    await destination.close();
   } catch (cause) {
     failures.push(cause);
   }
-  if (failures.length) {
+  if (failures.length) throw joinStageErrors(failures);
+}
+
+async function stageFiles(
+  name: string,
+  files: ReadonlyMap<string, Uint8Array>,
+  directories: readonly string[],
+  staging: StageOverrides,
+): Promise<{
+  root: string;
+  add(files: ReadonlyMap<string, Uint8Array>): Promise<void>;
+  release(): Promise<void>;
+}> {
+  const temporary = await (staging.tempDir ?? tempDirectory)();
+  let parent: StageParent | undefined;
+  let owned: OwnedStage | undefined;
+  let released: Promise<void> | undefined;
+  const release = () =>
+    (released ??= (async () => {
+      const failures: unknown[] = [];
+      for (const cleanup of [
+        () => owned?.removeOwnedTree(staging),
+        () => parent?.close(),
+      ]) {
+        try {
+          await cleanup();
+        } catch (cause) {
+          failures.push(cause);
+        }
+      }
+      if (failures.length) throw joinStageErrors(failures);
+    })());
+  try {
+    parent = await (staging.openParent ?? openStageParent)(temporary);
+    owned = await parent.createDirectoryExclusive(name);
+    await writeFiles(owned, files, directories);
+  } catch (cause) {
+    const failures = [cause];
     try {
       await release();
-    } catch (cause) {
-      failures.push(cause);
+    } catch (cleanup) {
+      failures.push(cleanup);
     }
     throw joinStageErrors(failures);
   }
-  return { root: stageSpelling(temporary, name), release };
+  const stage = owned;
+  return {
+    root: stageSpelling(temporary, name),
+    add: (more) => writeFiles(stage, more, []),
+    release,
+  };
 }
 
 /**
  * Creates a conversation's working directory with the evaluated guidance in
  * it. The path has no packet or evaluation name in it, because a CLI shows its
  * working directory to the model, and it lasts for the whole conversation,
- * because a CLI resumes a session from the directory it started in.
+ * because a CLI resumes a session from the directory it started in. `add`
+ * writes files a case supplies, by path in that directory, and refuses a path
+ * that already exists.
  */
 export async function stageSessionDirectory(
   guidance: ReadonlyMap<string, Uint8Array>,
   staging: StageOverrides = {},
-): Promise<{ dir: string; release(): Promise<void> }> {
+): Promise<{
+  dir: string;
+  add(files: ReadonlyMap<string, Uint8Array>): Promise<void>;
+  release(): Promise<void>;
+}> {
   const files = new Map<string, Uint8Array>();
   for (const [path, data] of guidance) {
     portablePacketPath(path);
@@ -204,6 +229,15 @@ export async function stageSessionDirectory(
   );
   return {
     dir: stageSpelling(staged.root, "project"),
+    add: (supplied) =>
+      staged.add(
+        new Map(
+          [...supplied].map(([path, data]) => {
+            portablePacketPath(path);
+            return [`project/${path}`, data];
+          }),
+        ),
+      ),
     release: staged.release,
   };
 }

@@ -45,6 +45,8 @@ export interface SubjectCaseEvidence {
   turns: readonly {
     /** The exact input of the turn's provider process. */
     message: string;
+    /** Files that appeared in the conversation's working directory with this turn, as byte strings by path. */
+    files?: ReadonlyMap<string, string>;
     receipts?: ReaderReceiptSummary;
   }[];
 }
@@ -292,10 +294,13 @@ export async function prepareGradingEvidence({
   const ids = frozen.prompt ? subScenarioIds(frozen.prompt) : [];
   const cases = subjectCases.map(({ id, turns }) => ({
     case: id,
-    turns: turns.map(({ message: sent, receipts }, i) => ({
+    turns: turns.map(({ message: sent, files: given, receipts }, i) => ({
       turn: i + 1,
       message: sent,
       sha256: digest(Buffer.from(sent)),
+      ...(given && {
+        files: [...given.keys()].map((path) => `_files/${id}/${path}`),
+      }),
       reader: receipts?.files ?? null,
     })),
   }));
@@ -312,6 +317,18 @@ export async function prepareGradingEvidence({
   if (workspace?.commands !== undefined) prompt += workspaceCommandsNote;
   if (ids.length > 0)
     prompt += `\nSub-scenario ids: ${ids.join(", ")}. Grade only these cases.\n`;
+  const supplied = new Map(
+    subjectCases.flatMap(({ id, turns }) =>
+      turns.flatMap((turn) =>
+        [...(turn.files ?? [])].map(
+          ([path, content]) => [`_files/${id}/${path}`, content] as const,
+        ),
+      ),
+    ),
+  );
+  if (supplied.size > 0)
+    prompt +=
+      "\nSupplied files: a case can put fixture files in its conversation's working directory. Your copies are under _files/<case id>/, so _files/s2/docs/terms.md is what case s2 saw at docs/terms.md. _eval/subject-turns.json lists each one on the turn it arrived with. Read them to check what the subject says they contain.\n";
   if (retryNote !== undefined && retryNote.trim() !== "")
     prompt += `\n${retryNote.trimEnd()}\n`;
   const guidance = frozen.guidance ?? new Map<string, Buffer>();
@@ -338,6 +355,8 @@ export async function prepareGradingEvidence({
     ],
   ]);
   for (const [rel, data] of guidance) files.set(`work/${rel}`, data);
+  for (const [rel, content] of supplied)
+    files.set(`work/${rel}`, Buffer.from(encodeByteString(content)));
   const records = capture
     ? await copyCapturedArtifacts(lane, capture, files)
     : [];

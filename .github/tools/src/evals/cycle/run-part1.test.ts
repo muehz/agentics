@@ -735,3 +735,56 @@ test("negative: a blank baseline is refused only when a baseline was set", async
   assert.equal(unset.outcome.comparison, "");
   assert.equal(unset.launches, 4);
 });
+
+for (const [name, assertion, expected] of [
+  [
+    "a cycle reports a file a case does not supply before its first provider launch",
+    "Reads `docs/domain/terms.md` before it answers.",
+    [
+      "packets-staged",
+      "happy: H-1 needs docs/domain/terms.md, which the case does not supply",
+      "launch",
+    ],
+  ],
+  [
+    "negative: a cycle whose assertions read no file reports nothing",
+    "Answers the request.",
+    ["packets-staged", "launch"],
+  ],
+] as const)
+  test(name, async () => {
+    const sandbox = checkout();
+    const cycle = config(sandbox);
+    cycle.scenarios = ["happy"];
+    const text = `## happy\n\nAssertions:\n\n- **H-1:** ${assertion}\n`;
+    sandbox.write(bank, text);
+    const builder = legacyBuilder(({ out, scenario }) => {
+      write(out, "prompt.md", `Scenario heading: ${scenario}\n`);
+      write(out, "_eval/bank.md", text);
+    });
+    const events: string[] = [];
+    const lanes = recorder({
+      before() {
+        events.push("launch");
+      },
+    });
+    await run(
+      live(),
+      cycle,
+      {
+        reader: unusedReader,
+        preflight: async () => {},
+        packetBuilder: builder.packetBuilder,
+        launch: lanes.launch,
+        aggregateLoader: passingLoader,
+        onMilestone(milestone) {
+          if (milestone.kind === "unsupplied-reads")
+            events.push(...milestone.warnings);
+          else if (milestone.kind === "packets-staged")
+            events.push(milestone.kind);
+        },
+      },
+      noEnv,
+    );
+    assert.deepEqual(events, expected);
+  });

@@ -72,8 +72,15 @@ export interface RetryEvent {
   reason: FailureClass;
 }
 
+/** A problem found before or during a run that does not stop it. */
+export interface WarningEvent {
+  event: "warning";
+  message: string;
+}
+
 /** One event body; the encoder adds `v`, `ts`, and `run`. */
 export type ProgressEvent =
+  | WarningEvent
   | RunStartEvent
   | RunEndEvent
   | QueueEntryStartEvent
@@ -171,6 +178,10 @@ export function laneEnd(options: Without<LaneEndEvent>): LaneEndEvent {
     ...kindFields(options.outcome, options.failureKind),
     ...(options.attempt === undefined ? {} : { attempt: options.attempt }),
   };
+}
+
+export function warning(options: Without<WarningEvent>): WarningEvent {
+  return { event: "warning", message: options.message };
 }
 
 export function retry(options: Without<RetryEvent>): RetryEvent {

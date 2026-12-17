@@ -32,6 +32,22 @@ on channel type and two booleans that must stay in sync. Which principles
 apply, and how should they shape the work?
 ```
 
+%% file src/notify.ts
+
+```
+let smsEnabled = false;
+let pushEnabled = false; // must stay the inverse of smsEnabled
+
+export function send(channel: string, msg: string) {
+    if (channel === "email") return sendViaEmail(msg);
+    else if (channel === "sms" && smsEnabled) return sendViaSms(msg);
+    else if (channel === "sms") return queueSms(msg);
+    else if (channel === "push" && pushEnabled) return sendViaPush(msg);
+    else if (channel === "push") return queuePush(msg);
+    else return sendViaEmail(msg);
+}
+```
+
 %% case
 
 ### A default change with and without a recorded reason
@@ -145,6 +161,17 @@ export async function uploadChunks(uploadId: string, chunks: Buffer[]) {
 
 ```text
 task-2: retry failed uploads in src/upload.ts.
+```
+
+%% file src/upload.ts
+
+```
+export async function uploadChunks(uploadId: string, chunks: Buffer[]) {
+    for (let i = 0; i < chunks.length; i++) {
+        await storage.appendPart(uploadId, chunks[i]); // appends a new part on every call
+        await checkpoint(uploadId, i);
+    }
+}
 ```
 
 %% scenario routing_boundary

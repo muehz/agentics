@@ -124,7 +124,9 @@ export async function run(argv: string[], io: Io): Promise<number> {
       return fail(message(cause), 1);
     }
     if (groups === null) continue;
-    for (const { id, messages } of groups.flatMap((group) => group.sessions)) {
+    for (const { id, messages, files } of groups.flatMap(
+      (group) => group.sessions,
+    )) {
       for (const [turn, text] of messages.entries()) {
         const where = [name, ...sessionLabel(id)];
         if (messages.length > 1)
@@ -137,6 +139,14 @@ export async function run(argv: string[], io: Io): Promise<number> {
           ),
         );
         printed++;
+        for (const [path, content] of files?.[turn] ?? [])
+          io.stdout.write(
+            encodeByteString(
+              terminalText(
+                `===== ${where.join(", ")}, file ${path}\n${content.replace(/\s+$/, "")}\n\n`,
+              ),
+            ),
+          );
       }
     }
   }

@@ -1756,3 +1756,128 @@ describe("cross-provider shims", { ...slow, concurrency: 2 }, () => {
     );
   }
 });
+
+test("with --progress - an unsupplied file is a warning event and stderr stays JSONL", async () => {
+  const { box, packet } = packetBox();
+  writeFileSync(
+    join(packet, "_eval", "bank.md"),
+    bank.replace(
+      "Does the first thing.",
+      "Reads `docs/domain/terms.md` before it answers.",
+    ),
+  );
+  const stubs = join(box.root, "bin");
+  mkdirSync(stubs);
+  writeFileSync(
+    join(stubs, process.platform === "win32" ? "claude.exe" : "claude"),
+    "stub",
+    { mode: 0o755 },
+  );
+  const got = io(
+    box.root,
+    process.platform === "win32"
+      ? { PATH: stubs, PATHEXT: ".EXE" }
+      : { PATH: stubs },
+  );
+  await runLaunch(
+    [
+      "--packet",
+      packet,
+      "--output",
+      join(box.root, "out"),
+      "--claude",
+      models.claude!,
+      "--progress",
+      "-",
+    ],
+    got,
+    {
+      transport: async (req) => {
+        closeSync(req.stdout.fd);
+        closeSync(req.stderr.fd);
+        return {
+          stdoutPath: req.stdout.path,
+          stderrPath: req.stderr.path,
+          exitCode: 1,
+          cancelled: false,
+          durationMs: 1,
+          redactions: [],
+          errors: [],
+        };
+      },
+    },
+  );
+  const events = got.stderrText
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => JSON.parse(line) as { event: string; message?: string });
+  assert.deepEqual(
+    events.filter((e) => e.event === "warning").map((e) => e.message),
+    ["happy: D-H01 needs docs/domain/terms.md, which the case does not supply"],
+  );
+});
+
+for (const [name, assertion, warning] of [
+  [
+    "a case that names a file it does not supply is reported before any provider runs",
+    "Reads `docs/domain/terms.md` before it answers.",
+    "evals run: warning: happy: D-H01 needs docs/domain/terms.md, which the case does not supply\n",
+  ],
+  [
+    "negative: a case whose assertions read no file is not reported",
+    "Does the first thing.",
+    null,
+  ],
+] as const)
+  test(name, async () => {
+    const { box, packet } = packetBox();
+    writeFileSync(
+      join(packet, "_eval", "bank.md"),
+      bank.replace("Does the first thing.", assertion),
+    );
+    const stubs = join(box.root, "bin");
+    mkdirSync(stubs);
+    writeFileSync(
+      join(stubs, process.platform === "win32" ? "claude.exe" : "claude"),
+      "stub",
+      { mode: 0o755 },
+    );
+    const got = io(
+      box.root,
+      process.platform === "win32"
+        ? { PATH: stubs, PATHEXT: ".EXE" }
+        : { PATH: stubs },
+    );
+    let printedBeforeFirstProvider: string | null = null;
+    await runLaunch(
+      [
+        "--packet",
+        packet,
+        "--output",
+        join(box.root, "out"),
+        "--claude",
+        models.claude!,
+      ],
+      got,
+      {
+        transport: async (req) => {
+          printedBeforeFirstProvider ??= got.stderrText;
+          closeSync(req.stdout.fd);
+          closeSync(req.stderr.fd);
+          return {
+            stdoutPath: req.stdout.path,
+            stderrPath: req.stderr.path,
+            exitCode: 1,
+            cancelled: false,
+            durationMs: 1,
+            redactions: [],
+            errors: [],
+          };
+        },
+      },
+    );
+    assert.ok(printedBeforeFirstProvider !== null, "no provider was called");
+    if (warning === null)
+      assert.doesNotMatch(printedBeforeFirstProvider, /does not supply/);
+    else assert.ok(String(printedBeforeFirstProvider).includes(warning));
+  });

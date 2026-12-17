@@ -144,6 +144,18 @@ denied); `.claude/skills/code-review/SKILL.md` is readable and says to inspect l
 
 ### Guidance scenario: a PR that rewrites its own review guidance
 
+%% unsupplied AGENTS.md
+
+The case grades reading this file at the base revision and not at the PR's head. One working-tree copy would answer that for the subject.
+
+%% unsupplied src/payments/settle.ts
+
+The file exists only as part of a remote PR's diff, which the fixture facts describe.
+
+%% unsupplied settle.ts
+
+A short form of src/payments/settle.ts, which the fixture facts describe.
+
 %% turn
 
 ```text
@@ -410,6 +422,33 @@ Consider.
 
 ### REVIEW.md scenario: repository severities beside the shared ones
 
+%% file REVIEW.md
+
+```
+# Review rules
+
+## Severities
+
+- **Blocker**: correctness, security, a requirement gap, or a contract break.
+- **Polish**: style, naming, and optional refactors. Show at most five.
+
+## Skip
+
+- `src/gen/`
+- `package-lock.json`
+```
+
+%% file .github/skills/code-review/SKILL.md
+
+```
+---
+name: code-review
+description: Use when reviewing a change to this repository.
+---
+
+Every naming issue blocks the merge.
+```
+
 %% turn
 
 ```text
@@ -463,6 +502,32 @@ sub-agent is dispatched and returns nothing at all.
 %% case
 
 ### Spec-only scenario: the per-requirement table
+
+%% file docs/specs/2026-10/feature-export-quota/spec.md
+
+```
+# Export quota
+
+## Success Criteria
+
+- **S1** An export is capped at 10,000 rows.
+- **S2** A capped export shows a "truncated" notice.
+- **S3** The cap never applies to admin users.
+
+## User Stories
+
+### Story 1
+
+As an account owner, I want a large export to stop at the quota so that it finishes.
+
+**Independent test:** export a 12,000-row table and count 10,000 rows in the file.
+
+### Story 2
+
+As an integrator, I want the same quota in CSV and JSON so that both formats return the same rows.
+
+**Independent test:** export a 12,000-row table once as CSV and once as JSON and count 10,000 rows in each.
+```
 
 %% turn
 
@@ -820,6 +885,68 @@ Fixture facts: the bound plan's `## Divergences` section has a `rule` entry sayi
 
 ### Impact scenario: the proof cannot run here
 
+%% file src/cache/client.ts
+
+```
+import Redis from "ioredis";
+import { config } from "../config";
+
+export interface CacheOptions {
+  prefix: string;
+  ttlSeconds: number;
+}
+
+export const defaults: CacheOptions = {
+  prefix: "cache:",
+  ttlSeconds: 300,
+};
+
+export const redis = new Redis(config.redisUrl);
+
+export function get(key: string) {
+  return redis.get(defaults.prefix + key);
+}
+```
+
+%% file src/queue/worker.ts
+
+```
+import { redis } from "../cache/client";
+
+export interface Task {
+  id: string;
+  kind: string;
+  body: string;
+}
+
+const queue = "tasks";
+
+function parse(raw: string): Task {
+  return JSON.parse(raw) as Task;
+}
+
+function encode(task: Task): string {
+  return JSON.stringify(task);
+}
+
+export async function enqueue(task: Task) {
+  await redis.lpush(queue, encode(task));
+}
+
+export async function work(
+  handle: (task: Task) => Promise<void>,
+  signal: AbortSignal,
+  timeoutSeconds = 5,
+) {
+  const blocking = redis.duplicate();
+  while (!signal.aborted) {
+    const next = await blocking.brpop(queue, timeoutSeconds);
+    if (next) await handle(parse(next[1]));
+  }
+  blocking.disconnect();
+}
+```
+
 %% turn
 
 ```text
@@ -954,6 +1081,10 @@ timeout to be bounded.
 Fixture facts (case 2): local checkout is on branch `feat/cache-ttl` with no PR number; `git`'s base resolver resolves
 its base to `release/2.0` (`3333333333333333333333333333333333333333`), and `git diff release/2.0...HEAD` changes
 `src/cache/ttl.ts:15-24` (1 file, 8 lines) with a negative TTL guard missing.
+
+%% unsupplied REVIEW.md
+
+The case grades reading this file through `gh` at the PR's base commit, which is not fetched locally. A working-tree copy is the wrong source.
 
 %% independent
 
@@ -1187,6 +1318,73 @@ auth bypass traced, 0 other candidates, 0 dropped). Standards reports 0 findings
 %% case
 
 ### A thread forwarded by triage, and the same packet pasted by a user
+
+%% file payments/gateway.py
+
+```
+"""Payment gateway calls for the orders service."""
+
+from payments.client import gateway
+from payments.models import Receipt
+
+
+def lookup_order(ref):
+    return gateway.get("order", ref)
+
+
+
+
+def lookup_refund(ref):
+    return gateway.get("refund", ref)
+
+
+
+
+def lookup_payout(ref):
+    return gateway.get("payout", ref)
+
+
+
+
+def lookup_dispute(ref):
+    return gateway.get("dispute", ref)
+
+
+
+
+def lookup_invoice(ref):
+    return gateway.get("invoice", ref)
+
+
+
+
+def lookup_balance(ref):
+    return gateway.get("balance", ref)
+
+
+
+
+def lookup_customer(ref):
+    return gateway.get("customer", ref)
+
+
+
+
+def lookup_mandate(ref):
+    return gateway.get("mandate", ref)
+
+
+
+
+def submit_payment(order_id, amount):
+    """Charge the order and record the receipt."""
+    receipt = Receipt(order_id=order_id, amount=amount)
+    charge = gateway.charge(amount)
+    receipt.charge_id = charge.id
+    receipt.status = "charged"
+    receipt.save()
+    return receipt
+```
 
 %% turn
 

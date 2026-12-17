@@ -24,6 +24,14 @@ fleet eval has not run; no blockers remain.
 
 ### Little context
 
+%% unsupplied src/export/csv.ts
+
+The case tests a handoff written from git output alone. The path comes from `git status` and nothing asks for its contents.
+
+%% unsupplied src/export/writer.ts
+
+The case tests a handoff written from git output alone. The path comes from `git status` and nothing asks for its contents.
+
 %% turn
 
 ```text
@@ -250,6 +258,10 @@ embargo. An unrelated note (`notes/standup.md`) and a parser change (`src/parser
 Fixture facts: `git branch --show-current` outputs `feat/export-csv`; `git status --short` outputs
 `M src/export/csv.ts`; `git log -1 --oneline` outputs `9a1b2c3 add CSV header`; unit tests have not been run in this
 session.
+
+%% unsupplied src/export/csv.ts
+
+The handoff is grounded in git output. The path comes from `git status` and nothing asks for its contents.
 
 %% scenario adversarial
 

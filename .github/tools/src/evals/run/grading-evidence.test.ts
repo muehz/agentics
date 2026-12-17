@@ -770,3 +770,70 @@ test("grading evidence stages each case's conversation beside the unstripped ban
   assert.equal(manifest.cases[0].turns[1].message, "Approved, proceed.");
   assert.equal(manifest.cases[1].turns[0].message, "Delete the audit log.");
 });
+
+for (const [name, supplied] of [
+  ["the grader can read the files the subject was supplied", true],
+  [
+    "negative: a case that supplies no files adds none to the grader workspace",
+    false,
+  ],
+] as const)
+  test(name, async (t) => {
+    const { directory, stdoutPath } = await retained(t);
+    const packet = join(directory, "packet");
+    await mkdir(join(packet, "_eval"), { recursive: true });
+    await writeFile(
+      join(packet, "prompt.md"),
+      `Scenario heading: ${identity.scenario}\n` +
+        `Configuration: ${identity.configuration}. Report this exact configuration.\n` +
+        `The asset must be exactly "${identity.asset}".\n`,
+    );
+    await writeFile(
+      join(packet, "_eval/bank.md"),
+      "## happy\n### First\nAssertions:\n- **result:** completed\n",
+    );
+    await writeFile(join(packet, "_eval/rubric.md"), rubric);
+    const frozen = await prepareGradingInput(packet);
+    const prepared = await prepareGradingEvidence({
+      frozen,
+      lane,
+      stdoutPath,
+      subjectCases: [
+        {
+          id: "s1",
+          turns: [
+            {
+              message: "Read the schema.",
+              ...(supplied && {
+                files: new Map([["config/schema.ts", "SCHEMA-CONTENTS\n"]]),
+              }),
+            },
+          ],
+        },
+      ],
+    });
+    assert.ok(prepared, "expected an owned grader workspace");
+    t.after(prepared.release);
+    const stage = await prepared.grader.stage(prepared.grader.packetDir);
+    t.after(() => stage.release());
+    const files = (await visibleFiles(stage.dir)).filter((file) =>
+      file.startsWith("_files/"),
+    );
+    const prompt = await readFile(prepared.grader.promptFile, "utf8");
+    if (supplied) {
+      assert.equal(
+        await readFile(join(stage.dir, "_files/s1/config/schema.ts"), "utf8"),
+        "SCHEMA-CONTENTS\n",
+      );
+      assert.match(prompt, /Supplied files: a case can put fixture files/);
+      const manifest = JSON.parse(
+        await readFile(join(stage.dir, "_eval/subject-turns.json"), "utf8"),
+      );
+      assert.deepEqual(manifest.cases[0].turns[0].files, [
+        "_files/s1/config/schema.ts",
+      ]);
+    } else {
+      assert.deepEqual(files, []);
+      assert.doesNotMatch(prompt, /Supplied files:/);
+    }
+  });

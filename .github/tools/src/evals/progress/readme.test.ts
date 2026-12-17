@@ -55,7 +55,7 @@ function checkSection(markdown: string): string[] {
 
 const markdown = readFileSync(README, "utf8");
 
-test("every example line validates and all seven events appear", () => {
+test("every example line validates and every event appears", () => {
   assert.deepEqual(checkSection(markdown), []);
   const lines = fences(section(markdown), "jsonl")[0]!;
   const seen = new Set(

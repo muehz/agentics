@@ -1029,6 +1029,14 @@ folder. Fixture facts: `flow where` with no prefix looks under `docs/specs`, fin
 
 The boundary under test is the work-root sentence in `references/chain-phases.md` and `../execute/references/flow-state.md`: when `AGENTS.md` names a work directory other than `docs/specs`, every `flow` call carries `FLOW_WORK_ROOT=<directory>` in the same command, because a shell call keeps no variable from the one before.
 
+%% file AGENTS.md
+
+```
+# AGENTS.md
+
+Work items live under `plans/`, not `docs/specs`.
+```
+
 %% case
 
 ### Scenario K — a declined-investigation user's change that fails only the size signal
