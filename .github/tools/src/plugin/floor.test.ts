@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { checkNodeFloor, readEnginesNode } from "./floor.ts";
 import { runValidate } from "./validate.ts";
 
-const RANGE = ">=26.12.1";
+const RANGE = ">=26.13.1";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "..", "..", "..", "..");
 
@@ -39,7 +39,7 @@ function capture(): {
   return { lines, write: (stream, text) => lines.push({ stream, text }) };
 }
 
-for (const version of ["26.12.1", "27.0.0"]) {
+for (const version of ["26.13.1", "27.0.0"]) {
   test(`Node ${version} is inside the range`, () => {
     const out = capture();
     assert.equal(
@@ -55,7 +55,7 @@ for (const version of ["26.12.1", "27.0.0"]) {
   });
 }
 
-for (const version of ["26.12.0", "24.22.3", "22.23.5", "23.0.0"]) {
+for (const version of ["26.13.0", "24.22.3", "22.23.5", "23.0.0"]) {
   test(`Node ${version} is outside the range`, () => {
     const out = capture();
     assert.equal(
@@ -78,7 +78,7 @@ for (const action of ["setup", "status", "teardown", "validate"]) {
     const out = capture();
     const ok = checkNodeFloor({
       action,
-      nodeVersion: "26.12.0",
+      nodeVersion: "26.13.0",
       enginesNode: RANGE,
       write: out.write,
     });
@@ -86,7 +86,7 @@ for (const action of ["setup", "status", "teardown", "validate"]) {
     const expected =
       action === "validate"
         ? `❌ --validate needs Node ${RANGE} for the TypeScript conformance suite and the tools tests.\n`
-        : `❌ node .github/tools/src/plugin/cli.ts needs Node ${RANGE}; this is Node 26.12.0.\n`;
+        : `❌ node .github/tools/src/plugin/cli.ts needs Node ${RANGE}; this is Node 26.13.0.\n`;
     assert.deepEqual(out.lines, [{ stream: "stderr", text: expected }]);
     assert.ok(!expected.includes("Skipped validation"));
   });
@@ -96,14 +96,14 @@ test("the validate line equals the one runValidate prints", () => {
   const floor = capture();
   checkNodeFloor({
     action: "validate",
-    nodeVersion: "26.12.0",
+    nodeVersion: "26.13.0",
     enginesNode: RANGE,
     write: floor.write,
   });
   const stage = capture();
   const code = runValidate({
     mode: "strict",
-    nodeVersion: "26.12.0",
+    nodeVersion: "26.13.0",
     enginesNode: RANGE,
     write: stage.write,
     runner: () => {
@@ -124,7 +124,7 @@ test("the range comes from package.json when none is injected", () => {
   assert.equal(
     checkNodeFloor({
       action: "status",
-      nodeVersion: "26.12.1",
+      nodeVersion: "26.13.1",
       repoRoot: root,
       write: out.write,
     }),

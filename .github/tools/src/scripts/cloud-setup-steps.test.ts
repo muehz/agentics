@@ -58,7 +58,7 @@ function fixture(options: Options = {}) {
             "12.2.1",
         };
       if (command === "node" && args[0] === "--version")
-        return { status: 0, stdout: "v26.12.1\n" };
+        return { status: 0, stdout: "v26.13.1\n" };
       if (command === "go" && args[0] === "version")
         return { status: 0, stdout: "go version go1.27.4 linux/amd64\n" };
       events.push(line);
@@ -106,7 +106,7 @@ test("runs setup then the go test and prints the ready summary", (t) => {
       "==> Smoke test: go test -C hooks/go ./...",
       "==> Ready",
       "go:        go version go1.27.4 linux/amd64",
-      "node:      v26.12.1",
+      "node:      v26.13.1",
       "npm:       12.2.1",
       "tool dir:  /bin-dir",
       "",

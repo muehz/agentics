@@ -11,7 +11,7 @@ they write. [`docs/README.md`](docs/README.md) indexes the rest of the documenta
 
 ## Requirements
 
-- Node `>=26.12.1` (CI runs `26.12.1`). Node runs the erasable TypeScript sources directly, so there is no build step.
+- Node `>=26.13.1` (CI runs `26.13.1`). Node runs the erasable TypeScript sources directly, so there is no build step.
 - npm `>=12.2.2`. Node 26 bundles npm 11, so run `npm install --global npm@12.2.2` first.
 - Git on `PATH` for the test suite and commands that read Git trees.
 

@@ -154,8 +154,8 @@ test("conformance action cache contract", () => {
     node.uses,
     "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
   );
-  assert.equal(node.with?.["node-version"], "26.12.1");
-  assert.equal(node.if, "env.AGX_NODE_SETUP != '26.12.1'");
+  assert.equal(node.with?.["node-version"], "26.13.1");
+  assert.equal(node.if, "env.AGX_NODE_SETUP != '26.13.1'");
   assert.equal(
     setup.uses,
     "actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5",
@@ -205,7 +205,7 @@ test(
     assert.ok(format, setup.if ?? "no if");
     assert.equal(
       readFileSync(githubEnv, "utf8"),
-      `AGX_NODE_SETUP=26.12.1\nAGX_GO_CACHE_RESTORED=${format[1]!.replace("{0}", auditor)}\n`,
+      `AGX_NODE_SETUP=26.13.1\nAGX_GO_CACHE_RESTORED=${format[1]!.replace("{0}", auditor)}\n`,
     );
   },
 );
@@ -226,7 +226,7 @@ test("the conformance fixture takes pipefail from the selected action step's she
     exit: 0,
     output: "",
   });
-  assert.equal(readFileSync(output, "utf8"), "AGX_NODE_SETUP=26.12.1\n");
+  assert.equal(readFileSync(output, "utf8"), "AGX_NODE_SETUP=26.13.1\n");
 });
 
 test("reminder uses typed stale output", () => {
@@ -519,8 +519,8 @@ function localFixture(
     }),
     platform: process.platform,
     runner,
-    nodeVersion: "26.12.1",
-    enginesNode: ">=26.12.1",
+    nodeVersion: "26.13.1",
+    enginesNode: ">=26.13.1",
     write: (_stream, text) => {
       output += text;
     },

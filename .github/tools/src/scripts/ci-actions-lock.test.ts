@@ -262,5 +262,5 @@ test("verify-lockfile.yml runs ci-actions-lock.ts on pinned Node after installin
     checkout >= 0 && node > checkout && install > node && verify > install,
   );
   assert.equal(steps[checkout]!.with?.["persist-credentials"], false);
-  assert.equal(steps[node]!.with?.["node-version"], "26.12.1");
+  assert.equal(steps[node]!.with?.["node-version"], "26.13.1");
 });

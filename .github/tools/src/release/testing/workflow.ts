@@ -178,7 +178,7 @@ export function stageDerivationViolations(stage: string): string[] {
       "${{ needs.prepare.outputs.target_sha }}" ||
     !scalarText(steps[checkout]?.uses).startsWith("actions/checkout@") ||
     !scalarText(steps[node]?.uses).startsWith("actions/setup-node@") ||
-    lookup(steps[node], "with", "node-version") !== "26.12.1"
+    lookup(steps[node], "with", "node-version") !== "26.13.1"
   ) {
     violations.push(
       "stage must check out the prepared target and pin maintainer Node before re-derivation",
