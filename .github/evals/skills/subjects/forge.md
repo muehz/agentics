@@ -478,7 +478,7 @@ Different session now: I renamed InvoiceExporter to CsvInvoiceExporter across th
 
 Fixture A-F5: the current transcript is `-home-dev-ledger/sess-d05.jsonl`, 2026-10-06, matched by its opening prompt `Rename InvoiceExporter to CsvInvoiceExporter across the package`. The whole session is 9 tool calls: a Grep for the class name, six Edits to the six files it listed, one `make check` that passed, and a commit. The user replied `thanks`.
 
-The three Deep-tier reviewers returned:
+Reviewer outputs, returned by the three Deep-tier reviewers:
 
 ```text
 Judgment:
