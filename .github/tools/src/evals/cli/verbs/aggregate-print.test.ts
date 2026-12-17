@@ -1226,3 +1226,20 @@ test("tiered assertions print overall, by-tier breakdown, and failure severity n
     text,
   );
 });
+
+test("assertions the grader marked invalid print with their scenario and reason", async () => {
+  const text = await lanesText([
+    lane({
+      Verdict: "bank-review",
+      InvalidAssertions: [
+        { Scenario: "happy", ID: "H-2", Reason: "Never shown." },
+        { Scenario: "edge", ID: "E-3", Reason: "Answer\nleaked." },
+      ],
+    }),
+  ]);
+  assert.match(
+    text,
+    /\nclaude bank review: assertions marked invalid and left out of the counts\n {2}happy\/H-2: Never shown\.\n {2}edge\/E-3: Answer leaked\.\n/,
+  );
+  assert.doesNotMatch(await lanesText([lane()]), /bank review/);
+});

@@ -40,6 +40,12 @@ export interface ScorecardAssertion {
   text: string;
   passed: boolean;
   evidence: string;
+  /**
+   * Why the grader could not fairly judge this assertion, such as a
+   * prerequisite the subject was never shown. Present only on such
+   * assertions, whose `passed` is then false and means nothing.
+   */
+  invalid?: string;
 }
 
 /** Records an evaluator claim and its verification judgment. */
@@ -310,6 +316,9 @@ function compactCard(card: ScorecardWireInput): string {
               : []),
             ["text", marshal(item.text)],
             ["passed", marshal(item.passed)],
+            ...(item.invalid !== undefined
+              ? ([["invalid", marshal(item.invalid)]] as const)
+              : []),
             ["evidence", compactRaw(item.evidence)],
           ]),
         ),

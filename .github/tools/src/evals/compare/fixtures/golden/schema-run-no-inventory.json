@@ -15,6 +15,9 @@
             "pattern": "\\S",
             "type": "string"
           },
+          "invalid": {
+            "type": "string"
+          },
           "passed": {
             "type": "boolean"
           },
@@ -28,6 +31,7 @@
           "id",
           "text",
           "passed",
+          "invalid",
           "evidence"
         ],
         "type": "object"

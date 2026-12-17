@@ -104,6 +104,8 @@ export function verdictText(
       const suffix = note !== "" ? ` (${note})` : "";
       head += `  assertions: ${formatAssertionStat(lane.Assertions)} [${formatAssertionsByTier(lane.AssertionsByTier)}]${suffix}\n`;
     }
+    for (const item of lane?.InvalidAssertions ?? [])
+      head += `  ${item.Scenario}: bank review: ${terminalLiteral(item.ID)}: ${terminalLiteral(oneLine(item.Reason))}\n`;
     for (const failure of input.failures ?? [])
       if (failure.provider === selected.name) {
         const label = failure.kind === "" ? "unknown" : failure.kind;

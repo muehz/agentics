@@ -126,8 +126,14 @@ export function runScorecardSchema(
   const { properties: scoreProps, criteria } = scoreProperties(kind);
   const assertion = (id: SchemaNode, text: SchemaNode): SchemaNode =>
     objectSchema(
-      { id, text, passed: { type: "boolean" }, evidence: nonblank },
-      ["id", "text", "passed", "evidence"],
+      {
+        id,
+        text,
+        passed: { type: "boolean" },
+        invalid: { type: "string" },
+        evidence: nonblank,
+      },
+      ["id", "text", "passed", "invalid", "evidence"],
     );
   const assertions: SchemaNode = {
     type: "array",

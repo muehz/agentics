@@ -301,13 +301,23 @@ prompt roster. Use an explicit `Input:` label to resume after grading prose. A w
 “input” stays hidden. Arbitrary prose can still disclose answers. Review each rendered turn before running a new bank.
 
 Give each required variant a visible request and all prerequisite facts in time, using a separate case and prompt fence
-where appropriate. A variant described only in the answer key is unexercised. Graders should cite its ID, turn and
-reason in `bank_feedback.unverifiable_assertions` and keep the required boolean as a placeholder. Any entry there
-withholds the whole affected grade with a non-retryable `scorecard` failure for bank review, regardless of that boolean.
-Other completed chunks retain their evidence, but the category receives no aggregate. The engine relies on the grader to
-flag these conditions, including assertions compromised by a disclosed answer. Suggestions for future coverage go in
-`uncovered_outcomes`. An omitted answer to a visible request remains a subject error. Check a failed prerequisite
-separately from the follow-up that depended on it. State explicitly whether “one line” also limits explanation.
+where appropriate. A variant described only in the answer key is unexercised.
+
+A grader that cannot fairly judge an assertion, because its prerequisite was never shown or the subject was shown the
+answer, sets that assertion's `invalid` to the turn and reason. The engine publishes the card and keeps every other
+grade. A scorecard assertion with `invalid` has `passed: false`, and it counts as neither passed nor failed. A lane with
+any such assertion gets the verdict `bank-review` and classifies `incomplete`, so it cannot be stamped and `decide` asks
+for another run. `cycle` and `aggregate` list each one with its scenario and reason. A grader cannot mark invalid an
+assertion whose deterministic workspace check failed.
+
+`bank_feedback.unverifiable_assertions` is for a problem that makes the whole case ungradable or that no listed
+assertion covers. An entry withholds the whole affected grade unless it names only assertions marked invalid and makes
+no claim about the whole case. A withheld grade is a non-retryable `scorecard` failure for bank review. On a chunked
+scenario the other chunks still run and retain their evidence, but the category receives no aggregate.
+
+The engine relies on the grader to flag these conditions. Suggestions for future coverage go in `uncovered_outcomes`. An
+omitted answer to a visible request remains a subject error. Check a failed prerequisite separately from the follow-up
+that depended on it. State explicitly whether “one line” also limits explanation.
 
 Graders should give a cited reason for each criterion in `evidence`. Where the rubric lacks middle anchors, a 3 for
 `output_quality` means a substantive repair is needed before use, and a 4 means the result is usable with at most minor

@@ -223,6 +223,7 @@ const assertionFields: Fields = {
   text: "string",
   passed: "bool",
   evidence: "raw",
+  invalid: "raw",
 };
 const assertionType = describeJsonObjectType([
   ["ID", "id", "string"],
@@ -343,11 +344,22 @@ export function validateScorecard(
         );
       tier = tierValue;
     }
+    // Strict structured output requires every property, so a grader reports a
+    // judgeable assertion with an empty reason.
+    let invalid: string | undefined;
+    if (a.invalid !== undefined) {
+      const node = a.invalid as Node;
+      if (node.kind !== "string")
+        throw new Error(`assertions[${i}].invalid must be a string`);
+      const reason = stringValue(node);
+      if (trimSpace(reason) !== "") invalid = reason;
+    }
     return {
       id: a.id as string,
       ...(tier !== undefined && { tier }),
       text: a.text as string,
-      passed: a.passed as boolean,
+      passed: invalid === undefined && (a.passed as boolean),
+      ...(invalid !== undefined && { invalid }),
       evidence,
     };
   });

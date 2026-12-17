@@ -1223,7 +1223,7 @@ test("negative: a non-reader Codex lane keeps grader.reader undefined and relies
   );
 });
 
-test("unexercised chunk feedback prevents publication of the chunk and aggregate", async (t) => {
+test("a chunk withheld for bank review publishes nothing of its own and lets its sibling finish", async (t) => {
   const f = lane(t, "copilot", {
     subScenarioChunkSize: 1,
     chunkConcurrency: 1,
@@ -1232,22 +1232,24 @@ test("unexercised chunk feedback prevents publication of the chunk and aggregate
   const packet = sourcePacket(f.dir, largePrompt(2), largeBank(2));
   const { transport, requests } = fake((req, i) => ({
     text:
-      i === 0
-        ? "First answer"
+      i % 2 === 0
+        ? "Answer"
         : cardBody(req.lane, {
             assertions: [
               {
-                id: "S1-A",
-                text: "Verifies sub-scenario 1.",
-                passed: false,
-                evidence: "Setup absent.",
+                id: i === 1 ? "S1-A" : "S2-A",
+                text: `Verifies sub-scenario ${i === 1 ? 1 : 2}.`,
+                passed: i !== 1,
+                evidence: i === 1 ? "Setup absent." : "Answered.",
               },
             ],
-            bank_feedback: {
-              unverifiable_assertions: [
-                "UNEXERCISED: S1-A missing initial state.",
-              ],
-            },
+            ...(i === 1 && {
+              bank_feedback: {
+                unverifiable_assertions: [
+                  "UNEXERCISED: S1-A missing initial state.",
+                ],
+              },
+            }),
           }),
   }));
   const result = await within(live(), f.selection, packet, plainPrompt, 0n, {
@@ -1256,10 +1258,37 @@ test("unexercised chunk feedback prevents publication of the chunk and aggregate
   });
   assert.equal(kindOf(result.err), FailureKind.Scorecard);
   assert.match(result.err!.message, /chunk-01.*bank review.*S1-A/);
-  assert.equal(requests.length, 2);
+  assert.equal(requests.length, 4);
   assert.equal(existsSync(f.selection.scorecard!), false);
   assert.equal(
     existsSync(join(f.dir, "chunks", "chunk-01", "copilot.scorecard.json")),
+    false,
+  );
+  assert.equal(
+    existsSync(join(f.dir, "chunks", "chunk-02", "copilot.scorecard.json")),
+    true,
+  );
+});
+
+test("negative: a chunk failing for a reason other than bank review still stops its siblings", async (t) => {
+  const f = lane(t, "copilot", {
+    subScenarioChunkSize: 1,
+    chunkConcurrency: 1,
+    publishGradedCard: realPublisher,
+  });
+  const packet = sourcePacket(f.dir, largePrompt(2), largeBank(2));
+  const { transport, requests } = fake((_, i) => ({
+    text: i === 0 ? "First answer" : "not a scorecard",
+  }));
+  const result = await within(live(), f.selection, packet, plainPrompt, 0n, {
+    transport,
+    staging: plainStaging,
+  });
+  assert.equal(kindOf(result.err), FailureKind.Scorecard);
+  assert.match(result.err!.message, /chunk-01/);
+  assert.equal(requests.length, 2);
+  assert.equal(
+    existsSync(join(f.dir, "chunks", "chunk-02", "copilot.scorecard.json")),
     false,
   );
 });
