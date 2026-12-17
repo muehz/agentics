@@ -72,9 +72,10 @@ test("unknown verbs use Go quoting and do not dispatch prototype members", async
   }
 });
 
-test("the real registry loads no stubs and twenty implemented verbs", async () => {
-  assert.equal(Object.keys(registry).length, 20);
+test("the real registry loads no stubs and twenty-one implemented verbs", async () => {
+  assert.equal(Object.keys(registry).length, 21);
   for (const name of [
+    "audit",
     "digest",
     "settings",
     "check",

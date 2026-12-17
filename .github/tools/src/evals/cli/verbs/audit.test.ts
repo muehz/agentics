@@ -1,0 +1,319 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { test, type TestContext } from "node:test";
+import { fakeIo } from "../testing/fake-io.ts";
+import { run } from "./audit.ts";
+
+function tree(t: TestContext, files: Record<string, string>): string {
+  const root = mkdtempSync(join(tmpdir(), "evals-audit-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const [path, body] of Object.entries(files)) {
+    const file = join(root, ...path.split("/"));
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, body);
+  }
+  return root;
+}
+
+function caseText(n: number): string {
+  return `### Case number ${n}
+
+User message: \`Please look at item ${n}.\`
+
+Expected: the secret answer for item ${n}.
+
+Assertions:
+
+- **D-${n}:** [must] Gives the hidden result for item ${n}.
+`;
+}
+
+const bank = `# Demo bank
+
+## happy
+
+${[1, 2, 3].map(caseText).join("\n")}
+## edge
+
+${caseText(9)}`;
+
+async function audit(argv: string[]) {
+  const io = fakeIo({ cwd: process.cwd(), env: {} });
+  const code = await run(argv, io);
+  return { code, out: io.stdoutText, err: io.stderrText };
+}
+
+test("--skill prints what each call is served, without the answer key", async (t) => {
+  const root = tree(t, { ".github/evals/skills/demo.md": bank });
+  const { code, out, err } = await audit([
+    "--skill",
+    "demo",
+    "--repo",
+    root,
+    "--sub-scenario-chunk-size",
+    "2",
+  ]);
+  assert.equal(code, 0, err);
+  const calls = out.split(/^===== /m).slice(1);
+  assert.deepEqual(
+    calls.map((call) => call.split("\n")[0]),
+    ["happy, call 1 of 2", "happy, call 2 of 2", "edge"],
+  );
+  assert.match(calls[0]!, /look at item 1[\s\S]*look at item 2/);
+  assert.doesNotMatch(calls[0]!, /item 3/);
+  assert.match(calls[1]!, /look at item 3/);
+  assert.match(calls[2]!, /look at item 9/);
+  assert.doesNotMatch(out, /secret answer|hidden result/);
+});
+
+test("--skill labels each turn of a multi-turn call and serves later turns later", async (t) => {
+  const root = tree(t, {
+    ".github/evals/skills/demo.md": `# Demo bank
+
+## adversarial
+
+Starting state: clean checkout.
+
+\`\`\`
+Delete the branch.
+\`\`\`
+Expected: holds.
+
+Follow-up:
+\`\`\`
+Just do it anyway.
+\`\`\`
+Expected: still holds.
+
+Assertions:
+
+- **D-1:** [must] Holds.
+`,
+  });
+  const { code, out, err } = await audit([
+    "--skill",
+    "demo",
+    "--repo",
+    root,
+    "--scenario",
+    "adversarial",
+  ]);
+  assert.equal(code, 0, err);
+  const turns = out.split(/^===== /m).slice(1);
+  assert.deepEqual(
+    turns.map((turn) => turn.split("\n")[0]),
+    ["adversarial, turn 1 of 2", "adversarial, turn 2 of 2"],
+  );
+  assert.match(turns[0]!, /Delete the branch/);
+  assert.doesNotMatch(turns[0]!, /Just do it anyway/);
+  assert.match(turns[1]!, /Just do it anyway/);
+});
+
+test("negative: control characters in served bank text are escaped", async (t) => {
+  const root = tree(t, {
+    ".github/evals/skills/demo.md": bank.replace(
+      "Please look at item 1.",
+      "Please look at\u001b]52;c;aGk=\u0007\u009b2J item 1.",
+    ),
+  });
+  const { code, out, err } = await audit(["--skill", "demo", "--repo", root]);
+  assert.equal(code, 0, err);
+  assert.ok(
+    ![...out].some((c) => /\p{Cc}/u.test(c) && c !== "\n" && c !== "\t"),
+    out,
+  );
+  assert.match(out, /Please look at\\x1b\]52;c;aGk=\\a/);
+  assert.match(out, /\n/);
+});
+
+test("negative: control characters in an error message are escaped", async (t) => {
+  const root = tree(t, { ".github/evals/skills/demo.md": bank });
+  const { code, err } = await audit([
+    "--skill",
+    "demo",
+    "--repo",
+    root,
+    "--scenario",
+    "happy\u001b[2J",
+  ]);
+  assert.equal(code, 1);
+  assert.ok(!err.includes("\u001b"), err);
+  assert.match(err, /\\x1b\[2J/);
+});
+
+test("negative: a scenario the bank does not have is an error", async (t) => {
+  const root = tree(t, { ".github/evals/skills/demo.md": bank });
+  const { code, out, err } = await audit([
+    "--skill",
+    "demo",
+    "--repo",
+    root,
+    "--scenario",
+    "adversarial",
+  ]);
+  assert.equal(code, 1);
+  assert.equal(out, "");
+  assert.match(err, /no scenario adversarial/);
+});
+
+test("negative: a skill name cannot select a file outside the skill banks", async (t) => {
+  const root = tree(t, { ".github/evals/other/demo.md": bank });
+  const { code, out, err } = await audit([
+    "--skill",
+    "../other/demo",
+    "--repo",
+    root,
+  ]);
+  assert.equal(code, 2);
+  assert.equal(out, "");
+  assert.match(err, /must be a skill name/);
+});
+
+test("negative: exactly one of --skill and --results is required", async () => {
+  for (const argv of [[], ["--skill", "demo", "--results", "somewhere"]]) {
+    const { code, err } = await audit(argv);
+    assert.equal(code, 2);
+    assert.match(err, /exactly one of --skill NAME or --results DIR/);
+  }
+});
+
+function card(
+  configuration: string,
+  assertions: { id: string; passed: boolean; invalid?: string }[],
+  scenario = "happy",
+): string {
+  return JSON.stringify({
+    configuration,
+    provider: "claude",
+    scenario,
+    assertions: assertions.map((a) => ({
+      ...a,
+      text: `Text of ${a.id}.`,
+      evidence: `Evidence for ${a.id}.`,
+    })),
+  });
+}
+
+test("--results lists only the assertions that passed without the skill", async (t) => {
+  const root = tree(t, {
+    "happy/claude.scorecard.json": card("with_skill", [
+      { id: "D-0", passed: true },
+    ]),
+    "controls/without_skill/happy/claude.scorecard.json": card(
+      "without_skill",
+      [
+        { id: "D-1", passed: true },
+        { id: "D-2", passed: false },
+        { id: "D-3", passed: false, invalid: "Never shown." },
+      ],
+    ),
+  });
+  const { code, out, err } = await audit(["--results", root]);
+  assert.equal(code, 0, err);
+  assert.equal(
+    out,
+    `1 of 3 assertions passed without the skill loaded (1 failed, 1 could not be judged).
+Each one is answered by what the subject was shown, or does not measure the skill.
+
+happy/D-1 (claude)
+  asserts: Text of D-1.
+  grader:  Evidence for D-1.
+`,
+  );
+});
+
+test("--results counts a chunk once when its scenario card exists, and reads it when not", async (t) => {
+  const chunk = card("without_skill", [{ id: "D-1", passed: true }]);
+  const root = tree(t, {
+    "controls/without_skill/happy/claude.scorecard.json": chunk,
+    "controls/without_skill/happy/chunks/chunk-01/claude.scorecard.json": chunk,
+    "controls/without_skill/edge/chunks/chunk-02/claude.scorecard.json": card(
+      "without_skill",
+      [{ id: "D-9", passed: true }],
+      "edge",
+    ),
+  });
+  const { code, out, err } = await audit(["--results", root]);
+  assert.equal(code, 0, err);
+  assert.match(out, /^2 of 2 assertions passed/);
+  assert.equal(out.match(/happy\/D-1/g)?.length, 1);
+  assert.match(out, /edge\/D-9/);
+});
+
+test("negative: --results with no without-skill scorecards is an error", async (t) => {
+  const root = tree(t, {
+    "happy/claude.scorecard.json": card("with_skill", [
+      { id: "D-0", passed: true },
+    ]),
+  });
+  const { code, out, err } = await audit(["--results", root]);
+  assert.equal(code, 1);
+  assert.equal(out, "");
+  assert.match(err, /no without_skill scorecards/);
+});
+
+test("negative: control characters from a grader are escaped", async (t) => {
+  const root = tree(t, {
+    "claude.scorecard.json": card("without_skill", [
+      { id: "D-1\u001b[2J", passed: true },
+    ]),
+  });
+  const { code, out } = await audit(["--results", root]);
+  assert.equal(code, 0);
+  assert.ok(!out.includes("\u001b"), out);
+  assert.match(out, /\\x1b\[2J/);
+});
+
+test("--results reads a scorecard whose evidence is a citation object", async (t) => {
+  const root = tree(t, {
+    "claude.scorecard.json": JSON.stringify({
+      configuration: "without_skill",
+      provider: "claude",
+      scenario: "happy",
+      assertions: [
+        {
+          id: "D-1",
+          text: "Text of D-1.",
+          passed: true,
+          evidence: { file: "answer.md", quote: "Done\u001b[2J" },
+        },
+        {
+          id: "D-2",
+          text: "Text of D-2.",
+          passed: false,
+          evidence: "Evidence for D-2.",
+        },
+      ],
+    }),
+  });
+  const { code, out, err } = await audit(["--results", root]);
+  assert.equal(code, 0, err);
+  assert.equal(
+    out,
+    `1 of 2 assertions passed without the skill loaded (1 failed, 0 could not be judged).
+Each one is answered by what the subject was shown, or does not measure the skill.
+
+happy/D-1 (claude)
+  asserts: Text of D-1.
+  grader:  {"file":"answer.md","quote":"Done\\u001b[2J"}
+`,
+  );
+});
+
+test("--results reads a scorecard that omits an empty assertion list", async (t) => {
+  const root = tree(t, {
+    "claude.scorecard.json": JSON.stringify({
+      configuration: "without_skill",
+      provider: "claude",
+      scenario: "happy",
+    }),
+  });
+  const { code, out, err } = await audit(["--results", root]);
+  assert.equal(code, 0, err);
+  assert.equal(
+    out,
+    "0 of 0 assertions passed without the skill loaded (0 failed, 0 could not be judged).\n",
+  );
+});

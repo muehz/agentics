@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -337,9 +338,10 @@ test(
         "skills/forge/references/evals/skill-eval-criteria.md",
       ]);
       // Subject workspace omits _eval/rubric.md and the legacy rubric file,
-      // blinds _eval/bank.md (and legacy bank path), and for chunked scenarios
-      // (handoff/edge) rewrites prompt.md for the active chunk, while keeping
-      // all other packet files intact.
+      // blinds _eval/bank.md (and legacy bank path), removes the category
+      // description from prompt.md, and for chunked scenarios (handoff/edge)
+      // also rewrites prompt.md for the active chunk, while keeping all other
+      // packet files intact.
       for (const rubricPath of hiddenRubricPaths) {
         assert.equal(
           subject.cwdFiles.some(({ path }) => path === rubricPath),
@@ -348,10 +350,23 @@ test(
         );
       }
       const chunkedPrompt = scenario === "edge";
-      if (chunkedPrompt) {
-        assert.ok(
-          subject.cwdFiles.some(({ path }) => path === "prompt.md"),
-          `${scenario}: chunked subject must still stage prompt.md`,
+      const stagedPrompt = subject.cwdFiles.find(
+        ({ path }) => path === "prompt.md",
+      );
+      assert.ok(stagedPrompt, `${scenario}: subject must stage prompt.md`);
+      if (!chunkedPrompt) {
+        const retainedPrompt = readFileSync(
+          join(out, "packets", scenario, "prompt.md"),
+          "latin1",
+        );
+        const blinded = retainedPrompt.replace(
+          /^Scenario category: [^\r\n]*\r?\n/m,
+          "",
+        );
+        assert.notEqual(blinded, retainedPrompt);
+        assert.equal(
+          stagedPrompt.sha256,
+          createHash("sha256").update(blinded, "latin1").digest("hex"),
         );
       }
       assert.deepEqual(
@@ -360,7 +375,7 @@ test(
             ({ path }) =>
               path !== "_eval/bank.md" &&
               path !== ".github/evals/skills/handoff.md" &&
-              (!chunkedPrompt || path !== "prompt.md"),
+              path !== "prompt.md",
           )
           .map(({ path, sha256 }) => ({ path, sha256 })),
         retainedFiles.filter(
@@ -368,7 +383,7 @@ test(
             !hiddenRubricPaths.has(path) &&
             path !== "_eval/bank.md" &&
             path !== ".github/evals/skills/handoff.md" &&
-            (!chunkedPrompt || path !== "prompt.md"),
+            path !== "prompt.md",
         ),
       );
       assert.deepEqual(

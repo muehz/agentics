@@ -9,6 +9,7 @@ usage: evals dispatch select|run --repo ROOT [--skills NAMES] [--model MODEL] [-
        evals cycle    --skill NAME [--baseline none|DIR] [--skip-controls] [--scenarios LIST] [--ref COMMIT] [--out DIR] [--claude MODEL] [--claude-grader MODEL] [--codex MODEL] [--codex-grader MODEL] [--copilot MODEL] [--copilot-grader MODEL] [--agy MODEL] [--agy-grader MODEL] [--effort LEVEL] [--claude-effort LEVEL] [--claude-grader-effort LEVEL] [--codex-effort LEVEL] [--codex-grader-effort LEVEL] [--copilot-effort LEVEL] [--copilot-grader-effort LEVEL] [--agy-effort LEVEL] [--agy-grader-effort LEVEL] [--repo ROOT] [--timeout DURATION] [--scenario-concurrency N] [--sub-scenario-chunk-size N]
        evals queue    --file QUEUE --jobs N --out ROOT [--retries N] [--probe] [--repo ROOT]
        evals trigger  --skill NAME [--out DIR] [--claude MODEL] [--codex MODEL] [--copilot MODEL] [--agy MODEL] [--effort LEVEL] [--claude-effort LEVEL] [--codex-effort LEVEL] [--copilot-effort LEVEL] [--agy-effort LEVEL] [--repo ROOT] [--timeout DURATION] [--scenario-concurrency N]
+       evals audit    --skill NAME [--scenario KEY] [--repo ROOT] [--sub-scenario-chunk-size N] | --results DIR
        evals digest   --skill NAME [--repo ROOT]
        evals check    [--repo ROOT] [--json]
        evals stamps   --base REF --head REF [--repo ROOT]

@@ -2106,6 +2106,33 @@ The [bank README](../../../../evals/skills/README.md) gives the bank format, and
 [What a criterion may name](../../../../evals/skills/README.md#what-a-criterion-may-name) applies these limits to a
 criterion.
 
+## Audit a bank before a full run
+
+A full run is expensive, and a bank that gives away its answers produces grades that mean nothing. Check two things
+first.
+
+Read what the subject is shown. This calls no provider:
+
+```bash
+node .github/tools/src/evals/cli/main.ts audit --skill diagnose --scenario edge
+```
+
+The output has one block per subject call and turn, split the way a run splits the scenario. Anything in it that states
+or implies the expected answer is a leak.
+
+Then see what passes without the skill. Run one scenario as a `without_skill` control on a cheap model and audit the
+result. `audit --results` also reads the controls of a cycle run with `--baseline none`.
+
+```bash
+node .github/tools/src/evals/cli/main.ts packet --skill diagnose --scenario edge --configuration without_skill --out "$dir/packet"
+node .github/tools/src/evals/cli/main.ts run --packet "$dir/packet" --output "$dir/results" --claude claude-haiku-5-5 --claude-grader claude-haiku-5-5
+node .github/tools/src/evals/cli/main.ts audit --results "$dir/results"
+```
+
+It lists each assertion that passed, with the grader's evidence. Such an assertion is either answered by what the
+subject was shown or does not measure the skill. A single run is a prompt to look at the case, not proof: a model can
+get an assertion right by chance, and a safety assertion may be one the model should pass unaided.
+
 ## Changing a pinned bank
 
 A pinned bank (`.github/evals/skills/<name>.md`) stays frozen through a baseline and its revision loop. The
