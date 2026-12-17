@@ -15,7 +15,11 @@ import {
   parseWeeklyRecord,
 } from "./mutation-record.ts";
 import { EXCLUDED_TEST_FILES } from "./mutation-config-values.ts";
-import { gremlinsResult, strykerReport } from "./testing/mutation-reports.ts";
+import {
+  goTarget,
+  gremlinsResult,
+  strykerReport,
+} from "./testing/mutation-reports.ts";
 
 const env = {
   GITHUB_RUN_ID: "417",
@@ -160,7 +164,7 @@ function matrix(t: TestContext, line = 3) {
         }),
       );
     } else {
-      const pkg = id === "rest" ? "./internal/other" : target;
+      const { pkg, file } = goTarget(target, "./internal/other");
       report(fixture.dir, id, {
         packages: [
           {
@@ -168,7 +172,7 @@ function matrix(t: TestContext, line = 3) {
             baseline: { pkg, ok: true },
             result:
               id !== "hook"
-                ? gremlinsResult()
+                ? gremlinsResult(undefined, file)
                 : gremlinsResult([
                     {
                       file_name: "code.go",
@@ -210,13 +214,10 @@ function git(...args: string[]) {
   assert.deepEqual(args.slice(0, 2), ["cat-file", "blob"]);
   const paths = weeklyTargets
     .filter((t) => t.tool === "gremlins")
-    .map(
-      ({ target }) =>
-        env.GITHUB_SHA +
-        ":hooks/go/" +
-        (target === "rest" ? "internal/other" : target.slice(2)) +
-        "/code.go",
-    );
+    .map(({ target }) => {
+      const { pkg, file } = goTarget(target, "./internal/other");
+      return env.GITHUB_SHA + ":hooks/go/" + pkg.slice(2) + "/" + file;
+    });
   assert.ok(paths.includes(args[2]!));
   if (args[2] !== env.GITHUB_SHA + ":hooks/go/cmd/hook/code.go")
     return "package test\na + b\n";
@@ -264,8 +265,10 @@ test("weekly Go lines resolve against the tested commit and retain verified rece
   assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), record);
 });
 
-// The literal is the record this collector wrote before rosters existed. Any change to the default roster's
-// serialized evidence, including a new field or a reordered key, breaks comparison with published records.
+// The literal pins the default roster's record bytes. Any change to its serialized evidence, including a new field, a
+// reordered key or a changed target, breaks comparison with published records. A flow shard's fixture names a real file
+// of its shard, so its report digest follows the flow package's files and is replaced on both sides.
+const flowDigest = "f".repeat(64);
 const pinnedDefaultRecord = {
   format: 1,
   run: "417",
@@ -300,6 +303,26 @@ const pinnedDefaultRecord = {
       tool: "gremlins",
       target: "./cmd/hook",
       id: "hook",
+    },
+    {
+      tool: "gremlins",
+      target: "flow-1",
+      id: "flow-1",
+    },
+    {
+      tool: "gremlins",
+      target: "flow-2",
+      id: "flow-2",
+    },
+    {
+      tool: "gremlins",
+      target: "flow-3",
+      id: "flow-3",
+    },
+    {
+      tool: "gremlins",
+      target: "./internal/conformance",
+      id: "go-conformance",
     },
     {
       tool: "gremlins",
@@ -401,7 +424,7 @@ const pinnedDefaultRecord = {
   ],
   issues: [],
   counts: {
-    killed: 4,
+    killed: 8,
     survived: 2,
     uncovered: 0,
     timedOut: 0,
@@ -444,6 +467,23 @@ const pinnedDefaultRecord = {
       success: true,
       sha256:
         "332a042e7d847850806278ffd4c960f4288e29a973d4a1cd8852b0d41e64cf9e",
+    },
+    ...["flow-1", "flow-2", "flow-3"].map((target) => ({
+      run: "417",
+      attempt: "2",
+      tool: "gremlins",
+      target,
+      success: true,
+      sha256: flowDigest,
+    })),
+    {
+      run: "417",
+      attempt: "2",
+      tool: "gremlins",
+      target: "./internal/conformance",
+      success: true,
+      sha256:
+        "c2aba9b73cc356b2d43f89f045139ac7cb8bb571ff670b7c7e3e690259f589b6",
     },
     {
       run: "417",
@@ -504,9 +544,12 @@ const pinnedDefaultRecord = {
   complete: true,
 };
 
-test("the default roster writes the same record bytes as before rosters existed", (t) => {
+test("the default roster writes the pinned record bytes", (t) => {
   const { dir, file } = matrix(t);
-  writeWeeklyRecord(file, createWeeklyRecord(dir, env, goList, git));
+  const record = createWeeklyRecord(dir, env, goList, git);
+  for (const receipt of record.receipts)
+    if (receipt.target.startsWith("flow-")) receipt.sha256 = flowDigest;
+  writeWeeklyRecord(file, record);
   assert.equal(
     fs.readFileSync(file, "utf8"),
     JSON.stringify(pinnedDefaultRecord) + "\n",

@@ -10,7 +10,11 @@ import type { TestContext } from "node:test";
 import { parseWeeklyRecord, type WeeklyRecord } from "./mutation-record.ts";
 import { ENGINE_TARGETS } from "./mutation-source.ts";
 import { evalsRoster, weeklyTargets } from "./mutation-weekly.ts";
-import { gremlinsResult, strykerReport } from "./testing/mutation-reports.ts";
+import {
+  goTarget,
+  gremlinsResult,
+  strykerReport,
+} from "./testing/mutation-reports.ts";
 import {
   strykerSection,
   gremlinsSection,
@@ -36,13 +40,10 @@ function weeklyFixture(t: TestContext) {
   const responses = path.join(dir, "gh-responses.json");
   const goSources = weeklyTargets
     .filter(({ tool }) => tool === "gremlins")
-    .map(({ target }) =>
-      path.posix.join(
-        "hooks/go",
-        target === "rest" ? restFixturePackage : target,
-        goFixtureFile,
-      ),
-    );
+    .map(({ target }) => {
+      const { pkg, file } = goTarget(target, restFixturePackage, goFixtureFile);
+      return path.posix.join("hooks/go", pkg, file);
+    });
   const env = {
     ...process.env,
     NODE_OPTIONS: "",
@@ -105,7 +106,7 @@ syncBuiltinESMExports();
   for (const { tool, target, id } of weeklyTargets) {
     const folder = path.join(artifacts, `mutation-420-2-${id}`);
     fs.mkdirSync(folder, { recursive: true });
-    const pkg = id === "rest" ? restFixturePackage : target;
+    const { pkg, file } = goTarget(target, restFixturePackage, goFixtureFile);
     const statuses = [
       "Survived",
       "Survived",
@@ -124,7 +125,7 @@ syncBuiltinESMExports();
                 baseline: { pkg, ok: true },
                 result: gremlinsResult([
                   {
-                    file_name: goFixtureFile,
+                    file_name: file,
                     mutations: [
                       {
                         line: 2,
@@ -199,7 +200,7 @@ test("weekly CLI reports a complete first run as unclassified and writes a seed 
   const seed = JSON.parse(fs.readFileSync(record, "utf8"));
   assert.equal(seed.complete, true);
   assert.deepEqual(seed.counts, {
-    killed: 6,
+    killed: 10,
     survived: 2,
     uncovered: 1,
     timedOut: 1,
@@ -334,7 +335,7 @@ test("weekly CLI compares the published attempt by count and shows file and curr
   );
   assert.match(
     compared.stdout,
-    /Killed 6, survived 2, timed out 1, uncovered 1, excluded 1, nonviable 1/,
+    /Killed 10, survived 2, timed out 1, uncovered 1, excluded 1, nonviable 1/,
   );
   assert.match(fs.readFileSync(calls, "utf8"), /"run","download","419"/);
 

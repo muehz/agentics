@@ -16,7 +16,11 @@ import {
 import { recordName } from "./mutation-record.ts";
 import { ENGINE_TARGETS } from "./mutation-source.ts";
 import { strykerArgs } from "./mutation-stryker.ts";
-import { gremlinsResult, strykerReport } from "./testing/mutation-reports.ts";
+import {
+  goTarget,
+  gremlinsResult,
+  strykerReport,
+} from "./testing/mutation-reports.ts";
 
 function temp(t: TestContext) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mutation-weekly-"));
@@ -78,13 +82,13 @@ const areas: Record<string, string> = {
   "release-rest": tools + "/release",
   "tools-rest": tools + "/scripts",
 };
-function goPackage(pkg: string) {
+function goPackage(pkg: string, file = "code.go") {
   return {
     pkg,
     baseline: { pkg, ok: true },
     result: gremlinsResult([
       {
-        file_name: "code.go",
+        file_name: file,
         mutations: [
           { line: 2, column: 3, type: "ARITHMETIC_BASE", status: "LIVED" },
         ],
@@ -134,10 +138,14 @@ function matrix(t: TestContext) {
       tool === "stryker"
         ? stryker(areas[id] + "/code.ts", target)
         : {
-            packages: (id === "rest"
-              ? ["./internal/alpha", "./cmd/beta"]
-              : [target]
-            ).map(goPackage),
+            packages:
+              id === "rest"
+                ? ["./internal/alpha", "./cmd/beta"].map((pkg) =>
+                    goPackage(pkg),
+                  )
+                : [goTarget(target, "")].map(({ pkg, file }) =>
+                    goPackage(pkg, file),
+                  ),
           },
     );
   }
@@ -147,7 +155,7 @@ function collect(dir: string) {
   return collectWeekly(dir, attempt, goList);
 }
 
-test("the complete weekly matrix requires the nine configured identities", (t) => {
+test("the complete weekly matrix requires the thirteen configured identities", (t) => {
   const dir = matrix(t);
   const { issues, receipts } = collect(dir);
   assert.deepEqual(issues, []);
@@ -158,6 +166,10 @@ test("the complete weekly matrix requires the nine configured identities", (t) =
       ["gremlins", "./internal/commandguard"],
       ["gremlins", "./internal/secretsguard"],
       ["gremlins", "./cmd/hook"],
+      ["gremlins", "flow-1"],
+      ["gremlins", "flow-2"],
+      ["gremlins", "flow-3"],
+      ["gremlins", "./internal/conformance"],
       ["gremlins", "rest"],
       ["stryker", tools + "/conformance"],
       ["stryker", tools + "/release/commands"],
@@ -237,7 +249,7 @@ for (const [tool, terminal, target] of [
     assert.deepEqual(result.issues, []);
     assert.deepEqual(result.counts, {
       killed: 1,
-      survived: 11,
+      survived: weeklyTargets.length + 2,
       uncovered: 3,
       timedOut: 4,
       excluded: 5,
@@ -273,7 +285,7 @@ for (const [tool, status, detail] of [
         : ["CompileError", "Ignored"];
     writeStatuses(dir, tool, [...known, status]);
     const result = collect(dir);
-    assert.equal(result.receipts.length, 9);
+    assert.equal(result.receipts.length, weeklyTargets.length);
     assert.equal(result.issues.length, 1);
     assert.match(result.issues[0]!, /mutant status/);
     assert.match(result.issues[0]!, detail);
@@ -309,9 +321,9 @@ test("a duplicate receipt cannot replace another target at the expected count", 
   const hook = path.join(dir, "mutation-417-2-hook");
   const rest = path.join(dir, "mutation-417-2-rest");
   fs.cpSync(rest, hook, { recursive: true });
-  assert.equal(fs.readdirSync(dir).length, 9);
+  assert.equal(fs.readdirSync(dir).length, weeklyTargets.length);
   const result = problem(dir, /gremlins .\/cmd\/hook:.*receipt.*rest/);
-  assert.equal(result.receipts.length, 8);
+  assert.equal(result.receipts.length, weeklyTargets.length - 1);
 });
 
 test("the receipt must match the successful attempt, tool and raw digest", (t) => {
@@ -331,7 +343,7 @@ test("the receipt must match the successful attempt, tool and raw digest", (t) =
     fs.writeFileSync(file, JSON.stringify({ ...receipt, ...override }));
     assert.equal(
       problem(dir, /stryker tools-rest: wrong receipt/).receipts.length,
-      8,
+      weeklyTargets.length - 1,
     );
   }
   fs.writeFileSync(file, JSON.stringify(receipt));
@@ -410,7 +422,31 @@ test("a failed independent Go listing cannot be reconstructed from artifacts", (
     status: 1,
     stdout: "",
   }));
-  assert.match(result.issues.join("\n"), /gremlins rest: go list failed/);
+  assert.match(result.issues.join("\n"), /gremlins rest: cannot list packages/);
+});
+
+test("each flow shard reports only its own files, and a missing shard leaves the matrix incomplete", (t) => {
+  const dir = matrix(t);
+  const first = goTarget("flow-1", "");
+  const second = goTarget("flow-2", "");
+  assert.equal(first.pkg, second.pkg);
+  assert.notEqual(first.file, second.file);
+  write(dir, "flow-1", { packages: [goPackage(first.pkg, second.file)] });
+  problem(
+    dir,
+    new RegExp(
+      `gremlins flow-1: ${first.pkg}: file outside the shard ${second.file}`,
+    ),
+  );
+  const complete = matrix(t);
+  const { survivors } = collect(complete);
+  assert.ok(
+    ["flow-1", "flow-2", "flow-3"].every((target) =>
+      survivors.some((s) => s.target === target),
+    ),
+  );
+  fs.rmSync(path.join(complete, "mutation-417-2-flow-2"), { recursive: true });
+  problem(complete, /gremlins flow-2: missing artifact/);
 });
 
 test("a baseline must pass for its own package and produce a result without error", (t) => {
@@ -442,11 +478,14 @@ test("a baseline must pass for its own package and produce a result without erro
   }
 });
 
-test("a successful gremlins package must identify its module and contain observed mutations", (t) => {
+test("a successful gremlins package must identify its module and reconcile its mutations", (t) => {
   const dir = matrix(t);
   const row = goPackage("./cmd/hook");
   for (const [result, pattern] of [
-    [gremlinsResult([]), /hook: .\/cmd\/hook: invalid result/],
+    [
+      { ...gremlinsResult([]), mutants_total: 1 },
+      /hook: .\/cmd\/hook: inconsistent mutants_total/,
+    ],
     [
       gremlinsResult([{ file_name: "code.go", mutations: [] }]),
       /hook: .\/cmd\/hook: invalid file/,
@@ -463,6 +502,16 @@ test("a successful gremlins package must identify its module and contain observe
     write(dir, "hook", { packages: [{ ...row, result }] });
     problem(dir, pattern);
   }
+});
+
+test("a gremlins package without mutants is a complete empty result", (t) => {
+  const dir = matrix(t);
+  write(dir, "hook", {
+    packages: [{ ...goPackage("./cmd/hook"), result: gremlinsResult([]) }],
+  });
+  const { issues, mutations } = collect(dir);
+  assert.deepEqual(issues, []);
+  assert.equal(mutations.filter((m) => m.target === "./cmd/hook").length, 0);
 });
 
 test("gremlins reconciles every status count and mutator statistic with its package rows", (t) => {
@@ -624,11 +673,11 @@ for (const [label, id] of [
       }),
     );
     const result = collect(dir);
-    assert.equal(result.receipts.length, 9);
+    assert.equal(result.receipts.length, weeklyTargets.length);
     assert.deepEqual(result.issues, [
       "stryker tools-rest: invalid mutant ID in " + file,
     ]);
-    assert.equal(result.counts.survived, 9);
+    assert.equal(result.counts.survived, weeklyTargets.length);
     assert.ok(!result.mutations.some((m) => m.target === "tools-rest"));
   });
 }
@@ -655,13 +704,13 @@ for (const [location, name] of [
           };
     write(dir, "tools-rest", strykerReport("tools-rest", files));
     const result = collect(dir);
-    assert.equal(result.receipts.length, 9);
+    assert.equal(result.receipts.length, weeklyTargets.length);
     assert.deepEqual(result.issues, [
       "stryker tools-rest: duplicate mutant ID in " + duplicate,
     ]);
-    assert.equal(result.counts.survived, 10);
+    assert.equal(result.counts.survived, weeklyTargets.length + 1);
     assert.equal(result.counts.killed, 0);
-    assert.equal(result.mutations.length, 10);
+    assert.equal(result.mutations.length, weeklyTargets.length + 1);
   });
 }
 
@@ -736,7 +785,7 @@ test("malformed artifact layouts leave the other results available", (t) => {
   fs.unlinkSync(raw);
   fs.mkdirSync(raw);
   const result = problem(dir, /gremlins .\/cmd\/hook: invalid gremlins.json/);
-  assert.equal(result.receipts.length, 8);
+  assert.equal(result.receipts.length, weeklyTargets.length - 1);
   fs.rmSync(folder, { recursive: true });
   fs.writeFileSync(folder, "bad");
   problem(dir, /gremlins .\/cmd\/hook: invalid artifact/);

@@ -13,10 +13,11 @@ import {
   strykerSourceGlobs,
 } from "./mutation-source.ts";
 import {
-  restPackages,
+  targetPackages,
   MODULE_PREFIX,
   type CommandRun,
   type Report,
+  type TargetPackage,
 } from "./ci-mutation-hooks.ts";
 
 /** A mutation tool whose raw report the weekly collector reads. */
@@ -83,6 +84,14 @@ export const weeklyTargets: readonly Target[] = [
   { tool: "gremlins", target: "./internal/commandguard", id: "commandguard" },
   { tool: "gremlins", target: "./internal/secretsguard", id: "secretsguard" },
   { tool: "gremlins", target: "./cmd/hook", id: "hook" },
+  { tool: "gremlins", target: "flow-1", id: "flow-1" },
+  { tool: "gremlins", target: "flow-2", id: "flow-2" },
+  { tool: "gremlins", target: "flow-3", id: "flow-3" },
+  {
+    tool: "gremlins",
+    target: "./internal/conformance",
+    id: "go-conformance",
+  },
   { tool: "gremlins", target: "rest", id: "rest" },
   { tool: "stryker", target: conformance, id: "conformance" },
   { tool: "stryker", target: commands, id: "commands" },
@@ -368,9 +377,8 @@ export function collectWeekly(
     const { report, receipt } = result;
     if (receipt) receipts.push(receipt);
     if (entry.tool === "gremlins") {
-      const packages =
-        entry.target === "rest" ? restPackages(runGo, problem) : [entry.target];
-      if (typeof packages === "number") problem("go list failed");
+      const packages = targetPackages(entry.target, runGo, problem);
+      if (typeof packages === "number") problem("cannot list packages");
       else readGo(report, entry.target, packages, problem, mutations);
     } else {
       if (object(report))
@@ -592,7 +600,7 @@ function checkGoTotals(
 function readGo(
   report: unknown,
   target: string,
-  packages: string[],
+  scope: TargetPackage[],
   problem: Report,
   mutations: WeeklyMutation[],
 ) {
@@ -600,6 +608,7 @@ function readGo(
     problem("invalid packages");
     return;
   }
+  const packages = scope.map(({ pkg }) => pkg);
   const missing = new Set(packages);
   for (const row of report.packages) {
     if (!object(row) || typeof row.pkg !== "string") {
@@ -626,8 +635,8 @@ function readGo(
     }
     if (
       !object(result) ||
+      // A package without mutants has no files; checkGoTotals still requires zero totals then.
       !Array.isArray(result.files) ||
-      result.files.length === 0 ||
       result.go_module !== MODULE_PREFIX
     ) {
       problem(pkg + ": invalid result");
@@ -635,6 +644,8 @@ function readGo(
     }
     const start = mutations.length;
     const seen = new Set<string>();
+    // A shard's survivors must not also come from another shard of the same package.
+    const shard = scope.find((entry) => entry.pkg === pkg)!.files;
     for (const f of result.files) {
       if (
         !object(f) ||
@@ -649,6 +660,10 @@ function readGo(
       }
       if (seen.has(f.file_name)) {
         problem(pkg + ": duplicate file " + f.file_name);
+        continue;
+      }
+      if (shard && !shard.includes(f.file_name)) {
+        problem(pkg + ": file outside the shard " + f.file_name);
         continue;
       }
       seen.add(f.file_name);

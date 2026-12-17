@@ -474,9 +474,10 @@ and duplicate legs. A failed download, stale receipt or unsuccessful leg fails w
 The weekly matrix uploads `mutation-<run>-<attempt>-<target>` even for partial diagnostics. Only successful tools with
 raw output get a `receipt.json` binding the target, attempt and report digest. `weekly-mutation` (**Weekly mutation
 evidence**) runs `.github/tools/src/scripts/mutation-report.ts --weekly` on separate artifact directories from this
-attempt. It checks the five gremlins and four Stryker targets against `mutation-weekly.ts`, including an independent Go
-package listing for `rest`. Missing or invalid evidence fails the job and leaves observed survivors unclassified.
-Complete reports publish unfiltered counts in `weekly-mutation-<run>-<attempt>/record.json`.
+attempt. It checks the nine gremlins and four Stryker targets against `mutation-weekly.ts`, including an independent Go
+package listing for `rest` and the file shards of `internal/flow` for `flow-1` to `flow-3`. Missing or invalid evidence
+fails the job and leaves observed survivors unclassified. Complete reports publish unfiltered counts in
+`weekly-mutation-<run>-<attempt>/record.json`.
 
 Only the comparison job needs read-only Actions history access for mutation testing. It selects the latest earlier
 comparable scheduled run of Validate on this repository's default branch, considering each run's latest completed

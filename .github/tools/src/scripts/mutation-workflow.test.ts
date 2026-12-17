@@ -43,7 +43,11 @@ import {
   evalsRoster,
   weeklyTargets,
 } from "./mutation-weekly.ts";
-import { gremlinsResult, strykerReport } from "./testing/mutation-reports.ts";
+import {
+  goTarget,
+  gremlinsResult,
+  strykerReport,
+} from "./testing/mutation-reports.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -188,7 +192,7 @@ test("gremlins is installed from one pinned version value", () => {
   assert.equal(makefile.match(/^GREMLINS_VERSION \?= (\S+)$/m)?.[1], "v0.6.0");
 });
 
-test("weekly and manual runs share all nine targets and the 360-minute limit", () => {
+test("weekly and manual runs share all thirteen targets and the 360-minute limit", () => {
   const workflow = readWorkflow();
   const caller = YAML.parse(fs.readFileSync(CALLER, "utf8")) as {
     on: Record<string, { inputs: Record<string, { type: string }> }>;
@@ -219,6 +223,10 @@ test("weekly and manual runs share all nine targets and the 360-minute limit", (
     "gremlins ./internal/commandguard",
     "gremlins ./internal/secretsguard",
     "gremlins ./cmd/hook",
+    "gremlins flow-1",
+    "gremlins flow-2",
+    "gremlins flow-3",
+    "gremlins ./internal/conformance",
     "gremlins rest",
     "stryker .github/tools/src/conformance",
     "stryker .github/tools/src/release/commands",
@@ -416,12 +424,16 @@ test("weekly uploads keep partial results but only a successful tool with a raw 
     assert.equal(missing.status, 1);
     assert.match(missing.stderr, new RegExp("ENOENT.*" + tool + "\\.json"));
     assert.ok(!fs.existsSync(path.join(dir, "receipt.json")));
-    const pkg = target === "rest" ? "./internal/other" : target;
+    const { pkg, file } = goTarget(target, "./internal/other");
     const raw =
       tool === "gremlins"
         ? {
             packages: [
-              { pkg, baseline: { pkg, ok: true }, result: gremlinsResult() },
+              {
+                pkg,
+                baseline: { pkg, ok: true },
+                result: gremlinsResult(undefined, file),
+              },
             ],
           }
         : strykerReport(target, {

@@ -276,6 +276,39 @@ test("the downloaded record must match the run and settings before comparing", (
   });
 });
 
+test("a record of the nine-target roster before the Go split is no comparable baseline", () => {
+  const prior = record(16);
+  const { gh, files } = fixture([prior]);
+  const split = ["flow-1", "flow-2", "flow-3", "./internal/conformance"];
+  const kept = (entry: { target: string }) => !split.includes(entry.target);
+  const targets = prior.targets.filter(kept);
+  assert.deepEqual(
+    targets.map(({ id }) => id),
+    [
+      "shellwords",
+      "commandguard",
+      "secretsguard",
+      "hook",
+      "rest",
+      "conformance",
+      "commands",
+      "release-rest",
+      "tools-rest",
+    ],
+  );
+  files.set(
+    recordName(prior),
+    JSON.stringify({
+      ...prior,
+      targets,
+      receipts: prior.receipts.filter(kept),
+    }),
+  );
+  assert.deepEqual(lookupHistory(current, env, gh), {
+    reason: "no comparable earlier weekly record",
+  });
+});
+
 test("broken or ambiguous pages cannot silently select an older baseline", () => {
   const prior = record(12);
   const older = record(10);

@@ -447,9 +447,11 @@ The mutation jobs in [`validate-mutation.yml`](.github/workflows/validate-mutati
 (mutants) and run the tests. A survivor means the tests passed with the change. Survivors alone never fail CI. Pull
 requests and pushes skip mutation testing.
 
-- Every Monday at 06:17 UTC, Validate runs five gremlins and four Stryker targets. Stryker starts fresh because cached
-  results can miss dependency changes. Open **Weekly mutation evidence** for the comparison. Its
-  `weekly-mutation-<run>-<attempt>` artifact contains `record.json` with unfiltered survivor counts.
+- Every Monday at 06:17 UTC, Validate runs nine gremlins and four Stryker targets. `internal/flow` is split by file into
+  `flow-1` to `flow-3`, `internal/conformance` runs alone, and `rest` covers the other packages except the test helpers
+  in `internal/hosttest`. Stryker starts fresh because cached results can miss dependency changes. Open **Weekly
+  mutation evidence** for the comparison. Its `weekly-mutation-<run>-<attempt>` artifact contains `record.json` with
+  unfiltered survivor counts.
 - The same run also mutates four eval engine targets (`evals-*`), compared under **Weekly engine mutation evidence**.
   Its `evals-weekly-record-<run>-<attempt>` artifact holds that record. The
   [testing notes](.github/tools/src/evals/docs/ARCHITECTURE.md#compare-and-testing-test-only) list the targets.

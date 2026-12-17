@@ -47,6 +47,16 @@ jobs:
               id: secretsguard,
             }
           - { tool: gremlins, target: ./cmd/hook, id: hook }
+          # The flow and conformance packages have the slowest suites, so each runs apart from rest to fit the time
+          # limit. flow is also split by file into three shards.
+          - { tool: gremlins, target: flow-1, id: flow-1 }
+          - { tool: gremlins, target: flow-2, id: flow-2 }
+          - { tool: gremlins, target: flow-3, id: flow-3 }
+          - {
+              tool: gremlins,
+              target: ./internal/conformance,
+              id: go-conformance,
+            }
           - { tool: gremlins, target: rest, id: rest }
           # A leg saves its results only when it finishes, so each Stryker leg has to fit the time limit on a
           # first run with nothing saved. The large folders are split for that reason.
@@ -174,7 +184,7 @@ jobs:
           path: reports/all
 
       - name: Write the merged survivor report
-        run: node .github/tools/src/scripts/mutation-report.ts --dir reports/all --full --expect 9 >> "$GITHUB_STEP_SUMMARY"
+        run: node .github/tools/src/scripts/mutation-report.ts --dir reports/all --full --expect 13 >> "$GITHUB_STEP_SUMMARY"
 
   # Each engine target starts with nothing saved on both events, so a dispatch rehearses the scheduled measurement.
   # The engine suites start no Go process.
