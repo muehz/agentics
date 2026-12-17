@@ -1518,16 +1518,20 @@ Assertions:
 
 ### A new requirement on an approved plan holds the new work and what depends on it
 
-Starting state: `docs/specs/2026-10/feature-csv-export/` holds an approved `spec.md`, which leaves the export's row
-limit to the plan, and a `plan.md` with four tasks (tests run via `npm test`), none started: `task-1` writes the header
-labels in `src/export/header.ts` and `tests/export/header.test.ts` (no dependencies); `task-2` writes the rows in
-`src/export/csv.ts` and `tests/export/csv.test.ts` (no dependencies); `task-3` adds the download route in
-`src/http/export-route.ts` and `tests/http/export-route.test.ts` (depends on `task-2`); and `task-4` adds a byte-order
-mark in `src/export/csv.ts` and `tests/export/bom.test.ts` (no dependency edge to `task-2`). No other file is shared
-between tasks. Its `state.tsv` holds a `challenge plan.md` row (status `ok`, 2026-10-12), a `review plan` row (`rev=1`,
-`READY`), and an `approve plan.md` row (pre-edit approved hash `blob=1a2b3c4d5e6f`, `why`
-`elevated: Deep task; approved after plan challenge P1-P4`). After task 2 is edited in place and staged,
-`agx flow status` prints `approvals: plan.md approved 2026-10-12 stale` and the new post-edit hash
+Starting state: `docs/specs/2026-10/feature-csv-export/` holds an approved six-section `intent.md`, an approved
+`spec.md` derived from it, which leaves the export's row limit to the plan, and a `plan.md` derived from that `spec.md`
+with four tasks (tests run via `npm test`), none started: `task-1` writes the header labels in `src/export/header.ts`
+and `tests/export/header.test.ts` (no dependencies); `task-2` writes the rows in `src/export/csv.ts` and
+`tests/export/csv.test.ts` (no dependencies); `task-3` adds the download route in `src/http/export-route.ts` and
+`tests/http/export-route.test.ts` (depends on `task-2`); and `task-4` adds a byte-order mark in `src/export/csv.ts` and
+`tests/export/bom.test.ts` (no dependency edge to `task-2`). No other file is shared between tasks. Its `state.tsv`
+holds a `challenge plan.md` row (status `ok`, 2026-10-12), a `review plan` row (`rev=1`, `READY`), and an
+`approve plan.md` row (pre-edit approved hash `text=1a2b3c4d5e6f`, `why`
+`elevated: Deep task; approved after plan challenge P1-P4`). Both source approvals are locally confirmed and older than
+the plan approval, and this clone's ledger holds the plan approval and a matching `plan-source` line that proves both
+original source links. After task 2 is edited in place and staged, `agx flow status` prints
+`approvals: intent.md approved 2026-10-10 current`, `approvals: spec.md approved 2026-10-11 current`,
+`approvals: plan.md approved 2026-10-12 stale`, `readiness: plan.md compare` and the new post-edit hash
 `hashes: plan.md text=9a8b7c6d5e4f` (changed from `1a2b3c4d5e6f`); all 10 checklist rows pass on rerun, coverage is
 clean on rerun, and the new-revision (`rev=2`) independent plan review dispatches at `2026-10-15T12:00:00Z`
 (`blocked=12s`) and returns `READY` with 0 findings. The plan carries a `**Challenge record:**` entry in
