@@ -1,4 +1,4 @@
-import { quoteDiagnostic } from "../encoding/text.ts";
+import { quoteDiagnostic, terminalLiteral } from "../encoding/text.ts";
 import type { Lane } from "./aggregate.ts";
 
 /** Combines independent lane verdicts without combining their scores. */
@@ -56,7 +56,11 @@ export function classifyLanes(
       );
     if (lane.InvalidAssertions !== undefined) {
       const invalid = lane.InvalidAssertions;
-      const ids = invalid.map((a) => `${a.Scenario}/${a.ID}`).join(", ");
+      // A grader chooses the id when the bank declares no inventory, and decide
+      // and stamp print this reason to a terminal.
+      const ids = invalid
+        .map((a) => `${a.Scenario}/${terminalLiteral(a.ID)}`)
+        .join(", ");
       issues.push(
         `${provider} lane needs bank review: the grader marked ${invalid.length} ${invalid.length === 1 ? "assertion" : "assertions"} invalid (${ids})`,
       );

@@ -318,6 +318,18 @@ test("negative: differing verdicts stay divergent when one lane's criterion mean
   );
 });
 
+test("negative: control characters in a flagged assertion's id are escaped in the reason", () => {
+  const held = lane("claude", "bank-review", {
+    InvalidAssertions: [
+      { Scenario: "happy", ID: "H-2\x1b[2J\x07\n\x9b", Reason: "Not shown." },
+    ],
+  });
+  assert.equal(
+    classifyLanes([held], 4).Reason,
+    "claude lane needs bank review: the grader marked 1 assertion invalid (happy/H-2\\x1b[2J\\a\\n\\u009b)",
+  );
+});
+
 test("negative: a lane held for bank review is incomplete and names the flagged assertions", () => {
   const held = lane("claude", "bank-review", {
     InvalidAssertions: [

@@ -2500,11 +2500,18 @@ function isBankReview(error: unknown): boolean {
   return false;
 }
 
+// Matches text shaped like an assertion id whether or not the card lists it,
+// because a chunk's card carries only that chunk's ids.
+const assertionReference = /(?<![\w.-])[A-Z][A-Z0-9]*-\w+(?:[.-]\w+)*/gu;
+const wholeCaseReference =
+  /\b(?:whole|entire)\s+(?:case|scenario|bank)\b|\b(?:all|every|other|remaining)\s+assertions?\b/iu;
+
 /**
  * Selects the bank feedback entries that withhold the whole grade. An entry is
- * already recorded on its assertions only when it names at least one assertion
- * and every assertion it names is marked invalid. A dot or hyphen followed by
- * more text continues an id, so `V-2.1` does not name `V-2`.
+ * already recorded on its assertions only when it names at least one assertion,
+ * every id it names is marked invalid, and it makes no claim about the whole
+ * case. A dot or hyphen followed by more text continues an id, so `V-2.1` does
+ * not name `V-2`.
  */
 function withholdingFeedback(card: Scorecard): string[] {
   const entries = card.bankFeedback?.unverifiableAssertions ?? [];
@@ -2516,7 +2523,14 @@ function withholdingFeedback(card: Scorecard): string[] {
       named: new RegExp(`(?<![\\w-]|[\\w-]\\.)${id}(?![\\w-]|\\.[\\w-])`, "u"),
     };
   });
+  const invalid = new Set(
+    card.assertions.filter((a) => a.invalid !== undefined).map((a) => a.id),
+  );
   return entries.filter((entry) => {
+    if (wholeCaseReference.test(entry)) return true;
+    // The digit keeps hyphenated capitals such as READ-ONLY from counting as ids.
+    const references = entry.match(assertionReference) ?? [];
+    if (references.some((id) => /\d/.test(id) && !invalid.has(id))) return true;
     const named = assertions.filter((a) => a.named.test(entry));
     return named.length === 0 || named.some((a) => !a.invalid);
   });
