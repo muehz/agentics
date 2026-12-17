@@ -1,7 +1,7 @@
 name: Coverage
 
 # Called by validate.yml, never run on its own. Grouping these jobs in one reusable workflow means a pull request,
-# which never runs them, shows one skipped Coverage entry instead of five. Coverage is reporting, not a gate.
+# which never runs them, shows one skipped Coverage entry instead of six. Coverage is reporting, not a gate.
 
 on:
   workflow_call:
@@ -264,3 +264,51 @@ jobs:
           file: cobertura-typescript.xml
           language: TypeScript
           label: code-coverage-agent-typescript
+
+  # Instrumented eval engine tests, on the same events as the TypeScript job. Their report is a separate artifact: it
+  # has no threshold, no code-quality upload and no part in the TypeScript totals.
+  evals-coverage:
+    name: Eval engine
+    runs-on: ubuntu-latest
+    if: ${{ github.event_name != 'push' || inputs.ts-coverage != 'false' }}
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26.12.1
+
+      - name: Install npm 12
+        run: npm install --global --ignore-scripts npm@12.2.2
+
+      - name: Install the pinned TypeScript toolchain
+        run: npm ci --ignore-scripts
+
+      - name: Run the instrumented engine suite
+        env:
+          AGENTICS_TEST_COVERAGE: ${{ runner.temp }}/evals-coverage-groups
+          AGENTICS_TEST_SUMMARY: ${{ runner.temp }}/evals-coverage-summary.json
+        run: npm run test:evals
+
+      - name: Validate and merge the engine reports
+        env:
+          INPUT: ${{ runner.temp }}/evals-coverage-groups
+          OUT: ${{ runner.temp }}/coverage-report-evals
+        run: node .github/tools/src/scripts/ci-evals-coverage.ts --input "$INPUT" --expect 2 --commit "$GITHUB_SHA" --root "$GITHUB_WORKSPACE" --out "$OUT"
+
+      - name: Upload the engine coverage artifact
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: coverage-report-evals
+          path: ${{ runner.temp }}/coverage-report-evals
+          if-no-files-found: error

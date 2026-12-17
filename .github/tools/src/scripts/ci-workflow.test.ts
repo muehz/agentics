@@ -3334,6 +3334,501 @@ test("negative: the TypeScript report guard rejects a wrong module call and a mi
   }
 });
 
+const EVALS_COVERAGE_JOB = "evals-coverage";
+const EVALS_COVERAGE_ARTIFACT = "coverage-report-evals";
+
+function assertEvalsCoverageJob(source: string): void {
+  const jobs = parseWorkflow(source).jobs;
+  const job = jobs[EVALS_COVERAGE_JOB];
+  assert.ok(job, "the engine coverage job is missing");
+  assert.equal(
+    job.if,
+    jobs["ts-coverage"]!.if,
+    "the engine coverage job must run on the same events as the TypeScript coverage job",
+  );
+  assert.equal(
+    jobs.coverage!.if,
+    COVERAGE_CALL_CONDITION,
+    "the engine coverage job must not run on pull requests",
+  );
+  assert.equal(
+    job.needs,
+    undefined,
+    "the engine coverage job must not wait on another job",
+  );
+  assert.equal(
+    job["runs-on"],
+    "ubuntu-latest",
+    "the engine coverage job must run on Ubuntu",
+  );
+  assert.deepEqual(
+    job.permissions,
+    { contents: "read" },
+    "the engine coverage job must keep the read-only token",
+  );
+  assert.equal(
+    job["timeout-minutes"],
+    jobs["ts-coverage"]!["timeout-minutes"],
+    "the engine coverage job must keep the TypeScript coverage timeout",
+  );
+  assert.deepEqual(
+    job.defaults,
+    { run: { shell: "bash" } },
+    "the engine coverage job must run its steps in bash",
+  );
+  assert.equal(
+    job.env,
+    undefined,
+    "the engine coverage job must scope its variables to the steps that read them",
+  );
+  assert.equal(
+    job.strategy,
+    undefined,
+    "the engine coverage job must run the whole suite in one leg",
+  );
+  assert.equal(
+    job["continue-on-error"],
+    undefined,
+    "a failed engine coverage run must fail its job",
+  );
+  assert.ok(
+    !job.steps.some((step) =>
+      step.uses?.startsWith("actions/upload-code-coverage@"),
+    ),
+    "engine coverage must not be uploaded to code quality",
+  );
+  assert.deepEqual(
+    job.steps.map((step) => step.name ?? step.uses),
+    [
+      CHECKOUT,
+      SETUP_NODE,
+      "Install npm 12",
+      "Install the pinned TypeScript toolchain",
+      "Run the instrumented engine suite",
+      "Validate and merge the engine reports",
+      "Upload the engine coverage artifact",
+    ],
+    "the engine coverage job must run exactly its own steps, with no threshold",
+  );
+  const [checkout, node, npm, install, suite, merge, upload] = job.steps;
+  assert.deepEqual(
+    checkout,
+    {
+      uses: CHECKOUT,
+      with: { "persist-credentials": false, "fetch-depth": 0 },
+    },
+    "the engine coverage checkout must fetch history and drop its credentials",
+  );
+  assert.deepEqual(
+    node,
+    { uses: SETUP_NODE, with: { "node-version": "26.12.1" } },
+    "the engine coverage job must use the pinned Node",
+  );
+  assert.equal(
+    npm!.run,
+    `npm install --global --ignore-scripts npm@${npmFloor("package.json")}`,
+    "the engine coverage job must install the pinned npm",
+  );
+  assert.equal(
+    install!.run,
+    LOCKED_TOOLCHAIN,
+    "the engine coverage job must install the locked toolchain",
+  );
+  assert.equal(
+    suite!.run,
+    "npm run test:evals",
+    "the engine coverage job must run the full engine suite through the launcher",
+  );
+  assert.equal(
+    suite!["working-directory"],
+    undefined,
+    "the engine suite must start from the repository root",
+  );
+  assert.equal(
+    suite!.env?.AGENTICS_TEST_SHARD,
+    undefined,
+    "the engine suite must not be sharded",
+  );
+  assert.equal(
+    suite!.env?.AGENTICS_TEST_COVERAGE,
+    "${{ runner.temp }}/evals-coverage-groups",
+    "the engine suite must run with coverage on",
+  );
+  assert.equal(
+    suite!.env?.AGENTICS_TEST_SUMMARY,
+    "${{ runner.temp }}/evals-coverage-summary.json",
+    "the engine suite must enable the launcher summary",
+  );
+  assert.deepEqual(
+    merge!.env,
+    {
+      INPUT: suite!.env.AGENTICS_TEST_COVERAGE,
+      OUT: `\${{ runner.temp }}/${EVALS_COVERAGE_ARTIFACT}`,
+    },
+    "the merge must read the directory the engine suite wrote its reports to",
+  );
+  assert.equal(
+    merge!.run,
+    'node .github/tools/src/scripts/ci-evals-coverage.ts --input "$INPUT" --expect 2 --commit "$GITHUB_SHA" --root "$GITHUB_WORKSPACE" --out "$OUT"',
+    "the merge must validate both group reports against the run's commit",
+  );
+  for (const step of [suite!, merge!]) {
+    assert.equal(
+      step.if,
+      undefined,
+      `${step.name} must run only after the earlier steps succeeded`,
+    );
+    assert.equal(
+      step["continue-on-error"],
+      undefined,
+      `${step.name} must fail the job when it fails`,
+    );
+  }
+  assert.deepEqual(
+    upload,
+    {
+      name: "Upload the engine coverage artifact",
+      if: FORK_GUARD,
+      uses: "actions/upload-artifact@v7.0.2",
+      with: {
+        name: EVALS_COVERAGE_ARTIFACT,
+        path: merge!.env.OUT,
+        "if-no-files-found": "error",
+      },
+    },
+    "the engine coverage artifact must be the validated output directory",
+  );
+}
+
+// The engine report stays out of the TypeScript totals and out of code quality: nothing waits on the job, and no
+// other job's download can select what it uploads.
+function assertEvalsCoverageIsolated(source: string): void {
+  const jobs = parseWorkflow(source).jobs;
+  const report = jobs["ts-coverage-report"]!;
+  assert.deepEqual(
+    report.needs,
+    ["ts-coverage"],
+    "the TypeScript report must depend only on the TypeScript shards",
+  );
+  assert.deepEqual(
+    report.steps
+      .filter((step) => step.uses?.startsWith("actions/download-artifact@"))
+      .map((step) => step.with),
+    [
+      {
+        name: "ts-coverage-lcov-tools-1",
+        path: "${{ runner.temp }}/lcov/ts-coverage-lcov-tools-1",
+      },
+    ],
+    "the TypeScript report must download only its own shard reports",
+  );
+  assert.equal(
+    report.steps.find(
+      (step) => step.name === "Combine complete TypeScript coverage",
+    )?.run,
+    TS_COMBINE_COMMAND,
+    "the TypeScript report must combine only its own shard reports",
+  );
+  for (const id of [
+    "coverage-report",
+    "coverage-upload",
+    "ts-coverage-report",
+    "ts-coverage-upload",
+  ]) {
+    for (const step of jobs[id]!.steps.filter((step) =>
+      step.uses?.startsWith("actions/download-artifact@"),
+    )) {
+      // A download without a name selects by pattern, or takes every artifact of the run.
+      assert.ok(
+        step.with.name && step.with.name !== EVALS_COVERAGE_ARTIFACT,
+        `${id} must not be able to download the engine coverage artifact`,
+      );
+    }
+  }
+  for (const [id, other] of Object.entries(jobs))
+    assert.ok(
+      ![other.needs ?? []].flat().includes(EVALS_COVERAGE_JOB),
+      `${id} must not wait on the engine coverage job`,
+    );
+}
+
+test("engine coverage runs the full suite on the TypeScript coverage events and publishes its own artifact", () => {
+  assertEvalsCoverageJob(readWorkflow());
+});
+
+test("the engine coverage artifact reaches neither the TypeScript totals nor code quality", () => {
+  assertEvalsCoverageIsolated(readWorkflow());
+});
+
+test("negative: the engine coverage guard names each weakened part of the job", () => {
+  const source = readWorkflow();
+  const cases = [
+    [
+      "pull requests admitted",
+      `    if: ${TS_COVERAGE_CONDITION}\n`,
+      "    if: ${{ github.event_name == 'pull_request' }}\n",
+      /must run on the same events as the TypeScript coverage job/,
+    ],
+    [
+      "path match dropped",
+      `    if: ${TS_COVERAGE_CONDITION}\n`,
+      "",
+      /must run on the same events as the TypeScript coverage job/,
+    ],
+    [
+      "a prerequisite",
+      "    runs-on: ubuntu-latest\n",
+      "    runs-on: ubuntu-latest\n    needs: [ts-coverage]\n",
+      /must not wait on another job/,
+    ],
+    [
+      "another runner",
+      "    runs-on: ubuntu-latest\n",
+      "    runs-on: windows-latest\n",
+      /must run on Ubuntu/,
+    ],
+    [
+      "a write token",
+      "      contents: read\n",
+      "      contents: write\n",
+      /must keep the read-only token/,
+    ],
+    [
+      "another timeout",
+      "    timeout-minutes: 30\n",
+      "    timeout-minutes: 360\n",
+      /must keep the TypeScript coverage timeout/,
+    ],
+    [
+      "another shell",
+      "        shell: bash\n",
+      "        shell: sh\n",
+      /must run its steps in bash/,
+    ],
+    [
+      "a job variable",
+      "    steps:\n",
+      "    env:\n      EXTRA: x\n    steps:\n",
+      /must scope its variables to the steps that read them/,
+    ],
+    [
+      "a matrix",
+      "    steps:\n",
+      "    strategy:\n      matrix:\n        shard: [1, 2]\n    steps:\n",
+      /must run the whole suite in one leg/,
+    ],
+    [
+      "an advisory job",
+      "    steps:\n",
+      "    continue-on-error: true\n    steps:\n",
+      /a failed engine coverage run must fail its job/,
+    ],
+    [
+      "a code-quality upload",
+      "    steps:\n",
+      "    steps:\n      - uses: actions/upload-code-coverage@v1.4.4\n",
+      /must not be uploaded to code quality/,
+    ],
+    [
+      "a threshold step",
+      "      - name: Upload the engine coverage artifact\n",
+      "      - name: Enforce a coverage floor\n        run: exit 1\n\n      - name: Upload the engine coverage artifact\n",
+      /must run exactly its own steps, with no threshold/,
+    ],
+    [
+      "a shallow checkout",
+      "          fetch-depth: 0\n",
+      "",
+      /must fetch history and drop its credentials/,
+    ],
+    [
+      "persisted credentials",
+      "persist-credentials: false",
+      "persist-credentials: true",
+      /must fetch history and drop its credentials/,
+    ],
+    [
+      "another Node",
+      "node-version: 26.12.1",
+      "node-version: 24",
+      /must use the pinned Node/,
+    ],
+    [
+      "an unpinned npm",
+      "npm@12.2.2",
+      "npm@latest",
+      /must install the pinned npm/,
+    ],
+    [
+      "an unlocked install",
+      `run: ${LOCKED_TOOLCHAIN}`,
+      "run: npm install",
+      /must install the locked toolchain/,
+    ],
+    [
+      "a partial suite",
+      "run: npm run test:evals",
+      "run: npm run test:tools",
+      /must run the full engine suite through the launcher/,
+    ],
+    [
+      "another working directory",
+      "        run: npm run test:evals",
+      "        working-directory: .github\n        run: npm run test:evals",
+      /must start from the repository root/,
+    ],
+    [
+      "a sharded suite",
+      "          AGENTICS_TEST_COVERAGE:",
+      "          AGENTICS_TEST_SHARD: 1/2\n          AGENTICS_TEST_COVERAGE:",
+      /must not be sharded/,
+    ],
+    [
+      "coverage off",
+      "AGENTICS_TEST_COVERAGE:",
+      "AGENTICS_TEST_COVERAGE_OFF:",
+      /must run with coverage on/,
+    ],
+    [
+      "summary off",
+      "AGENTICS_TEST_SUMMARY:",
+      "AGENTICS_TEST_SUMMARY_OFF:",
+      /must enable the launcher summary/,
+    ],
+    [
+      "another input directory",
+      "          INPUT: ${{ runner.temp }}/evals-coverage-groups",
+      "          INPUT: ${{ runner.temp }}",
+      /must read the directory the engine suite wrote its reports to/,
+    ],
+    [
+      "one expected report",
+      "--expect 2",
+      "--expect 1",
+      /must validate both group reports against the run's commit/,
+    ],
+    [
+      "another commit",
+      '--commit "$GITHUB_SHA"',
+      '--commit "$GITHUB_WORKFLOW_SHA"',
+      /must validate both group reports against the run's commit/,
+    ],
+    [
+      "a suite that runs after a failure",
+      "      - name: Run the instrumented engine suite\n",
+      "      - name: Run the instrumented engine suite\n        if: always()\n",
+      /Run the instrumented engine suite must run only after the earlier steps succeeded/,
+    ],
+    [
+      "a merge that runs after a failure",
+      "      - name: Validate and merge the engine reports\n",
+      "      - name: Validate and merge the engine reports\n        if: always()\n",
+      /Validate and merge the engine reports must run only after the earlier steps succeeded/,
+    ],
+    [
+      "an advisory suite",
+      "      - name: Run the instrumented engine suite\n",
+      "      - name: Run the instrumented engine suite\n        continue-on-error: true\n",
+      /Run the instrumented engine suite must fail the job when it fails/,
+    ],
+    [
+      "an advisory merge",
+      "      - name: Validate and merge the engine reports\n",
+      "      - name: Validate and merge the engine reports\n        continue-on-error: true\n",
+      /Validate and merge the engine reports must fail the job when it fails/,
+    ],
+    [
+      "another artifact name",
+      `          name: ${EVALS_COVERAGE_ARTIFACT}\n`,
+      "          name: coverage-report-typescript\n",
+      /must be the validated output directory/,
+    ],
+    [
+      "raw reports published",
+      `          path: \${{ runner.temp }}/${EVALS_COVERAGE_ARTIFACT}\n`,
+      "          path: ${{ runner.temp }}/evals-coverage-groups\n",
+      /must be the validated output directory/,
+    ],
+  ] as const;
+  for (const [name, from, to, expected] of cases) {
+    const mutated = replaceInJob(source, EVALS_COVERAGE_JOB, from, to);
+    assert.notEqual(mutated, source, `${name}: the mutation changed nothing`);
+    assert.throws(() => assertEvalsCoverageJob(mutated), expected, name);
+  }
+  assert.throws(
+    () =>
+      assertEvalsCoverageJob(
+        replaceInJob(
+          source,
+          "coverage",
+          `    if: ${COVERAGE_CALL_CONDITION}\n`,
+          "    if: ${{ !cancelled() }}\n",
+        ),
+      ),
+    /the engine coverage job must not run on pull requests/,
+  );
+});
+
+test("negative: the engine coverage isolation guard names each way into another report", () => {
+  const source = readWorkflow();
+  const download = "          name: ts-coverage-lcov-tools-1\n";
+  const cases = [
+    [
+      "the report waits on the engine job",
+      "ts-coverage-report",
+      "    needs: [ts-coverage]",
+      `    needs: [ts-coverage, ${EVALS_COVERAGE_JOB}]`,
+      /must depend only on the TypeScript shards/,
+    ],
+    [
+      "the report downloads by pattern",
+      "ts-coverage-report",
+      download,
+      '          pattern: "*"\n',
+      /must download only its own shard reports/,
+    ],
+    [
+      "the report combines the engine report",
+      "ts-coverage-report",
+      TS_COMBINE_COMMAND,
+      `${TS_COMBINE_COMMAND} evals-1`,
+      /must combine only its own shard reports/,
+    ],
+    [
+      "the TypeScript upload takes the engine artifact",
+      "ts-coverage-upload",
+      "          name: coverage-report-typescript\n",
+      `          name: ${EVALS_COVERAGE_ARTIFACT}\n`,
+      /ts-coverage-upload must not be able to download the engine coverage artifact/,
+    ],
+    [
+      "the Go upload takes every artifact",
+      "coverage-upload",
+      "        with:\n          name: coverage-report-go\n",
+      "        with:\n          merge-multiple: true\n",
+      /coverage-upload must not be able to download the engine coverage artifact/,
+    ],
+    [
+      "the Go report downloads by pattern",
+      "coverage-report",
+      "          name: go-coverage-profile-hooks\n",
+      "          pattern: coverage-report-*\n",
+      /coverage-report must not be able to download the engine coverage artifact/,
+    ],
+    [
+      "an upload job waits on the engine job",
+      "ts-coverage-upload",
+      "    needs: [ts-coverage-report]",
+      `    needs: [ts-coverage-report, ${EVALS_COVERAGE_JOB}]`,
+      /ts-coverage-upload must not wait on the engine coverage job/,
+    ],
+  ] as const;
+  for (const [name, id, from, to, expected] of cases) {
+    const mutated = replaceInJob(source, id, from, to);
+    assert.throws(() => assertEvalsCoverageIsolated(mutated), expected, name);
+  }
+});
+
 test("validate workflow wires selector and entrypoints", () => {
   assertWorkflow(readWorkflow());
 });
