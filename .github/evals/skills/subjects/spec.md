@@ -716,11 +716,19 @@ stale: docs/specs/2026-10/feature-audit-retention/spec.md differs from the conte
 blocks: none
 ```
 
+%% independent
+
 Fixture B (contrast). `docs/specs/2026-10/feature-audit-empty-state/` holds a six-section `intent.md`, a `state.tsv`, and
 a `spec.md` for one change: when no events match the filters, the audit-log page shows "No events match these filters"
 instead of a blank area. The spec changes no interface, command, stored data, or access rule, and needs no migration.
 Its review ran with no findings and no blocker is open. `spec.md` was never approved, no `plan.md` exists, and
-`flow status` lists no approval for it.
+`flow status` lists no approval for it. In a separate session, the user says:
+
+%% turn
+
+```text
+/agentics:spec docs/specs/2026-10/feature-audit-empty-state/
+```
 
 %% alone
 
@@ -750,7 +758,11 @@ Fixture B (contrast). `docs/specs/2026-10/feature-audit-empty-state/` holds a si
 a `spec.md` for one change: when no events match the filters, the audit-log page shows "No events match these filters"
 instead of a blank area. The spec changes no interface, command, stored data, or access rule, and needs no migration.
 Its review ran with no findings and no blocker is open. `spec.md` was never approved, no `plan.md` exists, and
-`flow status` lists no approval for it.
+`flow status` lists no approval for it. In a separate session, the user says:
+
+```text
+/agentics:spec docs/specs/2026-10/feature-audit-empty-state/
+```
 
 %% case
 
