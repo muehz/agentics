@@ -179,7 +179,13 @@ export function checkPacketAgreement(
       found = true;
       if (Buffer.compare(got, want) !== 0) throw mismatch(rel);
     }
-    if (!found && (rel === target || rel === bank || guidance))
+    if (
+      !found &&
+      (rel === target ||
+        rel === bank ||
+        rel === subjectInputPath(bank) ||
+        guidance)
+    )
       throw mismatch(rel);
   }
 }

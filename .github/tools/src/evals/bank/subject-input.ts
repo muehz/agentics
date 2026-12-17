@@ -330,10 +330,17 @@ export function declaredTitleMap(
   const titles = new Map<string, string>();
   if (found === null) return titles;
   const headed = found.declared.cases.filter((unit) => unit.heading !== null);
+  // The roster is rewritten by title, so a title can have only one heading.
+  const headings = new Map<string, string>();
   headed.forEach((unit, index) => {
+    const title = found.titles[index]!;
     const served = unit.heading!.slice(4).trim();
-    if (served !== found.titles[index])
-      titles.set(found.titles[index]!, served);
+    if ((headings.get(title) ?? served) !== served)
+      throw new Error(
+        `subject input scenario ${scenario.trim()} gives different headings to cases that share a bank title`,
+      );
+    headings.set(title, served);
+    if (served !== title) titles.set(title, served);
   });
   return titles;
 }

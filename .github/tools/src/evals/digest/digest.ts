@@ -205,6 +205,7 @@ export function digestProtectedPaths(
   }
   const refsPrefix = `skills/${name}/references/`;
   repo.add(subject.bank);
+  repo.add(subjectInputPath(subject.bank));
   try {
     for (const item of configurationGuidance(subject, 2, "with_skill")) {
       const target = snapTree && item.owned ? snapshot : repo;
