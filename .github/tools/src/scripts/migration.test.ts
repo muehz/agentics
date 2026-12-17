@@ -72,6 +72,17 @@ const COLD_ENTRIES: ColdEntry[] = [
     ],
   },
   {
+    // The inventory job sets up Node and checks the receipts without npm ci.
+    module: "scripts/ci-evals-native.ts",
+    sites: [
+      {
+        file: ".github/workflows/test-evals-native.yml",
+        job: "inventory",
+        step: "Check the engine receipts",
+      },
+    ],
+  },
+  {
     module: "scripts/ci-actions-lock.ts",
     sites: [
       {

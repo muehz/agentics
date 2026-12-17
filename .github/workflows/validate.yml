@@ -972,6 +972,13 @@ jobs:
     with:
       fresh: true
 
+  # The full native eval engine matrix with its receipt inventory. Only the weekly verdict reads its result, so the
+  # Summary job list stays the same on every event.
+  evals-native:
+    name: Evals native
+    if: github.event_name == 'schedule'
+    uses: ./.github/workflows/test-evals-native.yml
+
   # Only the comparison reads previous runs. History checks the job and publication step names.
   weekly-mutation:
     name: Weekly mutation evidence
@@ -1077,13 +1084,14 @@ jobs:
 
   weekly-verdict:
     name: Summary / Weekly verdict
-    needs: [validation-summary, weekly-mutation]
+    needs: [validation-summary, weekly-mutation, evals-native]
     if: ${{ !cancelled() && github.event_name == 'schedule' }}
     runs-on: ubuntu-slim
     steps:
-      - name: Require validation and published mutation evidence
+      - name: Require validation, published mutation evidence and the native engine inventory
         env:
           SUMMARY: ${{ needs.validation-summary.result }}
           MUTATION: ${{ needs.weekly-mutation.result }}
           PUBLISHED: ${{ needs.weekly-mutation.outputs.published }}
-        run: test "$SUMMARY" = success && test "$MUTATION" = success && test "$PUBLISHED" = success
+          ENGINE: ${{ needs.evals-native.result }}
+        run: test "$SUMMARY" = success && test "$MUTATION" = success && test "$PUBLISHED" = success && test "$ENGINE" = success

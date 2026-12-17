@@ -10,8 +10,11 @@ import { GO_CHECKS, JOB_ORDER, TS_SHARDS, SHARDS } from "./ci-areas.ts";
 import { main as hooksTestMain } from "./ci-hooks-test.ts";
 import {
   checkPlatformInventory,
+  platformArtifactName,
+  WEEKLY_PLATFORM_ROSTER,
   type PlatformReceipt,
 } from "./ci-platforms.ts";
+import { ENGINE_IDENTITIES, engineArtifactName } from "./ci-evals-native.ts";
 import { tsTest as tsTestMain } from "./ci-ts-test.ts";
 import { LOCK_PATHS, LOCK_WORKFLOWS } from "./ci-gh-aw.ts";
 import { SHELLCHECK_PATHSPECS } from "./ci-shellcheck.ts";
@@ -4015,8 +4018,13 @@ interface EvalsWorkflowDocument extends WorkflowDocument {
   on?: {
     pull_request?: Record<string, unknown>;
     push?: Record<string, unknown>;
-    workflow_dispatch?: unknown;
+    workflow_dispatch?: { inputs?: Record<string, WorkflowInput> };
+    workflow_call?: { inputs?: Record<string, WorkflowInput> };
   };
+}
+interface WorkflowInput {
+  type: string;
+  default: unknown;
 }
 
 const EVALS_SELECT_RUN =
@@ -4167,11 +4175,26 @@ function assertEvalsNativeWorkflow(source: string): void {
     "test-evals-native.yml header comment must reference .github/tools/src/evals/",
   );
   const workflow = YAML.parse(source) as EvalsWorkflowDocument;
+  // Validate calls the workflow weekly; nothing else may start the costly runners.
   assert.deepEqual(
-    Object.keys(workflow.on ?? {}),
-    ["workflow_dispatch"],
-    "test-evals-native.yml must stay workflow_dispatch-only",
+    Object.keys(workflow.on ?? {}).sort(),
+    ["workflow_call", "workflow_dispatch"],
+    "test-evals-native.yml must run only when dispatched or called",
   );
+  const dispatchInputs = workflow.on?.workflow_dispatch?.inputs ?? {};
+  const callInputs = workflow.on?.workflow_call?.inputs ?? {};
+  assert.deepEqual(
+    Object.keys(callInputs),
+    Object.keys(dispatchInputs),
+    "test-evals-native.yml workflow_call must declare the dispatch inputs",
+  );
+  for (const [name, input] of Object.entries(dispatchInputs)) {
+    assert.deepEqual(
+      { type: callInputs[name]?.type, default: callInputs[name]?.default },
+      { type: "string", default: input.default },
+      `test-evals-native.yml workflow_call input ${name} must be a string with the dispatch default`,
+    );
+  }
   const job = workflow.jobs.test;
   assert.ok(job, "test-evals-native.yml must define the test job");
   const setupNode = job.steps.find((step) =>
@@ -4405,6 +4428,440 @@ test("test-evals-native.yml runs root install/typecheck and unified tools launch
       ),
     /must not reference legacy \.github\/tools\/evals/,
   );
+  const triggers = [
+    ["a pull request trigger", "on:\n", "on:\n  pull_request:\n"],
+    ["a push trigger", "on:\n", "on:\n  push:\n    branches: [main]\n"],
+    ["a dropped call trigger", "  workflow_call:\n", "  workflow_call_off:\n"],
+  ] as const;
+  for (const [name, from, to] of triggers) {
+    const mutated = source.replace(from, to);
+    assert.notEqual(mutated, source, `${name}: the mutation changed nothing`);
+    assert.throws(
+      () => assertEvalsNativeWorkflow(mutated),
+      /must run only when dispatched or called/,
+      name,
+    );
+  }
+  const workflow = YAML.parse(source) as EvalsWorkflowDocument;
+  for (const change of [
+    (inputs: Record<string, WorkflowInput>) => (inputs.os!.default = "macos"),
+    (inputs: Record<string, WorkflowInput>) => (inputs.tests!.type = "number"),
+    (inputs: Record<string, WorkflowInput>) => delete inputs.reporter,
+  ]) {
+    const mutant = structuredClone(workflow);
+    change(mutant.on!.workflow_call!.inputs!);
+    // Stringifying drops the header comment the guard also reads.
+    const text = `# .github/tools/src/evals/\n${YAML.stringify(mutant)}`;
+    assert.doesNotThrow(() =>
+      assertEvalsNativeWorkflow(
+        `# .github/tools/src/evals/\n${YAML.stringify(workflow)}`,
+      ),
+    );
+    assert.throws(
+      () => assertEvalsNativeWorkflow(text),
+      /workflow_call (must declare the dispatch inputs|input \S+ must be a string with the dispatch default)/,
+    );
+  }
+});
+
+interface NativeWorkflowDocument {
+  on: { workflow_call: { inputs: Record<string, WorkflowInput> } };
+  concurrency: { group: string; "cancel-in-progress": string };
+  jobs: Record<string, WorkflowJob>;
+}
+
+const NATIVE_PARTIAL_STEP = "Say this is not a weekly result";
+const NATIVE_DOWNLOAD_PATTERN =
+  "evals-native-${{ github.run_id }}-${{ github.run_attempt }}-*";
+const PLATFORM_DOWNLOAD_PATTERN =
+  "ci-platform-${{ github.run_id }}-${{ github.run_attempt }}-*";
+
+// The receipt, upload and inventory conditions, judged with the call defaults
+// Validate relies on: true for a full run even after a failed leg, false for
+// every partial dispatch and after a cancellation.
+function assertNativeFullRun(workflow: NativeWorkflowDocument): void {
+  const defaults = Object.fromEntries(
+    Object.entries(workflow.on.workflow_call.inputs).map(([name, input]) => [
+      name,
+      input.default,
+    ]),
+  );
+  const { test: legs, inventory } = workflow.jobs;
+  assert.ok(legs && inventory, "test-evals-native.yml must define both jobs");
+  const receipt = legs.steps.find((step) => step.id === "receipt");
+  const upload = legs.steps.find((step) =>
+    step.uses?.startsWith("actions/upload-artifact@"),
+  );
+  const notice = legs.steps.find((step) => step.name === NATIVE_PARTIAL_STEP);
+  assert.ok(receipt && upload && notice, "a native leg step is missing");
+  const partials = [
+    { ...defaults, os: "windows" },
+    { ...defaults, os: "macos" },
+    { ...defaults, tests: "src/evals/process/**/*.test.ts" },
+  ];
+  const evaluate = (
+    expression: string,
+    inputs: Record<string, unknown>,
+    event_name: string,
+    cancelled = false,
+  ) =>
+    actionsExpression<boolean>(
+      expression,
+      ["inputs", "github", "steps", "needs", "cancelled", "always"],
+      [
+        inputs,
+        { event_name },
+        {
+          verify: { outcome: cancelled ? "cancelled" : "failure" },
+          receipt: { outcome: "success", outputs: { artifact: "x" } },
+        },
+        { test: { result: cancelled ? "cancelled" : "failure" } },
+        () => cancelled,
+        () => true,
+      ],
+    );
+  for (const [name, expression] of [
+    ["inventory job", inventory.if],
+    ["receipt step", receipt.if],
+    ["receipt upload", upload.if],
+  ] as const) {
+    assert.equal(
+      evaluate(expression ?? "true", defaults, "schedule"),
+      true,
+      `the ${name} must run on a full scheduled run after a failed leg`,
+    );
+    assert.equal(
+      evaluate(expression ?? "true", defaults, "schedule", true),
+      false,
+      `the ${name} must not run after a cancellation`,
+    );
+    for (const inputs of partials)
+      assert.equal(
+        evaluate(expression ?? "true", inputs, "workflow_dispatch"),
+        false,
+        `the ${name} must not run on a partial dispatch`,
+      );
+  }
+  assert.equal(
+    evaluate(notice.if ?? "true", defaults, "schedule"),
+    false,
+    "a full run is a weekly result",
+  );
+  for (const inputs of partials)
+    assert.equal(
+      evaluate(notice.if ?? "true", inputs, "workflow_dispatch"),
+      true,
+      "a partial dispatch must say it is not a weekly result",
+    );
+  assert.match(
+    notice.run,
+    /not a weekly result.*>> "\$GITHUB_STEP_SUMMARY"$/,
+    "the partial notice must go to the job summary",
+  );
+}
+
+test("a full native run writes, uploads and inventories one receipt per leg; a partial dispatch does not", () => {
+  const source = readRelease("test-evals-native.yml");
+  const workflow = YAML.parse(source) as NativeWorkflowDocument;
+  assertNativeFullRun(workflow);
+  const legs = workflow.jobs.test!;
+  const verify = legs.steps.find((step) => step.name === "Verify without Go")!;
+  assert.equal(verify.id, "verify");
+  const summary = verify.env.AGENTICS_TEST_SUMMARY;
+  assert.ok(summary, "a full run must write the test summary document");
+  const receipt = legs.steps.find((step) => step.id === "receipt")!;
+  assert.ok(
+    legs.steps.indexOf(receipt) > legs.steps.indexOf(verify),
+    "the receipt must follow the tests",
+  );
+  assert.deepEqual(receipt.env, {
+    SUMMARY: "${{ runner.temp }}/evals-native-summary.json",
+    RUNNER_LABEL: "${{ matrix.os }}",
+    SHARD: "${{ matrix.shard }}",
+    CONCLUSION: "${{ steps.verify.outcome }}",
+    RECEIPT_DIR: "${{ runner.temp }}/evals-native-receipt",
+  });
+  assert.ok(
+    summary.includes("format('{0}/evals-native-summary.json', runner.temp)"),
+    "the receipt must read the summary the tests wrote",
+  );
+  assert.equal(
+    receipt.run,
+    'node .github/tools/src/scripts/ci-evals-native.ts write --summary "$SUMMARY" --runner "$RUNNER_LABEL" --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --commit "$GITHUB_SHA" --event "$GITHUB_EVENT_NAME" --conclusion "$CONCLUSION" --output "$RECEIPT_DIR" ${SHARD:+--shard "$SHARD"}',
+  );
+  const upload = legs.steps.find((step) =>
+    step.uses?.startsWith("actions/upload-artifact@"),
+  )!;
+  assert.deepEqual(upload.with, {
+    name: "${{ steps.receipt.outputs.artifact }}",
+    path: "${{ runner.temp }}/evals-native-receipt",
+    "if-no-files-found": "error",
+  });
+  const inventory = workflow.jobs.inventory!;
+  assert.deepEqual(inventory.needs, ["test"]);
+  const [checkout, node, download, check] = inventory.steps;
+  assert.equal(inventory.steps.length, 4);
+  assert.deepEqual(checkout, {
+    uses: CHECKOUT,
+    with: { "persist-credentials": false },
+  });
+  assert.deepEqual(node, {
+    uses: SETUP_NODE,
+    with: { "node-version": "26.12.1" },
+  });
+  assert.deepEqual(download, {
+    name: "Download the engine receipts",
+    id: "download",
+    uses: "actions/download-artifact@v8.0.2",
+    with: {
+      pattern: NATIVE_DOWNLOAD_PATTERN,
+      path: "${{ runner.temp }}/evals-native",
+      "merge-multiple": false,
+    },
+  });
+  assert.deepEqual(check, {
+    name: "Check the engine receipts",
+    if: "${{ !cancelled() }}",
+    env: {
+      RECEIPTS: "${{ runner.temp }}/evals-native",
+      DOWNLOAD_OUTCOME: "${{ steps.download.outcome }}",
+    },
+    run: 'node .github/tools/src/scripts/ci-evals-native.ts check --directory "$RECEIPTS" --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --commit "$GITHUB_SHA" --download-outcome "$DOWNLOAD_OUTCOME"',
+  });
+
+  const find = (mutant: NativeWorkflowDocument, id: string) =>
+    mutant.jobs.test!.steps.find(
+      (step) =>
+        step.id === id ||
+        (id === "upload" && step.uses?.startsWith("actions/upload-artifact@")),
+    )!;
+  const changes: [string, (mutant: NativeWorkflowDocument) => void][] = [
+    [
+      "an inventory without the full-run term",
+      (mutant) => (mutant.jobs.inventory!.if = "${{ !cancelled() }}"),
+    ],
+    [
+      "an inventory that runs after a cancellation",
+      (mutant) =>
+        (mutant.jobs.inventory!.if = mutant.jobs.inventory!.if.replace(
+          "!cancelled()",
+          "always()",
+        )),
+    ],
+    [
+      "a receipt without the full-run term",
+      (mutant) => (find(mutant, "receipt").if = "${{ !cancelled() }}"),
+    ],
+    [
+      "an upload without the full-run term",
+      (mutant) =>
+        (find(mutant, "upload").if =
+          "${{ !cancelled() && steps.receipt.outcome == 'success' }}"),
+    ],
+    [
+      "swapped call defaults",
+      (mutant) => {
+        mutant.on.workflow_call.inputs.os!.default = "windows";
+        mutant.on.workflow_call.inputs.tests!.default = "src/**/*.test.ts";
+      },
+    ],
+    [
+      "a notice on every run",
+      (mutant) =>
+        delete mutant.jobs.test!.steps.find(
+          (step) => step.name === NATIVE_PARTIAL_STEP,
+        )!.if,
+    ],
+  ];
+  for (const [name, change] of changes) {
+    const mutant = structuredClone(workflow);
+    change(mutant);
+    assert.throws(() => assertNativeFullRun(mutant), Error, name);
+  }
+});
+
+// GitHub matches a download pattern against artifact names, with * spanning any run of characters.
+function artifactGlob(pattern: string, run: string, attempt: string): RegExp {
+  const name = pattern
+    .replace("${{ github.run_id }}", run)
+    .replace("${{ github.run_attempt }}", attempt);
+  return new RegExp(
+    `^${name
+      .split("*")
+      .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+      .join(".*")}$`,
+  );
+}
+
+function assertSeparateArtifacts(native: string, platform: string): void {
+  const run = { run: "12345678901234567890", attempt: "2" };
+  const engine = ENGINE_IDENTITIES.map((identity) =>
+    engineArtifactName({ ...run, ...identity }),
+  );
+  const weekly = WEEKLY_PLATFORM_ROSTER.identities.map((identity) =>
+    platformArtifactName({ ...run, ...identity }),
+  );
+  const nativeGlob = artifactGlob(native, run.run, run.attempt);
+  const platformGlob = artifactGlob(platform, run.run, run.attempt);
+  for (const name of engine) {
+    assert.ok(!name.includes("/"), `${name} must not contain a slash`);
+    assert.match(name, nativeGlob, "the inventory must download every leg");
+    assert.doesNotMatch(
+      name,
+      platformGlob,
+      "the platform download must not match an engine receipt",
+    );
+  }
+  for (const name of weekly)
+    assert.doesNotMatch(
+      name,
+      nativeGlob,
+      "the engine download must not match a platform receipt",
+    );
+}
+
+test("engine and platform receipt downloads never match each other's artifacts", () => {
+  const native = YAML.parse(
+    readRelease("test-evals-native.yml"),
+  ).jobs.inventory.steps.find((step: WorkflowStep) => step.id === "download")
+    .with.pattern;
+  const platform = parseWorkflow(readFile("validate.yml")).jobs[
+    SUMMARY_JOB
+  ]!.steps.find((step) => step.id === "platform-download")!.with.pattern;
+  assert.equal(native, NATIVE_DOWNLOAD_PATTERN);
+  assert.equal(platform, PLATFORM_DOWNLOAD_PATTERN);
+  assertSeparateArtifacts(native, platform);
+  assert.throws(
+    () =>
+      assertSeparateArtifacts(
+        "*-${{ github.run_id }}-${{ github.run_attempt }}-*",
+        platform,
+      ),
+    /engine download must not match a platform receipt/,
+  );
+  assert.throws(
+    () => assertSeparateArtifacts(native, "*"),
+    /platform download must not match an engine receipt/,
+  );
+});
+
+function interpolate(
+  template: string,
+  github: Record<string, string>,
+  inputs: Record<string, unknown>,
+): string {
+  const format = (text: string, ...values: unknown[]) =>
+    text.replace(/\{(\d+)\}/g, (_, index: string) =>
+      String(values[Number(index)]),
+    );
+  return template.replace(/\$\{\{(.*?)\}\}/g, (_, expression: string) =>
+    String(
+      actionsExpression(
+        expression,
+        ["github", "inputs", "format"],
+        [github, inputs, format],
+      ),
+    ),
+  );
+}
+
+// Inside a called workflow github.workflow is the caller's name, so a group built
+// from it could equal the caller's own group and stall the scheduled run.
+function assertNativeConcurrency(
+  native: NativeWorkflowDocument,
+  validateGroup: string,
+): void {
+  const { group } = native.concurrency;
+  assert.ok(
+    !group.includes("github.workflow"),
+    "the native concurrency group must not use the caller's workflow name",
+  );
+  const inputs = Object.fromEntries(
+    Object.entries(native.on.workflow_call.inputs).map(([name, input]) => [
+      name,
+      input.default,
+    ]),
+  );
+  for (const run_id of ["101", "102"]) {
+    const scheduled = {
+      workflow: "Validate",
+      event_name: "schedule",
+      ref: "refs/heads/main",
+      run_id,
+    };
+    const own = interpolate(group, scheduled, inputs);
+    assert.notEqual(
+      own,
+      interpolate(validateGroup, scheduled, inputs),
+      "the native concurrency group must differ from Validate's",
+    );
+    assert.ok(
+      own.endsWith(`-${run_id}`),
+      "each scheduled run must hold its own native concurrency group",
+    );
+  }
+  const dispatched = {
+    workflow: "Test Evals Native",
+    event_name: "workflow_dispatch",
+    ref: "refs/heads/topic",
+    run_id: "103",
+  };
+  assert.equal(
+    interpolate(group, dispatched, { ...inputs, os: "windows" }),
+    "test-evals-native-refs/heads/topic-windows",
+    "a dispatch must keep one group per ref and OS",
+  );
+  assert.equal(
+    interpolate(native.concurrency["cancel-in-progress"], dispatched, inputs),
+    "true",
+    "a newer dispatch must still cancel an older one off main",
+  );
+}
+
+test("the native concurrency group never equals Validate's", () => {
+  const native = YAML.parse(
+    readRelease("test-evals-native.yml"),
+  ) as NativeWorkflowDocument;
+  const validateGroup = YAML.parse(readFile("validate.yml")).concurrency
+    .group as string;
+  assertNativeConcurrency(native, validateGroup);
+  for (const group of [
+    validateGroup,
+    "${{ github.workflow }}-${{ github.ref }}-${{ inputs.os }}",
+    "test-evals-native-${{ github.ref }}-${{ inputs.os }}",
+  ]) {
+    const mutant = structuredClone(native);
+    mutant.concurrency.group = group;
+    assert.throws(
+      () => assertNativeConcurrency(mutant, validateGroup),
+      Error,
+      group,
+    );
+  }
+});
+
+test("Validate calls the native engine matrix on schedule only and the weekly verdict requires it", () => {
+  const { jobs } = parseWorkflow(readFile("validate.yml"));
+  const callers = Object.keys(jobs).filter(
+    (id) => jobs[id]!.uses === "./.github/workflows/test-evals-native.yml",
+  );
+  assert.deepEqual(callers, ["evals-native"]);
+  const caller = jobs["evals-native"]!;
+  assert.equal(caller.with, undefined, "Validate must run the full matrix");
+  assert.equal(caller.needs, undefined);
+  for (const event_name of [
+    "pull_request",
+    "push",
+    "schedule",
+    "workflow_dispatch",
+  ])
+    assert.equal(
+      actionsExpression(caller.if, ["github"], [{ event_name }]),
+      event_name === "schedule",
+      event_name,
+    );
+  assert.ok(jobs["weekly-verdict"]!.needs.includes("evals-native"));
+  assert.ok(!jobs[SUMMARY_JOB]!.needs.includes("evals-native"));
 });
 
 function readRelease(file: string): string {

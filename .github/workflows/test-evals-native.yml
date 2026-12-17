@@ -2,11 +2,35 @@ name: Test Evals Native
 
 run-name: Test Evals Native (${{ inputs.os }}, ${{ inputs.tests == '' && 'full' || 'partial' }})
 
-# Runs the eval engine CI steps on Windows and macOS. It never runs automatically:
-# those runners cost more than Ubuntu, so start it by hand after a change to
-# platform-specific code under .github/tools/src/evals/ (for example src/evals/process,
-# src/evals/storage or src/evals/platform).
+# Runs the eval engine CI steps on Windows and macOS. Those runners cost more than
+# Ubuntu, so no pull request or push starts it: Validate calls it on its weekly
+# schedule, and it can be started by hand after a change to platform-specific code
+# under .github/tools/src/evals/ (for example src/evals/process, src/evals/storage
+# or src/evals/platform).
+#
+# A full run (both operating systems, no test filter) writes one receipt per leg,
+# and the inventory job checks them against the four-leg roster. A partial
+# dispatch writes no receipts and says in its summary that it is not a weekly result.
 on:
+  # The same inputs as a dispatch, as strings with the same defaults; Validate passes none.
+  workflow_call:
+    inputs:
+      os:
+        description: Which runners to use (both, windows or macos)
+        type: string
+        default: both
+      tests:
+        description: Test files to run, as space-separated globs relative to .github/tools (empty runs the whole suite)
+        type: string
+        default: ""
+      test-timeout:
+        description: Per-test timeout in milliseconds (empty keeps node's default)
+        type: string
+        default: ""
+      reporter:
+        description: node:test reporter (tap or spec)
+        type: string
+        default: tap
   workflow_dispatch:
     inputs:
       os:
@@ -28,8 +52,11 @@ on:
         options: [tap, spec]
         default: tap
 
+# Inside a called workflow github.workflow is the caller's name, so the group starts
+# with a literal: it must never equal Validate's own group. Each scheduled run holds
+# its own group; a newer dispatch for the same ref and OS cancels the older one.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.os }}
+  group: test-evals-native-${{ github.ref }}-${{ inputs.os }}${{ github.event_name == 'schedule' && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
@@ -50,6 +77,10 @@ jobs:
       run:
         shell: bash
     steps:
+      - name: Say this is not a weekly result
+        if: ${{ !(inputs.os == 'both' && inputs.tests == '') }}
+        run: echo "Partial run (one OS or a test filter); no receipts were written, so this is not a weekly result." >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
@@ -96,6 +127,7 @@ jobs:
         run: npm run test:typecheck
 
       - name: Verify without Go
+        id: verify
         working-directory: .github/tools
         env:
           TESTS: ${{ inputs.tests }}
@@ -103,6 +135,8 @@ jobs:
           AGENTICS_TEST_REPORTER: ${{ inputs.reporter }}
           AGENTICS_TEST_PROFILE: "1"
           AGENTICS_TEST_SHARD: ${{ matrix.shard }}
+          # Only a full run writes the summary document its receipt is built from.
+          AGENTICS_TEST_SUMMARY: ${{ inputs.os == 'both' && inputs.tests == '' && format('{0}/evals-native-summary.json', runner.temp) || '' }}
         run: |
           # Fast pure-logic suites run at the default concurrency (4), while
           # process-heavy Job/shim suites stay capped at 2 on Windows CI so
@@ -119,3 +153,60 @@ jobs:
             set -f
             node src/scripts/node-test.ts $TESTS
           fi
+
+      # A failed test step still gets a receipt, which records the failure. Only a
+      # full run writes one: the writer itself would accept a partial dispatch.
+      - name: Write the engine receipt
+        id: receipt
+        if: ${{ !cancelled() && inputs.os == 'both' && inputs.tests == '' }}
+        env:
+          SUMMARY: ${{ runner.temp }}/evals-native-summary.json
+          RUNNER_LABEL: ${{ matrix.os }}
+          SHARD: ${{ matrix.shard }}
+          CONCLUSION: ${{ steps.verify.outcome }}
+          RECEIPT_DIR: ${{ runner.temp }}/evals-native-receipt
+        run: node .github/tools/src/scripts/ci-evals-native.ts write --summary "$SUMMARY" --runner "$RUNNER_LABEL" --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --commit "$GITHUB_SHA" --event "$GITHUB_EVENT_NAME" --conclusion "$CONCLUSION" --output "$RECEIPT_DIR" ${SHARD:+--shard "$SHARD"}
+
+      - name: Upload the engine receipt
+        if: ${{ !cancelled() && inputs.os == 'both' && inputs.tests == '' && steps.receipt.outcome == 'success' }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ${{ steps.receipt.outputs.artifact }}
+          path: ${{ runner.temp }}/evals-native-receipt
+          if-no-files-found: error
+
+  # Checks the full run's receipts against the four-leg roster, even after a failed
+  # leg. It installs no dependencies: the checker loads from Node built-ins alone.
+  inventory:
+    name: Test / Evals native inventory
+    needs: [test]
+    if: ${{ !cancelled() && inputs.os == 'both' && inputs.tests == '' }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26.12.1
+
+      - name: Download the engine receipts
+        id: download
+        uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: evals-native-${{ github.run_id }}-${{ github.run_attempt }}-*
+          path: ${{ runner.temp }}/evals-native
+          merge-multiple: false
+
+      # The checker appends its own section to the job summary.
+      - name: Check the engine receipts
+        if: ${{ !cancelled() }}
+        env:
+          RECEIPTS: ${{ runner.temp }}/evals-native
+          DOWNLOAD_OUTCOME: ${{ steps.download.outcome }}
+        run: node .github/tools/src/scripts/ci-evals-native.ts check --directory "$RECEIPTS" --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --commit "$GITHUB_SHA" --download-outcome "$DOWNLOAD_OUTCOME"

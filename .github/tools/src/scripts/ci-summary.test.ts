@@ -1297,14 +1297,18 @@ test("the release level is left out off pull requests and when it is not a known
   }
 });
 
-test("the weekly verdict requires both independent results and a successful publication", async (t) => {
+test("the weekly verdict requires every independent result and a successful publication", async (t) => {
   const { jobs } = YAML.parse(
     fs.readFileSync(path.join(ROOT, ".github/workflows/validate.yml"), "utf8"),
   );
   assert.deepEqual(jobs["validation-summary"].needs, JOB_ORDER);
   const verdict = jobs["weekly-verdict"];
   assert.ok(verdict, "missing schedule-only final verdict");
-  assert.deepEqual(verdict.needs, ["validation-summary", "weekly-mutation"]);
+  assert.deepEqual(verdict.needs, [
+    "validation-summary",
+    "weekly-mutation",
+    "evals-native",
+  ]);
   assert.equal(
     verdict.if,
     "${{ !cancelled() && github.event_name == 'schedule' }}",
@@ -1314,6 +1318,7 @@ test("the weekly verdict requires both independent results and a successful publ
     SUMMARY: "${{ needs.validation-summary.result }}",
     MUTATION: "${{ needs.weekly-mutation.result }}",
     PUBLISHED: "${{ needs.weekly-mutation.outputs.published }}",
+    ENGINE: "${{ needs.evals-native.result }}",
   });
   assert.equal(check.if, undefined);
   assert.equal(check["continue-on-error"], undefined);
@@ -1331,6 +1336,7 @@ test("the weekly verdict requires both independent results and a successful publ
             SUMMARY: "success",
             MUTATION: "success",
             PUBLISHED: "success",
+            ENGINE: "success",
             [key]: result,
           };
           const run = spawnSync(bash, ["-c", check.run], {
