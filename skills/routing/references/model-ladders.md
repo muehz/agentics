@@ -2,11 +2,12 @@
 
 This file is the only file that maps a tier to a model or an effort. It is the canonical home for the ordered model
 choices, tier offsets, effort defaults, override precedence, and fallback rules. `routing` owns it. A skill names one
-tier for each dispatch role, helpers included. Resolve [plan task targets](#plan-task-targets) here at planning time and
-all other selections here at dispatch. Keep [evaluation runner pins](#non-consumers) separate. Examples in prompts or
-worked runs illustrate a selection and never supply defaults or user pins. Consumers include `routing`, `challenge`,
-`deepen`, `intent`, `spec`, `decompose`, `execute` and its prompts, `review`, `triage`, `recall`, `explain`, `docs`,
-`forge`, `scaffold`, `zealot` and `hillclimb`.
+tier for each dispatch role, helpers included, except `execute` arena candidates and their judge, which run on a lineup
+the user confirms. Resolve [plan task targets](#plan-task-targets) here at planning time and all other selections here
+at dispatch. Keep [evaluation runner pins](#non-consumers) separate. Examples in prompts or worked runs illustrate a
+selection and never supply defaults or user pins. Consumers include `routing`, `challenge`, `deepen`, `intent`, `spec`,
+`decompose`, `execute` and its prompts, `review`, `triage`, `recall`, `explain`, `docs`, `forge`, `scaffold`, `zealot`
+and `hillclimb`.
 
 An identifier that has no row in the order table is not a rung. A rung is a default entry, or on the Copilot CLI and VS
 Code row a backup-only entry named there. Treat any other identifier as an explicit out-of-table pin. Honor the pin
@@ -19,13 +20,13 @@ Claude Code, Codex, Cursor, and Antigravity are ordered from lower to higher mod
 fixed roles instead of a positional ladder. These are Agentics policy choices, not a vendor ranking or a guarantee of
 current provider availability. Copilot backup models are used only when a default is unavailable.
 
-| Surface                 | Lower to higher model position                                                                                                                                                                                             |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Claude Code             | `haiku` → `sonnet` → `opus` → `fable`                                                                                                                                                                                      |
-| Codex                   | `gpt-6-luna` → `gpt-6.1-terra` → `gpt-6.2-sol` → `gpt-6.2-astra`                                                                                                                                                           |
-| Copilot CLI and VS Code | Routine: `gpt-6-luna`; Deep code work: `gpt-6.1-terra`; code review: `gpt-6.2-sol`; substantial prose and artifact review: `claude-sonnet-5.5`; explicit Max: `claude-opus-5.5`; backup only: `gemini-4-argon`, `grok-4.7` |
-| Cursor                  | `Claude Haiku 5.5` → `Grok 4.7` → `Claude Opus 5.5`                                                                                                                                                                        |
-| Antigravity             | `gemini-4-hydrogen` → `gemini-4-neon` → `gemini-4-carbon`                                                                                                                                                                  |
+| Surface                 | Lower to higher model position                                                                                                                                                                                                                         |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Claude Code             | `haiku` → `sonnet` → `opus` → `fable`                                                                                                                                                                                                                  |
+| Codex                   | `gpt-6-luna` → `gpt-6.1-terra` → `gpt-6.2-sol` → `gpt-6.2-astra`                                                                                                                                                                                       |
+| Copilot CLI and VS Code | Routine: `gpt-6-luna`; Deep code work: `gpt-6.1-terra`; code review: `gpt-6.2-sol`; substantial prose and artifact review: `claude-sonnet-5.5`; explicit Max: `claude-opus-5.5`; backup only: `gemini-4-hydrogen`, `gemini-4-neon`, `claude-haiku-5.5` |
+| Cursor                  | `Claude Haiku 5.5` → `Grok 4.7` → `Claude Opus 5.5`                                                                                                                                                                                                    |
+| Antigravity             | `gemini-4-hydrogen` → `gemini-4-neon` → `gemini-4-carbon`                                                                                                                                                                                              |
 
 For a known driver at position `d`, resolve the unpinned tiers as follows. Clamp at either ladder end.
 
@@ -69,9 +70,10 @@ surfaces, if the driver lacks a position and no model pin resolves the target, g
 unresolved effort on any surface. Flat inheritance cannot supply a plan target.
 
 Treat each approved target as an explicit selection through fixes, retries and resume. A new driver, surface, ladder
-default or mode never retargets it. Apply a later explicit user override only within scope. A model-only or effort-only
-override preserves the other field. Resolve a new tier instruction once for the affected task. Keep supported
-out-of-table pins. Reviewers resolve separately by role at dispatch.
+default or mode never retargets it, except that arena candidates run on the confirmed lineup. Apply a later explicit
+user override only within scope. A model-only or effort-only override preserves the other field. Resolve a new tier
+instruction once for the affected task. Keep supported out-of-table pins. Reviewers resolve separately by role at
+dispatch.
 
 If the target is unavailable, try only that task's named, approved model and effort pairs in order. After an override,
 use only fallbacks authorized for that override. `none` allows no substitution. Neither the lower-rung rule nor the
@@ -126,7 +128,6 @@ where the host supports it. Apply user overrides before these defaults.
         - the `review` Standards and Security lanes and its `post`, `interactive`, and `impact` modes
         - tests and mutation review (`zealot`)
         - configuration and infrastructure review
-        - the `arena` judge
         - `triage` checks of fixes
     - Artifact class is:
         - plans, specs, and intents
@@ -148,34 +149,41 @@ where the host supports it. Apply user overrides before these defaults.
   Deep selects the code work, code review or artifact row according to class and role. A user Max tier pin selects the
   explicit Max row for any role. Preserve an explicit effort pin separately. These overrides apply even when a skill
   prefers a stronger reviewer.
-- **Haiku pin.** `claude-haiku-5.5` is supported only as an explicit user pin, with the long-context tier. On Copilot
-  CLI the per-dispatch control is the `context_tier` argument of `task`, which takes `default` or `long_context`. The
-  `--context long_context` flag, the persisted `contextTier` setting (also the `/model` picker), and a
-  `subagents.agents.<name>.contextTier` value of `long_context` are session or agent-definition settings that a user
-  sets. They are not parameters a dispatch passes. Report the requested context tier. Disclose that the host has not
-  confirmed it, unless it does. A Haiku session driver does not select Haiku for child work.
+- **Haiku pin.** `claude-haiku-5.5` is never a default. It runs as an explicit user pin or as the backup for
+  `gpt-6-luna`, with the long-context tier in both cases. On Copilot CLI the per-dispatch control is the `context_tier`
+  argument of `task`, which takes `default` or `long_context`. The `--context long_context` flag, the persisted
+  `contextTier` setting (also the `/model` picker), and a `subagents.agents.<name>.contextTier` value of `long_context`
+  are session or agent-definition settings that a user sets. They are not parameters a dispatch passes. Report the
+  requested context tier. Disclose that the host has not confirmed it, unless it does. A Haiku session driver does not
+  select Haiku for child work.
 - **VS Code.** The same rows apply. In a Local harness session, `runSubagent` has no verified effort or context
   parameter, so the report discloses the effort and context tier as unverified (see **Effort defaults and controls**). A
   Copilot-harness session, the default since 1.143, dispatches with `task`. Agentics has not verified which model and
   effort controls a Copilot-harness session in VS Code exposes, so the report discloses them as unverified too. Haiku
-  runs only on a user pin.
+  runs only on a user pin or as the backup for `gpt-6-luna`.
 - **Reporting.** Use the existing dispatch fields. The Limitation/reason cell names the cause, for example
-  `fell back: gpt-6.2-sol unavailable, gemini-4-argon used`, `Haiku pinned: context tier unverified`, or
+  `fell back: gpt-6.2-sol unavailable, gemini-4-neon used`, `Haiku pinned: context tier unverified`, or
   `code review: gpt-6.2-sol, regardless of implementer tier`.
 
 ### Fallbacks
 
-This is the unavailable-selection rule for Copilot CLI and VS Code. A fallback applies only when an unpinned default is
-unavailable at every effort. It never changes a default. No default cell above names a fallback.
+This is the unavailable-selection rule for Copilot CLI and VS Code. A fallback applies only when an unpinned default, or
+the model a user's Max tier pin resolves to, is unavailable at every effort. It never changes a default. No default cell
+above names a fallback.
 
-| Unavailable default                                    | Fallback order                    |
-| ------------------------------------------------------ | --------------------------------- |
-| `gpt-6.1-terra`, `gpt-6.2-sol`, or `claude-sonnet-5.5` | `gemini-4-argon`, then `grok-4.7` |
+| If this is unavailable | First backup        | Then |
+| ---------------------- | ------------------- | ---- |
+| `gpt-6.1-terra`        | `gemini-4-hydrogen` | Ask  |
+| `gpt-6.2-sol`          | `gemini-4-neon`     | Ask  |
+| `claude-sonnet-5.5`    | `gemini-4-neon`     | Ask  |
+| `gpt-6-luna`           | `claude-haiku-5.5`  | Ask  |
+| `claude-opus-5.5`      | `gemini-4-neon`     | Ask  |
 
-- `gemini-4-argon` and `grok-4.7` run at `high` effort. Each stands in for the other when one is unavailable.
-- When every model in the chain is unavailable, the dispatch blocks and asks.
-- An unavailable `claude-opus-5.5` blocks and asks. Opus is in no chain.
-- An unavailable `gpt-6-luna` at every effort blocks and asks, because Haiku is pin-only.
+- Backups run at `high` effort. `claude-haiku-5.5` also takes the long-context tier (see **Haiku pin**).
+- Each model has one backup. When that backup is unavailable too, the dispatch blocks and asks. Do not try another row's
+  backup.
+- `claude-opus-5.5` is reached only by an explicit selection. Its row applies to a Max tier pin. A pin that names the
+  model follows the explicit-selection rule.
 - A fallback that lands on the model that implemented the work, or that drives the session, keeps the separate reviewer
   dispatch. The report discloses the shared binding (see **Reviewer selection**).
 - The report names every substitution.
@@ -211,8 +219,8 @@ transition, use the selected model's documented base, unless Standard preserves 
 | Copilot CLI and VS Code | `gpt-6.2-sol`       | `high`                                          |
 | Copilot CLI and VS Code | `claude-sonnet-5.5` | `high`                                          |
 | Copilot CLI and VS Code | `claude-opus-5.5`   | `high`                                          |
-| Copilot CLI and VS Code | `gemini-4-argon`    | `high`                                          |
-| Copilot CLI and VS Code | `grok-4.7`          | `high`                                          |
+| Copilot CLI and VS Code | `gemini-4-hydrogen` | `high`                                          |
+| Copilot CLI and VS Code | `gemini-4-neon`     | `high`                                          |
 | Cursor                  | `Claude Haiku 5.5`  | `high`                                          |
 | Cursor                  | `Grok 4.7`          | `high`                                          |
 | Cursor                  | `Claude Opus 5.5`   | `high`                                          |
@@ -334,9 +342,10 @@ Use only a fallback the user already authorized in these two cases:
 - An explicit effort pin that the selected model or host cannot support.
 
 A tier pin whose resolved model is unavailable follows this explicit-selection branch. It does not become an unpinned
-default. Without an authorized fallback, block the affected dispatch and ask for a replacement. Preserve an unsupported
-effort request. Report the limitation. Do not silently discard or replace the request. An explicit fallback list
-authorizes only the listed alternatives.
+default. The exception is a Max tier pin on Copilot CLI and VS Code, which uses its row in [Fallbacks](#fallbacks).
+Without an authorized fallback, block the affected dispatch and ask for a replacement. Preserve an unsupported effort
+request. Report the limitation. Do not silently discard or replace the request. An explicit fallback list authorizes
+only the listed alternatives.
 
 Dispatch previews and run reports distinguish these fields:
 

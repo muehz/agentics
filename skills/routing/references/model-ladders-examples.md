@@ -24,8 +24,8 @@ establish selectors, not successful model execution.
   tells the agent to leave `model` unset unless the user explicitly asks for a different model; that text does not
   change this ladder's tier binding. No per-model execution probe is claimed.
 - **Copilot CLI and VS Code:** The five role defaults (`gpt-6-luna`, `gpt-6.1-terra`, `gpt-6.2-sol`,
-  `claude-sonnet-5.5`, `claude-opus-5.5`), backup-only entries (`gemini-4-argon`, `grok-4.7`), and pin-only
-  `claude-haiku-5.5` are Agentics policy at `high` effort; no per-model execution or effort probe is claimed. Copilot
+  `claude-sonnet-5.5`, `claude-opus-5.5`) and backup-only entries (`gemini-4-hydrogen`, `gemini-4-neon`,
+  `claude-haiku-5.5`) are Agentics policy at `high` effort; no per-model execution or effort probe is claimed. Copilot
   CLI 1.0.88 has no `--long-context` flag (its controls are `--context <default|long_context>`, the persisted
   `contextTier` setting, the `/model` picker, and per-subagent `subagents.agents.<name>.contextTier`), and accepted a
   one-shot `copilot -p ... --model claude-haiku-5.5 --context long_context --reasoning-effort high` (flag acceptance
@@ -98,13 +98,13 @@ Other boundary cases:
   runs on `gpt-6.2-sol`; its per-task specification review runs on `claude-sonnet-5.5`. A skill-assigned Max review
   label does not change those models. A user Max pin selects `claude-opus-5.5` instead.
 - A Copilot whole-PR review that mixes code and prose runs on `gpt-6.2-sol`. A security review or final code
-  verification does too. If Sol is unavailable at every effort, try `gemini-4-argon`, then `grok-4.7`, and report the
-  substitution.
+  verification does too. If Sol is unavailable at every effort, try `gemini-4-neon` and report the substitution. If Neon
+  is unavailable too, ask.
 - A Copilot Deep task that rewrites documentation runs on `claude-sonnet-5.5`. Its artifact review also runs on Sonnet
-  in a separate dispatch. If Sonnet is unavailable at every effort, try `gemini-4-argon`, then `grok-4.7`.
+  in a separate dispatch. If Sonnet is unavailable at every effort, try `gemini-4-neon`, then ask.
 - Copilot Standard analysis runs on `gpt-6-luna` whether the driver is Sol, Opus, Haiku, or unknown/`Auto`.
 - A Copilot Light or Standard implementer dispatch runs on `gpt-6-luna`. If `gpt-6-luna` is unavailable at every effort,
-  the dispatch blocks and asks, because `claude-haiku-5.5` is pin-only.
+  try `claude-haiku-5.5` with the long-context tier. If Haiku is unavailable too, the dispatch blocks and asks.
 - A user who pins `claude-haiku-5.5` on Copilot gets it. The report names the requested binding, including the requested
   context tier. It discloses that the host has not confirmed `long_context`, unless it does.
 - A full Claude API identifier (rather than one of the four aliases) is an out-of-table pin on Claude Code. The Agent

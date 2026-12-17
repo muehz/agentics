@@ -61,7 +61,7 @@ With no argument, call no tools, load no references, and draft nothing until the
 
 ## Feedback classification
 
-For PR settlement, use the [shared signal read](references/source-detection.md#pr-signal-read) before any count-based redirect. Honor explicit source limits. Hold count-dependent work on incomplete coverage. On a complete read, first match wins.
+For PR settlement, use the [shared signal read](references/source-detection.md#pr-signal-read) before any count-based redirect. Honor explicit source limits. Hold count-dependent work on incomplete coverage. An explicit `/agentics:review feedback` request drafts in review at any thread count. On a complete read, first match wins.
 
 | Signal on the PR                                                    | Owner                                             |
 | ------------------------------------------------------------------- | ------------------------------------------------- |
@@ -155,7 +155,7 @@ In `/agentics:triage pr` mode only, when pushing is authorized, log integrated c
 - Locate flow with `agx flow where` from a checkout on `{PR_BRANCH}` (never `triage/pr-...`). Exit 3/4/5, no PR-head checkout, or `done` flow writes nothing (name escapes in rollup Details).
 - Log one `commit` row per integrated commit (`target=triage`, `status=ok`, `evidence=auto:<sha>`).
 - Log an `escape` row only for fixed Critical/Important findings ([severity.md](../routing/references/contracts/severity.md)): `phase=gate`, `status=failed`, `evidence="found-by=<ci|copilot|person> severity=<critical|important> review=<plan|packet|quality|integration>"`, targeting the introducing task/group/`final` from `agx flow status --folder <folder>`.
-- Copy preceding row's `next`; never write `bind`. Stage `state.tsv` via `git --literal-pathspecs add -- "$state_path"` and commit on merge branch. Unpushed runs write no flow row.
+- Copy preceding row's `next`; never write `bind`. Stage `state.tsv` via `git --literal-pathspecs add -- "$state_path"` and commit on merge branch. Local-only runs and pushes already blocked before logging write no flow rows. If the push fails after logging, the rows stay local with the commits they describe.
 
 ## Related Skills
 

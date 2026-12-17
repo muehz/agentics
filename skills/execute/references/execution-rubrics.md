@@ -19,7 +19,7 @@ Structured tables, checklists, and rubrics referenced by [SKILL.md](../SKILL.md)
 | ---------------- | ------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------- | ------------------------------------- |
 | `auto` (default) | Subagent per task               | One quality reviewer per review group, then the aggregate reviewer at review-group boundaries | Wave-parallel where verified, else one-task waves | None, or each wave's end with `pause` |
 | `pair`           | This session, with the user     | Same as `auto`                                                                                | One task at a time                                | Each wave's end                       |
-| `arena`          | N candidate subagents, one task | Cross-judge, then the quality review of one task as a group of one                            | All candidates concurrent                         | None                                  |
+| `arena`          | N candidate subagents, one task | Cross-judge, then the quality review of one task as a group of one                            | All candidates concurrent                         | The lineup, before fan-out            |
 
 Every mode runs the same reviews. A user's wave review adds to the model reviews and never replaces one.
 

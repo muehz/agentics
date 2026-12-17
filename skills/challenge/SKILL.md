@@ -149,15 +149,22 @@ you have not heard.
 
 1. Compute the frontier. Drop from the current round any question whose answer **or** whose recommended answer depends
    on another open question in this round, and defer it to a later round.
-2. Ask the whole frontier as one round, in the exact format (`❓ **Q<n>** - **<title>**:` followed by a `➡️`
-   recommendation line grounded only in facts present in the input) and with the answer collection that
+2. Ask the whole frontier, less any question held under item 3, as one round in the exact format
+   (`❓ **Q<n>** - **<title>**:` followed by a `➡️` recommendation line grounded only in facts present in the input) and
+   with the answer collection that
    [question-format.md](../routing/references/contracts/question-format.md) defines. On a caller-supplied direction or
    undefined scope, include every independent frontier decision in Round 1 (definition/problem, scope boundaries, success
    outcome, and riskiest assumption) rather than deferring independent frontier items to Round 2. Number the questions across the
    whole interview (Q1, Q2, and on), and order each round by risk. Ask only decisions whose answer changes the plan. A
    point with an obvious answer is not asked: it goes into the summary's **Assumptions** as a stated default the user can
    override.
-3. When a frontier question needs a fact from the environment, dispatch a fresh read-only **Light** subagent per the [model ladder](../routing/references/model-ladders.md) and [surface dispatch](../routing/references/surface-dispatch.md). Look it up inline if dispatch is missing or refused. Wait for the result before posting the round. Cite every looked-up fact wherever a round or the summary uses it. Never ask the user for a fact the repository, git, or tools can answer.
+3. When a question needs a fact from the environment, dispatch a fresh read-only **Light** subagent per the
+   [model ladder](../routing/references/model-ladders.md) and [surface dispatch](../routing/references/surface-dispatch.md)
+   and ask the rest of the round now. Only a question whose answer **or** whose recommended answer the fact can change
+   waits. Name each held question in the round: "Q4 on the dedup key is held while a check of the webhook scaffold runs."
+   When the fact arrives, ask what it unblocked as a follow-up round. If dispatch is missing or refused, look the fact up
+   inline before you post the round. Cite every looked-up fact wherever a round or the summary uses it. Never ask the
+   user for a fact the repository, git, or tools can answer.
 4. If the user stops, apply [Ending the interview](#ending-the-interview) immediately. Otherwise read replies under
    [Collecting answers](../routing/references/contracts/question-format.md#collecting-answers)
    (on a partial reply, record answered questions, keep unanswered ones open without adopting their recommendation, and

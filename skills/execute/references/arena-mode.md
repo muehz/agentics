@@ -21,36 +21,62 @@ quality review, and runs one baseline of the verification command in each candid
 ([verification-preflight.md](verification-preflight.md)). That is up to N+3 dispatches and N baseline runs, against one
 or two dispatches for a normal task.
 
-At each dispatch use [model-ladders.md](../../routing/references/model-ladders.md) for driver changes, scoped pins,
-effort, unavailable selections and reporting. For a plan task its implementation target governs all candidates and the
-graft, including reruns, ahead of candidate defaults and diversity preferences. Apply scoped user overrides as usual.
-Phase C binds the judge. Record the tier, default, override and scope, requested binding, actual binding and limitations
-for each role. Claim an actual model or effort only with provider confirmation.
-
-Four rules keep the spend deliberate:
+Three rules keep the spend deliberate:
 
 - **N defaults to 3, capped at 4.** More candidates need an explicit user ask. Generation-bound work (same prompt, cheap
   to judge) defaults to 2. Each candidate yields one or two grafts, so a fourth candidate adds little.
-- **Candidates default to Light; the ceiling is Standard for unpinned defaults.** A Standard candidate needs the user's
-  ask or approval in the cost preview. Deep is reserved for the judge when no explicit selection applies. The first
-  clear explicit model, effort, or tier instruction for a candidate takes effect at once. It does so even when it
-  crosses the default diversity or cost preference. It is not limited to a per-model pin. Diversity spread still points
-  downward only for unpinned candidates. N, the cost preview, and the one-rerun budget stay unchanged.
-- **The cost preview is part of consent.** Before fan-out, the dispatch preview states the arithmetic in one line:
-  `bakeoff cost: N candidates at <tier> + 1 judge at <tier> + 1 graft + 1 review, N baseline runs ≈ <N+3>× a single task`.
-  It also records the resolved default and any first-request model, effort, or tier override for each role. Only an
-  increase to N or a re-run beyond the budget needs the consent described here.
+- **The cost is part of consent.** The [lineup](#lineup) proposal states the arithmetic in one line:
+  `bakeoff cost: N candidates + 1 judge + 1 graft + 1 review, N baseline runs ≈ <N+3>× a single task`.
 - **One re-run in total.** A run gets one reframe-and-re-run on the original approval, whichever phase asks for it:
   Phase E's no-common-shape signal or a Phase F finding that Phase A was wrong. Record it as one `pivot arena` row. A
-  second need stops the bakeoff and asks the user, even though arena has no other user stop. An unattended run cannot
-  answer, so it reports the divergence and ends there. N stays at the default, and unpinned candidates stay at Light.
-  Existing explicit model, effort, and tier selections persist within their stated scopes. A task-local selection
-  expires with its task.
+  second need stops the bakeoff and asks the user. An unattended run cannot answer, so it reports the divergence and
+  ends there. The re-run keeps N and the lineup, with no new lineup question. Explicit effort pins persist within their
+  stated scopes. A task-local selection expires with its task.
+
+## Lineup
+
+Arena has no default model for a candidate or the judge: different models are part of the different perspectives it
+exists to compare. Before fan-out, propose a lineup and wait for the user. Dispatch nothing until they answer. This
+question is separate from the dispatch preview, which does not wait. Show one line per candidate with its stance and a
+suggested model, a line for the judge's model, and the cost. Then ask whether to run it or change any model:
+
+```text
+  1. smallest diff     Sonnet
+  2. interface first   Opus
+  3. data model first  Fable
+  judge                Fable
+bakeoff cost: 3 candidates + 1 judge + 1 graft + 1 review, 3 baseline runs ≈ 6× a single task
+Run it, or change any model?
+```
+
+- **Suggest only from the models listed for the current harness** in
+  [model-ladders.md](../../routing/references/model-ladders.md#ordered-models-and-tiers), ignoring its tiers and
+  offsets, and only models this host can dispatch. On Copilot CLI and VS Code the pool is the five role defaults.
+  Suggest a backup-only model only when a default is unavailable. `claude-haiku-5.5` is not otherwise suggested.
+- **A model outside that pool is used only when the user asks for it explicitly,** including one behind an external CLI
+  the user configured. Never invent a dispatch path.
+- **When the surface has no verified way to set a subagent's model,** propose the stances only, say that the models
+  can't be set, and still wait.
+- **Models the user already named for the run need no question.** Use them. A tier named for a role names the model it
+  resolves to. When the user named only some roles, propose the rest.
+- **Ask once per run.** The one re-run keeps the same lineup.
+- **The confirmed lineup is the user's explicit selection** for the candidates and the judge. A plan task's approved
+  implementation target does not bind them. The graft implementer keeps that target when there is one, and otherwise
+  takes the base candidate's model.
+- **An unattended run without a model named for every candidate and the judge does not run arena.** It does not pick a
+  lineup, and it does not do the task once instead. Report that the task needs an arena lineup, hold that task and its
+  dependents, and continue independent work.
+
+[model-ladders.md](../../routing/references/model-ladders.md) still owns effort and effort pins, unavailable selections
+and reporting. Without an effort pin or a plan target, a model runs at its documented base effort. Record the lineup,
+and for each role any pin and its scope, the requested binding, the actual binding and limitations. Claim an actual
+model or effort only with provider confirmation.
 
 ## Phases
 
 Before launching any candidate, track one entry per arena phase under
-[workflow steps](../../routing/references/contracts/workflow-steps.md). The arena runs without user stops.
+[workflow steps](../../routing/references/contracts/workflow-steps.md). After the [lineup](#lineup) is settled, the
+arena runs without user stops, except where the one re-run is spent or another rule requires a stop.
 
 1. Frame
 2. Fan out
@@ -67,14 +93,11 @@ The N candidates receive the same prompt, so the prompt is the contract. Get it 
 2. **Derive the rubric.** State what success looks like for _this_ task. Then turn it into 3–6 concrete gradeable
    criteria. Concrete: `Adds a --dry-run flag that skips writes`. Vague: `code is correct`. The rubric is the picker's
    tool in Phase D. Candidates see only the task.
-3. **Pick the runners and their diversity axis.** The host's native dispatch spawns same-family agents. On Claude Code,
-   Task subagents are Claude-family only. See [surface-dispatch.md](../../routing/references/surface-dispatch.md).
-   Candidate diversity comes from **prompts first, tiers second**, not model families. Give each candidate a distinct
-   opinionated stance, such as smallest-diff-first, interface-first, or data-model-first. Alternatively, mix Light and
-   Standard candidates within the cost model's ceiling. If the user has configured alternate-family CLIs as external
-   reviewers, those CLIs can be additional candidate or judge sources. Use only the mechanisms the user already set up.
-   Never invent a dispatch path. The same prompt N times is acceptable when the work is generation-bound rather than
-   judgment-sensitive. Explicit selections follow the cost model.
+3. **Pick the stances and settle the lineup.** Candidate diversity comes from stances and models. Give each candidate a
+   distinct opinionated stance, such as smallest-diff-first, interface-first, or data-model-first. The same prompt N
+   times is acceptable when the work is generation-bound rather than judgment-sensitive. Then settle the
+   [lineup](#lineup), before you create any worktree. See
+   [surface-dispatch.md](../../routing/references/surface-dispatch.md) for what the host can dispatch.
 4. **Assign output paths.** Each candidate writes to its own git worktree (the `git` skill's `worktrees` mode). Start
    each worktree at the dispatch base, as [isolated-packets.md](isolated-packets.md) describes. Candidates that write to
    the same path share mutable state. Never allow it. A plain directory is no substitute for a worktree, because the
@@ -92,8 +115,8 @@ Dispatch the N candidates in one batch, within the surface's concurrency limit. 
 
 Include these details for each candidate:
 
-- its default binding;
-- its applicable override and scope;
+- its lineup model;
+- any applicable effort pin and its scope;
 - its requested binding;
 - its actual provider binding, when the provider confirmed it;
 - any limitation or fallback.
@@ -109,13 +132,8 @@ If a candidate fails to produce output, do these steps:
 ### Phase C: cross-judge
 
 After all candidates finish, dispatch **one read-only cross-judge**. An early judge sees partial outputs and reports
-them as dropouts. Use Deep by default and resolve the judge as a code reviewer under
-[Reviewer selection](../../routing/references/model-ladders.md#reviewer-selection). On positional surfaces choose the
-stronger of the review tier and the next position above the strongest actual ranked candidate, including pinned
-candidates. At the top clamp raise effort above the candidate’s where supported. Otherwise preserve its known effort if
-available. Disclose shared or unobservable bindings and recommend an additional reviewer without requiring one. Apply a
-clear judge pin immediately. Prefer a different family through user-configured tooling when consistent with that
-selection, to catch shared blind spots.
+them as dropouts. Run the judge on the lineup's judge model. Disclose a binding it shares with a candidate or that is
+unobservable, and recommend an additional reviewer without requiring one.
 
 Keep the judge separate from the candidate work. The judge sees the rubric, the standing-orders register and open
 divergence entries verbatim, and the candidates by path label. It scores each criterion per candidate and recommends a
@@ -136,10 +154,10 @@ verdict in a short synthesis note next to the base artifact.
 
 Read each losing candidate once more. Find what deserves to be ported into the base, usually one or two things per
 candidate. Write a graft packet. It names the base candidate's worktree, each part to port, and its source candidate.
-Dispatch one fresh implementer to fold the grafts in. The controller never grafts by hand (the SKILL's **The controller
-rule**). The packet tells the implementer not to paste mechanically: the result has to stay coherent under one mental
-model. The graft implementer commits in the base candidate's worktree and returns its head. Phase F integrates and
-records that head.
+Dispatch one fresh implementer to fold the grafts in, on the plan task's target when there is one and otherwise on the
+base candidate's model. The controller never grafts by hand (the SKILL's **The controller rule**). The packet tells the
+implementer not to paste mechanically: the result has to stay coherent under one mental model. The graft implementer
+commits in the base candidate's worktree and returns its head. Phase F integrates and records that head.
 
 Record what was grafted, from which candidate, and **what was rejected and why**. The rejection notes are the most
 useful part: future readers learn from what was considered and dropped, not only from what was kept.

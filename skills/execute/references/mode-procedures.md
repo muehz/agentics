@@ -31,7 +31,7 @@ aggregate review still run through reviewer subagents, except on a host without 
 The bakeoff races N attempts at **one** task, cross-judges them, picks a base, and grafts the best parts. It enters on
 an explicit `arena` argument or an unmistakable bakeoff ask ("race three approaches"), with a single-task input or one
 named task of an approved plan. It is not available on the `fix` entry. [arena-mode.md](arena-mode.md) holds its phases,
-cost preview, and its one re-run.
+lineup question, cost preview, and its one re-run.
 
 ### Mode switching after a redirect
 

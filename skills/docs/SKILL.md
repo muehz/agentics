@@ -102,7 +102,7 @@ Build runs three stages; [co-authoring-workflow.md](references/co-authoring-work
 
 1. **Context gathering.** Ask open meta-context questions, invite an unordered info dump, and close with one clarifying round (only questions that change the draft). Unanswered questions stay `[open: …]` unless the user explicitly accepts the recommended answers (and the review message states which answers were assumed).
 2. **Draft and refine.** Once context answers arrive (or when drafting from a dump), show the full draft covering every section in that reply, marking gaps `[open: …]` rather than stalling on another round. Load [slop-patterns.md](references/slop-patterns.md) and clear tells before showing the draft. Run one full-draft review; drill into sections only when the user names them, showing the numbered candidate brainstorm list and curation question in the same reply as any clarifying round for that section.
-3. **Reader testing.** Load [surface-dispatch.md](../routing/references/surface-dispatch.md) first to verify the session's dispatch path, then dispatch one fresh subagent with no conversation context to answer predicted reader questions and checks. Use the labeled simulated fresh-read in the workflow reference **only** after verifying that isolated subagent dispatch is unavailable in the session (state why it is unavailable), and never present a simulated read as a real dispatch.
+3. **Reader testing.** Load [surface-dispatch.md](../routing/references/surface-dispatch.md) first to verify the session's dispatch path, then dispatch one fresh subagent with no conversation context to answer predicted reader questions and checks. Use the workflow reference's `self-read (not independent)` fallback **only** after verifying that isolated subagent dispatch is unavailable or refused in the session (state why), and never present a self-read as a real dispatch.
 
 Build's questions do not block an [unattended run](../routing/references/contracts/unattended.md): draft from available context, mark gaps `[open: …]`, and state assumptions.
 
@@ -209,7 +209,7 @@ When the user pauses or abandons the work partway ("actually hold off", a change
 - [principles.md](references/principles.md): clarity, accuracy, reader focus, and code over docs.
 - [technical-writing.md](references/technical-writing.md): the four-layer writing standard, a worked example, and the review checklist.
 - [ste-exclusions.md](references/ste-exclusions.md): the spans every STE check preserves.
-- [co-authoring-workflow.md](references/co-authoring-workflow.md): Build's three stages, final review, simulated fresh-read, and Unslop's step details and change report.
+- [co-authoring-workflow.md](references/co-authoring-workflow.md): Build's three stages, final review, self-read fallback, and Unslop's step details and change report.
 - [readme-template.md](references/readme-template.md): README and file-index structure.
 - [refresh-documentation.md](references/refresh-documentation.md): reconciliation against code, evidence-backed claims, and the refresh report.
 - [mermaid-diagrams.md](references/mermaid-diagrams.md): diagram selection and syntax.

@@ -62,7 +62,8 @@ the user reopens it. For a missing decision, changed effect or conflict, ask one
 in the [question format](../../routing/references/contracts/question-format.md), for example “Should imports wait 30
 seconds before timing out?” Ask before the affected handoff, interview, row or edit. On no or silence, make no edit or
 row for that change, say what remains on hold and never restart diagnosis for lack of consent. Unattended, return the
-blocker without asking.
+blocker without asking. `intent` also records it in its unapproved draft and pending row, which are not an edit or row
+for that change.
 
 **Carry the decision.** With either reason, pass the report, reason, change, affected scope and any waived step and row
 location. Identify the runtime effect and its source in the handoff and the owner's decision record. Use a safe
