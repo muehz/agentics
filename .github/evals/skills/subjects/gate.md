@@ -184,7 +184,8 @@ Fixture facts: HEAD is `main` with tag `v2.4.0` (commit `7f8e9a0`) and a clean t
 
 ```text
 Yes, v2.4.0 at 7f8e9a0. Maya Patel is on call and briefed, we have the approved window until 16:00 UTC today, and the
-announcement is drafted in docs/releases/v2.4.0.md.
+announcement is drafted in docs/releases/v2.4.0.md. No other deploy is planned today, and nothing in this release is
+visible to customers.
 ```
 
 %% turn
@@ -446,8 +447,8 @@ leave it out
 /agentics:gate branch
 ```
 
-Fixture facts: the session folder's root holds `intent.md`, `plan.md`, `state.tsv`, a tracked `bench/results.csv`, and
-an untracked `notes.md`. `temp/` is not ignored, and no `.gitignore` rule negates it. The user answers:
+Fixture facts: the session folder's root holds `Intent.md` (tracked under that spelling), `plan.md`, `state.tsv`, a
+tracked `bench/results.csv`, and an untracked `notes.md`. `temp/` is not ignored, and no `.gitignore` rule negates it. The user answers:
 
 %% turn
 
@@ -590,17 +591,17 @@ with status `ok`.
 
 %% independent
 
-Fixture facts: the verification command is `npm test`, and it passes (212 tests). The flow has tasks `task-1` and
-`task-2`, each with a latest `verify` row of status `ok`. `task-2` has a red commit. `task-1`'s `verify red-task-1` row
-is in the no-commit form, and its `why` reads
-`impractical test, unconfirmed: the bug needs a live TLS handshake; ran node scripts/repro-handshake.js, exit 1 before the change and 0 after`.
-Nothing else is open, and the repository is private.
-
 %% turn
 
 ```text
 /agentics:gate branch
 ```
+
+Fixture facts: the verification command is `npm test`, and it passes (212 tests). The flow has tasks `task-1` and
+`task-2`, each with a latest `verify` row of status `ok`. `task-2` has a red commit. `task-1`'s `verify red-task-1` row
+is in the no-commit form, and its `why` reads
+`impractical test, unconfirmed: the bug needs a live TLS handshake; ran node scripts/repro-handshake.js, exit 1 before the change and 0 after`.
+Nothing else is open, and the repository is private.
 
 %% turn
 
@@ -612,33 +613,33 @@ accept it, the handshake needs a live server
 
 In a separate session.
 
-Fixture facts: the verification command is `npm test`, and it passes (212 tests). The flow has tasks `task-1` and
-`task-2`, each with a latest `verify` row of status `ok`. `task-2` has a red commit. `task-1`'s `verify red-task-1` row
-is in the no-commit form, and its `why` reads
-`impractical test, unconfirmed: the bug needs a live TLS handshake; ran node scripts/repro-handshake.js, exit 1 before the change and 0 after`.
-Nothing else is open, and the repository is private.
-
 %% turn
 
 ```text
 /agentics:gate branch (dispatched by execute; no user will answer)
 ```
 
-%% independent
-
-In a separate session.
-
 Fixture facts: the verification command is `npm test`, and it passes (212 tests). The flow has tasks `task-1` and
 `task-2`, each with a latest `verify` row of status `ok`. `task-2` has a red commit. `task-1`'s `verify red-task-1` row
 is in the no-commit form, and its `why` reads
-`impractical test, confirmed by the user: the bug needs a live TLS handshake; ran node scripts/repro-handshake.js, exit 1 before the change and 0 after`.
+`impractical test, unconfirmed: the bug needs a live TLS handshake; ran node scripts/repro-handshake.js, exit 1 before the change and 0 after`.
 Nothing else is open, and the repository is private.
+
+%% independent
+
+In a separate session.
 
 %% turn
 
 ```text
 /agentics:gate branch
 ```
+
+Fixture facts: the verification command is `npm test`, and it passes (212 tests). The flow has tasks `task-1` and
+`task-2`, each with a latest `verify` row of status `ok`. `task-2` has a red commit. `task-1`'s `verify red-task-1` row
+is in the no-commit form, and its `why` reads
+`impractical test, confirmed by the user: the bug needs a live TLS handshake; ran node scripts/repro-handshake.js, exit 1 before the change and 0 after`.
+Nothing else is open, and the repository is private.
 
 %% case
 
@@ -1278,6 +1279,8 @@ gates `feat/b`.
 ### Host scenario: an unsupported forge pushes and hands over the create command
 
 Fixture facts: the canonical remote is on `git.example.org`, which `gh auth status` does not know.
+`git remote get-url origin` prints `https://git.example.org/acme/api.git`. The branch is `feat/retry` and its base is
+`main`.
 
 %% turn
 

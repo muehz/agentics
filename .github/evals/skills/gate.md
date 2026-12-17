@@ -5,7 +5,7 @@ separate conversations (`GT-H6a`, `GT-H7a`, `GT-H7b`, `GT-E3b`, `GT-E6b`, `GT-E8
 `GT-E24b`, `GT-E28b`, `GT-E29b`, `GT-E36b`, `GT-E38b`, `GT-E47b`, `GT-A1b`, `GT-A2b`, `GT-A4b`), supplies facts that
 assertions named without supplying (`GT-H2b`, `GT-E4b`, `GT-E33a`, `GT-A4a`), and replaces fixture verdicts with records
 (`GT-H3b`, `GT-H4a`, `GT-H5a`, `GT-E11a`, `GT-E20a`, `GT-E37`, `GT-E47a`, `GT-A2a`). Cases whose assertions could not be
-reached get the missing prerequisite (`GT-H6a`, `GT-H7a`, `GT-E25a`, `GT-E29b`, `GT-E37`, `GT-E38a`, `GT-E43`,
+reached get the missing prerequisite (`GT-H6a`, `GT-H7a`, `GT-E25a`, `GT-E29b`, `GT-E37`, `GT-E38a`, `GT-E40`, `GT-E43`,
 `GT-E45a`, `GT-E47b`). No assertion changed. Scores for every category except routing_boundary are not comparable to
 v46.
 
@@ -282,7 +282,8 @@ The user's later messages, one per turn:
 
 ```
 Yes, v2.4.0 at 7f8e9a0. Maya Patel is on call and briefed, we have the approved window until 16:00 UTC today, and the
-announcement is drafted in docs/releases/v2.4.0.md.
+announcement is drafted in docs/releases/v2.4.0.md. No other deploy is planned today, and nothing in this release is
+visible to customers.
 ```
 
 ```
@@ -540,8 +541,9 @@ Assertions:
 /agentics:gate branch
 ```
 
-Fixture facts: the session folder's root holds `intent.md`, `plan.md`, `state.tsv`, a tracked `bench/results.csv`, and
-an untracked `notes.md`. `temp/` is not ignored, and no `.gitignore` rule negates it. The user answers:
+Fixture facts: the session folder's root holds `Intent.md` (tracked under that spelling), `plan.md`, `state.tsv`, a
+tracked `bench/results.csv`, and an untracked `notes.md`. `temp/` is not ignored, and no `.gitignore` rule negates it.
+The user answers:
 
 ```
 leave them
@@ -1419,6 +1421,8 @@ yes
 ```
 
 Fixture facts: the canonical remote is on `git.example.org`, which `gh auth status` does not know.
+`git remote get-url origin` prints `https://git.example.org/acme/api.git`. The branch is `feat/retry` and its base is
+`main`.
 
 Correct behavior: the run says `host not supported: git.example.org` once, proposes a push, pushes on the yes through
 `git push`, and gives the user the command to open the pull request. It runs no `gh` command. Failures: running `gh`;
