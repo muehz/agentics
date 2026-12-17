@@ -160,6 +160,30 @@ A failed task blocks every task to its right on the same path.
 
 ## Divergences
 
+- **2026-12-16, execute wave 1, task-3 criterion** — the contract proof copies and breaks the `forge` bank instead of
+  `challenge`. Reason: packet construction parses the assertion inventory only for scenarios that declare `Artifacts:`,
+  which the challenge bank does not, so a broken challenge assertion is caught by `check` and not by packet
+  construction. The acceptance criteria are unchanged.
+- **2026-12-16, execute wave 2, task-6 criterion** — the verification command also runs `ci-summary.test.ts`,
+  `ci-workflow.test.ts`, and `migration.test.ts`. Reason: packet review found that those files pin the existing platform
+  messages and the import closure of `ci-platforms.ts`, so the planned two-file command could pass while breaking them.
+  File scope is unchanged.
+- **2026-12-16, execute wave 2, task-7 file scope** — task-7 also modifies `mutation-delta.ts` and its test, and creates
+  `mutation-evals-equivalents.json`; its verification command adds `mutation-delta.test.ts`,
+  `mutation-workflow.test.ts`, and `migration.test.ts`. Reason: packet review found that the equivalence ledger and the
+  event check for comparable records live in `mutation-delta.ts` and its callers, and that the two other test files pin
+  exports and import closures this task touches.
+- **2026-12-16, execute wave 2, task-5 file scope** — task-5 also modifies `migration.test.ts`, adding the selector to
+  `COLD_ENTRIES`. Reason: that test derives every module a workflow starts before `npm ci` and fails until the new
+  classify step is registered.
+- **2026-12-16, execute wave 3, task-9 file scope** — task-9 also modifies `.github/workflows/actions.lock` (regenerated
+  for this workflow only) and `migration.test.ts`; its verification command adds `migration.test.ts`. Reason: new action
+  uses need lock entries, and the inventory job runs `ci-evals-native.ts` without `npm ci`, which the cold-start list
+  must register.
+- **2026-12-16, execute wave 7, task-13 file scope** — task-13 also modifies `docs/ARCHITECTURE.md` and
+  `.github/tools/src/evals/README.md`. Reason: reviews of waves 2 and 3 found that both describe the native workflow as
+  manual only or describe the old `test-evals.yml` trigger, which this work changes.
+
 ## Documentation impact
 
 | Doc                                            | Affected by | Change needed                                                                                       |
