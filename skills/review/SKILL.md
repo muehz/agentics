@@ -50,7 +50,7 @@ type `$agentics:<skill>` instead.
 ## Don't use when
 
 An active incident affecting users is a [safety stop](../routing/references/forwarding.md#explicit-invocation). Announce and run
-`/agentics:ops response` immediately. Otherwise the first match wins.
+`/agentics:ops response` immediately, unless its hotfix exception applies. Otherwise the first match wins.
 
 | Input signal                                                                 | Use this instead         | Kind   | Why                                                                                                    |
 | ---------------------------------------------------------------------------- | ------------------------ | ------ | ------------------------------------------------------------------------------------------------------ |
