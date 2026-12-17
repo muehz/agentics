@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"runtime"
@@ -137,6 +138,21 @@ func resolutionRows(t *testing.T, binary, cwd string) []resolutionRow {
 	rejection := "dispatcher resolution identified"
 	if runtime.GOOS == "windows" {
 		rejection = ""
+		// Git Bash names the binary in its own mount spelling, such as /tmp/... for the temporary directory.
+		if cygpath, err := exec.LookPath("cygpath"); err == nil {
+			for _, p := range []string{binary, wrong} {
+				out, err := exec.Command(cygpath, "-u", "--", p).Output()
+				if err != nil {
+					t.Fatal(err)
+				}
+				posix := strings.TrimRight(string(out), "\r\n")
+				if p == binary {
+					cases = append(cases, resolutionRow{"git-bash-mount", unix + posix + "\n", ""})
+				} else {
+					cases = append(cases, resolutionRow{"git-bash-mount-other", unix + posix + "\n", "dispatcher resolution identified"})
+				}
+			}
+		}
 	}
 	return append(cases, resolutionRow{"case-changed", unix + strings.ToUpper(binary) + "\n", rejection})
 }

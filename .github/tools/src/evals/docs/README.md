@@ -18,6 +18,7 @@ share.
 | [ENGINE.md](ENGINE.md)             | The command reference: verbs, data layout, evidence, native backends |
 | [CONTRACT.md](CONTRACT.md)         | What Agentics relies on and the engine-data contract                 |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | The module layout, what each layer imports, and internal invariants  |
+| [FIXTURES.md](FIXTURES.md)         | How provider parser fixtures replay and how to add a redacted case   |
 
 [THIRD_PARTY_NOTICES.md](../../../../../THIRD_PARTY_NOTICES.md) indexes third-party sources, adaptations, and license
 details. [SECURITY.md](../../../../../SECURITY.md) says how to report a vulnerability.

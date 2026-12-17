@@ -42,8 +42,8 @@ host-level or project-level config.
 │   │                               # src/coverage/ converts lcov and Go coverage profiles to Cobertura; each has node:test suites
 │   └── workflows/
 │       ├── backlog-grooming.md     # gh-aw source for daily backlog grooming into Feature issues
-│       ├── test-evals.yml          # Eval engine CI on Ubuntu: typecheck, format, boundaries, npm run test:evals
-│       ├── test-evals-native.yml   # Manual dispatch: eval engine typecheck and tests on Windows and macOS
+│       ├── test-evals.yml          # Eval engine tests on Ubuntu, with the mode chosen from the diff
+│       ├── test-evals-native.yml   # Eval engine tests on Windows and macOS: weekly from Validate and manual dispatch
 │       ├── reminders.yml           # Opens the weekly upstream-review and monthly reference-repo review issues
 │       ├── release.md              # gh-aw source for release publication
 │       ├── validate.yml            # Validation entry point: PR metadata, checks, tests, the summary gate
@@ -352,11 +352,12 @@ and the `node:test` suite of the TypeScript dev tools in `.github/tools/`, which
 otherwise the step reports it as skipped. The eval engine lives as a first-class tools module under
 `.github/tools/src/evals/` (entry point `node .github/tools/src/evals/cli/main.ts`), runs directly from erasable
 TypeScript on Node `>=26.13.1` with no build step, and keeps its engine tests under `npm run test:evals` with dedicated
-CI workflows (`.github/workflows/test-evals.yml` on Ubuntu and manual `.github/workflows/test-evals-native.yml` on
-Windows and macOS for platform-specific code under `src/evals/process`, `src/evals/storage`, and `src/evals/platform`).
-Paid provider lanes never run in CI — running providers is always a person's decision. The conformance `skills` domain
-runs `evals check` directly through `.github/tools/src/evals/cli/main.ts` from the trusted auditor checkout on every run
-(never from the audited checkout), and the engine stages bundled fixtures from its own
+CI workflows (`.github/workflows/test-evals.yml` on Ubuntu, which runs only the tests a diff needs, and
+`.github/workflows/test-evals-native.yml` on Windows and macOS, which Validate runs weekly and a person can dispatch).
+Platform-specific code under `src/evals/process`, `src/evals/storage`, and `src/evals/platform` is covered by the native
+workflow. Paid provider lanes never run in CI — running providers is always a person's decision. The conformance
+`skills` domain runs `evals check` directly through `.github/tools/src/evals/cli/main.ts` from the trusted auditor
+checkout on every run (never from the audited checkout), and the engine stages bundled fixtures from its own
 `.github/tools/src/evals/fixtures/` tree for the same trust-boundary reason. It also checks the record, digests, banks
 and tolerated exceptions offline; without `AGX_EVAL_BASE`, a local run reports that it checked only the snapshot (see
 [offline checks](../.github/evals/README.md#offline-checks) for history and parity with the in-repo engine). Each run
@@ -380,8 +381,9 @@ a pull request, from the last commit whose push run succeeded to the pushed comm
 changed areas, with coverage. The `scope` job finds that commit through the Actions API; with no such commit, a failed
 lookup, or one that is not an ancestor of the push, the push selects full coverage. A new revision cancels an older run
 of the same PR, and a newer push cancels an older push run; the next push's diff still starts at the last validated
-commit, so it covers what the cancelled run left untested. Schedule and manual runs have separate concurrency groups.
-The Go coverage report on `main` updates only on a push that runs every shard.
+commit, so it covers what the cancelled run left untested. A newer manual run cancels an older one on the same ref
+except on `main`; scheduled runs and manual runs on `main` each have their own concurrency group. The Go coverage report
+on `main` updates only on a push that runs every shard.
 
 - `scope`: conservative change classification, with fixed full-coverage fallback outputs on uncertainty.
 
@@ -419,7 +421,7 @@ The Go coverage report on `main` updates only on a push that runs every shard.
   boundaries. Weekly and manual runs add macOS and Windows. Windows uses three tools shards. Each Windows shard runs two
   test files at once by default. A manual dispatch can select four for a timing comparison. The pinned Go toolchain
   builds the tools fixtures. CI runs offline engine checks and skips model evaluations; `test-evals.yml` and
-  `test-evals-native.yml` run `npm run test:evals` separately.
+  `test-evals-native.yml` run the engine tests separately.
 - `go-analysis` and `tools-analysis` run [static analysis](../CONTRIBUTING.md#static-analysis) independently on Ubuntu.
   Each uses the same published selection proof as its suite. Only a proven empty Go shard list or tools workspace list
   skips the corresponding analysis on a pull request or push. Missing or inconsistent evidence runs both analyses and
@@ -473,9 +475,10 @@ and duplicate legs. A failed download, stale receipt or unsuccessful leg fails w
 The weekly matrix uploads `mutation-<run>-<attempt>-<target>` even for partial diagnostics. Only successful tools with
 raw output get a `receipt.json` binding the target, attempt and report digest. `weekly-mutation` (**Weekly mutation
 evidence**) runs `.github/tools/src/scripts/mutation-report.ts --weekly` on separate artifact directories from this
-attempt. It checks the five gremlins and four Stryker targets against `mutation-weekly.ts`, including an independent Go
-package listing for `rest`. Missing or invalid evidence fails the job and leaves observed survivors unclassified.
-Complete reports publish unfiltered counts in `weekly-mutation-<run>-<attempt>/record.json`.
+attempt. It checks the nine gremlins and four Stryker targets against `mutation-weekly.ts`, including an independent Go
+package listing for `rest` and the file shards of `internal/flow` for `flow-1` to `flow-3`. Missing or invalid evidence
+fails the job and leaves observed survivors unclassified. Complete reports publish unfiltered counts in
+`weekly-mutation-<run>-<attempt>/record.json`.
 
 Only the comparison job needs read-only Actions history access for mutation testing. It selects the latest earlier
 comparable scheduled run of Validate on this repository's default branch, considering each run's latest completed

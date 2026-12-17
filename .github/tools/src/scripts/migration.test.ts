@@ -62,6 +62,27 @@ const COLD_ENTRIES: ColdEntry[] = [
     ],
   },
   {
+    module: "scripts/ci-evals-selection.ts",
+    sites: [
+      {
+        file: ".github/workflows/test-evals.yml",
+        job: "test",
+        step: "Select engine tests",
+      },
+    ],
+  },
+  {
+    // The inventory job sets up Node and checks the receipts without npm ci.
+    module: "scripts/ci-evals-native.ts",
+    sites: [
+      {
+        file: ".github/workflows/test-evals-native.yml",
+        job: "inventory",
+        step: "Check the engine receipts",
+      },
+    ],
+  },
+  {
     module: "scripts/ci-actions-lock.ts",
     sites: [
       {
@@ -265,6 +286,11 @@ const COLD_ENTRIES: ColdEntry[] = [
         file: VALIDATE,
         job: "weekly-mutation",
         step: "Compare weekly mutation results",
+      },
+      {
+        file: VALIDATE,
+        job: "engine-mutation",
+        step: "Compare weekly engine mutation results",
       },
     ],
   },

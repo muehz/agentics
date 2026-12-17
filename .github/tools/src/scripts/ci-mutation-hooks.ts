@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 // Runs gremlins mutation testing on the hooks/go packages the mutation workflow's gremlins legs name.
-//   TARGET=<package|rest> node .github/tools/src/scripts/ci-mutation-hooks.ts
-// A TARGET other than `rest` is the one package to mutate. `rest` mutates every package of the module that has Go
-// files, except the four that mutation-gremlins.ts cannot run in isolation or that other legs cover. The gremlins leg
-// runs no `npm ci`, so this module imports Node built-ins only.
+//   TARGET=<package|flow-<n>|rest> node .github/tools/src/scripts/ci-mutation-hooks.ts
+// `flow-<n>` mutates the nth file shard of ./internal/flow, which is too large for one leg to finish in time. `rest`
+// mutates every package of the module that has Go files, except the packages other legs cover and the test helpers in
+// ./internal/hosttest. Any other TARGET is the one package to mutate. The gremlins leg runs no `npm ci`, so this module
+// imports Node built-ins only.
 
+import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 
@@ -25,12 +27,25 @@ export type Report = (message: string) => void;
 const ROOT = path.resolve(import.meta.dirname, "../../../..");
 /** Module path in the Go inventory and gremlins output. */
 export const MODULE_PREFIX = "github.com/muehz/agentics/hooks/go";
+/** The package the `flow-<n>` targets split by file. */
+export const FLOW = "./internal/flow";
+/** The number of `flow-<n>` targets. */
+export const FLOW_SHARDS = 3;
 const EXCLUDED = new Set([
   "./internal/shellwords",
   "./internal/commandguard",
   "./internal/secretsguard",
   "./cmd/hook",
+  "./internal/conformance",
+  FLOW,
+  "./internal/hosttest",
 ]);
+
+/** One package a gremlins target mutates, limited to `files` when the target is a file shard. */
+export interface TargetPackage {
+  pkg: string;
+  files: string[] | null;
+}
 
 function nativeRun(
   command: string,
@@ -100,6 +115,66 @@ export function restPackages(
   return packages;
 }
 
+/**
+ * Splits the top-level non-test Go files of a package folder, the files gremlins mutates in the whole package, into
+ * `count` sorted shards. Mutant count grows with code size, so each file goes, largest first, to the shard with the
+ * fewest lines so far. A new file therefore needs no edit, and neither line endings nor listing order change the
+ * result.
+ */
+export function fileShards(dir: string, count: number): string[][] {
+  const files = fs
+    .readdirSync(dir)
+    .filter((name) => name.endsWith(".go") && !name.endsWith("_test.go"))
+    .map((name) => ({
+      name,
+      lines: fs.readFileSync(path.join(dir, name), "utf8").split("\n").length,
+    }))
+    .sort((a, b) => b.lines - a.lines || (a.name < b.name ? -1 : 1));
+  const shards = Array.from({ length: count }, () => ({
+    files: [] as string[],
+    lines: 0,
+  }));
+  for (const { name, lines } of files) {
+    const lightest = shards.reduce((min, shard) =>
+      shard.lines < min.lines ? shard : min,
+    );
+    lightest.files.push(name);
+    lightest.lines += lines;
+  }
+  return shards.map(({ files }) => files.sort());
+}
+
+/** Resolves a target to its packages for the leg and the independent weekly check, or returns a failure status. */
+export function targetPackages(
+  target: string,
+  run: CommandRun = nativeRun,
+  report: Report = console.error,
+  moduleDir = path.join(ROOT, "hooks", "go"),
+): TargetPackage[] | number {
+  if (target === "rest") {
+    const packages = restPackages(run, report);
+    return typeof packages === "number"
+      ? packages
+      : packages.map((pkg) => ({ pkg, files: null }));
+  }
+  const shard = /^flow-([1-9]\d*)$/.exec(target);
+  if (!shard) return [{ pkg: target, files: null }];
+  let files: string[] | undefined;
+  try {
+    files = fileShards(path.join(moduleDir, FLOW), FLOW_SHARDS)[
+      Number(shard[1]) - 1
+    ];
+  } catch (error) {
+    report(`ci-mutation-hooks: cannot list ${FLOW}: ${String(error)}`);
+    return 1;
+  }
+  if (!files?.length) {
+    report(`ci-mutation-hooks: ${target} has no files`);
+    return 1;
+  }
+  return [{ pkg: FLOW, files }];
+}
+
 // Returns the exit status of the step.
 export function mutateHooks(
   env: NodeJS.ProcessEnv = process.env,
@@ -111,14 +186,16 @@ export function mutateHooks(
     report("ci-mutation-hooks: TARGET is not set");
     return 1;
   }
-  const packages = target === "rest" ? restPackages(run, report) : [target];
+  const packages = targetPackages(target, run, report);
   if (typeof packages === "number") return packages;
+  const { pkg, files } = packages[0]!;
   const result = run(
     "node",
     [
       ".github/tools/src/scripts/mutation-gremlins.ts",
-      "--packages",
-      ...packages,
+      ...(files
+        ? ["--files", pkg, ...files]
+        : ["--packages", ...packages.map((entry) => entry.pkg)]),
     ],
     {},
   );

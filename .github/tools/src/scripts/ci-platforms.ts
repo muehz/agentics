@@ -1,4 +1,13 @@
-/** Weekly platform receipt contract shared by the CI producers and inventory check. */
+/**
+ * CI receipt contracts and the inventory check that compares receipts with a roster.
+ *
+ * The weekly platform receipt, its validator and its roster are the defaults.
+ * The native eval-engine receipt is a second contract: its type and validator
+ * live here, and its roster, writer and engine-only checks live in
+ * `ci-evals-native.ts`, which passes them to the shared inventory and download
+ * checks. This module imports only Node built-ins because it runs before
+ * `npm ci`.
+ */
 
 import {
   appendFileSync,
@@ -42,6 +51,54 @@ export interface PlatformInventoryIssue {
     | "malformed";
   identity: string;
   message: string;
+}
+
+/** Test counts for one test file, as the test launcher's summary document records them. */
+export interface EngineFileCounts {
+  passed: number;
+  failed: number;
+  skipped: number;
+}
+
+/**
+ * Flat JSON record written once per native eval-engine leg. `runnerOs` and
+ * `runnerArch` are what the runner reported, `files` is keyed as the test
+ * launcher's summary document keys it, and `error` is empty unless the writer
+ * could not trust the summary document.
+ */
+export interface EngineReceipt extends PlatformReceipt {
+  commit: string;
+  event: string;
+  runnerOs: string;
+  runnerArch: string;
+  executed: number;
+  passed: number;
+  failed: number;
+  skipped: number;
+  todo: number;
+  skipReasons: Record<string, number>;
+  files: Record<string, EngineFileCounts>;
+  error: string;
+}
+
+/** Words that name a roster's legs, receipts and artifacts in inventory errors. */
+export interface RosterWording {
+  /** Names one receipt, as in "Malformed platform receipt for ...". */
+  receipt: string;
+  /** Names one leg, as in "Missing weekly platform receipt for ...". */
+  leg: string;
+  /** Names one downloaded artifact, as in "Wrong platform artifact name for ...". */
+  artifact: string;
+  /** Prefixes the `-download` and `-directory` error codes. */
+  code: string;
+}
+
+/** The identities, receipt contract and artifact naming that one inventory checks. */
+export interface ReceiptRoster {
+  identities: readonly PlatformIdentity[];
+  isReceipt(value: unknown): value is PlatformReceipt;
+  artifactName(receipt: PlatformReceipt): string;
+  wording: RosterWording;
 }
 
 /** Required filename for the single regular file in each unmerged platform artifact. */
@@ -116,22 +173,47 @@ const DECIMAL = /^[1-9][0-9]*$/u;
 const LABEL = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const CONCLUSIONS = new Set(["success", "failure", "cancelled", "skipped"]);
 
-function identityKey(identity: PlatformIdentity): string {
+const ENGINE_FIELDS = [
+  ...RECEIPT_FIELDS,
+  "commit",
+  "event",
+  "runnerOs",
+  "runnerArch",
+  "executed",
+  "passed",
+  "failed",
+  "skipped",
+  "todo",
+  "skipReasons",
+  "files",
+  "error",
+] as const;
+const FILE_COUNT_FIELDS = ["passed", "failed", "skipped"] as const;
+const COMMIT = /^[0-9a-f]{40}$/u;
+const EVENT = /^[a-z]+(?:_[a-z]+)*$/u;
+const RUNNER_OS = /^[A-Za-z0-9]+$/u;
+const RUNNER_ARCH = /^[a-z0-9]+$/u;
+
+/** Key that distinguishes every identity field, including empty ones. */
+export function platformIdentityKey(identity: PlatformIdentity): string {
   return IDENTITY_FIELDS.map((field) => identity[field]).join("/");
 }
 
-function identityLabel(identity: PlatformIdentity): string {
+/** Readable leg name made of the identity's non-empty fields. */
+export function platformIdentityLabel(identity: PlatformIdentity): string {
   return IDENTITY_FIELDS.map((field) => identity[field])
     .filter(Boolean)
     .join("/");
 }
 
-const EXPECTED = new Map(
-  WEEKLY_IDENTITIES.map((identity) => [
-    identityKey(identity),
-    identityLabel(identity),
-  ]),
-);
+function expectedLegs(roster: ReceiptRoster): Map<string, string> {
+  return new Map(
+    roster.identities.map((identity) => [
+      platformIdentityKey(identity),
+      platformIdentityLabel(identity),
+    ]),
+  );
+}
 
 /** Name the artifact for a workflow identity and attempt using shell-friendly fields. */
 export function platformArtifactName({
@@ -184,6 +266,78 @@ export function isPlatformReceipt(value: unknown): value is PlatformReceipt {
     CONCLUSIONS.has(value.conclusion)
   );
 }
+
+function isCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+function isCountRecord(value: unknown): value is Record<string, number> {
+  return (
+    isRecord(value) &&
+    Object.entries(value).every(([key, count]) => key !== "" && isCount(count))
+  );
+}
+
+function isFileCounts(value: unknown): value is EngineFileCounts {
+  return (
+    isRecord(value) &&
+    Object.keys(value).length === FILE_COUNT_FIELDS.length &&
+    FILE_COUNT_FIELDS.every(
+      (field) => Object.hasOwn(value, field) && isCount(value[field]),
+    )
+  );
+}
+
+function matches(pattern: RegExp, value: unknown): value is string {
+  return typeof value === "string" && pattern.test(value);
+}
+
+/**
+ * Validate decoded JSON before a native eval-engine receipt can count toward
+ * its inventory. A commit that is not 40 lowercase hex characters makes the
+ * receipt malformed, and the totals must agree: executed is passed plus failed.
+ */
+export function isEngineReceipt(value: unknown): value is EngineReceipt {
+  return (
+    isRecord(value) &&
+    Object.keys(value).length === ENGINE_FIELDS.length &&
+    ENGINE_FIELDS.every((field) => Object.hasOwn(value, field)) &&
+    isIdentity(value) &&
+    isDecimal(value.run) &&
+    isDecimal(value.attempt) &&
+    typeof value.conclusion === "string" &&
+    CONCLUSIONS.has(value.conclusion) &&
+    matches(COMMIT, value.commit) &&
+    matches(EVENT, value.event) &&
+    matches(RUNNER_OS, value.runnerOs) &&
+    matches(RUNNER_ARCH, value.runnerArch) &&
+    isCount(value.executed) &&
+    isCount(value.passed) &&
+    isCount(value.failed) &&
+    isCount(value.skipped) &&
+    isCount(value.todo) &&
+    value.executed === value.passed + value.failed &&
+    isCountRecord(value.skipReasons) &&
+    isRecord(value.files) &&
+    Object.entries(value.files).every(
+      ([file, counts]) => file !== "" && isFileCounts(counts),
+    ) &&
+    typeof value.error === "string"
+  );
+}
+
+/** The 13-leg weekly platform roster, which the inventory checks by default. */
+export const WEEKLY_PLATFORM_ROSTER: ReceiptRoster = {
+  identities: WEEKLY_IDENTITIES,
+  isReceipt: isPlatformReceipt,
+  artifactName: platformArtifactName,
+  wording: {
+    receipt: "platform receipt",
+    leg: "weekly platform",
+    artifact: "platform artifact",
+    code: "platform",
+  },
+};
 
 const SUITE_RUNNER_OS: Readonly<Record<string, string>> = {
   "ubuntu-latest": "Linux",
@@ -247,10 +401,15 @@ function writeReceipt(env: NodeJS.ProcessEnv): void {
   );
 }
 
-/** Check decoded receipts against the independent weekly roster for one run and attempt. */
+/**
+ * Check decoded receipts against an independent roster for one run and
+ * attempt. The roster supplies the expected identities, the receipt validator
+ * and the words in each message; the weekly platform roster is the default.
+ */
 export function checkPlatformInventory(
   run: PlatformRun,
   receipts: readonly unknown[],
+  roster: ReceiptRoster = WEEKLY_PLATFORM_ROSTER,
 ): PlatformInventoryIssue[] {
   if (!isDecimal(run.run) || !isDecimal(run.attempt)) {
     return [
@@ -263,33 +422,35 @@ export function checkPlatformInventory(
     ];
   }
 
+  const { wording } = roster;
+  const legs = expectedLegs(roster);
   const issues: PlatformInventoryIssue[] = [];
   const seen = new Set<string>();
   for (const [index, receipt] of receipts.entries()) {
-    if (!isPlatformReceipt(receipt)) {
+    if (!roster.isReceipt(receipt)) {
       const position = `receipt ${index + 1}`;
       const identity =
         isRecord(receipt) && isIdentity(receipt)
-          ? identityLabel(receipt)
+          ? platformIdentityLabel(receipt)
           : position;
       issues.push({
         kind: "malformed",
         identity,
-        message: `Malformed platform receipt for ${identity} (entry ${index + 1})`,
+        message: `Malformed ${wording.receipt} for ${identity} (entry ${index + 1})`,
       });
       continue;
     }
 
-    const key = identityKey(receipt);
-    const identity = identityLabel(receipt);
-    const expected = EXPECTED.has(key);
+    const key = platformIdentityKey(receipt);
+    const identity = platformIdentityLabel(receipt);
+    const expected = legs.has(key);
     const sameRun = receipt.run === run.run;
     const sameAttempt = receipt.attempt === run.attempt;
     if (!expected) {
       issues.push({
         kind: "unexpected",
         identity,
-        message: `Unexpected weekly platform ${identity}`,
+        message: `Unexpected ${wording.leg} ${identity}`,
       });
     }
     if (!sameRun) {
@@ -312,7 +473,7 @@ export function checkPlatformInventory(
       issues.push({
         kind: "duplicate",
         identity,
-        message: `Duplicate weekly platform receipt for ${identity}`,
+        message: `Duplicate ${wording.leg} receipt for ${identity}`,
       });
     }
     seen.add(key);
@@ -326,26 +487,30 @@ export function checkPlatformInventory(
     }
   }
 
-  for (const [key, identity] of EXPECTED) {
+  for (const [key, identity] of legs) {
     if (!seen.has(key)) {
       issues.push({
         kind: "missing",
         identity,
-        message: `Missing weekly platform receipt for ${identity}`,
+        message: `Missing ${wording.leg} receipt for ${identity}`,
       });
     }
   }
   return issues;
 }
 
-/** Verify one unmerged download directory per receipt, including partial downloads. */
-export function checkPlatformDownload(
-  run: PlatformRun,
+/**
+ * Read one unmerged download directory per receipt. Errors name artifacts that
+ * hold anything but a single receipt file, valid receipts stored under another
+ * leg's artifact name, and an unreadable directory. Every decoded receipt is
+ * returned, so the inventory can still name a duplicate or a stale attempt.
+ */
+export function readReceiptDownload(
   directory: string,
-  outcome: string | undefined,
-): { errors: string[]; verified: string[] } {
+  roster: ReceiptRoster = WEEKLY_PLATFORM_ROSTER,
+): { errors: string[]; receipts: unknown[] } {
+  const { wording } = roster;
   const errors: string[] = [];
-  if (outcome !== "success") errors.push("platform-download");
   const receipts: unknown[] = [];
   try {
     const artifacts = readdirSync(directory, { withFileTypes: true });
@@ -365,26 +530,43 @@ export function checkPlatformDownload(
           readFileSync(join(folder, PLATFORM_RECEIPT_FILE), "utf8"),
         );
       } catch {
-        errors.push(`Malformed platform artifact (entry ${index + 1})`);
+        errors.push(`Malformed ${wording.artifact} (entry ${index + 1})`);
         continue;
       }
       if (
-        isPlatformReceipt(receipt) &&
-        artifact.name !== platformArtifactName(receipt)
+        roster.isReceipt(receipt) &&
+        artifact.name !== roster.artifactName(receipt)
       ) {
         errors.push(
-          `Wrong platform artifact name for ${identityLabel(receipt)}`,
+          `Wrong ${wording.artifact} name for ${platformIdentityLabel(receipt)}`,
         );
       }
       // Even a misnamed receipt can explain a duplicate or stale attempt.
       receipts.push(receipt);
     }
   } catch {
-    errors.push("platform-directory");
+    errors.push(`${wording.code}-directory`);
   }
-  for (const issue of checkPlatformInventory(run, receipts))
+  return { errors, receipts };
+}
+
+/** Verify one unmerged download directory per receipt, including partial downloads. */
+export function checkPlatformDownload(
+  run: PlatformRun,
+  directory: string,
+  outcome: string | undefined,
+  roster: ReceiptRoster = WEEKLY_PLATFORM_ROSTER,
+): { errors: string[]; verified: string[] } {
+  const errors: string[] = [];
+  if (outcome !== "success") errors.push(`${roster.wording.code}-download`);
+  const download = readReceiptDownload(directory, roster);
+  errors.push(...download.errors);
+  for (const issue of checkPlatformInventory(run, download.receipts, roster))
     errors.push(issue.message);
-  return { errors, verified: errors.length ? [] : [...EXPECTED.values()] };
+  return {
+    errors,
+    verified: errors.length ? [] : [...expectedLegs(roster).values()],
+  };
 }
 
 if (import.meta.main) {

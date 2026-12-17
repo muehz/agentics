@@ -22,6 +22,85 @@ func envFrom(vars map[string]string) func(string) string {
 	return func(key string) string { return vars[key] }
 }
 
+// installedRuntime lays out hooks/bin/<name> under a temporary root and
+// returns the hooks directory and the installed path.
+func installedRuntime(t *testing.T, name string) (string, string) {
+	t.Helper()
+	hooks := filepath.Join(t.TempDir(), "hooks")
+	installed := filepath.Join(hooks, "bin", name)
+	if err := os.MkdirAll(filepath.Dir(installed), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(installed, []byte("runtime"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return hooks, installed
+}
+
+func TestRuntimePathMatchesInstalledByIdentity(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("the resolver spells the installation differently only on Windows")
+	}
+	const name = "agx-windows-amd64.exe"
+	hooks, installed := installedRuntime(t, name)
+	// Windows paths ignore case, so a resolver may print the installation in
+	// another casing; only the file's identity connects the two spellings.
+	spelled := filepath.Join(strings.ToUpper(filepath.Dir(installed)), name)
+	if spelled == installed {
+		t.Fatalf("respelling %q left it unchanged", installed)
+	}
+	got, err := runtimePath([]byte(spelled+"\n"), hooks, t.TempDir(), name)
+	if err != nil || got != installed {
+		t.Fatalf("runtimePath(%q) = %q, %v; want the installed spelling %q", spelled, got, err, installed)
+	}
+	other := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(other, []byte("runtime"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := runtimePath([]byte(other+"\n"), hooks, t.TempDir(), name); err == nil {
+		t.Fatalf("runtimePath accepted an unrelated file %q as %q", other, got)
+	}
+}
+
+func TestRuntimePathDoesNotStatRemotePaths(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("UNC and device paths are absolute only on Windows")
+	}
+	const name = "agx-windows-amd64.exe"
+	hooks, installed := installedRuntime(t, name)
+	var statted []string
+	old := statFile
+	t.Cleanup(func() { statFile = old })
+	// The stub answers without touching the file system, so no network
+	// session is opened even when the guard is missing.
+	statFile = func(path string) (os.FileInfo, error) {
+		statted = append(statted, path)
+		return nil, os.ErrNotExist
+	}
+	for _, remote := range []string{
+		`\\host\share\` + name,
+		`\\?\UNC\host\share\` + name,
+		`\\.\pipe\` + name,
+		`//host/share/` + name,
+	} {
+		statted = nil
+		if got, err := runtimePath([]byte(remote+"\n"), hooks, t.TempDir(), name); err == nil {
+			t.Fatalf("runtimePath accepted %q as %q", remote, got)
+		}
+		if len(statted) != 0 {
+			t.Fatalf("runtimePath stat'ed %q for the response %q", statted, remote)
+		}
+	}
+	// The stub is reached for a local drive path, so its silence above is the
+	// guard's doing.
+	statted = nil
+	spelled := filepath.Join(strings.ToUpper(filepath.Dir(installed)), name)
+	runtimePath([]byte(spelled+"\n"), hooks, t.TempDir(), name)
+	if len(statted) == 0 {
+		t.Fatalf("runtimePath did not stat the local path %q", spelled)
+	}
+}
+
 func TestBinaryNameSelection(t *testing.T) {
 	cases := []struct {
 		name string

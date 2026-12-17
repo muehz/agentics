@@ -430,7 +430,15 @@ test("domain mutation is detected by argv assertion", (t) => {
   const p = createProfile(t),
     f = createValidateFixture(t);
   const file = join(f.root, ".github/tools/src/plugin/validate.ts");
-  const body = readFileSync(file, "utf8");
+  // The patch matches the module as written. Mutation testing runs this file from an instrumented copy inside the
+  // checkout, and the fixture copies that, so the text comes from the checkout that holds the copy.
+  const body = readFileSync(
+    join(import.meta.dirname, "../plugin/validate.ts").replace(
+      /[\\/]\.stryker-tmp[\\/]sandbox-[^\\/]+/,
+      "",
+    ),
+    "utf8",
+  );
   const from = 'const STRICT_DOMAIN = "all";';
   assert.ok(body.includes(from), `Mutation target not found: ${from}`);
   writeFileSync(file, body.replace(from, 'const STRICT_DOMAIN = "manifests";'));

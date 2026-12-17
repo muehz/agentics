@@ -520,14 +520,13 @@ func TestLauncherRejectsMalformedResolution(t *testing.T) {
 			installLauncherEntry(t, root, surface)
 			installLauncherStub(t, root, stub)
 			name := hookbuild.HostBinary(runtime.GOOS, runtime.GOARCH)
-			path := filepath.Join(root, "hooks", "bin", name)
-			if surface == "sh" {
-				// The POSIX dispatcher prints pwd -P even when TMPDIR names a symlink.
-				var err error
-				path, err = filepath.EvalSymlinks(path)
-				if err != nil {
-					t.Fatal(err)
-				}
+			// The real resolver prints the physical path: the POSIX dispatcher prints pwd -P even when TMPDIR names
+			// a symlink, and the Windows dispatcher prints the long form of any 8.3 short name. bin/agx
+			// compares that spelling with its own pwd -P, and bin/agx.exe, which runs from the spelling it was
+			// started with, must accept it as the same file.
+			path, err := filepath.EvalSymlinks(filepath.Join(root, "hooks", "bin", name))
+			if err != nil {
+				t.Fatal(err)
 			}
 			caller := t.TempDir()
 			unrelated := filepath.Join(caller, name)

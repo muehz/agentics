@@ -1,5 +1,6 @@
 import type { TestContext } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -8,6 +9,7 @@ import {
   baseline,
   appendProbe,
   excludePatterns,
+  goflags,
   gremlinsArgs,
   runPackages,
 } from "./mutation-gremlins.ts";
@@ -190,7 +192,7 @@ test("results already written survive a run that stops early", (t) => {
   assert.equal(JSON.parse(fs.readFileSync(out, "utf8")).packages.length, 1);
 });
 
-test("gremlins runs with the Go test cache off", (t) => {
+test("gremlins runs with the Go test cache off and, on Linux, the memory limit", (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mutation-out-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   let seen: string | undefined;
@@ -204,6 +206,28 @@ test("gremlins runs with the Go test cache off", (t) => {
     },
   );
   assert.match(seen!, /(^| )-count=1( |$)/);
+  if (process.platform === "linux")
+    assert.match(seen!, /(^| )-exec=\S+limit-test-memory\.sh( |$)/);
+});
+
+test("on Linux each test binary runs through a wrapper that caps its data segment", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mutation-out-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const flags = goflags(dir, "linux");
+  assert.match(flags, /(^| )-count=1( |$)/);
+  const wrapper = /(?:^| )-exec=(\S+)/.exec(flags)?.[1];
+  assert.equal(wrapper, path.join(dir, "limit-test-memory.sh"));
+  assert.match(
+    fs.readFileSync(wrapper, "utf8"),
+    /^ulimit -d 2097152 \|\| exit 1$/m,
+  );
+  if (process.platform === "linux") {
+    const run = spawnSync(wrapper, ["sh", "-c", "ulimit -d"], {
+      encoding: "utf8",
+    });
+    assert.equal(run.stdout.trim(), "2097152");
+  }
+  assert.doesNotMatch(goflags(dir, "win32"), /-exec=/);
 });
 
 test("a gremlins result file that does not parse is a tool failure", (t) => {
@@ -229,3 +253,69 @@ function outputArg(args: readonly unknown[]): string {
   assert.equal(typeof value, "string");
   return value as string;
 }
+
+test("a --files run without a file is refused instead of excluding the whole package", () => {
+  for (const args of [
+    ["--files", "./internal/flow"],
+    ["--files", "./internal/flow", "--out", "unused.json"],
+  ]) {
+    const run = spawnSync(
+      process.execPath,
+      [path.join(import.meta.dirname, "mutation-gremlins.ts"), ...args],
+      { encoding: "utf8" },
+    );
+    assert.equal(run.status, 2);
+    assert.match(run.stderr, /usage: .*--files <pkg> <file> \.\.\./);
+  }
+});
+
+test("a package without mutants is an empty result only when a dry run says so", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mutation-out-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const target = [{ pkg: "./internal/toolname", changed: null }];
+  const runWith =
+    (dry: (args: readonly unknown[]) => Record<string, unknown>) =>
+    (_cmd: string, args: unknown[]) =>
+      args.includes("--dry-run") ? { status: 0, ...dry(args) } : { status: 0 };
+  const empty = path.join(dir, "empty.json");
+  const calls: unknown[][] = [];
+  assert.equal(
+    runPackages(target, empty, (cmd, args) => {
+      calls.push(args);
+      return runWith(() => ({ stdout: "\nNo results to report.\n" }))(
+        cmd,
+        args,
+      );
+    }),
+    0,
+  );
+  assert.deepEqual(calls[1], [
+    calls[0]![0],
+    "--dry-run",
+    ...calls[0]!.slice(1),
+  ]);
+  const entry = JSON.parse(fs.readFileSync(empty, "utf8")).packages[0];
+  assert.equal(entry.error, undefined);
+  assert.deepEqual(entry.result.files, []);
+  assert.equal(entry.result.mutants_total, 0);
+  for (const [name, dry] of [
+    ["exit", () => ({ status: 1, stdout: "No results to report.\n" })],
+    ["silent", () => ({ stdout: "" })],
+    ["other", () => ({ stdout: "Dry run completed\nRunnable: 3\n" })],
+    [
+      "file",
+      (args: readonly unknown[]) => {
+        fs.writeFileSync(outputArg(args), '{"files":[]}');
+        return { stdout: "No results to report.\n" };
+      },
+    ],
+  ] as const) {
+    const out = path.join(dir, `${name}.json`);
+    assert.equal(runPackages(target, out, runWith(dry)), 1, name);
+    assert.match(
+      JSON.parse(fs.readFileSync(out, "utf8")).packages[0].error,
+      /no result file/,
+      name,
+    );
+  }
+});

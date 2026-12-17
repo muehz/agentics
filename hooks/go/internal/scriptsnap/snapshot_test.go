@@ -328,11 +328,11 @@ func TestProbeExistsIsSlotAndByteExempt(t *testing.T) {
 
 func TestProbeExistsConcurrentCallersAgree(t *testing.T) {
 	p := write(t, "shared.ps1", []byte("Write-Host hi\n"))
-	var policyCalls atomic.Int32
-	s := New(WithPathPolicy(func(string) string {
-		policyCalls.Add(1)
-		return ""
-	}))
+	// The policy runs once per spelling of the path, so a temporary directory behind a link or an 8.3 short name
+	// sees it twice in one probe. The hook that opens each probe counts the probes themselves.
+	var probes atomic.Int32
+	setHooks(t, 0, nil, nil, func() { probes.Add(1) })
+	s := New()
 	const workers = 16
 	type res struct {
 		ok   bool
@@ -353,7 +353,7 @@ func TestProbeExistsConcurrentCallersAgree(t *testing.T) {
 			t.Fatalf("worker %d disagreed: %+v", i, r)
 		}
 	}
-	if got := policyCalls.Load(); got != 1 {
+	if got := probes.Load(); got != 1 {
 		t.Fatalf("probe ran %d times, want 1", got)
 	}
 }

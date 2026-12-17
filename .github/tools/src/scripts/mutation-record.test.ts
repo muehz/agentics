@@ -5,7 +5,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
-import { weeklyTargets } from "./mutation-weekly.ts";
+import { evalsRoster, weeklyTargets } from "./mutation-weekly.ts";
+import { ENGINE_TARGETS } from "./mutation-source.ts";
 import {
   createWeeklyRecord,
   writeWeeklyRecord,
@@ -14,7 +15,11 @@ import {
   parseWeeklyRecord,
 } from "./mutation-record.ts";
 import { EXCLUDED_TEST_FILES } from "./mutation-config-values.ts";
-import { gremlinsResult, strykerReport } from "./testing/mutation-reports.ts";
+import {
+  goTarget,
+  gremlinsResult,
+  strykerReport,
+} from "./testing/mutation-reports.ts";
 
 const env = {
   GITHUB_RUN_ID: "417",
@@ -159,7 +164,7 @@ function matrix(t: TestContext, line = 3) {
         }),
       );
     } else {
-      const pkg = id === "rest" ? "./internal/other" : target;
+      const { pkg, file } = goTarget(target, "./internal/other");
       report(fixture.dir, id, {
         packages: [
           {
@@ -167,7 +172,7 @@ function matrix(t: TestContext, line = 3) {
             baseline: { pkg, ok: true },
             result:
               id !== "hook"
-                ? gremlinsResult()
+                ? gremlinsResult(undefined, file)
                 : gremlinsResult([
                     {
                       file_name: "code.go",
@@ -209,13 +214,10 @@ function git(...args: string[]) {
   assert.deepEqual(args.slice(0, 2), ["cat-file", "blob"]);
   const paths = weeklyTargets
     .filter((t) => t.tool === "gremlins")
-    .map(
-      ({ target }) =>
-        env.GITHUB_SHA +
-        ":hooks/go/" +
-        (target === "rest" ? "internal/other" : target.slice(2)) +
-        "/code.go",
-    );
+    .map(({ target }) => {
+      const { pkg, file } = goTarget(target, "./internal/other");
+      return env.GITHUB_SHA + ":hooks/go/" + pkg.slice(2) + "/" + file;
+    });
   assert.ok(paths.includes(args[2]!));
   if (args[2] !== env.GITHUB_SHA + ":hooks/go/cmd/hook/code.go")
     return "package test\na + b\n";
@@ -261,6 +263,297 @@ test("weekly Go lines resolve against the tested commit and retain verified rece
   );
   writeWeeklyRecord(file, record);
   assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), record);
+});
+
+// The literal pins the default roster's record bytes. Any change to its serialized evidence, including a new field, a
+// reordered key or a changed target, breaks comparison with published records. A flow shard's fixture names a real file
+// of its shard, so its report digest follows the flow package's files and is replaced on both sides.
+const flowDigest = "f".repeat(64);
+const pinnedDefaultRecord = {
+  format: 1,
+  run: "417",
+  attempt: "2",
+  runNumber: 115,
+  repository: "owner/repo",
+  branch: "main",
+  event: "schedule",
+  workflow: ".github/workflows/validate.yml",
+  sha: "dddddddddddddddddddddddddddddddddddddddd",
+  tools: {
+    gremlins: "v0.6.0",
+    stryker: "10.1.1",
+  },
+  targets: [
+    {
+      tool: "gremlins",
+      target: "./internal/shellwords",
+      id: "shellwords",
+    },
+    {
+      tool: "gremlins",
+      target: "./internal/commandguard",
+      id: "commandguard",
+    },
+    {
+      tool: "gremlins",
+      target: "./internal/secretsguard",
+      id: "secretsguard",
+    },
+    {
+      tool: "gremlins",
+      target: "./cmd/hook",
+      id: "hook",
+    },
+    {
+      tool: "gremlins",
+      target: "flow-1",
+      id: "flow-1",
+    },
+    {
+      tool: "gremlins",
+      target: "flow-2",
+      id: "flow-2",
+    },
+    {
+      tool: "gremlins",
+      target: "flow-3",
+      id: "flow-3",
+    },
+    {
+      tool: "gremlins",
+      target: "./internal/conformance",
+      id: "go-conformance",
+    },
+    {
+      tool: "gremlins",
+      target: "rest",
+      id: "rest",
+    },
+    {
+      tool: "stryker",
+      target: ".github/tools/src/conformance",
+      id: "conformance",
+    },
+    {
+      tool: "stryker",
+      target: ".github/tools/src/release/commands",
+      id: "commands",
+    },
+    {
+      tool: "stryker",
+      target: "release-rest",
+      id: "release-rest",
+    },
+    {
+      tool: "stryker",
+      target: "tools-rest",
+      id: "tools-rest",
+    },
+  ],
+  settings: {
+    gremlins: [
+      "unleash",
+      "--workers",
+      "4",
+      "--output",
+      "<report>",
+      "--exclude-files",
+      "/",
+      "<package>",
+    ],
+    typescript: "7.0.2",
+    tapRunner: "10.1.1",
+    stryker: {
+      checkers: [],
+      checkerNodeArgs: [],
+      plugins: ["@stryker-mutator/*"],
+      appendPlugins: [],
+      dryRunOnly: false,
+      ignorePatterns: [],
+      ignoreStatic: false,
+      ignorers: [],
+      mutator: {
+        plugins: null,
+        excludedMutations: [],
+      },
+      testFiles: [],
+      testRunnerNodeArgs: [],
+      disableBail: false,
+      allowEmpty: false,
+      maxConcurrentTestRunners: 9007199254740991,
+      maxTestRunnerReuse: 0,
+      inPlace: false,
+      symlinkNodeModules: true,
+      timeoutMS: 5000,
+      timeoutFactor: 1.5,
+      testRunner: "tap",
+      mutate: [
+        ".github/tools/src/**/*.ts",
+        "!.github/tools/src/**/*.test.ts",
+        "!.github/tools/src/**/testing/**",
+        "!.github/tools/src/evals/**",
+        "!.github/tools/src/scripts/mutation-config.ts",
+        "!.github/tools/src/scripts/mutation-config-values.ts",
+        "!.github/tools/src/scripts/mutation-source.ts",
+      ],
+      coverageAnalysis: "perTest",
+      disableTypeChecks:
+        "**/{test,src,lib}/**/*.{js,ts,jsx,tsx,mjs,mts,cts,cjs}",
+      tsconfigFile: "stryker.no-tsconfig.json",
+      reporters: ["clear-text", "progress-append-only", "json"],
+      jsonReporter: {
+        fileName: "reports/mutation/stryker.json",
+      },
+      tempDirName: ".stryker-tmp",
+      concurrency: 4,
+      dryRunTimeoutMinutes: 30,
+      tap: {
+        nodeArgs: ["--test-reporter=tap"],
+        forceBail: true,
+      },
+      fresh: true,
+    },
+  },
+  exclusions: [
+    ".github/tools/src/conformance/domains/tools/exec.test.ts",
+    ".github/tools/src/release/action.test.ts",
+    ".github/tools/src/release/level-parity.test.ts",
+    ".github/tools/src/release/plugin.e2e.test.ts",
+    ".github/tools/src/release/plugin.test.ts",
+    ".github/tools/src/release/zero-deps.test.ts",
+  ],
+  issues: [],
+  counts: {
+    killed: 8,
+    survived: 2,
+    uncovered: 0,
+    timedOut: 0,
+    excluded: 0,
+    nonviable: 1,
+  },
+  receipts: [
+    {
+      run: "417",
+      attempt: "2",
+      tool: "gremlins",
+      target: "./internal/shellwords",
+      success: true,
+      sha256:
+        "21ec505f26fe03749496f8f2f69c7a9c1c85f0e772a75bb0afe25b122b779d5a",
+    },
+    {
+      run: "417",
+      attempt: "2",
+      tool: "gremlins",
+      target: "./internal/commandguard",
+      success: true,
+      sha256:
+        "d67110b3e136cd9e6f8ff4af1bfa93c8e27f6594fa99e18f56a4b784b6014547",
+    },
+    {
+      run: "417",
+      attempt: "2",
+      tool: "gremlins",
+      target: "./internal/secretsguard",
+      success: true,
+      sha256:
+        "0322f87f241512ac854e192dce80471bb452256685c858cd881ece591f38ce99",
+    },
+    {
+      run: "417",
+      attempt: "2",
+      tool: "gremlins",
+      target: "./cmd/hook",
+      success: true,
+      sha256:
+        "332a042e7d847850806278ffd4c960f4288e29a973d4a1cd8852b0d41e64cf9e",
+    },
+    ...["flow-1", "flow-2", "flow-3"].map((target) => ({
+      run: "417",
+      attempt: "2",
+      tool: "gremlins",
+      target,
+      success: true,
+      sha256: flowDigest,
+    })),
+    {
+      run: "417",
+      attempt: "2",
+      tool: "gremlins",
+      target: "./internal/conformance",
+      success: true,
+      sha256:
+        "c2aba9b73cc356b2d43f89f045139ac7cb8bb571ff670b7c7e3e690259f589b6",
+    },
+    {
+      run: "417",
+      attempt: "2",
+      tool: "gremlins",
+      target: "rest",
+      success: true,
+      sha256:
+        "780cf893bedcc2dfb4cd93ca5b0ea596abd21a827d2be3d1c8c8587966aaa5c1",
+    },
+    {
+      run: "417",
+      attempt: "2",
+      tool: "stryker",
+      target: ".github/tools/src/conformance",
+      success: true,
+      sha256:
+        "cb72ecfac85f208de50c52e912d94d8cd035487cecb8eb1cb1ad3bfb046db65a",
+    },
+    {
+      run: "417",
+      attempt: "2",
+      tool: "stryker",
+      target: ".github/tools/src/release/commands",
+      success: true,
+      sha256:
+        "3ba0e7428f134399d166c07d45d1add4b5aa45b85a975430bdbd26b84244a329",
+    },
+    {
+      run: "417",
+      attempt: "2",
+      tool: "stryker",
+      target: "release-rest",
+      success: true,
+      sha256:
+        "bddb192084f8b19d53c142d526a1320f34caa9ff0cd51ab3cc593be196d3e854",
+    },
+    {
+      run: "417",
+      attempt: "2",
+      tool: "stryker",
+      target: "tools-rest",
+      success: true,
+      sha256:
+        "cb4e687bb5ebef6a2376bd734b8f50d788b3fd9735ecb2d4c511df718c192281",
+    },
+  ],
+  survivors: [
+    {
+      tool: "gremlins",
+      file: "hooks/go/cmd/hook/code.go",
+      mutator: "CONDITIONALS_NEGATION",
+      source: "x != y",
+      count: 2,
+      lines: [1, 3],
+    },
+  ],
+  complete: true,
+};
+
+test("the default roster writes the pinned record bytes", (t) => {
+  const { dir, file } = matrix(t);
+  const record = createWeeklyRecord(dir, env, goList, git);
+  for (const receipt of record.receipts)
+    if (receipt.target.startsWith("flow-")) receipt.sha256 = flowDigest;
+  writeWeeklyRecord(file, record);
+  assert.equal(
+    fs.readFileSync(file, "utf8"),
+    JSON.stringify(pinnedDefaultRecord) + "\n",
+  );
 });
 
 test("unresolvable Go files or lines and wrong checkouts disqualify the weekly result", (t) => {
@@ -313,7 +606,7 @@ test("comparison requires complete like-for-like tools, settings, scope and test
   assert.equal(current.settings.stryker.fresh, true);
   assert.equal(current.settings.stryker.coverageAnalysis, "perTest");
   assert.equal("testFiles" in current.settings.stryker.tap, false);
-  assert.ok(current.settings.gremlins.includes("--exclude-files"));
+  assert.ok(current.settings.gremlins!.includes("--exclude-files"));
   const excluded = structuredClone(prior);
   excluded.exclusions.push("other.test.ts");
   assert.equal(comparable(current, excluded), false);
@@ -582,4 +875,236 @@ test("weekly TAP evidence requires permitted tests and the configured runner whi
   const changed = createWeeklyRecord(dir, env, goList, git);
   assert.deepEqual(changed.issues, []);
   assert.equal(comparable(changed, baseline), true);
+});
+
+const evals = { roster: evalsRoster };
+const rehearsal = { roster: evalsRoster, rehearsal: true };
+const dispatch = { ...env, GITHUB_EVENT_NAME: "workflow_dispatch" };
+const noGit = () => {
+  throw new Error("the engine roster binds no Go sources");
+};
+
+function engineMatrix(t: TestContext, testFiles?: (id: string) => unknown) {
+  const fixture = temp(t);
+  for (const { id, sources, tests } of ENGINE_TARGETS) {
+    const raw = strykerReport(id, {
+      [sources[0]!]: {
+        source: "x++",
+        mutants: [
+          {
+            id: "0",
+            status: "Survived",
+            mutatorName: "UpdateOperator",
+            location: { start: { line: 1, column: 1 } },
+          },
+        ],
+      },
+    });
+    const value = {
+      ...raw,
+      config: {
+        ...raw.config,
+        tap: { ...raw.config.tap, testFiles: testFiles?.(id) ?? tests },
+      },
+    };
+    const folder = path.join(fixture.dir, "evals-mutation-417-2-" + id);
+    fs.mkdirSync(folder, { recursive: true });
+    const bytes = JSON.stringify(value);
+    fs.writeFileSync(path.join(folder, "stryker.json"), bytes);
+    fs.writeFileSync(
+      path.join(folder, "receipt.json"),
+      JSON.stringify({
+        run: "417",
+        attempt: "2",
+        tool: "stryker",
+        target: id,
+        success: true,
+        sha256: createHash("sha256").update(bytes).digest("hex"),
+      }),
+    );
+  }
+  return fixture;
+}
+
+test("an engine record carries only the Stryker toolchain and binds no Go sources", (t) => {
+  const { dir, file } = engineMatrix(t);
+  const record = createWeeklyRecord(dir, env, undefined, noGit, evals);
+  assert.deepEqual(record.issues, []);
+  assert.equal(record.complete, true);
+  assert.deepEqual(record.tools, { stryker: "10.1.1" });
+  assert.equal("gremlins" in record.settings, false);
+  assert.deepEqual(record.targets, evalsRoster.targets);
+  assert.equal(record.counts.survived, 4);
+  assert.deepEqual(
+    record.survivors.map((group) => group.file),
+    ENGINE_TARGETS.map(({ sources }) => sources[0]),
+  );
+  assert.equal(recordName(record, evalsRoster), "evals-weekly-record-417-2");
+  writeWeeklyRecord(file, record, evals);
+  assert.deepEqual(
+    parseWeeklyRecord(JSON.parse(fs.readFileSync(file, "utf8")), evals),
+    record,
+  );
+  const { tools: _tools, ...rest } = record;
+  for (const tools of [
+    { gremlins: "v0.6.0", stryker: "10.1.1" },
+    { stryker: "unknown" },
+  ])
+    assert.throws(
+      () => parseWeeklyRecord({ ...rest, tools }, evals),
+      /invalid weekly metadata/,
+    );
+});
+
+test("each roster's reader rejects the other roster's record", (t) => {
+  const engineRecord = createWeeklyRecord(
+    engineMatrix(t).dir,
+    env,
+    undefined,
+    noGit,
+    evals,
+  );
+  const defaultRecord = createWeeklyRecord(matrix(t).dir, env, goList, git);
+  assert.throws(() => parseWeeklyRecord(engineRecord), /invalid weekly/);
+  assert.throws(
+    () => parseWeeklyRecord(defaultRecord, evals),
+    /invalid weekly/,
+  );
+  // With matching toolchains the targets still differ.
+  assert.throws(
+    () => parseWeeklyRecord({ ...engineRecord, tools: defaultRecord.tools }),
+    /incompatible weekly/,
+  );
+  assert.throws(
+    () =>
+      parseWeeklyRecord({ ...defaultRecord, tools: engineRecord.tools }, evals),
+    /incompatible weekly/,
+  );
+  assert.equal(comparable(engineRecord, defaultRecord), false);
+  assert.equal(comparable(defaultRecord, engineRecord), false);
+});
+
+test("an engine survivor may name only an engine source and only Stryker", (t) => {
+  const record = createWeeklyRecord(
+    engineMatrix(t).dir,
+    env,
+    undefined,
+    noGit,
+    evals,
+  );
+  const group = record.survivors[0]!;
+  for (const damage of [
+    { tool: "gremlins", file: "hooks/go/cmd/hook/code.go" },
+    { file: ".github/tools/src/scripts/c.ts" },
+    { file: ".github/tools/src/evals/bank/structure.test.ts" },
+  ])
+    assert.throws(
+      () =>
+        parseWeeklyRecord(
+          {
+            ...record,
+            survivors: [{ ...group, ...damage }, ...record.survivors.slice(1)],
+          },
+          evals,
+        ),
+      /invalid weekly survivor/,
+    );
+});
+
+test("an engine target may run only its own listed tests", (t) => {
+  const other = ENGINE_TARGETS[0]!.tests[0]!;
+  for (const files of [
+    [".github/tools/src/scripts/ci-last-green.test.ts"],
+    [other],
+    [],
+  ]) {
+    const { dir } = engineMatrix(t, (id) =>
+      id === "evals-digest" ? files : undefined,
+    );
+    const record = createWeeklyRecord(dir, env, undefined, noGit, evals);
+    assert.deepEqual(
+      record.issues,
+      ["stryker evals-digest: invalid measurement settings"],
+      JSON.stringify(files),
+    );
+  }
+  const { dir } = engineMatrix(t, (id) =>
+    id === "evals-digest" ? [ENGINE_TARGETS[1]!.tests[1]!] : undefined,
+  );
+  assert.deepEqual(
+    createWeeklyRecord(dir, env, undefined, noGit, evals).issues,
+    [],
+  );
+});
+
+for (const kind of ["sources", "tests"] as const)
+  test(`an engine record is bound to its targets' ${kind}, not only their ids`, (t) => {
+    const create = () =>
+      createWeeklyRecord(engineMatrix(t).dir, env, undefined, noGit, evals);
+    const prior = create();
+    // A target's files must exist on disk, so the selection changes by dropping one.
+    const files = ENGINE_TARGETS.find(({ id }) => id === "evals-record")![
+      kind
+    ] as string[];
+    const dropped = files.pop()!;
+    t.after(() => files.push(dropped));
+    const current = create();
+    assert.deepEqual(current.issues, []);
+    assert.deepEqual(current.targets, prior.targets);
+    assert.equal(comparable(current, prior), false);
+    assert.throws(
+      () => parseWeeklyRecord(prior, evals),
+      /incompatible weekly format, targets or settings/,
+    );
+    assert.deepEqual(parseWeeklyRecord(current, evals), current);
+  });
+
+test("the default roster's settings carry no engine selection", (t) => {
+  const record = createWeeklyRecord(matrix(t).dir, env, goList, git);
+  assert.deepEqual(Object.keys(record.settings), [
+    "gremlins",
+    "typescript",
+    "tapRunner",
+    "stryker",
+  ]);
+});
+
+test("only an engine rehearsal's current record may come from a manual dispatch", (t) => {
+  const { dir, file } = engineMatrix(t);
+  const record = createWeeklyRecord(dir, dispatch, undefined, noGit, rehearsal);
+  assert.equal(record.event, "workflow_dispatch");
+  assert.equal(record.complete, true);
+  writeWeeklyRecord(file, record, rehearsal);
+  const stored = JSON.parse(fs.readFileSync(file, "utf8"));
+  assert.deepEqual(parseWeeklyRecord(stored, rehearsal), record);
+  // Downloaded records are read without the rehearsal option.
+  assert.throws(
+    () => parseWeeklyRecord(stored, evals),
+    /invalid weekly metadata/,
+  );
+  assert.throws(
+    () => writeWeeklyRecord(file, record, evals),
+    /invalid weekly metadata/,
+  );
+  for (const [overrides, options] of [
+    [dispatch, evals],
+    [dispatch, {}],
+    [env, rehearsal],
+  ] as const)
+    assert.throws(
+      () => createWeeklyRecord(dir, overrides, undefined, noGit, options),
+      /invalid weekly metadata/,
+    );
+  assert.throws(
+    () =>
+      createWeeklyRecord(matrix(t).dir, dispatch, goList, git, {
+        rehearsal: true,
+      }),
+    /--rehearsal requires --roster evals/,
+  );
+  // A rehearsal compares with scheduled records, never with another dispatch.
+  const scheduled = createWeeklyRecord(dir, env, undefined, noGit, evals);
+  assert.equal(comparable(record, scheduled), true);
+  assert.equal(comparable(record, record), false);
+  assert.equal(comparable(scheduled, record), false);
 });

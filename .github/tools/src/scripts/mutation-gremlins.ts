@@ -8,6 +8,7 @@
 //   node .github/tools/src/scripts/mutation-gremlins.ts --baseline-only <pkg> ...
 //   node .github/tools/src/scripts/mutation-gremlins.ts --scope <scope.json> --out <file>
 //   node .github/tools/src/scripts/mutation-gremlins.ts --packages <pkg> ... --out <file>
+//   node .github/tools/src/scripts/mutation-gremlins.ts --files <pkg> <file> ... --out <file>
 
 import fs from "node:fs";
 import os from "node:os";
@@ -23,6 +24,8 @@ import {
 type BaselineResult = GremlinsPackage["baseline"];
 interface CommandResult {
   status: number | null;
+  stdout?: unknown;
+  stderr?: unknown;
   error?: Error;
   signal?: NodeJS.Signals | null;
 }
@@ -72,13 +75,37 @@ function sourceFiles(dir: string) {
     .sort();
 }
 
+// A mutant can turn a loop that appends into one that never ends. Its test binary then grows by about a gigabyte a
+// second and can exhaust the runner's memory, which shuts the runner down, long before gremlins' time limit (three
+// times the coverage run) stops it. On Linux every test binary, and each process it starts, therefore runs with a
+// data-segment limit: a runaway mutant dies with "out of memory" and its test fails. The baseline runs under the same
+// limit, so a package whose tests need more fails there instead of having every mutant killed.
+const TEST_DATA_LIMIT_KIB = 2 * 1024 * 1024;
+
+// The GOFLAGS for a run that writes its scratch files in `dir`: the caller's, the Go test cache off, and on Linux the
+// memory limit as a `go test -exec` wrapper. gremlins sets each mutant's time limit from its first (coverage) test run.
+// A cached test result makes that run take no time, and then every mutant times out. -count=1 turns the cache off.
+function goflags(dir: string, platform: string = process.platform) {
+  const flags = [process.env.GOFLAGS, "-count=1"];
+  if (platform === "linux") {
+    const wrapper = path.join(dir, "limit-test-memory.sh");
+    fs.writeFileSync(
+      wrapper,
+      `#!/bin/sh\nulimit -d ${TEST_DATA_LIMIT_KIB} || exit 1\nexec "$@"\n`,
+      { mode: 0o755 },
+    );
+    flags.push(`-exec=${wrapper}`);
+  }
+  return flags.filter(Boolean).join(" ");
+}
+
 function goTest(dir: string, pkg: unknown, env: NodeJS.ProcessEnv) {
   const run = Reflect.apply(spawnSync, undefined, [
     "go",
     ["test", "-count=1", pkg],
     {
       cwd: dir,
-      env: { ...process.env, ...env },
+      env: { ...process.env, ...env, GOFLAGS: goflags(path.dirname(dir)) },
       encoding: "utf8",
       timeout: 15 * 60 * 1000,
     },
@@ -177,30 +204,30 @@ function runPackages(
         work,
         `${Reflect.apply(String.prototype.replaceAll, pkg, ["/", "_"])}.json`,
       );
-      const done = run(
-        "gremlins",
-        gremlinsArgs(pkg, sourceFiles(nativeJoin(MODULE, pkg)), changed, json),
-        {
-          cwd: MODULE,
-          // gremlins sets each mutant's time limit from its first (coverage) test run. A cached test result makes that run
-          // take no time, and then every mutant times out. -count=1 turns the test cache off.
-          env: {
-            ...process.env,
-            ...env,
-            GOFLAGS: [process.env.GOFLAGS, "-count=1"]
-              .filter(Boolean)
-              .join(" "),
-            TMPDIR: work,
-          },
-          stdio: "inherit",
-        },
+      const args = gremlinsArgs(
+        pkg,
+        sourceFiles(nativeJoin(MODULE, pkg)),
+        changed,
+        json,
       );
+      const options: SpawnSyncOptions = {
+        cwd: MODULE,
+        env: {
+          ...process.env,
+          ...env,
+          GOFLAGS: goflags(work),
+          TMPDIR: work,
+        },
+        stdio: "inherit",
+      };
+      const done = run("gremlins", args, options);
       let result: unknown;
       let error: string | undefined;
       if (done.status !== 0) {
         error = `gremlins did not finish: ${done.error?.message ?? done.signal ?? `exit ${done.status}`}`;
       } else if (!fs.existsSync(json)) {
-        error = "gremlins wrote no result file";
+        result = noMutants(args, options, json, run);
+        if (!result) error = "gremlins wrote no result file";
       } else {
         try {
           result = JSON.parse(fs.readFileSync(json, "utf8"));
@@ -217,6 +244,41 @@ function runPackages(
   save();
   // A package excluded by the baseline or a gremlins failure is a tool failure: the job goes red, never on a survivor.
   return packages.filter((entry) => !entry.baseline.ok || entry.error).length;
+}
+
+// gremlins v0.6.0 writes no result file for a package without mutants. A dry run of the same command, which finds
+// mutants without testing them, must then succeed, write no file and say so; every other missing file stays a failure.
+function noMutants(
+  args: unknown[],
+  options: SpawnSyncOptions,
+  json: string,
+  run: GremlinsRun,
+) {
+  const dry = run("gremlins", [args[0], "--dry-run", ...args.slice(1)], {
+    ...options,
+    stdio: ["ignore", "pipe", "pipe"],
+    encoding: "utf8",
+  });
+  const output = `${String(dry.stdout ?? "")}${String(dry.stderr ?? "")}`;
+  if (
+    dry.status !== 0 ||
+    fs.existsSync(json) ||
+    !/^No results to report\.$/m.test(output)
+  )
+    return undefined;
+  return {
+    go_module: "github.com/muehz/agentics/hooks/go",
+    files: [],
+    test_efficacy: 0,
+    mutations_coverage: 0,
+    mutants_total: 0,
+    mutants_killed: 0,
+    mutants_lived: 0,
+    mutants_not_viable: 0,
+    mutants_not_covered: 0,
+    elapsed_time: 0,
+    mutator_statistics: {},
+  };
 }
 
 function main(argv: string[]) {
@@ -239,17 +301,29 @@ function main(argv: string[]) {
   if (argv[0] === "--scope") {
     return runPackages(readGremlinsTargets(argv[1]!), out) === 0 ? 0 : 1;
   }
+  const end = argv.includes("--out") ? argv.indexOf("--out") : argv.length;
   if (argv[0] === "--packages") {
-    const end = argv.includes("--out") ? argv.indexOf("--out") : argv.length;
     const targets = argv.slice(1, end).map((pkg) => ({ pkg, changed: null }));
     return runPackages(targets, out) === 0 ? 0 : 1;
   }
+  // One package limited to the named top-level files, the way a scope limits a changed package.
+  if (argv[0] === "--files" && end > 2) {
+    const targets = [{ pkg: argv[1], changed: argv.slice(2, end) }];
+    return runPackages(targets, out) === 0 ? 0 : 1;
+  }
   console.error(
-    "usage: mutation-gremlins.ts --baseline-only <pkg> ... | --scope <scope.json> --out <file> | --packages <pkg> ... --out <file>",
+    "usage: mutation-gremlins.ts --baseline-only <pkg> ... | --scope <scope.json> --out <file> | --packages <pkg> ... --out <file> | --files <pkg> <file> ... --out <file>",
   );
   return 2;
 }
 
 if (import.meta.main) process.exit(main(process.argv.slice(2)));
 
-export { baseline, appendProbe, excludePatterns, gremlinsArgs, runPackages };
+export {
+  baseline,
+  appendProbe,
+  excludePatterns,
+  goflags,
+  gremlinsArgs,
+  runPackages,
+};

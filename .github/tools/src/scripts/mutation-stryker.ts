@@ -2,7 +2,7 @@
 
 // Runs Stryker from the repository root on named files, on one area, or on the config's full scope.
 //   node .github/tools/src/scripts/mutation-stryker.ts [options] [file ...]
-//   node .github/tools/src/scripts/mutation-stryker.ts [options] --area <dir|tools-rest|release-rest> [--incremental <file> [--force]]
+//   node .github/tools/src/scripts/mutation-stryker.ts [options] --area <dir|tools-rest|release-rest|evals-*> [--incremental <file> [--force]]
 //   node .github/tools/src/scripts/mutation-stryker.ts [options] --scope <scope.json>
 // Options bound the cost of a run:
 //   --max-minutes <n>       stop Stryker after n minutes; the run then has no result
@@ -28,9 +28,11 @@ import {
   isMutationConfigFile,
 } from "./mutation-config-values.ts";
 import {
+  ENGINE_TARGETS,
   isExcludedSubtree,
   SOURCE_ROOTS,
   strykerSourceGlobs,
+  type EngineTarget,
 } from "./mutation-source.ts";
 const require = createRequire(import.meta.url);
 
@@ -192,6 +194,28 @@ function restArea(area: string) {
   return Object.hasOwn(REST, area) ? REST[area] : undefined;
 }
 
+// Engine target ids share one prefix, so a misspelled id fails instead of running as an empty folder area.
+const ENGINE_AREA_PREFIX = "evals-";
+
+function isEngineArea(area: string) {
+  return area.startsWith(ENGINE_AREA_PREFIX);
+}
+
+// A renamed or deleted file would otherwise leave Stryker mutating less, or running fewer tests, without a sign.
+function engineTarget(
+  id: string,
+  exists = (file: string) => fs.existsSync(path.join(ROOT, file)),
+): EngineTarget {
+  const target = ENGINE_TARGETS.find((entry) => entry.id === id);
+  if (!target)
+    throw new Error(
+      `unknown engine target ${id}; known: ${ENGINE_TARGETS.map((entry) => entry.id).join(", ")}`,
+    );
+  for (const file of [...target.sources, ...target.tests])
+    if (!exists(file)) throw new Error(`${id}: ${file} does not exist`);
+  return target;
+}
+
 // With `lines` (file -> [[first, last]]), a file is mutated only inside its ranges, and a file with no range is left
 // out. Stryker reads `file:first-last` as a line range.
 function mutateTargets(files: unknown, lines?: unknown): unknown {
@@ -208,6 +232,8 @@ function mutateTargets(files: unknown, lines?: unknown): unknown {
 }
 
 function areaGlob(area: string) {
+  // The listed files are the whole selection: none is a configuration file, and the excluded subtree holds them all.
+  if (isEngineArea(area)) return [...engineTarget(area).sources];
   const rest = restArea(area);
   const patterns = rest
     ? [
@@ -383,6 +409,7 @@ function areaTestFiles(
   glob: (pattern: string) => string[] = (pattern) =>
     fs.globSync(pattern, { cwd: ROOT }),
 ) {
+  if (isEngineArea(area)) return [...engineTarget(area).tests];
   const dir = restArea(area)?.dir ?? area;
   return glob(`${dir}/**/*.test.ts`).filter(
     (file) => !isExcludedSubtree(file.split("\\").join("/")),
@@ -763,13 +790,16 @@ async function main(argv: string[]) {
   // files. With none found, the config's full list stays, so the run still reports instead of failing on an empty
   // test set.
   const files = selection ? selectedFiles(selection) : [];
+  // The related-file search skips the excluded subtree, so an engine target supplies its listed tests instead.
   const related =
-    selection?.patterns && files.length > 0
-      ? eligibleTestFiles(
-          relatedTestFiles(files),
-          configModule.EXCLUDED_TEST_FILES,
-        )
-      : [];
+    options.area && isEngineArea(options.area)
+      ? [...engineTarget(options.area).tests]
+      : selection?.patterns && files.length > 0
+        ? eligibleTestFiles(
+            relatedTestFiles(files),
+            configModule.EXCLUDED_TEST_FILES,
+          )
+        : [];
   const env = { ...process.env };
   if (related.length > 0) {
     env.AGX_MUTATION_TEST_FILES = JSON.stringify(related);
@@ -881,6 +911,8 @@ export {
   areaSources,
   eligibleTestFiles,
   effectiveSelection,
+  engineTarget,
+  isEngineArea,
   matchesSelection,
   selectionRequest,
   REST,

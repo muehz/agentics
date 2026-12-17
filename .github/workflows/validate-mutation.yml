@@ -1,6 +1,7 @@
 name: Mutation
 
-# Validate calls the same full matrix manually and weekly. Only the scheduled caller compares runs.
+# Validate calls the same full matrix manually and weekly. Only the scheduled caller compares runs. The evals roster
+# runs the eval engine targets in a separate job whose artifacts carry their own prefix.
 
 on:
   workflow_call:
@@ -9,6 +10,10 @@ on:
         description: Ignore the saved Stryker results and test every mutant
         type: boolean
         default: false
+      roster:
+        description: The targets to mutate, default or evals
+        type: string
+        default: default
 
 permissions:
   contents: read
@@ -17,6 +22,7 @@ jobs:
   # Surviving mutants are advisory. Tool failures invalidate the measurement.
   mutation-full:
     name: Mutate
+    if: inputs.roster != 'evals'
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
@@ -41,6 +47,16 @@ jobs:
               id: secretsguard,
             }
           - { tool: gremlins, target: ./cmd/hook, id: hook }
+          # The flow and conformance packages have the slowest suites, so each runs apart from rest to fit the time
+          # limit. flow is also split by file into three shards.
+          - { tool: gremlins, target: flow-1, id: flow-1 }
+          - { tool: gremlins, target: flow-2, id: flow-2 }
+          - { tool: gremlins, target: flow-3, id: flow-3 }
+          - {
+              tool: gremlins,
+              target: ./internal/conformance,
+              id: go-conformance,
+            }
           - { tool: gremlins, target: rest, id: rest }
           # A leg saves its results only when it finishes, so each Stryker leg has to fit the time limit on a
           # first run with nothing saved. The large folders are split for that reason.
@@ -151,7 +167,7 @@ jobs:
   mutation-summary:
     name: Summary
     needs: [mutation-full]
-    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.roster != 'evals' }}
     runs-on: ubuntu-slim
     steps:
       - uses: actions/checkout@v7.0.1
@@ -168,4 +184,63 @@ jobs:
           path: reports/all
 
       - name: Write the merged survivor report
-        run: node .github/tools/src/scripts/mutation-report.ts --dir reports/all --full --expect 9 >> "$GITHUB_STEP_SUMMARY"
+        run: node .github/tools/src/scripts/mutation-report.ts --dir reports/all --full --expect 13 >> "$GITHUB_STEP_SUMMARY"
+
+  # Each engine target starts with nothing saved on both events, so a dispatch rehearses the scheduled measurement.
+  # The engine suites start no Go process.
+  mutation-evals:
+    name: Mutate
+    if: inputs.roster == 'evals'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { tool: stryker, target: evals-bank, id: evals-bank }
+          - { tool: stryker, target: evals-digest, id: evals-digest }
+          - { tool: stryker, target: evals-record, id: evals-record }
+          - { tool: stryker, target: evals-results, id: evals-results }
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Name this entry for the merged summary
+        env:
+          TOOL: ${{ matrix.tool }}
+          TARGET: ${{ matrix.target }}
+        run: mkdir -p reports/mutation && printf '%s %s\n' "$TOOL" "$TARGET" > reports/mutation/entry.txt
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26.13.1
+
+      - name: Install npm 12
+        run: npm install --global --ignore-scripts npm@12.2.2
+
+      - name: Install the pinned Stryker toolchain
+        run: npm ci --ignore-scripts
+
+      - name: Mutate one engine target
+        id: stryker
+        env:
+          TARGET: ${{ matrix.target }}
+        run: npm run test:mutation -- --area "$TARGET"
+
+      - name: Record engine stryker success
+        id: receipt
+        if: steps.stryker.outcome == 'success'
+        env:
+          TOOL: ${{ matrix.tool }}
+          TARGET: ${{ matrix.target }}
+        run: node .github/tools/src/scripts/mutation-weekly.ts --receipt --roster evals
+
+      # Keep partial diagnostics under the target's name even if no success receipt was written.
+      - name: Upload engine mutation results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: evals-mutation-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.id }}
+          path: reports/mutation/
+          if-no-files-found: error

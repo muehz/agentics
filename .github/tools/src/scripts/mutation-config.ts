@@ -4,7 +4,11 @@ import { globSync } from "node:fs";
 
 import path from "node:path";
 import { isSkippedTest, readSkippedTests } from "./mutation-artifacts.ts";
-import { isExcludedSubtree, strykerSourceGlobs } from "./mutation-source.ts";
+import {
+  isEngineTestFile,
+  isExcludedSubtree,
+  strykerSourceGlobs,
+} from "./mutation-source.ts";
 const root = path.resolve(import.meta.dirname, "../../../..");
 import {
   AREAS,
@@ -28,7 +32,9 @@ export function testFiles(
     .map((file) => file.split("\\").join("/"))
     .filter(
       (file) =>
-        !isExcludedSubtree(file) &&
+        // An engine target's run names its listed tests; no other run reaches the excluded subtree.
+        (!isExcludedSubtree(file) ||
+          (wanted !== null && isEngineTestFile(file))) &&
         !(file in EXCLUDED_TEST_FILES) &&
         !isSkippedTest(skipped, file),
     )

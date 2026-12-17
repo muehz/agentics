@@ -22,13 +22,7 @@ test("negative: recovered warning strips exactly one trailing colon-space", () =
 });
 test(
   "negative: recovered warnings match recorded Go",
-  {
-    skip:
-      process.platform !== "win32"
-        ? "recorded Go response cases are Windows-only"
-        : false,
-    timeout: 120_000,
-  },
+  { timeout: 120_000 },
   () => {
     const oracle = JSON.parse(
       readFileSync(

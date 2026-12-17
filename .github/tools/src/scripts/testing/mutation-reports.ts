@@ -1,4 +1,5 @@
 // Producer-shaped raw reports for weekly mutation checks.
+import { targetPackages, type TargetPackage } from "../ci-mutation-hooks.ts";
 import { DISABLE_TYPE_CHECKS } from "../mutation-config-values.ts";
 import { strykerArgs } from "../mutation-stryker.ts";
 
@@ -7,11 +8,28 @@ interface GoFile {
   mutations: readonly { type: string; status?: unknown }[];
 }
 
+/**
+ * The package a gremlins target reports and the file a fixture names in it: `restPackage` for `rest`, and a real file
+ * of the shard for a flow shard, which must not name another shard's file.
+ */
+export function goTarget(
+  target: string,
+  restPackage: string,
+  file = "code.go",
+) {
+  if (target === "rest") return { pkg: restPackage, file };
+  const [{ pkg, files }] = targetPackages(target) as [TargetPackage];
+  return { pkg, file: files?.[0] ?? file };
+}
+
 /** Builds the pinned gremlins JSON payload from raw file observations. */
-export function gremlinsResult<F extends readonly GoFile[]>(files?: F) {
+export function gremlinsResult<F extends readonly GoFile[]>(
+  files?: F,
+  file = "code.go",
+) {
   const observations = files ?? [
     {
-      file_name: "code.go",
+      file_name: file,
       mutations: [
         { line: 2, column: 3, type: "ARITHMETIC_BASE", status: "KILLED" },
       ],

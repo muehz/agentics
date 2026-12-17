@@ -3,8 +3,12 @@ import { test } from "node:test";
 
 import {
   checkPlatformInventory,
+  isEngineReceipt,
+  isPlatformReceipt,
   platformArtifactName,
   PLATFORM_RECEIPT_FILE,
+  WEEKLY_PLATFORM_ROSTER,
+  type EngineReceipt,
   type PlatformReceipt,
 } from "./ci-platforms.ts";
 
@@ -211,4 +215,73 @@ test("artifact names are unique and include the run, attempt and leg coordinates
     platformArtifactName({ ...windowsShard, attempt: "1" }),
     "ci-platform-12345678901234567890-1-ts-windows-latest-ts-tools-3",
   );
+});
+
+test("the weekly roster is the default and an explicit roster gives the same answer", () => {
+  for (const input of [receipts, withoutWindowsShard, [null]]) {
+    assert.deepEqual(
+      checkPlatformInventory(run, input, WEEKLY_PLATFORM_ROSTER),
+      checkPlatformInventory(run, input),
+    );
+  }
+  assert.equal(WEEKLY_PLATFORM_ROSTER.identities.length, 13);
+});
+
+const engine: EngineReceipt = {
+  ...run,
+  suite: "evals",
+  os: "xcode-27",
+  check: "",
+  workspace: "",
+  shard: "",
+  conclusion: "success",
+  commit: "0123456789abcdef0123456789abcdef01234567",
+  event: "workflow_dispatch",
+  runnerOs: "macOS",
+  runnerArch: "arm64",
+  executed: 3,
+  passed: 2,
+  failed: 1,
+  skipped: 4,
+  todo: 0,
+  skipReasons: { "requires native Windows": 4 },
+  files: {
+    "src/evals/queue/run.test.ts": { passed: 2, failed: 1, skipped: 4 },
+  },
+  error: "",
+};
+
+test("the engine receipt validator accepts a complete receipt", () => {
+  assert.ok(isEngineReceipt(engine));
+  assert.ok(isEngineReceipt({ ...engine, skipReasons: {}, files: {} }));
+});
+
+test("negative: the engine receipt validator rejects each malformed field", () => {
+  const { error: _error, ...withoutError } = engine;
+  for (const bad of [
+    withoutError,
+    { ...engine, extra: true },
+    { ...engine, commit: engine.commit.toUpperCase() },
+    { ...engine, commit: engine.commit.slice(1) },
+    { ...engine, event: "" },
+    { ...engine, runnerOs: "" },
+    { ...engine, runnerArch: "ARM64" },
+    { ...engine, executed: 4 },
+    { ...engine, passed: -1, executed: 0, failed: 1 },
+    { ...engine, todo: 1.5 },
+    { ...engine, skipReasons: { reason: "4" } },
+    { ...engine, files: { "": { passed: 0, failed: 0, skipped: 0 } } },
+    { ...engine, files: { a: { passed: 0, failed: 0 } } },
+    { ...engine, files: { a: { passed: 0, failed: 0, skipped: 0, todo: 0 } } },
+    { ...engine, error: null },
+    { ...engine, conclusion: "passed" },
+    { ...engine, shard: "01" },
+  ]) {
+    assert.equal(isEngineReceipt(bad), false, JSON.stringify(bad));
+  }
+});
+
+test("platform and engine receipts do not pass each other's validator", () => {
+  assert.equal(isPlatformReceipt(engine), false);
+  for (const receipt of receipts) assert.equal(isEngineReceipt(receipt), false);
 });

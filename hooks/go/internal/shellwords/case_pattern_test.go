@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/muehz/agentics/hooks/go/internal/hosttest"
 )
 
 func hasExecutable(res Result, name string) bool {
@@ -594,7 +596,8 @@ func TestCasePatternUnterminatedAndANSIRefusals(t *testing.T) {
 }
 
 func TestCasePatternRealScriptsSmoke(t *testing.T) {
-	repoRoot := filepath.Join("..", "..", "..", "..")
+	// The scripts live outside the Go module, and mutation testing runs this package from a copy of the module alone.
+	repoRoot := hosttest.Checkout(t)
 	scripts := []struct {
 		name string
 		path string

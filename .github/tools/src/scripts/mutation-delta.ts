@@ -5,6 +5,7 @@ import {
   type SurvivorGroup,
   type WeeklyRecord,
 } from "./mutation-record.ts";
+import { defaultRoster, type Roster } from "./mutation-weekly.ts";
 
 type Identity = Omit<SurvivorGroup, "count" | "lines">;
 type EquivalenceEntry = Identity & { reason: string };
@@ -55,8 +56,14 @@ function nonblank(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0;
 }
 
-/** Read the current ledger and reject the entire file if any entry is invalid. */
-export function readWeeklyLedger(file: string): WeeklyLedger {
+/**
+ * Read the current ledger and reject the entire file if any entry is invalid. An entry may name only a tool the roster
+ * runs.
+ */
+export function readWeeklyLedger(
+  file: string,
+  { tools }: Roster = defaultRoster,
+): WeeklyLedger {
   let bytes: Buffer;
   try {
     bytes = fs.readFileSync(file);
@@ -82,7 +89,7 @@ export function readWeeklyLedger(file: string): WeeklyLedger {
       string,
       unknown
     >;
-    if (tool !== "gremlins" && tool !== "stryker")
+    if ((tool !== "gremlins" && tool !== "stryker") || !tools.includes(tool))
       return invalidLedger("invalid tool", index);
     if (!nonblank(file)) return invalidLedger("invalid file", index);
     if (!nonblank(mutator)) return invalidLedger("invalid mutator", index);
