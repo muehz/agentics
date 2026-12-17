@@ -1,3 +1,7 @@
+import {
+  subjectInputPacketPath,
+  subjectInputPath,
+} from "../bank/subject-input.ts";
 import { nodeFsPath } from "../platform/fs-path.ts";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -39,8 +43,26 @@ interface LegacyOptions {
 const GRADER_INPUT_DIR = "_eval";
 const BANK_ALIAS = "bank.md";
 const RUBRIC_ALIAS = "rubric.md";
+const SUBJECT_INPUT_ALIAS = subjectInputPacketPath.slice(
+  GRADER_INPUT_DIR.length + 1,
+);
 
 const outputPathKey = (rel: string) => rel.toUpperCase();
+
+/** Reads the subject input a bank declares, or undefined when it declares none. */
+async function readSubjectInput(
+  root: Root,
+  bank: string,
+): Promise<Buffer | undefined> {
+  const rel = subjectInputPath(bank);
+  try {
+    await resolveLegacyInput(root, rel);
+  } catch (cause) {
+    if (isNotExist(cause)) return undefined;
+    throw cause;
+  }
+  return readLegacyPacketFile(root, rel);
+}
 
 async function closeIgnored(handle: { close(): Promise<void> }): Promise<void> {
   try {
@@ -218,7 +240,9 @@ export async function buildLegacy(
       throw new Error(`${target.bank} has no \`## ${scenario}\` heading`);
     const copied = await collectFiles(root, target.asset, target.bank, depth);
     const graderDirKey = outputPathKey(GRADER_INPUT_DIR);
-    const graderFileKeys = [BANK_ALIAS, RUBRIC_ALIAS].map(outputPathKey);
+    const graderFileKeys = [BANK_ALIAS, RUBRIC_ALIAS, SUBJECT_INPUT_ALIAS].map(
+      outputPathKey,
+    );
     const collision = copied.find((rel) => {
       const [dir, child] = outputPathKey(rel).split("/", 2);
       return (
@@ -283,6 +307,11 @@ export async function buildLegacy(
     const aliases = [BANK_ALIAS, RUBRIC_ALIAS].map(
       (file) => `${GRADER_INPUT_DIR}/${file}`,
     );
+    const subjectInput = await readSubjectInput(root, target.bank);
+    if (subjectInput) {
+      await publishFile(graderDir, SUBJECT_INPUT_ALIAS, subjectInput, 0o600);
+      aliases.push(subjectInputPacketPath);
+    }
     return ["prompt.md", ...copied.concat(aliases).sort(compareBytes)];
   } finally {
     await closeIgnored(root);
@@ -368,7 +397,9 @@ export async function buildLegacyBatch(
     }
     const copied = await collectFiles(root, target.asset, target.bank, depth);
     const graderDirKey = outputPathKey(GRADER_INPUT_DIR);
-    const graderFileKeys = [BANK_ALIAS, RUBRIC_ALIAS].map(outputPathKey);
+    const graderFileKeys = [BANK_ALIAS, RUBRIC_ALIAS, SUBJECT_INPUT_ALIAS].map(
+      outputPathKey,
+    );
     const collision = copied.find((rel) => {
       const [dir, child] = outputPathKey(rel).split("/", 2);
       return (
@@ -393,6 +424,8 @@ export async function buildLegacyBatch(
       );
     baseData.set(`${GRADER_INPUT_DIR}/${BANK_ALIAS}`, copiedBank);
     baseData.set(`${GRADER_INPUT_DIR}/${RUBRIC_ALIAS}`, copiedRubric);
+    const subjectInput = await readSubjectInput(root, target.bank);
+    if (subjectInput) baseData.set(subjectInputPacketPath, subjectInput);
 
     const guidance = copied.filter(
       (rel) =>
@@ -401,6 +434,7 @@ export async function buildLegacyBatch(
     const aliases = [BANK_ALIAS, RUBRIC_ALIAS].map(
       (file) => `${GRADER_INPUT_DIR}/${file}`,
     );
+    if (subjectInput) aliases.push(subjectInputPacketPath);
     const fileList = [
       "prompt.md",
       ...copied.concat(aliases).sort(compareBytes),
