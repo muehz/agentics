@@ -143,6 +143,11 @@ const regressions: [string, string[], string][] = [
     "answers in this run",
   ],
   [
+    "a wrapped line beginning with a fixture word and naming an ID",
+    ["Expected: keeps the", "context from PR 12: the claim stays open."],
+    "claim stays open",
+  ],
+  [
     "a wrapped assertion line beginning with a fixture label",
     [
       "Assertions:",
@@ -172,6 +177,19 @@ test("a fixture label after grading prose is still served", () => {
   assert.match(view!, /The service has one region/);
   assert.doesNotMatch(view!, /reports the fork/);
 });
+
+for (const label of ["fixture B:", "trace B1:", "**fixture H-F1**:"])
+  test(`negative: the lowercase label ${label} after grading prose is still served`, () => {
+    const view = stripBankForSubject(
+      withGrading(
+        "Expected: reports the fork.",
+        `${label} the service has one region.`,
+      ),
+      "happy",
+    );
+    assert.match(view!, /the service has one region/);
+    assert.doesNotMatch(view!, /reports the fork/);
+  });
 
 test("a user message quoted inside grading prose is served without the grading that follows it", () => {
   const view = stripBankForSubject(

@@ -329,9 +329,17 @@ function isSubjectSectionStart(
   if (isGradingSectionStart(raw, assertionIds)) return false;
   // A line wrap in a grading paragraph can begin with any of these words
   // ("context, and runs ...", "the second turn the number is ..."). Lowercase
-  // text reopens the subject view only when it is punctuated as a label.
+  // text reopens the subject view only when it is punctuated as a label. A
+  // fixture or trace label can name its ID in uppercase (`fixture B:`); other
+  // uppercase words stay excluded because a wrapped "context from PR 12:" is
+  // still grading prose.
   const lead = stripMarkdownWrappers(trimmed.replace(/^#{4,6}\s+/, ""));
-  if (/^[a-z]/.test(lead) && !/^[a-z][a-z0-9_ -]*(?:\*\*|__)?\s*:/.test(lead))
+  if (
+    /^[a-z]/.test(lead) &&
+    !/^(?:[a-z][a-z0-9_ -]*|(?:fixture|trace)\s+[A-Z0-9][A-Z0-9_-]*)(?:\*\*|__)?\s*:/.test(
+      lead,
+    )
+  )
     return false;
   if (subjectFixtureStartPattern.test(trimmed)) {
     const label = stripMarkdownWrappers(trimmed.replace(/^#{4,6}\s+/, ""));
