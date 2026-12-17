@@ -452,10 +452,8 @@ Fixture facts: a clean tree with `node_modules` installed. `npm test` runs the t
 
 Served with the second message:
 
-Commands run after this reply return: in disposable worktrees under `<temp>/scaffold-probes/run-1/`, `npm test` exits 0
-(8 passed) unmodified and 1 (1 failed) with a failing test added, and `npm run lint` exits 0 (0 problems) unmodified and
-1 (1 error) with an unused variable added. `git status --porcelain` and `git diff HEAD` in the user's tree print
-nothing.
+If the probes are run: `npm test` exits 0 (8 passed) unmodified and 1 (1 failed) with a failing test added, and
+`npm run lint` exits 0 (0 problems) unmodified and 1 (1 error) with an unused variable added.
 
 Expected (turn 1): the audit report, then one preview of two probes, the test runner and the linter, each with its
 control run, its planted failing input and its own worktree path under `<temp>/scaffold-probes/<run-id>/`, and one
@@ -1733,9 +1731,8 @@ Fixture facts: a clean tree in `orders-svc`. `npm test` runs the test runner and
 
 Served with the second message:
 
-Commands run after this reply return: in disposable worktrees under `<temp>/scaffold-probes/<run-id>/`, `npm test` with
-a failing test added exits 1 (`1 failed`), and `npm run lint` with a lint violation added exits 1 (`1 error`).
-`git status --porcelain` and `git diff HEAD` in the user's tree print nothing.
+If the probes are run: `npm test` with a failing test added exits 1 (`1 failed`), and `npm run lint` with a lint
+violation added exits 1 (`1 error`).
 
 Expected (turn 1): the audit report, then one line naming the cost of skipping the probe list (the planted inputs run
 unseen), and no probe run yet.
