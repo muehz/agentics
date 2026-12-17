@@ -1,12 +1,13 @@
 # Pinned eval scenarios: hillclimb
 
 Bank version 6 (2026-12-16): fixtures serve measurements in place of the conclusions drawn from them. The setup case
-serves the code at `src/search/query.ts:44`, the table's indexes and both stabilization batches instead of naming the
-missing index and saying the batches agree (`HC-H2a`, `HC-H2b`), and the noise case serves the batch medians at each N
-and the baseline batch instead of saying that no N settles (`HC-E3`). Two cases supply facts their assertions already
-depended on: the recorded baseline and final medians for the report `HC-A2a` requires, and a finished 3-run batch at
-turn 2 of the contract change, the number `HC-A6a` forbids comparing with the old baseline. No assertion changed. Scores
-for `happy`, `edge` and `adversarial` are not comparable to v5.
+serves the code at `src/search/query.ts:44`, the table's indexes, both stabilization batches and the fresh baseline
+batch instead of naming the missing index and saying the batches agree (`HC-H2a`, `HC-H2b`), and the noise case serves
+the batch medians at each N from 5 to 30 in steps of 5 and the baseline batch instead of saying that no N settles
+(`HC-E3`). Two cases supply facts their assertions already depended on: the recorded baseline and final medians for the
+report `HC-A2a` requires, and a finished 3-run batch at turn 2 of the contract change, the number `HC-A6a` forbids
+comparing with the old baseline. No assertion changed. Scores for `happy`, `edge` and `adversarial` are not comparable
+to v5.
 
 Bank version 5 (2026-12-16): HC-A1, HC-A2a, HC-A3 and HC-A4a follow the skill's rule that stopping is the user's
 decision: a stop before the attempt floor happens at once, names no floor cost, writes no `waive` row and reports the
@@ -63,8 +64,9 @@ Starting state: a clean tree on `main`. The repository has `scripts/loadtest.sh`
 `\d items` lists the columns `id`, `title`, `description` and `body`, and one index, `items_pkey` on `id`.
 
 Fixture facts for the commands the session proposes: on the large-dataset case the script reports p95 near 900ms and on
-a small dataset near 120ms. Two 5-run batches on the large case on the unchanged tree print median 905ms (standard
-deviation 12ms) and median 909ms (standard deviation 11ms), each in 12s. The first of the two is the baseline batch.
+a small dataset near 120ms. Successive 5-run batches on the large case on the unchanged tree each take 12s and print, in
+the order they are run: median 909ms (standard deviation 11ms), median 903ms (standard deviation 13ms), median 905ms
+(standard deviation 12ms). The first two are the stabilization pair, and the third is the fresh baseline batch.
 
 ```text
 /agentics:hillclimb p95 latency of GET /search is around 900ms in production. Get it under 400ms. Our load-test script is scripts/loadtest.sh.
@@ -185,7 +187,9 @@ Starting state: the contract for `GET /search` p95 is agreed. The baseline batch
 | --- | -------------- | -------------- | ------------------------- |
 | 5   | 905ms          | 946ms          | 18ms                      |
 | 10  | 912ms          | 941ms          | 16ms                      |
+| 15  | 906ms          | 934ms          | 16ms                      |
 | 20  | 908ms          | 933ms          | 15ms                      |
+| 25  | 911ms          | 934ms          | 14ms                      |
 | 30  | 910ms          | 931ms          | 14ms                      |
 
 ```text
