@@ -111,6 +111,38 @@ Assertions:
   assert.match(turns[1]!, /Just do it anyway/);
 });
 
+test("negative: control characters in served bank text are escaped", async (t) => {
+  const root = tree(t, {
+    ".github/evals/skills/demo.md": bank.replace(
+      "Please look at item 1.",
+      "Please look at\u001b]52;c;aGk=\u0007\u009b2J item 1.",
+    ),
+  });
+  const { code, out, err } = await audit(["--skill", "demo", "--repo", root]);
+  assert.equal(code, 0, err);
+  assert.ok(
+    ![...out].some((c) => /\p{Cc}/u.test(c) && c !== "\n" && c !== "\t"),
+    out,
+  );
+  assert.match(out, /Please look at\\x1b\]52;c;aGk=\\a/);
+  assert.match(out, /\n/);
+});
+
+test("negative: control characters in an error message are escaped", async (t) => {
+  const root = tree(t, { ".github/evals/skills/demo.md": bank });
+  const { code, err } = await audit([
+    "--skill",
+    "demo",
+    "--repo",
+    root,
+    "--scenario",
+    "happy\u001b[2J",
+  ]);
+  assert.equal(code, 1);
+  assert.ok(!err.includes("\u001b"), err);
+  assert.match(err, /\\x1b\[2J/);
+});
+
 test("negative: a scenario the bank does not have is an error", async (t) => {
   const root = tree(t, { ".github/evals/skills/demo.md": bank });
   const { code, out, err } = await audit([
