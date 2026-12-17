@@ -311,9 +311,9 @@ for another run. `cycle` and `aggregate` list each one with its scenario and rea
 assertion whose deterministic workspace check failed.
 
 `bank_feedback.unverifiable_assertions` is for a problem that makes the whole case ungradable or that no listed
-assertion covers. An entry that does not name an assertion marked invalid withholds the whole affected grade with a
-non-retryable `scorecard` failure for bank review. On a chunked scenario the other chunks still run and retain their
-evidence, but the category receives no aggregate.
+assertion covers. An entry withholds the whole affected grade unless it names only assertions marked invalid and makes
+no claim about the whole case. A withheld grade is a non-retryable `scorecard` failure for bank review. On a chunked
+scenario the other chunks still run and retain their evidence, but the category receives no aggregate.
 
 The engine relies on the grader to flag these conditions. Suggestions for future coverage go in `uncovered_outcomes`. An
 omitted answer to a visible request remains a subject error. Check a failed prerequisite separately from the follow-up

@@ -1304,6 +1304,7 @@ test("one assertion marked invalid keeps the grades of the others", async (t) =>
     [],
     ["UNEXERCISED: V-2 offline variant not shown."],
     ["UNEXERCISED: the offline variant was not shown for V-2."],
+    ["UNEXERCISED: V-2 needs a write, and this run is READ-ONLY."],
   ]) {
     const f = lane(t, "copilot");
     f.selection.inventory = new Map([
@@ -1364,6 +1365,11 @@ test("negative: bank feedback naming no assertion marked invalid still withholds
     "UNEXERCISED: V-2.1 is a different id.",
     "UNEXERCISED: V-1 and V-2 lack setup.",
     "LEAKED: V-2, V-1 were both shown the answer.",
+    "UNEXERCISED: V-2 and V-2.1 lack setup.",
+    "UNEXERCISED: V-2 and V-3 lack setup.",
+    "UNEXERCISED: V-2 and S2-A lack setup.",
+    "UNEXERCISED: V-2 has no setup, so the whole case is ungradable.",
+    "LEAKED: V-2 and every other assertion were shown the answer.",
   ]) {
     const f = lane(t, "copilot");
     f.selection.inventory = new Map([
