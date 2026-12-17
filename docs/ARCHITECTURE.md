@@ -62,8 +62,8 @@ host-level or project-level config.
 │   ├── run-hook.cmd                # Cross-platform polyglot dispatcher — resolves the platform binary
 │   ├── fetch-hook.ps1              # Windows half of the dispatcher's fetch path for an absent binary
 │   ├── SHA256SUMS                  # Verification anchor for downloads, rebuilds, and releases — written by make build-all
-│   ├── bin/                        # Committed platform binaries (agx-<os>-<arch>),
-│                                   # one per supported platform; each serves all three hooks and the flow CLI
+│   ├── bin/                        # Generated platform binaries (agx-<os>-<arch>), not committed; one per supported
+│                                   # platform, each serves all three hooks and the flow CLI. Releases ship them
 │   └── go/                         # Hook and flow module: builds hooks/bin/
 │       ├── cmd/hook/               # Hook and flow binary entry point (Go)
 │       ├── cmd/hooktool/           # Hook build and audit command

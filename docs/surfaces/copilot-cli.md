@@ -165,7 +165,8 @@ through unchanged.
 
 | Copilot tool                                | Neutral name      |
 | ------------------------------------------- | ----------------- |
-| `bash`, `powershell`                        | `Bash`            |
+| `bash`                                      | `Bash`            |
+| `powershell`                                | `PowerShell`      |
 | `view`                                      | `Read`            |
 | `create`                                    | `Write`           |
 | `edit`, `str_replace_editor`, `apply_patch` | `Edit`            |

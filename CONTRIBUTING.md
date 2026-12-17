@@ -805,11 +805,11 @@ beside it, never the Markdown, so a change to the source takes effect only once 
 committed in the same change.
 
 The workflow itself calls one command through the local composite action `.github/actions/release`. That command is
-`.github/tools/src/release/cli.ts`, TypeScript that Node runs directly, and it has seven subcommands: `set-version`,
-`resume-check`, `check-commit`, `bundle`, `context`, `verify`, and `stage`. The action installs the pinned Node (the
-version `release.md` pins) and runs all but `set-version`, which semantic-release's release plugin
-(`.github/tools/src/release/plugin.ts`) runs in a child process when it prepares the release commit. Only `bundle` sets
-up Go, to build the hook verifier.
+`.github/tools/src/release/cli.ts`, TypeScript that Node runs directly, and it has eight subcommands: `set-version`,
+`resume-check`, `check-commit`, `bundle`, `asset-roster`, `context`, `verify`, and `stage`. The action installs the
+pinned Node (the version `release.md` pins) and runs all but two: `set-version`, which semantic-release's release plugin
+(`.github/tools/src/release/plugin.ts`) runs in a child process when it prepares the release commit, and `asset-roster`,
+which the `stage` job runs directly. Only `bundle` sets up Go, to build the hook verifier.
 
 A second gh-aw workflow, [`backlog-grooming.md`](.github/workflows/backlog-grooming.md), runs daily at 13:10
 America/Chicago and on manual dispatch. It groups open issues into Feature issues labeled `agentics: feature`, links the
