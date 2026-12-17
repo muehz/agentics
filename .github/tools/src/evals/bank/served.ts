@@ -3,10 +3,9 @@
  * way a run splits it: one entry per subject call, and within a call one text
  * per turn.
  */
-import { scanBank, sliceBankSubScenarios } from "./structure.ts";
+import { sliceBankSubScenarios } from "./structure.ts";
 import {
   declaredScenarioTurns,
-  declaredTitleMap,
   sliceSubjectInput,
   type SubjectInput,
 } from "./subject-input.ts";
@@ -14,7 +13,6 @@ import {
   parseScenarioTurns,
   renderSubjectBankForTurn,
   stripBankForSubject,
-  subjectTitleMap,
   type ParsedScenarioTurns,
 } from "./subject.ts";
 
@@ -33,7 +31,7 @@ export function servedScenarioTurns(
 }
 
 /** Returns the bank file a subject's first call for `scenario` is staged with. */
-export function servedFirstTurn(
+function servedFirstTurn(
   bank: string,
   scenario: string,
   input: SubjectInput | null,
@@ -44,20 +42,6 @@ export function servedFirstTurn(
   if (parsed !== null && parsed.maxTurns >= 2)
     return renderSubjectBankForTurn(parsed, 1);
   return stripBankForSubject(bank, scenario) ?? bank;
-}
-
-/** Maps bank case titles to the titles the subject's case roster shows. */
-export function servedTitleMap(
-  bank: string,
-  scenario: string,
-  input: SubjectInput | null,
-): ReadonlyMap<string, string> {
-  return input === null
-    ? subjectTitleMap(
-        scanBank(bank, { carriageReturns: "all-trailing" }),
-        scenario,
-      )
-    : declaredTitleMap(bank, scenario, input);
 }
 
 /** One subject call and the bank text each of its turns is served. */

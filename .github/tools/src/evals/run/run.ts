@@ -1710,7 +1710,6 @@ async function runSubjectSessions(params: {
       ),
       deps.staging,
     );
-    const failures: Error[] = [];
     try {
       const totalTurns = session.messages.length;
       const turns: SubjectCaseEvidence["turns"][number][] = [];
@@ -1883,15 +1882,12 @@ async function runSubjectSessions(params: {
           : `=== CASE ${session.id} ===\n${body}`,
       );
     } catch (cause) {
-      failures.push(asError(cause));
+      // The case's own failure is the one to report, so a cleanup failure
+      // behind it is dropped.
+      await directoryStage.release().catch(() => {});
       throw cause;
-    } finally {
-      try {
-        await directoryStage.release();
-      } catch (cleanup) {
-        if (failures.length === 0) throw cleanup;
-      }
     }
+    await directoryStage.release();
   }
 
   return {

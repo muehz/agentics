@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { digest } from "../evidence/validate.ts";
 import {
   closeSync,
   existsSync,
