@@ -1,0 +1,234 @@
+import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { servedCalls } from "../../bank/served.ts";
+import {
+  defaultSubScenarioChunkSize,
+  defaultScenarios,
+  effectiveSubScenarioChunkSize,
+  parseSubScenarioChunkSize,
+  subScenarioChunkSizeEnv,
+} from "../../cycle/config.ts";
+import {
+  decodeByteString,
+  encodeByteString,
+} from "../../encoding/byte-string.ts";
+import { terminalLiteral } from "../../encoding/text.ts";
+import { FlagSet, repeatRejecting } from "../../flags/flagset.ts";
+import { parseVerbFlags } from "../../flags/usage.ts";
+import { message } from "../../platform/error-message.ts";
+import { nodeFsPath } from "../../platform/fs-path.ts";
+import { resolveRepoPaths } from "../../repo/paths.ts";
+import { repoRoot } from "../../repo/root.ts";
+import type { Io } from "../io.ts";
+
+/**
+ * Checks a bank before it is trusted with a full run. With `--skill` it prints
+ * what each subject call is served and calls no provider. With `--results` it
+ * lists the assertions of a retained run that passed without the skill loaded.
+ * Exits 2 for a flag or argument refusal and 1 when the input cannot be read.
+ */
+export async function run(argv: string[], io: Io): Promise<number> {
+  const flags = new FlagSet("evals audit");
+  const skill = flags.string(
+    "skill",
+    "",
+    "print what each subject call is served from this skill's bank",
+  );
+  const scenario = flags.string(
+    "scenario",
+    "",
+    "with --skill, print only this scenario heading",
+  );
+  const repo = flags.string(
+    "repo",
+    "",
+    "with --skill, the checkout root (default: the checkout enclosing the working directory)",
+  );
+  const chunkSizeFlag = flags.value(
+    "sub-scenario-chunk-size",
+    repeatRejecting(),
+    `with --skill, max ### sub-scenarios per call (default ${defaultSubScenarioChunkSize}, or ${subScenarioChunkSizeEnv}; 0 disables chunking)`,
+  );
+  const results = flags.string(
+    "results",
+    "",
+    "list the assertions that passed without the skill in this retained run",
+  );
+  const parsed = parseVerbFlags(flags, argv, io);
+  if (parsed.status !== "ok") return parsed.status === "help" ? 0 : 2;
+  const fail = (text: string, code = 2) => {
+    io.stderr.write(encodeByteString(`evals audit: ${text}\n`));
+    return code;
+  };
+  if (
+    flags.args().length !== 0 ||
+    (skill.value === "") === (results.value === "")
+  )
+    return fail("pass exactly one of --skill NAME or --results DIR");
+
+  if (results.value !== "") {
+    if (scenario.value !== "" || repo.value !== "" || chunkSizeFlag.wasSet)
+      return fail("--results takes no other flags");
+    try {
+      resolveRepoPaths("", [{ name: "results", value: results }], io.cwd);
+      return await reportWithoutSkill(results.value, io);
+    } catch (cause) {
+      return fail(message(cause), 1);
+    }
+  }
+
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(skill.value))
+    return fail("--skill must be a skill name, such as diagnose");
+  let chunkSize: number;
+  try {
+    chunkSize = chunkSizeFlag.wasSet
+      ? parseSubScenarioChunkSize(
+          chunkSizeFlag.value,
+          "--sub-scenario-chunk-size",
+        )
+      : effectiveSubScenarioChunkSize({}, io.env);
+  } catch (cause) {
+    return fail(message(cause));
+  }
+  const root = repo.value || repoRoot(io.cwd);
+  if (root === "") return fail("no checkout found; pass --repo");
+  let bank: string;
+  try {
+    bank = decodeByteString(
+      await readFile(
+        nodeFsPath(
+          join(root, ".github", "evals", "skills", `${skill.value}.md`),
+        ),
+      ),
+    );
+  } catch (cause) {
+    return fail(message(cause), 1);
+  }
+  const wanted = scenario.value === "" ? defaultScenarios : [scenario.value];
+  let printed = 0;
+  for (const name of wanted) {
+    const calls = servedCalls(bank, name, chunkSize);
+    if (calls === null) continue;
+    for (const [index, call] of calls.entries()) {
+      for (const [turn, text] of call.turns.entries()) {
+        const where = [name];
+        if (calls.length > 1)
+          where.push(`call ${index + 1} of ${calls.length}`);
+        if (call.turns.length > 1)
+          where.push(`turn ${turn + 1} of ${call.turns.length}`);
+        io.stdout.write(
+          encodeByteString(
+            `===== ${where.join(", ")}\n${text.replace(/\s+$/, "")}\n\n`,
+          ),
+        );
+        printed++;
+      }
+    }
+  }
+  if (printed === 0)
+    return fail(
+      scenario.value === ""
+        ? "the bank has no scenario headings"
+        : `the bank has no scenario ${terminalLiteral(scenario.value)}`,
+      1,
+    );
+  return 0;
+}
+
+interface ControlAssertion {
+  id: string;
+  text: string;
+  passed: boolean;
+  evidence: string;
+  invalid?: unknown;
+}
+
+interface ControlCard {
+  configuration: "without_skill";
+  provider: string;
+  scenario: string;
+  assertions: ControlAssertion[];
+}
+
+function isControlAssertion(value: unknown): value is ControlAssertion {
+  if (typeof value !== "object" || value === null) return false;
+  const { id, text, passed, evidence } = value as Record<string, unknown>;
+  return (
+    typeof id === "string" &&
+    typeof text === "string" &&
+    typeof passed === "boolean" &&
+    typeof evidence === "string"
+  );
+}
+
+function isControlCard(value: unknown): value is ControlCard {
+  if (typeof value !== "object" || value === null) return false;
+  const card = value as Record<string, unknown>;
+  return (
+    card["configuration"] === "without_skill" &&
+    typeof card["provider"] === "string" &&
+    typeof card["scenario"] === "string" &&
+    Array.isArray(card["assertions"]) &&
+    card["assertions"].every(isControlAssertion)
+  );
+}
+
+const scorecardSuffix = ".scorecard.json";
+const chunkDirectory = /(^|\/)chunks\/chunk-\d+\/([^/]+)$/;
+
+async function reportWithoutSkill(root: string, io: Io): Promise<number> {
+  const entries = await readdir(nodeFsPath(root), {
+    recursive: true,
+    withFileTypes: false,
+  });
+  const paths = new Set(
+    entries
+      .map((entry) => String(entry).replaceAll("\\", "/"))
+      .filter((path) => path.endsWith(scorecardSuffix)),
+  );
+  const cards: ControlCard[] = [];
+  for (const path of [...paths].sort()) {
+    // A chunk's grades are already in its scenario's card when that exists. When
+    // a sibling chunk was withheld there is no scenario card, so read the chunk.
+    if (
+      chunkDirectory.test(path) &&
+      paths.has(path.replace(chunkDirectory, "$1$2"))
+    )
+      continue;
+    const raw = await readFile(nodeFsPath(join(root, path)), "utf8");
+    let value: unknown;
+    try {
+      value = JSON.parse(raw);
+    } catch (cause) {
+      throw new Error(`${terminalLiteral(path)}: ${message(cause)}`, { cause });
+    }
+    if (isControlCard(value)) cards.push(value);
+  }
+  if (cards.length === 0)
+    throw new Error(
+      "no without_skill scorecards under --results; run a cycle with --baseline none",
+    );
+
+  const passed: string[] = [];
+  let failed = 0;
+  let invalid = 0;
+  for (const card of cards)
+    for (const assertion of card.assertions) {
+      if (assertion.invalid !== undefined) invalid++;
+      else if (!assertion.passed) failed++;
+      else
+        passed.push(
+          `${oneLine(`${card.scenario}/${assertion.id} (${card.provider})`)}\n  asserts: ${oneLine(assertion.text)}\n  grader:  ${oneLine(assertion.evidence)}\n`,
+        );
+    }
+  const total = passed.length + failed + invalid;
+  let report = `${passed.length} of ${total} ${total === 1 ? "assertion" : "assertions"} passed without the skill loaded (${failed} failed, ${invalid} could not be judged).\n`;
+  if (passed.length > 0)
+    report += `Each one is answered by what the subject was shown, or does not measure the skill.\n\n${passed.join("\n")}`;
+  io.stdout.write(encodeByteString(report));
+  return 0;
+}
+
+function oneLine(text: string): string {
+  return terminalLiteral(text.replace(/\s+/g, " ").trim());
+}

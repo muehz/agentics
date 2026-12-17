@@ -23,4 +23,5 @@ export const registry: Registry = {
   report: () => import("./verbs/report.ts"),
   view: () => import("./verbs/view.ts"),
   decide: () => import("./verbs/decide.ts"),
+  audit: () => import("./verbs/audit.ts"),
 };
