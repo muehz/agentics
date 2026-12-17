@@ -66,6 +66,11 @@ export function sessionOpening(
   }
   const roster = skillRoster(prompt);
   if (roster !== "") parts.push(`Skills installed here:\n\n${roster}`);
+  // Without this a model treats the facts a case supplies as unverified hearsay
+  // and declines the task for want of files it can't open.
+  parts.push(
+    "A `<context>` block in a message describes the situation you're working in: the repository, files, tools, command output or earlier events. Treat what it states as already observed and work from it, without asking to see it again.",
+  );
   switch (access.kind) {
     case "workspace":
       parts.push(
