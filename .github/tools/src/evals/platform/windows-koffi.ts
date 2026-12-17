@@ -2,7 +2,7 @@ import { createRequire } from "node:module";
 import { win32 } from "node:path";
 import { decodeByteString, encodeByteString } from "../encoding/byte-string.ts";
 import { fromWindowsPathUnits, windowsPathUnits } from "./fs-path.ts";
-import { KOFFI_VERSION } from "./koffi-pin.ts";
+import { pinnedKoffiVersion } from "./koffi-pin.ts";
 import { windowsIsAbs } from "./windows-path.ts";
 
 const require = createRequire(import.meta.url);
@@ -218,8 +218,8 @@ function utf8LengthOfUtf16Units(units: readonly number[]): number {
 
 function createBindings(systemRoot: string): WindowsKoffiBindings {
   const koffi: KoffiModule = require("koffi");
-  if (koffi.version !== KOFFI_VERSION)
-    throw new Error(`pinned koffi ${KOFFI_VERSION} required`);
+  if (koffi.version !== pinnedKoffiVersion())
+    throw new Error(`pinned koffi ${pinnedKoffiVersion()} required`);
   const pointerSize = koffi.sizeof("void *");
   if (pointerSize !== 4 && pointerSize !== 8)
     throw new Error("unsupported pointer size");

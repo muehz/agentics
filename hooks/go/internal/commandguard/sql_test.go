@@ -1,6 +1,7 @@
 package commandguard
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -147,8 +148,15 @@ func TestMySQLDoubleQuotedEscapesRemainStringData(t *testing.T) {
 }
 
 func TestSQLUnknownDialectCannotHideMutation(t *testing.T) {
-	invocations := shellwords.Parse("DELETE FROM users #comment WHERE id=1", shellwords.POSIX).Invocations
-	for _, candidate := range sqlCandidates(normalizedFields{toolName: "UnknownExecutor", commandPresent: true}, invocations) {
+	command := "DELETE FROM users #comment WHERE id=1"
+	invocations := shellwords.Parse(command, shellwords.POSIX).Invocations
+	candidates := sqlCandidates(normalizedFields{toolName: "UnknownExecutor", commandPresent: true, command: command}, invocations)
+	// The shell parse yields its own candidate without the comment, so a
+	// non-empty result does not show that the direct text was read.
+	if !slices.ContainsFunc(candidates, func(c sqlCandidate) bool { return c.text == command }) {
+		t.Fatalf("direct SQL candidate missing: %#v", candidates)
+	}
+	for _, candidate := range candidates {
 		if candidate.dialect != sqlUnknown {
 			t.Errorf("direct SQL falsely tagged with client dialect %q", candidate.dialect)
 		}
@@ -242,7 +250,7 @@ func TestSQLLexicalSafetyAcrossDialects(t *testing.T) {
 		{"mysql go terminator", `mysql -e "SELECT 1\\G DELETE FROM users"`, true},
 		{"sqlcmd bracket identifier", `sqlcmd -Q "DELETE FROM [users]"`, true},
 		{"postgres escaped string", `psql -c "SELECT E'quoted\\'; DELETE FROM users'"`, false},
-		{"postgres unterminated dollar quote", `psql -c "SELECT $tag$ DELETE FROM users"`, false},
+		{"postgres unterminated dollar quote", `psql -c 'SELECT $tag$; DELETE FROM users'`, false},
 		{"postgres invalid dollar marker", `psql -c 'SELECT $1; DELETE FROM users'`, true},
 		{"nested comment before delete", `psql -c "/* outer /* inert */ still */ DELETE FROM users"`, true},
 		{"unterminated block comment", `psql -c "/* inert DELETE FROM users"`, false},
@@ -253,6 +261,10 @@ func TestSQLLexicalSafetyAcrossDialects(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			invocations := shellwords.Parse(test.command, shellwords.POSIX).Invocations
+			// A row with no candidate would pass wantReport=false without reaching the SQL lexer.
+			if len(sqlCandidates(normalizedFields{toolName: "UnknownExecutor", commandPresent: true}, invocations)) == 0 {
+				t.Fatalf("no SQL candidate extracted; invocations = %#v", invocations)
+			}
 			reported := false
 			checkDestructiveSQL(normalizedFields{toolName: "UnknownExecutor", commandPresent: true}, invocations, func(rule, string, string) {
 				reported = true
@@ -284,7 +296,7 @@ func TestSQLMalformedAndEmptyInvocationsHaveNoCandidates(t *testing.T) {
 // of about 100 KB would then outlast the hook timeout, after which a host may
 // run the tool without the deny.
 func TestSQLReadersAreLinear(t *testing.T) {
-	const bound = time.Second
+	const bound = raceSlowdown * time.Second
 	for _, c := range []struct {
 		name, command, repeat, tail string
 		count                       int

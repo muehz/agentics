@@ -4,7 +4,7 @@ import { isAbsolute, join, parse } from "node:path";
 import { performance } from "node:perf_hooks";
 import { setTimeout as delay } from "node:timers/promises";
 import { loadWindowsNative } from "../../process/windows-native.ts";
-import { KOFFI_VERSION } from "../../process/koffi-pin.ts";
+import { pinnedKoffiVersion } from "../../process/koffi-pin.ts";
 
 function holdWindowsFile(file: string) {
   const systemRoot = process.env.SYSTEMROOT;
@@ -15,7 +15,7 @@ function holdWindowsFile(file: string) {
   )
     throw new Error("absolute SYSTEMROOT required for held file");
   const koffi: typeof import("koffi") = createRequire(import.meta.url)("koffi");
-  if (koffi.version !== KOFFI_VERSION)
+  if (koffi.version !== pinnedKoffiVersion())
     throw new Error("pinned koffi required for held file");
   const kernel32 = koffi.load(join(systemRoot, "System32", "kernel32.dll"));
   const createFile = kernel32.func("CreateFileW", "uintptr_t", [

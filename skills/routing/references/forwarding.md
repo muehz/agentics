@@ -25,6 +25,10 @@ An explicit invocation is the user naming the skill for this request, as a slash
 at once so containment can begin. Skip the handoff question. This grants no extra permissions. A drill or past incident
 follows normal routing. A failure without current impact follows the usual diagnosis rules.
 
+One exception: keep going with a hotfix when an approved hotfix task is already in progress, someone already owns the
+incident, and that hotfix is the containment. If any of the three is false or unknown, including who owns the incident,
+the safety stop applies.
+
 Mark each redirect with its kind. For ordinary redirects under explicit invocation:
 
 - A **cannot** row names a deliverable that no mode of the skill produces, such as `/agentics:git` asked to open a pull
@@ -106,7 +110,7 @@ a settled route removes an offer's question and changes no other row.
 | Target                                                                                                                                                      | Behavior                 | Why                                                                                                                    |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
 | `/agentics:review feedback`, `/agentics:review interactive`, `/agentics:review axes`, `/agentics:challenge`, `/agentics:diagnose`, `/agentics:zealot tests` | A. auto-forward          | Local only. See the note on `/agentics:zealot tests` below the table.                                                  |
-| `/agentics:gate` for a readiness question ("Is this ready to merge?")                                                                                       | A. auto-forward          | Step 0 reads recorded evidence only and runs no command.                                                               |
+| `/agentics:gate` for a readiness question ("Is this ready to merge?")                                                                                       | A. auto-forward          | Step 0 reads recorded evidence and read-only state, and runs no verification command.                                  |
 | `routing`, `/agentics:intent`, `/agentics:spec`, `/agentics:decompose`                                                                                      | A. auto-forward          | They select a phase or write local lifecycle artifacts. Their own approval questions still fire.                       |
 | `/agentics:execute` with missing or invalid required sources                                                                                                | to the source owner      | Resolve intent, specification and coverage first.                                                                      |
 | `/agentics:execute` with missing required review, unresolved corrections or unwaived blocking coverage                                                      | to `/agentics:decompose` | Name the gap.                                                                                                          |

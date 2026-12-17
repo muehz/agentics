@@ -319,7 +319,7 @@ function fixture(
     "package.json",
     JSON.stringify(
       {
-        engines: { node: ">=26.12.1", npm: ">=12.2.1" },
+        engines: { node: ">=26.13.1", npm: ">=12.2.1" },
       },
       null,
       2,
@@ -379,7 +379,7 @@ esac
   write(
     root,
     "bin/sha256sum",
-    "#!/bin/bash\nprintf '6170b2d474e1c626f43cff3adc118df9fe3b573258a4fc3d850c8dbc6b079bbd  %s\\n' \"$1\"\n",
+    "#!/bin/bash\nprintf '5c063e46bab0fbc1c17cc445d7ff129cbdcd0471be6ed83b6ab864f8143bc864  %s\\n' \"$1\"\n",
   );
   write(
     root,
@@ -403,13 +403,13 @@ while [ "$#" -gt 0 ]; do
   if [ "$1" = -C ]; then shift; destination="$1"; break; fi
   shift
 done
-target="$destination/node-v26.12.1-linux-x64/bin"
+target="$destination/node-v26.13.1-linux-x64/bin"
 mkdir -p "$target"
 cp "$CASE_ROOT/fake-node" "$target/node"
 cp "$CASE_ROOT/fake-npm" "$target/npm"
 cp "$CASE_ROOT/fake-npm" "$target/npx"
 chmod +x "$target/node" "$target/npm" "$target/npx"
-printf '26.12.1\\n' >"$CASE_ROOT/node-version"
+printf '26.13.1\\n' >"$CASE_ROOT/node-version"
 printf 'install\\n' >> "$CASE_ROOT/events"
 `,
   );
@@ -483,6 +483,7 @@ for (const version of [
   "25.0.0",
   "26.7.0",
   "26.12.1",
+  "26.13.1",
 ]) {
   test(
     `cloud bootstrap safely handles Node ${version ?? "missing"}`,
@@ -496,7 +497,7 @@ for (const version of [
         !events.includes("UNSAFE"),
         `TypeScript helper executed on an unsupported runtime: ${events.join(",")}`,
       );
-      const accepted = ["26.12.1"].includes(version ?? "");
+      const accepted = ["26.13.1"].includes(version ?? "");
       assert.equal(events.includes("install"), !accepted, events.join(","));
       assert.equal(events.at(-1), "handoff");
       if (
@@ -553,7 +554,7 @@ test(
   "the hand-off passes --skip-tests and the three variables",
   { skip: skipBash },
   (t) => {
-    const f = fixture(t, "26.12.1");
+    const f = fixture(t, "26.13.1");
     const result = runBootstrap(f, ["--skip-tests"]);
     assert.equal(result.status, 0, result.stdout + result.stderr);
     const recorded = readHandoff(f);
@@ -577,7 +578,7 @@ test(
   "the hand-off passes no arguments without --skip-tests",
   { skip: skipBash },
   (t) => {
-    const f = fixture(t, "26.12.1");
+    const f = fixture(t, "26.13.1");
     const result = runBootstrap(f, []);
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.equal(readHandoff(f).get("args"), "");
@@ -588,7 +589,7 @@ test(
   "a failing hand-off exits with the child status and adds no error line",
   { skip: skipBash },
   (t) => {
-    const f = fixture(t, "26.12.1");
+    const f = fixture(t, "26.13.1");
     fs.writeFileSync(path.join(f.root, "handoff-status"), "7");
     const result = runBootstrap(f, []);
     assert.equal(result.status, 7);
@@ -601,7 +602,7 @@ test(
   "the work directory is removed after the hand-off",
   { skip: skipBash },
   (t) => {
-    const f = fixture(t, "26.12.1");
+    const f = fixture(t, "26.13.1");
     const tmp = path.join(f.root, "tmp");
     fs.mkdirSync(tmp);
     f.env.TMPDIR = posix(tmp);
@@ -621,7 +622,7 @@ test(
   "unsupported operating systems fail with the Linux or macOS diagnostic",
   { skip: skipBash },
   (t) => {
-    const f = fixture(t, "26.12.1", { unameS: "MINGW64_NT-10.0-26300" });
+    const f = fixture(t, "26.13.1", { unameS: "MINGW64_NT-10.0-26300" });
     const result = runBootstrap(f, ["--skip-tests"]);
     assert.equal(result.status, 1, result.stdout + result.stderr);
     assert.equal(
@@ -637,7 +638,7 @@ test(
   "macOS (Darwin) passes platform detection and reaches hand-off",
   { skip: skipBash },
   (t) => {
-    const f = fixture(t, "26.12.1", { unameS: "Darwin", unameM: "arm64" });
+    const f = fixture(t, "26.13.1", { unameS: "Darwin", unameM: "arm64" });
     const result = runBootstrap(f, ["--skip-tests"]);
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.equal(readEvents(f).at(-1), "handoff");
@@ -649,7 +650,7 @@ test(
   { skip: skipBash },
   (t) => {
     const poison = path.join(os.tmpdir(), "nonexistent-agx-bash-env.sh");
-    const f = fixture(t, "26.12.1", {
+    const f = fixture(t, "26.13.1", {
       inheritedEnv: {
         ...process.env,
         Path: "C:\\Windows\\System32",

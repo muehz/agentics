@@ -68,7 +68,7 @@ jobs:
 
       - uses: actions/setup-node@v7.2.0
         with:
-          node-version: 26.12.1
+          node-version: 26.13.1
 
       # A push is scoped from the last commit whose push run of this workflow succeeded. With no such commit, or a
       # failed lookup, the output is empty and the push runs in full.
@@ -125,7 +125,7 @@ jobs:
     steps:
       - uses: actions/setup-node@v7.2.0
         with:
-          node-version: 26.12.1
+          node-version: 26.13.1
 
       - name: Fetch current pull request metadata
         id: metadata
@@ -317,7 +317,7 @@ jobs:
 
       - uses: actions/setup-node@v7.2.0
         with:
-          node-version: 26.12.1
+          node-version: 26.13.1
 
       # BASE_SHA comes from the event payload and is validated before it
       # reaches git; it is the baseline only when HEAD is not a merge commit.
@@ -338,7 +338,7 @@ jobs:
 
       - uses: actions/setup-node@v7.2.0
         with:
-          node-version: 26.12.1
+          node-version: 26.13.1
 
       # Node 26 ships npm 11. The repository requires npm 12 (engines.npm),
       # and no Node release carries it yet, so install the pinned version.
@@ -379,7 +379,7 @@ jobs:
 
       - uses: actions/setup-node@v7.2.0
         with:
-          node-version: 26.12.1
+          node-version: 26.13.1
 
       # Pinned to the released Linux x64 tarball and verified by SHA-512 before
       # extraction, never piped from curl to a shell. Roll forward deliberately
@@ -437,13 +437,13 @@ jobs:
         if: matrix.domain == 'manifests'
         uses: actions/setup-node@v7.2.0
         with:
-          node-version: 26.12.1
+          node-version: 26.13.1
 
       - uses: $/.github/actions/conformance
         id: repository
         env:
           AGX_EVAL_PR_BASE: ${{ github.event.pull_request.base.sha }}
-          AGX_NODE_SETUP: ${{ matrix.domain == 'manifests' && '26.12.1' || '' }}
+          AGX_NODE_SETUP: ${{ matrix.domain == 'manifests' && '26.13.1' || '' }}
         with:
           domain: ${{ matrix.domain }}
           skip-module-tests: ${{ matrix.domain == 'hooks' }}
@@ -520,7 +520,7 @@ jobs:
 
       - uses: actions/setup-node@v7.2.0
         with:
-          node-version: 26.12.1
+          node-version: 26.13.1
 
       - uses: actions/setup-go@v7.1.0
         with:
@@ -675,7 +675,7 @@ jobs:
 
       - uses: actions/setup-node@v7.2.0
         with:
-          node-version: 26.12.1
+          node-version: 26.13.1
 
       - name: Install npm 12
         run: npm install --global --ignore-scripts npm@12.2.2
@@ -755,7 +755,7 @@ jobs:
 
       - uses: actions/setup-node@v7.2.0
         with:
-          node-version: 26.12.1
+          node-version: 26.13.1
 
       - name: Install npm 12
         run: npm install --global --ignore-scripts npm@12.2.2
@@ -789,7 +789,7 @@ jobs:
 
       - uses: actions/setup-node@v7.2.0
         with:
-          node-version: 26.12.1
+          node-version: 26.13.1
 
       - name: Install npm 12
         run: npm install --global --ignore-scripts npm@12.2.2
@@ -859,7 +859,7 @@ jobs:
 
       - uses: actions/setup-node@v7.2.0
         with:
-          node-version: 26.12.1
+          node-version: 26.13.1
 
       - name: Install npm 12
         run: npm install --global --ignore-scripts npm@12.2.2
@@ -900,7 +900,7 @@ jobs:
 
       - uses: actions/setup-node@v7.2.0
         with:
-          node-version: 26.12.1
+          node-version: 26.13.1
 
       - name: Install pinned shellcheck
         env:
@@ -935,7 +935,7 @@ jobs:
 
       - uses: actions/setup-node@v7.2.0
         with:
-          node-version: 26.12.1
+          node-version: 26.13.1
 
       - name: Install pinned gh-aw
         env:
@@ -1001,7 +1001,7 @@ jobs:
 
       - uses: actions/setup-node@v7.2.0
         with:
-          node-version: 26.12.1
+          node-version: 26.13.1
 
       - uses: actions/setup-go@v7.1.0
         with:
@@ -1060,7 +1060,7 @@ jobs:
 
       - uses: actions/setup-node@v7.2.0
         with:
-          node-version: 26.12.1
+          node-version: 26.13.1
 
       - name: Download weekly engine mutation results
         id: download
@@ -1119,7 +1119,7 @@ jobs:
 
       - uses: actions/setup-node@v7.2.0
         with:
-          node-version: 26.12.1
+          node-version: 26.13.1
 
       - name: Download weekly platform receipts
         id: platform-download

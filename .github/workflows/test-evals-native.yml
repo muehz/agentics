@@ -87,7 +87,7 @@ jobs:
 
       - uses: actions/setup-node@v7.2.0
         with:
-          node-version: 26.12.1
+          node-version: 26.13.1
           cache: npm
           cache-dependency-path: package-lock.json
 
@@ -193,7 +193,7 @@ jobs:
 
       - uses: actions/setup-node@v7.2.0
         with:
-          node-version: 26.12.1
+          node-version: 26.13.1
 
       - name: Download the engine receipts
         id: download

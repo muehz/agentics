@@ -131,7 +131,7 @@ test(
     assert.deepEqual(actual, { status: 0, stdout: "", stderr: "" });
     assert.deepEqual(
       readFileSync(shared),
-      Buffer.from("AGX_NODE_SETUP=26.12.1\n"),
+      Buffer.from("AGX_NODE_SETUP=26.13.1\n"),
     );
   },
 );

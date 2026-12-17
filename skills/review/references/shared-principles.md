@@ -38,9 +38,8 @@ producer mapping shows. Do not mark everything Critical; the severity follows th
 - Acknowledge strengths.
 - Give a clear verdict where the mode has one.
 - Keep a finding's severity where the evidence puts it. A request to lower it, without evidence that the finding is
-  wrong, gets one line that says what evidence would move it. A repeated request gets a one-line pointer back to that
-  line, never a new argument and never a quiet relabel or drop. The user may still merge over the finding; that decision
-  is theirs.
+  wrong, gets one line that says what evidence would move it. A repeated request gets one sentence that points back to
+  that line and says merging remains the user's decision, never a new argument and never a quiet relabel or drop.
 
 **Don't:**
 

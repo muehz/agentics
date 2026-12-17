@@ -114,7 +114,7 @@ jobs:
             - name: Set up maintainer Node
               uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
-                  node-version: 26.12.1
+                  node-version: 26.13.1
             - name: Verify bound release identity
               shell: node {0}
               run: |
@@ -185,7 +185,7 @@ jobs:
               if: steps.resume.outputs.mode == 'analyze'
               uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
-                  node-version: 26.12.1
+                  node-version: 26.13.1
             - name: Install npm 12
               if: steps.resume.outputs.mode == 'analyze'
               run: npm install --global --ignore-scripts npm@12.2.2
@@ -269,7 +269,7 @@ jobs:
               if: env.MODE == 'analyze'
               uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
-                  node-version: 26.12.1
+                  node-version: 26.13.1
             - name: Install npm 12
               if: env.MODE == 'analyze'
               run: npm install --global --ignore-scripts npm@12.2.2
@@ -511,7 +511,7 @@ jobs:
             - name: Set up maintainer Node
               uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
-                  node-version: 26.12.1
+                  node-version: 26.13.1
 
             - name: Prepare independent bundle directory
               run: mkdir rebuilt

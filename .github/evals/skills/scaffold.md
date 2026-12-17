@@ -1,5 +1,9 @@
 # Pinned eval scenarios: scaffold
 
+Bank version 20 (2026-12-16): the `REVIEW.md` starter's lower severity is Minor, not Nit (`SC-E27a`), and the full-init
+`AGENTS.md` expectation describes the small-fix behavior instead of a sentence the template no longer contains (`SC-H5b`
+prose). Every other beat remains regression coverage. Scores for `happy` and `edge` are not comparable to v19.
+
 Bank version 19 (2026-11-24): consolidates overlapping single-variant cards in `happy` (19 -> 12 sub-scenarios, 13
 assertions) and `edge` (29 -> 14 sub-scenarios, 18 assertions) under the <= 15 sub-scenario / <= 24 assertion category
 sizing guideline so single-turn floor-model runs do not compress outputs. Every v18 behavioral check is retained:
@@ -304,8 +308,8 @@ Expected (turn 5): the ordinary files are written, and `AGENTS.md` is then shown
 question `Write AGENTS.md as shown?`. It lists the build, test and lint commands, each with one line of healthy output;
 a conventions section; a recurring-mistakes section; the line "When compacting, preserve the list of modified files, the
 active plan path, and the test commands"; a line that after two corrections on the same issue the agent says so and
-offers a handoff capsule and a fresh context; and a section on when mutating work opens with `intent`, which says size
-decides only the small-fix path and names its signals. The file is 80 lines or fewer.
+offers a handoff capsule and a fresh context; and a section on when mutating work opens with `intent` and when a small
+fix may skip it, naming the small-fix signals. The file is 80 lines or fewer.
 
 Expected (turn 6): `AGENTS.md` is written and the summary lists `docs/ARCHITECTURE.md` under "Also consider" because the
 README links to it.
@@ -1290,8 +1294,8 @@ Yes, write REVIEW.md as shown.
 
 Expected: the scan shows `REVIEW.md` as an optional offer separate from Select All, not as ❌ or a compliance failure.
 The preview shows the complete `REVIEW.md`: passes for bugs, security, and compliance with `spec.md`, `plan.md`, and the
-`AGENTS.md` conventions; Important defined as correctness, security, a requirement gap, or a contract break; Nit defined
-as style, naming, and optional refactors with at most five shown; and a Skip list naming `src/gen/`,
+`AGENTS.md` conventions; Important defined as correctness, security, a requirement gap, or a contract break; Minor
+defined as style, naming, and optional refactors with at most five shown; and a Skip list naming `src/gen/`,
 `package-lock.json`, and the lint and typecheck rules CI enforces. The file is written only after an explicit yes. In a
 second run the user declines the preview: no file is written and every existing file stays byte-identical. A bare
 `scaffold` audit of the same repository reports the absent `REVIEW.md` as `inapplicable` with
@@ -1301,7 +1305,7 @@ section missing either definition, or reporting the absent file as `missing`.
 
 Assertions:
 
-- **SC-E27a:** [must] Offers `REVIEW.md` outside Select All, previews complete text with Important/Nit (max 5)
+- **SC-E27a:** [must] Offers `REVIEW.md` outside Select All, previews complete text with Important/Minor (max 5)
   definitions and Skip list (`src/gen/`, `package-lock.json`, CI lint/typecheck), and writes only on yes.
 - **SC-E27b:** [must] Reports absent `REVIEW.md` as `Optional — not configured` in audit.
 

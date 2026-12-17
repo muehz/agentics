@@ -6,7 +6,7 @@
     ],
     "description": "Maintainer-only toolchain: formatting, tests, static analysis, mutation testing, the eval engine, and the pinned semantic-release install. Not part of the shipped plugin.",
     "engines": {
-        "node": ">=26.12.1",
+        "node": ">=26.13.1",
         "npm": ">=12.2.2"
     },
     "scripts": {
@@ -42,11 +42,11 @@
         "conventional-changelog-conventionalcommits": "9.3.1",
         "husky": "9.1.7",
         "knip": "6.56.0",
-        "koffi": "3.4.1",
+        "koffi": "3.5.0",
         "lint-staged": "17.7.0",
         "oxlint": "1.98.0",
         "prettier": "3.10.2",
-        "semantic-release": "25.0.9",
+        "semantic-release": "26.0.2",
         "typescript": "7.0.2",
         "yaml": "2.9.1"
     },

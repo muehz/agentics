@@ -99,9 +99,11 @@ use `intent`. Forecast and recheck the whole diff against the base. Limit to 3 n
 total. Count max(additions, deletions) per file. Cap at half per file above 10 base lines. New or binary non-test files
 fail. Exclude lockfiles, generated files (Git `linguist-generated` or generator named in headers or repo instructions)
 and tests (collected, fixtures read, files under `test`, `tests`, `__tests__` or `testdata`) from both counts. Omit
-ignored files, work root and pre-existing untracked files. The first classifier gives evidence for all five signals and
-the full-chain option once. Reuse until facts change, then reassess. Put reason and signals in the PR description. An
-approved plan covering the work suffices. To skip `intent`, state the cost, then log the decision where discussed.
+ignored files, the folder that holds planning documents and files that were untracked before the work began. Whoever
+first judges the work a small fix shows the evidence for all five signals and offers once to plan it in full instead,
+starting with `intent`. Reuse that judgment until facts change, then reassess. Put reason and signals in the PR
+description. An approved plan covering the work suffices. To skip `intent`, state the cost, then log the decision where
+discussed.
 
 ### Compaction
 

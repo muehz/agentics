@@ -167,7 +167,7 @@ Report:
 
 Every number comes from a log row under the current contract. Never use an estimate or a run the log does not carry.
 
-Keep commits in landing order. Apply [routing Step 4](../routing/SKILL.md#step-4--post-delegation-verification) to this branch, including on resume. Run requested close-out as a no-flow `gate` run because a climb has no work folder. On “no”, leave the branch unverified. Only if undecided, ask once whether Gate should verify the branch, commit in-scope changes and propose a destination. Render the Gate branch command in that question using [skill command syntax](../routing/references/contracts/output-discipline.md#skill-command-syntax). Gate applies [destination permissions](../gate/references/branch/propose-and-execute.md#answers) and outbound checks before delivery.
+Keep commits in landing order. Apply [routing Step 4](../routing/SKILL.md#step-4--post-delegation-verification) to this branch, including on resume. Run requested close-out as a no-flow `gate` run because a climb has no work folder. Only an explicit ask to verify, commit or ship requests it; “wrap it up” or “we’re done” is undecided. On “no”, leave the branch unverified. Only if undecided, ask once whether Gate should verify the branch, commit in-scope changes and propose a destination. Render the Gate branch command in that question using [skill command syntax](../routing/references/contracts/output-discipline.md#skill-command-syntax). Gate applies [destination permissions](../gate/references/branch/propose-and-execute.md#answers) and outbound checks before delivery.
 
 ## References
 

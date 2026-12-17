@@ -38,7 +38,7 @@ host-level or project-level config.
 │   │                               # src/scripts/ holds maintainer scripts, the unified node-test.ts launcher, and tests;
 │   │                               # src/conformance/ is the TypeScript conformance suite (five domains plus opt-in probes);
 │   │                               # src/release/ is the release command (cli.ts, eight subcommands) and semantic-release
-│   │                               # plugin (plugin.ts), which the release workflow runs on Node 26.12.1;
+│   │                               # plugin (plugin.ts), which the release workflow runs on Node 26.13.1;
 │   │                               # src/coverage/ converts lcov and Go coverage profiles to Cobertura; each has node:test suites
 │   └── workflows/
 │       ├── backlog-grooming.md     # gh-aw source for daily backlog grooming into Feature issues
@@ -62,8 +62,8 @@ host-level or project-level config.
 │   ├── run-hook.cmd                # Cross-platform polyglot dispatcher — resolves the platform binary
 │   ├── fetch-hook.ps1              # Windows half of the dispatcher's fetch path for an absent binary
 │   ├── SHA256SUMS                  # Verification anchor for downloads, rebuilds, and releases — written by make build-all
-│   ├── bin/                        # Committed platform binaries (agx-<os>-<arch>),
-│                                   # one per supported platform; each serves all three hooks and the flow CLI
+│   ├── bin/                        # Generated platform binaries (agx-<os>-<arch>), not committed; one per supported
+│                                   # platform, each serves all three hooks and the flow CLI. Releases ship them
 │   └── go/                         # Hook and flow module: builds hooks/bin/
 │       ├── cmd/hook/               # Hook and flow binary entry point (Go)
 │       ├── cmd/hooktool/           # Hook build and audit command
@@ -351,7 +351,7 @@ and the `node:test` suite of the TypeScript dev tools in `.github/tools/`, which
 `npm ci --ignore-scripts` does (installing `typescript`, `yaml`, and `koffi` for the single `.github/tools` workspace);
 otherwise the step reports it as skipped. The eval engine lives as a first-class tools module under
 `.github/tools/src/evals/` (entry point `node .github/tools/src/evals/cli/main.ts`), runs directly from erasable
-TypeScript on Node `>=26.12.1` with no build step, and keeps its engine tests under `npm run test:evals` with dedicated
+TypeScript on Node `>=26.13.1` with no build step, and keeps its engine tests under `npm run test:evals` with dedicated
 CI workflows (`.github/workflows/test-evals.yml` on Ubuntu and manual `.github/workflows/test-evals-native.yml` on
 Windows and macOS for platform-specific code under `src/evals/process`, `src/evals/storage`, and `src/evals/platform`).
 Paid provider lanes never run in CI — running providers is always a person's decision. The conformance `skills` domain
@@ -511,7 +511,7 @@ semantic-release step and the step that records the result.
 
 The workflow runs `.github/tools/src/release/cli.ts`, whose subcommands are `set-version`, `resume-check`,
 `check-commit`, `bundle`, `asset-roster`, `context`, `verify`, and `stage`. Node runs the TypeScript directly, with
-imports limited to `node:*` modules and relative files. The release action installs Node 26.12.1 (SHA-pinned
+imports limited to `node:*` modules and relative files. The release action installs Node 26.13.1 (SHA-pinned
 `setup-node`, skipped when an earlier call in the same job already installed it). The semantic-release plugin
 `.github/tools/src/release/plugin.ts` calls `set-version` in a child process whose environment holds only `PATH`,
 `HOME`, `USERPROFILE`, `SYSTEMROOT`, `TMPDIR`, `TEMP`, and `TMP`, so the App token never reaches the writer. The

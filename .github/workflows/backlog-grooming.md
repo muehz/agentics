@@ -111,7 +111,7 @@ safe-outputs:
                 - name: Set up maintainer Node
                   uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
                   with:
-                      node-version: 26.12.1
+                      node-version: 26.13.1
                 - name: Apply the plan and rewrite the index
                   run: node agentics-source/.github/tools/src/scripts/backlog-grooming.ts apply
 
@@ -132,7 +132,7 @@ jobs:
             - name: Set up maintainer Node
               uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
-                  node-version: 26.12.1
+                  node-version: 26.13.1
             - name: Fetch the backlog and select the batch
               env:
                   GH_TOKEN: ${{ github.token }}

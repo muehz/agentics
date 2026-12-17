@@ -22,7 +22,7 @@ import {
 } from "./validate.ts";
 
 const isWindows = process.platform === "win32";
-const ENGINES = ">=26.12.1";
+const ENGINES = ">=26.13.1";
 
 const roots: string[] = [];
 function tempDir(): string {
@@ -116,7 +116,7 @@ function harness(
         toolCacheDir: cacheDir,
         env,
         platform: "linux",
-        nodeVersion: "26.12.1",
+        nodeVersion: "26.13.1",
         enginesNode: ENGINES,
         // Every runner call advances the clock by two seconds, so each ran stage reads 2s.
         clock: () => now,
@@ -487,7 +487,7 @@ test("a SKIP line in the boundary output reports skipped rules instead of holdin
 
 test("a Node outside engines.node stops before any stage and prints no summary", () => {
   const h = harness();
-  assert.equal(h.run({ nodeVersion: "26.12.0" }), 1);
+  assert.equal(h.run({ nodeVersion: "26.13.0" }), 1);
   assert.deepEqual(h.calls, []);
   assert.equal(
     h.stderr(),

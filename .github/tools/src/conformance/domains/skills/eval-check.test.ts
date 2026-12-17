@@ -1408,7 +1408,6 @@ test(
         return true;
       });
       const command = evalsCheckCommand(root, trustedRoot(), env);
-      assert.ok(command !== null);
       const child = spawnSync(
         process.execPath,
         [...NODE_FLAGS, command.script, ...command.args],

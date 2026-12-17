@@ -23,7 +23,7 @@ Agentics runs the engine directly from source under `.github/tools/src/evals/` w
 `.github/tools` npm workspace.
 
 - **Location.** `.github/tools/src/evals/` inside the `.github/tools` workspace.
-- **Requirements.** Node `>=26.12.1` and npm `>=12.2.2`. Run `npm ci --ignore-scripts` at the repository root before
+- **Requirements.** Node `>=26.13.1` and npm `>=12.2.2`. Run `npm ci --ignore-scripts` at the repository root before
   running `evals check`, provider lanes, or `npm run test:evals`.
 - **Command.** From the Agentics checkout,
   `node .github/tools/src/evals/cli/main.ts <command> --repo <agentics> [options]`. Without `--repo`, most commands use

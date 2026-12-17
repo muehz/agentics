@@ -50,16 +50,16 @@ type `$agentics:<skill>` instead.
 ## Don't use when
 
 An active incident affecting users is a [safety stop](../routing/references/forwarding.md#explicit-invocation). Announce and run
-`/agentics:ops response` immediately. Otherwise the first match wins.
+`/agentics:ops response` immediately, unless its hotfix exception applies. Otherwise the first match wins.
 
-| Input signal                                                                                        | Use this instead         | Kind   | Why                                                                                                    |
-| --------------------------------------------------------------------------------------------------- | ------------------------ | ------ | ------------------------------------------------------------------------------------------------------ |
-| A request for a threat model of a design, RFC or architecture without a diff                        | `/agentics:threat-model` | cannot | Model the design. A security review of code stays here.                                                |
-| An architecture or design discussion with no diff to read                                           | `/agentics:challenge`    | cannot | Challenge evaluates a proposed approach. Review reads code.                                            |
-| The root cause of a test failure or an observed bug                                                 | `/agentics:diagnose`     | cannot | Diagnose traces one failure to its cause. Impact mode works before a change ships.                     |
-| Lint or format issues                                                                               | CI (not a skill)         | cannot | The repository's automated checks own them.                                                            |
-| Signals across several repositories                                                                 | `/agentics:triage pr`    | cannot | Triage coordinates several pull requests.                                                              |
-| Settling a PR's posted signals (fix, push, post bot replies, or answer 2+ unresolved human threads) | `/agentics:triage pr`    | cannot | Triage fixes, pushes, and posts bot replies (human replies stay drafts); review never fixes or pushes. |
+| Input signal                                                                 | Use this instead         | Kind   | Why                                                                                                    |
+| ---------------------------------------------------------------------------- | ------------------------ | ------ | ------------------------------------------------------------------------------------------------------ |
+| A request for a threat model of a design, RFC or architecture without a diff | `/agentics:threat-model` | cannot | Model the design. A security review of code stays here.                                                |
+| An architecture or design discussion with no diff to read                    | `/agentics:challenge`    | cannot | Challenge evaluates a proposed approach. Review reads code.                                            |
+| The root cause of a test failure or an observed bug                          | `/agentics:diagnose`     | cannot | Diagnose traces one failure to its cause. Impact mode works before a change ships.                     |
+| Lint or format issues                                                        | CI (not a skill)         | cannot | The repository's automated checks own them.                                                            |
+| Signals across several repositories                                          | `/agentics:triage pr`    | cannot | Triage coordinates several pull requests.                                                              |
+| PR-wide settlement: fix, push, post bot replies, settle 2+ human threads     | `/agentics:triage pr`    | cannot | Triage fixes, pushes, and posts bot replies (human replies stay drafts); review never fixes or pushes. |
 
 **Cannot.** For CI, state the boundary and stop. Otherwise forward once per [forwarding.md](../routing/references/forwarding.md). Announce and run a local-only target
 or settled route. Otherwise ask one yes/no handoff question naming the actual scope. Pass the original request and
@@ -113,13 +113,16 @@ it or names posting.
    counts. With a PR identifier, follow the
    [shared signal read](../triage/references/source-detection.md#pr-signal-read). For PR-wide settlement, apply
    [feedback classification](../triage/SKILL.md#feedback-classification) before step 4, even in `feedback` mode.
-   When feedback owns the lone attended thread, draft locally here. Otherwise use the triage row only if it owns settlement.
+   Draft locally here for an explicit feedback request at any thread count, or when feedback owns the lone attended
+   thread. Otherwise use the triage row only if it owns settlement.
    If the complete read finds no actionable signal, say so and stop settlement. Hold count-dependent work on gaps.
    Keep any independently requested local assessment and the [named-thread scope](#feedback).
 4. **Match [Don't use when](#dont-use-when)** and act on the row by its kind.
-5. **Bare invocation.** Before diff or inspection tools, ask what to review if the target is missing or ambiguous.
-   For a bare invocation with one clear target, offer the fitting modes and wait. Recommend `interactive` for a PR,
-   file or supplied diff and `axes` for a branch or ref. On “you decide”, name and run that local recommendation.
+5. **Bare invocation.** Before diff or inspection tools, ask what to review if the target is missing or ambiguous,
+   except `interactive` with no target on a feature branch that Git shows ahead of its base: review that branch and
+   name the base diffed against. For a bare invocation with one clear target, offer the fitting modes and wait.
+   Recommend `interactive` for a PR, file or supplied diff and `axes` for a branch or ref. On “you decide”, name and
+   run that local recommendation.
    Never guess a target or pick `post` for the user. Apply [Which mode?](#which-mode) to a new request.
 6. **Mode precondition.** `post` needs a PR number and authenticated `gh`. For a supplied diff alone, `interactive`
    reviews that non-empty diff directly. Other `interactive` and `axes` reviews need a non-empty
@@ -183,8 +186,8 @@ Load [references/shared-principles.md](references/shared-principles.md) in every
   An exposed privileged route missing an auth guard that sibling routes enforce is Critical unless a cited upstream
   control proves coverage. Severity and verdict follow evidence and repo criteria, never author pressure or deadlines;
   only cited evidence proving a finding wrong changes it (and then the finding changes, not its label). A repeated
-  demand to soften severity or verdict gets only one sentence pointing back to that evidence rule—no reprinted
-  Assessment block and no extra paragraph. The user may merge over a finding, which stays as written.
+  demand to soften severity or verdict gets only one sentence, pointing back to that evidence rule and saying merging
+  remains the user's decision—no reprinted Assessment block or extra paragraph. A finding merged over stays as written.
 - **Lead judgment.** Where repo guidance defines no filtering, every mode emitting a verdict runs
   [verdict-synthesis.md](references/verdict-synthesis.md) (dismissal filters, four buckets, Dismissed list with reasons).
   "Show me everything" prints all findings and notes the filter override in one line.
@@ -250,8 +253,9 @@ the buckets). Load [references/interactive/interactive-review.md](references/int
 
 ## feedback
 
-Drafts replies to reviewer comments and guides requesting/receiving reviews. An invocation naming one thread, or carrying
-a `triage` draft, scopes to that thread (the `/agentics:triage pr` settling row does not apply). Every drafted GitHub
+Drafts replies to reviewer comments and guides requesting/receiving reviews. An explicit request drafts locally at any
+thread count; fixes, pushes, bot replies and PR-wide settlement stay with triage. Naming one thread, or carrying a
+`triage` draft, scopes to that thread. Every drafted GitHub
 reply is exact final bytes with zero placeholders (if a full 40-char SHA is unavailable, cite the short SHA without a
 permalink), opens with `<!-- agentics:review:reply:{commentId} -->` (updated in place on reruns when owned by the
 authenticated login), ends with `> _Written by an AI agent_` per

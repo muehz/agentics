@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { KOFFI_VERSION } from "../koffi-pin.ts";
+import { pinnedKoffiVersion } from "../koffi-pin.ts";
 
 type Image = { Id: string; Os: string; Architecture: string };
 type Dependency = {
@@ -101,7 +101,7 @@ const script =
     : mode === "shim-survivors"
       ? "cd /repo; export AGENTICS_SHIM_SUITE_CONTAINED=linux-namespace; exec node --test --test-reporter=tap --test-concurrency=1 .github/tools/src/evals/compare/shims/survivors.fixture.ts"
       : mode === "deps"
-        ? `node --version; npm --version; mkdir -p /tmp/home; npm install --prefix /install --ignore-scripts --no-audit --no-fund --save-exact koffi@${KOFFI_VERSION}; node -e 'const k=require("/install/node_modules/koffi"); if(k.version!=="${KOFFI_VERSION}") process.exit(3); console.log("koffi="+k.version)'`
+        ? `node --version; npm --version; mkdir -p /tmp/home; npm install --prefix /install --ignore-scripts --no-audit --no-fund --save-exact koffi@${pinnedKoffiVersion()}; node -e 'const k=require("/install/node_modules/koffi"); if(k.version!=="${pinnedKoffiVersion()}") process.exit(3); console.log("koffi="+k.version)'`
         : mode === "stdin"
           ? "cd /repo; export AGENTICS_STDIN_SUITE_CONTAINED=linux-namespace; exec node --test --test-reporter=tap --test-concurrency=1 .github/tools/src/evals/provider/stdin.test.ts .github/tools/src/evals/provider/stdin-ownership.test.ts"
           : mode === "provider"
@@ -125,7 +125,7 @@ function verifyDependency() {
   )[0];
   assert.equal(volume.Name, dependency!.volume);
   assert.equal(volume.Labels["agentics.posix.owner"], dependency!.owner);
-  assert.equal(volume.Labels["agentics.posix.koffi"], KOFFI_VERSION);
+  assert.equal(volume.Labels["agentics.posix.koffi"], pinnedKoffiVersion());
   assert.equal(dependency!.image, image.Id);
   return volume;
 }
@@ -149,7 +149,7 @@ try {
       volume: `agentics-posix-deps-${owner}`,
       owner,
       image: image.Id,
-      koffi: KOFFI_VERSION,
+      koffi: pinnedKoffiVersion(),
     };
     docker([
       "volume",
@@ -157,7 +157,7 @@ try {
       "--label",
       `agentics.posix.owner=${owner}`,
       "--label",
-      `agentics.posix.koffi=${KOFFI_VERSION}`,
+      `agentics.posix.koffi=${pinnedKoffiVersion()}`,
       dependency.volume,
     ]);
     verifyDependency();

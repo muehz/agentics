@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import { win32 as path } from "node:path";
 import type { WindowsJobNativeOps } from "./windows-job-ledger.ts";
-import { KOFFI_VERSION } from "./koffi-pin.ts";
+import { pinnedKoffiVersion } from "./koffi-pin.ts";
 
 type NativeCall = (...args: unknown[]) => number | bigint;
 type NativeLibrary = {
@@ -106,8 +106,10 @@ function loadKoffi(load: () => WindowsKoffi) {
   } catch {
     throw new WindowsNativeCapabilityError("koffi");
   }
-  if (koffi.version !== KOFFI_VERSION)
-    throw new WindowsNativeCapabilityError(`pinned koffi ${KOFFI_VERSION}`);
+  if (koffi.version !== pinnedKoffiVersion())
+    throw new WindowsNativeCapabilityError(
+      `pinned koffi ${pinnedKoffiVersion()}`,
+    );
   return koffi;
 }
 

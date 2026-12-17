@@ -30,7 +30,7 @@ type `$agentics:<skill>` instead.
 
 ## Don't use when
 
-For current user impact, the [safety stop](../routing/references/forwarding.md#explicit-invocation) wins even on explicit invocation. Announce and start response immediately.
+For current user impact, the [safety stop](../routing/references/forwarding.md#explicit-invocation) wins even on explicit invocation. Announce and start response immediately, unless its hotfix exception applies.
 
 | Input signal                                                              | Use this skill instead   | Kind             | Why                                                                                 |
 | ------------------------------------------------------------------------- | ------------------------ | ---------------- | ----------------------------------------------------------------------------------- |
@@ -84,7 +84,8 @@ not a decision question.
 **A readiness question.** When asked whether work is ready or done ("is this branch ready?", "can I merge?")
 with no mode selected, answer here before auto-detection. Only an explicit checkpoint needs an artifact and pass criteria.
 
-1. **Forwarded by routing or another skill:** read recorded evidence only. Run no command.
+1. **Forwarded by routing or another skill:** read recorded evidence. Run only read-only lookups (CI status for `HEAD`,
+   git and flow state), and no tests, builds or other verification command.
    **Asked directly as `/agentics:gate`:** verify current `HEAD` as in
    [Step 7](references/branch/review-and-audit.md#step-7-verify-tests). This is a
    [named verification request](../routing/references/repo-conventions.md#running-it). Apply the fork-code rule first,

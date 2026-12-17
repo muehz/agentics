@@ -476,7 +476,7 @@ function assertScopeJob(source: string): void {
   assert.ok(classify > setupNode, "scope classifier must follow setup-node");
   assert.match(job, /^          fetch-depth: 0$/m);
   assert.match(job, /^          persist-credentials: false$/m);
-  assert.match(job, /^          node-version: 26\.12\.1$/m);
+  assert.match(job, /^          node-version: 26\.13\.1$/m);
   assert.match(job, /^        id: classify$/m);
   assert.match(
     job,
@@ -727,8 +727,8 @@ function assertSummaryJob(source: string): void {
   );
   assert.match(
     job,
-    /^          node-version: 26\.12\.1$/m,
-    "summary must use Node 26.12.1",
+    /^          node-version: 26\.13\.1$/m,
+    "summary must use Node 26.13.1",
   );
   assert.doesNotMatch(
     job,
@@ -1142,7 +1142,7 @@ function assertGoProfileConversion(source: string): void {
     nodeIndex >= 0 && nodeIndex < convertIndex,
     "Go profile conversion needs pinned Node before conversion",
   );
-  assert.equal(report.steps[nodeIndex]!.with["node-version"], "26.12.1");
+  assert.equal(report.steps[nodeIndex]!.with["node-version"], "26.13.1");
   assert.doesNotMatch(
     source,
     /gocover-cobertura/,
@@ -1234,7 +1234,7 @@ function assertTypeScriptSuite(source: string): void {
   assert.ok(checkout >= 0 && node > checkout);
   assert.equal(job.steps[checkout]!.with["persist-credentials"], false);
   assert.equal(job.steps[checkout]!.with["fetch-depth"], 0);
-  assert.equal(job.steps[node]!.with["node-version"], "26.12.1");
+  assert.equal(job.steps[node]!.with["node-version"], "26.13.1");
   assertFixtureToolchain(job);
   assert.equal(
     job.env.GOTOOLCHAIN,
@@ -1425,7 +1425,7 @@ function assertEngineEvidence(jobs: Record<string, WorkflowJob>) {
   });
   assert.deepEqual(node, {
     uses: SETUP_NODE,
-    with: { "node-version": "26.12.1" },
+    with: { "node-version": "26.13.1" },
   });
   assert.deepEqual(download, {
     name: "Download weekly engine mutation results",
@@ -1598,7 +1598,7 @@ test("weekly evidence reports even partial attempts and publishes only a success
   });
   assert.deepEqual(node, {
     uses: SETUP_NODE,
-    with: { "node-version": "26.12.1" },
+    with: { "node-version": "26.13.1" },
   });
   assert.deepEqual(go, {
     uses: SETUP_GO,
@@ -2033,13 +2033,13 @@ function manifestProviderStep(source: string): WorkflowStep {
   assert.equal(repository.with.domain, "${{ matrix.domain }}");
   assert.equal(
     repository.env.AGX_NODE_SETUP,
-    "${{ matrix.domain == 'manifests' && '26.12.1' || '' }}",
+    "${{ matrix.domain == 'manifests' && '26.13.1' || '' }}",
   );
   const setup = job.steps.find((step) => step.id === "provider_node");
   assert.ok(setup, "the native manifest check must set up pinned Node");
   assert.equal(setup.uses, SETUP_NODE);
   assert.equal(setup.if, "matrix.domain == 'manifests'");
-  assert.equal(setup.with["node-version"], "26.12.1");
+  assert.equal(setup.with["node-version"], "26.13.1");
   assert.ok(job.steps.indexOf(setup) < job.steps.indexOf(repository));
   assert.ok(job.steps.indexOf(repository) < job.steps.indexOf(provider));
   const enabled = (
@@ -3159,7 +3159,7 @@ function assertTypeScriptCoverageReport(source: string): void {
   assert.equal(report.steps[0]?.uses, CHECKOUT);
   assert.equal(report.steps[0]?.with["persist-credentials"], false);
   assert.equal(report.steps[1]?.uses, SETUP_NODE);
-  assert.equal(report.steps[1]?.with["node-version"], "26.12.1");
+  assert.equal(report.steps[1]?.with["node-version"], "26.13.1");
   const download = report.steps.find(
     (step) => step.name === "Download shard LCOV reports",
   )!;
@@ -3421,7 +3421,7 @@ function assertEvalsCoverageJob(source: string): void {
   );
   assert.deepEqual(
     node,
-    { uses: SETUP_NODE, with: { "node-version": "26.12.1" } },
+    { uses: SETUP_NODE, with: { "node-version": "26.13.1" } },
     "the engine coverage job must use the pinned Node",
   );
   assert.equal(
@@ -3649,7 +3649,7 @@ test("negative: the engine coverage guard names each weakened part of the job", 
     ],
     [
       "another Node",
-      "node-version: 26.12.1",
+      "node-version: 26.13.1",
       "node-version: 24",
       /must use the pinned Node/,
     ],
@@ -5308,7 +5308,7 @@ test("a full native run writes, uploads and inventories one receipt per leg; a p
   });
   assert.deepEqual(node, {
     uses: SETUP_NODE,
-    with: { "node-version": "26.12.1" },
+    with: { "node-version": "26.13.1" },
   });
   assert.deepEqual(download, {
     name: "Download the engine receipts",
@@ -6580,8 +6580,8 @@ function assertAntigravityNativeJob(source: string): void {
   );
   assert.equal(
     job.steps[setupNode]!.with["node-version"],
-    "26.12.1",
-    "validate-antigravity-native must use Node 26.12.1",
+    "26.13.1",
+    "validate-antigravity-native must use Node 26.13.1",
   );
   assert.doesNotMatch(
     activeJob,
@@ -6688,7 +6688,7 @@ test("negative: validate-antigravity-native guard rejects checksum, URL, curl-pi
 });
 
 // Jobs that run repository modules without a Node setup of their own. Each
-// needs Node 26.12.1 for the TypeScript modules the later steps start.
+// needs Node 26.13.1 for the TypeScript modules the later steps start.
 const MODULE_NODE_JOBS = [
   "pr-version-fields",
   "validate-antigravity-native",
@@ -6700,7 +6700,7 @@ const MODULE_NODE_JOBS = [
   "validate-windows-dispatch",
   "native-hook-smoke",
 ] as const;
-const MODULE_NODE_VERSION = "26.12.1";
+const MODULE_NODE_VERSION = "26.13.1";
 const NATIVE_NODE_ARCHITECTURE =
   "${{ matrix.os == 'windows-11-arm' && 'arm64' || '' }}";
 function moduleNodeStep(id: string): string {
@@ -6750,7 +6750,7 @@ function replaceModuleJob(
   return source.replace(job, () => edit(job));
 }
 
-test("module jobs set up Node 26.12.1 after checkout and before their first run", () => {
+test("module jobs set up Node 26.13.1 after checkout and before their first run", () => {
   const source = readWorkflow();
   assertModuleNodeSetup(source);
   for (const id of MODULE_NODE_JOBS) {

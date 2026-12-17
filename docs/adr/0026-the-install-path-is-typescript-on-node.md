@@ -51,3 +51,9 @@ run before Node exists.
 Once the eval engine merged into `.github/tools`, `engines.node` standardized on `>=26.12.1` across the root
 `package.json` and `.github/tools/package.json`. The untested Node 22 and 24 floor alternatives were dropped so the
 declared range matches the Node 26 line verified in CI and cloud bootstrap.
+
+## Update (2026-12-16, Node 26.13.1)
+
+The floor and the pinned version moved to 26.13.1, because semantic-release 26 requires Node `>=26.13` and 26.13.1 is
+the security release of that line. winget offers it as `OpenJS.NodeJS.LTS`; the `OpenJS.NodeJS` package stops at
+26.12.1. This replaces the 26-line floor and the winget constraint recorded above.
