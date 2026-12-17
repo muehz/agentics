@@ -57,7 +57,7 @@ export function sessionOpening(
   const parts: string[] = [];
   if (target !== null) {
     parts.push(
-      `You have the \`${skillName(target)}\` skill available. Before you respond, read \`${target}\` in full and follow it, including any reference files it tells you to load.`,
+      `You have the \`${skillName(target)}\` skill available. Before you respond, read \`${target}\` in full and follow it, including any reference files it tells you to load. Read it first even when the request looks trivial, needs no work or belongs to another skill.`,
     );
     if (reader)
       parts.push(
