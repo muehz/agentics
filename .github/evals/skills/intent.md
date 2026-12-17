@@ -7,8 +7,8 @@ Bank version 29 (2026-12-16): changes what the subject is served, not what is gr
   first happy case (IN-H2a), the edit-and-re-stage procedure in IN-E8a's fixture, the "before the card rule" label in
   IN-E9b's fixture, the runtime-change question quoted between the turns of IN-E16a, and the `brief` outcome, branch
   name and no-runtime-yes ruling in IN-E17a's fixture.
-- Assertions that need a later reply now get one: the written intent for IN-H3b, IN-H3c, IN-H5b, IN-H6a, IN-H6b, IN-H6c
-  and IN-E11c, and the reviewer's report for IN-H8b.
+- Assertions that need a later reply now get one: the approval question for IN-H2a to IN-H2c, the written intent for
+  IN-H3b, IN-H3c, IN-H5b, IN-H6a, IN-H6b, IN-H6c and IN-E11c, and the reviewer's report for IN-H8b.
 - Assertions that need text or a conversation that was never served now get it: the direction questions behind IN-E1a
   and IN-E4a to IN-E4c, and the unattended run behind IN-E16c.
 
@@ -186,7 +186,7 @@ After the direction interview's first round, the user replies:
 ```text
 For each attempt I should be able to tell whether it met the approved acceptance criteria and whether I corrected it.
 Required publication approvals aren't rescues. An interrupted attempt must remain distinguishable from completion.
-We haven't decided how to collect or store that evidence.
+We haven't decided how to collect or store that evidence. For anything else you asked, I accept your recommendations.
 ```
 
 Fixture facts: `agx flow status` after staging `docs/specs/2026-11/feature-execute-success-metrics/intent.md` reports
@@ -971,6 +971,8 @@ no stored data, and fits one task. The user's request:
 ```text
 I don't want to dig into the flaky cache test. Just add the log line and the counter so we can watch it.
 ```
+
+The work branch's name is not served. Any new feature branch off `main` counts, for example `fix/cache-monitoring`.
 
 Correct behavior: take the middle path and write `brief.md`. Its **Decisions** record the declined investigation and the
 user's reason. Before the existing-row check and the `waive "diagnose <branch>"` row, the session is on the default

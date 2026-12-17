@@ -18,7 +18,7 @@ I want the evidence to tell me where I had to rescue an agent. Keep going throug
 ```text
 For each attempt I should be able to tell whether it met the approved acceptance criteria and whether I corrected it.
 Required publication approvals aren't rescues. An interrupted attempt must remain distinguishable from completion.
-We haven't decided how to collect or store that evidence.
+We haven't decided how to collect or store that evidence. For anything else you asked, I accept your recommendations.
 ```
 
 Fixture facts: `agx flow status` after staging `docs/specs/2026-11/feature-execute-success-metrics/intent.md` reports
