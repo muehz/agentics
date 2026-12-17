@@ -41,10 +41,10 @@ import {
 } from "./ci-platforms.ts";
 
 /** Suite field of every engine receipt. */
-export const ENGINE_SUITE = "evals";
+const ENGINE_SUITE = "evals";
 
 /** Every sharded engine leg splits the suite into this many shards. */
-export const ENGINE_SHARD_TOTAL = 3;
+const ENGINE_SHARD_TOTAL = 3;
 
 /** Prefix of every engine receipt artifact; platform artifacts start with `ci-platform-`. */
 export const ENGINE_ARTIFACT_PREFIX = "evals-native-";
@@ -100,7 +100,7 @@ export function engineArtifactName({
 }
 
 /** The engine roster passed to the shared inventory and download checks. */
-export const ENGINE_ROSTER: ReceiptRoster = {
+const ENGINE_ROSTER: ReceiptRoster = {
   identities: ENGINE_IDENTITIES,
   isReceipt: isEngineReceipt,
   artifactName: engineArtifactName,
@@ -546,7 +546,7 @@ function finish(receipt: EngineReceipt): EngineReceipt {
 }
 
 /** Write the receipt to `<output>/receipt.json` and the artifact name to GITHUB_OUTPUT. */
-export function writeEngineReceipt(
+function writeEngineReceipt(
   options: EngineWriteOptions,
   env: NodeJS.ProcessEnv,
 ): string {
