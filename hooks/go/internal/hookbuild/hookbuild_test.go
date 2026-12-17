@@ -210,7 +210,7 @@ func TestMakefileBuildsTheLauncher(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := strings.ReplaceAll(string(data), "\r\n", "\n")
-	text = strings.ReplaceAll(text, "\\n", " ")
+	text = strings.ReplaceAll(text, "\\\n", " ")
 	lines := strings.Split(text, "\n")
 	expand := makeVars(lines)
 	const recipe = "\tGOOS=windows GOARCH=amd64 $(GO) build $(BUILDOPTS) -o $@ ./cmd/launcher"
