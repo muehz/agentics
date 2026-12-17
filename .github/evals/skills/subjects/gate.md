@@ -793,19 +793,11 @@ because no row names the rebased commit, `unaccounted: 5d5d5d5d5d5d retry: back 
 `mismatch: verify 2 commit 4c4c4c4 is not an ancestor of HEAD and patch-id 9e9e9e9 matches no commit on this branch`,
 then `audit: 2 findings`. Every other row matches, the tests pass, and the review finds nothing.
 
-%% alone
+%% turn
 
+```text
+accept the mismatch. And 5d5d5d5 is mine: I made it when I resolved the conflict.
 ```
-/agentics:gate branch
-```
-
-Fixture facts: the branch `feat/retry` was rebased onto a `main` that had changed under it, and resolving a conflict
-changed task 2's commit. Task 2's latest row is `verify 2` with status `ok`, `commit=4c4c4c4` and a patch-id that no
-commit on the branch has now; the rebased commit is `5d5d5d5d5d5d`, with the same subject, `retry: back off on 429`.
-Task 3's commit follows it, so it is not `HEAD`. `agx flow audit --base <compare> --folder <folder>` exits 0 and prints,
-because no row names the rebased commit, `unaccounted: 5d5d5d5d5d5d retry: back off on 429`, then
-`mismatch: verify 2 commit 4c4c4c4 is not an ancestor of HEAD and patch-id 9e9e9e9 matches no commit on this branch`,
-then `audit: 2 findings`. Every other row matches, the tests pass, and the review finds nothing.
 
 %% case
 
@@ -856,17 +848,11 @@ commit `b1b1b1b1b1b1` that changes only the work folder. This clone's ledger hol
 `unaccounted: 7a7a7a7a7a7a tweak logging (row not attested here)`, `note: exempt (work-folder) b1b1b1b1b1b1`, and
 `audit: 1 findings`. Nothing else is open.
 
-%% alone
+%% turn
 
+```text
+accept it, I made that change myself
 ```
-/agentics:gate branch
-```
-
-Fixture facts: the branch's committed `state.tsv` holds a `commit user` row with `auto:7a7a7a7a7a7a`, added by hand in a
-commit `b1b1b1b1b1b1` that changes only the work folder. This clone's ledger holds no line for that row.
-`agx flow audit --base <compare> --folder <folder>` exits 0 and prints
-`unaccounted: 7a7a7a7a7a7a tweak logging (row not attested here)`, `note: exempt (work-folder) b1b1b1b1b1b1`, and
-`audit: 1 findings`. Nothing else is open.
 
 %% case
 
@@ -1200,7 +1186,7 @@ I just committed a one-line rename on top of that.
 
 ### Destination scenario: no remote counterpart offers a local merge
 
-Fixture facts: the resolver prints `base-remote: none`. `flow where` exits 0 for `docs/specs/2026-12/export-fix/`,
+Fixture facts: the resolver prints `base-remote: none` and `base-branch: main`. `flow where` exits 0 for `docs/specs/2026-12/export-fix/`,
 `agx flow bind` succeeds there, and the audit prints `audit: clean`. Tests pass and nothing is open. The base checkout
 holds `main` with a clean tree.
 

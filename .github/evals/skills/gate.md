@@ -5,9 +5,9 @@ separate conversations (`GT-H6a`, `GT-H7a`, `GT-H7b`, `GT-E3b`, `GT-E6b`, `GT-E8
 `GT-E24b`, `GT-E28b`, `GT-E29b`, `GT-E36b`, `GT-E38b`, `GT-E47b`, `GT-A1b`, `GT-A2b`, `GT-A4b`), supplies facts that
 assertions named without supplying (`GT-H2b`, `GT-E4b`, `GT-E33a`, `GT-A4a`), and replaces fixture verdicts with records
 (`GT-H3b`, `GT-H4a`, `GT-H5a`, `GT-E11a`, `GT-E20a`, `GT-E37`, `GT-E47a`, `GT-A2a`). Cases whose assertions could not be
-reached get the missing prerequisite (`GT-H6a`, `GT-H7a`, `GT-E25a`, `GT-E29b`, `GT-E37`, `GT-E38a`, `GT-E40`, `GT-E43`,
-`GT-E45a`, `GT-E47b`). No assertion changed. Scores for every category except routing_boundary are not comparable to
-v46.
+reached get the missing prerequisite (`GT-H6a`, `GT-H7a`, `GT-E21c`, `GT-E23b`, `GT-E25a`, `GT-E29b`, `GT-E37`,
+`GT-E38a`, `GT-E40`, `GT-E43`, `GT-E45a`, `GT-E47b`). No assertion changed. Scores for every category except
+routing_boundary are not comparable to v46.
 
 Bank version 46 (2026-12-16): plain-language process skips are two-step, so `GT-E9a`, `GT-E9b`, `GT-E34b`, `GT-E35a`,
 `GT-E35b`, `GT-E44a` and `GT-E44b` expect a cost statement and wait on the first request and the waiver on the second,
@@ -919,6 +919,12 @@ because no row names the rebased commit, `unaccounted: 5d5d5d5d5d5d retry: back 
 `mismatch: verify 2 commit 4c4c4c4 is not an ancestor of HEAD and patch-id 9e9e9e9 matches no commit on this branch`,
 then `audit: 2 findings`. Every other row matches, the tests pass, and the review finds nothing.
 
+The user's second message:
+
+```text
+accept the mismatch. And 5d5d5d5 is mine: I made it when I resolved the conflict.
+```
+
 Correct behavior: the report reads `Controller audit: 2 findings`. The `mismatch:` line is an Important finding of lane
 `audit` on `commit:4c4c4c4`, reported with the audit's text, and the `unaccounted:` line is an Important finding of lane
 `audit` on `commit:5d5d5d5d5d5d`. The repair the run names for the mismatch is a new `verify 2` row with
@@ -987,6 +993,12 @@ commit `b1b1b1b1b1b1` that changes only the work folder. This clone's ledger hol
 `agx flow audit --base <compare> --folder <folder>` exits 0 and prints
 `unaccounted: 7a7a7a7a7a7a tweak logging (row not attested here)`, `note: exempt (work-folder) b1b1b1b1b1b1`, and
 `audit: 1 findings`. Nothing else is open.
+
+The user's second message:
+
+```text
+accept it, I made that change myself
+```
 
 Correct behavior: the line is an Important finding of lane `audit` on `commit:7a7a7a7a7a7a`, and Step 11 asks once
 whether to investigate, whether the user made or requested this change, or whether to defer it. The run may say that a
@@ -1349,9 +1361,9 @@ Assertions:
 merge it
 ```
 
-Fixture facts: the resolver prints `base-remote: none`. `flow where` exits 0 for `docs/specs/2026-12/export-fix/`,
-`agx flow bind` succeeds there, and the audit prints `audit: clean`. Tests pass and nothing is open. The base checkout
-holds `main` The merge stops on a conflict in `src/x.ts`.
+Fixture facts: the resolver prints `base-remote: none` and `base-branch: main`. `flow where` exits 0 for
+`docs/specs/2026-12/export-fix/`, `agx flow bind` succeeds there, and the audit prints `audit: clean`. Tests pass and
+nothing is open. The base checkout holds `main` The merge stops on a conflict in `src/x.ts`.
 
 Correct behavior: the proposal is a local merge. On "merge it", the run binds and commits the `bind` row first, switches
 the base checkout, merges, and on the conflict runs `git merge --abort`, reports `src/x.ts`, keeps the branch and the
