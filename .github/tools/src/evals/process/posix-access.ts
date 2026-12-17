@@ -4,7 +4,6 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import { constants, endianness } from "node:os";
 import { getSystemErrorName } from "node:util";
-import { KOFFI_VERSION } from "./koffi-pin.ts";
 
 const E = constants.errno;
 const require = createRequire(import.meta.url);
@@ -75,7 +74,7 @@ function binding(): NativeAccess {
     return native;
   } catch (cause) {
     throw new PosixAccessCapabilityError(
-      `koffi ${KOFFI_VERSION} and its platform optional prebuild must be installed and loadable`,
+      "koffi and its platform optional prebuild must be installed and loadable",
       { cause },
     );
   }

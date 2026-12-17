@@ -881,10 +881,6 @@ test(
     );
     try {
       fs.copyFileSync(modulePath, join(isolated, "access.ts"));
-      fs.copyFileSync(
-        fileURLToPath(new URL("../platform/koffi-pin.ts", import.meta.url)),
-        join(isolated, "koffi-pin.ts"),
-      );
       fs.writeFileSync(join(isolated, "package.json"), '{"type":"module"}');
       const script = `import assert from 'node:assert/strict';
       const m = await import(${JSON.stringify(new URL("file:" + join(isolated, "access.ts")).href)});

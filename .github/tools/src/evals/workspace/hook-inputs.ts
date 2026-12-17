@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { closeSync, constants, fstatSync, readSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, parse, sep } from "node:path";
-import { KOFFI_VERSION } from "../platform/koffi-pin.ts";
+import { pinnedKoffiVersion } from "../platform/koffi-pin.ts";
 import { resolveWindowsSystemRoot } from "../platform/windows-koffi.ts";
 import { readBounded, type OpenedFile } from "../storage/read.ts";
 import {
@@ -258,7 +258,7 @@ function openDirectory(raw: string) {
         (!windows || !/[. ]$/.test(name)),
     );
   const k: Koffi = createRequire(import.meta.url)("koffi");
-  check(k.version === KOFFI_VERSION);
+  check(k.version === pinnedKoffiVersion());
   let dir = windows ? windowsVolume(k, volume) : darwinVolume(k);
   try {
     const ancestors = [dir.id];

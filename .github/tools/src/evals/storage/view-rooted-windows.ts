@@ -5,7 +5,7 @@ import {
   queryWindowsFullPaths,
   WindowsFullPathCapabilityError,
 } from "../platform/windows-full-path.ts";
-import { KOFFI_VERSION } from "../process/koffi-pin.ts";
+import { pinnedKoffiVersion } from "../process/koffi-pin.ts";
 
 type NativeCall = (...args: unknown[]) => number;
 type WindowsKoffi = Pick<
@@ -56,7 +56,7 @@ export class RootedPublicationCapabilityError extends Error {
 
 function loadKoffi(): WindowsKoffi {
   const koffi: typeof import("koffi") = require("koffi");
-  if (koffi.version !== KOFFI_VERSION)
+  if (koffi.version !== pinnedKoffiVersion())
     throw new Error("unexpected koffi version");
   return koffi;
 }
@@ -242,9 +242,7 @@ export function loadRootedWindows({
     koffi = load();
     library = koffi.load(win32.join(systemRoot, "System32", "ntdll.dll"));
   } catch {
-    throw new RootedPublicationCapabilityError(
-      `koffi ${KOFFI_VERSION} or ntdll could not load`,
-    );
+    throw new RootedPublicationCapabilityError("koffi or ntdll could not load");
   }
   const layout = nativeLayout(koffi);
   const { pointerSize, putPointer, getPointer } = layout;

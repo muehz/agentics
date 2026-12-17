@@ -16,7 +16,7 @@ import {
   type DarwinProcessOps,
 } from "./posix-darwin-native.ts";
 import { darwinPsDeps } from "./darwin-ps.ts";
-import { KOFFI_VERSION } from "./koffi-pin.ts";
+import { pinnedKoffiVersion } from "./koffi-pin.ts";
 
 export interface DarwinLibc {
   func(signature: string): (...args: any[]) => number;
@@ -443,9 +443,9 @@ function loadDarwinNativeCandidate() {
       "requires a captured Darwin little-endian profile",
     );
   const koffi: typeof import("koffi") = createRequire(import.meta.url)("koffi");
-  if (koffi.version !== KOFFI_VERSION)
+  if (koffi.version !== pinnedKoffiVersion())
     throw new PosixProcessCapabilityError(
-      `requires pinned koffi ${KOFFI_VERSION}`,
+      `requires pinned koffi ${pinnedKoffiVersion()}`,
     );
   return createDarwinNative(
     createDarwinLibcOps(

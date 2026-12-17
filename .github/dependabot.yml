@@ -56,8 +56,7 @@ updates:
       prefix: "chore(deps)"
     # A dependency joins the first group it matches. The release packages run in
     # the job that holds the App token, so they are reviewed apart from the dev
-    # tooling. koffi is in no group: its version is also declared in koffi-pin.ts,
-    # so its bump needs a source edit and would block a grouped pull request.
+    # tooling.
     groups:
       npm-release-major:
         patterns:
@@ -77,15 +76,11 @@ updates:
       npm-major:
         patterns:
           - "*"
-        exclude-patterns:
-          - "koffi"
         update-types:
           - "major"
       npm-minor-patch:
         patterns:
           - "*"
-        exclude-patterns:
-          - "koffi"
         update-types:
           - "minor"
           - "patch"

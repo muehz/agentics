@@ -21,7 +21,7 @@ import { createRequire } from "node:module";
 import { delimiter, dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, test, type TestContext } from "node:test";
-import { KOFFI_VERSION } from "../../process/koffi-pin.ts";
+import { pinnedKoffiVersion } from "../../process/koffi-pin.ts";
 import { lookPath } from "../../process/resolve.ts";
 import { extractProviderOutput } from "../../provider/response-core.ts";
 import {
@@ -111,7 +111,7 @@ test("installer prerequisite: actual native lookPath and pinned POSIX access", (
   if (process.platform === "linux")
     assert.equal(
       createRequire(import.meta.url)("koffi").version,
-      KOFFI_VERSION,
+      pinnedKoffiVersion(),
     );
   const git = find("git");
   assert.ok(isAbsolute(git));
