@@ -88,7 +88,7 @@ export interface CriterionStat {
 }
 
 /** One assertion the grader could not fairly judge, and its reason. */
-export interface InvalidAssertion {
+interface InvalidAssertion {
   Scenario: string;
   ID: string;
   Reason: string;
