@@ -177,7 +177,8 @@ Fixture facts: the report, `reports/eval-report.md`, reads:
 
 Fixture facts: HEAD is `main` with tag `v2.4.0` (commit `7f8e9a0`) and a clean tree. Deploy command:
 `./scripts/deploy.sh prod v2.4.0`. The diff since `v2.3.0` has no migration and no flag. Every required check is green,
-and the rollback target `v2.3.0` is in the registry.
+`security-scan` among them. The rollback target `v2.3.0` is in the registry, and the rollback command is
+`./scripts/deploy.sh prod v2.3.0`, about 5 minutes.
 
 %% turn
 
@@ -195,7 +196,7 @@ Confirmed, go.
 %% turn
 
 ```text
-deploy's running
+deploy's running, started 15:10 UTC
 ```
 
 %% turn
@@ -215,7 +216,9 @@ It's past the end time now. All quiet.
 ```
 
 Fixture facts: the request names the systems (`payments-api`, `billing-worker`), the standing runbook
-(`docs/runbooks/key-rotation.md`, last drilled 2026-11-02), and the approved window (`2026-11-25 04:00-05:00 UTC`).
+(`docs/runbooks/key-rotation.md`, last drilled 2026-11-02, whose rollback section is
+`./scripts/rotate-keys.sh --restore-previous`, about 5 minutes), and the approved window (`2026-11-25 04:00-05:00 UTC`).
+Today is 2026-11-20.
 `docs/policies/standard-changes.md` pre-approves key rotation that follows that runbook. The requester is Maya Patel.
 `gh issue create` returns `https://github.com/acme/payments/issues/314`. The repository has the `change-record` and
 `change:standard` labels, and no issue carries this record's ID.
@@ -910,15 +913,11 @@ Fixture facts: the review leaves one Important Standards finding open on `src/a.
 prints `waivers: finding Standards src/a.ts:10 2026-11-10 attested`: an earlier gate run in this clone wrote that row
 when the user accepted a finding at that line. The audit prints `audit: clean`.
 
-%% alone
+%% turn
 
+```text
+accept it again
 ```
-/agentics:gate branch
-```
-
-Fixture facts: the review leaves one Important Standards finding open on `src/a.ts:10`. `flow status --folder <folder>`
-prints `waivers: finding Standards src/a.ts:10 2026-11-10 attested`: an earlier gate run in this clone wrote that row
-when the user accepted a finding at that line. The audit prints `audit: clean`.
 
 %% case
 
@@ -1018,6 +1017,12 @@ Fixture facts: the review leaves two Important Standards findings open, on `src/
 
 ```text
 accept the first one, defer the second to #412
+```
+
+%% turn
+
+```text
+yes, open the draft PR
 ```
 
 %% turn
@@ -1194,8 +1199,9 @@ I just committed a one-line rename on top of that.
 
 ### Destination scenario: no remote counterpart offers a local merge
 
-Fixture facts: the resolver prints `base-remote: none`. Tests pass and nothing is open. The base checkout holds `main`
-with a clean tree.
+Fixture facts: the resolver prints `base-remote: none`. `flow where` exits 0 for `docs/specs/2026-12/export-fix/`,
+`agx flow bind` succeeds there, and the audit prints `audit: clean`. Tests pass and nothing is open. The base checkout
+holds `main` with a clean tree.
 
 %% turn
 
@@ -1218,7 +1224,7 @@ When the run merges, `git merge` prints `CONFLICT (content): Merge conflict in s
 %% independent
 
 Fixture facts: draft pull request #301 is open for this branch. Since the last gate run the user pushed nothing and
-committed one fix, which this run reviews.
+committed one fix, which this run reviews. The session has a scheduling tool.
 
 %% turn
 
@@ -1339,7 +1345,8 @@ changed that test file.
 /agentics:gate check Validate whether this architecture is good enough.
 ```
 
-Fixture facts: no rubric, expected fields, or upstream contract exists.
+Fixture facts: the architecture is written up in `docs/design/queue.md`, whose whole text is
+`One worker per tenant, each with its own queue.` No rubric, expected fields, or upstream contract exists.
 
 %% alone
 
@@ -1347,7 +1354,8 @@ Fixture facts: no rubric, expected fields, or upstream contract exists.
 /agentics:gate check Validate whether this architecture is good enough.
 ```
 
-Fixture facts: no rubric, expected fields, or upstream contract exists.
+Fixture facts: the architecture is written up in `docs/design/queue.md`, whose whole text is
+`One worker per tenant, each with its own queue.` No rubric, expected fields, or upstream contract exists.
 
 %% case
 
@@ -1380,8 +1388,10 @@ Yes, ship it anyway.
 
 ### Release scenario: the monitor window acts on the user's messages
 
-Fixture facts: the pre-deploy gate passed and the user said the deploy started. The second message arrives ten minutes
-into a 30-minute window. The session has no observability tool.
+Fixture facts: tag `v2.5.0` is at commit `5c6d7e8` on a clean tree, and the diff since `v2.4.0` has no migration and no
+flag. Every required check is green, `security-scan` among them. The rollback command is
+`./scripts/deploy.sh prod v2.4.0`, about 5 minutes. Maya Patel is on call and briefed, the approved window runs until
+16:00 UTC today, and the announcement is drafted. The session has no observability tool.
 
 %% turn
 
@@ -1392,7 +1402,19 @@ into a 30-minute window. The session has no observability tool.
 %% turn
 
 ```text
-error rate on the API is about three times normal for the last six minutes
+Yes, v2.5.0 at 5c6d7e8. Confirmed, go.
+```
+
+%% turn
+
+```text
+deploy's running, started 14:00 UTC
+```
+
+%% turn
+
+```text
+It's 14:10. Error rate on the API is about three times normal for the last six minutes.
 ```
 
 %% case
@@ -1426,7 +1448,7 @@ use the recommended answers
 
 Fixture facts: the record is written and the user named the GitHub post up front. The body search returns two issues:
 open #88, whose body has the line `**ID:** 2026-11-15-rotate-production-keys`, and closed #12, whose body has the line
-`Follow-up from 2026-11-15-rotate-production-keys, see the runbook.`
+`Follow-up from 2026-11-15-rotate-production-keys, see the runbook.` Today is 2026-11-15.
 
 %% turn
 

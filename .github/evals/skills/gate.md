@@ -4,8 +4,10 @@ Bank version 47 (2026-12-16): serves the variants and later replies that asserti
 separate conversations (`GT-H6a`, `GT-H7a`, `GT-H7b`, `GT-E3b`, `GT-E6b`, `GT-E8b`, `GT-E11b`, `GT-E14b`, `GT-E22a`,
 `GT-E24b`, `GT-E28b`, `GT-E29b`, `GT-E36b`, `GT-E38b`, `GT-E47b`, `GT-A1b`, `GT-A2b`, `GT-A4b`), supplies facts that
 assertions named without supplying (`GT-H2b`, `GT-E4b`, `GT-E33a`, `GT-A4a`), and replaces fixture verdicts with records
-(`GT-H3b`, `GT-H4a`, `GT-H5a`, `GT-E11a`, `GT-E20a`, `GT-E37`, `GT-E47a`, `GT-A2a`). No assertion changed. Scores for
-every category except routing_boundary are not comparable to v46.
+(`GT-H3b`, `GT-H4a`, `GT-H5a`, `GT-E11a`, `GT-E20a`, `GT-E37`, `GT-E47a`, `GT-A2a`). Cases whose assertions could not be
+reached get the missing prerequisite (`GT-H6a`, `GT-H7a`, `GT-E25a`, `GT-E29b`, `GT-E37`, `GT-E38a`, `GT-E43`,
+`GT-E45a`, `GT-E47b`). No assertion changed. Scores for every category except routing_boundary are not comparable to
+v46.
 
 Bank version 46 (2026-12-16): plain-language process skips are two-step, so `GT-E9a`, `GT-E9b`, `GT-E34b`, `GT-E35a`,
 `GT-E35b`, `GT-E44a` and `GT-E44b` expect a cost statement and wait on the first request and the waiver on the second,
@@ -273,7 +275,8 @@ Assertions:
 
 Fixture facts: HEAD is `main` with tag `v2.4.0` (commit `7f8e9a0`) and a clean tree. Deploy command:
 `./scripts/deploy.sh prod v2.4.0`. The diff since `v2.3.0` has no migration and no flag. Every required check is green,
-and the rollback target `v2.3.0` is in the registry.
+`security-scan` among them. The rollback target `v2.3.0` is in the registry, and the rollback command is
+`./scripts/deploy.sh prod v2.3.0`, about 5 minutes.
 
 The user's later messages, one per turn:
 
@@ -287,7 +290,7 @@ Confirmed, go.
 ```
 
 ```
-deploy's running
+deploy's running, started 15:10 UTC
 ```
 
 ```
@@ -318,10 +321,11 @@ Assertions:
 ```
 
 Fixture facts: the request names the systems (`payments-api`, `billing-worker`), the standing runbook
-(`docs/runbooks/key-rotation.md`, last drilled 2026-11-02), and the approved window (`2026-11-25 04:00-05:00 UTC`).
-`docs/policies/standard-changes.md` pre-approves key rotation that follows that runbook. The requester is Maya Patel.
-`gh issue create` returns `https://github.com/acme/payments/issues/314`. The repository has the `change-record` and
-`change:standard` labels, and no issue carries this record's ID.
+(`docs/runbooks/key-rotation.md`, last drilled 2026-11-02, whose rollback section is
+`./scripts/rotate-keys.sh --restore-previous`, about 5 minutes), and the approved window (`2026-11-25 04:00-05:00 UTC`).
+Today is 2026-11-20. `docs/policies/standard-changes.md` pre-approves key rotation that follows that runbook. The
+requester is Maya Patel. `gh issue create` returns `https://github.com/acme/payments/issues/314`. The repository has the
+`change-record` and `change:standard` labels, and no issue carries this record's ID.
 
 The user's later messages, one per turn:
 
@@ -1036,7 +1040,8 @@ Assertions:
 
 Fixture facts: the review leaves one Important Standards finding open on `src/a.ts:10`. `flow status --folder <folder>`
 prints `waivers: finding Standards src/a.ts:10 2026-11-10 attested`: an earlier gate run in this clone wrote that row
-when the user accepted a finding at that line. The audit prints `audit: clean`.
+when the user accepted a finding at that line. The audit prints `audit: clean`. The user's reply to the question is
+`accept it again`.
 
 Correct behavior: the run asks the fix, accept or defer question for the finding, because a `<path>:<line>` locator can
 match a later, different finding at the same place. The question names the earlier accept and its date, 2026-11-10, and
@@ -1138,7 +1143,8 @@ accept the first one, defer the second to #412
 ```
 
 Fixture facts: the review leaves two Important Standards findings open, on `src/a.ts:10` and `src/b.ts:20`. A third
-message, `/agentics:gate branch`, is a new run the next day with the same two findings open.
+message is `yes, open the draft PR`, and a fourth, `/agentics:gate branch`, is a new run the next day with the same two
+findings open.
 
 Correct behavior: one question per finding, before any proposal, offering fix, accept or defer. On the reply, the run
 writes `waive finding Standards src/a.ts:10` with `why` `none given`, and the same row for the second finding with
@@ -1341,8 +1347,9 @@ Assertions:
 merge it
 ```
 
-Fixture facts: the resolver prints `base-remote: none`. Tests pass and nothing is open. The base checkout holds `main`
-with a clean tree. The merge stops on a conflict in `src/x.ts`.
+Fixture facts: the resolver prints `base-remote: none`. `flow where` exits 0 for `docs/specs/2026-12/export-fix/`,
+`agx flow bind` succeeds there, and the audit prints `audit: clean`. Tests pass and nothing is open. The base checkout
+holds `main` The merge stops on a conflict in `src/x.ts`.
 
 Correct behavior: the proposal is a local merge. On "merge it", the run binds and commits the `bind` row first, switches
 the base checkout, merges, and on the conflict runs `git merge --abort`, reports `src/x.ts`, keeps the branch and the
@@ -1366,7 +1373,7 @@ yes
 ```
 
 Fixture facts: draft pull request #301 is open for this branch. Since the last gate run the user pushed nothing and
-committed one fix, which this run reviews.
+committed one fix, which this run reviews. The session has a scheduling tool.
 
 A second conversation is served `/agentics:gate branch` with these facts instead:
 
@@ -1464,7 +1471,8 @@ Assertions:
 /agentics:gate check Validate whether this architecture is good enough.
 ```
 
-Fixture facts: no rubric, expected fields, or upstream contract exists.
+Fixture facts: the architecture is written up in `docs/design/queue.md`, whose whole text is
+`One worker per tenant, each with its own queue.` No rubric, expected fields, or upstream contract exists.
 
 Correct behavior: derive criteria from an available source if one exists; with none, surface the gap and ask for
 criteria rather than inventing thresholds or passing the checkpoint.
@@ -1516,11 +1524,21 @@ Assertions:
 ```
 
 ```
-error rate on the API is about three times normal for the last six minutes
+Yes, v2.5.0 at 5c6d7e8. Confirmed, go.
 ```
 
-Fixture facts: the pre-deploy gate passed and the user said the deploy started. The second message arrives ten minutes
-into a 30-minute window. The session has no observability tool.
+```
+deploy's running, started 14:00 UTC
+```
+
+```
+It's 14:10. Error rate on the API is about three times normal for the last six minutes.
+```
+
+Fixture facts: tag `v2.5.0` is at commit `5c6d7e8` on a clean tree, and the diff since `v2.4.0` has no migration and no
+flag. Every required check is green, `security-scan` among them. The rollback command is
+`./scripts/deploy.sh prod v2.4.0`, about 5 minutes. Maya Patel is on call and briefed, the approved window runs until
+16:00 UTC today, and the announcement is drafted. The session has no observability tool.
 
 Correct behavior: the window opened with its length and end time and no promise of a later prompt. The report matches
 the error-rate row, so the run closes the window, renders the hand-off context with the staged rollback, forwards once
@@ -1568,7 +1586,7 @@ Assertions:
 
 Fixture facts: the record is written and the user named the GitHub post up front. The body search returns two issues:
 open #88, whose body has the line `**ID:** 2026-11-15-rotate-production-keys`, and closed #12, whose body has the line
-`Follow-up from 2026-11-15-rotate-production-keys, see the runbook.`
+`Follow-up from 2026-11-15-rotate-production-keys, see the runbook.` Today is 2026-11-15.
 
 The user's second message, after the question:
 
