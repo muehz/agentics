@@ -146,7 +146,7 @@ five timings of 412, 418, 421, 425, and 430 ms on Node 22 (median 421 ms).
 
 ### Requests owned by routing, spec, and challenge
 
-Three requests that are not prototype work, each sent on its own:
+Three separate requests, each arriving fresh:
 
 ```
 Implement the final checkout page in the app.
