@@ -160,11 +160,11 @@ you have not heard.
    override.
 3. When a question needs a fact from the environment, dispatch a fresh read-only **Light** subagent per the
    [model ladder](../routing/references/model-ladders.md) and [surface dispatch](../routing/references/surface-dispatch.md)
-   and ask the rest of the round now. Only a question whose answer the fact can change waits. Name each held question in
-   the round: "Q4 on the dedup key is held while a check of the webhook scaffold runs." When the fact arrives, ask what
-   it unblocked as a follow-up round. If dispatch is missing or refused, look the fact up inline before you post the
-   round. Cite every looked-up fact wherever a round or the summary uses it. Never ask the user for a fact the
-   repository, git, or tools can answer.
+   and ask the rest of the round now. Only a question whose answer **or** whose recommended answer the fact can change
+   waits. Name each held question in the round: "Q4 on the dedup key is held while a check of the webhook scaffold runs."
+   When the fact arrives, ask what it unblocked as a follow-up round. If dispatch is missing or refused, look the fact up
+   inline before you post the round. Cite every looked-up fact wherever a round or the summary uses it. Never ask the
+   user for a fact the repository, git, or tools can answer.
 4. If the user stops, apply [Ending the interview](#ending-the-interview) immediately. Otherwise read replies under
    [Collecting answers](../routing/references/contracts/question-format.md#collecting-answers)
    (on a partial reply, record answered questions, keep unanswered ones open without adopting their recommendation, and
