@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { fromWindowsPathUnits } from "../platform/fs-path.ts";
-import { KOFFI_VERSION } from "../process/koffi-pin.ts";
+import { pinnedKoffiVersion } from "../process/koffi-pin.ts";
 
 type TempPathQuery = (capacity: number, output: Buffer) => number;
 
@@ -21,8 +21,10 @@ export class TempDirectoryCapabilityError extends Error {
 function bindWindowsQuery(): TempPathQuery {
   try {
     const koffi: typeof import("koffi") = require("koffi");
-    if (koffi.version !== KOFFI_VERSION)
-      throw new TempDirectoryCapabilityError(`pinned koffi ${KOFFI_VERSION}`);
+    if (koffi.version !== pinnedKoffiVersion())
+      throw new TempDirectoryCapabilityError(
+        `pinned koffi ${pinnedKoffiVersion()}`,
+      );
 
     // The Windows loader supplies its already-loaded Kernel32 system module.
     const kernel32 = koffi.load("kernel32.dll");

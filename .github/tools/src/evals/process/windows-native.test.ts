@@ -4,7 +4,7 @@ import { once } from "node:events";
 import path from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { KOFFI_VERSION } from "./koffi-pin.ts";
+import { pinnedKoffiVersion } from "./koffi-pin.ts";
 import { loadWindowsNative } from "./windows-native.ts";
 
 type NativeOptions = NonNullable<Parameters<typeof loadWindowsNative>[0]>;
@@ -14,7 +14,7 @@ const dllRoot = String.raw`C:\Windows\System32`;
 const maxHandle = 0x123456789abcdef0n;
 
 function fake({
-  version = KOFFI_VERSION,
+  version = pinnedKoffiVersion(),
   badSize = false,
   missing = "",
   implementations = {},
@@ -60,12 +60,12 @@ test("Windows native capabilities fail before any handle calls", () => {
     [{ env: { SYSTEMROOT: "relative-secret-root" } }, "absolute SYSTEMROOT"],
     [{ arch: "ia32" as const }, "Windows x64 or arm64"],
     [{ platform: "linux" as const }, "Windows x64 or arm64"],
-    [{}, `pinned koffi ${KOFFI_VERSION}`],
+    [{}, `pinned koffi ${pinnedKoffiVersion()}`],
     [{}, "native ABI"],
     [{}, "CompareObjectHandles"],
   ] as const) {
     const fixture = fake({
-      ...(reason === `pinned koffi ${KOFFI_VERSION}`
+      ...(reason === `pinned koffi ${pinnedKoffiVersion()}`
         ? { version: "0.0.0" }
         : {}),
       ...(reason === "native ABI" ? { badSize: true } : {}),

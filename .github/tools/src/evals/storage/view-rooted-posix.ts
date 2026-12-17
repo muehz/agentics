@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { constants as osConstants } from "node:os";
 import { getSystemErrorMessage } from "node:util";
 import { encodeByteString } from "../encoding/byte-string.ts";
-import { KOFFI_VERSION } from "../process/koffi-pin.ts";
+import { pinnedKoffiVersion } from "../process/koffi-pin.ts";
 
 type NativeCall = (...args: unknown[]) => number;
 interface PosixKoffi {
@@ -35,7 +35,7 @@ export class RootedPublicationCapabilityError extends Error {
 
 function loadKoffi(): PosixKoffi {
   const koffi: typeof import("koffi") = require("koffi");
-  if (koffi.version !== KOFFI_VERSION)
+  if (koffi.version !== pinnedKoffiVersion())
     throw new Error("unexpected koffi version");
   return koffi;
 }
@@ -137,7 +137,7 @@ export function loadRootedPosix({
     );
   } catch {
     throw new RootedPublicationCapabilityError(
-      `koffi ${KOFFI_VERSION} or the platform C library could not load`,
+      "koffi or the platform C library could not load",
     );
   }
 

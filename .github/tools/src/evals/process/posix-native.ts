@@ -11,7 +11,7 @@ import {
 } from "./posix-errors.ts";
 import { lookPath } from "./resolve.ts";
 import type { ManagedExit, ManagedSpec, ManagedStdio } from "./types.ts";
-import { KOFFI_VERSION } from "./koffi-pin.ts";
+import { pinnedKoffiVersion } from "./koffi-pin.ts";
 
 export {
   PosixProcessCapabilityError,
@@ -142,9 +142,9 @@ export function posixNative(
 
   try {
     const koffi: typeof import("koffi") = require("koffi");
-    if (koffi.version !== KOFFI_VERSION)
+    if (koffi.version !== pinnedKoffiVersion())
       throw new PosixProcessCapabilityError(
-        `requires pinned koffi ${KOFFI_VERSION}`,
+        `requires pinned koffi ${pinnedKoffiVersion()}`,
       );
     const libc = koffi.load("libc.so.6");
     const version = libc.func("const char *gnu_get_libc_version()");
