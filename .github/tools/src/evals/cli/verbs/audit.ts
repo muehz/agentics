@@ -19,6 +19,7 @@ import { message } from "../../platform/error-message.ts";
 import { nodeFsPath } from "../../platform/fs-path.ts";
 import { resolveRepoPaths } from "../../repo/paths.ts";
 import { repoRoot } from "../../repo/root.ts";
+import type { ScorecardAssertion } from "../../results/scorecard.ts";
 import type { Io } from "../io.ts";
 
 /**
@@ -135,11 +136,12 @@ export async function run(argv: string[], io: Io): Promise<number> {
   return 0;
 }
 
-interface ControlAssertion {
-  id: string;
-  text: string;
-  passed: boolean;
-  evidence: string;
+interface ControlAssertion extends Pick<
+  ScorecardAssertion,
+  "id" | "text" | "passed"
+> {
+  /** The retained JSON value: a citation string or a citation object. */
+  evidence: string | object;
   invalid?: unknown;
 }
 
@@ -147,7 +149,8 @@ interface ControlCard {
   configuration: "without_skill";
   provider: string;
   scenario: string;
-  assertions: ControlAssertion[];
+  /** The scorecard writer omits an empty list. */
+  assertions?: ControlAssertion[];
 }
 
 function isControlAssertion(value: unknown): value is ControlAssertion {
@@ -157,7 +160,10 @@ function isControlAssertion(value: unknown): value is ControlAssertion {
     typeof id === "string" &&
     typeof text === "string" &&
     typeof passed === "boolean" &&
-    typeof evidence === "string"
+    (typeof evidence === "string" ||
+      (typeof evidence === "object" &&
+        evidence !== null &&
+        !Array.isArray(evidence)))
   );
 }
 
@@ -168,8 +174,9 @@ function isControlCard(value: unknown): value is ControlCard {
     card["configuration"] === "without_skill" &&
     typeof card["provider"] === "string" &&
     typeof card["scenario"] === "string" &&
-    Array.isArray(card["assertions"]) &&
-    card["assertions"].every(isControlAssertion)
+    (card["assertions"] === undefined ||
+      (Array.isArray(card["assertions"]) &&
+        card["assertions"].every(isControlAssertion)))
   );
 }
 
@@ -213,12 +220,12 @@ async function reportWithoutSkill(root: string, io: Io): Promise<number> {
   let failed = 0;
   let invalid = 0;
   for (const card of cards)
-    for (const assertion of card.assertions) {
+    for (const assertion of card.assertions ?? []) {
       if (assertion.invalid !== undefined) invalid++;
       else if (!assertion.passed) failed++;
       else
         passed.push(
-          `${oneLine(`${card.scenario}/${assertion.id} (${card.provider})`)}\n  asserts: ${oneLine(assertion.text)}\n  grader:  ${oneLine(assertion.evidence)}\n`,
+          `${oneLine(`${card.scenario}/${assertion.id} (${card.provider})`)}\n  asserts: ${oneLine(assertion.text)}\n  grader:  ${oneLine(typeof assertion.evidence === "string" ? assertion.evidence : JSON.stringify(assertion.evidence))}\n`,
         );
     }
   const total = passed.length + failed + invalid;

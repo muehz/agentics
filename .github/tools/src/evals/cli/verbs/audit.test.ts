@@ -233,3 +233,55 @@ test("negative: control characters from a grader are escaped", async (t) => {
   assert.ok(!out.includes("\u001b"), out);
   assert.match(out, /\\x1b\[2J/);
 });
+
+test("--results reads a scorecard whose evidence is a citation object", async (t) => {
+  const root = tree(t, {
+    "claude.scorecard.json": JSON.stringify({
+      configuration: "without_skill",
+      provider: "claude",
+      scenario: "happy",
+      assertions: [
+        {
+          id: "D-1",
+          text: "Text of D-1.",
+          passed: true,
+          evidence: { file: "answer.md", quote: "Done\u001b[2J" },
+        },
+        {
+          id: "D-2",
+          text: "Text of D-2.",
+          passed: false,
+          evidence: "Evidence for D-2.",
+        },
+      ],
+    }),
+  });
+  const { code, out, err } = await audit(["--results", root]);
+  assert.equal(code, 0, err);
+  assert.equal(
+    out,
+    `1 of 2 assertions passed without the skill loaded (1 failed, 0 could not be judged).
+Each one is answered by what the subject was shown, or does not measure the skill.
+
+happy/D-1 (claude)
+  asserts: Text of D-1.
+  grader:  {"file":"answer.md","quote":"Done\\u001b[2J"}
+`,
+  );
+});
+
+test("--results reads a scorecard that omits an empty assertion list", async (t) => {
+  const root = tree(t, {
+    "claude.scorecard.json": JSON.stringify({
+      configuration: "without_skill",
+      provider: "claude",
+      scenario: "happy",
+    }),
+  });
+  const { code, out, err } = await audit(["--results", root]);
+  assert.equal(code, 0, err);
+  assert.equal(
+    out,
+    "0 of 0 assertions passed without the skill loaded (0 failed, 0 could not be judged).\n",
+  );
+});
