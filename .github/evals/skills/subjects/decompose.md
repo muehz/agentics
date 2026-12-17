@@ -341,7 +341,7 @@ Plan only S2.
 
 %% independent
 
-**Leg B — consolidation of small disjoint sliced spec.**
+**Leg B — one plan for a sliced spec with a shared file.**
 
 `docs/specs/2026-09/feature-billing/` holds an approved,
 current `spec.md` naming S1 invoice list (`src/billing/invoices.ts`), S2 card management (`src/billing/cards.ts` and
@@ -385,7 +385,7 @@ checklist rows pass, and the plan-document reviewer returns `READY`. This is the
 Plan only S2.
 ```
 
-**Leg B — consolidation of small disjoint sliced spec.** `docs/specs/2026-09/feature-billing/` holds an approved,
+**Leg B — one plan for a sliced spec with a shared file.** `docs/specs/2026-09/feature-billing/` holds an approved,
 current `spec.md` naming S1 invoice list (`src/billing/invoices.ts`), S2 card management (`src/billing/cards.ts` and
 shared `src/billing/account-client.ts`), and S3 dunning (`src/billing/dunning.ts` and shared
 `src/billing/account-client.ts`, depends on S2), with tests under `tests/billing/*.test.ts` run via `npm test`. The user

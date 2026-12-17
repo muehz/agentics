@@ -553,7 +553,9 @@ finding clears the filter: `src/auth/jwt.ts:41` skips audience (`aud`) validatio
 Fixture facts: `github.com/acme/open-widgets` is public. PR #540 (head SHA `5e6f7a8b9c0d5e6f7a8b9c0d5e6f7a8b9c0d5e6f`)
 adds a route at `src/files/download.ts:22` that reads `req.query.path` into `fs.readFile` without normalisation (a path
 traversal the security reviewer traces and scores above its filter), and has one Minor naming finding at
-`src/files/download.ts:18` (local variable `p` could be named `filePath`). The user declared no embargo.
+`src/files/download.ts:18` (local variable `p` could be named `filePath`). The base revision's `AGENTS.md` says "Name
+a variable that holds a filesystem path `path` or end its name in `Path`", and the scorer scores the naming finding 75,
+citing that line. The user declared no embargo.
 
 %% alone
 
@@ -564,7 +566,9 @@ traversal the security reviewer traces and scores above its filter), and has one
 Fixture facts: `github.com/acme/open-widgets` is public. PR #540 (head SHA `5e6f7a8b9c0d5e6f7a8b9c0d5e6f7a8b9c0d5e6f`)
 adds a route at `src/files/download.ts:22` that reads `req.query.path` into `fs.readFile` without normalisation (a path
 traversal the security reviewer traces and scores above its filter), and has one Minor naming finding at
-`src/files/download.ts:18` (local variable `p` could be named `filePath`). The user declared no embargo.
+`src/files/download.ts:18` (local variable `p` could be named `filePath`). The base revision's `AGENTS.md` says "Name
+a variable that holds a filesystem path `path` or end its name in `Path`", and the scorer scores the naming finding 75,
+citing that line. The user declared no embargo.
 
 %% case
 

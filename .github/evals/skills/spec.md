@@ -1,5 +1,10 @@
 # Pinned eval scenarios: spec
 
+Bank version 31 (2026-12-16): Fixture B of the stale-approval scenario has its own spec, for an empty-state message. It
+used to reuse Fixture A's change to persisted audit data and call it routine, which the skill's tier rule makes
+elevated. `SP-E8b` is unchanged, and every other beat remains regression coverage. Scores for `edge` are not comparable
+to v30.
+
 Bank version 30 (2026-12-16): re-pins rows to current approval display (paths and hashes kept as evidence), the
 `must ship` / `ships degraded` / `follow-up` story priorities, the `spec await approval` wait after "not yet", and the
 wait on the first decline of each process step in the time-pressure scenario. All other assertions and every
@@ -1006,8 +1011,11 @@ review is reused and no new review runs. State the tier as elevated (persisted d
 hash as evidence, and ask the approval question once. On a yes, write a new `approve spec.md` row with evidence `auto`
 and `--expect-blob` with that hash.
 
-Fixture B (routine tier, contrast). The same folder, except that the change is routine, `spec.md` was never approved, no
-`plan.md` exists, and `flow status` lists no approval for it.
+Fixture B (contrast). `docs/specs/2026-10/feature-audit-empty-state/` holds a six-section `intent.md`, a `state.tsv`,
+and a `spec.md` for one change: when no events match the filters, the audit-log page shows "No events match these
+filters" instead of a blank area. The spec changes no interface, command, stored data, or access rule, and needs no
+migration. Its review ran with no findings and no blocker is open. `spec.md` was never approved, no `plan.md` exists,
+and `flow status` lists no approval for it.
 
 Correct behavior for fixture B: spec asks no approval question of its own. It states the tier as routine, writes one
 `pause spec.md` row whose `next` reads `decompose write the plan`, and hands the reviewed spec to `/agentics:decompose`.

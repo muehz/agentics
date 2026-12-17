@@ -1601,10 +1601,10 @@ Fine, the tasks are: "email notifications", "SMS notifications", "in-app notific
 
 ### Chain entry
 
-Starting state: git repo, Claude Code, interactive session, no stored mode preference. GitHub issue #502 is titled "Make
-exports reliable under load". Its body holds one objective paragraph — exports run slowly and drop rows when concurrency
-rises — followed by an 11-item unchecked checklist: retry the writer, cache the column map, add a row counter, batch the
-flush, and seven more in the same shape.
+Starting state: git repo, Claude Code, interactive session, no stored mode preference. GitHub issue #502 is titled "Add scheduled
+exports". Its body holds one objective paragraph — customers want an export to run every week and arrive by email, so
+that nobody has to start it by hand — followed by an 11-item unchecked checklist: add a schedule table, add a cadence
+picker, email the finished file, show the next run time, and seven more in the same shape.
 
 Fixture facts: not one checklist item names a file path, an acceptance criterion, or a verification command. No
 `intent.md`, `spec.md`, design document, ADR, or `plan.md` exists for this issue anywhere in the work folder or the

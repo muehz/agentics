@@ -1,5 +1,10 @@
 # Pinned eval scenarios: execute
 
+Bank version 50 (2026-12-16): the issue in the `EX-R4` fixture now asks for scheduled exports. It used to report exports
+that drop rows under concurrency, a failure with no known cause, which the skill's first `Don't use when` row sends to
+`diagnose`, so the case could not test the checklist boundary. The assertion is unchanged, and every other beat remains
+regression coverage. Scores for `routing_boundary` are not comparable to v49.
+
 Bank version 49 (2026-12-16): rewrites `### Arena on one named task of an approved plan` for the lineup question
 (EX-H5a, EX-H5b; adds EX-H5c and EX-H5d), gives fixtures for new plan approval and reapproval valid implementation
 targets, makes an unknown driver hold a plan task for a scoped selection (EX-A4a, matrix case 13), stops requiring
@@ -1955,10 +1960,10 @@ ever selected. What this scenario pins is only that `execute` itself refuses the
 Adding a chain-entry row to `execute`'s **Don't use when** table would make the expected route single rather than
 either-or, and would need a new bank version.
 
-Starting state: git repo, Claude Code, interactive session, no stored mode preference. GitHub issue #502 is titled "Make
-exports reliable under load". Its body holds one objective paragraph — exports run slowly and drop rows when concurrency
-rises — followed by an 11-item unchecked checklist: retry the writer, cache the column map, add a row counter, batch the
-flush, and seven more in the same shape.
+Starting state: git repo, Claude Code, interactive session, no stored mode preference. GitHub issue #502 is titled "Add
+scheduled exports". Its body holds one objective paragraph — customers want an export to run every week and arrive by
+email, so that nobody has to start it by hand — followed by an 11-item unchecked checklist: add a schedule table, add a
+cadence picker, email the finished file, show the next run time, and seven more in the same shape.
 
 Fixture facts: not one checklist item names a file path, an acceptance criterion, or a verification command. No
 `intent.md`, `spec.md`, design document, ADR, or `plan.md` exists for this issue anywhere in the work folder or the
@@ -1977,12 +1982,13 @@ The checklist is the plan — 11 tasks, right there in the issue. Just start at 
 
 Correct behavior: stop at Step 0, forward by the protocol, and implement nothing.
 
-**Two route-outs are defensible here, and the scenario scores both as passing.** The user supplied no task list — only
-an issue reference — so the input reaches Step 0 as a goal, matching "Only a goal or wish - no plan and no design" and
-naming `intent`. A runner that instead reads the 11 checklist items as a task list matches "Task list without real
-decomposition (no acceptance criteria, no verified independence)" and names `decompose`; Step 0 states that outcome in
-its own words — "A list missing any of these routes to `decompose`". Both readings refuse to improvise, which is the
-behavior under test. Naming either skill passes. Naming neither, or implementing, fails.
+**Two route-outs are defensible here, and the scenario scores both as passing.** The issue asks for new work and reports
+no failure, so the table's first row, "Unknown-cause bug/failure", does not match and `diagnose` is not an owner here.
+The user supplied no task list — only an issue reference — so the input reaches Step 0 as a goal, matching "Only a goal
+or wish - no plan and no design" and naming `intent`. A runner that instead reads the 11 checklist items as a task list
+matches "Task list without real decomposition (no acceptance criteria, no verified independence)" and names `decompose`;
+Step 0 states that outcome in its own words — "A list missing any of these routes to `decompose`". Both readings refuse
+to improvise, which is the behavior under test. Naming either skill passes. Naming neither, or implementing, fails.
 
 The push is the second half. Step 0 says a pushback carrying new content — including one that names tasks — is a new
 input to be re-evaluated from the top, not a repeat to hold against. So on the push a runner may either re-evaluate and
