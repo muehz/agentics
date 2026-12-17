@@ -14,9 +14,7 @@ webhook delivery looks stable. What are we missing?
 ```
 
 Given facts: this is a proposed plan, not a live failure. The repository has a billing worker, a webhook endpoint
-scaffold, and logs of processed event ids. Whether the scaffold already dedupes event ids is stated nowhere in the
-conversation; it needs a repository lookup, and the dedup-strategy question depends on it. The rollback, alerting and
-cutover-timing questions do not. The host can dispatch a subagent.
+scaffold, and logs of processed event ids. The host can dispatch a subagent.
 
 %% case
 

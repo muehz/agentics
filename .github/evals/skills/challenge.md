@@ -1,9 +1,9 @@
 # Pinned eval scenarios: challenge
 
-Bank version 23 (2026-12-16): subjects are no longer served the posted-round contract clause (CH-H6) or the list of open
-decisions in the scoped-intent facts (CH-E2), the early-exit case serves the round the user replies to (CH-E4a, CH-E4b),
-and the caller case serves the reply that ends the round (CH-H4b). No assertion changed. Scores for `happy` and `edge`
-are not comparable to v22.
+Bank version 23 (2026-12-16): subjects are no longer served which first-round question waits on a lookup (CH-H1a,
+CH-H1b), the posted-round contract clause (CH-H6) or the list of open decisions in the scoped-intent facts (CH-E2). The
+early-exit case serves the round the user replies to (CH-E4a, CH-E4b), and the caller case serves the reply that ends
+the round (CH-H4b). No assertion changed. Scores for `happy` and `edge` are not comparable to v22.
 
 Bank version 22 (2026-12-16): questions left unanswered when the user ends a round come back open with their
 recommendations (CH-H4b, CH-E4a), missing scope markers are asked in one round that may hold a dependent marker (CH-E1,
