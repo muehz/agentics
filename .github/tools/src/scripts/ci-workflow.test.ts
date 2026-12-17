@@ -4504,6 +4504,7 @@ function assertNativeFullRun(workflow: NativeWorkflowDocument): void {
     inputs: Record<string, unknown>,
     event_name: string,
     cancelled = false,
+    receiptOutcome = "success",
   ) =>
     actionsExpression<boolean>(
       expression,
@@ -4513,7 +4514,7 @@ function assertNativeFullRun(workflow: NativeWorkflowDocument): void {
         { event_name },
         {
           verify: { outcome: cancelled ? "cancelled" : "failure" },
-          receipt: { outcome: "success", outputs: { artifact: "x" } },
+          receipt: { outcome: receiptOutcome, outputs: { artifact: "x" } },
         },
         { test: { result: cancelled ? "cancelled" : "failure" } },
         () => cancelled,
@@ -4542,6 +4543,12 @@ function assertNativeFullRun(workflow: NativeWorkflowDocument): void {
         `the ${name} must not run on a partial dispatch`,
       );
   }
+  for (const outcome of ["failure", "skipped"])
+    assert.equal(
+      evaluate(upload.if ?? "true", defaults, "schedule", false, outcome),
+      false,
+      "the receipt upload must not run unless the receipt was written",
+    );
   assert.equal(
     evaluate(notice.if ?? "true", defaults, "schedule"),
     false,
@@ -4635,48 +4642,62 @@ test("a full native run writes, uploads and inventories one receipt per leg; a p
         step.id === id ||
         (id === "upload" && step.uses?.startsWith("actions/upload-artifact@")),
     )!;
-  const changes: [string, (mutant: NativeWorkflowDocument) => void][] = [
+  const changes: [string, (mutant: NativeWorkflowDocument) => void, RegExp][] =
     [
-      "an inventory without the full-run term",
-      (mutant) => (mutant.jobs.inventory!.if = "${{ !cancelled() }}"),
-    ],
-    [
-      "an inventory that runs after a cancellation",
-      (mutant) =>
-        (mutant.jobs.inventory!.if = mutant.jobs.inventory!.if.replace(
-          "!cancelled()",
-          "always()",
-        )),
-    ],
-    [
-      "a receipt without the full-run term",
-      (mutant) => (find(mutant, "receipt").if = "${{ !cancelled() }}"),
-    ],
-    [
-      "an upload without the full-run term",
-      (mutant) =>
-        (find(mutant, "upload").if =
-          "${{ !cancelled() && steps.receipt.outcome == 'success' }}"),
-    ],
-    [
-      "swapped call defaults",
-      (mutant) => {
-        mutant.on.workflow_call.inputs.os!.default = "windows";
-        mutant.on.workflow_call.inputs.tests!.default = "src/**/*.test.ts";
-      },
-    ],
-    [
-      "a notice on every run",
-      (mutant) =>
-        delete mutant.jobs.test!.steps.find(
-          (step) => step.name === NATIVE_PARTIAL_STEP,
-        )!.if,
-    ],
-  ];
-  for (const [name, change] of changes) {
+      [
+        "an inventory without the full-run term",
+        (mutant) => (mutant.jobs.inventory!.if = "${{ !cancelled() }}"),
+        /: the inventory job must not run on a partial dispatch/,
+      ],
+      [
+        "an inventory that runs after a cancellation",
+        (mutant) =>
+          (mutant.jobs.inventory!.if = mutant.jobs.inventory!.if.replace(
+            "!cancelled()",
+            "always()",
+          )),
+        /: the inventory job must not run after a cancellation/,
+      ],
+      [
+        "a receipt without the full-run term",
+        (mutant) => (find(mutant, "receipt").if = "${{ !cancelled() }}"),
+        /: the receipt step must not run on a partial dispatch/,
+      ],
+      [
+        "an upload without the full-run term",
+        (mutant) =>
+          (find(mutant, "upload").if =
+            "${{ !cancelled() && steps.receipt.outcome == 'success' }}"),
+        /: the receipt upload must not run on a partial dispatch/,
+      ],
+      [
+        "an upload without the receipt outcome term",
+        (mutant) =>
+          (find(mutant, "upload").if =
+            "${{ !cancelled() && inputs.os == 'both' && inputs.tests == '' }}"),
+        /: the receipt upload must not run unless the receipt was written/,
+      ],
+      [
+        "swapped call defaults",
+        (mutant) => {
+          mutant.on.workflow_call.inputs.os!.default = "windows";
+          mutant.on.workflow_call.inputs.tests!.default = "src/**/*.test.ts";
+        },
+        /: the inventory job must run on a full scheduled run after a failed leg/,
+      ],
+      [
+        "a notice on every run",
+        (mutant) =>
+          delete mutant.jobs.test!.steps.find(
+            (step) => step.name === NATIVE_PARTIAL_STEP,
+          )!.if,
+        /: a full run is a weekly result/,
+      ],
+    ];
+  for (const [name, change, expected] of changes) {
     const mutant = structuredClone(workflow);
     change(mutant);
-    assert.throws(() => assertNativeFullRun(mutant), Error, name);
+    assert.throws(() => assertNativeFullRun(mutant), expected, name);
   }
 });
 
@@ -4825,16 +4846,30 @@ test("the native concurrency group never equals Validate's", () => {
   const validateGroup = YAML.parse(readFile("validate.yml")).concurrency
     .group as string;
   assertNativeConcurrency(native, validateGroup);
-  for (const group of [
-    validateGroup,
-    "${{ github.workflow }}-${{ github.ref }}-${{ inputs.os }}",
-    "test-evals-native-${{ github.ref }}-${{ inputs.os }}",
-  ]) {
+  for (const [group, expected] of [
+    [
+      validateGroup,
+      /: the native concurrency group must not use the caller's workflow name$/,
+    ],
+    [
+      "${{ github.workflow }}-${{ github.ref }}-${{ inputs.os }}",
+      /: the native concurrency group must not use the caller's workflow name$/,
+    ],
+    // Spells out Validate's scheduled group without naming the workflow.
+    [
+      "Validate-run-${{ github.event_name }}-${{ github.run_id }}",
+      /: the native concurrency group must differ from Validate's$/,
+    ],
+    [
+      "test-evals-native-${{ github.ref }}-${{ inputs.os }}",
+      /: each scheduled run must hold its own native concurrency group$/,
+    ],
+  ] as const) {
     const mutant = structuredClone(native);
     mutant.concurrency.group = group;
     assert.throws(
       () => assertNativeConcurrency(mutant, validateGroup),
-      Error,
+      expected,
       group,
     );
   }
