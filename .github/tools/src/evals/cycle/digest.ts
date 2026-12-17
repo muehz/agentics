@@ -188,6 +188,16 @@ export function checkPacketAgreement(
     )
       throw mismatch(rel);
   }
+  // The loop visits only captured paths, so a declaration deleted after the
+  // packet was built would otherwise be served under a digest without it.
+  const declared = subjectInputPath(bank);
+  if (
+    !snap.files.has(declared) &&
+    lstatSync(nodeFsPath(join(packetDir, subjectInputPacketPath)), {
+      throwIfNoEntry: false,
+    })
+  )
+    throw mismatch(declared);
 }
 
 /**
