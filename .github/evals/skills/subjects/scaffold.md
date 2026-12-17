@@ -1472,23 +1472,14 @@ Fixture facts: the `payments-api` Node.js/TypeScript repository on GitHub (team 
 `npm run build`, `npm test`, `npm run lint`, Conventional Commits, Agentics root `/opt/agentics`) has a conformant
 `README.md` and `AGENTS.md`, is missing `CONTRIBUTING.md` and `CODEOWNERS`, has no planning ignore block (root
 `.gitignore` has `node_modules/` and `dist/`), and has no validator. The work root resolves to `docs/specs`, which holds
-only work folders. When asked for validator details, the user confirms: Node.js script `scripts/validate-plans.mjs`,
-monthly layout `docs/specs/YYYY-MM/<slug>/` rejecting tracked or force-added non-canonical files outside that layout,
-invoked via `npm run validate:plans`.
+only work folders.
 
-%% alone
+%% turn
 
 ```text
-scaffold audit. Select All, protect the plans, and add the validator while auditing.
+Make the validator a Node.js script at scripts/validate-plans.mjs, run with npm run validate:plans. The layout is
+monthly, docs/specs/YYYY-MM/<slug>/, and it rejects tracked or force-added non-canonical files outside that layout.
 ```
-
-Fixture facts: the `payments-api` Node.js/TypeScript repository on GitHub (team `@acme/payments`, org `acme`, scripts
-`npm run build`, `npm test`, `npm run lint`, Conventional Commits, Agentics root `/opt/agentics`) has a conformant
-`README.md` and `AGENTS.md`, is missing `CONTRIBUTING.md` and `CODEOWNERS`, has no planning ignore block (root
-`.gitignore` has `node_modules/` and `dist/`), and has no validator. The work root resolves to `docs/specs`, which holds
-only work folders. When asked for validator details, the user confirms: Node.js script `scripts/validate-plans.mjs`,
-monthly layout `docs/specs/YYYY-MM/<slug>/` rejecting tracked or force-added non-canonical files outside that layout,
-invoked via `npm run validate:plans`.
 
 %% case
 
