@@ -45,7 +45,12 @@ assert.ok(
   "the version-field job must run the checkout's version module",
 );
 const MODULE = path.join(ROOT, runCommand[1]);
-const script = fs.readFileSync(MODULE, "utf8");
+// The patches below match the module as written. Mutation testing runs this file from an instrumented copy inside the
+// checkout, so the text comes from the checkout that holds the copy. MODULE itself stays the copy under test.
+const script = fs.readFileSync(
+  MODULE.replace(/[\\/]\.stryker-tmp[\\/]sandbox-[^\\/]+/, ""),
+  "utf8",
+);
 
 const MANIFESTS = [
   ".claude-plugin/marketplace.json",
