@@ -24,6 +24,7 @@ import { CLI_COMMAND } from "./args.ts";
 import {
   REPO_ROOT,
   findCommand,
+  findCommandIn,
   spawnPlan,
   type SpawnPlan,
   toolCacheDir as defaultToolCacheDir,
@@ -351,12 +352,10 @@ export function runValidate(options: ValidateOptions): number {
     );
 
     const typecheck = runStage("typecheck", () => {
-      const tsc = findCommand(
+      const tsc = findCommandIn(
+        path.join(repoRoot, "node_modules", ".bin"),
         "tsc",
-        {
-          PATH: path.join(repoRoot, "node_modules", ".bin"),
-          PATHEXT: env.PATHEXT,
-        },
+        env,
         platform,
       );
       if (tsc === undefined) {
