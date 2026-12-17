@@ -2501,21 +2501,25 @@ function isBankReview(error: unknown): boolean {
 }
 
 /**
- * Selects the bank feedback entries that withhold the whole grade. An entry
- * that names an assertion the grader marked invalid is already recorded on
- * that assertion.
+ * Selects the bank feedback entries that withhold the whole grade. An entry is
+ * already recorded on its assertions only when it names at least one assertion
+ * and every assertion it names is marked invalid. A dot or hyphen followed by
+ * more text continues an id, so `V-2.1` does not name `V-2`.
  */
 function withholdingFeedback(card: Scorecard): string[] {
-  const invalid = card.assertions
-    .filter((a) => a.invalid !== undefined)
-    .map((a) => a.id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   const entries = card.bankFeedback?.unverifiableAssertions ?? [];
-  if (invalid.length === 0) return entries;
-  const named = new RegExp(
-    `(?<![\\w-])(?:${invalid.join("|")})(?![\\w-])`,
-    "u",
-  );
-  return entries.filter((entry) => !named.test(entry));
+  if (!card.assertions.some((a) => a.invalid !== undefined)) return entries;
+  const assertions = card.assertions.map((a) => {
+    const id = a.id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return {
+      invalid: a.invalid !== undefined,
+      named: new RegExp(`(?<![\\w-]|[\\w-]\\.)${id}(?![\\w-]|\\.[\\w-])`, "u"),
+    };
+  });
+  return entries.filter((entry) => {
+    const named = assertions.filter((a) => a.named.test(entry));
+    return named.length === 0 || named.some((a) => !a.invalid);
+  });
 }
 
 async function readGrade(

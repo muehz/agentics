@@ -1303,6 +1303,7 @@ test("one assertion marked invalid keeps the grades of the others", async (t) =>
   for (const unverifiable of [
     [],
     ["UNEXERCISED: V-2 offline variant not shown."],
+    ["UNEXERCISED: the offline variant was not shown for V-2."],
   ]) {
     const f = lane(t, "copilot");
     f.selection.inventory = new Map([
@@ -1360,6 +1361,9 @@ test("negative: bank feedback naming no assertion marked invalid still withholds
     "The whole case is missing its setup.",
     "UNEXERCISED: V-20 is a different id.",
     "UNEXERCISED: V-2-b is a different id.",
+    "UNEXERCISED: V-2.1 is a different id.",
+    "UNEXERCISED: V-1 and V-2 lack setup.",
+    "LEAKED: V-2, V-1 were both shown the answer.",
   ]) {
     const f = lane(t, "copilot");
     f.selection.inventory = new Map([
