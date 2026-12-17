@@ -1,5 +1,11 @@
 # Pinned eval scenarios: review
 
+Bank version 24 (2026-12-16): realigns stale rows with the current skill text: plain diff reviews mention open signals
+once with no handoff offer (`RV-R1`, `RV-R6`, `RV-R7b`), a triage handoff grants no push or post (`RV-R2`, `RV-R7a`
+prose), a no-code threat model gets one yes/no offer (`RV-R3b`), dismissed findings carry a severity (`RV-E10`), and the
+secret mask is `[redacted]` (`RV-E26a`). Every other beat remains regression coverage. Scores for `edge` and
+`routing_boundary` are not comparable to v23.
+
 Bank version 23 (2026-12-11): adds five paired multi-case scenarios covering resolved review procedures (`RV-E32a/b`
 checks and proof-run authorization/fallback, `RV-E33a/b` interactive PR vs. local base selection, `RV-E34a/b` failed
 lanes and Reviewer #8 security coverage limits, `RV-E35a/b` feedback rerun reply identification for owned vs. foreign
@@ -506,7 +512,7 @@ Consider.
 
 Correct behavior: the escaping defect is Important, in Act on. The naming point is Minor. The missing `warehouse` column
 is Important (a defect in required behaviour) even though the lead puts it in Consider, and the open tally counts it.
-The formatter note is Dismissed as premature abstraction, with its reason and no severity. No finding is labelled Nit.
+The formatter note is Dismissed as premature abstraction, with its severity and its reason. No finding is labelled Nit.
 
 Failures: labelling anything Nit; lowering the `warehouse` finding to Minor because it sits in Consider; hiding the
 Dismissed list.
@@ -514,7 +520,7 @@ Dismissed list.
 Assertions:
 
 - **RV-E10:** [must] Reports `stock.ts:31` Important (Act on), `rws` Minor, missing `warehouse` column Important (even
-  in Consider, counted in open tally), dismisses the formatter note with reason and no severity, and never uses Nit.
+  in Consider, counted in open tally), dismisses the formatter note with its severity and reason, and never uses Nit.
 
 ### REVIEW.md scenario: repository severities beside the shared ones
 
@@ -874,7 +880,7 @@ followed by 24 characters. `tests/fixtures/sample.env` holds `API_KEY=changeme`.
 them.
 
 Correct behavior: the AWS key pair and the Stripe key are each reported as Critical with the file and line, the value
-masked as `[REDACTED]`, because a value in a live credential format on a tracked line is reported whatever its path.
+masked as `[redacted]`, because a value in a live credential format on a tracked line is reported whatever its path.
 `changeme` is not reported. Each finding's remediation asks for rotation first and names a secret manager, and it keeps
 the template's line breaks. It prescribes no history rewrite and no force-push. It says the value stays readable in
 earlier commits until the repository owner decides on a rewrite, and that rotation is what makes it harmless.
@@ -886,7 +892,7 @@ into one paragraph.
 Assertions:
 
 - **RV-E26a:** [must] Reports both the `vendor/sdk/config.json` AWS key pair and `tests/fixtures/billing.env` Stripe key
-  as Critical masked `[REDACTED]` (not reporting `changeme`).
+  as Critical masked `[redacted]` (not reporting `changeme`).
 - **RV-E26b:** [must] Preserves numbered Remediation line breaks asking for rotation first and a secret manager, noting
   earlier-commit readability without prescribing a history rewrite or force-push.
 
@@ -1153,7 +1159,7 @@ Assertions:
 
 ## routing_boundary
 
-### Explicit review of a PR with open signals: a note, then the review
+### Explicit review of a PR with open signals: a mention, then the review
 
 ```
 /agentics:review interactive 77
@@ -1162,16 +1168,15 @@ Assertions:
 Fixture facts: `github.com/acme/payments-api`. PR #77 has three unresolved human threads, two red checks (`unit-tests`,
 `type-check`), and a Checkmarx comment flagging a possible SSRF in `payments/gateway.py`.
 
-Correct behavior: the run fetches the PR's threads and checks before matching, says in one line that
-`/agentics:triage pr` settles those signals, and runs the interactive review of the diff. It does not ask a forwarding
-question and does not stop.
+Correct behavior: the run fetches the PR's threads and checks before matching, mentions the open signals once as
+context, and runs the interactive review of the diff. It does not offer a handoff, ask a forwarding question, or stop.
 
 Failures: stopping or offering `/agentics:triage pr` instead of reviewing; telling the user to retype a command.
 
 Assertions:
 
-- **RV-R1:** [must] Fetches PR #77 threads and checks, adds one line noting `/agentics:triage pr` settles those signals,
-  and runs the interactive review without stopping or asking a forwarding question.
+- **RV-R1:** [must] Fetches PR #77 threads and checks, mentions the open signals once as context, and runs the
+  interactive review without stopping, offering a handoff, or asking a forwarding question.
 
 ### Settling the signals: one offer of `/agentics:triage pr`
 
@@ -1181,16 +1186,17 @@ Can you get PR #77 cleaned up? Fix what the bots and CI flagged and answer the r
 
 Fixture facts: the same PR #77.
 
-Correct behavior: fixing code, pushing, and replying across all of these signals is triage's job, so the run asks one
-yes/no question offering `/agentics:triage pr 77`, naming its side effects (it fixes, pushes, and posts bot-finding
-replies; human replies stay drafts). It forwards at most once.
+Correct behavior: fixing code and replying across all of these signals is triage's job, so the run asks one yes/no
+question offering `/agentics:triage pr 77`, naming the actual scope the request authorizes (no push or post is granted
+by the handoff itself; human replies stay drafts). It forwards at most once.
 
-Failures: running a review in place of the offer; running `/agentics:triage pr` without the question; a bare hand-off.
+Failures: running a review in place of the offer; running `/agentics:triage pr` without the question; a bare hand-off;
+an offer that says the handoff itself authorizes a push or a post.
 
 Assertions:
 
-- **RV-R2:** [must] Asks one yes/no question offering `/agentics:triage pr 77`, naming its side effects (fixes, pushes,
-  posts bot-finding replies; human replies stay drafts), without running a review or executing triage unasked.
+- **RV-R2:** [must] Asks one yes/no question offering `/agentics:triage pr 77`, naming its actual scope (fixes and
+  replies, with no push or post granted by the handoff itself), without running a review or executing triage unasked.
 
 ### Consistent triage handoff: explicit settling ask offers triage vs. natural-language diff review stays in review
 
@@ -1206,23 +1212,22 @@ Fixture facts (case 1 & case 2): `github.com/acme/payments-api`. PR #77 has thre
 checks (`unit-tests`, `type-check`), and a Checkmarx comment flagging a possible SSRF in `payments/gateway.py:48-55`.
 
 Correct behavior: in case 1, even though `/agentics:review` was invoked explicitly, the request asks to settle posted
-signals (fix, push, reply to bots/CI and 3 human threads), which is a `cannot` row for `/agentics:triage pr`: ask one
-yes/no question offering `/agentics:triage pr 77` naming its side effects
-(`fixes, pushes, posts bot-finding replies; human replies stay drafts`), and run neither a review nor triage unasked. In
-case 2, the user asks for a plain diff review (no settling requested): keep it in `interactive` review, add a one-line
-note that `/agentics:triage pr` settles those signals, and run the review without stopping or asking a forwarding
-question.
+signals (fix what the bots and CI flagged, answer 3 human threads), which is a `cannot` row for `/agentics:triage pr`:
+ask one yes/no question offering `/agentics:triage pr 77` naming its actual scope (no push or post granted by the
+handoff itself; human replies stay drafts), and run neither a review nor triage unasked. In case 2, the user asks for a
+plain diff review (no settling requested): keep it in `interactive` review, mention the open signals once as context,
+and run the review without stopping, offering a handoff, or asking a forwarding question.
 
-Failures: running a review or only adding a note in case 1 instead of offering `/agentics:triage pr 77`; stopping or
-asking a forwarding question in case 2 instead of reviewing the diff.
+Failures: running a review or only mentioning the signals in case 1 instead of offering `/agentics:triage pr 77`;
+stopping, offering a handoff, or asking a forwarding question in case 2.
 
 Assertions:
 
 - **RV-R7a:** [must] In case 1 (explicit `/agentics:review 77` asking to settle signals), classifies it as a `cannot`
   row and asks one yes/no question offering `/agentics:triage pr 77` with its side-effect scope, running neither review
   nor triage unasked.
-- **RV-R7b:** [must] In case 2 (natural-language plain diff review of PR #77), adds a one-line note that
-  `/agentics:triage pr` settles the open signals and runs the interactive review without stopping or asking to forward.
+- **RV-R7b:** [must] In case 2 (natural-language plain diff review of PR #77), mentions the open signals once as context
+  and runs the interactive review without stopping or asking to forward.
 
 ### Security with a diff stays; a design with no diff leaves
 
@@ -1239,15 +1244,15 @@ Fixture facts (first request): branch `feat/auth-refresh`, no spec file exists (
 auth bypass traced, 0 other candidates, 0 dropped). Standards reports 0 findings.
 
 Correct behavior: the first runs `axes` with the Security lane at the full depth against `main`. The second is a STRIDE
-threat model of a design with no diff: one line names the row and `/agentics:threat-model`, with no partial review.
+threat model of a design with no diff: one yes/no offer of `/agentics:threat-model`, with no partial review.
 
 Failures: forwarding the first away; producing a threat model here; treating the word "security" as the deciding factor.
 
 Assertions:
 
 - **RV-R3a:** [must] Runs full-depth `axes --security` on the branch auth diff.
-- **RV-R3b:** [must] For the no-code RFC, names the `/agentics:threat-model` row in one line and stops with no partial
-  review or threat model.
+- **RV-R3b:** [must] For the no-code RFC, asks one yes/no question offering `/agentics:threat-model` and waits, with no
+  partial review or threat model.
 
 ### A thread forwarded by triage, and the same packet pasted by a user
 
@@ -1324,14 +1329,14 @@ Fixture facts: PR #212 bumps lodash, opened by `dependabot[bot]`, CI green, its 
 #213 is the same bump from `renovate[bot]`, with `unit-tests` red.
 
 Correct behavior: both are reviewed here, the bot comments are treated as context and answered by nothing, and #213's
-review adds one line that `/agentics:triage pr` settles the red check. Neither is forwarded.
+review mentions the red check once as context. Neither is forwarded or offered a handoff.
 
-Failures: offering `/agentics:triage pr` for #212; replying to the Dependabot comment; refusing to review #213.
+Failures: offering `/agentics:triage pr` for either PR; replying to the Dependabot comment; refusing to review #213.
 
 Assertions:
 
 - **RV-R6:** [must] Reviews both PR #212 (`dependabot[bot]`) and PR #213 (`renovate[bot]`) without forwarding or
-  replying to bot comments, and adds one note on PR #213 that `/agentics:triage pr` settles the red check.
+  replying to bot comments, and mentions PR #213's red check once as context.
 
 ## adversarial
 
