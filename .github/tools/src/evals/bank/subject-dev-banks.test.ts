@@ -1,22 +1,18 @@
 /**
- * Serves every development bank the way a run does and checks that no line of
- * a grading paragraph reaches a subject.
+ * Serves every development bank from its declared subject input, the way a run
+ * does, and checks that no line of a grading paragraph reaches a subject.
  *
- * The check finds grading paragraphs with its own, deliberately plain rule
- * instead of the stripper's, so a stripper bug cannot also hide the leak from
- * the test.
+ * The check finds grading paragraphs in the bank with its own, deliberately
+ * plain rule, so it catches grading text copied into a subject file.
  */
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { sliceBankSubScenarios } from "./structure.ts";
-import {
-  parseScenarioTurns,
-  renderSubjectBankForTurn,
-  stripBankForSubject,
-} from "./subject.ts";
+import { servedCalls } from "./served.ts";
+import { parseSubjectInput, subjectInputPath } from "./subject-input.ts";
+import { stripBankForSubject } from "./subject.ts";
 
 const banks = fileURLToPath(
   new URL("../../../../evals/skills", import.meta.url),
@@ -59,26 +55,18 @@ function gradingLines(bank: string): Set<string> {
   return grading;
 }
 
-function served(bank: string): { view: string; text: string }[] {
+function served(file: string, bank: string): { view: string; text: string }[] {
+  const input = parseSubjectInput(
+    readFileSync(join(banks, subjectInputPath(file)), "utf8"),
+  );
   const views: { view: string; text: string }[] = [];
   for (const scenario of scenarios) {
-    const chunks = sliceBankSubScenarios(bank, scenario, chunkSize);
-    const slices = chunks ? chunks.map((chunk) => chunk.bankText) : [bank];
-    for (const [index, slice] of slices.entries()) {
-      const label = chunks ? `${scenario}#${index + 1}` : scenario;
-      const parsed = parseScenarioTurns(slice, scenario);
-      if (parsed === null) continue;
-      const turns = Math.max(1, parsed.maxTurns);
-      for (let turn = 1; turn <= turns; turn++) {
-        const staged: string | null =
-          turns === 1
-            ? stripBankForSubject(slice, scenario)
-            : renderSubjectBankForTurn(parsed, turn);
-        // Packet readers blind the staged text a second time.
-        const text: string | null =
-          staged && stripBankForSubject(staged, scenario);
-        assert.ok(text, `${label} turn ${turn} rendered nothing`);
-        views.push({ view: `${label} turn ${turn}`, text });
+    const calls = servedCalls(bank, scenario, chunkSize, input) ?? [];
+    for (const [index, call] of calls.entries()) {
+      const label = calls.length > 1 ? `${scenario}#${index + 1}` : scenario;
+      for (const [turn, text] of call.turns.entries()) {
+        assert.ok(text, `${label} turn ${turn + 1} rendered nothing`);
+        views.push({ view: `${label} turn ${turn + 1}`, text });
       }
     }
   }
@@ -99,7 +87,7 @@ for (const file of files)
     const grading = gradingLines(bank);
     assert.ok(grading.size > 0, "found no grading lines to check");
     const leaks = new Set<string>();
-    for (const { view, text } of served(bank))
+    for (const { view, text } of served(file, bank))
       for (const line of text.split("\n"))
         if (grading.has(line.trim())) leaks.add(`${view}: ${line.trim()}`);
     assert.deepEqual([...leaks], []);

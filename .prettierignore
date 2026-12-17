@@ -49,5 +49,8 @@ package-lock.json
 # other banks under .github/evals/skills/ are formatted and stay that way. Archived bank
 # versions under .github/evals/archives/ are frozen the same way when an author keeps one.
 .github/evals/skills/forge.md
+# Declared subject input is served to eval subjects byte for byte, so formatting it
+# would change what is measured.
+.github/evals/skills/subjects/
 .github/evals/archives/
 .github/evals/fixtures/
