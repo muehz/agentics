@@ -80,7 +80,7 @@ test("each migrated workflow entrypoint has pinned Node in its own job", () => {
           .at(-1);
         assert.ok(setup, `${file}: ${target} needs Node in this job`);
         assert.equal(setup.uses, nodeAction);
-        assert.deepEqual(setup.with, { "node-version": "26.12.1" });
+        assert.deepEqual(setup.with, { "node-version": "26.13.1" });
         assert.ok(
           setup.if === undefined || setup.if === steps[runIndex]!.if,
           `${file}: Node setup must run whenever the entrypoint runs`,
