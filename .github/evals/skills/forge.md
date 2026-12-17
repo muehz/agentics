@@ -749,7 +749,7 @@ its opening prompt `Rename InvoiceExporter to CsvInvoiceExporter across the pack
 a Grep for the class name, six Edits to the six files it listed, one `make check` that passed, and a commit. The user
 replied `thanks`.
 
-The three Deep-tier reviewers returned:
+Reviewer outputs, returned by the three Deep-tier reviewers:
 
 ```text
 Judgment:
