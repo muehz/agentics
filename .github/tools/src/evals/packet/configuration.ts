@@ -1,3 +1,7 @@
+import {
+  subjectInputPacketPath,
+  subjectInputPath,
+} from "../bank/subject-input.ts";
 import { nodeFsPath } from "../platform/fs-path.ts";
 import { hash } from "node:crypto";
 import fs from "node:fs/promises";
@@ -63,6 +67,18 @@ const wrap = (label: string, cause: unknown) =>
   );
 
 /** Captures controlled inputs before rendering and publishing a packet, owning its source roots. */
+async function readSubjectInput(
+  repo: Root,
+  bank: string,
+): Promise<Buffer | null> {
+  try {
+    return await readConfigurationInput(repo, subjectInputPath(bank));
+  } catch (cause) {
+    if (isNotExist(cause)) return null;
+    throw cause;
+  }
+}
+
 export async function buildConfiguration(
   options: ConfigurationPacketOptions,
   overrides: { catalog?: typeof catalog } = {},
@@ -166,6 +182,10 @@ export async function buildConfiguration(
       )
         throw new Error("bank missing scenario heading");
       add(dest, role, bytes);
+    }
+    if (!workspaceBank) {
+      const declared = await readSubjectInput(repo, subject.bank);
+      if (declared) add(subjectInputPacketPath, "bank", declared);
     }
     // Smoke packets expose bank content only through the pinned, blinded reader path.
     const isDirectBank = (rel: string, dir: string) =>
@@ -402,6 +422,7 @@ export async function buildConfigurationBatch(
     const bankBytes = await readConfigurationInput(repo, subject.bank);
     const rubricBytes = await readConfigurationInput(repo, subject.rubric);
     const runnerBytes = await readConfigurationInput(repo, subject.runner);
+    const subjectInputBytes = await readSubjectInput(repo, subject.bank);
     const bankLines = decodeByteString(bankBytes)
       .split("\n")
       .map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line));
@@ -463,6 +484,8 @@ export async function buildConfigurationBatch(
         baseInputs.push({ path: rel, role });
       };
       add("_eval/bank.md", "bank", bankBytes);
+      if (subjectInputBytes)
+        add(subjectInputPacketPath, "bank", subjectInputBytes);
       add("_eval/rubric.md", "rubric", rubricBytes);
       add("_eval/runner.md", "harness", runnerBytes);
 

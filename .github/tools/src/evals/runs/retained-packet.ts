@@ -1,3 +1,4 @@
+import { subjectInputPacketPath } from "../bank/subject-input.ts";
 import { decodeValues, type JsonValue } from "../evidence/json-stream.ts";
 import { decodeByteString, encodeByteString } from "../encoding/byte-string.ts";
 import { rejectDuplicateProperties } from "../encoding/json-read.ts";
@@ -361,6 +362,7 @@ function decodeContext(data: Uint8Array): {
 function expectedRole(path: string, owns: (path: string) => boolean): string {
   switch (path) {
     case "_eval/bank.md":
+    case subjectInputPacketPath:
       return "bank";
     case "_eval/rubric.md":
       return "rubric";
@@ -406,8 +408,11 @@ export function validateRetainedPacket(
   }
   if (
     (["bank", "rubric", "harness", "fixture"] as const).some(
-      (role) => counts.get(role) !== 1,
+      (role) =>
+        counts.get(role) !==
+        (role === "bank" && seen.has(subjectInputPacketPath) ? 2 : 1),
     ) ||
+    !seen.has("_eval/bank.md") ||
     (configuration !== "without_skill" && !seen.has(target.asset))
   )
     throw new Error("incomplete packet inventory");

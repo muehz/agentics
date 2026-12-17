@@ -57,7 +57,7 @@ interface GradingEvidenceInput {
     Partial<
       Pick<
         Awaited<ReturnType<typeof prepareGradingInput>>,
-        "prompt" | "guidance"
+        "prompt" | "guidance" | "subjectInput"
       >
     >;
   lane: string;
@@ -274,7 +274,10 @@ export async function prepareGradingEvidence({
     const text = staged.toString("utf8");
     // The MCP snapshot applies defense-in-depth blinding again. Bind the
     // resulting UTF-8 text to this call's receipt, never the merged summary.
-    const visible = reader ? stripBankForSubject(text, scenario) : text;
+    const visible =
+      reader && !frozen.subjectInput
+        ? stripBankForSubject(text, scenario)
+        : text;
     if (visible === null || (!reader && !Buffer.from(text).equals(staged))) {
       throw new Error(`cannot represent subject bank for turn ${i + 1}`);
     }

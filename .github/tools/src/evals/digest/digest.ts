@@ -1,3 +1,4 @@
+import { subjectInputPath } from "../bank/subject-input.ts";
 import { isValidSkillName } from "../record/evalrecord.ts";
 import { createHash } from "node:crypto";
 import { quoteDiagnostic, simpleFoldKey, sortBytes } from "../encoding/text.ts";
@@ -119,13 +120,19 @@ export function captureDigest(tree: DigestTree, name: string) {
   if (!isValidSkillName(name))
     throw new Error(`invalid skill name ${quoteDiagnostic(name)}`);
   const membership = digestMembership(name);
-  const fixed = [...membership.files];
+  const fixed: string[] = [...membership.files];
   const lookup = digestLookup(tree);
   for (const directory of membership.directories) {
     const entries = treeFiles(tree, directory);
     if (entries === undefined) continue;
     lookup(directory, true);
     fixed.push(...entries);
+  }
+  // Only banks that declare their subject input have this file.
+  const declared = subjectInputPath(membership.files[1]);
+  if (lookup(declared) === "file") {
+    lookup(declared, true);
+    fixed.push(declared);
   }
   const files = new Map<string, Buffer>();
   const paths = sortBytes(fixed);
@@ -198,6 +205,7 @@ export function digestProtectedPaths(
   }
   const refsPrefix = `skills/${name}/references/`;
   repo.add(subject.bank);
+  repo.add(subjectInputPath(subject.bank));
   try {
     for (const item of configurationGuidance(subject, 2, "with_skill")) {
       const target = snapTree && item.owned ? snapshot : repo;

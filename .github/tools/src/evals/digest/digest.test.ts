@@ -15,6 +15,7 @@ import {
   computeDigest,
   computeRootDigest,
   digestMembership,
+  digestProtectedPaths,
 } from "./digest.ts";
 
 test("only eligible destinations enter guidance observations, even when absent or directories", () => {
@@ -700,4 +701,41 @@ test("linked submodule directories agree across disk, load, and revisionTree", (
   } finally {
     s.dispose();
   }
+});
+
+test("a bank that declares its subject input digests that file too", () => {
+  const files = {
+    "skills/a/SKILL.md": "---\nname: a\n---\n",
+    ".github/evals/skills/a.md": "## happy\n",
+  };
+  const path = ".github/evals/skills/subjects/a.md";
+  const digest = (extra: Record<string, string>) =>
+    computeDigest(
+      treeFromFiles(
+        Object.entries({ ...files, ...extra }).map(([name, text]) => ({
+          path: name,
+          data: Buffer.from(text),
+        })),
+      ),
+      "a",
+    );
+  const without = digest({});
+  const declared = digest({ [path]: "%% scenario happy\n" });
+  assert.notEqual(declared, without);
+  assert.notEqual(digest({ [path]: "%% scenario edge\n" }), declared);
+  assert.equal(
+    digest({ ".github/evals/skills/subjects/other.md": "x" }),
+    without,
+  );
+});
+
+test("a skill's declared subject input is protected before the file exists", (t) => {
+  const sandbox = createSandbox();
+  t.after(() => sandbox.dispose());
+  sandbox.write("skills/a/SKILL.md", "# a\n");
+  assert.ok(
+    digestProtectedPaths(sandbox.root, "a").repo.includes(
+      ".github/evals/skills/subjects/a.md",
+    ),
+  );
 });

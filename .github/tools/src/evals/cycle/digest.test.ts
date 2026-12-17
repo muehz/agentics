@@ -234,6 +234,31 @@ test("checkPacketAgreement accepts the bank at its repository path or at _eval/b
   agree(handPacket());
 });
 
+const declaredPath = ".github/evals/skills/subjects/alpha.md";
+const declaredSnapshot = (): PacketDigest => {
+  const snapshot = handSnapshot();
+  snapshot.files.set(declaredPath, Buffer.from("D"));
+  return snapshot;
+};
+
+test("checkPacketAgreement accepts declared subject input at _eval/subject-input.md", () => {
+  agree(handPacket({ "_eval/subject-input.md": "D" }), declaredSnapshot());
+});
+
+test("negative: a packet without the declared subject input the digest covers is refused", () => {
+  assert.equal(
+    thrown(() => agree(handPacket(), declaredSnapshot())).message,
+    mismatch("with_skill", "happy", declaredPath),
+  );
+});
+
+test("negative: a packet with declared subject input the digest does not cover is refused", () => {
+  assert.equal(
+    thrown(() => agree(handPacket({ "_eval/subject-input.md": "D" }))).message,
+    mismatch("with_skill", "happy", declaredPath),
+  );
+});
+
 // oracle: TestCycleRecordUnitAgreement (changed reference)
 test("negative: a changed input the packet need not hold is refused by its path", () => {
   assert.equal(

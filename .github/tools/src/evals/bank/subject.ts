@@ -12,6 +12,8 @@ interface ScenarioTurn {
   userPrompt: string;
   /** Fixture/context text supplied alongside/after this turn (e.g. `Fixture H-F1:`, `Trace B1:`). */
   fixtureAfter: string;
+  /** Declared text served verbatim for this turn, in place of the three fields above. */
+  text?: string;
 }
 
 /** One independent conversation/case within a `SubScenarioTurns` unit. */
@@ -2266,6 +2268,23 @@ export function parseScenarioTurns(
   };
 }
 
+/** The text served for one parsed turn, without its turn header. */
+export function renderTurnText(turn: {
+  fixtureBefore: string;
+  userPrompt: string;
+  fixtureAfter: string;
+  text?: string;
+}): string {
+  if (turn.text !== undefined) return turn.text;
+  return [
+    turn.fixtureBefore,
+    renderPromptFence(turn.userPrompt),
+    turn.fixtureAfter,
+  ]
+    .filter((part) => part !== "")
+    .join("\n\n");
+}
+
 function renderPromptFence(userPrompt: string): string {
   // Choose a fence strictly longer than any backtick run inside the prompt.
   const runs = userPrompt.match(/`+/g);
@@ -2315,9 +2334,7 @@ export function renderSubjectBankForTurn(
       for (let i = 0; i < visibleCount; i++) {
         const turn = caseItem.turns[i]!;
         if (parsed.maxTurns >= 2) unitParts.push(`#### Turn ${turn.turnIndex}`);
-        if (turn.fixtureBefore !== "") unitParts.push(turn.fixtureBefore);
-        unitParts.push(renderPromptFence(turn.userPrompt));
-        if (turn.fixtureAfter !== "") unitParts.push(turn.fixtureAfter);
+        unitParts.push(renderTurnText(turn));
       }
     }
     if (unitParts.length > 0) parts.push(unitParts.join("\n\n"));

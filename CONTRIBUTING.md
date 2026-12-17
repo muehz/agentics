@@ -406,8 +406,9 @@ failure, check the installed versions and the reported stage, correct the setup 
 Knip discovers npm scripts and workflow commands. [knip.json](.github/tools/knip.json) adds the documented non-imported
 entry points relative to `.github/tools`: `src/**/*.test.ts` (run directly by Node), `src/scripts/cloud-setup.ts`
 (invoked by `.github/scripts/cloud-setup.sh`), `src/release/commands/asset-roster.ts` (loaded dynamically by
-`src/release/cli.ts`), `src/evals/**/*.fixture.ts` (containment `node --test` fixture files), and the 19 explicit
-spawned eval test probes/workers/doubles and standalone OS-containment runners under `src/evals/`.
+`src/release/cli.ts`), `src/evals/scripts/declare-subject-input.ts` (run by hand to convert a bank),
+`src/evals/**/*.fixture.ts` (containment `node --test` fixture files), and the 19 explicit spawned eval test
+probes/workers/doubles and standalone OS-containment runners under `src/evals/`.
 [.oxlintrc.json](.github/tools/.oxlintrc.json) ignores only
 `.github/tools/src/evals/fixtures/execute/single-task-plan/files/src/limit.mjs`, an intentionally incomplete starter
 stub (`max` parameter unused) staged into `execute` workspace evals. The inline Node step in

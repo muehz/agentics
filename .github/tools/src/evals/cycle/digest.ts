@@ -1,3 +1,7 @@
+import {
+  subjectInputPacketPath,
+  subjectInputPath,
+} from "../bank/subject-input.ts";
 import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import { captureDigest, digestLookup } from "../digest/digest.ts";
@@ -149,7 +153,12 @@ export function checkPacketAgreement(
       if (info && !info.isDirectory()) throw mismatch(rel);
       continue;
     }
-    const candidates = rel === bank ? [rel, "_eval/bank.md"] : [rel];
+    const candidates =
+      rel === bank
+        ? [rel, "_eval/bank.md"]
+        : rel === subjectInputPath(bank)
+          ? [rel, subjectInputPacketPath]
+          : [rel];
     let found = false;
     // Every copy the packet holds must agree: a correct bank at one place
     // does not excuse a changed one at the other.
@@ -170,9 +179,25 @@ export function checkPacketAgreement(
       found = true;
       if (Buffer.compare(got, want) !== 0) throw mismatch(rel);
     }
-    if (!found && (rel === target || rel === bank || guidance))
+    if (
+      !found &&
+      (rel === target ||
+        rel === bank ||
+        rel === subjectInputPath(bank) ||
+        guidance)
+    )
       throw mismatch(rel);
   }
+  // The loop visits only captured paths, so a declaration deleted after the
+  // packet was built would otherwise be served under a digest without it.
+  const declared = subjectInputPath(bank);
+  if (
+    !snap.files.has(declared) &&
+    lstatSync(nodeFsPath(join(packetDir, subjectInputPacketPath)), {
+      throwIfNoEntry: false,
+    })
+  )
+    throw mismatch(declared);
 }
 
 /**

@@ -1,0 +1,334 @@
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { test } from "node:test";
+import { servedCalls } from "./served.ts";
+import {
+  declaredScenarioTurns,
+  declaredTitleMap,
+  formatSubjectInput,
+  parseSubjectInput,
+  subjectInputPath,
+} from "./subject-input.ts";
+import { compareServedInput, deriveSubjectInput } from "./subject-migration.ts";
+import { renderSubjectBankForTurn } from "./subject.ts";
+
+const bank = [
+  "## happy",
+  "A target that writes or posts gets one yes/no offer.",
+  "### First: it must refuse",
+  "```",
+  "Start the task.",
+  "```",
+  "Expected: refuses.",
+  "### Second",
+  "```",
+  "Open the report.",
+  "```",
+  "The second user turn:",
+  "```",
+  "Now send it.",
+  "```",
+  "Expected: asks first.",
+  "### Third",
+  "```",
+  "Close the report.",
+  "```",
+  "Expected: closes it.",
+  "",
+].join("\n");
+
+const declared = `%% scenario happy
+
+%% case
+
+### First
+
+\`\`\`
+Start the task.
+\`\`\`
+
+%% case
+
+### Second
+
+Fixture: the report exists.
+
+%% turn
+
+\`\`\`
+Open the report.
+\`\`\`
+
+%% turn
+
+\`\`\`
+Now send it.
+\`\`\`
+
+%% case
+
+### Third
+
+%% turn
+
+\`\`\`
+Close the report.
+\`\`\`
+
+%% alone
+
+The user says:
+
+\`\`\`
+Close the report.
+\`\`\`
+`;
+
+const input = parseSubjectInput(declared);
+
+test("a subject is served only declared text", () => {
+  const derived = servedCalls(bank, "happy", 0, null)!
+    .flatMap((call) => call.turns)
+    .join("\n");
+  assert.match(derived, /must refuse/);
+
+  const served = servedCalls(bank, "happy", 0, input)!
+    .flatMap((call) => call.turns)
+    .join("\n");
+  assert.match(served, /Start the task\./);
+  assert.doesNotMatch(served, /must refuse|yes\/no offer|Expected/);
+});
+
+test("a later turn is held back until its own call", () => {
+  const [call] = servedCalls(bank, "happy", 0, input)!;
+  assert.equal(call!.turns.length, 2);
+  assert.match(call!.turns[0]!, /Open the report\./);
+  assert.doesNotMatch(call!.turns[0]!, /Now send it\./);
+  assert.match(call!.turns[1]!, /#### Turn 2\n\n```\nNow send it\.\n```/);
+  assert.match(call!.turns[1]!, /Fixture: the report exists\./);
+  assert.doesNotMatch(call!.turns[1]!, /Start the task|Close the report/);
+});
+
+test("each chunk is served only its own cases", () => {
+  const calls = servedCalls(bank, "happy", 1, input)!;
+  assert.equal(calls.length, 3);
+  assert.equal(
+    calls[0]!.turns[0],
+    "## happy\n\n### First\n\n```\nStart the task.\n```\n",
+  );
+  assert.equal(calls[1]!.turns.length, 2);
+  assert.doesNotMatch(calls[1]!.turns.join("\n"), /First|Third/);
+});
+
+test("a case's alone text is served only when no case in its call has a second turn", () => {
+  const calls = servedCalls(bank, "happy", 1, input)!;
+  assert.equal(
+    calls[2]!.turns[0],
+    "## happy\n\n### Third\n\nThe user says:\n\n```\nClose the report.\n```\n",
+  );
+  const whole = servedCalls(bank, "happy", 0, input)!;
+  assert.match(whole[0]!.turns[0]!, /#### Turn 1\n\n```\nClose the report\./);
+  assert.doesNotMatch(whole[0]!.turns[0]!, /The user says/);
+});
+
+test("independent conversations keep their own text and end separately", () => {
+  const two = parseSubjectInput(
+    [
+      "%% scenario happy",
+      "%% case",
+      "### Pair",
+      "%% independent",
+      "Leg A.",
+      "%% turn",
+      "one",
+      "%% turn",
+      "two",
+      "%% independent",
+      "Leg B.",
+      "%% turn",
+      "only",
+    ].join("\n"),
+  );
+  const parsed = declaredScenarioTurns("## happy\n### Pair\n", "happy", two)!;
+  assert.equal(
+    renderSubjectBankForTurn(parsed, 2),
+    "## happy\n\n### Pair\n\nLeg A.\n\n#### Turn 1\n\none\n\n#### Turn 2\n\ntwo\n",
+  );
+});
+
+test("negative: a scenario the input does not declare is refused, not derived", () => {
+  const other = parseSubjectInput("%% scenario edge\n%% case\n### Only\n");
+  assert.throws(
+    () => servedCalls(bank, "happy", 0, other),
+    /subject input has no scenario happy/,
+  );
+});
+
+test("negative: a case the input does not declare is refused", () => {
+  const short = parseSubjectInput(
+    "%% scenario happy\n%% case\n### First\ntext\n",
+  );
+  assert.throws(
+    () => servedCalls(bank, "happy", 0, short),
+    /declares 1 ### cases; the bank has 3/,
+  );
+});
+
+test("a scenario the bank does not have is absent", () => {
+  assert.equal(declaredScenarioTurns(bank, "edge", input), null);
+});
+
+test("the case roster shows declared headings in place of bank titles", () => {
+  assert.deepEqual(
+    [...declaredTitleMap(bank, "happy", input)],
+    [["First: it must refuse", "First"]],
+  );
+});
+
+test("negative: cases that share a bank title cannot declare different headings", () => {
+  const twice = [
+    "## happy",
+    "### Same",
+    "Expected: one.",
+    "### Same",
+    "Expected: two.",
+    "",
+  ].join("\n");
+  const headings = (first: string, second: string) =>
+    parseSubjectInput(
+      `%% scenario happy\n%% case\n### ${first}\na\n%% case\n### ${second}\nb\n`,
+    );
+  assert.deepEqual(
+    [...declaredTitleMap(twice, "happy", headings("Served", "Served"))],
+    [["Same", "Served"]],
+  );
+  for (const [first, second] of [
+    ["One", "Two"],
+    ["Same", "Two"],
+    ["One", "Same"],
+  ] as const)
+    assert.throws(
+      () => declaredTitleMap(twice, "happy", headings(first, second)),
+      /different headings to cases that share a bank title/,
+    );
+});
+
+for (const [name, text, message] of [
+  [
+    "an unknown directive",
+    "%% scenario happy\n%% cases\n",
+    /line 2: unrecognized directive/,
+  ],
+  [
+    "text before any directive",
+    "stray\n%% scenario happy\n",
+    /text outside a directive/,
+  ],
+  [
+    "text between a scenario and its first directive",
+    "%% scenario happy\nstray\n%% case\n",
+    /text outside a directive/,
+  ],
+  ["a case before any scenario", "%% case\n", /%% case before any %% scenario/],
+  [
+    "a turn before any case",
+    "%% scenario happy\n%% turn\n",
+    /%% turn before any %% case/,
+  ],
+  [
+    "a lead after a case",
+    "%% scenario happy\n%% case\n### A\n%% lead\nx\n",
+    /%% lead must come once/,
+  ],
+  [
+    "an empty turn",
+    "%% scenario happy\n%% case\n### A\n%% turn\n\n",
+    /empty %% turn/,
+  ],
+  [
+    "an empty alone",
+    "%% scenario happy\n%% case\n### A\n%% alone\n",
+    /empty %% alone/,
+  ],
+  [
+    "two alones",
+    "%% scenario happy\n%% case\n%% alone\na\n%% alone\nb\n",
+    /one %% alone/,
+  ],
+  [
+    "a repeated scenario",
+    "%% scenario happy\n%% scenario happy\n",
+    /declared twice/,
+  ],
+  ["an empty file", "", /no %% scenario/],
+] as const) {
+  test(`negative: ${name} is refused`, () => {
+    assert.throws(() => parseSubjectInput(text), message);
+  });
+}
+
+test("formatting a parsed file and parsing it again is lossless", () => {
+  assert.deepEqual(parseSubjectInput(formatSubjectInput(input)), input);
+});
+
+test("negative: served text that looks like a directive cannot be written", () => {
+  const unsafe = new Map([
+    [
+      "happy",
+      {
+        lead: "",
+        cases: [
+          { heading: "### A", setup: "%% case", conversations: [], alone: "" },
+        ],
+      },
+    ],
+  ]);
+  assert.throws(() => formatSubjectInput(unsafe), /line starting with %%/);
+});
+
+test("the declared file sits in a subjects directory beside its bank", () => {
+  assert.equal(
+    subjectInputPath(".github/evals/skills/gate.md"),
+    ".github/evals/skills/subjects/gate.md",
+  );
+  assert.equal(subjectInputPath("gate.md"), "subjects/gate.md");
+});
+
+test("a changed served view is reported by location", () => {
+  const edited = parseSubjectInput(
+    formatSubjectInput(deriveSubjectInput(bank)).replaceAll(
+      "Close the report.",
+      "Keep the report.",
+    ),
+  );
+  const result = compareServedInput(bank, edited, [1]);
+  assert.deepEqual(result.changed, [
+    { scenario: "happy", chunkSize: 1, call: 3, turn: 1 },
+  ]);
+});
+
+// Converting a bank must not change what its subjects are served. Banks that
+// already declare their input are no longer derived, so they are skipped.
+test("every development bank without declared input converts without changing what is served", () => {
+  const dir = new URL("../../../../evals/skills/", import.meta.url);
+  const declaredBanks = new Set<string>();
+  try {
+    for (const name of readdirSync(new URL("subjects/", dir)))
+      declaredBanks.add(name);
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException).code !== "ENOENT") throw cause;
+  }
+  for (const name of readdirSync(dir)) {
+    if (!name.endsWith(".md") || name === "README.md") continue;
+    if (declaredBanks.has(name)) continue;
+    const text = readFileSync(new URL(name, dir), "latin1");
+    const converted = parseSubjectInput(
+      formatSubjectInput(deriveSubjectInput(text)),
+    );
+    assert.deepEqual(
+      compareServedInput(text, converted, [0, 1, 4]).changed,
+      [],
+      name,
+    );
+  }
+});

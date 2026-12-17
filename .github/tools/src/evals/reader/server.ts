@@ -28,6 +28,7 @@ import { stripBankForSubject } from "../bank/subject.ts";
 import { compareBytes } from "../encoding/text.ts";
 import { canonicalPath } from "./canonical.ts";
 import {
+  declaresSubjectInput,
   hiddenSubjectPaths,
   isTrackedForFullRead,
   ownedTargetPrefix,
@@ -107,14 +108,14 @@ function walk(root: string): string[] {
 }
 
 /** Reads and parses the root `prompt.md`, or null when absent or not a file. */
-function readPromptRoles(root: string): PromptRoles | null {
+function readPrompt(root: string): string | null {
   const promptPath = join(root, "prompt.md");
   const flags = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0);
   let fd: number | undefined;
   try {
     fd = openSync(promptPath, flags);
     if (!fstatSync(fd).isFile()) return null;
-    return parsePromptRoles(readFileSync(fd, "utf8"));
+    return readFileSync(fd, "utf8");
   } catch {
     return null;
   } finally {
@@ -132,6 +133,7 @@ function snapshot(
   root: string,
   pageBytes: number,
   roles: PromptRoles | null,
+  declared: boolean,
 ): Entry[] {
   const isSubjectPacket =
     roles !== null &&
@@ -161,6 +163,7 @@ function snapshot(
       // the full unstripped bank and rubric verbatim.
       let decoded = raw.toString("utf8");
       if (
+        !declared &&
         slicePath !== null &&
         scenario !== null &&
         (path === slicePath || path === "_eval/bank.md")
@@ -516,8 +519,10 @@ function main(): void {
   let logPath: string;
   try {
     const args = parseArgv(process.argv.slice(2));
-    const roles = readPromptRoles(args.root);
-    const entries = snapshot(args.root, args.pageBytes, roles);
+    const prompt = readPrompt(args.root);
+    const roles = prompt === null ? null : parsePromptRoles(prompt);
+    const declared = prompt !== null && declaresSubjectInput(prompt);
+    const entries = snapshot(args.root, args.pageBytes, roles, declared);
     const list = listText(entries);
     if (utf8(list) > args.pageBytes)
       throw new StartupError(
