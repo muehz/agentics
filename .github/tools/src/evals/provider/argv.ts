@@ -588,7 +588,8 @@ export function readerMcpConfig(
     mcpServers: {
       packet: request.lane === "claude" ? server : { type: "local", ...server },
       ...(shell !== undefined && {
-        workspace: {
+        // Claude Code reserves the server name "workspace" and drops it.
+        repo: {
           command: process.execPath,
           args: [
             shell.script,
@@ -717,7 +718,7 @@ function claudeReaderArgv(
       "",
       "--allowedTools",
       ...claudeReaderTools,
-      ...(request.workspaceShell ? ["mcp__workspace__run"] : []),
+      ...(request.workspaceShell ? ["mcp__repo__run"] : []),
     );
   if (request.jsonSchema) args.push("--json-schema", request.jsonSchema);
   return args;

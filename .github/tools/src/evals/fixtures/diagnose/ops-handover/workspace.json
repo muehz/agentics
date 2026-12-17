@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "branch": "main",
+  "initialCommitMessage": "release: v2.13.9",
+  "initialCommits": [
+    {
+      "message": "release: v2.14.0",
+      "files": {
+        "src/checkout/tax.mjs": "// Tax for a checkout cart, by the buyer's region.\n\nconst RATES = {\n  \"US-CA\": { rate: 0.0725, inclusive: false },\n  \"US-NY\": { rate: 0.04, inclusive: false },\n  \"US-TX\": { rate: 0.0625, inclusive: false },\n  GB: { rate: 0.2, inclusive: true },\n  DE: { rate: 0.19, inclusive: true },\n};\n\nconst DEFAULT_RATE = { rate: 0, inclusive: false };\n\nfunction subtotalCents(items) {\n  return items.reduce((sum, item) => sum + item.cents * item.quantity, 0);\n}\n\nfunction regionOf(address) {\n  if (address.country === \"US\") return `US-${address.state}`;\n  return address.country;\n}\n\nfunction roundCents(value) {\n  return Math.round(value);\n}\n\nfunction exclusiveTax(subtotal, rate) {\n  return roundCents(subtotal * rate);\n}\n\nfunction inclusiveTax(subtotal, rate) {\n  return roundCents(subtotal - subtotal / (1 + rate));\n}\n\nfunction describe(region, rate) {\n  return `${region} @ ${(rate * 100).toFixed(2)}%`;\n}\n\n/** Computes the tax line for a cart. */\nexport function taxFor(cart) {\n  if (!cart.items?.length) return { cents: 0, label: \"no items\" };\n  const region = regionOf(cart.address);\n  const subtotal = subtotalCents(cart.items);\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n  const entry = RATES[region];\n  const cents = entry.inclusive\n    ? inclusiveTax(subtotal, entry.rate)\n    : exclusiveTax(subtotal, entry.rate);\n  return { cents, label: describe(region, entry.rate) };\n}\n"
+      }
+    }
+  ]
+}

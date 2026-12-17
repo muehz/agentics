@@ -159,7 +159,9 @@ export function containerCommandRunner(
       String(checkTimeoutSeconds),
       "bash",
       "-c",
-      `cp -a /src /tmp/repo && cd /tmp/repo || exit 125\n${command}`,
+      // A captured repository's config sets an empty `diff.external` for the
+      // host's git, which makes a plain `git diff` try to run "".
+      `cp -a /src /tmp/repo && cd /tmp/repo || exit 125\ngit config --unset-all diff.external\n${command}`,
     ]);
     // 125 to 127 are docker's and the shell's own failures. Reporting them as a
     // failed check would fail a subject for a broken image or daemon.

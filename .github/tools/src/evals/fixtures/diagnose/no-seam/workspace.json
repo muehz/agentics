@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "branch": "fix/double-claim",
+  "initialCommitMessage": "feat(queue): job claiming and stress script"
+}
