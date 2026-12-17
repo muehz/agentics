@@ -187,6 +187,10 @@ A failed task blocks every task to its right on the same path.
   main's Node 26.13.1 pin, and modifies `quality/testing/offline-probe.ts`. Reason: the user asked for main to be merged
   before the next run, and main reads the koffi pin from the root `package.json`, which the offline probe rejected on
   Windows and would have failed the native rehearsal.
+- **2026-12-16, execute wave 6, task-12 file scope (mutation exclusions)** — task-12 also modifies
+  `record/yaml-scalar.ts`, comments only. Reason: the first rehearsal showed three mutants that make the module throw
+  while loading. Stryker reports them as runtime errors, which the strict report counts as unfinished, so each carries a
+  scoped exclusion and the report's strictness is unchanged.
 
 ## Documentation impact
 
