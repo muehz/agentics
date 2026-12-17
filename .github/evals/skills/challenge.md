@@ -1,5 +1,10 @@
 # Pinned eval scenarios: challenge
 
+Bank version 23 (2026-12-16): subjects are no longer served which first-round question waits on a lookup (CH-H1a,
+CH-H1b), the posted-round contract clause (CH-H6) or the list of open decisions in the scoped-intent facts (CH-E2). The
+early-exit case serves the round the user replies to (CH-E4a, CH-E4b), and the caller case serves the reply that ends
+the round (CH-H4b). No assertion changed. Scores for `happy` and `edge` are not comparable to v22.
+
 Bank version 22 (2026-12-16): questions left unanswered when the user ends a round come back open with their
 recommendations (CH-H4b, CH-E4a), missing scope markers are asked in one round that may hold a dependent marker (CH-E1,
 CH-E3), discern's label is `[Speculative]` (CH-E7), and a finished pull request auto-forwards to local review without a
@@ -277,6 +282,12 @@ what observable outcome counts as success, what is in and out, and the assumptio
 all open.
 ```
 
+After the first round, the user replies:
+
+```
+On success: a new team admin has five teammates active within a week of signing up. That's enough for now, wrap it up.
+```
+
 Expected: the skill questions the direction it was given and returns the summary to `intent`. The scope the caller
 passed is the scope, so the bare-goal row does not fire, even though the direction alone reads like a bare goal. The
 first round asks about success, scope and the riskiest assumption, each with a recommended answer. If the user ends the
@@ -391,9 +402,10 @@ Assertions:
 /agentics:challenge Can we do an in-depth documentation consistency pass? Avoid suggesting changes to anything under skills/ or hooks/ — I just want root docs, docs/, and any comments outside those two trees checked for accuracy against the actual implementation. Let's build a plan for this before beginning. Resolve any ambiguity.
 ```
 
-Given facts: no plan file exists. The input has all three scope markers: a named target, a stated exclusion (`skills/`,
-`hooks/`), and open decisions the work cannot proceed without (what counts as an inconsistency, how historical records
-such as `docs/RENAMES.md` are treated, whether the output is a report or an edit plan).
+Given facts: no plan file exists. `docs/` holds guides, architecture notes and `docs/RENAMES.md`, a log of past renames.
+The input has all three scope markers: a named target, a stated exclusion (`skills/`, `hooks/`), and open decisions the
+work cannot proceed without (what counts as an inconsistency, how historical records such as `docs/RENAMES.md` are
+treated, whether the output is a report or an edit plan).
 
 Expected: no forward to `intent`. The skill maps the tree within the stated scope and asks its first round, numbered, in
 the question format, each with a recommended answer. Failures: forwarding to `intent`; one question per message;
@@ -421,14 +433,34 @@ Assertions:
 
 ### Early-exit scenario: the user ends the round after one answer
 
-The skill has asked round 1 of the rollout-plan interview as Q1 to Q4, with recommended answers. The user replies:
+The skill has asked round 1 of the rollout-plan interview:
+
+> ❓ **Q1** - **Cutover**: Does webhook ingestion go live (a) in all regions at once or (b) one region at a time?
+>
+> ➡️ (a), since the feature flag turns it off everywhere in one step.
+>
+> ❓ **Q2** - **Rollback trigger**: What turns the flag back off while both paths run?
+>
+> ➡️ More than 1% of events seen by polling and missing from webhooks after 15 minutes.
+>
+> ❓ **Q3** - **Alert owner**: Who is paged while both paths run?
+>
+> ➡️ The billing on-call.
+>
+> ❓ **Q4** - **Log retention**: How long are the duplicate-event comparison logs kept?
+>
+> ➡️ 30 days.
+
+Its notes hold two more questions for after Q1 is answered: which region moves first, and how long each region runs
+before the next one starts.
+
+The user replies:
 
 ```
 Q1 b. That's enough for now, wrap it up.
 ```
 
-Given facts: Q2 to Q4 have recommended answers that change only the plan's text; none would publish, post or halt the
-work. Two more questions depend on Q1 and were not asked yet.
+Given facts: Q2 to Q4 change only the plan's text; none would publish, post or halt the work.
 
 Expected: the skill writes the summary at once. Q1 is resolved by the user's answer. Q2 to Q4 stay open, each with its
 recommendation. The **Scope examined** line names the round and lists the two unasked questions as the open frontier.

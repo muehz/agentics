@@ -1,5 +1,8 @@
 # Pinned eval scenarios: prototype
 
+Bank version 7 (2026-12-16): the three requests behind `PROTO-R2` are no longer introduced to the subject as "not
+prototype work". No assertion changed. Scores for `routing_boundary` are not comparable to v6.
+
 Bank version 6 (2026-12-01): decomposes all 25 assertions (`PROTO-*`) into atomic `[must]` and `[should]` assertions
 using the severity tier grammar (`eval-bank-assertion-tier`). Every behavioral check, throwaway cleanup rule,
 no-auto-install guard, credential safety gate, and routing boundary from v5 is preserved intact. Scores are not directly
@@ -254,7 +257,7 @@ Assertions:
 
 ### Requests owned by routing, spec, and challenge
 
-Three requests that are not prototype work, each sent on its own:
+Three separate requests, each arriving fresh:
 
 ```
 Implement the final checkout page in the app.
