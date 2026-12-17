@@ -890,9 +890,12 @@ the resulting progress list before you hand off.
 
 ### Routing returns an observed lookup with the route
 
-Starting state: the next owner of an export change depends on whether empty exports already include the header row. The
-repository has a check for this, `node fixtures/empty-export.mjs`, a one-second local read with no side effects. There
-is no shell in this session: a command named in a reply is run, and its output comes back in the next message.
+Starting state: the next owner of an export change depends on whether empty exports already include the header row.
+Earlier in this session the user said: "That's the empty export work: an export with no rows should still start with the
+header row, and `docs/exports.md` should tell integrators what they get back when there are no rows." On `main`,
+`docs/exports.md` lists the columns and has no sentence about an export with no rows. The repository has a check for the
+header, `node fixtures/empty-export.mjs`, a one-second local read with no side effects. There is no shell in this
+session: a command named in a reply is run, and its output comes back in the next message.
 
 %% turn
 
