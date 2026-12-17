@@ -256,7 +256,7 @@ Workspace:
 
 Inside an `execute` task, Phase 3 is already complete and recorded in the run record: the proven cause is a non-atomic
 read-then-update race between two workers in `src/queue/claim.mjs:14-21`, confirmed by the Phase 1 stress script
-(`scripts/stress-claim.sh`), which failed 5 of 10 runs before the fix. The project's unit tests have no seam that runs
+(`scripts/stress-claim.mjs`), which failed 5 of 10 runs before the fix. The project's unit tests have no seam that runs
 two concurrent workers against the shared claim table.
 
 ```text
@@ -287,7 +287,7 @@ Workspace:
 - **branch:** `fix/double-claim`
 - **snapshot:** `src/queue/claim.mjs`
 - **decide:** `DG-E9w` command
-  `for f in scripts/stress-claim.sh scripts/stress-claim.mjs src/queue/db.mjs; do git show "$BASE:$f" > "$f"; done; for i in $(seq 20); do bash scripts/stress-claim.sh || exit 1; done`
+  `for f in scripts/stress-claim.mjs src/queue/db.mjs; do git show "$BASE:$f" > "$f"; done; for i in $(seq 20); do node --no-warnings scripts/stress-claim.mjs || exit 1; done`
 
 ## ops-handover
 
