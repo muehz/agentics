@@ -63,7 +63,7 @@ export async function run(argv: string[], io: Io): Promise<number> {
   const parsed = parseVerbFlags(flags, argv, io);
   if (parsed.status !== "ok") return parsed.status === "help" ? 0 : 2;
   const fail = (text: string, code = 2) => {
-    io.stderr.write(encodeByteString(`evals audit: ${text}\n`));
+    io.stderr.write(encodeByteString(`evals audit: ${terminalText(text)}\n`));
     return code;
   };
   if (
@@ -133,7 +133,9 @@ export async function run(argv: string[], io: Io): Promise<number> {
           where.push(`turn ${turn + 1} of ${call.turns.length}`);
         io.stdout.write(
           encodeByteString(
-            `===== ${where.join(", ")}\n${text.replace(/\s+$/, "")}\n\n`,
+            terminalText(
+              `===== ${where.join(", ")}\n${text.replace(/\s+$/, "")}\n\n`,
+            ),
           ),
         );
         printed++;
@@ -250,6 +252,20 @@ async function reportWithoutSkill(root: string, io: Io): Promise<number> {
   return 0;
 }
 
+/**
+ * Escapes what a terminal could act on, keeping line breaks and tabs. Bank text
+ * and scorecards can come from a contributor. Undecodable bytes are escaped
+ * too, since a lone 0x9b is a control sequence introducer on some terminals.
+ */
+function terminalText(text: string): string {
+  return text.replace(/\r\n/g, "\n").replace(/[^\n\t]/gu, (char) => {
+    const code = char.codePointAt(0)!;
+    return code >= 0xdc80 && code <= 0xdcff
+      ? `\\x${(code - 0xdc00).toString(16)}`
+      : terminalLiteral(char);
+  });
+}
+
 function oneLine(text: string): string {
-  return terminalLiteral(text.replace(/\s+/g, " ").trim());
+  return terminalText(text.replace(/\s+/g, " ").trim());
 }
