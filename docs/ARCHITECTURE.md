@@ -381,8 +381,9 @@ a pull request, from the last commit whose push run succeeded to the pushed comm
 changed areas, with coverage. The `scope` job finds that commit through the Actions API; with no such commit, a failed
 lookup, or one that is not an ancestor of the push, the push selects full coverage. A new revision cancels an older run
 of the same PR, and a newer push cancels an older push run; the next push's diff still starts at the last validated
-commit, so it covers what the cancelled run left untested. Schedule and manual runs have separate concurrency groups.
-The Go coverage report on `main` updates only on a push that runs every shard.
+commit, so it covers what the cancelled run left untested. A newer manual run cancels an older one on the same ref
+except on `main`; scheduled runs and manual runs on `main` each have their own concurrency group. The Go coverage report
+on `main` updates only on a push that runs every shard.
 
 - `scope`: conservative change classification, with fixed full-coverage fallback outputs on uncertainty.
 

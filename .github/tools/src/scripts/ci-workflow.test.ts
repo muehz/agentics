@@ -340,15 +340,15 @@ function assertTriggersAndConcurrency(source: string): void {
   assert.match(dispatch[1]!, /^        default: normal$/m);
   assert.ok(
     source.includes(
-      "  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && format('push-{0}', github.ref) || format('run-{0}-{1}', github.event_name, github.run_id) }}",
+      "  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && format('push-{0}', github.ref) || github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && format('dispatch-{0}', github.ref) || format('run-{0}-{1}', github.event_name, github.run_id) }}",
     ),
-    "concurrency group must isolate each PR, each pushed ref, and every schedule or manual run",
+    "concurrency group must isolate each PR, each pushed ref, each ref dispatched off main, and every schedule or main dispatch",
   );
   assert.ok(
     source.includes(
-      "  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}",
+      "  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' }}",
     ),
-    "only a newer run of the same PR or pushed ref may cancel a predecessor",
+    "only a newer run of the same PR, pushed ref, or ref dispatched off main may cancel a predecessor",
   );
   assert.doesNotMatch(
     source,
@@ -4322,13 +4322,13 @@ test("push guards reject the pull-request-only selector, a push that does not ca
   }
   assert.ok(PR_ONLY_SELECTOR_CONDITION.includes("pull_request"));
   const noCancel = source.replace(
-    "  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}",
+    "  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' }}",
     "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
   );
   assert.notEqual(noCancel, source);
   assert.throws(
     () => assertWorkflow(noCancel),
-    /only a newer run of the same PR or pushed ref may cancel a predecessor/,
+    /only a newer run of the same PR, pushed ref, or ref dispatched off main may cancel a predecessor/,
   );
   for (const id of ["scope"]) {
     assert.throws(
@@ -5532,6 +5532,65 @@ function assertNativeConcurrency(
     "a newer dispatch must still cancel an older one off main",
   );
 }
+
+function assertValidateRunConcurrency(concurrency: {
+  group: string;
+  "cancel-in-progress": string;
+}): void {
+  const evaluate = (event_name: string, ref: string, run_id: string) => {
+    const github = { workflow: "Validate", event_name, ref, run_id };
+    return {
+      group: interpolate(concurrency.group, github, {}),
+      cancels: interpolate(concurrency["cancel-in-progress"], github, {}),
+    };
+  };
+  for (const ref of ["refs/heads/topic", "refs/heads/other"])
+    for (const run_id of ["101", "102"])
+      assert.deepEqual(
+        evaluate("workflow_dispatch", ref, run_id),
+        { group: `Validate-dispatch-${ref}`, cancels: "true" },
+        "a newer dispatch off main must cancel the older one on its ref",
+      );
+  for (const event of ["workflow_dispatch", "schedule"])
+    for (const run_id of ["101", "102"])
+      assert.deepEqual(
+        evaluate(event, "refs/heads/main", run_id),
+        { group: `Validate-run-${event}-${run_id}`, cancels: "false" },
+        "main dispatches and scheduled runs must not be cancelled",
+      );
+}
+
+test("Validate cancels superseded dispatches only off main", () => {
+  const { concurrency } = YAML.parse(readFile("validate.yml"));
+  assertValidateRunConcurrency(concurrency);
+  for (const [key, from, to, expected] of [
+    [
+      "group",
+      " && github.ref != 'refs/heads/main'",
+      "",
+      /main dispatches and scheduled runs must not be cancelled/,
+    ],
+    [
+      "cancel-in-progress",
+      " && github.ref != 'refs/heads/main'",
+      "",
+      /main dispatches and scheduled runs must not be cancelled/,
+    ],
+    [
+      "cancel-in-progress",
+      " || github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'",
+      "",
+      /a newer dispatch off main must cancel the older one/,
+    ],
+  ] as const) {
+    const mutant = {
+      ...concurrency,
+      [key]: concurrency[key].replace(from, to),
+    };
+    assert.notEqual(mutant[key], concurrency[key]);
+    assert.throws(() => assertValidateRunConcurrency(mutant), expected);
+  }
+});
 
 test("the native concurrency group never equals Validate's", () => {
   const native = YAML.parse(

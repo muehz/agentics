@@ -716,7 +716,8 @@ type, optional scope and breaking-change marker, and summary on every push to th
 Pull requests to `main`, pushes to `main`, a weekly schedule, and manual dispatch run
 [`validate.yml`](.github/workflows/validate.yml). Pull requests and pushes run selected suites on Ubuntu. Pull requests
 skip coverage reports. A push to `main` selects jobs and coverage from the areas changed since the last successful push
-run. A newer push cancels an older push run.
+run. A newer push cancels an older push run, and a newer manual run cancels an older one on the same branch other than
+`main`.
 
 Weekly and manual runs select every test area, add macOS and Windows, and include coverage reports. Weekly runs use
 normal caching and run two test files at once on each of the three Windows TypeScript shards. Manual dispatch also

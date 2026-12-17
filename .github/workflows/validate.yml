@@ -26,10 +26,11 @@ on:
         default: false
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && format('push-{0}', github.ref) || format('run-{0}-{1}', github.event_name, github.run_id) }}
-  # A newer push to the same ref cancels the older run. The scope job diffs a push from the last commit whose run
-  # succeeded, so the newer run covers what the cancelled one left unvalidated.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && format('push-{0}', github.ref) || github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && format('dispatch-{0}', github.ref) || format('run-{0}-{1}', github.event_name, github.run_id) }}
+  # A newer run cancels the older one for the same PR, the same pushed ref, or a manual run on the same ref other than
+  # main. Manual runs on main and scheduled runs each hold their own group. The scope job diffs a push from the last
+  # commit whose run succeeded, so the newer push run covers what the cancelled one left unvalidated.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
