@@ -330,3 +330,56 @@ test("a packet failure retains the reservation without a smoke record", async (t
   assert.ok(existsSync(out));
   assert.ok(!existsSync(join(out, "workspace-smoke.json")));
 });
+
+test("--image admits a Claude subject on Windows and hands it the image", async (t) => {
+  const { repo, out } = checkout(t);
+  const claude = [...selection, "--claude", "subject"];
+  const win32 = { platform: "win32", resolve } as const;
+  const refused = fakeIo({ cwd: repo, env: {} });
+  assert.equal(await prepareWorkspace(claude, refused, win32), 2);
+  assert.equal(existsSync(out), false);
+  const io = fakeIo({ cwd: repo, env: {} });
+  const ready = await prepareWorkspace(
+    [...claude, "--image", "node:26-bookworm"],
+    io,
+    win32,
+  );
+  assert.ok(typeof ready !== "number", io.stderrText);
+  assert.deepEqual(
+    ready.selections.map((x) => x.workspaceImage),
+    ["node:26-bookworm"],
+  );
+});
+
+test("--image refuses a value docker would read as an option, and a non-Claude subject", async (t) => {
+  const { repo, out } = checkout(t);
+  for (const [argv, diagnostic] of [
+    [
+      [...selection, "--claude", "subject", "--image=--privileged"],
+      /must name a Docker image/,
+    ],
+    [[...args, "--image", "node:26-bookworm"], /needs a claude subject/],
+  ] as const) {
+    const io = fakeIo({ cwd: repo, env: {} });
+    assert.equal(await prepareWorkspace([...argv], io, offline), 2);
+    assert.match(io.stderrText, diagnostic);
+    assert.equal(existsSync(out), false);
+  }
+});
+
+test("--without-skill builds the packet for the without_skill configuration", async (t) => {
+  for (const [flags, configuration] of [
+    [[], "with_skill"],
+    [["--without-skill"], "without_skill"],
+  ] as const) {
+    const { repo } = checkout(t);
+    const io = fakeIo({ cwd: repo, env: {} });
+    const ready = await prepareWorkspace([...args, ...flags], io, offline);
+    assert.ok(typeof ready !== "number", io.stderrText);
+    assert.equal(ready.configuration, configuration);
+    assert.equal(
+      existsSync(join(ready.packetDir, "skills/docs/SKILL.md")),
+      configuration === "with_skill",
+    );
+  }
+});

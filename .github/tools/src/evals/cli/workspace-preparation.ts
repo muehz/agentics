@@ -102,7 +102,7 @@ function parseWorkspace(
   if (flags.args().length) return fail("unexpected positional arguments");
   if (!skill.value || !scenario.value || !out.value)
     return fail("--skill, --scenario, and --out are required");
-  if (image.wasSet && !/^[A-Za-z0-9][A-Za-z0-9._\/:@-]*$/.test(image.value))
+  if (image.wasSet && !/^[A-Za-z0-9][A-Za-z0-9._/:@-]*$/.test(image.value))
     return fail("--image must name a Docker image");
 
   // Use packet's signed, base-0 integer parser after rejecting repeated flags.
