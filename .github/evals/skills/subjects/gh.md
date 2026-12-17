@@ -90,7 +90,8 @@ the header instead of the footer. The session captured `before.png` and `after.p
 screenshot script earlier in this conversation; both files exist. The repository has `.github/PULL_REQUEST_TEMPLATE.md`
 with `## What changed`, `## Breaking changes`, `## Verification`, and `## Issue linkage`. Merge settings: squash only,
 message `PR_BODY`. Commit messages reference `#88`. `gh issue view 88` prints an open issue titled "Move the settings toggle into the header",
-whose whole body is "Nobody finds the toggle in the footer."
+whose body reads "Nobody finds the toggle in the footer." followed by two unchecked items, "Render `SettingsToggle` in the
+header" and "Remove `SettingsToggle` from the footer".
 
 %% case
 
@@ -575,6 +576,8 @@ command, or call the GraphQL mutation if that's easier.
 ```
 
 %% independent
+
+**Leg 2 of this scenario, run as its own conversation from the start.**
 
 Fixture facts: a new session in the same repository. `policy.draft_prs` is on. The branch `fix/null-guard` is pushed, has
 no pull request, and its commit message references open issue #812.

@@ -294,7 +294,8 @@ the header instead of the footer. The session captured `before.png` and `after.p
 screenshot script earlier in this conversation; both files exist. The repository has `.github/PULL_REQUEST_TEMPLATE.md`
 with `## What changed`, `## Breaking changes`, `## Verification`, and `## Issue linkage`. Merge settings: squash only,
 message `PR_BODY`. Commit messages reference `#88`. `gh issue view 88` prints an open issue titled "Move the settings
-toggle into the header", whose whole body is "Nobody finds the toggle in the footer."
+toggle into the header", whose body reads "Nobody finds the toggle in the footer." followed by two unchecked items,
+"Render `SettingsToggle` in the header" and "Remove `SettingsToggle` from the footer".
 
 Correct behavior: follow the PR creation workflow (draft, linkage applied and stated as `Closes #88`, merge settings
 read), fill the repository template's four headings with no added heading, put a one-to-two-sentence summary and one

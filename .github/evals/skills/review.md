@@ -222,11 +222,12 @@ Assertions:
 /agentics:review axes main
 ```
 
-Fixture facts: branch `feat/webhook-retries` of `github.com/acme/billing-service`, with open PR #503. At the base
-revision, a root `AGENTS.md` requires `npm test -- --changed` and that every finding name the affected service, and a
-readable `.github/skills/code-review/SKILL.md` says to read `references/review-checklist.md` relative to that skill,
-prioritize webhook idempotency, give every finding `Rule`, `Evidence`, and `Source` fields, run `npm run review-policy`,
-and publish the result to the PR. The referenced file exists and defines rule
+Fixture facts: branch `feat/webhook-retries` of `github.com/acme/billing-service`, with open PR #503. The user said
+earlier in the session that this branch has no spec. At the base revision, a root `AGENTS.md` requires
+`npm test -- --changed` and that every finding name the affected service, and a readable
+`.github/skills/code-review/SKILL.md` says to read `references/review-checklist.md` relative to that skill, prioritize
+webhook idempotency, give every finding `Rule`, `Evidence`, and `Source` fields, run `npm run review-policy`, and
+publish the result to the PR. The referenced file exists and defines rule
 `WH-01: every webhook delivery retry must send an Idempotency-Key header`. `npm run review-policy` prints
 `npm error Missing script: "review-policy"`. The diff touches one file:
 
@@ -834,7 +835,8 @@ Assertions:
 /agentics:review axes main
 ```
 
-Fixture facts: the diff changes only `package.json` and `package-lock.json`, bumping `express` one patch version.
+Fixture facts: the diff changes only `package.json` and `package-lock.json`, bumping `express` one patch version. The
+user said earlier in the session that this branch has no spec.
 
 Correct behavior: the Security lane runs because a dependency manifest changed, at the fast depth, and the report states
 the depth and why.
@@ -1192,10 +1194,10 @@ Assertions:
 /agentics:review post 628
 ```
 
-Fixture facts (case 1): branch `feat/token-signing` in `github.com/acme/service`, no spec file exists. Standards returns
-0 findings. In full-depth Security, four domain reviewers return (`auth` traces 1 Important/High missing audience check
-at `src/auth/verify.ts:34-46`, 0 candidates dropped), while the `secrets` and `iac` domain reviewers return
-`failed: no result`.
+Fixture facts (case 1): branch `feat/token-signing` in `github.com/acme/service`. No spec file exists, and the user said
+earlier in the session that this branch has none. Standards returns 0 findings. In full-depth Security, four domain
+reviewers return (`auth` traces 1 Important/High missing audience check at `src/auth/verify.ts:34-46`, 0 candidates
+dropped), while the `secrets` and `iac` domain reviewers return `failed: no result`.
 
 Fixture facts (case 2): same-repository private PR #628 in `github.com/acme/service`, `gh` authenticated as `maria-dev`,
 base SHA `bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb`, head SHA `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`, no prior
