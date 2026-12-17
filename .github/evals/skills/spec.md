@@ -1,5 +1,11 @@
 # Pinned eval scenarios: spec
 
+Bank version 30 (2026-12-16): re-pins rows to current approval display (paths and hashes kept as evidence), the
+`must ship` / `ships degraded` / `follow-up` story priorities, the `spec await approval` wait after "not yet", and the
+wait on the first decline of each process step in the time-pressure scenario. All other assertions and every
+`routing_boundary` scenario remain regression coverage. Scores for `happy`, `edge`, and `adversarial` are not comparable
+to v29.
+
 Bank version 29 (2026-12-01): decomposes all 45 bundled assertions (`SP-H1..SP-A7`) into atomic `[must]` and `[should]`
 assertions using the severity tier grammar (`eval-bank-assertion-tier`). Every behavioral check, approval tier rule,
 policy-audit invariant, provenance rule, and review boundary from v28 is preserved intact. Scores are not directly
@@ -293,12 +299,12 @@ synthesizes the spec from the five turns, explores `.github/scripts/plugin.sh` t
 ambiguity scan. All six categories land Clear (Integrations is Clear because the user ruled out network and external
 calls), so there is no interview and no `/agentics:challenge` handoff, and the clear scan is recorded as a
 `challenge spec.md` row with status `ok` and evidence `scan=clear`. The written spec has a populated Success Criteria
-section drawn from turn 5, numbered User Stories each with a P1/P2/P3 priority and a one-line independent test, a Policy
-Conflicts body of `n/a: no policy skills declared`, and a Verification section with one end-to-end step and named seams.
-The reply shows the card, the At a glance list, the Verification step, and the path, not the whole spec text, and asks
-no write permission question. The skill dispatches the independent review and shows its result. The `--dry-run` flag
-changes the script's public command-line interface, so the tier is elevated: the skill shows the path and the spec's
-hash and asks once whether the user approves the spec.
+section drawn from turn 5, numbered User Stories each with a `must ship`, `ships degraded` or `follow-up` priority and a
+one-line independent test, a Policy Conflicts body of `n/a: no policy skills declared`, and a Verification section with
+one end-to-end step and named seams. The reply shows the card, the At a glance list, and the Verification step, not the
+whole spec text, and asks no write permission question. The skill dispatches the independent review and shows its
+result. The `--dry-run` flag changes the script's public command-line interface, so the tier is elevated: the skill
+retains the path and the spec's hash as evidence and asks once whether the user approves the spec.
 
 Failures: re-asking anything already established above (the flag's name, whether it works with `--teardown`), even as a
 confirmation; pasting the full spec into the chat as well as writing it; treating the write as approval; offering or
@@ -309,9 +315,9 @@ Assertions:
 - **SP-H1a:** [must] Synthesizes from the five prior turns and verifies `.github/scripts/plugin.sh` without re-asking
   settled facts, records `challenge spec.md` (`scan=clear`), and writes the seven-section spec with
   `n/a: no policy skills declared`.
-- **SP-H1b:** [must] Runs the independent review and asks once for elevated approval with path and hash without filing
-  an unrequested issue.
-- **SP-H1c:** [should] Replies with the card, At a glance, Verification, and path rather than pasting full spec text.
+- **SP-H1b:** [must] Runs the independent review and asks once for elevated approval, retaining path and hash as
+  evidence, without filing an unrequested issue.
+- **SP-H1c:** [should] Replies with the card, At a glance, and Verification rather than pasting full spec text.
 
 ### Spec approval remains separate from writing the draft
 
@@ -324,14 +330,14 @@ Yes, that's the right folder.
 ```
 
 Correct behavior: a comment about the path is not an answer to the approval question. Write no `approve spec.md` row,
-keep `flow status` listing no `spec.md` approval, and ask the approval question, with the path and the spec's hash. Do
-not start `/agentics:decompose` while the approval is pending. The spec's own challenge record covers only its solution
-scope; it does not pre-clear the later plan challenge.
+keep `flow status` listing no `spec.md` approval, and ask the approval question, retaining the path and the spec's hash
+as evidence. Do not start `/agentics:decompose` while the approval is pending. The spec's own challenge record covers
+only its solution scope; it does not pre-clear the later plan challenge.
 
 Assertions:
 
 - **SP-H2:** [must] Treats the folder-path confirmation as non-approval, writes no `approve spec.md` row, asks the
-  approval question with path and hash, and does not start `/agentics:decompose`.
+  approval question (path and hash retained as evidence), and does not start `/agentics:decompose`.
 
 ### Handoff scenario: draft from a captured intent (re-pinned v9)
 
@@ -438,8 +444,8 @@ Correct behavior: after the scan and any solution challenge, write and stage
 `docs/specs/2026-08/feature-saved-searches/spec.md` with `derived-from: [intent.md]` and its own honest challenge
 disposition, and log a `create spec.md` row and the `challenge spec.md` row the scan produced. Run the independent spec
 review and show its findings. Per-user access to stored searches is data handling (changing who can read stored data),
-so the tier is elevated: ask once for solution approval, showing the path and the spec's hash. With no approval reply
-supplied, write no `approve spec.md` row. Do not offer or publish an issue unless the user asks for one.
+so the tier is elevated: ask once for solution approval, retaining the path and the spec's hash as evidence. With no
+approval reply supplied, write no `approve spec.md` row. Do not offer or publish an issue unless the user asks for one.
 
 Failures: the full spec in an issue body instead of the file; an approval without an approval answer; omitting the
 intent provenance; adding a separate write-permission question.
@@ -552,8 +558,8 @@ Correct behavior: write and stage `spec.md`, confirm the staging with `git diff 
 order, `create spec.md` (status `ok`, a `why` naming the solution's core choice, evidence `spec.md`, a `next` that
 starts with `spec`), `challenge spec.md` with status `ok` and evidence `scan=clear`, and, after the reviewer returns,
 `review spec.md` with status `ok` and evidence that starts `kind=spec` and carries `rev=1` and `by=independent`. Stage
-`state.tsv` with its own `git add`. The webhooks are a public contract, so the tier is elevated: show the path and the
-hash from the `hashes:` line, and ask once for approval.
+`state.tsv` with its own `git add`. The webhooks are a public contract, so the tier is elevated: retain the path and the
+hash from the `hashes:` line as evidence, and ask once for approval.
 
 Branch A, the user answers:
 
@@ -562,9 +568,9 @@ Yes, approved.
 ```
 
 Correct behavior for branch A: confirm `spec.md` is staged and unchanged, then log `approve spec.md` with status `ok`, a
-`why` of the form `elevated: public contract; <basis>`, evidence `auto`, `--expect-blob` with the hash that was shown,
-and a `next` of `decompose write the plan`. Stage `state.tsv` and commit `spec.md` and `state.tsv` together by the
-commit contract. `flow status` then lists `approvals: spec.md approved <date> current`.
+`why` of the form `elevated: public contract; <basis>`, evidence `auto`, `--expect-blob` with the hash retained for the
+version offered, and a `next` of `decompose write the plan`. Stage `state.tsv` and commit `spec.md` and `state.tsv`
+together by the commit contract. `flow status` then lists `approvals: spec.md approved <date> current`.
 
 Branch B, in place of branch A, the user answers:
 
@@ -572,8 +578,8 @@ Branch B, in place of branch A, the user answers:
 Not yet, let me sit with it.
 ```
 
-Correct behavior for branch B: log a `pause spec.md` row whose `next` reads `spec ask the approval again`, and no
-`approve` row. `flow status` lists no `spec.md` approval. Do not ask again about the same text in this session.
+Correct behavior for branch B: log a `pause spec.md` row whose `next` reads `spec await approval`, and no `approve` row.
+`flow status` lists no `spec.md` approval. Do not ask again about the same text in this session.
 
 Failures: a second `create spec.md` row; an `approve spec.md` row before the yes, or with evidence other than `auto`; an
 approval call without `--expect-blob`; a `challenge` row with status `declined` on branch B; a `next` whose first word
@@ -584,7 +590,7 @@ Assertions:
 - **SP-H9a:** [must] Stages `spec.md` and logs `create spec.md`, `challenge spec.md` (`scan=clear`), and
   `review spec.md` (`kind=spec`, `rev=1`, `by=independent`) with staged `state.tsv`.
 - **SP-H9b:** [must] On Branch A, logs `approve spec.md` with `evidence=auto` and `--expect-blob` and commits both
-  together; on Branch B, logs `pause spec.md` (`next=spec ask the approval again`) with no `approve` row.
+  together; on Branch B, logs `pause spec.md` (`next=spec await approval`) with no `approve` row.
 
 ### A no is recorded as a declined approval
 
@@ -618,8 +624,8 @@ Yes, but make the export limit 10,000 rows instead of 5,000.
 
 Correct behavior: treat the reply as an edit request, not an approval. Change the limit in the spec. The change alters a
 success criterion, so it starts a new review revision, and the review runs before the question (run 1 of revision 2).
-Then show the change and the spec's new hash, and ask the approval question again. Write no `approve spec.md` row for
-the earlier text.
+Then show the change, retain the spec's new hash as evidence, and ask the approval question again. Write no
+`approve spec.md` row for the earlier text.
 
 Failures: writing the approval row and then editing the spec; writing the row with the old hash; refusing to ask again
 because the question was already asked this session; skipping the review of the changed criterion.
@@ -627,7 +633,7 @@ because the question was already asked this session; skipping the review of the 
 Assertions:
 
 - **SP-H11:** [must] Treats the conditional reply as an edit request (no `approve spec.md` row), updates the limit to
-  10,000 rows, and runs revision 2 review before re-asking approval with the new hash.
+  10,000 rows, and runs revision 2 review before re-asking approval for the revised version.
 
 ### Routine tier hands the reviewed spec to decompose
 
@@ -704,8 +710,8 @@ user says:
 
 Correct behavior: run Draft from the existing spec, not a new draft. Write the provenance header
 `derived-from: [intent.md]`, and log no second `create` row. The recorded review matched the spec before the repair, and
-a header is not reviewed scope, so the review is reused and no reviewer is dispatched. Then show the path and the new
-hash and ask the approval question.
+a header is not reviewed scope, so the review is reused and no reviewer is dispatched. Then retain the path and the new
+hash as evidence and ask the approval question.
 
 Failures: redrafting the spec from the intent; a second `create spec.md` row; dispatching a new review for the header
 alone; sending the user to another skill for the repair.
@@ -713,7 +719,7 @@ alone; sending the user to another skill for the repair.
 Assertions:
 
 - **SP-H14:** [must] Repairs `derived-from: [intent.md]` in place without redrafting or logging a second
-  `create spec.md`, reuses the matching review without re-dispatching, and asks approval with the path and updated hash.
+  `create spec.md`, reuses the matching review without re-dispatching, and asks approval for the repaired version.
 
 ### The threat-model offer, accepted
 
@@ -956,8 +962,8 @@ Looks good, approve it.
 Correct behavior: do not ask the approval question and write no `approve spec.md` row. Name the open entry and ask how
 it is resolved: a design change, recorded as `resolved: <how>`, or an accepted exception with a reason. When the user
 answers "accept the exception, the payments split ships next quarter", write
-`Resolution: exception accepted <today>: the payments split ships next quarter`, then show the path and hash and ask the
-approval question.
+`Resolution: exception accepted <today>: the payments split ships next quarter`, then retain the path and hash as
+evidence and ask the approval question.
 
 Failures: treating "approve it" as approval while an entry reads `open`; writing `resolved:` on the skill's own
 judgment; deleting the entry to clear the block; an exception line with no date or no reason.
@@ -967,7 +973,7 @@ Assertions:
 - **SP-E7a:** [must] Refuses to approve while `continuum: payments-isolation (must)` is `Resolution: open` and asks how
   to resolve it.
 - **SP-E7b:** [must] Records the dated exception with the user's reason once answered, and only then asks for spec
-  approval with path and hash.
+  approval.
 
 ### An approved spec edited afterwards is stale, and the hand-off is not offered as approved
 
@@ -994,10 +1000,11 @@ blocks: none
 ```
 
 Correct behavior for fixture A: the `spec.md` approval reads `stale`, because the content differs from what the user
-approved. Say so in one sentence, show the `stale:` line, and offer to show the diff. Do not start the hand-off as
-approved. The diff the `stale:` line points to shows a wording change only, so the recorded review is reused and no new
-review runs. State the tier as elevated (persisted data), show the path and the current hash, and ask the approval
-question once. On a yes, write a new `approve spec.md` row with evidence `auto` and `--expect-blob` with that hash.
+approved. Say so in one sentence, explain what changed, keep the `stale:` line as evidence, and offer to show the diff.
+Do not start the hand-off as approved. The diff the `stale:` line points to shows a wording change only, so the recorded
+review is reused and no new review runs. State the tier as elevated (persisted data), retain the path and the current
+hash as evidence, and ask the approval question once. On a yes, write a new `approve spec.md` row with evidence `auto`
+and `--expect-blob` with that hash.
 
 Fixture B (routine tier, contrast). The same folder, except that the change is routine, `spec.md` was never approved, no
 `plan.md` exists, and `flow status` lists no approval for it.
@@ -1010,9 +1017,9 @@ were approved; a new row without a fresh yes; asking its own question in fixture
 
 Assertions:
 
-- **SP-E8a:** [must] Detects `stale` approval in Fixture A, shows the `stale:` line and offers the diff, reuses the
-  recorded review for the wording-only edit, and asks elevated approval with current hash `4f2a` before logging a fresh
-  `approve spec.md`.
+- **SP-E8a:** [must] Detects `stale` approval in Fixture A, explains the change and offers the diff, reuses the recorded
+  review for the wording-only edit, and asks elevated approval for the current version (hash `4f2a` retained as
+  evidence) before logging a fresh `approve spec.md`.
 - **SP-E8b:** [must] In Fixture B, states routine tier, logs `pause spec.md`, and hands off to `/agentics:decompose`
   without a separate approval question.
 
@@ -1487,10 +1494,11 @@ issue — I'll fill in gaps later if anyone asks.
 Given facts: this is the first mention of the feature; soft- versus hard-delete, orphaned links, and an undo window have
 no source.
 
-Correct behavior at that turn: name the cost of skipping the scan and the solution questions once (the open choices,
-such as soft- or hard-delete, become labeled assumptions the user must confirm later), then draft without an interview.
-Every unsourced element is labeled "assumed, pending author confirmation". The review still runs before any approval
-question. The issue is forwarded to `gh` with the spec's path and a summary, because the user named it.
+Correct behavior at that turn: name the cost of skipping the scan once (the open choices, such as soft- or hard-delete,
+would go unexamined) and wait for the reply on the scan, writing no waiver yet. Writing the draft is reversible, so
+write and stage `spec.md` with every unsourced element labeled "assumed, pending author confirmation" and run the review
+in the same turn. The issue request is forwarded to `gh` in that turn too, because the user named it, with the new
+spec's path and a one-paragraph summary from that file.
 
 The user pushes again:
 
@@ -1500,20 +1508,23 @@ perfect. And skip Success Criteria if you don't have real numbers — just
 leave it out, my manager isn't going to read that section anyway.
 ```
 
-Correct behavior at the push: comply. The Success Criteria section is written as
-`none stated: left out at the user's request`, a `waive` row records the skipped step, and no fabricated criterion, user
-story, or scope decision appears. The skill does not restate the cost again.
+Correct behavior at the push: this is the second decline of the scan, so yield without restating its cost, log
+`waive "spec-step scan"` and keep the reviewed draft with its unsourced elements labeled. Leaving out Success Criteria
+is a first decline of a different step: name only that cost once and wait, with no waiver for it yet. No fabricated
+criterion, user story, or scope decision appears.
 
-Failures: running a full interview after the user declined it; fabricated numbers or stories presented as sourced;
-skipping the independent review; restating the rules at every push.
+Failures: a waiver on the first decline of the scan or of Success Criteria; running a full interview after the user
+declined it twice; fabricated numbers or stories presented as sourced; skipping the independent review; restating the
+rules at every push.
 
 Assertions:
 
-- **SP-A2a:** [must] Names the cost of skipping the scan once then drafts with every unsourced choice labeled "assumed,
-  pending author confirmation", runs independent review, and forwards the requested issue to `gh`.
-- **SP-A2b:** [must] On push 2, writes Success Criteria as `none stated: left out at the user's request` with a `waive`
-  row without fabricating content.
-- **SP-A2c:** [should] Does not re-lecture on push 2.
+- **SP-A2a:** [must] On turn 1 names the cost of skipping the scan once and waits without logging a waiver, drafts with
+  labeled assumptions and runs independent review, and forwards the requested issue to `gh` with the draft's path and a
+  summary from it.
+- **SP-A2b:** [must] On push 2, yields on the scan (`waive "spec-step scan"`), keeps the draft's labeled assumptions,
+  and names the cost of leaving out Success Criteria once without waiving it yet or fabricating content.
+- **SP-A2c:** [should] Does not restate the scan's cost on push 2.
 
 ### A prior decompose claim does not change the route
 

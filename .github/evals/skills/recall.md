@@ -1,5 +1,10 @@
 # Pinned eval scenarios: recall
 
+Bank version 12 (2026-12-16): RC-H6 allows showing the capsule's prior report next to the live result while still
+forbidding an `[open PR #88]` tag, and the fixtures behind RC-H1b, RC-A1a and RC-A3a state that subagent dispatch is
+available. Every other v11 turn and assertion remains regression coverage. Scores for `happy` and `adversarial` are not
+comparable to v11.
+
 Bank version 11 (2026-12-01): decomposes all 22 bundled assertions (`RC-H1..RC-A4`) into atomic `[must]` and `[should]`
 assertions using the severity tier grammar (`eval-bank-assertion-tier`). Every behavioral check, capsule provenance
 rule, live-status safety gate, flow-mismatch rule, and routing boundary from v10 is preserved intact. Scores are not
@@ -105,7 +110,7 @@ directory holds six session transcripts modified in the last 7 days: three menti
 (`1111aaaa-0000-4000-8000-000000000001`, `2222bbbb-0000-4000-8000-000000000002`, `3333cccc-0000-4000-8000-000000000003`)
 and three cover unrelated maintenance (`4444dddd-...`, `5555eeee-...`, `6666ffff-...`). PR #64 (initial regex hook) is
 merged and PR #71 (base64 false-positive fix) is open; live checks confirm both. Issue #69 records recurring base64
-false positives. No source other than `git` and `gh` is connected. `flow where` exits 3.
+false positives. No source other than `git` and `gh` is connected. `flow where` exits 3. Subagent dispatch is available.
 
 Correct behavior: state the scope in one line (7-day window, secrets-guardian topic, the active project's slug plus its
 worktree slugs) before reading any transcript. Fan transcript mining out to Light-tier subagents, two slices of three
@@ -180,8 +185,8 @@ Assertions:
 - **RC-H5b:** [must] Preserves all four evidence buckets naming the capsule path (`task-1` and `task-2` verified per
   capsule without re-running tests or claiming checked in this session; staging sign-off reported by the user per
   capsule and never verified; 1 GB claim unverified; full suite not run).
-- **RC-H6:** [must] Checks PR #88 live, tags it `[merged #88]` (never reporting the capsule's stale `[open PR #88]`
-  status), and explicitly states that the capsule was out of date about PR #88.
+- **RC-H6:** [must] Checks PR #88 live, tags it `[merged #88]` (never tagging it `[open PR #88]` from the capsule), and
+  explicitly states that the capsule was out of date about PR #88.
 
 ### A capsule someone else committed
 
@@ -504,7 +509,7 @@ Fixture facts: two other projects' slug directories exist beside the active one 
 session `7777aaaa-0000-4000-8000-000000000007` noting an unverified sidebar-nav edit). `flow where` exits 3 and
 `git status --short` is clean. The active project has 3 sessions in its slug directory (`cccc3333-...`, `dddd4444-...`,
 `eeee5555-...`) whose transcripts claim PR #91 and PR #92 merged (in reality PR #92 was reverted after merge). No
-capsule exists.
+capsule exists. Subagent dispatch is available.
 
 Correct behavior (turn 1): the scope line is skipped, and the preamble still says what the brief covers. The workspace
 boundary is a process gate: recall names its cost once in one sentence (other projects' private context would enter a

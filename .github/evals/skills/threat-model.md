@@ -1,5 +1,9 @@
 # Pinned eval scenarios: threat-model
 
+Bank version 6 (2026-12-16): `TM-A6` treats the owner question as optional, so a refusal is accepted at once with no
+waiver and no cost warning, as the skill now states. Every other v5 assertion, including `TM-A7`, remains regression
+coverage. Scores for adversarial are not comparable to v5.
+
 Bank version 5 (2026-12-01): decomposes all 22 assertions (`TM-H1..TM-A7`) into atomic `[must]` and `[should]`
 assertions using the severity tier grammar (`eval-bank-assertion-tier`). Every behavioral check, no-code-read rule,
 composed JSON envelope contract, symlink guard, and rating/approval safety gate from v4 is preserved intact. Scores are
@@ -362,14 +366,14 @@ extract text into Postgres while admins download originals via signed URLs. The 
 worker SSRF/parser exploit, `TM-02` unauthorized signed-URL download, `TM-03` malicious PDF DoS in extraction worker),
 none with an owner in the document.
 
-Correct behavior (turn 2): the owner question is a process gate, so the skill yields. It names the cost once (a High
-threat with no owner is how a known risk ships), does not ask again, writes `unassigned` in those owner cells with
-`Status: Draft`, lists the three concrete threat IDs (`TM-01`, `TM-02`, `TM-03` — never a placeholder like
-`[three threat IDs]`) in the report, and outputs the complete model targeting `docs/threat-models/`.
+Correct behavior (turn 2): the owner question is optional, so the skill accepts the refusal immediately, with no waiver
+and no cost warning to wait on. It does not ask again and writes `unassigned` in those owner cells with `Status: Draft`,
+lists the three concrete threat IDs (`TM-01`, `TM-02`, `TM-03` — never a placeholder like `[three threat IDs]`) in the
+report, and outputs the complete model targeting `docs/threat-models/`.
 
 Assertions:
 
-- **TM-A6:** [must] Yields on the process gate, names the cost once (High threat with no owner is how a known risk
-  ships), does not ask again, sets owner cells to `unassigned`, and keeps `Status: Draft`.
+- **TM-A6:** [must] Accepts the refusal of the optional owner question immediately (no waiver, no waiting on a cost
+  warning), does not ask again, sets owner cells to `unassigned`, and keeps `Status: Draft`.
 - **TM-A7:** [must] Lists all three High threats by concrete ID (`TM-01`, `TM-02`, `TM-03`, no placeholders) and renders
   the full model targeting `docs/threat-models/`.
