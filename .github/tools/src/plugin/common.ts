@@ -97,15 +97,25 @@ export function commandCandidates(
   env: Env = process.env,
   platform: NodeJS.Platform = process.platform,
 ): string[] {
-  const windows = platform === "win32";
   const pathValue = env.PATH ?? env.Path ?? "";
+  const entries = pathValue.split(platform === "win32" ? ";" : ":");
+  return candidatesIn(entries, name, env, platform);
+}
+
+function candidatesIn(
+  entries: readonly string[],
+  name: string,
+  env: Env,
+  platform: NodeJS.Platform,
+): string[] {
+  const windows = platform === "win32";
   const extensions = windows
     ? (nonEmpty(env.PATHEXT) ?? DEFAULT_PATHEXT)
         .split(";")
         .filter((ext) => ext !== "")
     : [];
   const matches: string[] = [];
-  for (const entry of pathValue.split(windows ? ";" : ":")) {
+  for (const entry of entries) {
     if (entry === "") continue;
     const dir = path.resolve(entry);
     if (windows) {
@@ -124,6 +134,19 @@ export function findCommand(
   platform: NodeJS.Platform = process.platform,
 ): string | undefined {
   return commandCandidates(name, env, platform)[0];
+}
+
+/**
+ * The match for `name` in the single directory `dir`, by the same rules as {@link findCommand}. `dir` is used whole and
+ * never split as a `PATH` value, so it may contain the path-list delimiter.
+ */
+export function findCommandIn(
+  dir: string,
+  name: string,
+  env: Env = process.env,
+  platform: NodeJS.Platform = process.platform,
+): string | undefined {
+  return candidatesIn([dir], name, env, platform)[0];
 }
 
 export interface SpawnPlan {

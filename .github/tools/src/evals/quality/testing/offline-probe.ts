@@ -16,6 +16,9 @@ function observe(inputs: string[]) {
   const dependencies = fileURLToPath(
     new URL("../../../../../../node_modules/", import.meta.url),
   );
+  const rootManifest = fileURLToPath(
+    new URL("../../../../../../package.json", import.meta.url),
+  );
   function violation(kind: string, name: string): never {
     fs.writeSync(2, `offline violation: ${kind}: ${name}\n`);
     process.exit(91);
@@ -60,12 +63,15 @@ function observe(inputs: string[]) {
             violation("listing", file);
           // The module loader and Windows' in-process Koffi metadata queries
           // need their code, but no recorded vectors or source-tree fixtures.
+          // Koffi's version check also reads its pin from the root manifest,
+          // so that one file is allowed by exact path.
           if (file.startsWith(source) && file.endsWith(".ts")) return;
           if (
             file.startsWith(dependencies) &&
             /\.(?:[cm]?js|json|node)$/.test(file)
           )
             return;
+          if (file === rootManifest) return;
           if (!allowed.has(file) && !roots.has(file)) violation("read", file);
         });
       }

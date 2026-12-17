@@ -2,6 +2,7 @@ import type { TestContext } from "node:test";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { MUTATION_CONFIG_FILES } from "./mutation-config-values.ts";
+import { ENGINE_TARGETS } from "./mutation-source.ts";
 import assert from "node:assert/strict";
 import path from "node:path";
 import test from "node:test";
@@ -15,6 +16,8 @@ import {
   areaSources,
   eligibleTestFiles,
   effectiveSelection as resolveSelection,
+  engineTarget,
+  isEngineArea,
   matchesSelection,
   selectionRequest,
   type SelectionOptions,
@@ -674,6 +677,103 @@ test("an area's sources are its glob minus the files its exclusions name", () =>
     areaSources("tools-rest", (pattern) => tree[pattern] ?? []),
     [".github/tools/src/a.ts"],
   );
+});
+
+test("each engine target mutates only its listed sources and runs only its listed tests", () => {
+  const engine = ".github/tools/src/evals";
+  const roster = Object.fromEntries(
+    ENGINE_TARGETS.map(({ id, sources }) => [id, sources]),
+  );
+  assert.deepEqual(roster, {
+    "evals-bank": [`${engine}/bank/structure.ts`],
+    "evals-digest": [`${engine}/digest/digest.ts`],
+    "evals-record": [
+      `${engine}/record/evalrecord.ts`,
+      `${engine}/record/rewrite.ts`,
+      `${engine}/record/yaml-bytes.ts`,
+      `${engine}/record/yaml-scalar.ts`,
+    ],
+    "evals-results": [
+      `${engine}/results/bar.ts`,
+      `${engine}/results/classification.ts`,
+      `${engine}/results/decide.ts`,
+      `${engine}/results/rfc3339.ts`,
+      `${engine}/results/usage.ts`,
+    ],
+  });
+  for (const { id, sources, tests } of ENGINE_TARGETS) {
+    assert.ok(tests.length > 0, id);
+    for (const file of tests)
+      assert.match(file, /^\.github\/tools\/src\/evals\/.+\.test\.ts$/);
+    assert.deepEqual(strykerArgs({ area: id }), [
+      "run",
+      "--mutate",
+      sources.join(","),
+    ]);
+    assert.deepEqual(areaSources(id), [...sources]);
+    assert.deepEqual(areaTestFiles(id), [...tests]);
+    assert.deepEqual(engineTarget(id), { id, sources, tests });
+  }
+  assert.deepEqual(engineTarget("evals-digest").tests, [
+    `${engine}/digest/digest.test.ts`,
+    `${engine}/digest/reference-link.test.ts`,
+  ]);
+});
+
+test("an unknown engine target id is rejected", () => {
+  for (const id of ["evals-nope", "evals-"]) {
+    assert.throws(() => engineTarget(id), {
+      message: new RegExp(`unknown engine target ${id};`),
+    });
+    assert.throws(() => strykerArgs({ area: id }), /unknown engine target/);
+    assert.throws(() => areaTestFiles(id), /unknown engine target/);
+  }
+  assert.equal(isEngineArea("tools-rest"), false);
+  assert.equal(isEngineArea(".github/tools/src/plugin"), false);
+  assert.equal(isEngineArea("evals-digest"), true);
+});
+
+test("an engine target whose listed source or test file is missing is rejected with its path", () => {
+  const { sources, tests } = engineTarget("evals-record");
+  for (const missing of [sources[2]!, tests[0]!]) {
+    assert.throws(
+      () =>
+        engineTarget(
+          "evals-record",
+          (file) => !file.split("\\").join("/").endsWith(missing),
+        ),
+      { message: `evals-record: ${missing} does not exist` },
+    );
+  }
+});
+
+test("the existing areas keep every engine file out of their sources and tests", () => {
+  const engineFiles = ENGINE_TARGETS.flatMap(({ sources, tests }) => [
+    ...sources,
+    ...tests,
+  ]);
+  for (const area of [
+    ".github/tools/src/conformance",
+    ".github/tools/src/release/commands",
+    "release-rest",
+    "tools-rest",
+  ]) {
+    const files = [
+      ...areaSources(area),
+      ...areaTestFiles(area).map((file) => file.split("\\").join("/")),
+    ];
+    assert.ok(files.length > 0, area);
+    assert.equal(
+      files.some((file) => file.startsWith(".github/tools/src/evals/")),
+      false,
+      area,
+    );
+    assert.equal(
+      files.some((file) => engineFiles.includes(file)),
+      false,
+      area,
+    );
+  }
 });
 
 test("an incremental file adds the incremental flags, and --force only with it", () => {

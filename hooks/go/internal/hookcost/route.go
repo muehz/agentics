@@ -277,6 +277,16 @@ func CheckResolution(stderr, cwd, binary string) error {
 			resolved = drive + resolved[2:]
 		}
 	}
+	// Git Bash prints a path under one of its mounts, such as /tmp for the
+	// user's temporary directory, in that mount's spelling; only Git's own
+	// cygpath can map it back.
+	if runtime.GOOS == "windows" && strings.HasPrefix(resolved, "/") {
+		if cygpath, err := exec.LookPath("cygpath"); err == nil {
+			if out, err := exec.Command(cygpath, "-w", "--", resolved).Output(); err == nil {
+				resolved = strings.TrimRight(string(out), "\r\n")
+			}
+		}
+	}
 	if !filepath.IsAbs(resolved) {
 		resolved = filepath.Join(cwd, resolved)
 	}

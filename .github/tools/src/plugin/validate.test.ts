@@ -43,15 +43,20 @@ function writeFile(file: string, text: string, executable = false): void {
 interface FixtureOptions {
   tsc?: boolean;
   toolsPackage?: boolean;
+  repoName?: string;
 }
 
 /** A checkout with only what the validate stages probe: go.mod, the tools package and the installed tsc. */
-function fixture({ tsc = true, toolsPackage = true }: FixtureOptions = {}): {
+function fixture({
+  tsc = true,
+  toolsPackage = true,
+  repoName = "repo",
+}: FixtureOptions = {}): {
   repoRoot: string;
   cacheDir: string;
 } {
   const base = tempDir();
-  const repoRoot = path.join(base, "repo");
+  const repoRoot = path.join(base, repoName);
   writeFile(
     path.join(repoRoot, "hooks", "go", "go.mod"),
     "module example\n\ngo 1.27.4\n",
@@ -386,6 +391,21 @@ test("a typecheck failure stops before the tools tests and boundaries", () => {
   assert.equal(rows.get("Typecheck"), "failed   2s");
   assert.equal(rows.get("tools tests"), "not run");
   assert.equal(rows.get("Area boundaries"), "not run");
+});
+
+// The installed tsc is looked up in one known directory, so a checkout path that would split as a PATH value must
+// not turn the typecheck into a silent skip.
+test("the typecheck finds tsc in a checkout whose path holds the PATH delimiter", () => {
+  const h = harness([], { repoName: `checkout${path.delimiter}1` });
+  assert.equal(h.run({ platform: isWindows ? "win32" : "linux" }), 0);
+  assert.deepEqual(kinds(h.calls), [
+    "build",
+    "hooks",
+    "all",
+    "typecheck",
+    "tools",
+    "boundaries",
+  ]);
 });
 
 test("a tools test failure stops before the boundaries", () => {

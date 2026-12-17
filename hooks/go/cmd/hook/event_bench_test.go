@@ -43,6 +43,18 @@ func hookCostBuildTarget(t testing.TB, hooksDir string) string {
 	return path
 }
 
+// physicalTempDir returns a test temporary directory with links and 8.3 short names resolved. The dispatcher names
+// the binary it selected by its physical path (pwd -P, or the long Windows form), and resolution verification compares
+// that spelling with the staged one.
+func physicalTempDir(t testing.TB) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
 func stageFixtureProvisioning(t testing.TB, binary string) {
 	t.Helper()
 	root := filepath.Dir(filepath.Dir(filepath.Dir(binary)))
@@ -108,7 +120,7 @@ func TestHookCostLaunchInputs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hooksDir := filepath.Join(t.TempDir(), "hooks")
+	hooksDir := filepath.Join(physicalTempDir(t), "hooks")
 	target := stageHookCostTarget(t, source, hookCostBuildTarget(t, hooksDir))
 	fixture, env := hookcost.Prepare(t, target)
 	for _, provider := range surface.All() {
@@ -133,7 +145,7 @@ func TestHookCostRootExpansion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	root := filepath.Join(t.TempDir(), "literal-$name-$(echo harmless)-`tick")
+	root := filepath.Join(physicalTempDir(t), "literal-$name-$(echo harmless)-`tick")
 	hooksDir := filepath.Join(root, "hooks")
 	target := stageHookCostTarget(t, source, hookCostBuildTarget(t, hooksDir))
 	registrations, err := hosttest.Registrations(source)

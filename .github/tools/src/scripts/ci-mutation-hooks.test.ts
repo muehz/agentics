@@ -1,9 +1,17 @@
 import assert from "node:assert/strict";
+import os from "node:os";
 import path from "node:path";
 import fs from "node:fs";
 import test from "node:test";
 import YAML from "yaml";
-import { type CommandRun, mutateHooks } from "./ci-mutation-hooks.ts";
+import {
+  type CommandRun,
+  fileShards,
+  FLOW,
+  FLOW_SHARDS,
+  mutateHooks,
+} from "./ci-mutation-hooks.ts";
+import { excludePatterns } from "./mutation-gremlins.ts";
 
 const MODULE = "github.com/muehz/agentics/hooks/go";
 const LISTING = [
@@ -11,6 +19,9 @@ const LISTING = [
   `${MODULE}/internal/commandguard`,
   `${MODULE}/internal/secretsguard`,
   `${MODULE}/cmd/hook`,
+  `${MODULE}/internal/conformance`,
+  `${MODULE}/internal/flow`,
+  `${MODULE}/internal/hosttest`,
   `${MODULE}/internal/alpha`,
   `${MODULE}/cmd/sourcedigest`,
   `${MODULE}/internal/commandguardian`,
@@ -53,7 +64,7 @@ test("rest lists the module's packages with go list in hooks/go", () => {
   assert.equal(path.basename(calls[0]!.cwd ?? ""), "go");
 });
 
-test("rest rewrites the module prefix and drops the four excluded packages, and nothing else", () => {
+test("rest rewrites the module prefix and drops the excluded packages, and nothing else", () => {
   const { calls, run } = fakes({ status: 0, stdout: LISTING });
   assert.equal(mutateHooks({ TARGET: "rest" }, run), 0);
   assert.equal(calls.length, 2);
@@ -91,6 +102,100 @@ test("any other target is the one package and go list is not run", () => {
     "--packages",
     "./internal/hooktool",
   ]);
+});
+
+const FLOW_DIR = path.resolve(
+  import.meta.dirname,
+  "../../../../hooks/go/internal/flow",
+);
+// Independent of fileShards: the top-level files the unsharded package run mutates.
+function sources(dir: string) {
+  return fs
+    .readdirSync(dir)
+    .filter((name) => name.endsWith(".go") && !name.endsWith("_test.go"))
+    .sort();
+}
+function lines(dir: string, name: string) {
+  return fs.readFileSync(path.join(dir, name), "utf8").split("\n").length;
+}
+
+test("a flow shard runs only its files of the flow package and go list is not run", () => {
+  const shards = fileShards(FLOW_DIR, FLOW_SHARDS);
+  for (let n = 1; n <= FLOW_SHARDS; n++) {
+    const { calls, run } = fakes({ status: 0, stdout: LISTING });
+    assert.equal(mutateHooks({ TARGET: `flow-${n}` }, run), 0);
+    assert.equal(calls.length, 1);
+    assert.deepEqual(calls[0]!.args.slice(1), [
+      "--files",
+      FLOW,
+      ...shards[n - 1]!,
+    ]);
+  }
+});
+
+test("a flow shard past the shard count fails before any run", () => {
+  const target = `flow-${FLOW_SHARDS + 1}`;
+  const messages: string[] = [];
+  const { calls, run } = fakes({ status: 0, stdout: LISTING });
+  assert.equal(
+    mutateHooks({ TARGET: target }, run, (m) => messages.push(m)),
+    1,
+  );
+  assert.equal(calls.length, 0);
+  assert.deepEqual(messages, [`ci-mutation-hooks: ${target} has no files`]);
+});
+
+test("the flow shards partition exactly the files the unsharded run mutates", () => {
+  const all = sources(FLOW_DIR);
+  const shards = fileShards(FLOW_DIR, FLOW_SHARDS);
+  assert.equal(shards.length, FLOW_SHARDS);
+  for (const shard of shards) assert.ok(shard.length > 0);
+  assert.deepEqual(shards.flat().sort(), all);
+  // gremlins mutates a shard's files and excludes the rest by pattern.
+  const mutated = shards.flatMap((shard) =>
+    all.filter(
+      (name) =>
+        !excludePatterns(all, shard).some(
+          (pattern) => pattern !== "/" && new RegExp(pattern).test(name),
+        ),
+    ),
+  );
+  assert.deepEqual(mutated.sort(), all);
+  assert.deepEqual(fileShards(FLOW_DIR, FLOW_SHARDS), shards);
+});
+
+test("the flow shards stay within one file's lines of each other", () => {
+  const sizes = fileShards(FLOW_DIR, FLOW_SHARDS).map((shard) =>
+    shard.reduce((sum, name) => sum + lines(FLOW_DIR, name), 0),
+  );
+  const largest = Math.max(
+    ...sources(FLOW_DIR).map((name) => lines(FLOW_DIR, name)),
+  );
+  assert.ok(
+    Math.max(...sizes) - Math.min(...sizes) <= largest,
+    `unbalanced shards: ${sizes.join(", ")}`,
+  );
+});
+
+test("a new flow file lands in exactly one shard with no edit, and line endings do not move files", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "flow-shards-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const name of sources(FLOW_DIR))
+    fs.writeFileSync(
+      path.join(dir, name),
+      fs
+        .readFileSync(path.join(FLOW_DIR, name), "utf8")
+        .replace(/\r?\n/g, "\r\n"),
+    );
+  assert.deepEqual(
+    fileShards(dir, FLOW_SHARDS),
+    fileShards(FLOW_DIR, FLOW_SHARDS),
+  );
+  fs.writeFileSync(path.join(dir, "added.go"), "package flow\n\nvar x = 1\n");
+  fs.writeFileSync(path.join(dir, "added_test.go"), "package flow\n");
+  const shards = fileShards(dir, FLOW_SHARDS);
+  assert.equal(shards.filter((shard) => shard.includes("added.go")).length, 1);
+  assert.deepEqual(shards.flat().sort(), sources(dir));
 });
 
 test("a failing go list exits nonzero and starts no mutation run", () => {

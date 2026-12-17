@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
+  cpSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -19,7 +20,17 @@ import {
   usage,
 } from "./registry.ts";
 import { main, SHORT_ANNOUNCEMENT } from "./run.ts";
+import { withDocsRepo } from "./testing/docs-repo.ts";
 import { fakeHost } from "./testing/fake-host.ts";
+import { fixtureGitEnv, git, initCheckout } from "./testing/git-checkout.ts";
+import {
+  CLAUDE_PLUGIN,
+  COPILOT_PLUGIN,
+  editJson,
+  remove as removeFromManifests,
+  withManifestsRepo,
+} from "./testing/manifests-repo.ts";
+import { HOOKS_MOD } from "./testing/repo-repo.ts";
 import {
   EVAL_RECORD_PATH,
   remove,
@@ -361,15 +372,69 @@ registerHooks({
 });
 `)}`;
 
-function runWithoutYaml(...args: string[]) {
+/**
+ * Runs `body` on a Git checkout that passes the docs, manifests and repo rules. The audited tree is a fixture because
+ * the checkout holding this file cannot stand in for one: mutation testing runs the suite from a copy inside a
+ * git-ignored directory, where no file is tracked.
+ */
+async function withPassingCheckout(body: (root: string) => void) {
+  await withManifestsRepo((root) =>
+    withDocsRepo((docs) => {
+      const manifests = [CLAUDE_PLUGIN, COPILOT_PLUGIN];
+      const owned = new Set(
+        manifests.map((rel) => path.join(docs, ...rel.split("/"))),
+      );
+      cpSync(docs, root, {
+        recursive: true,
+        filter: (source) => !owned.has(source),
+      });
+      // The docs fixture ships its own four skills, and the manifests rules want exactly those registered.
+      removeFromManifests(root, "skills/tdd");
+      const skills = ["alpha", "beta", "gamma", "routing"].map(
+        (name) => `./skills/${name}`,
+      );
+      for (const rel of manifests)
+        editJson(root, rel, (manifest) => {
+          manifest.skills = skills;
+        });
+      for (const rel of [
+        "docs/ARCHITECTURE.md",
+        "docs/surfaces/copilot-cli.md",
+      ]) {
+        const file = path.join(root, ...rel.split("/"));
+        writeFileSync(
+          file,
+          readFileSync(file, "utf8").replace(/all 2 /g, "all 4 "),
+        );
+      }
+      writeFile(root, "README.md", "# Agentics\n\nA marketplace.\n");
+      writeFile(root, "hooks/go/go.mod", HOOKS_MOD);
+      writeFile(
+        root,
+        ".github/tools/src/conformance/shell-allowlist.json",
+        JSON.stringify([
+          { path: "hooks/run-hook.cmd", reason: "fixture dispatcher" },
+        ]),
+      );
+      initCheckout(root);
+      git(root, "add", "-A");
+      body(root);
+    }),
+  );
+}
+
+function runWithoutYaml(repo: string, ...args: string[]) {
   const cli = fileURLToPath(new URL("./cli.ts", import.meta.url));
-  const repo = fileURLToPath(new URL("../../../../", import.meta.url));
   const result = spawnSync(
     process.execPath,
     ["--import", WITHOUT_YAML, cli, ...args, "--repo", repo],
     {
       encoding: "utf8",
-      env: { ...process.env, AGX_CONFORMANCE_SHORT: "1" },
+      env: {
+        ...fixtureGitEnv(),
+        AGX_CONFORMANCE_SHORT: "1",
+        AGX_LEDGER_MAX_AGE_DAYS: "",
+      },
     },
   );
   return {
@@ -382,29 +447,36 @@ function runWithoutYaml(...args: string[]) {
   };
 }
 
-test("without the yaml package, the domains other than skills load and run", () => {
-  for (const domain of ["docs", "manifests", "repo"]) {
-    const result = runWithoutYaml(domain);
-    assert.deepEqual(result.couldNotRun, [], domain);
-    assert.doesNotMatch(result.stderr, /ERR_MODULE_NOT_FOUND|yaml/, domain);
-    assert.equal(result.status, 0, domain + result.stderr);
-    assert.ok(result.stdout.includes(`PASS ${domain}`), domain);
-  }
+test("without the yaml package, the domains other than skills load and run", async () => {
+  await withPassingCheckout((root) => {
+    for (const domain of ["docs", "manifests", "repo"]) {
+      const result = runWithoutYaml(root, domain);
+      assert.deepEqual(result.couldNotRun, [], domain);
+      assert.doesNotMatch(result.stderr, /ERR_MODULE_NOT_FOUND|yaml/, domain);
+      assert.equal(result.status, 0, domain + result.stderr);
+      assert.ok(result.stdout.includes(`PASS ${domain}`), domain);
+    }
+  });
 });
 
-test("without the yaml package, the skills domain exits 1 with the install instruction", () => {
-  const result = runWithoutYaml("skills");
-  assert.equal(result.status, 1);
-  assert.deepEqual(result.couldNotRun, [YAML_MISSING_LINE]);
-  assert.ok(!result.stdout.includes("PASS skills"));
+test("without the yaml package, the skills domain exits 1 with the install instruction", async () => {
+  await withPassingCheckout((root) => {
+    const result = runWithoutYaml(root, "skills");
+    assert.equal(result.status, 1);
+    assert.deepEqual(result.couldNotRun, [YAML_MISSING_LINE]);
+    assert.ok(!result.stdout.includes("PASS skills"));
+  });
 });
 
-test("without the yaml package, all fails on skills alone", () => {
-  const result = runWithoutYaml("all", "--exclude", "hooks");
-  assert.equal(result.status, 1);
-  assert.deepEqual(result.couldNotRun, [YAML_MISSING_LINE]);
-  for (const domain of ["docs", "manifests", "repo"])
-    assert.ok(result.stdout.includes(`PASS ${domain}`), domain);
+test("without the yaml package, all fails on skills alone", async () => {
+  await withPassingCheckout((root) => {
+    const result = runWithoutYaml(root, "all", "--exclude", "hooks");
+    assert.equal(result.status, 1);
+    assert.deepEqual(result.couldNotRun, [YAML_MISSING_LINE]);
+    assert.doesNotMatch(result.stderr, /^FAIL /m);
+    for (const domain of ["docs", "manifests", "repo"])
+      assert.ok(result.stdout.includes(`PASS ${domain}`), domain);
+  });
 });
 
 test("no arguments print the usage and exit 1", async () => {

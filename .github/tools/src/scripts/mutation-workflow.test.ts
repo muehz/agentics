@@ -23,15 +23,31 @@ interface Job {
 }
 interface Workflow {
   permissions: unknown;
-  on: Record<string, { inputs: { fresh: { type: string } } }>;
+  on: Record<
+    string,
+    {
+      inputs: {
+        fresh: { type: string };
+        roster: { type: string; default: string };
+      };
+    }
+  >;
   jobs: Record<string, Job>;
 }
 function readWorkflow(file = FILE): Workflow {
   return YAML.parse(fs.readFileSync(file, "utf8"));
 }
 import { areaSources } from "./mutation-stryker.ts";
-import { collectWeekly, weeklyTargets } from "./mutation-weekly.ts";
-import { gremlinsResult, strykerReport } from "./testing/mutation-reports.ts";
+import {
+  collectWeekly,
+  evalsRoster,
+  weeklyTargets,
+} from "./mutation-weekly.ts";
+import {
+  goTarget,
+  gremlinsResult,
+  strykerReport,
+} from "./testing/mutation-reports.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -54,7 +70,33 @@ interface CallerJob {
   with: Record<string, string | boolean>;
   permissions?: unknown;
 }
-const MUTATION_JOBS = ["mutation-full", "mutation-summary"];
+const MUTATION_JOBS = ["mutation-full", "mutation-summary", "mutation-evals"];
+const DEFAULT_ONLY = "inputs.roster != 'evals'";
+
+// Evaluates a job or step condition the way Actions would for one roster and event.
+function holds(
+  condition: string | undefined,
+  roster: string,
+  event_name: string,
+  outcome = "success",
+): boolean {
+  if (condition === undefined) return true;
+  const text = condition.startsWith("${{") ? condition.slice(3, -2) : condition;
+  return new Function(
+    "inputs",
+    "github",
+    "steps",
+    "matrix",
+    "cancelled",
+    `return (${text});`,
+  )(
+    { roster },
+    { event_name },
+    { stryker: { outcome } },
+    { tool: "stryker" },
+    () => false,
+  );
+}
 
 test("the mutation jobs are read-only, secret-free, and pinned", () => {
   const workflow = readWorkflow();
@@ -150,7 +192,7 @@ test("gremlins is installed from one pinned version value", () => {
   assert.equal(makefile.match(/^GREMLINS_VERSION \?= (\S+)$/m)?.[1], "v0.6.0");
 });
 
-test("weekly and manual runs share all nine targets and the 360-minute limit", () => {
+test("weekly and manual runs share all thirteen targets and the 360-minute limit", () => {
   const workflow = readWorkflow();
   const caller = YAML.parse(fs.readFileSync(CALLER, "utf8")) as {
     on: Record<string, { inputs: Record<string, { type: string }> }>;
@@ -170,7 +212,7 @@ test("weekly and manual runs share all nine targets and the 360-minute limit", (
     with: { fresh: true },
   });
   const job = workflow.jobs["mutation-full"]!;
-  assert.equal(job.if, undefined);
+  assert.equal(job.if, DEFAULT_ONLY);
   assert.equal(job["timeout-minutes"], 360);
   assert.equal(job.strategy!["fail-fast"], false);
   const targets = job.strategy!.matrix.include;
@@ -181,6 +223,10 @@ test("weekly and manual runs share all nine targets and the 360-minute limit", (
     "gremlins ./internal/commandguard",
     "gremlins ./internal/secretsguard",
     "gremlins ./cmd/hook",
+    "gremlins flow-1",
+    "gremlins flow-2",
+    "gremlins flow-3",
+    "gremlins ./internal/conformance",
     "gremlins rest",
     "stryker .github/tools/src/conformance",
     "stryker .github/tools/src/release/commands",
@@ -214,7 +260,7 @@ function assertManualSummary(summary: Job, count: number) {
   );
   assert.equal(
     summary.if,
-    "${{ !cancelled() && github.event_name == 'workflow_dispatch' }}",
+    "${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.roster != 'evals' }}",
   );
   assert.deepEqual(
     summary.steps.find((step) =>
@@ -378,12 +424,16 @@ test("weekly uploads keep partial results but only a successful tool with a raw 
     assert.equal(missing.status, 1);
     assert.match(missing.stderr, new RegExp("ENOENT.*" + tool + "\\.json"));
     assert.ok(!fs.existsSync(path.join(dir, "receipt.json")));
-    const pkg = target === "rest" ? "./internal/other" : target;
+    const { pkg, file } = goTarget(target, "./internal/other");
     const raw =
       tool === "gremlins"
         ? {
             packages: [
-              { pkg, baseline: { pkg, ok: true }, result: gremlinsResult() },
+              {
+                pkg,
+                baseline: { pkg, ok: true },
+                result: gremlinsResult(undefined, file),
+              },
             ],
           }
         : strykerReport(target, {
@@ -454,4 +504,259 @@ test("Go is set up before Stryker runs, because some tests build the Go command 
     /npm run test:mutation\b/.test(step.run ?? ""),
   );
   assert.ok(go >= 0 && go < stryker, "mutation-full sets up Go before Stryker");
+});
+
+test("each roster runs only its own jobs and the engine roster is never the default", () => {
+  const { on, jobs } = readWorkflow();
+  assert.equal(on.workflow_call!.inputs.roster.type, "string");
+  assert.equal(on.workflow_call!.inputs.roster.default, "default");
+  for (const event_name of ["schedule", "workflow_dispatch"])
+    for (const roster of ["default", "evals"]) {
+      const where = `${roster} roster on ${event_name}`;
+      assert.equal(
+        holds(jobs["mutation-full"]!.if, roster, event_name),
+        roster !== "evals",
+        `mutation-full: ${where}`,
+      );
+      assert.equal(
+        holds(jobs["mutation-summary"]!.if, roster, event_name),
+        roster !== "evals" && event_name === "workflow_dispatch",
+        `mutation-summary: ${where}`,
+      );
+      assert.equal(
+        holds(jobs["mutation-evals"]!.if, roster, event_name),
+        roster === "evals",
+        `mutation-evals: ${where}`,
+      );
+    }
+});
+
+const ENGINE_UPLOAD =
+  "evals-mutation-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.id }}";
+
+function engineSteps(job: Job) {
+  const mutate = job.steps.find((step) => step.id === "stryker");
+  const receipt = job.steps.find((step) => step.id === "receipt");
+  const uploads = job.steps.filter((step) =>
+    step.uses?.startsWith("actions/upload-artifact@"),
+  );
+  assert.ok(mutate && receipt, "the engine job mutates and writes a receipt");
+  assert.equal(uploads.length, 1, "the engine job uploads once per leg");
+  return { mutate, receipt, upload: uploads[0]! };
+}
+
+function assertEngineJob(job: Job) {
+  assert.equal(job.if, "inputs.roster == 'evals'");
+  assert.equal(
+    job["timeout-minutes"],
+    360,
+    "each engine target keeps the 360-minute limit",
+  );
+  assert.equal(job.strategy?.["fail-fast"], false);
+  assert.deepEqual(
+    job.strategy?.matrix.include,
+    evalsRoster.targets,
+    "the engine matrix is the evals roster",
+  );
+  assert.equal(job.env?.GREMLINS_VERSION, undefined);
+  assert.doesNotMatch(
+    YAML.stringify(job.steps),
+    /actions\/cache@|mutation-incremental|--incremental|--force|--sample|--seed|--max-test-seconds|--test-times/,
+    "engine targets keep no incremental state and run every mutant",
+  );
+  const { mutate, receipt, upload } = engineSteps(job);
+  const install = job.steps.findIndex((step) =>
+    /^npm ci --ignore-scripts$/.test(step.run ?? ""),
+  );
+  const order = [mutate, receipt, upload].map((step) =>
+    job.steps.indexOf(step),
+  );
+  assert.ok(
+    install >= 0 && install < order[0]! && order[0]! < order[1]!,
+    "the receipt follows the installed Stryker run",
+  );
+  assert.ok(order[1]! < order[2]!, "the upload follows the receipt");
+  assert.equal(mutate.run, 'npm run test:mutation -- --area "$TARGET"');
+  assert.deepEqual(mutate.env, { TARGET: "${{ matrix.target }}" });
+  assert.deepEqual(receipt.env, {
+    TOOL: "${{ matrix.tool }}",
+    TARGET: "${{ matrix.target }}",
+  });
+  assert.equal(
+    receipt.run,
+    "node .github/tools/src/scripts/mutation-weekly.ts --receipt --roster evals",
+  );
+  assert.deepEqual(upload.with, {
+    name: ENGINE_UPLOAD,
+    path: "reports/mutation/",
+    "if-no-files-found": "error",
+  });
+  for (const event_name of ["schedule", "workflow_dispatch"]) {
+    assert.ok(
+      holds(mutate.if, "evals", event_name),
+      `the engine Stryker step must run on ${event_name}`,
+    );
+    assert.ok(
+      holds(receipt.if, "evals", event_name, "success") &&
+        !holds(receipt.if, "evals", event_name, "failure"),
+      `the engine receipt must run on ${event_name} exactly when Stryker succeeds`,
+    );
+    assert.ok(
+      holds(upload.if, "evals", event_name, "failure"),
+      `every engine leg must upload on ${event_name}, even after a failure`,
+    );
+  }
+  assert.equal(upload.if, "${{ !cancelled() }}");
+}
+
+test("the engine roster mutates its four targets fresh on both events and always uploads", () => {
+  const job = readWorkflow().jobs["mutation-evals"]!;
+  assertEngineJob(job);
+  const negatives: [string, (job: Job) => void, RegExp][] = [
+    [
+      "a schedule-only receipt",
+      (mutant) => {
+        engineSteps(mutant).receipt.if =
+          "github.event_name == 'schedule' && steps.stryker.outcome == 'success'";
+      },
+      /the engine receipt must run on workflow_dispatch exactly when Stryker succeeds/,
+    ],
+    [
+      "a receipt after a failed run",
+      (mutant) => {
+        delete engineSteps(mutant).receipt.if;
+      },
+      /the engine receipt must run on schedule exactly when Stryker succeeds/,
+    ],
+    [
+      "a schedule-only upload",
+      (mutant) => {
+        engineSteps(mutant).upload.if =
+          "${{ !cancelled() && github.event_name == 'schedule' }}";
+      },
+      /every engine leg must upload on workflow_dispatch/,
+    ],
+    [
+      "an upload that needs the receipt",
+      (mutant) => {
+        engineSteps(mutant).upload.if =
+          "${{ !cancelled() && steps.stryker.outcome == 'success' }}";
+      },
+      /every engine leg must upload on schedule, even after a failure/,
+    ],
+    [
+      "a schedule-only Stryker run",
+      (mutant) => {
+        engineSteps(mutant).mutate.if = "github.event_name == 'schedule'";
+      },
+      /the engine Stryker step must run on workflow_dispatch/,
+    ],
+    [
+      "restored incremental state",
+      (mutant) => {
+        mutant.steps.splice(1, 0, {
+          uses: "actions/cache@v6.1.0",
+          with: { path: "reports/mutation-incremental" },
+        });
+      },
+      /engine targets keep no incremental state/,
+    ],
+    [
+      "incremental flags",
+      (mutant) => {
+        engineSteps(mutant).mutate.run +=
+          " --incremental reports/mutation-incremental/stryker.json";
+      },
+      /engine targets keep no incremental state/,
+    ],
+    [
+      "a dropped target",
+      (mutant) => {
+        mutant.strategy!.matrix.include.pop();
+      },
+      /the engine matrix is the evals roster/,
+    ],
+    [
+      "a shorter limit",
+      (mutant) => {
+        mutant["timeout-minutes"] = 90;
+      },
+      /each engine target keeps the 360-minute limit/,
+    ],
+  ];
+  for (const [name, edit, expected] of negatives) {
+    const mutant = structuredClone(job);
+    edit(mutant);
+    assert.throws(() => assertEngineJob(mutant), expected, name);
+  }
+});
+
+test("each engine receipt names exactly the artifact its leg uploads", (t) => {
+  const job = readWorkflow().jobs["mutation-evals"]!;
+  const { receipt, upload } = engineSteps(job);
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "mutation-engine-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const artifacts = path.join(root, "all");
+  fs.mkdirSync(artifacts);
+  const [, script, ...args] = receipt.run!.split(" ");
+  for (const entry of job.strategy!.matrix.include) {
+    const cwd = path.join(root, entry.id);
+    const dir = path.join(cwd, "reports/mutation");
+    fs.mkdirSync(dir, { recursive: true });
+    const source = evalsRoster.selection(entry.target)[0]!;
+    fs.writeFileSync(
+      path.join(dir, "stryker.json"),
+      JSON.stringify(
+        strykerReport(entry.target, {
+          [source]: {
+            source: "x++;",
+            mutants: [
+              {
+                id: "0",
+                mutatorName: "UpdateOperator",
+                status: "Killed",
+                location: { start: { line: 1, column: 1 } },
+              },
+            ],
+          },
+        }),
+      ),
+    );
+    const output = path.join(cwd, "output");
+    const result = spawnSync(
+      process.execPath,
+      [path.resolve(path.dirname(FILE), "../..", script!), ...args],
+      {
+        cwd,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          TOOL: entry.tool,
+          TARGET: entry.target,
+          GITHUB_RUN_ID: "417",
+          GITHUB_RUN_ATTEMPT: "2",
+          GITHUB_OUTPUT: output,
+        },
+      },
+    );
+    assert.equal(result.status, 0, result.stderr);
+    const name = String(upload.with!.name)
+      .replace("${{ github.run_id }}", "417")
+      .replace("${{ github.run_attempt }}", "2")
+      .replace("${{ matrix.id }}", entry.id);
+    assert.equal(fs.readFileSync(output, "utf8"), "artifact=" + name + "\n");
+    fs.cpSync(dir, path.join(artifacts, name), { recursive: true });
+  }
+  const collect = () =>
+    collectWeekly(
+      artifacts,
+      { run: "417", attempt: "2" },
+      undefined,
+      evalsRoster,
+    ).issues;
+  assert.deepEqual(collect(), []);
+  fs.rmSync(path.join(artifacts, "evals-mutation-417-2-evals-digest"), {
+    recursive: true,
+  });
+  assert.deepEqual(collect(), ["stryker evals-digest: missing artifact"]);
 });

@@ -78,7 +78,13 @@ func fetchFixtureForRuntime(t *testing.T, buildCurrent bool) *fetchFixture {
 		bash = hookutiltest.RequireInterpreter(t, "bash")
 	}
 
-	root := t.TempDir()
+	// The dispatcher prints the installed runtime by its physical path: pwd -P on POSIX, and the long form of any
+	// 8.3 short name on Windows. Resolve the temporary directory so an installed path compares as the dispatcher
+	// spells it.
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	hooksDir := filepath.Join(root, "installed & [é] !%PATH%", "hooks")
 	if err := os.MkdirAll(filepath.Join(hooksDir, "bin"), 0o755); err != nil {
 		t.Fatal(err)

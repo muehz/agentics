@@ -18,7 +18,7 @@ func TestHookCostDispatcherRealLaunch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hooksDir := filepath.Join(t.TempDir(), "hooks")
+	hooksDir := filepath.Join(physicalTempDir(t), "hooks")
 	target := stageHookCostTarget(t, source, packagedHookNativeBinary(t, hooksDir))
 	fixture, env := hookcost.Prepare(t, target)
 	c := hookcost.Config{Provider: "claude-code", Hook: "command-guardian", Event: "PreToolUse",

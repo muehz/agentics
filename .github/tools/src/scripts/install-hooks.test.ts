@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
 import { fixtureGitEnv, git } from "../conformance/testing/git-checkout.ts";
 
 const source = path.resolve(import.meta.dirname, "../../../..");
@@ -103,7 +104,7 @@ function runInstaller(
 
 function expectedHooksDir(root: string): string {
   const raw = git(root, "rev-parse", "--git-common-dir").trim();
-  const commonDir = fs.realpathSync(path.resolve(root, raw));
+  const commonDir = fs.realpathSync.native(path.resolve(root, raw));
   return path.join(commonDir, "hooks", "husky", "_");
 }
 
@@ -374,6 +375,48 @@ require("node:module").syncBuiltinESMExports();
     }
   }
 });
+
+test(
+  "a checkout path in another casing resolves to the same hooks path",
+  {
+    skip:
+      process.platform !== "win32" &&
+      "only Windows path aliases survive a non-native realpath",
+  },
+  (t) => {
+    const root = makeTempDir(t, "agentics-hook-spelling-");
+    git(root, "init", "--quiet");
+    const module = pathToFileURL(
+      path.join(source, ".github/tools/src/scripts/install-hooks.ts"),
+    ).href;
+    const resolve = (checkout: string) => {
+      const result = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `import { resolveHooksLayout } from ${JSON.stringify(module)};
+process.stdout.write(resolveHooksLayout(process.argv[1]).hooksPath);`,
+          checkout,
+        ],
+        {
+          encoding: "utf8",
+          timeout: 10_000,
+          env: {
+            ...hooksEnv(),
+            GIT_CEILING_DIRECTORIES: path.dirname(fs.realpathSync.native(root)),
+          },
+        },
+      );
+      assert.ifError(result.error);
+      assert.equal(result.status, 0, result.stderr);
+      return result.stdout;
+    };
+    const other = root.toUpperCase();
+    assert.notEqual(other, root);
+    assert.equal(resolve(other), resolve(root));
+  },
+);
 
 test("installer fails actionably when shared Git hooks directory is read-only and hooks are missing", (t) => {
   if (process.platform === "win32") {

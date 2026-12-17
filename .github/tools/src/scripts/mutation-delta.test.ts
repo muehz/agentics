@@ -9,6 +9,7 @@ import {
   type SurvivorGroup,
   type WeeklyRecord,
 } from "./mutation-record.ts";
+import { evalsRoster } from "./mutation-weekly.ts";
 
 const identity = {
   tool: "stryker",
@@ -263,3 +264,24 @@ for (const [label, raw, error] of [
     }
   });
 }
+
+test("the engine ledger accepts only Stryker entries, and the committed engine ledger is valid", (t) => {
+  const { file } = fixture(t);
+  const gremlins = { ...entry, tool: "gremlins", file: "hooks/go/a.go" };
+  fs.writeFileSync(file, JSON.stringify([entry, gremlins]));
+  assert.deepEqual(readWeeklyLedger(file, evalsRoster), {
+    status: "invalid",
+    issue: "weekly equivalence ledger entry 2: invalid tool",
+  });
+  assert.equal(readWeeklyLedger(file).status, "valid");
+  fs.writeFileSync(file, JSON.stringify([entry]));
+  assert.deepEqual(readWeeklyLedger(file, evalsRoster), {
+    status: "valid",
+    entries: [entry],
+  });
+  const root = path.resolve(import.meta.dirname, "../../../..");
+  assert.deepEqual(
+    readWeeklyLedger(path.join(root, evalsRoster.ledger), evalsRoster),
+    { status: "valid", entries: [] },
+  );
+});

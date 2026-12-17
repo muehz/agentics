@@ -22,6 +22,9 @@ function cleanLauncherEnv(
   const env: NodeJS.ProcessEnv = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
   delete env.AGX_TEST_CONCURRENCY;
+  // Fixture runs must not append to the summary of the CI job running this suite.
+  delete env.GITHUB_STEP_SUMMARY;
+  delete env.RUNNER_OS;
   for (const key of Object.keys(env)) {
     if (key.startsWith("AGENTICS_TEST_")) delete env[key];
   }
@@ -345,4 +348,347 @@ test("src/evals/scripts suites only execute on shard 1 when sharded", (t) => {
   assert.ifError(shard1.error);
   assert.equal(shard1.status, 0, shard1.stdout + shard1.stderr);
   assert.match(shard1.stdout, /evals script ran/);
+});
+
+test("summary flags keep a visible reporter and add one destination per reporter", () => {
+  const reporterFlag =
+    /^--test-reporter=file:.*\/src\/evals\/scripts\/summary-reporter\.ts$/;
+
+  const alone = extraFlags({}, "group.json");
+  assert.deepEqual(alone.slice(0, 2), [
+    "--test-reporter=spec",
+    "--test-reporter-destination=stdout",
+  ]);
+  assert.match(alone[2] ?? "", reporterFlag);
+  assert.deepEqual(alone.slice(3), ["--test-reporter-destination=group.json"]);
+
+  const all = extraFlags(
+    { AGENTICS_TEST_REPORTER: "tap", AGENTICS_TEST_PROFILE: "1" },
+    "group.json",
+  );
+  assert.equal(all.length, 6);
+  assert.deepEqual(all.slice(0, 2), [
+    "--test-reporter=tap",
+    "--test-reporter-destination=stdout",
+  ]);
+  assert.match(all[2] ?? "", /profile-reporter\.ts$/);
+  assert.equal(all[3], "--test-reporter-destination=stderr");
+  assert.match(all[4] ?? "", reporterFlag);
+  assert.equal(all[5], "--test-reporter-destination=group.json");
+});
+
+test("without a summary destination the flags are the ones used before summaries existed", () => {
+  const env: NodeJS.ProcessEnv = { GITHUB_STEP_SUMMARY: "job-summary.md" };
+  assert.deepEqual(extraFlags(env), []);
+  assert.deepEqual(extraFlags({ ...env, AGENTICS_TEST_REPORTER: "tap" }), [
+    "--test-reporter=tap",
+  ]);
+  const profiled = extraFlags({ ...env, AGENTICS_TEST_PROFILE: "1" });
+  assert.equal(profiled.length, 4);
+  assert.ok(!profiled.some((flag) => flag.includes("summary-reporter")));
+});
+
+/** Lays out fixture test files under a fresh root and runs the launcher over them. */
+function launchFixture(
+  t: test.TestContext,
+  files: Record<string, string>,
+  env: (root: string) => Record<string, string>,
+) {
+  const root = fs.realpathSync.native(
+    fs.mkdtempSync(path.join(os.tmpdir(), "agentics-summary-launch-")),
+  );
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const [name, source] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+    fs.writeFileSync(path.join(root, name), source);
+  }
+  const result = spawnSync(
+    process.execPath,
+    [path.join(import.meta.dirname, "node-test.ts"), "src/**/*.test.ts"],
+    {
+      cwd: root,
+      encoding: "utf8",
+      timeout: 60_000,
+      env: cleanLauncherEnv(env(root)),
+    },
+  );
+  assert.ifError(result.error);
+  const read = (name: string) => fs.readFileSync(path.join(root, name), "utf8");
+  return { root, result, read };
+}
+
+// Only the second path matches a process-heavy pattern, so the two fixtures land in different groups.
+const FAST_FIXTURE = "src/plain.test.ts";
+const HEAVY_FIXTURE = "src/evals/process/fixture.test.ts";
+
+test("one summary covers both groups and is appended to the job summary", (t) => {
+  const { result, read } = launchFixture(
+    t,
+    {
+      [FAST_FIXTURE]: `import test from 'node:test';
+test('fast pass', () => {});
+test('fast skip', { skip: 'needs a different host' }, () => {});
+`,
+      [HEAVY_FIXTURE]: `import test from 'node:test';
+test('heavy pass one', () => {});
+test('heavy pass two', () => {});
+test('heavy skip', { skip: 'needs a different host' }, () => {});
+`,
+      "job-summary.md": "earlier step\n",
+    },
+    (root) => ({
+      AGENTICS_TEST_SUMMARY: "out/summary.json",
+      GITHUB_STEP_SUMMARY: path.join(root, "job-summary.md"),
+      RUNNER_OS: "FixtureOS",
+    }),
+  );
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /fast pass/);
+  assert.match(result.stdout, /heavy pass one/);
+  assert.deepEqual(JSON.parse(read("out/summary.json")), {
+    schemaVersion: 1,
+    platform: process.platform,
+    ok: true,
+    exitCode: 0,
+    shard: null,
+    groups: [
+      { name: "fast", files: 1, exitCode: 0, reported: true },
+      { name: "heavy", files: 1, exitCode: 0, reported: true },
+    ],
+    executed: 3,
+    passed: 3,
+    failed: 0,
+    skipped: 2,
+    todo: 0,
+    skipReasons: { "needs a different host": 2 },
+    files: {
+      [HEAVY_FIXTURE]: { passed: 2, failed: 0, skipped: 1 },
+      [FAST_FIXTURE]: { passed: 1, failed: 0, skipped: 1 },
+    },
+  });
+  const markdown = read("job-summary.md");
+  assert.match(markdown, /^earlier step\n/);
+  assert.match(markdown, /FixtureOS/);
+  assert.match(markdown, /\| 3 \| 3 \| 0 \| 2 \| 0 \|/);
+  assert.match(markdown, /needs a different host \| 2 \|/);
+  assert.match(markdown, /src\/plain\.test\.ts/);
+});
+
+test("a failing first group still writes the summary and records the failure", (t) => {
+  const { result, read } = launchFixture(
+    t,
+    {
+      [FAST_FIXTURE]: `import test from 'node:test';
+test('fast fail', () => { throw new Error('expected failure'); });
+`,
+      [HEAVY_FIXTURE]: `import test from 'node:test';
+test('heavy never runs', () => {});
+`,
+    },
+    () => ({ AGENTICS_TEST_SUMMARY: "summary.json" }),
+  );
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.doesNotMatch(result.stdout, /heavy never runs/);
+  const summary = JSON.parse(read("summary.json"));
+  assert.equal(summary.ok, false);
+  assert.equal(summary.exitCode, 1);
+  assert.equal(summary.failed, 1);
+  assert.deepEqual(summary.groups, [
+    { name: "fast", files: 1, exitCode: 1, reported: true },
+    { name: "heavy", files: 1, exitCode: null, reported: false },
+  ]);
+  assert.deepEqual(Object.keys(summary.files), [FAST_FIXTURE]);
+});
+
+test("the summary reporter runs beside the tap and profile reporters", (t) => {
+  const { result, read } = launchFixture(
+    t,
+    {
+      [FAST_FIXTURE]: `import test from 'node:test';
+test('combined pass', () => {});
+`,
+    },
+    () => ({
+      AGENTICS_TEST_SUMMARY: "summary.json",
+      AGENTICS_TEST_REPORTER: "tap",
+      AGENTICS_TEST_PROFILE: "1",
+    }),
+  );
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /^TAP version 13/);
+  assert.match(result.stdout, /ok 1 - combined pass/);
+  assert.match(result.stderr, /\[test-profile\] 1 files/);
+  assert.equal(JSON.parse(read("summary.json")).passed, 1);
+});
+
+test("a shard with no assigned files writes a zero-count summary", (t) => {
+  const { result, read } = launchFixture(
+    t,
+    {
+      [FAST_FIXTURE]: `import test from 'node:test';
+test('belongs to another shard', () => {});
+`,
+      "summary.json": "left over from an earlier run",
+    },
+    () => ({
+      AGENTICS_TEST_SUMMARY: "summary.json",
+      AGENTICS_TEST_SHARD: "3/3",
+    }),
+  );
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.deepEqual(JSON.parse(read("summary.json")), {
+    schemaVersion: 1,
+    platform: process.platform,
+    ok: true,
+    exitCode: 0,
+    shard: "3/3",
+    groups: [],
+    executed: 0,
+    passed: 0,
+    failed: 0,
+    skipped: 0,
+    todo: 0,
+    skipReasons: {},
+    files: {},
+  });
+});
+
+test("GITHUB_STEP_SUMMARY alone leaves the job summary untouched", (t) => {
+  const { result, read } = launchFixture(
+    t,
+    {
+      [FAST_FIXTURE]: `import test from 'node:test';
+test('plain pass', () => {});
+`,
+      "job-summary.md": "untouched\n",
+    },
+    (root) => ({ GITHUB_STEP_SUMMARY: path.join(root, "job-summary.md") }),
+  );
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(read("job-summary.md"), "untouched\n");
+});
+
+test("coverage flags add an lcov reporter for one group beside a visible reporter", () => {
+  const coverage = [
+    "--experimental-test-coverage",
+    "--test-coverage-include=src/**",
+  ];
+  assert.deepEqual(extraFlags({}, undefined, "fast.lcov"), [
+    "--test-reporter=spec",
+    "--test-reporter-destination=stdout",
+    ...coverage,
+    "--test-reporter=lcov",
+    "--test-reporter-destination=fast.lcov",
+  ]);
+  const withSummary = extraFlags(
+    { AGENTICS_TEST_REPORTER: "tap" },
+    "group.json",
+    "heavy.lcov",
+  );
+  assert.deepEqual(withSummary.slice(0, 2), [
+    "--test-reporter=tap",
+    "--test-reporter-destination=stdout",
+  ]);
+  assert.match(withSummary[2] ?? "", /summary-reporter\.ts$/);
+  assert.deepEqual(withSummary.slice(3), [
+    "--test-reporter-destination=group.json",
+    ...coverage,
+    "--test-reporter=lcov",
+    "--test-reporter-destination=heavy.lcov",
+  ]);
+});
+
+test("each group writes its own lcov report of the sources under src", (t) => {
+  const { root, result, read } = launchFixture(
+    t,
+    {
+      "src/shared.ts": `export function pick(value: number) {
+  if (value > 1) return "many";
+  return "one";
+}
+`,
+      "outside.ts": "export const outside = 1;\n",
+      [FAST_FIXTURE]: `import test from 'node:test';
+import { pick } from './shared.ts';
+import '../outside.ts';
+test('fast pass', () => {
+  pick(2);
+  if (process.env.AGENTICS_TEST_COVERAGE !== undefined)
+    throw new Error('the coverage directory leaked into a test process');
+});
+`,
+      [HEAVY_FIXTURE]: `import test from 'node:test';
+import { pick } from '../../shared.ts';
+test('heavy pass', async () => {
+  pick(2);
+  const again = await import(new URL('../../shared.ts?again', import.meta.url).href);
+  again.pick(0);
+});
+`,
+    },
+    () => ({ AGENTICS_TEST_COVERAGE: "out/coverage" }),
+  );
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /fast pass/);
+  assert.deepEqual(fs.readdirSync(path.join(root, "out/coverage")).sort(), [
+    "fast.lcov",
+    "heavy.lcov",
+  ]);
+  const sources = (name: string) =>
+    (read(`out/coverage/${name}`).match(/^SF:.*$/gm) ?? []).map((line) =>
+      line.replaceAll("\\", "/"),
+    );
+  // A file outside src is left out, and a module loaded twice is one record.
+  assert.deepEqual(sources("fast.lcov"), ["SF:src/shared.ts"]);
+  assert.deepEqual(sources("heavy.lcov"), ["SF:src/shared.ts"]);
+  assert.match(read("out/coverage/fast.lcov"), /^DA:3,0$/m);
+  assert.match(read("out/coverage/heavy.lcov"), /^DA:3,1$/m);
+});
+
+test("a failing first group leaves no report from an earlier run for the group that did not run", (t) => {
+  const { root, result, read } = launchFixture(
+    t,
+    {
+      [FAST_FIXTURE]: `import test from 'node:test';
+test('fast fail', () => { throw new Error('expected failure'); });
+`,
+      [HEAVY_FIXTURE]: `import test from 'node:test';
+test('heavy never runs', () => {});
+`,
+      "coverage/fast.lcov": "left over from an earlier run",
+      "coverage/heavy.lcov": "left over from an earlier run",
+      "coverage/unrelated.txt": "kept",
+    },
+    () => ({ AGENTICS_TEST_COVERAGE: "coverage" }),
+  );
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.equal(fs.existsSync(path.join(root, "coverage/heavy.lcov")), false);
+  assert.equal(read("coverage/unrelated.txt"), "kept");
+  const fast = path.join(root, "coverage/fast.lcov");
+  if (fs.existsSync(fast))
+    assert.doesNotMatch(fs.readFileSync(fast, "utf8"), /earlier run/);
+});
+
+test("without AGENTICS_TEST_COVERAGE a test process gets no coverage flags", (t) => {
+  const { root, result, read } = launchFixture(
+    t,
+    {
+      [FAST_FIXTURE]: `import fs from 'node:fs';
+import test from 'node:test';
+test('plain pass', () => {
+  fs.writeFileSync('argv.json', JSON.stringify(process.execArgv));
+});
+`,
+    },
+    () => ({ AGENTICS_TEST_COVERAGE: "" }),
+  );
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  // node always hands its test processes the threshold defaults, so only the
+  // flags that switch coverage on are meaningful here.
+  assert.doesNotMatch(
+    read("argv.json"),
+    /experimental-test-coverage|test-coverage-include|lcov/,
+  );
+  assert.deepEqual(fs.readdirSync(root).sort(), ["argv.json", "src"]);
+  assert.doesNotMatch(result.stdout, /coverage report/);
 });

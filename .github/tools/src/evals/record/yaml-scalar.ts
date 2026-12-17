@@ -47,8 +47,10 @@ export function scalarText(node: Scalar): string {
 // can be anything but a string; every other first byte is a string outright.
 const mapped = new Map<string, PlainTag>([
   ...["true", "True", "TRUE", "false", "False", "FALSE"].map(
+    // Stryker disable next-line ArrowFunction: the mutant makes the module throw while loading
     (text) => [text, "!!bool"] as const,
   ),
+  // Stryker disable next-line ArrowFunction: the mutant makes the module throw while loading
   ...["", "~", "null", "Null", "NULL"].map((text) => [text, "!!null"] as const),
   ...[
     ".nan",
@@ -63,7 +65,10 @@ const mapped = new Map<string, PlainTag>([
     "-.inf",
     "-.Inf",
     "-.INF",
-  ].map((text) => [text, "!!float"] as const),
+  ].map(
+    // Stryker disable next-line ArrowFunction: the mutant makes the module throw while loading
+    (text) => [text, "!!float"] as const,
+  ),
   ["<<", "!!merge"],
 ]);
 

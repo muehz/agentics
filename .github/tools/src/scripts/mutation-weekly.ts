@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
+  ENGINE_TARGETS,
   GO_MODULE,
   isGremlinsSource,
   isProductionSource,
@@ -12,14 +13,17 @@ import {
   strykerSourceGlobs,
 } from "./mutation-source.ts";
 import {
-  restPackages,
+  targetPackages,
   MODULE_PREFIX,
   type CommandRun,
   type Report,
+  type TargetPackage,
 } from "./ci-mutation-hooks.ts";
 
-type Tool = "gremlins" | "stryker";
-interface Target {
+/** A mutation tool whose raw report the weekly collector reads. */
+export type Tool = "gremlins" | "stryker";
+/** One scheduled matrix slot: the tool, the target it is invoked with, and the id in its artifact name. */
+export interface Target {
   tool: Tool;
   target: string;
   id: string;
@@ -80,12 +84,115 @@ export const weeklyTargets: readonly Target[] = [
   { tool: "gremlins", target: "./internal/commandguard", id: "commandguard" },
   { tool: "gremlins", target: "./internal/secretsguard", id: "secretsguard" },
   { tool: "gremlins", target: "./cmd/hook", id: "hook" },
+  { tool: "gremlins", target: "flow-1", id: "flow-1" },
+  { tool: "gremlins", target: "flow-2", id: "flow-2" },
+  { tool: "gremlins", target: "flow-3", id: "flow-3" },
+  {
+    tool: "gremlins",
+    target: "./internal/conformance",
+    id: "go-conformance",
+  },
   { tool: "gremlins", target: "rest", id: "rest" },
   { tool: "stryker", target: conformance, id: "conformance" },
   { tool: "stryker", target: commands, id: "commands" },
   { tool: "stryker", target: "release-rest", id: "release-rest" },
   { tool: "stryker", target: "tools-rest", id: "tools-rest" },
 ];
+
+/**
+ * Everything that separates one scheduled mutation roster from another: its matrix, the names its artifacts, job and
+ * publish step carry, its equivalence ledger, its report text, and which source and test files its reports may name.
+ * Distinct prefixes and names keep each roster from reading the other's reports or taking the other's record as a
+ * baseline.
+ */
+export interface Roster {
+  readonly name: "default" | "evals";
+  readonly targets: readonly Target[];
+  /** The tools a record carries versions for, in record order. */
+  readonly tools: readonly Tool[];
+  /** Per-target artifacts are named `<prefix><run>-<attempt>-<id>`. */
+  readonly artifactPrefix: string;
+  /** The published record artifact is named `<prefix><run>-<attempt>`. */
+  readonly recordPrefix: string;
+  readonly job: string;
+  readonly publishStep: string;
+  /** Repository-relative path of the equivalence ledger. */
+  readonly ledger: string;
+  readonly heading: string;
+  readonly noBaseline: string;
+  /** Whether a second artifact for a target that already has an accepted report is named as a duplicate. */
+  readonly namesDuplicates: boolean;
+  /** The Stryker target whose area holds this file, or undefined when no target of the roster may report it. */
+  area(file: string): string | undefined;
+  /** The exact Stryker `mutate` selection a target's run uses. */
+  selection(target: string): string[];
+  /** Whether a stored Stryker survivor may name this file. */
+  isSource(file: string): boolean;
+  /** The only test files a target may run, or undefined when the shared test file rules apply. */
+  tests(target: string): readonly string[] | undefined;
+}
+
+/** The weekly roster of hook packages and tools areas. */
+export const defaultRoster: Roster = {
+  name: "default",
+  targets: weeklyTargets,
+  tools: ["gremlins", "stryker"],
+  artifactPrefix: "mutation-",
+  recordPrefix: "weekly-mutation-",
+  job: "Weekly mutation evidence",
+  publishStep: "Publish weekly mutation record",
+  ledger: ".github/tools/src/scripts/mutation-equivalents.json",
+  heading: "## Weekly mutation testing",
+  noBaseline: "no comparable earlier weekly record",
+  namesDuplicates: false,
+  area,
+  selection,
+  isSource: (file) => isProductionSource(file, "stryker"),
+  tests: () => undefined,
+};
+
+function engineTarget(id: string) {
+  return ENGINE_TARGETS.find((entry) => entry.id === id);
+}
+
+/** The eval engine roster: Stryker only, one target per engine target id. */
+export const evalsRoster: Roster = {
+  name: "evals",
+  targets: ENGINE_TARGETS.map(({ id }) => ({
+    tool: "stryker",
+    target: id,
+    id,
+  })),
+  tools: ["stryker"],
+  artifactPrefix: "evals-mutation-",
+  recordPrefix: "evals-weekly-record-",
+  job: "Weekly engine mutation evidence",
+  publishStep: "Publish weekly engine mutation record",
+  ledger: ".github/tools/src/scripts/mutation-evals-equivalents.json",
+  heading: "## Weekly engine mutation testing",
+  noBaseline: "no comparable earlier engine record",
+  namesDuplicates: true,
+  area: (file) =>
+    canonical(file)
+      ? ENGINE_TARGETS.find(({ sources }) => sources.includes(file))?.id
+      : undefined,
+  selection: (target) => [...(engineTarget(target)?.sources ?? [])],
+  isSource: (file) =>
+    ENGINE_TARGETS.some(({ sources }) => sources.includes(file)),
+  tests: (target) => engineTarget(target)?.tests ?? [],
+};
+
+const rosters: Readonly<Record<Roster["name"], Roster>> = {
+  default: defaultRoster,
+  evals: evalsRoster,
+};
+
+/** The roster a command line names; an absent name selects the default roster. */
+export function rosterNamed(name: string | undefined): Roster {
+  if (name === undefined) return defaultRoster;
+  if (!Object.hasOwn(rosters, name)) throw new Error("unknown roster " + name);
+  return rosters[name as Roster["name"]];
+}
 
 /** Evidence written by the success step for one raw report. */
 export interface WeeklyReceipt extends Attempt {
@@ -95,10 +202,15 @@ export interface WeeklyReceipt extends Attempt {
   sha256: string;
 }
 
-function artifact({ run, attempt }: Attempt, { id }: Target) {
+/** The artifact name of one target's raw report in one attempt. */
+export function artifactName(
+  { run, attempt }: Attempt,
+  { id }: Target,
+  roster: Roster = defaultRoster,
+) {
   if (!/^[1-9]\d*$/.test(run) || !/^[1-9]\d*$/.test(attempt))
     throw new Error("invalid run or attempt");
-  return `mutation-${run}-${attempt}-${id}`;
+  return `${roster.artifactPrefix}${run}-${attempt}-${id}`;
 }
 
 function receiptFor(
@@ -125,13 +237,18 @@ if (import.meta.main) {
     GITHUB_RUN_ATTEMPT: attempt,
     GITHUB_OUTPUT,
   } = process.env;
-  const entry = weeklyTargets.find(
+  const [flag, ...rest] = process.argv.slice(2);
+  const named = rest[0] === "--roster" && rest.length === 2;
+  if (rest.length > 0 && !named)
+    throw new Error("Expected --receipt [--roster <name>]");
+  const roster = rosterNamed(named ? rest[1] : undefined);
+  const entry = roster.targets.find(
     (t) => t.tool === TOOL && t.target === TARGET,
   );
-  if (process.argv[2] !== "--receipt" || !entry || !run || !attempt)
+  if (flag !== "--receipt" || !entry || !run || !attempt)
     throw new Error("Expected --receipt with a weekly target and attempt");
   const dir = "reports/mutation";
-  const name = artifact({ run, attempt }, entry);
+  const name = artifactName({ run, attempt }, entry, roster);
   const raw = fs.readFileSync(path.join(dir, entry.tool + ".json"));
   fs.writeFileSync(
     path.join(dir, "receipt.json"),
@@ -229,6 +346,7 @@ export function collectWeekly(
   dir: string,
   attempt: Attempt,
   runGo?: CommandRun,
+  roster: Roster = defaultRoster,
 ) {
   const issues: string[] = [];
   const receipts: WeeklyReceipt[] = [];
@@ -245,8 +363,8 @@ export function collectWeekly(
     issues.push("invalid artifact directory");
     names = new Set();
   }
-  for (const entry of weeklyTargets) {
-    const name = artifact(attempt, entry);
+  for (const entry of roster.targets) {
+    const name = artifactName(attempt, entry, roster);
     const folder = path.join(dir, name);
     const problem = (message: string) =>
       issues.push(`${entry.tool} ${entry.target}: ${message}`);
@@ -259,9 +377,8 @@ export function collectWeekly(
     const { report, receipt } = result;
     if (receipt) receipts.push(receipt);
     if (entry.tool === "gremlins") {
-      const packages =
-        entry.target === "rest" ? restPackages(runGo, problem) : [entry.target];
-      if (typeof packages === "number") problem("go list failed");
+      const packages = targetPackages(entry.target, runGo, problem);
+      if (typeof packages === "number") problem("cannot list packages");
       else readGo(report, entry.target, packages, problem, mutations);
     } else {
       if (object(report))
@@ -270,10 +387,20 @@ export function collectWeekly(
           framework: report.framework,
           config: report.config,
         });
-      readStryker(report, entry.target, problem, mutations);
+      readStryker(report, entry.target, problem, mutations, roster);
     }
   }
-  for (const name of names) issues.push("unexpected artifact " + name);
+  const accepted = new Set(receipts.map(({ target }) => target));
+  for (const name of names) {
+    const target = roster.namesDuplicates
+      ? duplicateTarget(dir, name, attempt, roster, accepted)
+      : undefined;
+    issues.push(
+      target === undefined
+        ? "unexpected artifact " + name
+        : `duplicate report for ${target}: ${name}`,
+    );
+  }
 
   const counts: WeeklyCounts = {
     killed: 0,
@@ -300,17 +427,38 @@ export function collectWeekly(
   return { issues, receipts, mutations, counts, survivors, strykerReports };
 }
 
+// An extra upload under this attempt's prefix whose receipt names a target that already has an accepted report is a
+// second report for that target, not an unrelated artifact.
+function duplicateTarget(
+  dir: string,
+  name: string,
+  { run, attempt }: Attempt,
+  roster: Roster,
+  accepted: ReadonlySet<string>,
+) {
+  if (!name.startsWith(`${roster.artifactPrefix}${run}-${attempt}-`)) return;
+  let receipt: unknown;
+  try {
+    receipt = JSON.parse(
+      fs.readFileSync(path.join(dir, name, "receipt.json"), "utf8"),
+    );
+  } catch {
+    return;
+  }
+  if (object(receipt) && text(receipt.target) && accepted.has(receipt.target))
+    return receipt.target;
+}
+
 function object(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function canonical(file: string) {
+  return path.posix.normalize(file) === file && !/[\\\0]/.test(file);
+}
+
 function area(file: string) {
-  if (
-    !isProductionSource(file, "stryker") ||
-    path.posix.normalize(file) !== file ||
-    /[\\\0]/.test(file)
-  )
-    return;
+  if (!isProductionSource(file, "stryker") || !canonical(file)) return;
   if (file.startsWith(conformance + "/")) return conformance;
   if (file.startsWith(commands + "/")) return commands;
   return file.startsWith(release + "/") ? "release-rest" : "tools-rest";
@@ -334,6 +482,7 @@ function readStryker(
   target: string,
   problem: Report,
   mutations: WeeklyMutation[],
+  roster: Roster,
 ) {
   if (!object(report) || !object(report.files)) {
     problem("invalid files");
@@ -342,7 +491,9 @@ function readStryker(
   // A narrower run can have valid paths while omitting most of the area.
   if (!object(report.config) || !("mutate" in report.config)) {
     problem("missing area selection");
-  } else if (!isDeepStrictEqual(report.config.mutate, selection(target))) {
+  } else if (
+    !isDeepStrictEqual(report.config.mutate, roster.selection(target))
+  ) {
     problem("wrong area selection");
   } else if (report.config.incremental && report.config.force !== true) {
     problem("incremental run without force");
@@ -350,7 +501,7 @@ function readStryker(
   // Stryker assigns IDs across all files in one target, independently of ledger keys.
   const ids = new Set<string>();
   for (const [file, entry] of Object.entries(report.files)) {
-    if (area(file) !== target) {
+    if (roster.area(file) !== target) {
       problem("out-of-scope file " + file);
       continue;
     }
@@ -449,7 +600,7 @@ function checkGoTotals(
 function readGo(
   report: unknown,
   target: string,
-  packages: string[],
+  scope: TargetPackage[],
   problem: Report,
   mutations: WeeklyMutation[],
 ) {
@@ -457,6 +608,7 @@ function readGo(
     problem("invalid packages");
     return;
   }
+  const packages = scope.map(({ pkg }) => pkg);
   const missing = new Set(packages);
   for (const row of report.packages) {
     if (!object(row) || typeof row.pkg !== "string") {
@@ -483,8 +635,8 @@ function readGo(
     }
     if (
       !object(result) ||
+      // A package without mutants has no files; checkGoTotals still requires zero totals then.
       !Array.isArray(result.files) ||
-      result.files.length === 0 ||
       result.go_module !== MODULE_PREFIX
     ) {
       problem(pkg + ": invalid result");
@@ -492,6 +644,8 @@ function readGo(
     }
     const start = mutations.length;
     const seen = new Set<string>();
+    // A shard's survivors must not also come from another shard of the same package.
+    const shard = scope.find((entry) => entry.pkg === pkg)!.files;
     for (const f of result.files) {
       if (
         !object(f) ||
@@ -506,6 +660,10 @@ function readGo(
       }
       if (seen.has(f.file_name)) {
         problem(pkg + ": duplicate file " + f.file_name);
+        continue;
+      }
+      if (shard && !shard.includes(f.file_name)) {
+        problem(pkg + ": file outside the shard " + f.file_name);
         continue;
       }
       seen.add(f.file_name);

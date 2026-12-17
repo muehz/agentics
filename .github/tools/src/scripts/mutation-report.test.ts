@@ -7,9 +7,14 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import type { TestContext } from "node:test";
-import type { WeeklyRecord } from "./mutation-record.ts";
-import { weeklyTargets } from "./mutation-weekly.ts";
-import { gremlinsResult, strykerReport } from "./testing/mutation-reports.ts";
+import { parseWeeklyRecord, type WeeklyRecord } from "./mutation-record.ts";
+import { ENGINE_TARGETS } from "./mutation-source.ts";
+import { evalsRoster, weeklyTargets } from "./mutation-weekly.ts";
+import {
+  goTarget,
+  gremlinsResult,
+  strykerReport,
+} from "./testing/mutation-reports.ts";
 import {
   strykerSection,
   gremlinsSection,
@@ -35,13 +40,10 @@ function weeklyFixture(t: TestContext) {
   const responses = path.join(dir, "gh-responses.json");
   const goSources = weeklyTargets
     .filter(({ tool }) => tool === "gremlins")
-    .map(({ target }) =>
-      path.posix.join(
-        "hooks/go",
-        target === "rest" ? restFixturePackage : target,
-        goFixtureFile,
-      ),
-    );
+    .map(({ target }) => {
+      const { pkg, file } = goTarget(target, restFixturePackage, goFixtureFile);
+      return path.posix.join("hooks/go", pkg, file);
+    });
   const env = {
     ...process.env,
     NODE_OPTIONS: "",
@@ -104,7 +106,7 @@ syncBuiltinESMExports();
   for (const { tool, target, id } of weeklyTargets) {
     const folder = path.join(artifacts, `mutation-420-2-${id}`);
     fs.mkdirSync(folder, { recursive: true });
-    const pkg = id === "rest" ? restFixturePackage : target;
+    const { pkg, file } = goTarget(target, restFixturePackage, goFixtureFile);
     const statuses = [
       "Survived",
       "Survived",
@@ -123,7 +125,7 @@ syncBuiltinESMExports();
                 baseline: { pkg, ok: true },
                 result: gremlinsResult([
                   {
-                    file_name: goFixtureFile,
+                    file_name: file,
                     mutations: [
                       {
                         line: 2,
@@ -165,7 +167,12 @@ syncBuiltinESMExports();
       }),
     );
   }
-  const invoke = (options: string[] = [], out = record, token = "") =>
+  const invoke = (
+    options: string[] = [],
+    out = record,
+    token = "",
+    extra: NodeJS.ProcessEnv = {},
+  ) =>
     spawnSync(
       process.execPath,
       [
@@ -181,7 +188,7 @@ syncBuiltinESMExports();
         ledger,
         ...options,
       ],
-      { encoding: "utf8", env: { ...env, GH_TOKEN: token } },
+      { encoding: "utf8", env: { ...env, GH_TOKEN: token, ...extra } },
     );
   return { artifacts, record, ledger, calls, responses, env, invoke };
 }
@@ -193,7 +200,7 @@ test("weekly CLI reports a complete first run as unclassified and writes a seed 
   const seed = JSON.parse(fs.readFileSync(record, "utf8"));
   assert.equal(seed.complete, true);
   assert.deepEqual(seed.counts, {
-    killed: 6,
+    killed: 10,
     survived: 2,
     uncovered: 1,
     timedOut: 1,
@@ -328,7 +335,7 @@ test("weekly CLI compares the published attempt by count and shows file and curr
   );
   assert.match(
     compared.stdout,
-    /Killed 6, survived 2, timed out 1, uncovered 1, excluded 1, nonviable 1/,
+    /Killed 10, survived 2, timed out 1, uncovered 1, excluded 1, nonviable 1/,
   );
   assert.match(fs.readFileSync(calls, "utf8"), /"run","download","419"/);
 
@@ -497,6 +504,415 @@ test("weekly CLI surfaces a failed write even when all current reports are prese
   assert.match(run.stdout, /Weekly report failed: cannot write weekly record/);
   assert.doesNotMatch(run.stdout, /New survivors:/);
   assert.equal(fs.existsSync(calls), false);
+});
+
+test("the default roster writes no publishable output and refuses a rehearsal", (t) => {
+  const { invoke, record, calls } = weeklyFixture(t);
+  const output = path.join(path.dirname(record), "output");
+  const run = invoke([], record, "", { GITHUB_OUTPUT: output });
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(fs.existsSync(output), false);
+  fs.rmSync(record);
+  const refused = invoke(["--rehearsal"], record, "fixture", {
+    GITHUB_OUTPUT: output,
+    GITHUB_EVENT_NAME: "workflow_dispatch",
+  });
+  assert.equal(refused.status, 1);
+  assert.equal(
+    refused.stdout,
+    "## Weekly mutation testing\n\nWeekly report failed: --rehearsal requires --roster evals. Survivor classification unavailable.\n",
+  );
+  assert.equal(fs.existsSync(record), false);
+  assert.equal(fs.existsSync(output), false);
+  assert.equal(fs.existsSync(calls), false);
+});
+
+const engineFile = ENGINE_TARGETS[1]!.sources[0]!;
+
+function engineFixture(t: TestContext, event = "schedule") {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mutation-engine-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const artifacts = path.join(dir, "artifacts");
+  const record = path.join(dir, "record.json");
+  const ledger = path.join(dir, "ledger.json");
+  const output = path.join(dir, "output");
+  const preload = path.join(dir, "preload.mjs");
+  const calls = path.join(dir, "gh-calls");
+  const responses = path.join(dir, "gh-responses.json");
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    NODE_OPTIONS: "",
+    GITHUB_RUN_ID: "420",
+    GITHUB_RUN_ATTEMPT: "2",
+    GITHUB_RUN_NUMBER: "20",
+    GITHUB_REPOSITORY: "owner/repo",
+    GITHUB_SHA: "c".repeat(40),
+    GITHUB_EVENT_NAME: event,
+    GITHUB_REF: "refs/heads/main",
+    GITHUB_WORKFLOW_REF:
+      "owner/repo/.github/workflows/validate.yml@refs/heads/main",
+    DEFAULT_BRANCH: "main",
+    GITHUB_OUTPUT: output,
+    GH_TOKEN: "fixture",
+  };
+  delete env.GREMLINS_VERSION;
+  fs.writeFileSync(ledger, "[]");
+  fs.writeFileSync(
+    responses,
+    JSON.stringify({
+      "repos/owner/repo/actions/workflows/validate.yml/runs?event=schedule&branch=main&per_page=100":
+        [{ total_count: 0, workflow_runs: [] }],
+    }),
+  );
+  fs.writeFileSync(
+    preload,
+    `import cp from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { syncBuiltinESMExports } from 'node:module';
+const { execFileSync } = cp;
+cp.execFileSync = (command, args, ...rest) => {
+  if (command === 'git') throw new Error('the engine roster runs no git command');
+  if (command !== 'gh') return execFileSync(command, args, ...rest);
+  fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify(args) + '\\n');
+  const fixture = JSON.parse(fs.readFileSync(${JSON.stringify(responses)}, 'utf8'));
+  if (args[0] === 'api' && Object.hasOwn(fixture, args.at(-1))) {
+    return JSON.stringify(fixture[args.at(-1)]);
+  }
+  if (args[0] === 'run' && args[1] === 'download' && fixture.record) {
+    const folder = args[args.indexOf('--dir') + 1];
+    fs.writeFileSync(path.join(folder, 'record.json'), JSON.stringify(fixture.record));
+    return '';
+  }
+  throw new Error('unexpected fixture command: ' + JSON.stringify(args));
+};
+syncBuiltinESMExports();
+`,
+  );
+  const write = (id: string, statuses: string[] = [], name = id) => {
+    const { sources, tests } = ENGINE_TARGETS.find((e) => e.id === id)!;
+    const report = strykerReport(id, {
+      [sources[0]!]: {
+        source: "// first\na++\nb--\nc\nd",
+        mutants: statuses.map((status, i) => ({
+          id: String(i),
+          status,
+          mutatorName: i === 2 ? "BooleanLiteral" : "UpdateOperator",
+          location: { start: { line: i + 2 } },
+        })),
+      },
+    });
+    const raw = JSON.stringify({
+      ...report,
+      config: {
+        ...report.config,
+        tap: { ...report.config.tap, testFiles: tests },
+      },
+    });
+    const folder = path.join(artifacts, `evals-mutation-420-2-${name}`);
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(path.join(folder, "stryker.json"), raw);
+    fs.writeFileSync(
+      path.join(folder, "receipt.json"),
+      JSON.stringify({
+        run: "420",
+        attempt: "2",
+        tool: "stryker",
+        target: id,
+        success: true,
+        sha256: createHash("sha256").update(raw).digest("hex"),
+      }),
+    );
+    return folder;
+  };
+  for (const { id } of ENGINE_TARGETS)
+    write(
+      id,
+      id === "evals-digest"
+        ? ["Survived", "Survived", "Survived", "Killed"]
+        : [],
+    );
+  const invoke = (options: string[] = ["--ledger", ledger]) =>
+    spawnSync(
+      process.execPath,
+      [
+        "--import",
+        pathToFileURL(preload).href,
+        path.join(import.meta.dirname, "mutation-report.ts"),
+        "--weekly",
+        "--roster",
+        "evals",
+        "--dir",
+        artifacts,
+        "--record",
+        record,
+        ...options,
+      ],
+      { encoding: "utf8", env },
+    );
+  const outputs = () =>
+    fs.existsSync(output) ? fs.readFileSync(output, "utf8") : "";
+  return {
+    artifacts,
+    record,
+    ledger,
+    output,
+    calls,
+    responses,
+    write,
+    invoke,
+    outputs,
+  };
+}
+
+// Publishes `prior` as the engine record of scheduled run 419, attempt 3.
+function engineHistory(responses: string, current: WeeklyRecord) {
+  const priorSha = "b".repeat(40);
+  const artifact = "evals-weekly-record-419-3";
+  const keep = current.survivors.find((group) => group.source === "a++")!;
+  const prior: WeeklyRecord = {
+    ...current,
+    run: "419",
+    attempt: "3",
+    runNumber: 19,
+    sha: priorSha,
+    event: "schedule",
+    receipts: current.receipts.map((receipt) => ({
+      ...receipt,
+      run: "419",
+      attempt: "3",
+    })),
+    survivors: [{ ...keep, lines: [9] }],
+    counts: { ...current.counts, survived: 1 },
+  };
+  const root = "repos/owner/repo/actions/";
+  fs.writeFileSync(
+    responses,
+    JSON.stringify({
+      [`${root}workflows/validate.yml/runs?event=schedule&branch=main&per_page=100`]:
+        [
+          {
+            total_count: 1,
+            workflow_runs: [
+              {
+                id: 419,
+                run_number: 19,
+                run_attempt: 3,
+                status: "completed",
+                head_sha: priorSha,
+                head_branch: "main",
+                path: current.workflow,
+                event: "schedule",
+                repository: { full_name: current.repository },
+                head_repository: { full_name: current.repository },
+              },
+            ],
+          },
+        ],
+      [`${root}runs/419/artifacts?name=${artifact}&per_page=100`]: [
+        {
+          total_count: 1,
+          artifacts: [
+            {
+              name: artifact,
+              expired: false,
+              workflow_run: {
+                id: 419,
+                head_sha: priorSha,
+                head_branch: "main",
+              },
+            },
+          ],
+        },
+      ],
+      [`${root}runs/419/attempts/3/jobs?per_page=100`]: [
+        {
+          total_count: 1,
+          jobs: [
+            {
+              name: "Weekly checks / Weekly engine mutation evidence",
+              status: "completed",
+              conclusion: "success",
+              run_id: 419,
+              run_attempt: 3,
+              head_sha: priorSha,
+              steps: [
+                {
+                  name: "Publish weekly engine mutation record",
+                  conclusion: "success",
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      record: prior,
+    }),
+  );
+}
+
+function engineLedger(file: string) {
+  fs.writeFileSync(
+    file,
+    JSON.stringify([
+      {
+        tool: "stryker",
+        file: engineFile,
+        mutator: "BooleanLiteral",
+        source: "c",
+        reason: "equivalent",
+      },
+    ]),
+  );
+}
+
+test("a first scheduled engine run reports without a baseline and may be published", (t) => {
+  const { invoke, record, outputs, calls } = engineFixture(t);
+  const run = invoke([]);
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  assert.match(
+    run.stdout,
+    /^## Weekly engine mutation testing\n\nCurrent run 420, attempt 2/,
+  );
+  assert.doesNotMatch(run.stdout, /rehearsal/i);
+  assert.match(run.stdout, /No baseline: no earlier completed weekly run/);
+  assert.match(run.stdout, /Unclassified survivors: 3/);
+  assert.doesNotMatch(run.stdout, /New survivors:/);
+  assert.equal(outputs(), "publishable=true\n");
+  const seed: WeeklyRecord = JSON.parse(fs.readFileSync(record, "utf8"));
+  assert.deepEqual(seed.tools, { stryker: "10.1.1" });
+  assert.deepEqual(seed.targets, evalsRoster.targets);
+  assert.equal(parseWeeklyRecord(seed, { roster: evalsRoster }).complete, true);
+  assert.match(fs.readFileSync(calls, "utf8"), /event=schedule/);
+});
+
+test("a scheduled engine run separates new survivors, known survivors and reviewed equivalents", (t) => {
+  const { invoke, record, ledger, responses, outputs } = engineFixture(t);
+  assert.equal(invoke().status, 0);
+  engineHistory(responses, JSON.parse(fs.readFileSync(record, "utf8")));
+  engineLedger(ledger);
+  const run = invoke();
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /Baseline run 419, attempt 3/);
+  assert.match(run.stdout, /\*\*New survivors: 1\*\* · Existing survivors: 1/);
+  assert.match(run.stdout, /Matched equivalents: 1/);
+  const rows = run.stdout
+    .split("\n")
+    .filter((line) => line.includes(engineFile));
+  assert.deepEqual(rows, [
+    `| stryker | ${engineFile} | 3 | UpdateOperator | b-- | **1** | 0 |`,
+    `| stryker | ${engineFile} | 2 | UpdateOperator | a++ | 0 | 1 |`,
+  ]);
+  assert.equal(outputs(), "publishable=true\npublishable=true\n");
+});
+
+test("a dispatched engine rehearsal compares with the scheduled record and publishes nothing", (t) => {
+  const scheduled = engineFixture(t);
+  assert.equal(scheduled.invoke().status, 0);
+  const prior = JSON.parse(fs.readFileSync(scheduled.record, "utf8"));
+  const { invoke, record, ledger, responses, outputs, calls } = engineFixture(
+    t,
+    "workflow_dispatch",
+  );
+  engineHistory(responses, prior);
+  engineLedger(ledger);
+  const run = invoke(["--ledger", ledger, "--rehearsal"]);
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(
+    run.stdout,
+    /^## Weekly engine mutation testing \(rehearsal\)\n\nRehearsal from a manual dispatch\. This record is not published/,
+  );
+  assert.match(run.stdout, /Baseline run 419, attempt 3/);
+  assert.match(run.stdout, /\*\*New survivors: 1\*\* · Existing survivors: 1/);
+  assert.match(run.stdout, /Matched equivalents: 1/);
+  assert.equal(outputs(), "publishable=false\n");
+  assert.match(fs.readFileSync(calls, "utf8"), /event=schedule/);
+  const stored = JSON.parse(fs.readFileSync(record, "utf8"));
+  assert.equal(stored.event, "workflow_dispatch");
+  assert.equal(stored.complete, true);
+  // Baseline lookups read records without the rehearsal option and refuse this one.
+  assert.throws(
+    () => parseWeeklyRecord(stored, { roster: evalsRoster }),
+    /invalid weekly metadata/,
+  );
+  // A dispatched run without --rehearsal is not a scheduled record either.
+  fs.rmSync(record);
+  const unmarked = invoke();
+  assert.equal(unmarked.status, 1);
+  assert.match(
+    unmarked.stdout,
+    /Weekly report failed: invalid weekly metadata/,
+  );
+  assert.equal(outputs(), "publishable=false\npublishable=false\n");
+});
+
+test("incomplete engine evidence fails with each named problem and is never publishable", (t) => {
+  const cases: [
+    string,
+    (f: ReturnType<typeof engineFixture>) => void,
+    string,
+  ][] = [
+    [
+      "missing report",
+      ({ artifacts }) =>
+        fs.rmSync(path.join(artifacts, "evals-mutation-420-2-evals-record"), {
+          recursive: true,
+        }),
+      "stryker evals-record: missing artifact",
+    ],
+    [
+      "duplicate report",
+      ({ write }) => write("evals-digest", ["Survived"], "evals-digest-copy"),
+      "duplicate report for evals-digest: evals-mutation-420-2-evals-digest-copy",
+    ],
+    [
+      "unfinished mutants",
+      ({ write }) => write("evals-bank", ["Killed", "Pending"]),
+      'stryker evals-bank: unfinished "Pending" mutant status',
+    ],
+    [
+      "tool failure",
+      ({ artifacts }) =>
+        fs.writeFileSync(
+          path.join(
+            artifacts,
+            "evals-mutation-420-2-evals-results",
+            "stryker-error.txt",
+          ),
+          "Original build failed\n",
+        ),
+      "stryker evals-results: tool failure (stryker-error.txt)",
+    ],
+  ];
+  for (const event of ["schedule", "workflow_dispatch"])
+    for (const [label, damage, issue] of cases) {
+      const fixture = engineFixture(t, event);
+      damage(fixture);
+      const run = fixture.invoke(
+        event === "schedule"
+          ? ["--ledger", fixture.ledger]
+          : ["--ledger", fixture.ledger, "--rehearsal"],
+      );
+      assert.equal(run.status, 1, label);
+      assert.ok(run.stdout.includes("- " + issue), label + "\n" + run.stdout);
+      assert.match(run.stdout, /Observed terminal outcomes \(partial\)/);
+      assert.equal(fixture.outputs(), "publishable=false\n", label);
+      const diagnostic = JSON.parse(fs.readFileSync(fixture.record, "utf8"));
+      assert.equal(diagnostic.complete, false, label);
+      assert.equal(diagnostic.issues.length, 1, label);
+      assert.ok(diagnostic.issues[0].startsWith(issue), label);
+      assert.equal(diagnostic.event, event, label);
+      assert.equal(fs.existsSync(fixture.calls), false, label);
+    }
+});
+
+test("survivors alone never fail an engine run", (t) => {
+  const { write, invoke, outputs } = engineFixture(t);
+  for (const { id } of ENGINE_TARGETS) write(id, ["Survived", "Survived"]);
+  const run = invoke();
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /Unclassified survivors: 8/);
+  assert.equal(outputs(), "publishable=true\n");
 });
 
 test("falsy report artifacts retain the existing no-result classification", (t) => {
@@ -1229,11 +1645,16 @@ test("main reads a --ledger file and a missing or broken ledger is empty", (t) =
   }
 });
 
-test("the committed ledger is a JSON array", () => {
-  const ledger = JSON.parse(
-    fs.readFileSync(`${import.meta.dirname}/mutation-equivalents.json`, "utf8"),
-  );
-  assert.ok(Array.isArray(ledger));
+test("the committed ledgers are JSON arrays", () => {
+  for (const name of [
+    "mutation-equivalents.json",
+    "mutation-evals-equivalents.json",
+  ]) {
+    const ledger = JSON.parse(
+      fs.readFileSync(`${import.meta.dirname}/${name}`, "utf8"),
+    );
+    assert.ok(Array.isArray(ledger), name);
+  }
 });
 
 test("a full run does not call a matched gremlins ledger entry stale", () => {

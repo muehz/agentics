@@ -10,8 +10,11 @@ import { GO_CHECKS, JOB_ORDER, TS_SHARDS, SHARDS } from "./ci-areas.ts";
 import { main as hooksTestMain } from "./ci-hooks-test.ts";
 import {
   checkPlatformInventory,
+  platformArtifactName,
+  WEEKLY_PLATFORM_ROSTER,
   type PlatformReceipt,
 } from "./ci-platforms.ts";
+import { ENGINE_IDENTITIES, engineArtifactName } from "./ci-evals-native.ts";
 import { tsTest as tsTestMain } from "./ci-ts-test.ts";
 import { LOCK_PATHS, LOCK_WORKFLOWS } from "./ci-gh-aw.ts";
 import { SHELLCHECK_PATHSPECS } from "./ci-shellcheck.ts";
@@ -337,15 +340,15 @@ function assertTriggersAndConcurrency(source: string): void {
   assert.match(dispatch[1]!, /^        default: normal$/m);
   assert.ok(
     source.includes(
-      "  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && format('push-{0}', github.ref) || format('run-{0}-{1}', github.event_name, github.run_id) }}",
+      "  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && format('push-{0}', github.ref) || github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && format('dispatch-{0}', github.ref) || format('run-{0}-{1}', github.event_name, github.run_id) }}",
     ),
-    "concurrency group must isolate each PR, each pushed ref, and every schedule or manual run",
+    "concurrency group must isolate each PR, each pushed ref, each ref dispatched off main, and every schedule or main dispatch",
   );
   assert.ok(
     source.includes(
-      "  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}",
+      "  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' }}",
     ),
-    "only a newer run of the same PR or pushed ref may cancel a predecessor",
+    "only a newer run of the same PR, pushed ref, or ref dispatched off main may cancel a predecessor",
   );
   assert.doesNotMatch(
     source,
@@ -1340,36 +1343,235 @@ test("only schedule and dispatch widen both suites and run the reusable platform
   assert.deepEqual(jobs.mutation!.with, { fresh: "${{ inputs.fresh }}" });
 });
 
-test("only the comparison job can read mutation history and only on schedule", () => {
-  const { jobs } = parseWorkflow(readFile("validate.yml"));
-  const callers = Object.keys(jobs).filter(
-    (id) => jobs[id]!.uses === "./.github/workflows/validate-mutation.yml",
-  );
-  assert.deepEqual(callers, ["mutation", "weekly-matrix"]);
-  assert.equal(jobs["weekly-matrix"]!.permissions, undefined);
-  assert.deepEqual(jobs["weekly-mutation"]!.permissions, {
-    contents: "read",
-    actions: "read",
-  });
-  assert.equal(jobs.mutation!.permissions, undefined);
+// The events each mutation job runs on. The engine roster rehearses on a manual dispatch.
+const MUTATION_EVENTS: Record<string, readonly string[]> = {
+  mutation: ["workflow_dispatch"],
+  "weekly-matrix": ["schedule"],
+  "engine-matrix": ["schedule", "workflow_dispatch"],
+  "weekly-mutation": ["schedule"],
+  "engine-mutation": ["schedule", "workflow_dispatch"],
+  "weekly-verdict": ["schedule"],
+};
+
+function assertMutationEvents(jobs: Record<string, WorkflowJob>) {
   for (const event_name of [
     "pull_request",
     "push",
     "schedule",
     "workflow_dispatch",
   ]) {
-    for (const id of [...callers, "weekly-mutation", "weekly-verdict"]) {
+    for (const [id, events] of Object.entries(MUTATION_EVENTS)) {
       assert.equal(
         actionsExpression(
           jobs[id]!.if,
           ["github", "cancelled"],
           [{ event_name }, () => false],
         ),
-        event_name === (id === "mutation" ? "workflow_dispatch" : "schedule"),
-        id + " " + event_name,
+        events.includes(event_name),
+        `${id} must ${events.includes(event_name) ? "" : "not "}run on ${event_name}`,
       );
     }
   }
+}
+
+test("only the comparison jobs can read mutation history, each on its own events", () => {
+  const { jobs } = parseWorkflow(readFile("validate.yml"));
+  const callers = Object.keys(jobs).filter(
+    (id) => jobs[id]!.uses === "./.github/workflows/validate-mutation.yml",
+  );
+  assert.deepEqual(callers, ["mutation", "weekly-matrix", "engine-matrix"]);
+  for (const id of callers) assert.equal(jobs[id]!.permissions, undefined, id);
+  for (const id of ["weekly-mutation", "engine-mutation"])
+    assert.deepEqual(
+      jobs[id]!.permissions,
+      { contents: "read", actions: "read" },
+      id,
+    );
+  assertMutationEvents(jobs);
+  for (const [id, expected] of [
+    ["engine-matrix", /engine-matrix must run on workflow_dispatch/],
+    ["engine-mutation", /engine-mutation must run on workflow_dispatch/],
+  ] as const) {
+    const mutant = structuredClone(jobs);
+    mutant[id]!.if = jobs[id]!.if.replace(
+      /\(?github\.event_name == 'schedule' \|\| github\.event_name == 'workflow_dispatch'\)?/,
+      "github.event_name == 'schedule'",
+    );
+    assert.notEqual(mutant[id]!.if, jobs[id]!.if, id);
+    assert.throws(() => assertMutationEvents(mutant), expected, id);
+  }
+});
+
+const ENGINE_REPORT_RUN =
+  'node .github/tools/src/scripts/mutation-report.ts --weekly --roster evals --dir reports/engine --record reports/engine/record.json --matrix-result "$MATRIX_RESULT" --download-outcome "$DOWNLOAD_OUTCOME" $REHEARSAL >> "$GITHUB_STEP_SUMMARY"';
+
+function assertEngineEvidence(jobs: Record<string, WorkflowJob>) {
+  const job = jobs["engine-mutation"]!;
+  assert.equal(job.name, "Weekly engine mutation evidence");
+  assert.equal(job["runs-on"], "ubuntu-latest");
+  assert.deepEqual(
+    job.needs,
+    ["engine-matrix"],
+    "the engine comparison needs the engine matrix",
+  );
+  assert.equal(job.if, POST_MERGE_CONDITION);
+  assert.equal(job.env, undefined, "the engine comparison needs no Go");
+  assert.deepEqual(jobs["engine-matrix"]!.with, { roster: "evals" });
+  const [checkout, node, download, report, publish, ...rest] = job.steps;
+  assert.deepEqual(rest, [], "the engine comparison has five steps");
+  assert.deepEqual(checkout, {
+    uses: CHECKOUT,
+    with: { "persist-credentials": false },
+  });
+  assert.deepEqual(node, {
+    uses: SETUP_NODE,
+    with: { "node-version": "26.13.1" },
+  });
+  assert.deepEqual(download, {
+    name: "Download weekly engine mutation results",
+    id: "download",
+    uses: "actions/download-artifact@v8.0.2",
+    with: {
+      pattern:
+        "evals-mutation-${{ github.run_id }}-${{ github.run_attempt }}-*",
+      path: "reports/engine",
+      "merge-multiple": false,
+    },
+  });
+  assert.deepEqual(report, {
+    name: "Compare weekly engine mutation results",
+    id: "report",
+    if: "${{ !cancelled() }}",
+    env: {
+      MATRIX_RESULT: "${{ needs.engine-matrix.result }}",
+      DOWNLOAD_OUTCOME: "${{ steps.download.outcome }}",
+      DEFAULT_BRANCH: "${{ github.event.repository.default_branch }}",
+      GH_TOKEN: "${{ github.token }}",
+      REHEARSAL: report!.env.REHEARSAL,
+    },
+    run: ENGINE_REPORT_RUN,
+  });
+  for (const [event_name, flag] of [
+    ["schedule", ""],
+    ["workflow_dispatch", "--rehearsal"],
+  ])
+    assert.equal(
+      actionsExpression(report!.env.REHEARSAL!, ["github"], [{ event_name }]),
+      flag,
+      `the engine report must pass "${flag}" on ${event_name}`,
+    );
+  assert.deepEqual(publish!.with, {
+    name: "evals-weekly-record-${{ github.run_id }}-${{ github.run_attempt }}",
+    path: "reports/engine/record.json",
+    "if-no-files-found": "error",
+  });
+  assert.equal(publish!.name, "Publish weekly engine mutation record");
+  assert.equal(publish!.id, "publish");
+  assert.equal(publish!.uses, "actions/upload-artifact@v7.0.2");
+  for (const event_name of ["schedule", "workflow_dispatch"])
+    for (const publishable of ["true", "false", ""]) {
+      const published = actionsExpression(
+        publish!.if!,
+        ["github", "steps"],
+        [{ event_name }, { report: { outputs: { publishable } } }],
+      );
+      assert.equal(
+        published,
+        event_name === "schedule" && publishable === "true",
+        `the engine record publishes only on schedule with publishable evidence (${event_name}, "${publishable}")`,
+      );
+    }
+}
+
+test("the engine comparison reports on both events and publishes only a complete scheduled record", () => {
+  const source = readFile("validate.yml");
+  const { jobs } = parseWorkflow(source);
+  assertEngineEvidence(jobs);
+  const report = jobs["engine-mutation"]!.steps[3]!;
+  assert.ok(
+    source.includes(
+      "        # shellcheck disable=SC2086 # REHEARSAL is one flag or nothing\n        run: " +
+        ENGINE_REPORT_RUN,
+    ),
+    "the unquoted flag carries its shellcheck reason",
+  );
+  assert.equal(
+    report.env.REHEARSAL,
+    "${{ github.event_name == 'workflow_dispatch' && '--rehearsal' || '' }}",
+  );
+  const negatives: [
+    string,
+    (jobs: Record<string, WorkflowJob>) => void,
+    RegExp,
+  ][] = [
+    [
+      "publication without the schedule condition",
+      (mutant) => {
+        mutant["engine-mutation"]!.steps[4]!.if =
+          "steps.report.outputs.publishable == 'true'";
+      },
+      /the engine record publishes only on schedule with publishable evidence \(workflow_dispatch, "true"\)/,
+    ],
+    [
+      "publication without publishable evidence",
+      (mutant) => {
+        mutant["engine-mutation"]!.steps[4]!.if =
+          "github.event_name == 'schedule'";
+      },
+      /the engine record publishes only on schedule with publishable evidence \(schedule, "false"\)/,
+    ],
+    [
+      "a rehearsal flag on schedule",
+      (mutant) => {
+        mutant["engine-mutation"]!.steps[3]!.env.REHEARSAL = "'--rehearsal'";
+      },
+      /the engine report must pass "" on schedule/,
+    ],
+    [
+      "no rehearsal flag on dispatch",
+      (mutant) => {
+        mutant["engine-mutation"]!.steps[3]!.env.REHEARSAL = "''";
+      },
+      /the engine report must pass "--rehearsal" on workflow_dispatch/,
+    ],
+    [
+      "a comparison detached from the engine matrix",
+      (mutant) => {
+        mutant["engine-mutation"]!.needs = [];
+      },
+      /the engine comparison needs the engine matrix/,
+    ],
+  ];
+  for (const [name, edit, expected] of negatives) {
+    const mutant = structuredClone(jobs);
+    edit(mutant);
+    assert.throws(() => assertEngineEvidence(mutant), expected, name);
+  }
+});
+
+test("the engine record prefix has one publisher and no existing publisher depends on an engine job", () => {
+  const workflows = ["validate.yml", "validate-mutation.yml"].map((file) =>
+    parseWorkflow(readFile(file)),
+  );
+  const publishers = workflows.flatMap(({ jobs }) =>
+    Object.entries(jobs).flatMap(([id, job]) =>
+      (job.steps ?? [])
+        .filter((step) =>
+          String(step.with?.name ?? "").startsWith("evals-weekly-record-"),
+        )
+        .map((step) => `${id}: ${step.name}`),
+    ),
+  );
+  assert.deepEqual(publishers, [
+    "engine-mutation: Publish weekly engine mutation record",
+  ]);
+  const { jobs } = workflows[0]!;
+  const engine = new Set(["engine-matrix", "engine-mutation"]);
+  const dependents = Object.entries(jobs)
+    .filter(([, job]) => (job.needs ?? []).some((need) => engine.has(need)))
+    .map(([id]) => id);
+  assert.deepEqual(dependents, ["engine-mutation", "weekly-verdict"]);
+  assert.deepEqual(jobs["weekly-mutation"]!.needs, ["weekly-matrix"]);
 });
 
 test("weekly evidence reports even partial attempts and publishes only a successful record", () => {
@@ -3132,6 +3334,501 @@ test("negative: the TypeScript report guard rejects a wrong module call and a mi
   }
 });
 
+const EVALS_COVERAGE_JOB = "evals-coverage";
+const EVALS_COVERAGE_ARTIFACT = "coverage-report-evals";
+
+function assertEvalsCoverageJob(source: string): void {
+  const jobs = parseWorkflow(source).jobs;
+  const job = jobs[EVALS_COVERAGE_JOB];
+  assert.ok(job, "the engine coverage job is missing");
+  assert.equal(
+    job.if,
+    jobs["ts-coverage"]!.if,
+    "the engine coverage job must run on the same events as the TypeScript coverage job",
+  );
+  assert.equal(
+    jobs.coverage!.if,
+    COVERAGE_CALL_CONDITION,
+    "the engine coverage job must not run on pull requests",
+  );
+  assert.equal(
+    job.needs,
+    undefined,
+    "the engine coverage job must not wait on another job",
+  );
+  assert.equal(
+    job["runs-on"],
+    "ubuntu-latest",
+    "the engine coverage job must run on Ubuntu",
+  );
+  assert.deepEqual(
+    job.permissions,
+    { contents: "read" },
+    "the engine coverage job must keep the read-only token",
+  );
+  assert.equal(
+    job["timeout-minutes"],
+    jobs["ts-coverage"]!["timeout-minutes"],
+    "the engine coverage job must keep the TypeScript coverage timeout",
+  );
+  assert.deepEqual(
+    job.defaults,
+    { run: { shell: "bash" } },
+    "the engine coverage job must run its steps in bash",
+  );
+  assert.equal(
+    job.env,
+    undefined,
+    "the engine coverage job must scope its variables to the steps that read them",
+  );
+  assert.equal(
+    job.strategy,
+    undefined,
+    "the engine coverage job must run the whole suite in one leg",
+  );
+  assert.equal(
+    job["continue-on-error"],
+    undefined,
+    "a failed engine coverage run must fail its job",
+  );
+  assert.ok(
+    !job.steps.some((step) =>
+      step.uses?.startsWith("actions/upload-code-coverage@"),
+    ),
+    "engine coverage must not be uploaded to code quality",
+  );
+  assert.deepEqual(
+    job.steps.map((step) => step.name ?? step.uses),
+    [
+      CHECKOUT,
+      SETUP_NODE,
+      "Install npm 12",
+      "Install the pinned TypeScript toolchain",
+      "Run the instrumented engine suite",
+      "Validate and merge the engine reports",
+      "Upload the engine coverage artifact",
+    ],
+    "the engine coverage job must run exactly its own steps, with no threshold",
+  );
+  const [checkout, node, npm, install, suite, merge, upload] = job.steps;
+  assert.deepEqual(
+    checkout,
+    {
+      uses: CHECKOUT,
+      with: { "persist-credentials": false, "fetch-depth": 0 },
+    },
+    "the engine coverage checkout must fetch history and drop its credentials",
+  );
+  assert.deepEqual(
+    node,
+    { uses: SETUP_NODE, with: { "node-version": "26.13.1" } },
+    "the engine coverage job must use the pinned Node",
+  );
+  assert.equal(
+    npm!.run,
+    `npm install --global --ignore-scripts npm@${npmFloor("package.json")}`,
+    "the engine coverage job must install the pinned npm",
+  );
+  assert.equal(
+    install!.run,
+    LOCKED_TOOLCHAIN,
+    "the engine coverage job must install the locked toolchain",
+  );
+  assert.equal(
+    suite!.run,
+    "npm run test:evals",
+    "the engine coverage job must run the full engine suite through the launcher",
+  );
+  assert.equal(
+    suite!["working-directory"],
+    undefined,
+    "the engine suite must start from the repository root",
+  );
+  assert.equal(
+    suite!.env?.AGENTICS_TEST_SHARD,
+    undefined,
+    "the engine suite must not be sharded",
+  );
+  assert.equal(
+    suite!.env?.AGENTICS_TEST_COVERAGE,
+    "${{ runner.temp }}/evals-coverage-groups",
+    "the engine suite must run with coverage on",
+  );
+  assert.equal(
+    suite!.env?.AGENTICS_TEST_SUMMARY,
+    "${{ runner.temp }}/evals-coverage-summary.json",
+    "the engine suite must enable the launcher summary",
+  );
+  assert.deepEqual(
+    merge!.env,
+    {
+      INPUT: suite!.env.AGENTICS_TEST_COVERAGE,
+      OUT: `\${{ runner.temp }}/${EVALS_COVERAGE_ARTIFACT}`,
+    },
+    "the merge must read the directory the engine suite wrote its reports to",
+  );
+  assert.equal(
+    merge!.run,
+    'node .github/tools/src/scripts/ci-evals-coverage.ts --input "$INPUT" --expect 2 --commit "$GITHUB_SHA" --root "$GITHUB_WORKSPACE" --out "$OUT"',
+    "the merge must validate both group reports against the run's commit",
+  );
+  for (const step of [suite!, merge!]) {
+    assert.equal(
+      step.if,
+      undefined,
+      `${step.name} must run only after the earlier steps succeeded`,
+    );
+    assert.equal(
+      step["continue-on-error"],
+      undefined,
+      `${step.name} must fail the job when it fails`,
+    );
+  }
+  assert.deepEqual(
+    upload,
+    {
+      name: "Upload the engine coverage artifact",
+      if: FORK_GUARD,
+      uses: "actions/upload-artifact@v7.0.2",
+      with: {
+        name: EVALS_COVERAGE_ARTIFACT,
+        path: merge!.env.OUT,
+        "if-no-files-found": "error",
+      },
+    },
+    "the engine coverage artifact must be the validated output directory",
+  );
+}
+
+// The engine report stays out of the TypeScript totals and out of code quality: nothing waits on the job, and no
+// other job's download can select what it uploads.
+function assertEvalsCoverageIsolated(source: string): void {
+  const jobs = parseWorkflow(source).jobs;
+  const report = jobs["ts-coverage-report"]!;
+  assert.deepEqual(
+    report.needs,
+    ["ts-coverage"],
+    "the TypeScript report must depend only on the TypeScript shards",
+  );
+  assert.deepEqual(
+    report.steps
+      .filter((step) => step.uses?.startsWith("actions/download-artifact@"))
+      .map((step) => step.with),
+    [
+      {
+        name: "ts-coverage-lcov-tools-1",
+        path: "${{ runner.temp }}/lcov/ts-coverage-lcov-tools-1",
+      },
+    ],
+    "the TypeScript report must download only its own shard reports",
+  );
+  assert.equal(
+    report.steps.find(
+      (step) => step.name === "Combine complete TypeScript coverage",
+    )?.run,
+    TS_COMBINE_COMMAND,
+    "the TypeScript report must combine only its own shard reports",
+  );
+  for (const id of [
+    "coverage-report",
+    "coverage-upload",
+    "ts-coverage-report",
+    "ts-coverage-upload",
+  ]) {
+    for (const step of jobs[id]!.steps.filter((step) =>
+      step.uses?.startsWith("actions/download-artifact@"),
+    )) {
+      // A download without a name selects by pattern, or takes every artifact of the run.
+      assert.ok(
+        step.with.name && step.with.name !== EVALS_COVERAGE_ARTIFACT,
+        `${id} must not be able to download the engine coverage artifact`,
+      );
+    }
+  }
+  for (const [id, other] of Object.entries(jobs))
+    assert.ok(
+      ![other.needs ?? []].flat().includes(EVALS_COVERAGE_JOB),
+      `${id} must not wait on the engine coverage job`,
+    );
+}
+
+test("engine coverage runs the full suite on the TypeScript coverage events and publishes its own artifact", () => {
+  assertEvalsCoverageJob(readWorkflow());
+});
+
+test("the engine coverage artifact reaches neither the TypeScript totals nor code quality", () => {
+  assertEvalsCoverageIsolated(readWorkflow());
+});
+
+test("negative: the engine coverage guard names each weakened part of the job", () => {
+  const source = readWorkflow();
+  const cases = [
+    [
+      "pull requests admitted",
+      `    if: ${TS_COVERAGE_CONDITION}\n`,
+      "    if: ${{ github.event_name == 'pull_request' }}\n",
+      /must run on the same events as the TypeScript coverage job/,
+    ],
+    [
+      "path match dropped",
+      `    if: ${TS_COVERAGE_CONDITION}\n`,
+      "",
+      /must run on the same events as the TypeScript coverage job/,
+    ],
+    [
+      "a prerequisite",
+      "    runs-on: ubuntu-latest\n",
+      "    runs-on: ubuntu-latest\n    needs: [ts-coverage]\n",
+      /must not wait on another job/,
+    ],
+    [
+      "another runner",
+      "    runs-on: ubuntu-latest\n",
+      "    runs-on: windows-latest\n",
+      /must run on Ubuntu/,
+    ],
+    [
+      "a write token",
+      "      contents: read\n",
+      "      contents: write\n",
+      /must keep the read-only token/,
+    ],
+    [
+      "another timeout",
+      "    timeout-minutes: 30\n",
+      "    timeout-minutes: 360\n",
+      /must keep the TypeScript coverage timeout/,
+    ],
+    [
+      "another shell",
+      "        shell: bash\n",
+      "        shell: sh\n",
+      /must run its steps in bash/,
+    ],
+    [
+      "a job variable",
+      "    steps:\n",
+      "    env:\n      EXTRA: x\n    steps:\n",
+      /must scope its variables to the steps that read them/,
+    ],
+    [
+      "a matrix",
+      "    steps:\n",
+      "    strategy:\n      matrix:\n        shard: [1, 2]\n    steps:\n",
+      /must run the whole suite in one leg/,
+    ],
+    [
+      "an advisory job",
+      "    steps:\n",
+      "    continue-on-error: true\n    steps:\n",
+      /a failed engine coverage run must fail its job/,
+    ],
+    [
+      "a code-quality upload",
+      "    steps:\n",
+      "    steps:\n      - uses: actions/upload-code-coverage@v1.4.4\n",
+      /must not be uploaded to code quality/,
+    ],
+    [
+      "a threshold step",
+      "      - name: Upload the engine coverage artifact\n",
+      "      - name: Enforce a coverage floor\n        run: exit 1\n\n      - name: Upload the engine coverage artifact\n",
+      /must run exactly its own steps, with no threshold/,
+    ],
+    [
+      "a shallow checkout",
+      "          fetch-depth: 0\n",
+      "",
+      /must fetch history and drop its credentials/,
+    ],
+    [
+      "persisted credentials",
+      "persist-credentials: false",
+      "persist-credentials: true",
+      /must fetch history and drop its credentials/,
+    ],
+    [
+      "another Node",
+      "node-version: 26.13.1",
+      "node-version: 24",
+      /must use the pinned Node/,
+    ],
+    [
+      "an unpinned npm",
+      "npm@12.2.2",
+      "npm@latest",
+      /must install the pinned npm/,
+    ],
+    [
+      "an unlocked install",
+      `run: ${LOCKED_TOOLCHAIN}`,
+      "run: npm install",
+      /must install the locked toolchain/,
+    ],
+    [
+      "a partial suite",
+      "run: npm run test:evals",
+      "run: npm run test:tools",
+      /must run the full engine suite through the launcher/,
+    ],
+    [
+      "another working directory",
+      "        run: npm run test:evals",
+      "        working-directory: .github\n        run: npm run test:evals",
+      /must start from the repository root/,
+    ],
+    [
+      "a sharded suite",
+      "          AGENTICS_TEST_COVERAGE:",
+      "          AGENTICS_TEST_SHARD: 1/2\n          AGENTICS_TEST_COVERAGE:",
+      /must not be sharded/,
+    ],
+    [
+      "coverage off",
+      "AGENTICS_TEST_COVERAGE:",
+      "AGENTICS_TEST_COVERAGE_OFF:",
+      /must run with coverage on/,
+    ],
+    [
+      "summary off",
+      "AGENTICS_TEST_SUMMARY:",
+      "AGENTICS_TEST_SUMMARY_OFF:",
+      /must enable the launcher summary/,
+    ],
+    [
+      "another input directory",
+      "          INPUT: ${{ runner.temp }}/evals-coverage-groups",
+      "          INPUT: ${{ runner.temp }}",
+      /must read the directory the engine suite wrote its reports to/,
+    ],
+    [
+      "one expected report",
+      "--expect 2",
+      "--expect 1",
+      /must validate both group reports against the run's commit/,
+    ],
+    [
+      "another commit",
+      '--commit "$GITHUB_SHA"',
+      '--commit "$GITHUB_WORKFLOW_SHA"',
+      /must validate both group reports against the run's commit/,
+    ],
+    [
+      "a suite that runs after a failure",
+      "      - name: Run the instrumented engine suite\n",
+      "      - name: Run the instrumented engine suite\n        if: always()\n",
+      /Run the instrumented engine suite must run only after the earlier steps succeeded/,
+    ],
+    [
+      "a merge that runs after a failure",
+      "      - name: Validate and merge the engine reports\n",
+      "      - name: Validate and merge the engine reports\n        if: always()\n",
+      /Validate and merge the engine reports must run only after the earlier steps succeeded/,
+    ],
+    [
+      "an advisory suite",
+      "      - name: Run the instrumented engine suite\n",
+      "      - name: Run the instrumented engine suite\n        continue-on-error: true\n",
+      /Run the instrumented engine suite must fail the job when it fails/,
+    ],
+    [
+      "an advisory merge",
+      "      - name: Validate and merge the engine reports\n",
+      "      - name: Validate and merge the engine reports\n        continue-on-error: true\n",
+      /Validate and merge the engine reports must fail the job when it fails/,
+    ],
+    [
+      "another artifact name",
+      `          name: ${EVALS_COVERAGE_ARTIFACT}\n`,
+      "          name: coverage-report-typescript\n",
+      /must be the validated output directory/,
+    ],
+    [
+      "raw reports published",
+      `          path: \${{ runner.temp }}/${EVALS_COVERAGE_ARTIFACT}\n`,
+      "          path: ${{ runner.temp }}/evals-coverage-groups\n",
+      /must be the validated output directory/,
+    ],
+  ] as const;
+  for (const [name, from, to, expected] of cases) {
+    const mutated = replaceInJob(source, EVALS_COVERAGE_JOB, from, to);
+    assert.notEqual(mutated, source, `${name}: the mutation changed nothing`);
+    assert.throws(() => assertEvalsCoverageJob(mutated), expected, name);
+  }
+  assert.throws(
+    () =>
+      assertEvalsCoverageJob(
+        replaceInJob(
+          source,
+          "coverage",
+          `    if: ${COVERAGE_CALL_CONDITION}\n`,
+          "    if: ${{ !cancelled() }}\n",
+        ),
+      ),
+    /the engine coverage job must not run on pull requests/,
+  );
+});
+
+test("negative: the engine coverage isolation guard names each way into another report", () => {
+  const source = readWorkflow();
+  const download = "          name: ts-coverage-lcov-tools-1\n";
+  const cases = [
+    [
+      "the report waits on the engine job",
+      "ts-coverage-report",
+      "    needs: [ts-coverage]",
+      `    needs: [ts-coverage, ${EVALS_COVERAGE_JOB}]`,
+      /must depend only on the TypeScript shards/,
+    ],
+    [
+      "the report downloads by pattern",
+      "ts-coverage-report",
+      download,
+      '          pattern: "*"\n',
+      /must download only its own shard reports/,
+    ],
+    [
+      "the report combines the engine report",
+      "ts-coverage-report",
+      TS_COMBINE_COMMAND,
+      `${TS_COMBINE_COMMAND} evals-1`,
+      /must combine only its own shard reports/,
+    ],
+    [
+      "the TypeScript upload takes the engine artifact",
+      "ts-coverage-upload",
+      "          name: coverage-report-typescript\n",
+      `          name: ${EVALS_COVERAGE_ARTIFACT}\n`,
+      /ts-coverage-upload must not be able to download the engine coverage artifact/,
+    ],
+    [
+      "the Go upload takes every artifact",
+      "coverage-upload",
+      "        with:\n          name: coverage-report-go\n",
+      "        with:\n          merge-multiple: true\n",
+      /coverage-upload must not be able to download the engine coverage artifact/,
+    ],
+    [
+      "the Go report downloads by pattern",
+      "coverage-report",
+      "          name: go-coverage-profile-hooks\n",
+      "          pattern: coverage-report-*\n",
+      /coverage-report must not be able to download the engine coverage artifact/,
+    ],
+    [
+      "an upload job waits on the engine job",
+      "ts-coverage-upload",
+      "    needs: [ts-coverage-report]",
+      `    needs: [ts-coverage-report, ${EVALS_COVERAGE_JOB}]`,
+      /ts-coverage-upload must not wait on the engine coverage job/,
+    ],
+  ] as const;
+  for (const [name, id, from, to, expected] of cases) {
+    const mutated = replaceInJob(source, id, from, to);
+    assert.throws(() => assertEvalsCoverageIsolated(mutated), expected, name);
+  }
+});
+
 test("validate workflow wires selector and entrypoints", () => {
   assertWorkflow(readWorkflow());
 });
@@ -3625,13 +4322,13 @@ test("push guards reject the pull-request-only selector, a push that does not ca
   }
   assert.ok(PR_ONLY_SELECTOR_CONDITION.includes("pull_request"));
   const noCancel = source.replace(
-    "  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}",
+    "  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' }}",
     "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
   );
   assert.notEqual(noCancel, source);
   assert.throws(
     () => assertWorkflow(noCancel),
-    /only a newer run of the same PR or pushed ref may cancel a predecessor/,
+    /only a newer run of the same PR, pushed ref, or ref dispatched off main may cancel a predecessor/,
   );
   for (const id of ["scope"]) {
     assert.throws(
@@ -4013,43 +4710,82 @@ test("validate no longer runs the in-repo eval engine", () => {
 
 interface EvalsWorkflowDocument extends WorkflowDocument {
   on?: {
-    pull_request?: { paths?: string[] };
-    push?: { paths?: string[] };
-    workflow_dispatch?: unknown;
+    pull_request?: Record<string, unknown>;
+    push?: Record<string, unknown>;
+    workflow_dispatch?: { inputs?: Record<string, WorkflowInput> };
+    workflow_call?: { inputs?: Record<string, WorkflowInput> };
   };
 }
+interface WorkflowInput {
+  type: string;
+  default: unknown;
+}
+
+const EVALS_SELECT_RUN =
+  "node .github/tools/src/scripts/ci-evals-selection.ts classify";
+const EVALS_INTEGRATION_RUN =
+  "node .github/tools/src/scripts/ci-evals-selection.ts integration";
+const EVALS_NOT_NONE = "steps.select.outputs.mode != 'none'";
 
 function assertEvalsCiWorkflow(source: string): void {
   assert.ok(
     !source.includes(".github/tools/evals"),
     "test-evals.yml must not reference legacy .github/tools/evals",
   );
+  assert.doesNotMatch(
+    source,
+    /\bsecrets\b|github\.token/,
+    "test-evals.yml must not reference a secret",
+  );
   const workflow = YAML.parse(source) as EvalsWorkflowDocument;
-  const expectedPaths = [
-    ".github/tools/src/evals/**",
-    ".github/tools/src/scripts/node-test.ts",
-    ".github/tools/package.json",
-    "package.json",
-    "package-lock.json",
-    ".github/workflows/test-evals.yml",
-  ];
-  assert.deepEqual(
-    workflow.on?.pull_request?.paths,
-    expectedPaths,
-    "test-evals.yml pull_request paths must watch the engine, its shared manifests, lockfile and launcher, and test-evals.yml",
-  );
-  assert.deepEqual(
-    workflow.on?.push?.paths,
-    expectedPaths,
-    "test-evals.yml push paths must watch the engine, its shared manifests, lockfile and launcher, and test-evals.yml",
-  );
+  for (const event of ["pull_request", "push"] as const) {
+    assert.deepEqual(
+      workflow.on?.[event],
+      { branches: ["main"] },
+      `test-evals.yml ${event} must run for main with no path filter; the job selects its own tests`,
+    );
+  }
   assert.ok(
     workflow.on !== undefined &&
       Object.hasOwn(workflow.on, "workflow_dispatch"),
     "test-evals.yml must keep workflow_dispatch",
   );
+  assert.deepEqual(
+    workflow.permissions,
+    { contents: "read" },
+    "test-evals.yml must hold contents: read only",
+  );
   const job = workflow.jobs.test;
   assert.ok(job, "test-evals.yml must define the test job");
+  assert.equal(
+    job.permissions,
+    undefined,
+    "test-evals.yml must hold contents: read only",
+  );
+  const checkout = job.steps.find((step) => step.uses === CHECKOUT);
+  assert.equal(
+    checkout?.with?.["fetch-depth"],
+    0,
+    "test-evals.yml must fetch the history the diff is computed from",
+  );
+  assert.equal(
+    checkout?.with?.["persist-credentials"],
+    false,
+    "test-evals.yml checkout must not persist credentials",
+  );
+  assert.deepEqual(
+    job.steps.find((step) => step.run !== undefined),
+    {
+      name: "Select engine tests",
+      id: "select",
+      env: {
+        BASE_SHA: "${{ github.event.pull_request.base.sha }}",
+        BEFORE_SHA: "${{ github.event.before }}",
+      },
+      run: EVALS_SELECT_RUN,
+    },
+    "test-evals.yml must classify the diff unconditionally in its first run: step, taking the commits through env",
+  );
   const defaultWorkingDir = (
     job.defaults?.run as { "working-directory"?: string } | undefined
   )?.["working-directory"];
@@ -4059,39 +4795,68 @@ function assertEvalsCiWorkflow(source: string): void {
     "test-evals.yml must not set defaults.run.working-directory",
   );
   const npmPin = `npm install --global --ignore-scripts npm@${npmFloor("package.json")}`;
-  assert.ok(
-    job.steps.some((step) => step.run?.trim() === npmPin),
-    "test-evals.yml must install pinned npm 12",
-  );
+  const npmPinStep = job.steps.find((step) => step.run?.trim() === npmPin);
+  assert.ok(npmPinStep, "test-evals.yml must install pinned npm 12");
   const npmCiMatches = source.match(/\bnpm ci --ignore-scripts\b/g) ?? [];
   assert.equal(
     npmCiMatches.length,
     1,
     "test-evals.yml must run exactly one root npm ci --ignore-scripts",
   );
+  const install = job.steps.find(
+    (step) => step.run?.trim() === "npm ci --ignore-scripts",
+  );
+  for (const step of [npmPinStep, install]) {
+    assert.equal(
+      step?.if,
+      EVALS_NOT_NONE,
+      "test-evals.yml must install nothing when no engine input changed",
+    );
+  }
   const verify = job.steps.find((step) => step.name === "Verify without Go");
   assert.ok(verify, "test-evals.yml must keep Verify without Go step");
+  assert.equal(
+    verify.if,
+    "steps.select.outputs.mode == 'full'",
+    "test-evals.yml Verify without Go must run in full mode",
+  );
   assert.equal(
     verify.env?.AGENTICS_CHECKOUT,
     undefined,
     "test-evals.yml must not set AGENTICS_CHECKOUT",
   );
   assert.equal(
+    verify.env?.AGENTICS_TEST_SUMMARY,
+    "${{ runner.temp }}/evals-test-summary.json",
+    "test-evals.yml Verify without Go must enable the test summary",
+  );
+  assert.equal(
     verify["working-directory"],
     undefined,
     "test-evals.yml Verify without Go must run from repo root",
   );
-  for (const cmd of [
-    "npm run test:typecheck",
-    "npm run format:check",
-    "npm run test:boundaries",
-    "npm run test:evals",
-  ]) {
-    assert.ok(
-      verify.run.includes(cmd),
-      `test-evals.yml Verify without Go must run ${cmd}`,
-    );
-  }
+  assert.deepEqual(
+    verify.run.trim().split("\n"),
+    [
+      "npm run test:typecheck",
+      "npm run format:check",
+      "npm run test:boundaries",
+      "npm run test:evals",
+    ],
+    "test-evals.yml Verify without Go must run typecheck, format check, boundaries and the eval suite",
+  );
+  const integration = job.steps.find(
+    (step) => step.run?.trim() === EVALS_INTEGRATION_RUN,
+  );
+  assert.equal(
+    integration?.if,
+    "steps.select.outputs.mode == 'integration'",
+    "test-evals.yml must run the checkout-dependent engine tests in integration mode",
+  );
+  assert.ok(
+    job.steps.indexOf(integration!) > job.steps.indexOf(install!),
+    "test-evals.yml must install dependencies before the checkout-dependent engine tests",
+  );
 }
 
 function assertEvalsNativeWorkflow(source: string): void {
@@ -4104,11 +4869,26 @@ function assertEvalsNativeWorkflow(source: string): void {
     "test-evals-native.yml header comment must reference .github/tools/src/evals/",
   );
   const workflow = YAML.parse(source) as EvalsWorkflowDocument;
+  // Validate calls the workflow weekly; nothing else may start the costly runners.
   assert.deepEqual(
-    Object.keys(workflow.on ?? {}),
-    ["workflow_dispatch"],
-    "test-evals-native.yml must stay workflow_dispatch-only",
+    Object.keys(workflow.on ?? {}).sort(),
+    ["workflow_call", "workflow_dispatch"],
+    "test-evals-native.yml must run only when dispatched or called",
   );
+  const dispatchInputs = workflow.on?.workflow_dispatch?.inputs ?? {};
+  const callInputs = workflow.on?.workflow_call?.inputs ?? {};
+  assert.deepEqual(
+    Object.keys(callInputs),
+    Object.keys(dispatchInputs),
+    "test-evals-native.yml workflow_call must declare the dispatch inputs",
+  );
+  for (const [name, input] of Object.entries(dispatchInputs)) {
+    assert.deepEqual(
+      { type: callInputs[name]?.type, default: callInputs[name]?.default },
+      { type: "string", default: input.default },
+      `test-evals-native.yml workflow_call input ${name} must be a string with the dispatch default`,
+    );
+  }
   const job = workflow.jobs.test;
   assert.ok(job, "test-evals-native.yml must define the test job");
   const setupNode = job.steps.find((step) =>
@@ -4170,55 +4950,129 @@ function assertEvalsNativeWorkflow(source: string): void {
 test("test-evals.yml runs unified root checks and evals tests", () => {
   const source = readRelease("test-evals.yml");
   assertEvalsCiWorkflow(source);
-  for (const shared of [
-    ".github/tools/src/scripts/node-test.ts",
-    ".github/tools/package.json",
-    "package.json",
-    "package-lock.json",
-  ]) {
-    for (const event of ["pull_request", "push"] as const) {
+  for (const event of ["pull_request", "push"] as const) {
+    for (const filter of ["paths", "paths-ignore"]) {
       const workflow = YAML.parse(source) as EvalsWorkflowDocument;
-      const paths = workflow.on?.[event]?.paths ?? [];
-      workflow.on![event]!.paths = paths.filter((path) => path !== shared);
+      workflow.on![event]![filter] = [".github/tools/src/evals/**"];
       assert.throws(
         () => assertEvalsCiWorkflow(YAML.stringify(workflow)),
-        new RegExp(`test-evals\\.yml ${event} paths must watch`),
-        `${event} without ${shared}`,
+        new RegExp(
+          `test-evals\\.yml ${event} must run for main with no path filter`,
+        ),
+        `${event} with ${filter}`,
       );
     }
   }
-  assert.throws(
-    () =>
-      assertEvalsCiWorkflow(
-        source.replace(".github/tools/src/evals/**", ".github/tools/evals/**"),
-      ),
-    /must not reference legacy \.github\/tools\/evals/,
-  );
-  assert.throws(
-    () =>
-      assertEvalsCiWorkflow(source.replace("npm run test:boundaries\n", "")),
-    /must run npm run test:boundaries/,
-  );
-  assert.throws(
-    () =>
-      assertEvalsCiWorkflow(
-        source.replace(
-          "npm run test:evals",
-          "npm ci --ignore-scripts\n          npm run test:evals",
-        ),
-      ),
-    /must run exactly one root npm ci --ignore-scripts/,
-  );
-  assert.throws(
-    () =>
-      assertEvalsCiWorkflow(
-        source.replace(
-          "        shell: bash",
-          "        shell: bash\n        working-directory: .github/tools",
-        ),
-      ),
-    /must not set defaults\.run\.working-directory/,
-  );
+  const notNone = `        if: ${EVALS_NOT_NONE}\n`;
+  const cases = [
+    [
+      "a legacy engine path",
+      "jobs:",
+      "# .github/tools/evals/\njobs:",
+      /must not reference legacy \.github\/tools\/evals/,
+    ],
+    [
+      "a write permission",
+      "  contents: read",
+      "  contents: write",
+      /must hold contents: read only/,
+    ],
+    [
+      "a job permission",
+      "    runs-on: ubuntu-latest\n",
+      "    runs-on: ubuntu-latest\n    permissions:\n      contents: write\n",
+      /must hold contents: read only/,
+    ],
+    [
+      "a secret",
+      "          BEFORE_SHA:",
+      "          TOKEN: ${{ secrets.TOKEN }}\n          BEFORE_SHA:",
+      /must not reference a secret/,
+    ],
+    [
+      "a shallow checkout",
+      "          fetch-depth: 0\n",
+      "",
+      /must fetch the history the diff is computed from/,
+    ],
+    [
+      "persisted credentials",
+      "persist-credentials: false",
+      "persist-credentials: true",
+      /must not persist credentials/,
+    ],
+    [
+      "an install before the selection",
+      "      - name: Select engine tests\n",
+      "      - name: Warm up\n        run: npm install\n\n      - name: Select engine tests\n",
+      /must classify the diff unconditionally in its first run: step/,
+    ],
+    [
+      "an interpolated commit",
+      EVALS_SELECT_RUN,
+      `BEFORE_SHA=\${{ github.event.before }} ${EVALS_SELECT_RUN}`,
+      /taking the commits through env/,
+    ],
+    [
+      "an ungated npm pin",
+      `${notNone}        run: npm install --global`,
+      "        run: npm install --global",
+      /must install nothing when no engine input changed/,
+    ],
+    [
+      "an ungated npm ci",
+      `${notNone}        run: npm ci`,
+      "        run: npm ci",
+      /must install nothing when no engine input changed/,
+    ],
+    [
+      "a second npm ci",
+      "npm run test:evals",
+      "npm ci --ignore-scripts\n          npm run test:evals",
+      /must run exactly one root npm ci --ignore-scripts/,
+    ],
+    [
+      "a full suite outside full mode",
+      "        if: steps.select.outputs.mode == 'full'\n",
+      notNone,
+      /Verify without Go must run in full mode/,
+    ],
+    [
+      "a disabled summary",
+      "AGENTICS_TEST_SUMMARY:",
+      "AGENTICS_TEST_SUMMARY_OFF:",
+      /Verify without Go must enable the test summary/,
+    ],
+    [
+      "dropped boundaries",
+      "          npm run test:boundaries\n",
+      "",
+      /Verify without Go must run typecheck, format check, boundaries and the eval suite/,
+    ],
+    [
+      "an injected checkout",
+      "          AGENTICS_TEST_SUMMARY:",
+      "          AGENTICS_CHECKOUT: .\n          AGENTICS_TEST_SUMMARY:",
+      /must not set AGENTICS_CHECKOUT/,
+    ],
+    [
+      "a dropped integration run",
+      EVALS_INTEGRATION_RUN,
+      "echo skipped",
+      /must run the checkout-dependent engine tests in integration mode/,
+    ],
+    [
+      "a working directory default",
+      "        shell: bash",
+      "        shell: bash\n        working-directory: .github/tools",
+      /must not set defaults\.run\.working-directory/,
+    ],
+  ] as const;
+  for (const [name, from, to, expected] of cases) {
+    const mutated = source.replace(from, to);
+    assert.notEqual(mutated, source, `${name}: the mutation changed nothing`);
+    assert.throws(() => assertEvalsCiWorkflow(mutated), expected, name);
+  }
 });
 
 test("test-evals-native.yml runs root install/typecheck and unified tools launcher for evals", () => {
@@ -4268,6 +5122,534 @@ test("test-evals-native.yml runs root install/typecheck and unified tools launch
       ),
     /must not reference legacy \.github\/tools\/evals/,
   );
+  const triggers = [
+    ["a pull request trigger", "on:\n", "on:\n  pull_request:\n"],
+    ["a push trigger", "on:\n", "on:\n  push:\n    branches: [main]\n"],
+    ["a dropped call trigger", "  workflow_call:\n", "  workflow_call_off:\n"],
+  ] as const;
+  for (const [name, from, to] of triggers) {
+    const mutated = source.replace(from, to);
+    assert.notEqual(mutated, source, `${name}: the mutation changed nothing`);
+    assert.throws(
+      () => assertEvalsNativeWorkflow(mutated),
+      /must run only when dispatched or called/,
+      name,
+    );
+  }
+  const workflow = YAML.parse(source) as EvalsWorkflowDocument;
+  for (const change of [
+    (inputs: Record<string, WorkflowInput>) => (inputs.os!.default = "macos"),
+    (inputs: Record<string, WorkflowInput>) => (inputs.tests!.type = "number"),
+    (inputs: Record<string, WorkflowInput>) => delete inputs.reporter,
+  ]) {
+    const mutant = structuredClone(workflow);
+    change(mutant.on!.workflow_call!.inputs!);
+    // Stringifying drops the header comment the guard also reads.
+    const text = `# .github/tools/src/evals/\n${YAML.stringify(mutant)}`;
+    assert.doesNotThrow(() =>
+      assertEvalsNativeWorkflow(
+        `# .github/tools/src/evals/\n${YAML.stringify(workflow)}`,
+      ),
+    );
+    assert.throws(
+      () => assertEvalsNativeWorkflow(text),
+      /workflow_call (must declare the dispatch inputs|input \S+ must be a string with the dispatch default)/,
+    );
+  }
+});
+
+interface NativeWorkflowDocument {
+  on: { workflow_call: { inputs: Record<string, WorkflowInput> } };
+  concurrency: { group: string; "cancel-in-progress": string };
+  jobs: Record<string, WorkflowJob>;
+}
+
+const NATIVE_PARTIAL_STEP = "Say this is not a weekly result";
+const NATIVE_DOWNLOAD_PATTERN =
+  "evals-native-${{ github.run_id }}-${{ github.run_attempt }}-*";
+const PLATFORM_DOWNLOAD_PATTERN =
+  "ci-platform-${{ github.run_id }}-${{ github.run_attempt }}-*";
+
+// The receipt, upload and inventory conditions, judged with the call defaults
+// Validate relies on: true for a full run even after a failed leg, false for
+// every partial dispatch and after a cancellation.
+function assertNativeFullRun(workflow: NativeWorkflowDocument): void {
+  const defaults = Object.fromEntries(
+    Object.entries(workflow.on.workflow_call.inputs).map(([name, input]) => [
+      name,
+      input.default,
+    ]),
+  );
+  const { test: legs, inventory } = workflow.jobs;
+  assert.ok(legs && inventory, "test-evals-native.yml must define both jobs");
+  const receipt = legs.steps.find((step) => step.id === "receipt");
+  const upload = legs.steps.find((step) =>
+    step.uses?.startsWith("actions/upload-artifact@"),
+  );
+  const notice = legs.steps.find((step) => step.name === NATIVE_PARTIAL_STEP);
+  assert.ok(receipt && upload && notice, "a native leg step is missing");
+  const partials = [
+    { ...defaults, os: "windows" },
+    { ...defaults, os: "macos" },
+    { ...defaults, tests: "src/evals/process/**/*.test.ts" },
+  ];
+  const evaluate = (
+    expression: string,
+    inputs: Record<string, unknown>,
+    event_name: string,
+    cancelled = false,
+    receiptOutcome = "success",
+  ) =>
+    actionsExpression<boolean>(
+      expression,
+      ["inputs", "github", "steps", "needs", "cancelled", "always"],
+      [
+        inputs,
+        { event_name },
+        {
+          verify: { outcome: cancelled ? "cancelled" : "failure" },
+          receipt: { outcome: receiptOutcome, outputs: { artifact: "x" } },
+        },
+        { test: { result: cancelled ? "cancelled" : "failure" } },
+        () => cancelled,
+        () => true,
+      ],
+    );
+  for (const [name, expression] of [
+    ["inventory job", inventory.if],
+    ["receipt step", receipt.if],
+    ["receipt upload", upload.if],
+  ] as const) {
+    assert.equal(
+      evaluate(expression ?? "true", defaults, "schedule"),
+      true,
+      `the ${name} must run on a full scheduled run after a failed leg`,
+    );
+    assert.equal(
+      evaluate(expression ?? "true", defaults, "schedule", true),
+      false,
+      `the ${name} must not run after a cancellation`,
+    );
+    for (const inputs of partials)
+      assert.equal(
+        evaluate(expression ?? "true", inputs, "workflow_dispatch"),
+        false,
+        `the ${name} must not run on a partial dispatch`,
+      );
+  }
+  for (const outcome of ["failure", "skipped"])
+    assert.equal(
+      evaluate(upload.if ?? "true", defaults, "schedule", false, outcome),
+      false,
+      "the receipt upload must not run unless the receipt was written",
+    );
+  assert.equal(
+    evaluate(notice.if ?? "true", defaults, "schedule"),
+    false,
+    "a full run is a weekly result",
+  );
+  for (const inputs of partials)
+    assert.equal(
+      evaluate(notice.if ?? "true", inputs, "workflow_dispatch"),
+      true,
+      "a partial dispatch must say it is not a weekly result",
+    );
+  assert.match(
+    notice.run,
+    /not a weekly result.*>> "\$GITHUB_STEP_SUMMARY"$/,
+    "the partial notice must go to the job summary",
+  );
+}
+
+test("a full native run writes, uploads and inventories one receipt per leg; a partial dispatch does not", () => {
+  const source = readRelease("test-evals-native.yml");
+  const workflow = YAML.parse(source) as NativeWorkflowDocument;
+  assertNativeFullRun(workflow);
+  const legs = workflow.jobs.test!;
+  const verify = legs.steps.find((step) => step.name === "Verify without Go")!;
+  assert.equal(verify.id, "verify");
+  const summary = verify.env.AGENTICS_TEST_SUMMARY;
+  assert.ok(summary, "a full run must write the test summary document");
+  const receipt = legs.steps.find((step) => step.id === "receipt")!;
+  assert.ok(
+    legs.steps.indexOf(receipt) > legs.steps.indexOf(verify),
+    "the receipt must follow the tests",
+  );
+  assert.deepEqual(receipt.env, {
+    SUMMARY: "${{ runner.temp }}/evals-native-summary.json",
+    RUNNER_LABEL: "${{ matrix.os }}",
+    SHARD: "${{ matrix.shard }}",
+    CONCLUSION: "${{ steps.verify.outcome }}",
+    RECEIPT_DIR: "${{ runner.temp }}/evals-native-receipt",
+  });
+  assert.ok(
+    summary.includes("format('{0}/evals-native-summary.json', runner.temp)"),
+    "the receipt must read the summary the tests wrote",
+  );
+  assert.equal(
+    receipt.run,
+    'node .github/tools/src/scripts/ci-evals-native.ts write --summary "$SUMMARY" --runner "$RUNNER_LABEL" --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --commit "$GITHUB_SHA" --event "$GITHUB_EVENT_NAME" --conclusion "$CONCLUSION" --output "$RECEIPT_DIR" ${SHARD:+--shard "$SHARD"}',
+  );
+  const upload = legs.steps.find((step) =>
+    step.uses?.startsWith("actions/upload-artifact@"),
+  )!;
+  assert.deepEqual(upload.with, {
+    name: "${{ steps.receipt.outputs.artifact }}",
+    path: "${{ runner.temp }}/evals-native-receipt",
+    "if-no-files-found": "error",
+  });
+  const inventory = workflow.jobs.inventory!;
+  assert.deepEqual(inventory.needs, ["test"]);
+  const [checkout, node, download, check] = inventory.steps;
+  assert.equal(inventory.steps.length, 4);
+  assert.deepEqual(checkout, {
+    uses: CHECKOUT,
+    with: { "persist-credentials": false },
+  });
+  assert.deepEqual(node, {
+    uses: SETUP_NODE,
+    with: { "node-version": "26.13.1" },
+  });
+  assert.deepEqual(download, {
+    name: "Download the engine receipts",
+    id: "download",
+    uses: "actions/download-artifact@v8.0.2",
+    with: {
+      pattern: NATIVE_DOWNLOAD_PATTERN,
+      path: "${{ runner.temp }}/evals-native",
+      "merge-multiple": false,
+    },
+  });
+  assert.deepEqual(check, {
+    name: "Check the engine receipts",
+    if: "${{ !cancelled() }}",
+    env: {
+      RECEIPTS: "${{ runner.temp }}/evals-native",
+      DOWNLOAD_OUTCOME: "${{ steps.download.outcome }}",
+    },
+    run: 'node .github/tools/src/scripts/ci-evals-native.ts check --directory "$RECEIPTS" --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --commit "$GITHUB_SHA" --download-outcome "$DOWNLOAD_OUTCOME"',
+  });
+
+  const find = (mutant: NativeWorkflowDocument, id: string) =>
+    mutant.jobs.test!.steps.find(
+      (step) =>
+        step.id === id ||
+        (id === "upload" && step.uses?.startsWith("actions/upload-artifact@")),
+    )!;
+  const changes: [string, (mutant: NativeWorkflowDocument) => void, RegExp][] =
+    [
+      [
+        "an inventory without the full-run term",
+        (mutant) => (mutant.jobs.inventory!.if = "${{ !cancelled() }}"),
+        /: the inventory job must not run on a partial dispatch/,
+      ],
+      [
+        "an inventory that runs after a cancellation",
+        (mutant) =>
+          (mutant.jobs.inventory!.if = mutant.jobs.inventory!.if.replace(
+            "!cancelled()",
+            "always()",
+          )),
+        /: the inventory job must not run after a cancellation/,
+      ],
+      [
+        "a receipt without the full-run term",
+        (mutant) => (find(mutant, "receipt").if = "${{ !cancelled() }}"),
+        /: the receipt step must not run on a partial dispatch/,
+      ],
+      [
+        "an upload without the full-run term",
+        (mutant) =>
+          (find(mutant, "upload").if =
+            "${{ !cancelled() && steps.receipt.outcome == 'success' }}"),
+        /: the receipt upload must not run on a partial dispatch/,
+      ],
+      [
+        "an upload without the receipt outcome term",
+        (mutant) =>
+          (find(mutant, "upload").if =
+            "${{ !cancelled() && inputs.os == 'both' && inputs.tests == '' }}"),
+        /: the receipt upload must not run unless the receipt was written/,
+      ],
+      [
+        "swapped call defaults",
+        (mutant) => {
+          mutant.on.workflow_call.inputs.os!.default = "windows";
+          mutant.on.workflow_call.inputs.tests!.default = "src/**/*.test.ts";
+        },
+        /: the inventory job must run on a full scheduled run after a failed leg/,
+      ],
+      [
+        "a notice on every run",
+        (mutant) =>
+          delete mutant.jobs.test!.steps.find(
+            (step) => step.name === NATIVE_PARTIAL_STEP,
+          )!.if,
+        /: a full run is a weekly result/,
+      ],
+    ];
+  for (const [name, change, expected] of changes) {
+    const mutant = structuredClone(workflow);
+    change(mutant);
+    assert.throws(() => assertNativeFullRun(mutant), expected, name);
+  }
+});
+
+// GitHub matches a download pattern against artifact names, with * spanning any run of characters.
+function artifactGlob(pattern: string, run: string, attempt: string): RegExp {
+  const name = pattern
+    .replace("${{ github.run_id }}", run)
+    .replace("${{ github.run_attempt }}", attempt);
+  return new RegExp(
+    `^${name
+      .split("*")
+      .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+      .join(".*")}$`,
+  );
+}
+
+function assertSeparateArtifacts(native: string, platform: string): void {
+  const run = { run: "12345678901234567890", attempt: "2" };
+  const engine = ENGINE_IDENTITIES.map((identity) =>
+    engineArtifactName({ ...run, ...identity }),
+  );
+  const weekly = WEEKLY_PLATFORM_ROSTER.identities.map((identity) =>
+    platformArtifactName({ ...run, ...identity }),
+  );
+  const nativeGlob = artifactGlob(native, run.run, run.attempt);
+  const platformGlob = artifactGlob(platform, run.run, run.attempt);
+  for (const name of engine) {
+    assert.ok(!name.includes("/"), `${name} must not contain a slash`);
+    assert.match(name, nativeGlob, "the inventory must download every leg");
+    assert.doesNotMatch(
+      name,
+      platformGlob,
+      "the platform download must not match an engine receipt",
+    );
+  }
+  for (const name of weekly)
+    assert.doesNotMatch(
+      name,
+      nativeGlob,
+      "the engine download must not match a platform receipt",
+    );
+}
+
+test("engine and platform receipt downloads never match each other's artifacts", () => {
+  const native = YAML.parse(
+    readRelease("test-evals-native.yml"),
+  ).jobs.inventory.steps.find((step: WorkflowStep) => step.id === "download")
+    .with.pattern;
+  const platform = parseWorkflow(readFile("validate.yml")).jobs[
+    SUMMARY_JOB
+  ]!.steps.find((step) => step.id === "platform-download")!.with.pattern;
+  assert.equal(native, NATIVE_DOWNLOAD_PATTERN);
+  assert.equal(platform, PLATFORM_DOWNLOAD_PATTERN);
+  assertSeparateArtifacts(native, platform);
+  assert.throws(
+    () =>
+      assertSeparateArtifacts(
+        "*-${{ github.run_id }}-${{ github.run_attempt }}-*",
+        platform,
+      ),
+    /engine download must not match a platform receipt/,
+  );
+  assert.throws(
+    () => assertSeparateArtifacts(native, "*"),
+    /platform download must not match an engine receipt/,
+  );
+});
+
+function interpolate(
+  template: string,
+  github: Record<string, string>,
+  inputs: Record<string, unknown>,
+): string {
+  const format = (text: string, ...values: unknown[]) =>
+    text.replace(/\{(\d+)\}/g, (_, index: string) =>
+      String(values[Number(index)]),
+    );
+  return template.replace(/\$\{\{(.*?)\}\}/g, (_, expression: string) =>
+    String(
+      actionsExpression(
+        expression,
+        ["github", "inputs", "format"],
+        [github, inputs, format],
+      ),
+    ),
+  );
+}
+
+// Inside a called workflow github.workflow is the caller's name, so a group built
+// from it could equal the caller's own group and stall the scheduled run.
+function assertNativeConcurrency(
+  native: NativeWorkflowDocument,
+  validateGroup: string,
+): void {
+  const { group } = native.concurrency;
+  assert.ok(
+    !group.includes("github.workflow"),
+    "the native concurrency group must not use the caller's workflow name",
+  );
+  const inputs = Object.fromEntries(
+    Object.entries(native.on.workflow_call.inputs).map(([name, input]) => [
+      name,
+      input.default,
+    ]),
+  );
+  for (const run_id of ["101", "102"]) {
+    const scheduled = {
+      workflow: "Validate",
+      event_name: "schedule",
+      ref: "refs/heads/main",
+      run_id,
+    };
+    const own = interpolate(group, scheduled, inputs);
+    assert.notEqual(
+      own,
+      interpolate(validateGroup, scheduled, inputs),
+      "the native concurrency group must differ from Validate's",
+    );
+    assert.ok(
+      own.endsWith(`-${run_id}`),
+      "each scheduled run must hold its own native concurrency group",
+    );
+  }
+  const dispatched = {
+    workflow: "Test Evals Native",
+    event_name: "workflow_dispatch",
+    ref: "refs/heads/topic",
+    run_id: "103",
+  };
+  assert.equal(
+    interpolate(group, dispatched, { ...inputs, os: "windows" }),
+    "test-evals-native-refs/heads/topic-windows",
+    "a dispatch must keep one group per ref and OS",
+  );
+  assert.equal(
+    interpolate(native.concurrency["cancel-in-progress"], dispatched, inputs),
+    "true",
+    "a newer dispatch must still cancel an older one off main",
+  );
+}
+
+function assertValidateRunConcurrency(concurrency: {
+  group: string;
+  "cancel-in-progress": string;
+}): void {
+  const evaluate = (event_name: string, ref: string, run_id: string) => {
+    const github = { workflow: "Validate", event_name, ref, run_id };
+    return {
+      group: interpolate(concurrency.group, github, {}),
+      cancels: interpolate(concurrency["cancel-in-progress"], github, {}),
+    };
+  };
+  for (const ref of ["refs/heads/topic", "refs/heads/other"])
+    for (const run_id of ["101", "102"])
+      assert.deepEqual(
+        evaluate("workflow_dispatch", ref, run_id),
+        { group: `Validate-dispatch-${ref}`, cancels: "true" },
+        "a newer dispatch off main must cancel the older one on its ref",
+      );
+  for (const event of ["workflow_dispatch", "schedule"])
+    for (const run_id of ["101", "102"])
+      assert.deepEqual(
+        evaluate(event, "refs/heads/main", run_id),
+        { group: `Validate-run-${event}-${run_id}`, cancels: "false" },
+        "main dispatches and scheduled runs must not be cancelled",
+      );
+}
+
+test("Validate cancels superseded dispatches only off main", () => {
+  const { concurrency } = YAML.parse(readFile("validate.yml"));
+  assertValidateRunConcurrency(concurrency);
+  for (const [key, from, to, expected] of [
+    [
+      "group",
+      " && github.ref != 'refs/heads/main'",
+      "",
+      /main dispatches and scheduled runs must not be cancelled/,
+    ],
+    [
+      "cancel-in-progress",
+      " && github.ref != 'refs/heads/main'",
+      "",
+      /main dispatches and scheduled runs must not be cancelled/,
+    ],
+    [
+      "cancel-in-progress",
+      " || github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'",
+      "",
+      /a newer dispatch off main must cancel the older one/,
+    ],
+  ] as const) {
+    const mutant = {
+      ...concurrency,
+      [key]: concurrency[key].replace(from, to),
+    };
+    assert.notEqual(mutant[key], concurrency[key]);
+    assert.throws(() => assertValidateRunConcurrency(mutant), expected);
+  }
+});
+
+test("the native concurrency group never equals Validate's", () => {
+  const native = YAML.parse(
+    readRelease("test-evals-native.yml"),
+  ) as NativeWorkflowDocument;
+  const validateGroup = YAML.parse(readFile("validate.yml")).concurrency
+    .group as string;
+  assertNativeConcurrency(native, validateGroup);
+  for (const [group, expected] of [
+    [
+      validateGroup,
+      /: the native concurrency group must not use the caller's workflow name$/,
+    ],
+    [
+      "${{ github.workflow }}-${{ github.ref }}-${{ inputs.os }}",
+      /: the native concurrency group must not use the caller's workflow name$/,
+    ],
+    // Spells out Validate's scheduled group without naming the workflow.
+    [
+      "Validate-run-${{ github.event_name }}-${{ github.run_id }}",
+      /: the native concurrency group must differ from Validate's$/,
+    ],
+    [
+      "test-evals-native-${{ github.ref }}-${{ inputs.os }}",
+      /: each scheduled run must hold its own native concurrency group$/,
+    ],
+  ] as const) {
+    const mutant = structuredClone(native);
+    mutant.concurrency.group = group;
+    assert.throws(
+      () => assertNativeConcurrency(mutant, validateGroup),
+      expected,
+      group,
+    );
+  }
+});
+
+test("Validate calls the native engine matrix on schedule only and the weekly verdict requires it", () => {
+  const { jobs } = parseWorkflow(readFile("validate.yml"));
+  const callers = Object.keys(jobs).filter(
+    (id) => jobs[id]!.uses === "./.github/workflows/test-evals-native.yml",
+  );
+  assert.deepEqual(callers, ["evals-native"]);
+  const caller = jobs["evals-native"]!;
+  assert.equal(caller.with, undefined, "Validate must run the full matrix");
+  assert.equal(caller.needs, undefined);
+  for (const event_name of [
+    "pull_request",
+    "push",
+    "schedule",
+    "workflow_dispatch",
+  ])
+    assert.equal(
+      actionsExpression(caller.if, ["github"], [{ event_name }]),
+      event_name === "schedule",
+      event_name,
+    );
+  assert.ok(jobs["weekly-verdict"]!.needs.includes("evals-native"));
+  assert.ok(!jobs[SUMMARY_JOB]!.needs.includes("evals-native"));
 });
 
 function readRelease(file: string): string {

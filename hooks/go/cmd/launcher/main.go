@@ -191,6 +191,11 @@ func resolverEnvironment(name string) []string {
 
 // The installed resolver verifies the bytes. Accept its one framed path only
 // for the selected asset in the installation or versioned digest cache.
+//
+// The resolver may spell the installation differently from the launcher's own
+// path: it can print the long form of an 8.3 short name, and Windows paths
+// ignore case. The installed asset is therefore matched by file identity as
+// well as by spelling, and the launcher runs it by its own spelling.
 func runtimePath(response []byte, hooks, cache, name string) (string, error) {
 	path, framed := strings.CutSuffix(string(response), "\n")
 	if !utf8.ValidString(path) {
@@ -199,7 +204,8 @@ func runtimePath(response []byte, hooks, cache, name string) (string, error) {
 	if !framed || strings.ContainsAny(path, "\x00\r\n") || !filepath.IsAbs(path) || filepath.Base(path) != name {
 		return "", errors.New("invalid provision-only response")
 	}
-	if installed := filepath.Join(hooks, "bin", name); filepath.Clean(path) == installed {
+	installed := filepath.Join(hooks, "bin", name)
+	if filepath.Clean(path) == installed || (localDrivePath(path, runtime.GOOS) && sameFile(path, installed)) {
 		return installed, nil
 	}
 	rel, err := filepath.Rel(filepath.Join(cache, "agentics"), path)
@@ -211,6 +217,35 @@ func runtimePath(response []byte, hooks, cache, name string) (string, error) {
 		return "", errors.New("invalid runtime cache digest")
 	}
 	return path, nil
+}
+
+// localDrivePath reports whether the identity check may touch path. On Windows
+// a stat of a UNC or device path can open a network session, with its
+// credential exchange and timeouts, before the path is refused; only a path on
+// a drive-letter volume is stat'ed.
+func localDrivePath(path, goos string) bool {
+	if goos != "windows" {
+		return true
+	}
+	volume := filepath.VolumeName(path)
+	if len(volume) != 2 || volume[1] != ':' {
+		return false
+	}
+	letter := volume[0] | 0x20
+	return letter >= 'a' && letter <= 'z'
+}
+
+// statFile is os.Stat; tests replace it to observe which paths are stat'ed.
+var statFile = os.Stat
+
+// sameFile reports whether a and b both exist and name one file.
+func sameFile(a, b string) bool {
+	ai, err := statFile(a)
+	if err != nil {
+		return false
+	}
+	bi, err := statFile(b)
+	return err == nil && os.SameFile(ai, bi)
 }
 
 func checkInstalledPath(path string) error {
