@@ -2,6 +2,11 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { servedCalls } from "../../bank/served.ts";
 import {
+  parseSubjectInput,
+  subjectInputPath,
+  type SubjectInput,
+} from "../../bank/subject-input.ts";
+import {
   defaultSubScenarioChunkSize,
   defaultScenarios,
   effectiveSubScenarioChunkSize,
@@ -93,22 +98,31 @@ export async function run(argv: string[], io: Io): Promise<number> {
   }
   const root = repo.value || repoRoot(io.cwd);
   if (root === "") return fail("no checkout found; pass --repo");
+  const bankPath = `.github/evals/skills/${skill.value}.md`;
+  const read = async (path: string) =>
+    decodeByteString(await readFile(nodeFsPath(join(root, path))));
   let bank: string;
+  let input: SubjectInput | null = null;
   try {
-    bank = decodeByteString(
-      await readFile(
-        nodeFsPath(
-          join(root, ".github", "evals", "skills", `${skill.value}.md`),
-        ),
-      ),
-    );
+    bank = await read(bankPath);
   } catch (cause) {
     return fail(message(cause), 1);
+  }
+  try {
+    input = parseSubjectInput(await read(subjectInputPath(bankPath)));
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException).code !== "ENOENT")
+      return fail(message(cause), 1);
   }
   const wanted = scenario.value === "" ? defaultScenarios : [scenario.value];
   let printed = 0;
   for (const name of wanted) {
-    const calls = servedCalls(bank, name, chunkSize);
+    let calls;
+    try {
+      calls = servedCalls(bank, name, chunkSize, input);
+    } catch (cause) {
+      return fail(message(cause), 1);
+    }
     if (calls === null) continue;
     for (const [index, call] of calls.entries()) {
       for (const [turn, text] of call.turns.entries()) {

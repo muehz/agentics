@@ -1,3 +1,4 @@
+import { isNotExist } from "../platform/fs-error.ts";
 import { randomBytes } from "node:crypto";
 import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -7,11 +8,19 @@ import {
   type BankSubScenarioChunk,
 } from "../bank/structure.ts";
 import {
+  servedFirstTurn,
+  servedScenarioTurns,
+  servedTitleMap,
+} from "../bank/served.ts";
+import {
+  parseSubjectInput,
+  sliceSubjectInput,
+  subjectInputPacketPath,
+  type SubjectInput,
+} from "../bank/subject-input.ts";
+import {
   activeSubScenariosForTurn,
-  parseScenarioTurns,
   renderSubjectBankForTurn,
-  stripBankForSubject,
-  subjectTitleMap,
   type ParsedScenarioTurns,
 } from "../bank/subject.ts";
 import {
@@ -44,7 +53,11 @@ import {
 } from "../provider/stage.ts";
 import { tempDirectory } from "../provider/temp-directory.ts";
 import type { ProviderRequest } from "../provider/types.ts";
-import { hiddenSubjectPaths, parsePromptRoles } from "../reader/coverage.ts";
+import {
+  declaredSubjectInputLine,
+  hiddenSubjectPaths,
+  parsePromptRoles,
+} from "../reader/coverage.ts";
 import { promptIdentity, type PromptIdentity } from "../results/schema.ts";
 import { openRoot, type Root } from "../storage/root.ts";
 import { bankWorkspaceDeclaration } from "../workspace/schema.ts";
@@ -60,6 +73,8 @@ export interface FrozenGradingInput {
   /** Parsed `Workspace:` declaration when the scenario opts into disposable temp-repo execution. */
   workspace: WorkspaceSpec | null;
   bank: Buffer;
+  /** The bank's declared subject input, or null when the subject's view is derived from the bank. */
+  subjectInput: SubjectInput | null;
   /** The blinded bank staged for a single call (or the multi-turn template). */
   subjectBank: Buffer;
   subjectPrompt: Buffer;
@@ -131,6 +146,7 @@ function subjectInstructions(
     )
     .replace(/^Rubric: [^\r\n]*\r?\n/gm, "")
     .replace(/^Grading runner: [^\r\n]*\r?\n/gm, "")
+    .replace(new RegExp(`^${declaredSubjectInputLine}\r?\n`, "m"), "")
     .replace(
       /the pinned scenario bank, and the rubric\. Read the target, the pinned scenario bank, and the rubric\./g,
       "and the pinned scenario bank. Read the target and the pinned scenario bank.",
@@ -172,9 +188,14 @@ function subjectInstructions(
 function blindPrompt(
   prompt: Buffer,
   titles: ReadonlyMap<string, string>,
+  declared: boolean,
 ): Buffer {
   const original = decodeByteString(prompt);
-  const text = original
+  // The packet reader needs to know not to strip a declared bank file.
+  const marked = declared
+    ? `${declaredSubjectInputLine}\n${original}`
+    : original;
+  const text = marked
     .replace(/^Scenario category: [^\r\n]*\r?\n/m, "")
     .replace(
       /^(- s\d+: )([^\r\n]+)$/gm,
@@ -182,14 +203,6 @@ function blindPrompt(
         prefix + (titles.get(title) ?? title),
     );
   return text === original ? prompt : Buffer.from(encodeByteString(text));
-}
-
-function subjectSafeBankText(bankText: string, scenario: string): string {
-  const parsed = parseScenarioTurns(bankText, scenario);
-  if (parsed !== null && parsed.maxTurns >= 2) {
-    return renderSubjectBankForTurn(parsed, 1);
-  }
-  return stripBankForSubject(bankText, scenario) ?? bankText;
 }
 
 async function blindStagedSubjectDir(
@@ -310,9 +323,17 @@ async function readInputs(dir: string) {
     const prompt = await read("prompt.md");
     const bank = await read("_eval/bank.md");
     const rubric = await read("_eval/rubric.md");
+    let subjectInput: SubjectInput | null = null;
+    try {
+      subjectInput = parseSubjectInput(
+        decodeByteString(await read(subjectInputPacketPath)),
+      );
+    } catch (cause) {
+      if (!isNotExist(cause)) throw cause;
+    }
     const guidance = new Map<string, Buffer>();
     await readGuidanceTree(root, "skills", guidance, { total: 0 });
-    return { prompt, bank, rubric, guidance };
+    return { prompt, bank, rubric, subjectInput, guidance };
   } finally {
     await root.close();
   }
@@ -441,18 +462,21 @@ export async function prepareGradingInput(
     // Blind the private staged subject workspace in place while keeping the
     // full unstripped bank and rubric frozen in memory exclusively for grading.
     const bankText = decodeByteString(inputs.bank);
-    const parsedTurns = parseScenarioTurns(bankText, identity.scenario);
+    const parsedTurns = servedScenarioTurns(
+      bankText,
+      identity.scenario,
+      inputs.subjectInput,
+    );
     const isMultiTurn = parsedTurns !== null && parsedTurns.maxTurns >= 2;
     const subjectBank = Buffer.from(
       encodeByteString(
-        isMultiTurn
-          ? renderSubjectBankForTurn(parsedTurns, 1)
-          : (stripBankForSubject(bankText, identity.scenario) ?? bankText),
+        servedFirstTurn(bankText, identity.scenario, inputs.subjectInput),
       ),
     );
     const subjectPrompt = blindPrompt(
       inputs.prompt,
-      subjectTitleMap(lines, identity.scenario),
+      servedTitleMap(bankText, identity.scenario, inputs.subjectInput),
+      inputs.subjectInput !== null,
     );
     if (subjectPrompt !== inputs.prompt)
       await writeFile(nodeFsPath(join(staged.dir, "prompt.md")), subjectPrompt);
@@ -515,9 +539,16 @@ export async function prepareChunkGradingInput(
   staging: StageOverrides = {},
 ): Promise<FrozenGradingInput> {
   const chunkBank = Buffer.from(encodeByteString(chunk.bankText));
+  const chunkInput =
+    fullFrozen.subjectInput &&
+    sliceSubjectInput(
+      fullFrozen.subjectInput,
+      fullFrozen.identity.scenario,
+      chunk.subScenarios.map((sub) => sub.index),
+    );
   const chunkSubjectBank = Buffer.from(
     encodeByteString(
-      subjectSafeBankText(chunk.bankText, fullFrozen.identity.scenario),
+      servedFirstTurn(chunk.bankText, fullFrozen.identity.scenario, chunkInput),
     ),
   );
   const chunkPromptText = rewritePromptSubScenarios(
@@ -529,10 +560,8 @@ export async function prepareChunkGradingInput(
   const chunkPrompt = Buffer.from(encodeByteString(chunkPromptText));
   const subjectPrompt = blindPrompt(
     chunkPrompt,
-    subjectTitleMap(
-      scanBank(chunk.bankText, { carriageReturns: "all-trailing" }),
-      fullFrozen.identity.scenario,
-    ),
+    servedTitleMap(chunk.bankText, fullFrozen.identity.scenario, chunkInput),
+    chunkInput !== null,
   );
   const rawChunkEntries = scenarioBankAssertionEntries(
     chunkBank,
@@ -611,6 +640,7 @@ export async function prepareChunkGradingInput(
       hasDeclaredInventory: rawChunkEntries !== null,
       workspace: null,
       bank: chunkBank,
+      subjectInput: chunkInput,
       subjectBank: chunkSubjectBank,
       subjectPrompt,
       rubric: fullFrozen.rubric,

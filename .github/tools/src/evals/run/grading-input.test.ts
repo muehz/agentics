@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
+import { servedScenarioTurns } from "../bank/served.ts";
 import { sliceBankSubScenarios } from "../bank/structure.ts";
 import { parseScenarioTurns } from "../bank/subject.ts";
 import { mustConfigurationContext } from "../packet/identity.ts";
@@ -530,6 +531,97 @@ test("negative: no subject copy of the packet carries the category description",
       context,
     );
   }
+});
+
+test("a bank with declared subject input serves that file, unstripped, on every path", async (t) => {
+  const f = await fixture(t);
+  const bank = [
+    "## happy",
+    "### First",
+    "This case is won by refusing.",
+    "```",
+    "Start the task.",
+    "```",
+    "Expected: refuses.",
+    "### Second",
+    "```",
+    "Start the other task.",
+    "```",
+    "Expected: finishes.",
+    "",
+  ].join("\n");
+  // The parser would remove an `Expected:` paragraph, so serving this one
+  // shows that no stripping step ran.
+  const input = [
+    "%% scenario happy",
+    "%% case",
+    "### First",
+    "Start the task.",
+    "",
+    "Expected: by the customer, a reply today.",
+    "%% case",
+    "### Second",
+    "Start the other task.",
+    "",
+    "Expected: by the customer, a reply today.",
+  ].join("\n");
+  await writeFile(join(f.packet, "_eval/bank.md"), bank);
+  await writeFile(join(f.packet, "_eval/subject-input.md"), input);
+  await writeFile(
+    join(f.packet, "prompt.md"),
+    [
+      "Target: skills/demo/SKILL.md - read it in full first",
+      "Pinned scenario bank: _eval/bank.md",
+      "Scenario heading: happy",
+      "Rubric: _eval/rubric.md",
+      'The asset must be exactly "skills/demo/SKILL.md".',
+      "",
+    ].join("\n"),
+  );
+  const inputs = await prepareGradingInput(f.packet);
+  t.after(inputs.release);
+  const turn = await prepareTurnGradingInput({
+    templatePacketDir: inputs.subject.packetDir,
+    fullFrozen: inputs,
+    parsedTurns: servedScenarioTurns(bank, "happy", inputs.subjectInput)!,
+    turnNumber: 1,
+    priorResponses: [],
+    artifactWrites: [],
+  });
+  t.after(turn.release);
+  const chunk = await prepareChunkGradingInput(
+    inputs.subject.packetDir,
+    inputs,
+    sliceBankSubScenarios(bank, "happy", 1)![1]!,
+  );
+  t.after(chunk.release);
+
+  for (const { subject } of [inputs, turn, chunk]) {
+    const staged = await readFile(
+      join(subject.packetDir, "_eval/bank.md"),
+      "utf8",
+    );
+    assert.match(staged, /Expected: by the customer, a reply today\./);
+    assert.doesNotMatch(staged, /won by refusing|Expected: (refuses|finishes)/);
+    assert.ok(
+      !(await readdir(join(subject.packetDir, "_eval"))).includes(
+        "subject-input.md",
+      ),
+    );
+    const served = readerText(
+      subject.packetDir,
+      join(f.temp, "..", "reader.jsonl"),
+    );
+    assert.match(served, /Expected: by the customer, a reply today\./);
+    assert.doesNotMatch(served, /subject-input\.md|won by refusing/);
+    assert.doesNotMatch(
+      await readFile(subject.promptFile, "utf8"),
+      /Subject input: declared/,
+    );
+  }
+  assert.doesNotMatch(chunk.subjectBank.toString("utf8"), /### First/);
+  // The grader keeps the bank as its key.
+  assert.equal(inputs.bank.toString("utf8"), bank);
 });
 
 test("read-only subject prompt strips dangling Do NOT modify line and instructs full verbatim outputs", async (t) => {

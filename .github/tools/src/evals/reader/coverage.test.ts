@@ -729,7 +729,7 @@ describe("hiddenSubjectPaths", () => {
   test("always hides the rubric and catalog context, and hides non-owned legacy rubric paths", () => {
     assert.deepEqual(
       [...hiddenSubjectPaths(null)],
-      ["_eval/rubric.md", "_eval/context.json"],
+      ["_eval/rubric.md", "_eval/context.json", "_eval/subject-input.md"],
     );
     assert.deepEqual(
       [
@@ -741,7 +741,12 @@ describe("hiddenSubjectPaths", () => {
           scenario: "happy",
         }),
       ].sort(),
-      ["_eval/context.json", "_eval/rubric.md", "evals/rubric.md"],
+      [
+        "_eval/context.json",
+        "_eval/rubric.md",
+        "_eval/subject-input.md",
+        "evals/rubric.md",
+      ],
     );
   });
 
@@ -756,7 +761,7 @@ describe("hiddenSubjectPaths", () => {
           scenario: "happy",
         }),
       ],
-      ["_eval/rubric.md", "_eval/context.json"],
+      ["_eval/rubric.md", "_eval/context.json", "_eval/subject-input.md"],
     );
   });
 });

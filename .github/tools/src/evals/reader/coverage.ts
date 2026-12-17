@@ -1,3 +1,4 @@
+import { subjectInputPacketPath } from "../bank/subject-input.ts";
 import { compareBytes, trimSpace } from "../encoding/text.ts";
 import { FailureKind } from "../runs/failure.ts";
 import { canonicalPath } from "./canonical.ts";
@@ -62,6 +63,18 @@ export function parsePromptRoles(promptText: string): PromptRoles {
 }
 
 /**
+ * The line a subject's copy of `prompt.md` carries when its bank file was
+ * rendered from declared subject input, and so must be served as staged.
+ */
+export const declaredSubjectInputLine = "Subject input: declared";
+
+export function declaresSubjectInput(promptText: string): boolean {
+  return promptText
+    .split("\n")
+    .some((line) => line.replace(/\r+$/, "") === declaredSubjectInputLine);
+}
+
+/**
  * Lists the packet paths a subject reader lane must read in full, in
  * required-set order: the target when the prompt names one, then the pinned
  * scenario bank. The rubric is never required or exposed to subjects.
@@ -88,7 +101,11 @@ export function requiredSet(promptText: string): string[] {
  * `prompt.md` that is not owned by the evaluated target skill itself.
  */
 export function hiddenSubjectPaths(roles: PromptRoles | null): Set<string> {
-  const hidden = new Set<string>(["_eval/rubric.md", "_eval/context.json"]);
+  const hidden = new Set<string>([
+    "_eval/rubric.md",
+    "_eval/context.json",
+    subjectInputPacketPath,
+  ]);
   if (
     roles !== null &&
     roles.rubric !== null &&

@@ -1,3 +1,7 @@
+import {
+  subjectInputPacketPath,
+  subjectInputPath,
+} from "../bank/subject-input.ts";
 import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import { captureDigest, digestLookup } from "../digest/digest.ts";
@@ -149,7 +153,12 @@ export function checkPacketAgreement(
       if (info && !info.isDirectory()) throw mismatch(rel);
       continue;
     }
-    const candidates = rel === bank ? [rel, "_eval/bank.md"] : [rel];
+    const candidates =
+      rel === bank
+        ? [rel, "_eval/bank.md"]
+        : rel === subjectInputPath(bank)
+          ? [rel, subjectInputPacketPath]
+          : [rel];
     let found = false;
     // Every copy the packet holds must agree: a correct bank at one place
     // does not excuse a changed one at the other.

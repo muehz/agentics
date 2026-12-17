@@ -6,7 +6,7 @@ import {
   sliceBankSubScenarios,
   type BankSubScenarioChunk,
 } from "../bank/structure.ts";
-import { parseScenarioTurns } from "../bank/subject.ts";
+import { servedScenarioTurns } from "../bank/served.ts";
 import {
   createArtifactLaneLifecycle,
   GraderFailure,
@@ -1533,9 +1533,10 @@ async function runSubjectTurns(params: {
         }
       : {};
 
-  const parsedTurns = parseScenarioTurns(
+  const parsedTurns = servedScenarioTurns(
     decodeByteString(frozen.bank),
     frozen.identity.scenario,
+    frozen.subjectInput,
   );
   if (parsedTurns === null || parsedTurns.maxTurns <= 1) {
     if (captureWorkspace !== undefined) {
