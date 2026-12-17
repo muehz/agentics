@@ -3,10 +3,12 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { servedCalls } from "./served.ts";
 import {
+  declaredScenarioFiles,
   declaredScenarioTurns,
   declaredTitleMap,
   formatSubjectInput,
   parseSubjectInput,
+  sliceSubjectInput,
   subjectInputPath,
 } from "./subject-input.ts";
 import { compareServedInput, deriveSubjectInput } from "./subject-migration.ts";
@@ -332,4 +334,210 @@ test("negative: a subject input file has no bank left behind", () => {
   const banks = new Set(readdirSync(dir));
   for (const name of readdirSync(new URL("subjects/", dir)))
     assert.ok(banks.has(name), `subjects/${name} has no bank`);
+});
+
+const withFiles = `%% scenario happy
+
+%% case
+
+### First
+
+Look at the schema.
+
+%% file config/schema.ts
+
+\`\`\`ts
+export const tiers = ["free", "paid"];
+\`\`\`
+
+%% unsupplied CLAUDE.md
+
+The case is about a tool that reads it.
+
+%% case
+
+### Second
+
+Fixture: the report exists.
+
+%% file docs/report.md
+
+~~~~md
+# Report
+
+\`\`\`sh
+npm test
+\`\`\`
+~~~~
+
+%% turn
+
+Open the report.
+
+%% turn
+
+Now read the appendix.
+
+%% file docs/appendix.md
+
+\`\`\`md
+Retention is 30 days.
+\`\`\`
+
+%% case
+
+### Third
+
+Close the report.
+`;
+
+test("a case is served the packet path of each file it supplies, not the contents", () => {
+  const parsed = declaredScenarioTurns(
+    bank,
+    "happy",
+    parseSubjectInput(withFiles),
+  )!;
+  const first = renderSubjectBankForTurn(parsed, 1);
+  assert.match(
+    first,
+    /Look at the schema\.\n\nFiles supplied with this case, at these packet paths:\n\n- `config\/schema\.ts`: `_files\/case-1\/config\/schema\.ts`/,
+  );
+  assert.match(
+    first,
+    /- `docs\/report\.md`: `_files\/case-2\/docs\/report\.md`/,
+  );
+  assert.doesNotMatch(first, /tiers|npm test|tool that reads it|CLAUDE\.md/);
+});
+
+test("a file supplied with a later turn is neither named nor readable before that turn", () => {
+  const input = parseSubjectInput(withFiles);
+  const parsed = declaredScenarioTurns(bank, "happy", input)!;
+  assert.doesNotMatch(renderSubjectBankForTurn(parsed, 1), /appendix/);
+  assert.match(
+    renderSubjectBankForTurn(parsed, 2),
+    /Now read the appendix\.\n\nFiles supplied[^\n]*\n\n- `docs\/appendix\.md`: `_files\/case-2\/docs\/appendix\.md`/,
+  );
+  assert.deepEqual(
+    [...declaredScenarioFiles(input, "happy", 1).keys()],
+    ["_files/case-1/config/schema.ts", "_files/case-2/docs/report.md"],
+  );
+  assert.equal(
+    declaredScenarioFiles(input, "happy", 2).get(
+      "_files/case-2/docs/appendix.md",
+    ),
+    "Retention is 30 days.\n",
+  );
+});
+
+test("a fenced file keeps the code fences inside it", () => {
+  assert.equal(
+    declaredScenarioFiles(parseSubjectInput(withFiles), "happy", 1).get(
+      "_files/case-2/docs/report.md",
+    ),
+    "# Report\n\n```sh\nnpm test\n```\n",
+  );
+});
+
+test("a chunk keeps each case's own packet paths and drops the other cases' files", () => {
+  const input = parseSubjectInput(withFiles);
+  const slice = sliceSubjectInput(input, "happy", [2]);
+  assert.deepEqual(
+    [...declaredScenarioFiles(slice, "happy", Infinity).keys()],
+    ["_files/case-2/docs/report.md", "_files/case-2/docs/appendix.md"],
+  );
+  const calls = servedCalls(bank, "happy", 1, input)!;
+  assert.deepEqual(
+    calls.map((call) => [...(call.files?.keys() ?? [])]),
+    [
+      ["_files/case-1/config/schema.ts"],
+      ["_files/case-2/docs/report.md", "_files/case-2/docs/appendix.md"],
+      [],
+    ],
+  );
+});
+
+test("a case served as its alone text is served all of its files with it", () => {
+  const input = parseSubjectInput(`%% scenario happy
+%% case
+### First
+%% turn
+Start.
+%% file notes.md
+\`\`\`
+kept
+\`\`\`
+%% alone
+Start, on one line.
+%% case
+### Second
+Open the report.
+%% case
+### Third
+Close the report.
+`);
+  const served = renderSubjectBankForTurn(
+    declaredScenarioTurns(bank, "happy", input)!,
+    1,
+  );
+  assert.match(
+    served,
+    /Start, on one line\.\n\nFiles supplied[\s\S]*notes\.md/,
+  );
+  assert.deepEqual(
+    [...declaredScenarioFiles(input, "happy", 1).keys()],
+    ["_files/case-1/notes.md"],
+  );
+});
+
+const head = "%% scenario happy\n%% case\n### First\n";
+for (const [name, text, problem] of [
+  ["a file without a fenced block", `${head}%% file a.md\nloose`, /one fenced/],
+  [
+    "a file holding two fenced blocks",
+    `${head}%% file a.md\n\`\`\`\none\n\`\`\`\n\`\`\`\ntwo\n\`\`\``,
+    /one fenced/,
+  ],
+  [
+    "a file path that leaves the case",
+    `${head}%% file ../a.md\n\`\`\`\nx\n\`\`\``,
+    /not a portable relative path/,
+  ],
+  [
+    "an absolute file path",
+    `${head}%% file /a.md\n\`\`\`\nx\n\`\`\``,
+    /not a portable relative path/,
+  ],
+  [
+    "a path declared twice in one case",
+    `${head}%% file a.md\n\`\`\`\nx\n\`\`\`\n%% file A.md\n\`\`\`\ny\n\`\`\``,
+    /declared twice/,
+  ],
+  [
+    "a path both supplied and unsupplied",
+    `${head}%% file a.md\n\`\`\`\nx\n\`\`\`\n%% unsupplied a.md\nno`,
+    /declared twice/,
+  ],
+  [
+    "an unsupplied path without a reason",
+    `${head}%% unsupplied a.md`,
+    /reason/,
+  ],
+  [
+    "a file after the alone text",
+    `${head}%% alone\nwhole\n%% file a.md\n\`\`\`\nx\n\`\`\``,
+    /before %% alone/,
+  ],
+  [
+    "a file before any case",
+    "%% scenario happy\n%% file a.md\n```\nx\n```",
+    /before any %% case/,
+  ],
+] as const)
+  test(`negative: ${name} is refused`, () => {
+    assert.throws(() => parseSubjectInput(text), problem);
+  });
+
+test("formatting a file with supplied files and parsing it again is lossless", () => {
+  const input = parseSubjectInput(withFiles);
+  assert.deepEqual(parseSubjectInput(formatSubjectInput(input)), input);
 });

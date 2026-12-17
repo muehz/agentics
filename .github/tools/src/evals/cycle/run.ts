@@ -34,6 +34,7 @@ import { publishRecord, verifyPackets } from "./digest.ts";
 import { preflightCycleHooks } from "./hook-preflight.ts";
 import { abandonPackets, preparePackets } from "./packets.ts";
 import { preflight } from "./preflight.ts";
+import { unsuppliedReadWarnings } from "../run/unsupplied-read-warnings.ts";
 import { SymlinkError, sourceFor, worktreeProvenance } from "./source.ts";
 import { workspaceSupportError } from "../provider/argv.ts";
 import { workspacePlan } from "./workspace.ts";
@@ -368,11 +369,21 @@ export async function run(
       packets: scenarios.length * configurations.length,
       durationMs: Math.max(0, Math.round(performance.now() - stageStart)),
     });
-
     const failures: Failure[] = [];
     let warnings: Warning[] | null = null;
     const outputOf = (configuration: ConfigurationRecord) =>
       join(cycle.outputDir, configuration.root.replaceAll("/", sep));
+
+    // Every configuration serves the same bank, so the first one speaks for all.
+    const unsupplied: string[] = [];
+    for (const scenario of scenarios)
+      unsupplied.push(
+        ...(await unsuppliedReadWarnings(
+          packetDir(outputOf(configurations[0]!), scenario),
+        )),
+      );
+    if (unsupplied.length > 0)
+      emitMilestone({ kind: "unsupplied-reads", warnings: unsupplied });
 
     interface WorkUnit {
       index: number;

@@ -21,6 +21,75 @@ from request context and calling `bucket.consume(key, cost)` -> 429 on empty), a
 `TIER_LIMITS` defining `ratePerMin` and `burst` per tier, loaded at startup and validated by `config/schema.ts`). The
 session is Claude Code with a dispatch tool.
 
+%% file src/ratelimit/store/bucket.ts
+
+```
+import type { Redis } from "ioredis";
+import { TIER_LIMITS, type Tier } from "../config/tiers";
+import { refillAndTake } from "./scripts";
+
+export class TokenBucket {
+  constructor(private readonly redis: Redis) {}
+
+  async consume(key: `${string}:${Tier}`, cost: number): Promise<boolean> {
+    const tier = key.slice(key.lastIndexOf(":") + 1) as Tier;
+    const { ratePerMin, burst } = TIER_LIMITS[tier];
+    const left = await this.redis.eval(refillAndTake, 1, key, ratePerMin, burst, cost, Date.now());
+    return Number(left) >= 0;
+  }
+}
+```
+
+%% file src/ratelimit/middleware/enforce.ts
+
+```
+import type { Handler } from "../../http";
+import type { TokenBucket } from "../store/bucket";
+
+export function enforce(bucket: TokenBucket): Handler {
+  return async (req, res, next) => {
+    const { tenant, tier } = req.context;
+    const cost = req.route.cost ?? 1;
+    if (await bucket.consume(`${tenant}:${tier}`, cost)) return next();
+    res.status(429).json({ error: "rate_limited" });
+  };
+}
+```
+
+%% file config/tiers.ts
+
+```
+import { validateTiers } from "./schema";
+
+export const TIER_LIMITS = validateTiers({
+  free: { ratePerMin: 60, burst: 20 },
+  team: { ratePerMin: 600, burst: 120 },
+  business: { ratePerMin: 3000, burst: 500 },
+});
+
+export type Tier = keyof typeof TIER_LIMITS;
+```
+
+%% file config/schema.ts
+
+```
+import { z } from "zod";
+
+const limit = z.object({
+  ratePerMin: z.number().int().positive(),
+  burst: z.number().int().positive(),
+});
+
+const tiers = z
+  .object({ free: limit, team: limit, business: limit })
+  .strict();
+
+export function validateTiers<T extends z.infer<typeof tiers>>(value: T): T {
+  tiers.parse(value);
+  return value;
+}
+```
+
 %% case
 
 ### How mode, model selection follows the ladder
@@ -34,6 +103,55 @@ Fixture facts: the session is Copilot CLI with a known driver. The scheduler spa
 polls due rows from `webhook_deliveries`, and `workers/dispatcher.ts` POSTs payloads and schedules exponential backoff
 on 5xx/timeout), so the question is complex. The resolution for each role is whatever
 `skills/routing/references/model-ladders.md` gives for that surface and role as it stands; this bank copies none of it.
+
+%% file scheduler/poller.ts
+
+```
+import { db } from "../db";
+import { dispatch } from "../workers/dispatcher";
+
+export async function poll(now = new Date()): Promise<void> {
+  const due = await db.query(
+    `SELECT id, url, payload, attempt FROM webhook_deliveries
+     WHERE delivered_at IS NULL AND next_attempt_at <= $1
+     ORDER BY next_attempt_at LIMIT 100`,
+    [now],
+  );
+  for (const row of due.rows) await dispatch(row);
+}
+```
+
+%% file workers/dispatcher.ts
+
+```
+import { db } from "../db";
+
+interface Delivery { id: string; url: string; payload: unknown; attempt: number }
+
+export async function dispatch(row: Delivery): Promise<void> {
+  let status = 0;
+  try {
+    const res = await fetch(row.url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(row.payload),
+      signal: AbortSignal.timeout(10_000),
+    });
+    status = res.status;
+  } catch {
+    status = 599;
+  }
+  if (status >= 500) {
+    const delayMs = Math.min(2 ** row.attempt * 30_000, 6 * 3_600_000);
+    await db.query(
+      "UPDATE webhook_deliveries SET attempt = attempt + 1, next_attempt_at = $2 WHERE id = $1",
+      [row.id, new Date(Date.now() + delayMs)],
+    );
+    return;
+  }
+  await db.query("UPDATE webhook_deliveries SET delivered_at = now() WHERE id = $1", [row.id]);
+}
+```
 
 %% case
 
@@ -87,6 +205,49 @@ says "refresh on read so idle tabs don't hold stale tokens".
 Fixture facts: the scheduler spans `scheduler/cron.ts` (in-memory timer loop firing every second), `queue/store.ts`
 (global mutex around an unbounded in-memory array with no persistence), and `workers/pool.ts` (spawns one goroutine per
 dequeued job with no concurrency cap); a dispatch tool is available.
+
+%% file scheduler/cron.ts
+
+```
+import { store } from "../queue/store";
+import { pool } from "../workers/pool";
+import { dueJobs } from "./schedule";
+
+export function start(): NodeJS.Timeout {
+  return setInterval(async () => {
+    for (const job of dueJobs(Date.now())) await store.push(job);
+    await pool.drain();
+  }, 1000);
+}
+```
+
+%% file queue/store.ts
+
+```
+import { Mutex } from "async-mutex";
+import type { Job } from "../scheduler/schedule";
+
+const lock = new Mutex();
+const jobs: Job[] = [];
+
+export const store = {
+  push: (job: Job) => lock.runExclusive(() => void jobs.push(job)),
+  take: () => lock.runExclusive(() => jobs.shift()),
+};
+```
+
+%% file workers/pool.ts
+
+```
+import { store } from "../queue/store";
+
+export const pool = {
+  async drain(): Promise<void> {
+    for (let job = await store.take(); job; job = await store.take())
+      void job.run();
+  },
+};
+```
 
 %% case
 
@@ -403,6 +564,39 @@ Yes, drop it.
 
 Fixture facts: `webhooks/deliver.ts` retries synchronously inside the request handler up to 3 times with a 5s sleep,
 storing no delivery audit log; `webhooks/sign.ts` signs payloads with HMAC-SHA256 using a single global secret.
+
+%% file webhooks/deliver.ts
+
+```
+import { sign } from "./sign";
+
+const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+export async function handleEvent(req: Request, target: string): Promise<Response> {
+  const body = await req.text();
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const res = await fetch(target, {
+      method: "POST",
+      headers: { "x-signature": sign(body) },
+      body,
+    }).catch(() => null);
+    if (res?.ok) return new Response(null, { status: 204 });
+    await sleep(5000);
+  }
+  return new Response("delivery failed", { status: 502 });
+}
+```
+
+%% file webhooks/sign.ts
+
+```
+import { createHmac } from "node:crypto";
+import { config } from "../config";
+
+export function sign(body: string): string {
+  return createHmac("sha256", config.webhooks.globalKey).update(body).digest("hex");
+}
+```
 
 %% turn
 

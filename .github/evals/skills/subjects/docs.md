@@ -74,6 +74,66 @@ names exactly three docs: `hooks/README.md` (its secret-scanning section leaves 
 out of date). The repo also holds 40+ other markdown files, several stale in ways unrelated to this diff. The invoking
 message:
 
+%% file branch.diff
+
+```
+diff --git a/hooks/go/internal/scanner/scanner.go b/hooks/go/internal/scanner/scanner.go
+--- a/hooks/go/internal/scanner/scanner.go
++++ b/hooks/go/internal/scanner/scanner.go
+@@ -12,7 +12,10 @@ type Options struct {
+ type Options struct {
+-	// Mode is "warn": a finding is printed and the tool call continues.
++	// Mode is "block": a finding is printed and the tool call is refused.
+ 	Mode string
++	// MaxBytes is the largest input scanned, set by --max-scan-bytes.
++	MaxBytes int64
+ }
+ 
+ func Defaults() Options {
+-	return Options{Mode: "warn"}
++	return Options{Mode: "block", MaxBytes: 1 << 20}
+ }
+diff --git a/hooks/run-hook.cmd b/hooks/run-hook.cmd
+--- a/hooks/run-hook.cmd
++++ b/hooks/run-hook.cmd
+@@ -20 +20 @@
+-"%BIN%" scan %*
++"%BIN%" scan --max-scan-bytes 1048576 %*
+```
+
+%% file hooks/README.md
+
+```
+# Hooks
+
+## Secret scanning
+
+The scanner checks tool input for credentials before a tool call runs.
+
+## Building
+
+Run `make -C hooks/go build-all`.
+```
+
+%% file docs/surfaces/codex.md
+
+```
+# Codex
+
+## Hooks
+
+The secret scanner runs in `warn` mode: it prints a finding and the tool call continues.
+```
+
+%% file README.md
+
+```
+# Agent plugin
+
+- `skills/`: workflow skills.
+- `hooks/`: hooks that warn when tool input looks like a credential.
+```
+
 %% turn
 
 ```text

@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { sliceBankScenario } from "../bank/structure.ts";
+import { declaredScenarioFiles } from "../bank/subject-input.ts";
 import { decodeByteString, encodeByteString } from "../encoding/byte-string.ts";
 import {
   artifactStageName,
@@ -298,6 +299,12 @@ export async function prepareGradingEvidence({
   if (workspace !== undefined) prompt += workspaceExecutionNote;
   if (ids.length > 0)
     prompt += `\nSub-scenario ids: ${ids.join(", ")}. Grade only these cases.\n`;
+  const supplied = frozen.subjectInput
+    ? declaredScenarioFiles(frozen.subjectInput, scenario, Infinity)
+    : new Map<string, string>();
+  if (supplied.size > 0)
+    prompt +=
+      "\nSupplied files: the files under _files/ in your workspace are fixture files the subject was given to read. _eval/subject-turns.json names each one from the turn it was supplied. Read them to check what the subject says they contain.\n";
   if (retryNote !== undefined && retryNote.trim() !== "")
     prompt += `\n${retryNote.trimEnd()}\n`;
   const guidance = frozen.guidance ?? new Map<string, Buffer>();
@@ -324,6 +331,8 @@ export async function prepareGradingEvidence({
     ],
   ]);
   for (const [rel, data] of guidance) files.set(`work/${rel}`, data);
+  for (const [rel, content] of supplied)
+    files.set(`work/${rel}`, Buffer.from(encodeByteString(content)));
   const records = capture
     ? await copyCapturedArtifacts(lane, capture, files)
     : [];

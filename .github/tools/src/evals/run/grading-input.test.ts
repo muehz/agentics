@@ -885,3 +885,137 @@ test("multi-turn blinding strips Turn 2+ on Turn 1 and threads prior responses i
     await inputs.release();
   }
 });
+
+const suppliedBank = [
+  "## happy",
+  "### First",
+  "```",
+  "Read the schema.",
+  "```",
+  "Expected: names the tiers.",
+  "### Second",
+  "```",
+  "Open the report.",
+  "```",
+  "The second user turn:",
+  "```",
+  "Now the appendix.",
+  "```",
+  "Expected: cites retention.",
+  "",
+].join("\n");
+const suppliedInput = [
+  "%% scenario happy",
+  "%% case",
+  "### First",
+  "Read the schema.",
+  "%% file config/schema.ts",
+  "```",
+  "SCHEMA-CONTENTS",
+  "```",
+  "%% case",
+  "### Second",
+  "%% turn",
+  "Open the report.",
+  "%% file docs/report.md",
+  "```",
+  "REPORT-CONTENTS",
+  "```",
+  "%% turn",
+  "Now the appendix.",
+  "%% file docs/appendix.md",
+  "```",
+  "APPENDIX-CONTENTS",
+  "```",
+  "",
+].join("\n");
+
+async function suppliedFixture(t: TestContext) {
+  const f = await fixture(t);
+  await writeFile(join(f.packet, "_eval/bank.md"), suppliedBank);
+  await writeFile(join(f.packet, "_eval/subject-input.md"), suppliedInput);
+  await writeFile(
+    join(f.packet, "prompt.md"),
+    [
+      "Target: skills/demo/SKILL.md - read it in full first",
+      "Pinned scenario bank: _eval/bank.md",
+      "Scenario heading: happy",
+      "Rubric: _eval/rubric.md",
+      'The asset must be exactly "skills/demo/SKILL.md".',
+      "",
+    ].join("\n"),
+  );
+  const inputs = await prepareGradingInput(f.packet);
+  t.after(inputs.release);
+  return { f, inputs };
+}
+
+async function suppliedIn(packetDir: string): Promise<string[]> {
+  const names = await readdir(packetDir, { recursive: true });
+  return names
+    .map((name) => name.replaceAll("\\", "/"))
+    .filter((name) => /^_files\/.+\.(md|ts)$/.test(name))
+    .sort();
+}
+
+test("a subject can read the files its cases supply", async (t) => {
+  const { f, inputs } = await suppliedFixture(t);
+  const served = readerText(
+    inputs.subject.packetDir,
+    join(f.temp, "..", "reader.jsonl"),
+  );
+  assert.match(served, /SCHEMA-CONTENTS/);
+  assert.match(served, /REPORT-CONTENTS/);
+  assert.match(served, /`_files\/case-1\/config\/schema\.ts`/);
+  assert.doesNotMatch(served, /APPENDIX-CONTENTS/);
+});
+
+test("a file supplied with a later turn is staged from that turn on", async (t) => {
+  const { inputs } = await suppliedFixture(t);
+  const parsedTurns = servedScenarioTurns(
+    suppliedBank,
+    "happy",
+    inputs.subjectInput,
+  )!;
+  const staged: string[][] = [];
+  for (const turnNumber of [1, 2]) {
+    const turn = await prepareTurnGradingInput({
+      templatePacketDir: inputs.subject.packetDir,
+      fullFrozen: inputs,
+      parsedTurns,
+      turnNumber,
+      priorResponses:
+        turnNumber === 1 ? [] : [{ turnNumber: 1, response: "Read." }],
+      artifactWrites: [],
+    });
+    t.after(turn.release);
+    staged.push(await suppliedIn(turn.subject.packetDir));
+  }
+  assert.deepEqual(staged, [
+    ["_files/case-1/config/schema.ts", "_files/case-2/docs/report.md"],
+    [
+      "_files/case-1/config/schema.ts",
+      "_files/case-2/docs/appendix.md",
+      "_files/case-2/docs/report.md",
+    ],
+  ]);
+});
+
+test("a chunk's subject gets its own cases' files and no other case's", async (t) => {
+  const { inputs } = await suppliedFixture(t);
+  const chunks = sliceBankSubScenarios(suppliedBank, "happy", 1)!;
+  const staged: string[][] = [];
+  for (const chunk of chunks) {
+    const prepared = await prepareChunkGradingInput(
+      inputs.subject.packetDir,
+      inputs,
+      chunk,
+    );
+    t.after(prepared.release);
+    staged.push(await suppliedIn(prepared.subject.packetDir));
+  }
+  assert.deepEqual(staged, [
+    ["_files/case-1/config/schema.ts"],
+    ["_files/case-2/docs/report.md"],
+  ]);
+});

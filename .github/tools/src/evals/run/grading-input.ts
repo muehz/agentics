@@ -1,7 +1,7 @@
 import { isNotExist } from "../platform/fs-error.ts";
 import { randomBytes } from "node:crypto";
-import { rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import {
   scanBank,
   type AssertionTier,
@@ -13,6 +13,7 @@ import {
   servedTitleMap,
 } from "../bank/served.ts";
 import {
+  declaredScenarioFiles,
   parseSubjectInput,
   sliceSubjectInput,
   subjectInputPacketPath,
@@ -239,6 +240,21 @@ async function blindStagedSubjectDir(
     } catch {
       // Leave invalid paths untouched so the reader refuses them as usual.
     }
+  }
+}
+
+/** Writes files a case supplies into a private subject stage that does not hold them yet. */
+async function writeSuppliedFiles(
+  dir: string,
+  files: ReadonlyMap<string, string>,
+): Promise<void> {
+  for (const [rel, content] of files) {
+    const target = join(dir, ...rel.split("/"));
+    await mkdir(nodeFsPath(dirname(target)), { recursive: true, mode: 0o700 });
+    await writeFile(nodeFsPath(target), encodeByteString(content), {
+      flag: "wx",
+      mode: 0o600,
+    });
   }
 }
 
@@ -486,6 +502,11 @@ export async function prepareGradingInput(
       decodeByteString(inputs.prompt),
       subjectBank,
     );
+    if (inputs.subjectInput !== null)
+      await writeSuppliedFiles(
+        staged.dir,
+        declaredScenarioFiles(inputs.subjectInput, identity.scenario, 1),
+      );
 
     // The framed prompt has its own stage and is outside the evaluated workspace.
     const temporary = await tempDirectory();
@@ -597,7 +618,17 @@ export async function prepareChunkGradingInput(
       // Leave invalid paths untouched so the reader refuses them as usual.
     }
   }
-  const omitFiles = hiddenSubjectPaths(roles);
+  // The frozen packet holds every case's files; a chunk gets only its own.
+  const omitFiles = new Set([
+    ...hiddenSubjectPaths(roles),
+    ...(fullFrozen.subjectInput
+      ? declaredScenarioFiles(
+          fullFrozen.subjectInput,
+          fullFrozen.identity.scenario,
+          Infinity,
+        ).keys()
+      : []),
+  ]);
 
   const staged = await stagePacket(frozenPacketDir, {
     ...staging,
@@ -625,6 +656,11 @@ export async function prepareChunkGradingInput(
     })());
 
   try {
+    if (chunkInput)
+      await writeSuppliedFiles(
+        staged.dir,
+        declaredScenarioFiles(chunkInput, fullFrozen.identity.scenario, 1),
+      );
     const temporary = await tempDirectory();
     const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
     const name =
@@ -768,6 +804,18 @@ export async function prepareTurnGradingInput(params: {
     })());
 
   try {
+    if (fullFrozen.subjectInput) {
+      // The template already holds the first turn's files.
+      const { scenario } = fullFrozen.identity;
+      const first = declaredScenarioFiles(fullFrozen.subjectInput, scenario, 1);
+      const later = declaredScenarioFiles(
+        fullFrozen.subjectInput,
+        scenario,
+        turnNumber,
+      );
+      for (const path of first.keys()) later.delete(path);
+      await writeSuppliedFiles(staged.dir, later);
+    }
     const activeSubIndices = activeSubScenariosForTurn(parsedTurns, turnNumber);
     const originalSubIndices = parsePromptSubScenarioIndices(promptText);
     const activeSubLabels =

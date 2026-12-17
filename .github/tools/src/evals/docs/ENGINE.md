@@ -341,6 +341,39 @@ when no case in the same call has a second turn. A scenario or case the bank has
 The file is part of the packet's bank identity and of the skill's content digest. Subjects and their packet reader never
 see it, only the text rendered from it. `evals audit --skill <name>` prints that text.
 
+##### Files a case supplies
+
+A case that asks its subject to read a document, a diff or a source file declares the file with `%% file <path>`,
+followed by one fenced block holding its contents:
+
+````text
+%% case
+
+### Custom glossary pointer
+
+`AGENTS.md` names `docs/domain/terms.md` as the glossary.
+
+%% file docs/domain/terms.md
+
+```
+**Capture**: the request that moves authorized funds to the merchant.
+```
+
+%% turn
+
+What does "hold" mean for a payment here?
+````
+
+The file is staged at `_files/case-<n>/<path>`, where `<n>` is the case's position in its scenario, and the subject is
+served that path with the case. A file declared before a case's first `%% turn` comes with every turn. One declared
+after a `%% turn` is neither named nor staged until that turn. A chunked call stages only its own cases' files, and the
+grader gets every file the subject had. This works the same for controlled and legacy packets, because both carry the
+declared input.
+
+Before a `cycle` or `run` calls a provider, it warns about each assertion that says the subject reads a file, such as
+`Reads \`docs/domain/terms.md\``, when the case supplies no file at that path. The check reads assertion wording, so it can miss a read and it can flag a path nobody has to open. Where a case should not supply the file, for example because it grades reading the file at another revision, say why with `%%
+unsupplied <path>` and the reason. A test keeps the development banks free of these warnings.
+
 To convert a bank, run `node .github/tools/src/evals/scripts/declare-subject-input.ts .github/evals/skills/<name>.md`.
 It writes the file only if every served view keeps its words at each chunk size it checks, and it prints no bank text.
 
@@ -2172,8 +2205,8 @@ Read what the subject is shown. This calls no provider:
 node .github/tools/src/evals/cli/main.ts audit --skill diagnose --scenario edge
 ```
 
-The output has one block per subject call and turn, split the way a run splits the scenario. Anything in it that states
-or implies the expected answer is a leak.
+The output has one block per subject call and turn, split the way a run splits the scenario, and one per file a call
+supplies. Anything in it that states or implies the expected answer is a leak.
 
 Then see what passes without the skill. Run one scenario as a `without_skill` control on a cheap model and audit the
 result. `audit --results` also reads the controls of a cycle run with `--baseline none`.

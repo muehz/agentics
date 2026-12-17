@@ -163,3 +163,18 @@ test("formatCycleMilestone renders UTC-timestamped staging and unit completion l
     "[03:04:05Z] completed without_skill/edge (3/8, failed, 9.0s)\n",
   );
 });
+
+test("formatCycleMilestone renders one timestamped warning per unsupplied read, with control characters escaped", () => {
+  const now = new Date("2026-11-25T03:04:05Z");
+  assert.equal(
+    formatCycleMilestone(
+      {
+        kind: "unsupplied-reads",
+        warnings: ["edge: D-1 needs a.md", "edge: D-2 needs b\u001b.md"],
+      },
+      false,
+      now,
+    ),
+    "[03:04:05Z] warning: edge: D-1 needs a.md\n[03:04:05Z] warning: edge: D-2 needs b\\x1b.md\n",
+  );
+});

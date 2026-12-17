@@ -140,6 +140,14 @@ export async function run(argv: string[], io: Io): Promise<number> {
         );
         printed++;
       }
+      for (const [path, content] of call.files ?? [])
+        io.stdout.write(
+          encodeByteString(
+            terminalText(
+              `===== ${name}, file ${path}\n${content.replace(/\s+$/, "")}\n\n`,
+            ),
+          ),
+        );
     }
   }
   if (printed === 0)
