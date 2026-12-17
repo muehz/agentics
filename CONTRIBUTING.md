@@ -59,11 +59,11 @@ Scripts under `skills/*/scripts/` run on consumers' machines and must not depend
 | `git`                             | Everything                                                                        | The maintainer CLI is Node and needs no POSIX shell, so it runs on Windows; `cloud-setup.sh` is the one maintainer shell script and runs on Linux and macOS        |
 | At least one host CLI             | Trying your change in a real session                                              | `claude`, `copilot`, `codex`, or `agy`; the maintainer CLI detects whichever are installed                                                                         |
 | Go toolchain (see `go.mod` files) | Hook checks and TypeScript test fixtures                                          | `hooks/go` is the only Go module and takes no external module; the tools script tests need its pinned Go version on `PATH`                                         |
-| Node.js >= 26.12.1                | The maintainer CLI, `npm install`, prettier, release, tools and eval engine tests | Exact tool versions are pinned by `package.json` + `package-lock.json`                                                                                             |
+| Node.js >= 26.13.1                | The maintainer CLI, `npm install`, prettier, release, tools and eval engine tests | Exact tool versions are pinned by `package.json` + `package-lock.json`                                                                                             |
 | npm >= 12.2.2                     | `npm install`, `npm ci`                                                           | Node 26 bundles npm 11, so run `npm install --global npm@12.2.2` after installing Node                                                                             |
 | Installed packages                | `--validate`, `--validate --fast`, tools, and eval engine                         | Run `npm ci --ignore-scripts` or `npm install` at the repository root; this single install provides everything, including `semantic-release` for the release tests |
 
-The maintainer CLI and eval engine run their TypeScript entrypoints directly on Node `>= 26.12.1` with no build step.
+The maintainer CLI and eval engine run their TypeScript entrypoints directly on Node `>= 26.13.1` with no build step.
 
 The one dependency install step is `npm install`. It installs the pinned formatting toolchain (`husky`, `lint-staged`,
 `prettier`), the Stryker mutation-testing toolchain, and the packages validation, tools, and the eval engine need
@@ -767,7 +767,7 @@ after editing.
 Tool versions are pinned inline on purpose so an upstream release cannot turn a passing pull request red on its own.
 Roll them forward deliberately, in a requirements review.
 
-Node 26.12.1 bundles npm 11, and `engines.npm` requires npm 12. Every job that runs `npm` or `npx` therefore installs
+Node 26.13.1 bundles npm 11, and `engines.npm` requires npm 12. Every job that runs `npm` or `npx` therefore installs
 the pinned npm 12 straight after `setup-node` (`npm install --global --ignore-scripts npm@12.2.2`).
 `ci-workflow.test.ts` fails when a job runs npm without that step, or when the pinned version differs from
 `engines.npm`. A change to the version updates `package.json`, the workflows, and the recompiled `release.lock.yml`

@@ -87,7 +87,7 @@ for (const [file, prepare, stage] of [
         "ref: ${{ github.sha }}",
         /prepared target/,
       ],
-      ["node-version: 26.12.1", "node-version: latest", /pin maintainer Node/],
+      ["node-version: 26.13.1", "node-version: latest", /pin maintainer Node/],
       ["command: verify", "command: context", /bundle verification/],
       ["assets: release-assets", "assets: rebuilt", /bundle verification/],
     ] as const) {

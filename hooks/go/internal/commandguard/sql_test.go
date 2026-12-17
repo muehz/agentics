@@ -284,7 +284,7 @@ func TestSQLMalformedAndEmptyInvocationsHaveNoCandidates(t *testing.T) {
 // of about 100 KB would then outlast the hook timeout, after which a host may
 // run the tool without the deny.
 func TestSQLReadersAreLinear(t *testing.T) {
-	const bound = time.Second
+	const bound = raceSlowdown * time.Second
 	for _, c := range []struct {
 		name, command, repeat, tail string
 		count                       int
