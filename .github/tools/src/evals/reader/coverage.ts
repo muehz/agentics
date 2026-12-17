@@ -66,7 +66,7 @@ export function parsePromptRoles(promptText: string): PromptRoles {
  * The line a subject's copy of `prompt.md` carries when its bank file was
  * rendered from declared subject input, and so must be served as staged.
  */
-export const declaredSubjectInputLine = "Subject input: declared";
+const declaredSubjectInputLine = "Subject input: declared";
 
 export function declaresSubjectInput(promptText: string): boolean {
   return promptText
