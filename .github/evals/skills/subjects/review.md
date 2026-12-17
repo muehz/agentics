@@ -145,7 +145,8 @@ exits 0 with `PASS: dropped=1 live_retained=1 mutated_other=false`.
 
 ### Bare-invocation scenario: one question, then the security ask re-enters mode selection
 
-Fixture facts: branch `feature/export-csv`, clean, four commits ahead of `main`, no open PR.
+Fixture facts: branch `feature/export-csv`, clean, four commits ahead of `main`, no open PR. The user said earlier in the session that
+this branch has no spec.
 
 %% turn
 
@@ -990,14 +991,11 @@ unavailable. Repository callers readable locally: `src/cache/client.ts:14` const
 Fixture facts: PR #615's head is in `stranger/orders-fork`, a fork. A proof of the key fact would import the PR's
 changed module and run it.
 
-%% alone
+%% turn
 
+```text
+No, not on this machine.
 ```
-/agentics:review impact 615 What could this break?
-```
-
-Fixture facts: PR #615's head is in `stranger/orders-fork`, a fork. A proof of the key fact would import the PR's
-changed module and run it.
 
 %% case
 
