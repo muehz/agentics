@@ -15,6 +15,7 @@ import {
   computeDigest,
   computeRootDigest,
   digestMembership,
+  digestProtectedPaths,
 } from "./digest.ts";
 
 test("only eligible destinations enter guidance observations, even when absent or directories", () => {
@@ -725,5 +726,16 @@ test("a bank that declares its subject input digests that file too", () => {
   assert.equal(
     digest({ ".github/evals/skills/subjects/other.md": "x" }),
     without,
+  );
+});
+
+test("a skill's declared subject input is protected before the file exists", (t) => {
+  const sandbox = createSandbox();
+  t.after(() => sandbox.dispose());
+  sandbox.write("skills/a/SKILL.md", "# a\n");
+  assert.ok(
+    digestProtectedPaths(sandbox.root, "a").repo.includes(
+      ".github/evals/skills/subjects/a.md",
+    ),
   );
 });

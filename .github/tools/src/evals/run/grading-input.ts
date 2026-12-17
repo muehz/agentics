@@ -136,6 +136,8 @@ function subjectInstructions(
 ): Buffer {
   const content = prompt.toString("latin1");
   let task = content
+    // Before the evaluator framing, which is matched at the start of the prompt.
+    .replace(new RegExp(`^${declaredSubjectInputLine}\r?\n`), "")
     .replace(
       /^You are (?:a READ-ONLY|an) evaluator for the Agentics [^\r\n]+? skill\. (?:Do NOT modify any files\.(?:[ \t]*\r?\n)?)?/,
       "",
@@ -146,7 +148,6 @@ function subjectInstructions(
     )
     .replace(/^Rubric: [^\r\n]*\r?\n/gm, "")
     .replace(/^Grading runner: [^\r\n]*\r?\n/gm, "")
-    .replace(new RegExp(`^${declaredSubjectInputLine}\r?\n`, "m"), "")
     .replace(
       /the pinned scenario bank, and the rubric\. Read the target, the pinned scenario bank, and the rubric\./g,
       "and the pinned scenario bank. Read the target and the pinned scenario bank.",
