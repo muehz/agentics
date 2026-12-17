@@ -183,6 +183,10 @@ A failed task blocks every task to its right on the same path.
 - **2026-12-16, execute wave 7, task-13 file scope** — task-13 also modifies `docs/ARCHITECTURE.md` and
   `.github/tools/src/evals/README.md`. Reason: reviews of waves 2 and 3 found that both describe the native workflow as
   manual only or describe the old `test-evals.yml` trigger, which this work changes.
+- **2026-12-16, execute wave 6, task-12 file scope** — task-12 also merges `origin/main`, moves this branch's new jobs to
+  main's Node 26.13.1 pin, and modifies `quality/testing/offline-probe.ts`. Reason: the user asked for main to be merged
+  before the next run, and main reads the koffi pin from the root `package.json`, which the offline probe rejected on
+  Windows and would have failed the native rehearsal.
 
 ## Documentation impact
 
