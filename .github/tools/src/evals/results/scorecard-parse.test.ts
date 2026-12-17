@@ -1377,3 +1377,53 @@ test("cross-provider retained cards require a matching subject identity", () => 
       /grading.subject/,
     );
 });
+
+test("an assertion's invalid reason parses, round-trips, and forces its grade to false", () => {
+  const assertions = (entries: readonly object[]) =>
+    card({ assertions: JSON.stringify(entries) });
+  const graded = parse(
+    assertions([
+      { id: "A1", text: "t", passed: true, evidence: "e", invalid: "" },
+      { id: "A2", text: "t", passed: true, evidence: "e", invalid: "  " },
+      { id: "A3", text: "t", passed: false, evidence: "e" },
+      {
+        id: "A4",
+        text: "t",
+        passed: true,
+        evidence: "e",
+        invalid: "The offline variant was never shown.",
+      },
+    ]),
+  );
+  assert.deepEqual(
+    graded.assertions.map((a) => [a.id, a.passed, a.invalid]),
+    [
+      ["A1", true, undefined],
+      ["A2", true, undefined],
+      ["A3", false, undefined],
+      ["A4", false, "The offline variant was never shown."],
+    ],
+  );
+
+  const serialized = marshalNormalizedScorecard(graded).toString("utf8");
+  assert.deepEqual(
+    parse(Buffer.from(serialized, "utf8")).assertions,
+    graded.assertions,
+  );
+  const json = JSON.parse(serialized) as {
+    assertions: Record<string, unknown>[];
+  };
+  assert.deepEqual(
+    json.assertions.map((a) => "invalid" in a),
+    [false, false, false, true],
+  );
+
+  refuses(
+    [null, 1, true, ["reason"]].map((invalid) => [
+      assertions([
+        { id: "A1", text: "t", passed: false, evidence: "e", invalid },
+      ]),
+      "assertions[0].invalid must be a string",
+    ]),
+  );
+});

@@ -317,3 +317,18 @@ test("negative: differing verdicts stay divergent when one lane's criterion mean
     "claude verdict is passing; codex verdict is needs-revision",
   );
 });
+
+test("negative: a lane held for bank review is incomplete and names the flagged assertions", () => {
+  const held = lane("claude", "bank-review", {
+    InvalidAssertions: [
+      { Scenario: "happy", ID: "H-2", Reason: "Not shown." },
+      { Scenario: "edge", ID: "E-3", Reason: "Answer leaked." },
+    ],
+  });
+  assert.deepEqual(classifyLanes([held, lane("codex", "passing")], 4), {
+    Status: "incomplete",
+    Reason:
+      "claude lane needs bank review: the grader marked 2 assertions invalid (happy/H-2, edge/E-3)",
+    RetestRecommended: false,
+  });
+});

@@ -1033,3 +1033,58 @@ test("negative: split criterion floor still fails when overall < 4.00 or minScen
   );
   assert.equal(passesRubricBar(4.5, 4.0, {}, []), false);
 });
+
+test("an assertion flagged invalid is neither passed nor failed and holds the lane for bank review", () => {
+  const flagged = card("edge", "codex", uniformScores(5), null, null, true);
+  flagged.assertions = [
+    { id: "E-1", text: "", passed: true, evidence: "" },
+    { id: "E-2", text: "", passed: false, evidence: "" },
+    { id: "E-3", text: "", passed: false, evidence: "", invalid: "Not shown." },
+  ];
+  const lane = aggregateLane(
+    "codex",
+    [card("happy", "codex", uniformScores(5), null, null, true), flagged],
+    AssetKind.Skill,
+  );
+  assert.deepEqual(lane.Assertions, { Passed: 2, Total: 3 });
+  assert.deepEqual(lane.ScenarioAssertions, [
+    { Scenario: "happy", Passed: 1, Total: 1 },
+    { Scenario: "edge", Passed: 1, Total: 2 },
+  ]);
+  assert.deepEqual(lane.InvalidAssertions, [
+    { Scenario: "edge", ID: "E-3", Reason: "Not shown." },
+  ]);
+  assert.equal(lane.Verdict, "bank-review");
+  assert.match(laneJSON(lane), /"InvalidAssertions":\[\{"Scenario":"edge"/);
+});
+
+test("negative: a flagged assertion is left out of its severity tier", () => {
+  const flagged = card("edge", "codex", uniformScores(5), null, null);
+  flagged.assertions = [
+    { id: "E-1", tier: "must", text: "", passed: true, evidence: "" },
+    {
+      id: "E-2",
+      tier: "should",
+      text: "",
+      passed: false,
+      evidence: "",
+      invalid: "Not shown.",
+    },
+  ];
+  const lane = aggregateLane("codex", [flagged], AssetKind.Skill);
+  assert.deepEqual(lane.AssertionsByTier, {
+    Must: { Passed: 1, Total: 1 },
+    Should: { Passed: 0, Total: 0 },
+  });
+});
+
+test("negative: a lane with no flagged assertions carries no bank review fields", () => {
+  const lane = aggregateLane(
+    "codex",
+    [card("happy", "codex", uniformScores(5), null, null, true, false)],
+    AssetKind.Skill,
+  );
+  assert.equal(lane.Verdict, "passing");
+  assert.equal("InvalidAssertions" in lane, false);
+  assert.doesNotMatch(laneJSON(lane), /InvalidAssertions/);
+});

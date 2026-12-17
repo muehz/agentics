@@ -7,7 +7,7 @@ import {
   decodeByteString,
   encodeByteString,
 } from "../../encoding/byte-string.ts";
-import { terminalLiteral } from "../../encoding/text.ts";
+import { oneLine, terminalLiteral } from "../../encoding/text.ts";
 import { defaultScenarios } from "../../cycle/config.ts";
 import { resolveRepoPaths } from "../../repo/paths.ts";
 import {
@@ -402,6 +402,15 @@ export async function printLanes(
       out.push(
         `\n${lane.Provider} adjudicated assertions: ${formatAssertions(lane.AdjudicatedAssertions)} (separate from grader scores and comparisons)\n`,
       );
+    if (lane.InvalidAssertions !== undefined) {
+      out.push(
+        `\n${lane.Provider} bank review: assertions marked invalid and left out of the counts\n`,
+      );
+      for (const item of lane.InvalidAssertions)
+        line(
+          `  ${item.Scenario}/${terminalLiteral(item.ID)}: ${terminalLiteral(oneLine(item.Reason))}`,
+        );
+    }
     if (lane.Assertions.Total === 0) continue;
     out.push(
       `\n${lane.Provider} assertions: ${formatAssertionsWithTier(lane.Assertions, lane.AssertionsByTier, true)}\n`,

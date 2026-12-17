@@ -2073,6 +2073,7 @@ async function runChunkedScenario(params: {
     length: chunks.length,
   });
   let firstError: Error | null = null;
+  let bankReviewError: Error | null = null;
   const withReader = Boolean(selection.readerLog && selection.mcpConfig);
 
   const executeOneChunk = async (
@@ -2332,7 +2333,14 @@ async function runChunkedScenario(params: {
           // Per-chunk failure record is best-effort; parent writes the canonical failure record.
         }
       }
-      if (firstError === null) {
+      // A withheld grade says nothing about the other chunks, which still
+      // run and retain their evidence. Every other failure stops them.
+      if (failures.length === 1 && isBankReview(cause)) {
+        if (bankReviewError === null) {
+          bankReviewError = chunkErr;
+          if (firstError === null) onPhase(chunkPhase);
+        }
+      } else if (firstError === null) {
         firstError = chunkErr;
         onPhase(chunkPhase);
         chunkAbort.abort(chunkErr);
@@ -2383,6 +2391,7 @@ async function runChunkedScenario(params: {
   if (parent.aborted) {
     throw new Failure(FailureKind.Cancelled, new Error("run cancelled"));
   }
+  if (bankReviewError !== null) throw bankReviewError;
 
   onPhase("chunk aggregation");
   const chunkInputs: ChunkScorecardInput[] = [];
@@ -2482,6 +2491,33 @@ async function runChunkedScenario(params: {
   };
 }
 
+/** A grade refused because the grader found a bank problem that no single assertion can carry. */
+class BankReviewError extends Error {}
+
+function isBankReview(error: unknown): boolean {
+  for (let value = error; value instanceof Error; value = value.cause)
+    if (value instanceof BankReviewError) return true;
+  return false;
+}
+
+/**
+ * Selects the bank feedback entries that withhold the whole grade. An entry
+ * that names an assertion the grader marked invalid is already recorded on
+ * that assertion.
+ */
+function withholdingFeedback(card: Scorecard): string[] {
+  const invalid = card.assertions
+    .filter((a) => a.invalid !== undefined)
+    .map((a) => a.id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const entries = card.bankFeedback?.unverifiableAssertions ?? [];
+  if (invalid.length === 0) return entries;
+  const named = new RegExp(
+    `(?<![\\w-])(?:${invalid.join("|")})(?![\\w-])`,
+    "u",
+  );
+  return entries.filter((entry) => !named.test(entry));
+}
+
 async function readGrade(
   request: Pick<
     ProviderRequest,
@@ -2529,9 +2565,9 @@ function parseLaneOutput(
     );
     // Keep the historical parser and other consumers unchanged. Reject only
     // new run/cycle cards, before any chunk or lane can publish a judgment.
-    const blocked = card.bankFeedback?.unverifiableAssertions;
-    if (blocked?.length) {
-      throw new Error(
+    const blocked = withholdingFeedback(card);
+    if (blocked.length) {
+      throw new BankReviewError(
         `grade withheld for bank review: ${quoteDiagnostic(blocked.join(" | ").slice(0, 500))}`,
       );
     }

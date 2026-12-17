@@ -469,23 +469,25 @@ export async function evaluateWorkspaceChecks(
 }
 
 /**
- * Refuses a grader scorecard that marks an assertion `passed: true` when a
- * deterministic workspace check mapped to that `assertion_id` failed.
+ * Refuses a grader scorecard that marks an assertion `passed: true` or invalid
+ * when a deterministic workspace check mapped to that `assertion_id` failed.
  */
 export function workspaceClaimError(
   card: Scorecard,
   checks: readonly WorkspaceCheckResult[],
 ): Error | null {
-  const passed = new Set<string>();
+  const claimed = new Map<string, string>();
   for (const a of card.assertions) {
-    if (a.passed) passed.add(a.id);
+    if (a.invalid !== undefined) claimed.set(a.id, "marked invalid");
+    else if (a.passed) claimed.set(a.id, "passed");
   }
   for (const check of checks) {
     const id = check.assertion_id ?? check.id;
-    if (!passed.has(id)) continue;
+    const claim = claimed.get(id);
+    if (claim === undefined) continue;
     if (!check.passed) {
       return new Error(
-        `workspace assertion ${id} passed in scorecard but deterministic check ${check.kind} (${check.target}) failed: ${check.detail}`,
+        `workspace assertion ${id} ${claim} in scorecard but deterministic check ${check.kind} (${check.target}) failed: ${check.detail}`,
       );
     }
   }

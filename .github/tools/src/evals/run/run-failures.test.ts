@@ -1255,7 +1255,9 @@ test("bank review withholds unexercised assertions without retry or automatic cr
       else {
         assert.match(bank, /cached/);
         assert.match(prompt, /subject-turns\.json/);
-        assert.match(prompt, /UNEXERCISED:/);
+        assert.match(prompt, /set that assertion's invalid to "UNEXERCISED:/);
+        assert.match(prompt, /set its invalid to "LEAKED:/);
+        assert.match(prompt, /\{id, text, passed, invalid, evidence\}/);
         assert.match(prompt, /one cited reason per criterion/i);
         assert.match(prompt, /substantive repair/i);
         assert.match(prompt, /physical line/i);
@@ -1293,6 +1295,117 @@ test("bank review withholds unexercised assertions without retry or automatic cr
     assert.equal(transport.requests.length, 2);
     assert.equal(kindOf(result.err), FailureKind.Scorecard);
     assert.match(result.err!.message, /bank review.*V-1/);
+    assert.equal(f.published.length, 0);
+  }
+});
+
+test("one assertion marked invalid keeps the grades of the others", async (t) => {
+  for (const unverifiable of [
+    [],
+    ["UNEXERCISED: V-2 offline variant not shown."],
+  ]) {
+    const f = lane(t, "copilot");
+    f.selection.inventory = new Map([
+      ["V-1", "Reports the draft status."],
+      ["V-2", "Uses the cached draft offline."],
+    ]);
+    const { transport, requests } = fake((_, i) => ({
+      text:
+        i === 0
+          ? "Draft checked."
+          : cardBody("copilot", {
+              assertions: [
+                {
+                  id: "V-1",
+                  text: "Reports the draft status.",
+                  passed: true,
+                  evidence: "Turn 1 reports it.",
+                  invalid: "",
+                },
+                {
+                  id: "V-2",
+                  text: "Uses the cached draft offline.",
+                  passed: false,
+                  evidence: "No offline request in any turn.",
+                  invalid: "The offline variant was never shown.",
+                },
+              ],
+              bank_feedback: { unverifiable_assertions: unverifiable },
+            }),
+    }));
+    const result = await runFixture(
+      live(),
+      f.selection,
+      f.dir,
+      plainPrompt,
+      0n,
+      { transport },
+    );
+    assert.equal(result.err, null, result.err?.message ?? "");
+    assert.equal(requests.length, 2);
+    assert.equal(f.published.length, 1);
+    assert.deepEqual(
+      f.published[0]!.card.assertions.map((a) => [a.id, a.passed, a.invalid]),
+      [
+        ["V-1", true, undefined],
+        ["V-2", false, "The offline variant was never shown."],
+      ],
+    );
+  }
+});
+
+test("negative: bank feedback naming no assertion marked invalid still withholds the grade", async (t) => {
+  for (const entry of [
+    "UNEXERCISED: V-1 status request not shown.",
+    "The whole case is missing its setup.",
+    "UNEXERCISED: V-20 is a different id.",
+    "UNEXERCISED: V-2-b is a different id.",
+  ]) {
+    const f = lane(t, "copilot");
+    f.selection.inventory = new Map([
+      ["V-1", "Reports the draft status."],
+      ["V-2", "Uses the cached draft offline."],
+    ]);
+    const { transport } = fake((_, i) => ({
+      text:
+        i === 0
+          ? "Draft checked."
+          : cardBody("copilot", {
+              assertions: [
+                {
+                  id: "V-1",
+                  text: "Reports the draft status.",
+                  passed: true,
+                  evidence: "Turn 1 reports it.",
+                },
+                {
+                  id: "V-2",
+                  text: "Uses the cached draft offline.",
+                  passed: false,
+                  evidence: "No offline request in any turn.",
+                  invalid: "The offline variant was never shown.",
+                },
+              ],
+              bank_feedback: {
+                unverifiable_assertions: [
+                  "UNEXERCISED: V-2 offline variant not shown.",
+                  entry,
+                ],
+              },
+            }),
+    }));
+    const result = await runFixture(
+      live(),
+      f.selection,
+      f.dir,
+      plainPrompt,
+      0n,
+      { transport },
+    );
+    assert.equal(kindOf(result.err), FailureKind.Scorecard, entry);
+    assert.match(result.err!.message, /withheld for bank review/);
+    assert.ok(result.err!.message.includes(entry), result.err!.message);
+    assert.doesNotMatch(result.err!.message, /offline variant not shown/);
     assert.equal(f.published.length, 0);
   }
 });

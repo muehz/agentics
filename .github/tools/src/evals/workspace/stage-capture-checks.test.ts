@@ -470,6 +470,23 @@ test("negative: deterministic assertions fail when required files are missing, f
     ],
   } as unknown as Scorecard;
   assert.equal(workspaceClaimError(honestCard, results), null);
+
+  // A deterministic failure cannot be set aside as unjudgeable.
+  const excusedCard = {
+    assertions: [
+      {
+        id: "A-locked",
+        text: "locked stays unchanged",
+        passed: false,
+        invalid: "The prerequisite was never shown.",
+        evidence: '"modified"',
+      },
+    ],
+  } as unknown as Scorecard;
+  assert.match(
+    workspaceClaimError(excusedCard, results)!.message,
+    /A-locked marked invalid.*file-unchanged/,
+  );
 });
 
 test("negative security: symlinks and .git inside fixtures are strictly rejected during staging", async (t) => {

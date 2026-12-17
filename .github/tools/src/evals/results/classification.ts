@@ -54,7 +54,13 @@ export function classifyLanes(
       issues.push(
         `${provider} lane has missing cards: ${lane.Missing.join(", ")}`,
       );
-    if (lane.Verdict !== "passing" && lane.Verdict !== "needs-revision")
+    if (lane.InvalidAssertions !== undefined) {
+      const invalid = lane.InvalidAssertions;
+      const ids = invalid.map((a) => `${a.Scenario}/${a.ID}`).join(", ");
+      issues.push(
+        `${provider} lane needs bank review: the grader marked ${invalid.length} ${invalid.length === 1 ? "assertion" : "assertions"} invalid (${ids})`,
+      );
+    } else if (lane.Verdict !== "passing" && lane.Verdict !== "needs-revision")
       issues.push(
         `${provider} lane has invalid or incomplete verdict ${quoteDiagnostic(lane.Verdict)}`,
       );

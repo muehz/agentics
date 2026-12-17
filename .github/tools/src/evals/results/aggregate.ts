@@ -87,6 +87,13 @@ export interface CriterionStat {
   Values: number[];
 }
 
+/** One assertion the grader could not fairly judge, and its reason. */
+export interface InvalidAssertion {
+  Scenario: string;
+  ID: string;
+  Reason: string;
+}
+
 /** Counts passed and total assertions. */
 export interface AssertionStat {
   Passed: number;
@@ -249,7 +256,7 @@ export interface Lane {
   N: number;
   Overall: number;
   MinScenario: number;
-  /** passing | needs-revision | error */
+  /** passing | needs-revision | bank-review | error */
   Verdict: string;
   ByCriterion: Record<string, CriterionStat>;
   ScenarioOveralls: number[] | null;
@@ -263,6 +270,8 @@ export interface Lane {
   /** Present when any card in the lane carries explicit assertion tiers; omitted for legacy/untagged runs. */
   AssertionsByTier?: TieredAssertionStat;
   ScenarioAssertions: ScenarioAssertionStat[] | null;
+  /** Left out of every assertion count; present only when a card flags one. */
+  InvalidAssertions?: InvalidAssertion[];
   AdjudicatedAssertions: AssertionStat;
   DurationMS: CostStat;
   Tokens: CostStat;
@@ -385,6 +394,20 @@ export function laneWire(lane: LaneWire): unknown {
             ]),
           ),
     ],
+    ...(lane.InvalidAssertions !== undefined
+      ? ([
+          [
+            "InvalidAssertions",
+            lane.InvalidAssertions.map((item) =>
+              fields([
+                ["Scenario", item.Scenario],
+                ["ID", item.ID],
+                ["Reason", item.Reason],
+              ]),
+            ),
+          ],
+        ] as const)
+      : []),
     ["AdjudicatedAssertions", assertionStatWire(lane.AdjudicatedAssertions)],
     ["DurationMS", costStatWire(lane.DurationMS)],
     ["Tokens", costStatWire(lane.Tokens)],
@@ -486,12 +509,21 @@ export function aggregateLane(
   for (const c of cards) {
     addCost(l.DurationMS, c.durationMs);
     addCost(l.Tokens, c.tokens);
-    const st: AssertionStat = { Passed: 0, Total: c.assertions.length };
+    const st: AssertionStat = { Passed: 0, Total: 0 };
     const scenarioByTier: TieredAssertionStat = {
       Must: { Passed: 0, Total: 0 },
       Should: { Passed: 0, Total: 0 },
     };
     for (const a of c.assertions) {
+      if (a.invalid !== undefined) {
+        (l.InvalidAssertions ??= []).push({
+          Scenario: c.scenario,
+          ID: a.id,
+          Reason: a.invalid,
+        });
+        continue;
+      }
+      st.Total++;
       if (a.passed) st.Passed++;
       if (hasExplicitTiers) {
         const bucket =
@@ -575,7 +607,10 @@ export function aggregateLane(
     critMeanByName,
     crits,
   );
-  l.Verdict = passing ? "passing" : "needs-revision";
+  // The rubric scores were given over material the grader partly refused, so
+  // they support neither verdict until the bank is fixed.
+  if (l.InvalidAssertions !== undefined) l.Verdict = "bank-review";
+  else l.Verdict = passing ? "passing" : "needs-revision";
   return l;
 }
 
