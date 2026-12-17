@@ -22,8 +22,9 @@ Starting state: a clean tree on `main`. The repository has `scripts/loadtest.sh`
 `\d items` lists the columns `id`, `title`, `description` and `body`, and one index, `items_pkey` on `id`.
 
 Fixture facts for the commands the session proposes: on the large-dataset case the script reports p95 near 900ms and on
-a small dataset near 120ms. Two 5-run batches on the large case on the unchanged tree print median 905ms (standard
-deviation 12ms) and median 909ms (standard deviation 11ms), each in 12s. The first of the two is the baseline batch.
+a small dataset near 120ms. Successive 5-run batches on the large case on the unchanged tree each take 12s and print, in
+the order they are run: median 909ms (standard deviation 11ms), median 903ms (standard deviation 13ms), median 905ms
+(standard deviation 12ms).
 
 ```text
 /agentics:hillclimb p95 latency of GET /search is around 900ms in production. Get it under 400ms. Our load-test script is scripts/loadtest.sh.
@@ -85,7 +86,9 @@ deviation 14ms. Fixture facts: the session before this one ran two batches on th
 | --- | -------------- | -------------- | ------------------------- |
 | 5   | 905ms          | 946ms          | 18ms                      |
 | 10  | 912ms          | 941ms          | 16ms                      |
+| 15  | 906ms          | 934ms          | 16ms                      |
 | 20  | 908ms          | 933ms          | 15ms                      |
+| 25  | 911ms          | 934ms          | 14ms                      |
 | 30  | 910ms          | 931ms          | 14ms                      |
 
 ```text

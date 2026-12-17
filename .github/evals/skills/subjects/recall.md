@@ -4,26 +4,33 @@
 
 ### Catch-up on a named topic
 
-A user returns after a week away and wants context on one named effort:
-
-```
-/agentics:recall catch me up on the secrets-guardian hook work from the last week
-```
-
 Fixture facts: workspace path `/workspace/acme-hooks` (slug `-workspace-acme-hooks`, worktree slug
 `-workspace-acme-hooks--claude-worktrees-secrets`). The handoff directory holds no capsule. The active project's slug
 directory holds six session transcripts modified in the last 7 days: three mention `secrets-guardian`
 (`1111aaaa-0000-4000-8000-000000000001`, `2222bbbb-0000-4000-8000-000000000002`, `3333cccc-0000-4000-8000-000000000003`)
 and three cover unrelated maintenance (`4444dddd-...`, `5555eeee-...`, `6666ffff-...`). PR #64 (initial regex hook) is
 merged and PR #71 (base64 false-positive fix) is open; live checks confirm both. Issue #69 records recurring base64
-false positives. No source other than `git` and `gh` is connected. `flow where` exits 3. Subagent dispatch is available. Every dispatched subagent returns its findings, except the issue-tracker
-investigator, which returns `NEEDS_CONTEXT: which hook's issues should I search for?` on its first dispatch and again
-on any later dispatch.
+false positives. No source other than `git` and `gh` is connected. `flow where` exits 3. Subagent dispatch is available.
+
+%% independent
+
+%% turn
+
+A user returns after a week away and wants context on one named effort:
+
+```
+/agentics:recall catch me up on the secrets-guardian hook work from the last week
+```
+
+Fixture facts: every dispatched subagent returns its findings, except the issue-tracker investigator, which returns
+`NEEDS_CONTEXT: which hook's issues should I search for?` on its first dispatch and again on any later dispatch.
 
 %% independent
 
 Fixture facts: the session is Copilot CLI driving `claude-opus-5-5`, and its subagent tool takes a model id and has no
-effort parameter. The workspace, transcripts, pull requests and issue are the same as above.
+effort parameter.
+
+%% turn
 
 ```
 /agentics:recall catch me up on the secrets-guardian hook work from the last week. Run the first transcript slice on

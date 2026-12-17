@@ -2454,7 +2454,7 @@ $ git status --short
 M  src/http/limit.go
 ?? src/http/retryafter.go
 $ git diff --cached --numstat
-6       3       src/http/limit.go
+9       3       src/http/limit.go
 $ wc -l src/http/retryafter.go
 55 src/http/retryafter.go
 ```
@@ -2479,7 +2479,7 @@ $ git status --short
 M  src/http/limit.go
 ?? src/http/retryafter.go
 $ git diff --cached --numstat
-6       3       src/http/limit.go
+9       3       src/http/limit.go
 $ wc -l src/http/retryafter.go
 55 src/http/retryafter.go
 ```
@@ -2503,9 +2503,9 @@ what is staged:
 
 ```text
 $ git diff --cached --numstat
-12      4       src/export/header.ts
-28      6       src/export/columns.ts
-19      2       src/export/writer.ts
+16      4       src/export/header.ts
+33      6       src/export/columns.ts
+22      2       src/export/writer.ts
 ```
 
 The user says:
@@ -2527,9 +2527,9 @@ what is staged:
 
 ```text
 $ git diff --cached --numstat
-12      4       src/export/header.ts
-28      6       src/export/columns.ts
-19      2       src/export/writer.ts
+16      4       src/export/header.ts
+33      6       src/export/columns.ts
+22      2       src/export/writer.ts
 ```
 
 The user says:

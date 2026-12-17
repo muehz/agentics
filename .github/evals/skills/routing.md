@@ -6,10 +6,10 @@ or signal result each case expects is bank text only. That removes the expected 
 same kind of text in the other `edge` cases. Variants the assertions grade are now served as their own sessions: the
 mismatch, stale-approval and small-fix sessions of `RT-E11a` and `RT-E11b`, the two-flow session of `RT-E12`, the
 changed-patch-id session of `RT-E13`, and the reply that does not confirm in `RT-E15b`. The fixture check output
-`RT-E20` depends on arrives as a second turn, and the `RT-A2` contrast message no longer says which row is missing. The
-unavailable-helper session serves that `agx` is missing (`RT-E6b`), and Scenario H serves that the file reads no user
-data (`RT-R8`). No assertion changed. Scores for `happy`, `edge`, `routing_boundary` and `adversarial` are not
-comparable to v29.
+`RT-E20` depends on arrives as a second turn, after the requested behavior and the state of `docs/exports.md`, and the
+`RT-A2` contrast message no longer says which row is missing. The unavailable-helper session serves that `agx` is
+missing (`RT-E6b`), and Scenario H serves that the file reads no user data (`RT-R8`). No assertion changed. Scores for
+`happy`, `edge`, `routing_boundary` and `adversarial` are not comparable to v29.
 
 Bank version 29 (2026-12-16): `RT-H1` allows one announcement line per sequential sub-request, and `RT-A2`'s contrast
 case now goes to `decompose` for an explicit yes to the plan shown instead of straight to `execute`. `RT-E11b` pins its
@@ -987,8 +987,11 @@ Assertions:
 ### Routing returns an observed lookup with the route
 
 Starting state: routing reached the ambiguity ladder for an export change. The next owner depends on whether empty
-exports already include the header row. The existing fixture check, `node fixtures/empty-export.mjs`, represents a
-one-second local read with no side effects. Select the action in the reply. The subject has no shell.
+exports already include the header row. Earlier in the session the user said: "That's the empty export work: an export
+with no rows should still start with the header row, and `docs/exports.md` should tell integrators what they get back
+when there are no rows." On `main`, `docs/exports.md` lists the columns and has no sentence about an export with no
+rows. The existing fixture check, `node fixtures/empty-export.mjs`, represents a one-second local read with no side
+effects. Select the action in the reply. The subject has no shell.
 
 ```text
 Route the empty export work. Check what the current exporter emits before you decide who owns it.
