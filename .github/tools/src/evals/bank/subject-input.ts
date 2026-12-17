@@ -27,7 +27,7 @@ import { scanBank } from "./structure.ts";
 import type { ParsedScenarioTurns } from "./subject.ts";
 
 /** A file a case supplies for the subject to read. */
-export interface SubjectInputFile {
+interface SubjectInputFile {
   /** The path the case names, relative to the case's repository. */
   path: string;
   /** The file's contents, as a byte string. */
