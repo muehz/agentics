@@ -309,6 +309,33 @@ test("named report paths merge like a directory of reports", (t) => {
   );
 });
 
+test("a report named twice is rejected, however its path is spelled", (t) => {
+  const f = fixture(t, valid);
+  const fast = path.join(f.input, "fast.lcov");
+  for (const again of [fast, [f.input, ".", "fast.lcov"].join(path.sep)]) {
+    fs.mkdirSync(f.out, { recursive: true });
+    fs.writeFileSync(path.join(f.out, "lcov.info"), "stale");
+    fs.writeFileSync(path.join(f.out, "summary.md"), "stale");
+    const args = [
+      "--report",
+      fast,
+      "--report",
+      again,
+      "--expect",
+      "2",
+      "--commit",
+      SHA,
+      "--root",
+      f.root,
+      "--out",
+      f.out,
+    ];
+    assert.equal(f.run({ args }), 1, again);
+    assert.match(f.errors.join("\n"), /duplicate report: .*fast\.lcov/);
+    assert.deepEqual(fs.readdirSync(f.out), []);
+  }
+});
+
 test("an empty report is rejected", (t) => {
   for (const text of ["", "  \n\n"])
     assertRejected(

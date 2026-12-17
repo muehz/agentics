@@ -1037,6 +1037,38 @@ test("an engine target may run only its own listed tests", (t) => {
   );
 });
 
+for (const kind of ["sources", "tests"] as const)
+  test(`an engine record is bound to its targets' ${kind}, not only their ids`, (t) => {
+    const create = () =>
+      createWeeklyRecord(engineMatrix(t).dir, env, undefined, noGit, evals);
+    const prior = create();
+    // A target's files must exist on disk, so the selection changes by dropping one.
+    const files = ENGINE_TARGETS.find(({ id }) => id === "evals-record")![
+      kind
+    ] as string[];
+    const dropped = files.pop()!;
+    t.after(() => files.push(dropped));
+    const current = create();
+    assert.deepEqual(current.issues, []);
+    assert.deepEqual(current.targets, prior.targets);
+    assert.equal(comparable(current, prior), false);
+    assert.throws(
+      () => parseWeeklyRecord(prior, evals),
+      /incompatible weekly format, targets or settings/,
+    );
+    assert.deepEqual(parseWeeklyRecord(current, evals), current);
+  });
+
+test("the default roster's settings carry no engine selection", (t) => {
+  const record = createWeeklyRecord(matrix(t).dir, env, goList, git);
+  assert.deepEqual(Object.keys(record.settings), [
+    "gremlins",
+    "typescript",
+    "tapRunner",
+    "stryker",
+  ]);
+});
+
 test("only an engine rehearsal's current record may come from a manual dispatch", (t) => {
   const { dir, file } = engineMatrix(t);
   const record = createWeeklyRecord(dir, dispatch, undefined, noGit, rehearsal);

@@ -303,6 +303,17 @@ function reportPaths(args: Arguments): { files: string[]; problems: string[] } {
       };
     }
   }
+  // A repeated path would satisfy the count in place of an absent report and add its hits twice.
+  const seen = new Set<string>();
+  const duplicates = files.filter((file) => {
+    const resolved = path.resolve(file);
+    return seen.size === seen.add(resolved).size;
+  });
+  if (duplicates.length > 0)
+    return {
+      files: [],
+      problems: duplicates.map((file) => `duplicate report: ${file}`),
+    };
   if (files.length === args.expect) return { files, problems: [] };
   const names = files.map((file) => path.basename(file)).join(", ");
   const kind = files.length < args.expect ? "missing" : "unexpected";

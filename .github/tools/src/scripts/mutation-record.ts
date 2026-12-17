@@ -7,7 +7,11 @@ import { isDeepStrictEqual } from "node:util";
 import type { CommandRun } from "./ci-mutation-hooks.ts";
 import { EXCLUDED_TEST_FILES } from "./mutation-config-values.ts";
 import { gremlinsArgs } from "./mutation-gremlins.ts";
-import { isGremlinsSource, SOURCE_ROOTS } from "./mutation-source.ts";
+import {
+  ENGINE_TARGETS,
+  isGremlinsSource,
+  SOURCE_ROOTS,
+} from "./mutation-source.ts";
 import {
   collectWeekly,
   defaultRoster,
@@ -65,6 +69,8 @@ function settings(
     ...(roster.tools.includes("gremlins")
       ? { gremlins: gremlinsArgs("<package>", [], null, "<report>") }
       : {}),
+    // An engine target's id does not determine what it measures. Its file lists are the selection rules.
+    ...(roster.name === "evals" ? { engineTargets: ENGINE_TARGETS } : {}),
     typescript,
     tapRunner,
     // Stryker expands these defaults in the raw report. They affect which
