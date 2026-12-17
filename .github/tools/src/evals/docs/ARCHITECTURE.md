@@ -109,12 +109,19 @@ picks one mode from the diff:
   `testing/agentics.ts`, directly or through other engine files, against the repository checkout.
 - `none`: anything else. It installs no dependencies and runs no engine test.
 
+To run the `integration` tests locally, run `node .github/tools/src/scripts/ci-evals-selection.ts integration` from the
+repository root.
+
 `test-evals-native.yml` runs the engine tests on Windows and macOS. No pull request or push starts it. Validate calls it
 weekly; a manual dispatch can choose one OS, a test glob list, a timeout and a reporter. A full weekly run has four
 legs: three Windows shards (`AGENTICS_TEST_SHARD` 1/3 to 3/3) and one unsharded macOS arm64 leg (`xcode-27`). Each leg
 writes a receipt, and the inventory job checks all four against the roster. It also requires two native test files per
 OS to pass at least one test. Their tests skip on other systems, so a pass shows the platform code ran. A partial
 dispatch writes no receipts.
+
+Each leg has a 90-minute job timeout, and the inventory job runs on `ubuntu-slim` with 10 minutes. The legs run in
+parallel; in a recent green full run, each Windows shard took about 4 to 5 minutes and macOS about 3. Windows legs set
+`AGENTICS_TEST_PROCESS_CONCURRENCY=2` for the process-heavy test group. macOS keeps the `node-test.ts` defaults.
 
 Weekly mutation covers four engine targets, `evals-bank`, `evals-digest`, `evals-record` and `evals-results`, defined in
 `ENGINE_TARGETS` in `mutation-source.ts`. Each names its source files and the deterministic test files that import them;
@@ -124,6 +131,9 @@ and they reuse no saved results. To add a target, add an `ENGINE_TARGETS` entry 
 the `mutation-evals` job in `validate-mutation.yml`. The weekly comparison reads the roster from `ENGINE_TARGETS`, so
 the two lists must match.
 
+Each target is one job with a 360-minute timeout. To run one locally, pass its `id` as the area, for example
+`npm run test:mutation -- --area evals-digest`.
+
 Engine coverage (`evals-coverage` in `validate-coverage.yml`) runs `npm run test:evals` on Ubuntu with coverage and
 merges the `fast` and `heavy` group reports with `ci-evals-coverage.ts`. It runs on the events the TypeScript coverage
 runs on (schedule, dispatch, and pushes that match its paths), never on a pull request, and has no threshold. The
@@ -131,6 +141,19 @@ denominator is the inventory: the tracked `.ts` files under `src/evals/`, exclud
 file in a `testing`, `fixtures` or `scripts` directory. The summary counts the inventory files the tests loaded. The
 merged `lcov.info` keeps every loaded file, so it can include support files outside the inventory. Coverage runs on
 Ubuntu, so Windows-only code in `process/`, `storage/` and `platform/` shows as uncovered.
+
+To reproduce the report, set `AGENTICS_TEST_COVERAGE` to an absolute directory (the launcher runs from `.github/tools`)
+and merge the two group reports from the repository root:
+
+```bash
+dir=$(mktemp -d)
+AGENTICS_TEST_COVERAGE="$dir" npm run test:evals
+node .github/tools/src/scripts/ci-evals-coverage.ts --input "$dir" --expect 2 \
+  --commit "$(git rev-parse HEAD)" --root . --out "$dir/report"
+```
+
+`$dir/report` then holds `summary.md` and `lcov.info`. A failing `fast` group stops the run before `heavy`, and the
+merge rejects the missing report.
 
 ## Architectural invariants
 
