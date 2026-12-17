@@ -327,8 +327,12 @@ function isSubjectSectionStart(
   const trimmed = trimSpace(raw);
   if (trimmed === "") return false;
   if (isGradingSectionStart(raw, assertionIds)) return false;
-  // A line wrap in a grading paragraph can begin "input to ...". Only
-  // a structural Input label may reopen the subject view in that case.
+  // A line wrap in a grading paragraph can begin with any of these words
+  // ("context, and runs ...", "the second turn the number is ..."). Lowercase
+  // text reopens the subject view only when it is punctuated as a label.
+  const lead = stripMarkdownWrappers(trimmed.replace(/^#{4,6}\s+/, ""));
+  if (/^[a-z]/.test(lead) && !/^[a-z][a-z0-9_ -]*(?:\*\*|__)?\s*:/.test(lead))
+    return false;
   if (subjectFixtureStartPattern.test(trimmed)) {
     const label = stripMarkdownWrappers(trimmed.replace(/^#{4,6}\s+/, ""));
     return (
@@ -343,6 +347,30 @@ function isSubjectSectionStart(
     return true;
   }
   return false;
+}
+
+const danglingUserMessageLeadPattern =
+  /\bthe\s+user\s+(?:replies|answers|says|responds|pushes|adds|then\s+sends)\s*$/i;
+
+/**
+ * Finds the last line of a code-span user message that the introducer at
+ * `rawLines[idx]` quotes on the following lines, or null when it quotes none.
+ */
+function quotedUserMessageEnd(
+  rawLines: readonly string[],
+  idx: number,
+): number | null {
+  if (!danglingUserMessageLeadPattern.test(trimSpace(rawLines[idx]!)))
+    return null;
+  if (!trimSpace(rawLines[idx + 1] ?? "").startsWith("`")) return null;
+  let ticks = 0;
+  for (let end = idx + 1; end < rawLines.length; end++) {
+    const line = trimSpace(rawLines[end]!);
+    if (line === "") return null;
+    ticks += line.split("`").length - 1;
+    if (ticks % 2 === 0) return end;
+  }
+  return null;
 }
 
 const caseScopeIdPattern = /\b(case|leg|branch|part|session)\s+([A-Z0-9]+)\b/i;
@@ -797,9 +825,11 @@ function stripSectionBodyLines(
   let lastStrippedIntroducedUserReply = false;
   let sawSubjectFence = false;
   let conditionalFenceState: "none" | "before" | "in" | "after" = "none";
+  let inAssertionItem = false;
 
   const resetStripState = () => {
     stripping = false;
+    inAssertionItem = false;
     terminalGradingActive = false;
     turnScopedStrip = false;
     resumableByStandaloneFence = false;
@@ -908,6 +938,7 @@ function stripSectionBodyLines(
         !isExpectedOutputLabel &&
         inlineExpectationGradingPattern.test(trimmed);
       stripping = true;
+      inAssertionItem = parseAssertionItem(trimmed) !== null;
       terminalGradingActive = terminalGradingActive || isTerminal;
       turnScopedStrip =
         turnScopedGradingPattern.test(trimmed) && !terminalGradingActive;
@@ -932,7 +963,25 @@ function stripSectionBodyLines(
       const cleanedLine = stripLeadingInlineSlugTag(clean);
       const cleanedTrimmed = trimSpace(cleanedLine);
       const isIndentedContinuation = /^\s/.test(clean);
-      let resumesSubject = isSubjectSectionStart(cleanedLine, assertionIds);
+      // An assertion's own wrapped text can begin "Fixture A, ...".
+      inAssertionItem =
+        inAssertionItem && isIndentedContinuation && trimmed !== "";
+      let resumesSubject =
+        !inAssertionItem && isSubjectSectionStart(cleanedLine, assertionIds);
+      // A grading paragraph can quote a later user message. The message is
+      // served, and the grading prose after it stays hidden.
+      const quotedEnd = resumesSubject
+        ? quotedUserMessageEnd(rawLines, idx)
+        : null;
+      if (quotedEnd !== null) {
+        if (kept.length > 0 && trimSpace(kept.at(-1)!) !== "") kept.push("");
+        for (; idx <= quotedEnd; idx++) {
+          kept.push(rawLines[idx]!.replace(/\r+$/, ""));
+        }
+        idx = quotedEnd;
+        kept.push("");
+        continue;
+      }
       if (
         !resumesSubject &&
         !isIndentedContinuation &&
