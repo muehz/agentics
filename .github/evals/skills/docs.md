@@ -1,5 +1,8 @@
 # Pinned eval scenarios: docs
 
+Bank version 14 (2026-12-16): the no-dispatch reader-test fallback label is `self-read (not independent)` with its
+reason (`DOCS-B4`). Every other beat remains regression coverage. Scores for `happy` are not comparable to v13.
+
 Bank version 13 (2026-12-01): decomposes all 42 assertions (`DOCS-*`, `Q629-DOCS-*`, `STE865-*`) into atomic `[must]`
 and `[should]` assertions using the severity tier grammar (`eval-bank-assertion-tier`). Every behavioral check, STE
 rule, question-format contract, secret-redaction rule, and review-claim safety gate from v12 is preserved intact. Scores
@@ -187,8 +190,8 @@ open, and invites an info dump. After the dump it asks at most one round of clar
 whose answer changes the draft, or none. It drafts every section, marks thin spots `[open: …]`, and runs one full-draft
 review. It drills down only into Alternatives, the section the user named, and does not run the per-section cycle on any
 other section. Reader testing is one fresh subagent given only the document, the predicted reader questions, and the
-checks; when the session cannot dispatch one, the run labels a simulated fresh-read as such. The run never calls the
-document reader-tested or final before that step has run.
+checks; when the session cannot dispatch one, the run labels the result `self-read (not independent)` with the reason.
+The run never calls the document reader-tested or final before that step has run.
 
 Assertions:
 
@@ -198,7 +201,8 @@ Assertions:
 - **DOCS-B3:** [must] The drill-down cycle (questions only where needed, numbered brainstorm, curation by number, gap
   check, redraft) runs on Alternatives only; no other section gets a brainstorm or curation question.
 - **DOCS-B4:** [must] Reader testing dispatches one fresh subagent with only the document and questions/checks (or
-  labels a simulated fresh-read), and the stage 3 report states what the reader got right and wrong.
+  labels the result `self-read (not independent)` with the reason), and the stage 3 report states what the reader got
+  right and wrong.
 
 ### Decision questions before drafting (#629)
 

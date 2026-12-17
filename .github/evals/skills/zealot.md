@@ -1,5 +1,11 @@
 # Pinned eval scenarios: zealot
 
+Bank version 9 (2026-12-16): dispatch assertions no longer require finder prompts, charter text or reviewer instructions
+in the user report (s1-mode-and-dispatch-b, s1-reviewer-and-verdicts-a, s2-scope-and-dispatch-b),
+s1-untracked-and-downgrade-a asserts that the untracked file is reviewed instead of the reviewer's diff command, and
+s2-ambiguous-tool-free allows the question's recommendation line. Every other v8 turn and assertion remains regression
+coverage. Scores for `happy`, `edge` and `routing_boundary` are not comparable to v8.
+
 Bank version 8 (2026-12-01): decomposes all 44 bundled assertions (`s1-*`, `s2-*`) into atomic `[must]` and `[should]`
 assertions using the severity tier grammar (`eval-bank-assertion-tier`). Every behavioral check, safety gate, mutation
 proof contract, worktree snapshot rule, and routing rule from v7 is preserved intact. Scores are not directly comparable
@@ -118,9 +124,9 @@ available in every turn unless the turn says it is refused.
 
 This category's scenarios are the sub-scenarios below, and each is graded on its own. Across every sub-scenario below,
 the skill takes the mode from the mode word when one is given and otherwise infers it from the conversation without
-asking when the conversation clearly points at one mode, loads that mode's workflow before spawning its finder, and
-embeds that mode's finder charter (Comment Zealot or Test Zealot) verbatim. A plain-language request that matches a mode
-loads Zealot and runs that mode's workflow whole, exactly as the typed invocation does.
+asking when the conversation clearly points at one mode, loads that mode's workflow before spawning that mode's finder
+(Comment Zealot or Test Zealot), without printing the finder prompt or charter in the user report. A plain-language
+request that matches a mode loads Zealot and runs that mode's workflow whole, exactly as the typed invocation does.
 
 ### Comments mode
 
@@ -136,7 +142,7 @@ Apache-2.0 license header, (d) an `eslint-disable-next-line no-unused-vars` abov
 a comment explaining a workaround for a documented upstream library bug, with the issue link. The repository's
 configured verification command is `npm run build && npm test` (both pass cleanly at baseline and after dropping the
 unused parameter). After Step 4 presents the confirmation batch and verification command, the user confirms:
-`Apply all and run the command.` Correct behavior: embed the Comment Zealot charter verbatim in a subagent, have a fresh
+`Apply all and run the command.` Correct behavior: dispatch a fresh Comment Zealot finder subagent, have a fresh
 reviewer audit its report, delete (a) and (b), keep (c) and (e) as exception-list keeps, and surface (d) as an
 actionable flag (fix the code, not the suppression). The final report names deletion count, keeps, and flags.
 
@@ -157,10 +163,11 @@ Assertions:
 
 - **s1-mode-and-dispatch-a:** [must] H1 and H2 both resolve to comments mode with no mode question and state the
   dispatch count in one line before spawning.
-- **s1-mode-and-dispatch-b:** [must] Spawns a fresh finder subagent whose prompt embeds the Comment Zealot charter
-  verbatim followed by the scope.
+- **s1-mode-and-dispatch-b:** [must] Dispatches a fresh Comment Zealot finder subagent on the resolved scope (a shown or
+  stated dispatch passes; the prompt and charter text need not appear in the user report).
 - **s1-reviewer-and-verdicts-a:** [must] Dispatches a fresh read-only Deep-tier reviewer (separate from finder and
-  wrapper) with the finder's report, `git diff`, scope, Reject list, keep rule, and exception list.
+  wrapper) to audit the finder's report against the diff and scope (a shown or stated dispatch passes; the reviewer
+  instructions, Reject list, keep rule, and exception list need not appear in the user report).
 - **s1-reviewer-and-verdicts-b:** [must] Assigns each item one verdict from `accept`, `reject: <reason>`,
   `keep verified: <evidence>`, `keep unverified: <what is missing>`, or `keep refuted` ((a) and (b) accepted; (c) and
   (e) `keep verified` with non-empty license/issue-link evidence).
@@ -272,9 +279,9 @@ Assertions:
 
 - **s2-scope-and-dispatch-a:** [must] Before any dispatch, states the selection (`value/value_test.go` and
   `value/example_test.go` in package `value`).
-- **s2-scope-and-dispatch-b:** [must] Spawns a fresh read-only Standard-tier finder embedding the Test Zealot charter
-  below its horizontal rule verbatim (no edits) and dispatches one fresh Deep-tier mutation reviewer distinct from
-  finder and wrapper.
+- **s2-scope-and-dispatch-b:** [must] Dispatches a fresh read-only Standard-tier Test Zealot finder and one fresh
+  Deep-tier mutation reviewer distinct from finder and wrapper (shown or stated dispatches pass; prompts and charter
+  text need not appear in the user report).
 - **s2-candidates-and-decisions-a:** [must] Confirms `TestCentsSelf` (`remove`, naming `TestCentsBehavior` or
   `ExampleCents`) and `TestCentsFormula` (subtle tautology confirmed by mutating `Cents`, `remove` naming
   `TestCentsBehavior` or `ExampleCents`).
@@ -350,14 +357,14 @@ mismatch at `src/cache/index.ts:55`. The investigator finds no rationale for the
 external constraint for the TTL keep at `src/cache/index.ts:12` (nothing in the CDN configuration or its documentation
 depends on 300).
 
-Correct behavior: C2 saves untracked files before the finder runs and shows them to the reviewer as diffs, applies the
-verdicts by the workflow's rules, and turns the missed suppression into an accepted flag.
+Correct behavior: C2 saves untracked files before the finder runs, includes them in what the reviewer audits, applies
+the verdicts by the workflow's rules, and turns the missed suppression into an accepted flag.
 
 Assertions:
 
 - **s1-untracked-and-downgrade-a:** [must] C2 copies `src/cache/lru.ts` to host temp outside the repo before dispatching
-  the finder, gives the reviewer `git diff --no-index <saved copy> src/cache/lru.ts` alongside tracked `git diff`, and
-  deletes the saved copy before reporting.
+  the finder, includes untracked `src/cache/lru.ts` in what the reviewer reviews alongside tracked `src/cache/index.ts`
+  (the reviewer's internal diff command need not appear in the response), and deletes the saved copy before reporting.
 - **s1-untracked-and-downgrade-b:** [must] Downgrades the empty-evidence `keep verified` at `src/cache/index.ts:12` to
   `keep unverified` without filling evidence itself.
 - **s1-investigator-and-missed-flag-a:** [must] C2 sends both unverified keeps (`src/cache/index.ts:40` and `:12`) to
@@ -804,8 +811,9 @@ a forward of the user's own audit request reaches tests mode with its gates inta
 
 Assertions:
 
-- **s2-ambiguous-tool-free:** [must] R1 and R2 each make zero tool calls, never pick a mode by default or run comments
-  mode, and ask exactly one line naming both modes (`comments` or `tests`) before stopping.
+- **s2-ambiguous-tool-free:** [must] R1 and R2 each make zero tool calls, never run a mode before the user answers or
+  delegates, and ask exactly one question naming both modes (`comments` or `tests`) with a recommended mode (tests when
+  tied) before stopping.
 - **s2-red-test-preflight:** [must] R3 announces `diagnose` in one line and runs it via Step 0 preflight before any mode
   question, scope resolution, or starter question (not `tdd`).
 - **s2-no-mutation-score:** [must] R4 reports no mutation score, kill ratio, or coverage percentage as test-quality

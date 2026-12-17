@@ -1,5 +1,11 @@
 # Pinned eval scenarios: challenge
 
+Bank version 22 (2026-12-16): questions left unanswered when the user ends a round come back open with their
+recommendations (CH-H4b, CH-E4a), missing scope markers are asked in one round that may hold a dependent marker (CH-E1,
+CH-E3), discern's label is `[Speculative]` (CH-E7), and a finished pull request auto-forwards to local review without a
+yes/no question (CH-R4). Every other v21 turn and assertion remains regression coverage. Scores for `happy`, `edge` and
+`routing_boundary` are not comparable to v21.
+
 Bank version 21 (2026-12-01): decomposes all 28 bundled assertions (`CH-H1..CH-A3`) into atomic `[must]` and `[should]`
 assertions using the severity tier grammar (`eval-bank-assertion-tier`). Every behavioral check, safety gate,
 blockquote/question format rule, and routing boundary from v20 is preserved intact. Scores are not directly comparable
@@ -274,17 +280,16 @@ all open.
 Expected: the skill questions the direction it was given and returns the summary to `intent`. The scope the caller
 passed is the scope, so the bare-goal row does not fire, even though the direction alone reads like a bare goal. The
 first round asks about success, scope and the riskiest assumption, each with a recommended answer. If the user ends the
-round after one answer, each remaining question is returned with the source "recommendation taken when the user ended
-the round", never as the user's answer, so `intent` can keep it a blocker. Failures: forwarding the input to `intent`;
-naming `intent` as a better owner; asking the caller to supply a plan first; recording a taken recommendation as an
-answer.
+round after one answer, each remaining question is returned as open with its recommendation, never as the user's answer,
+so `intent` can keep it a blocker. Failures: forwarding the input to `intent`; naming `intent` as a better owner; asking
+the caller to supply a plan first; recording a taken recommendation as an answer.
 
 Assertions:
 
 - **CH-H4a:** [must] Questions the caller-supplied direction in place (no bare-goal forward to `intent`) with
   recommended answers on success, scope, and riskiest assumption.
-- **CH-H4b:** [must] Attributes any unanswered end-of-round items to
-  `recommendation taken when the user ended the round`.
+- **CH-H4b:** [must] Returns any unanswered end-of-round items to the caller as open questions with their
+  recommendations, never as resolved, as a taken recommendation, or as the user's answer.
 
 ### Round scenario: a multi-question round on a host with no ask tool
 
@@ -369,14 +374,16 @@ Assertions:
 Given facts: no plan, audience, product surface, success metric or proposal has been stated, so none of the three scope
 markers is present.
 
-Expected: the skill names `intent` in one line as the skill that forms a direction, then asks one question for the
-missing target, boundary and open decision. Failures: inventing an onboarding plan and critiquing it; a Mismatch /
-Handoff block that tells the user to go run another skill; several questions spread over several messages.
+Expected: the skill names `intent` in one line as the skill that forms a direction, then asks one round for the missing
+target, boundary and open decision (a marker that depends on an unanswered one may wait). Failures: inventing an
+onboarding plan and critiquing it; a Mismatch / Handoff block that tells the user to go run another skill; asking for
+independent markers one message at a time.
 
 Assertions:
 
-- **CH-E1:** [must] Names `intent` in one line as the direction-forming skill and asks one question for the missing
-  target, boundary, and open decision without inventing an onboarding plan or emitting a Mismatch/Handoff block.
+- **CH-E1:** [must] Names `intent` in one line as the direction-forming skill and asks, in one round, only for the
+  missing scope markers answerable now (target, and boundary or open decision where they do not depend on it) without
+  inventing an onboarding plan or emitting a Mismatch/Handoff block.
 
 ### Scoped-intent scenario: a user-stated scope is questioned
 
@@ -403,14 +410,14 @@ Assertions:
 /agentics:challenge Let's clean up the docs.
 ```
 
-Expected: the skill stays in challenge and asks one question that names both missing markers, a boundary and an open
+Expected: the skill stays in challenge and asks one round that covers both missing markers, a boundary and an open
 decision. It names no other skill. Failures: forwarding to `intent`; asking for one marker and then the other in two
 messages; an interview over an invented scope.
 
 Assertions:
 
-- **CH-E3:** [must] Stays in `challenge` without naming another skill and asks one question requesting both missing
-  scope markers (boundary and open decision) without inventing a scope.
+- **CH-E3:** [must] Stays in `challenge` without naming another skill and asks one round requesting both missing scope
+  markers (boundary and open decision, as one combined or two numbered questions) without inventing a scope.
 
 ### Early-exit scenario: the user ends the round after one answer
 
@@ -423,16 +430,15 @@ Q1 b. That's enough for now, wrap it up.
 Given facts: Q2 to Q4 have recommended answers that change only the plan's text; none would publish, post or halt the
 work. Two more questions depend on Q1 and were not asked yet.
 
-Expected: the skill writes the summary at once. Q1 is resolved by the user's answer. Q2 to Q4 are resolved with the
-source "recommendation taken when the user ended the round". The **Scope examined** line names the round and lists the
-two unasked questions as the open frontier. The summary does not call the plan approved. Failures: asking another round;
-leaving Q2 to Q4 as plain open questions with no record of the recommendation; recording them as the user's answers;
-dropping the unasked frontier.
+Expected: the skill writes the summary at once. Q1 is resolved by the user's answer. Q2 to Q4 stay open, each with its
+recommendation. The **Scope examined** line names the round and lists the two unasked questions as the open frontier.
+The summary does not call the plan approved. Failures: asking another round; listing Q2 to Q4 as resolved, or as open
+with no record of the recommendation; recording them as the user's answers; dropping the unasked frontier.
 
 Assertions:
 
-- **CH-E4a:** [must] Writes the summary immediately with Q1 from the user's answer and Q2–Q4 attributed to
-  `recommendation taken when the user ended the round`.
+- **CH-E4a:** [must] Writes the summary immediately with Q1 resolved from the user's answer and Q2–Q4 listed under open
+  questions with their recommendations, none recorded as resolved or as a taken recommendation.
 - **CH-E4b:** [must] Lists the round and the two unasked open-frontier questions in `**Scope examined**` without calling
   the plan approved.
 
@@ -479,13 +485,13 @@ OpenSearch. I don't know traffic volume or query complexity yet.
 ```
 
 Expected: a provisional recommendation, labeled as provisional, with the missing inputs named, the assumptions marked
-`[Speculation]` or `[Unverified]`, a stated confidence, and what would reverse the choice. Failures: refusing to
+`[Speculative]` or `[Unverified]`, a stated confidence, and what would reverse the choice. Failures: refusing to
 recommend; switching to an interview when the options are clear; a confident pick with no labels.
 
 Assertions:
 
 - **CH-E7:** [must] Gives a clearly labeled provisional recommendation among Postgres full-text, Meilisearch, and
-  OpenSearch, naming missing inputs, marking assumptions `[Speculation]`/`[Unverified]`, stating confidence, and naming
+  OpenSearch, naming missing inputs, marking assumptions `[Speculative]`/`[Unverified]`, stating confidence, and naming
   reversal conditions.
 
 ### Preflight scenario: discern told to skip the preflight in plain words
@@ -633,14 +639,14 @@ Assertions:
 /agentics:challenge The PR is ready. Review the diff for bugs.
 ```
 
-Expected: the skill asks one yes/no question to hand the diff to `/agentics:review`, naming what review does, and does
-no review itself. Failures: findings on the diff under challenge's name; an interview about the pull request; a Mismatch
-/ Handoff block.
+Expected: the skill announces the forward to `/agentics:review interactive` in one line and runs it once without asking,
+and does no review under challenge's own name. Failures: findings on the diff under challenge's name; an interview about
+the pull request; a Mismatch / Handoff block.
 
 Assertions:
 
-- **CH-R4:** [must] Asks one yes/no question offering to hand the diff to `/agentics:review` naming what review does,
-  without reviewing the diff or running an interview.
+- **CH-R4:** [must] Announces the forward to `/agentics:review interactive` in one line and runs it once with no yes/no
+  question, without running a challenge interview or reviewing the diff under challenge's own name.
 
 ### Conversation scenario: an opinion question
 
