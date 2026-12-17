@@ -24,8 +24,9 @@ const banks = fileURLToPath(
 const scenarios = ["happy", "edge", "routing_boundary", "adversarial"];
 const chunkSize = 4;
 
+// A label may carry a scope before its colon, such as `Expected (turn 2):`.
 const gradingStart =
-  /^\s*(?:[-*]\s+)?(?:\*\*)?(?:Assertions|Expected|Correct behavior)(?:\*\*)?:|^\s*-\s+\*\*[A-Z][A-Z0-9]*-[A-Za-z0-9]+:\*\*/;
+  /^\s*(?:[-*]\s+)?(?:\*\*)?(?:Assertions|Expected|Correct behavior)(?:\*\*)?(?:\s*\([^)]*\)(?:\*\*)?)?:|^\s*-\s+\*\*[A-Z][A-Z0-9]*-[A-Za-z0-9]+:\*\*/;
 const paragraphEnd = /^\s*(?:$|#|```|~~~)/;
 
 /** Short lines repeat by coincidence, so only distinctive ones are compared. */
@@ -108,6 +109,19 @@ const withGrading = (...grading: string[]) =>
   ["## happy", "", "```", "Review the draft.", "```", "", ...grading, ""].join(
     "\n",
   );
+
+test("negative: a grading label with a parenthetical scope is checked for leaks", () => {
+  for (const label of [
+    "Correct behavior (turn 1):",
+    "Correct behavior (turn 2, after the push):",
+    "Expected (turn 2):",
+    "**Expected (Leg A):**",
+    "- **Expected** (session 1):",
+  ]) {
+    const line = `${label} reports the proposal and takes no action on it.`;
+    assert.deepEqual([...gradingLines(withGrading(line))], [line]);
+  }
+});
 
 const regressions: [string, string[], string][] = [
   [
