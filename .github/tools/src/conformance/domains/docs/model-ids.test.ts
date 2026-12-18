@@ -633,6 +633,8 @@ test("each family reads multi-digit numbers, every version part and every suffix
     "gemini-2.10",
     "gemini-2.5",
     "gemini-2.5-flash-lite",
+    "gemini-helium",
+    "gemini-helium-medium",
     "GPT-10",
     "GPT-5.10",
     "Composer 10",
@@ -660,6 +662,15 @@ test("an unknown identifier in a surface doc", async () => {
     writeFile(root, "docs/surfaces/cursor.md", `Try gpt-9-nova.${STAMP}`);
     assert.deepEqual(await auditDocs(root), {
       failures: [unknownId("docs/surfaces/cursor.md", "gpt-9-nova")],
+    });
+  });
+});
+
+test("an unnumbered gemini identifier is read, so a misspelled one fires model-ids-known", async () => {
+  await withDocsRepo(async (root) => {
+    writeFile(root, "docs/surfaces/cursor.md", `Try gemini-heliun.${STAMP}`);
+    assert.deepEqual(await auditDocs(root), {
+      failures: [unknownId("docs/surfaces/cursor.md", "gemini-heliun")],
     });
   });
 });

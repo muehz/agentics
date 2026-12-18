@@ -649,7 +649,7 @@ test("negative: copilot with an artifact scenario is refused after preflight", a
   assert.equal(existsSync(refused.cycle.outputDir), false);
 
   const agyRefused = await attempt(
-    [{ name: "agy", model: "gemini-4-hydrogen" }],
+    [{ name: "agy", model: "gemini-helium" }],
     async () => {},
   );
   const agyErr = assertRejected(agyRefused.outcome, Status.ArgumentRejected);

@@ -135,18 +135,17 @@ resolves to a `.cmd`/`.bat` batch shim (which cannot pass `--json-schema`), the 
 call(s) use the lane's requested model; the grading call uses the lane's configured grader model (`--claude-grader`,
 `--codex-grader`, `--copilot-grader`, `--agy-grader`, or `AGENTICS_EVAL_<PROVIDER>_GRADER`), defaulting to a stronger
 grader for known floor subjects (`claude-haiku-5-5` -> `claude-sonnet-5-5`; `gpt-6-luna` -> `gpt-6.1-terra`;
-`gemini-4-hydrogen` -> `gemini-4-neon` and matching effort-suffixed variants) and otherwise to the subject model. Pass
-the subject model to the matching grader flag to explicitly pin same-model grading. On standalone non-chunked `run`,
-each lane shares one `--timeout` deadline starting before packet preparation through scorecard publication handoff; on
-queued non-chunked `cycle` lanes, execution gets a fresh `--timeout` budget after acquiring a provider concurrency slot;
-and on chunked scenarios (`> --sub-scenario-chunk-size` non-artifact `###` sub-scenarios), each chunk gets a fresh
-`--timeout` budget once it begins executing (after slot acquisition when slot-limited) through its per-chunk scorecard
-publication handoff, while final aggregate publication guards against parent cancellation only. `cycle` and `trigger`
-run up to `--scenario-concurrency` (`AGENTICS_EVAL_SCENARIO_CONCURRENCY`, default `4`, `1` for serial)
-`(scenario, configuration)` units or trigger attempts concurrently per provider. Retained records and reports use
-canonical order. Progress events are emitted as the work happens. The scorecard's `duration_ms` sums the measured
-provider stages. Standalone `trigger` scores the provider's selection in the engine. `observe` follows its own subject
-and grader workflow.
+`gemini-helium` -> `gemini-4-neon` and matching effort-suffixed variants) and otherwise to the subject model. Pass the
+subject model to the matching grader flag to explicitly pin same-model grading. On standalone non-chunked `run`, each
+lane shares one `--timeout` deadline starting before packet preparation through scorecard publication handoff; on queued
+non-chunked `cycle` lanes, execution gets a fresh `--timeout` budget after acquiring a provider concurrency slot; and on
+chunked scenarios (`> --sub-scenario-chunk-size` non-artifact `###` sub-scenarios), each chunk gets a fresh `--timeout`
+budget once it begins executing (after slot acquisition when slot-limited) through its per-chunk scorecard publication
+handoff, while final aggregate publication guards against parent cancellation only. `cycle` and `trigger` run up to
+`--scenario-concurrency` (`AGENTICS_EVAL_SCENARIO_CONCURRENCY`, default `4`, `1` for serial) `(scenario, configuration)`
+units or trigger attempts concurrently per provider. Retained records and reports use canonical order. Progress events
+are emitted as the work happens. The scorecard's `duration_ms` sums the measured provider stages. Standalone `trigger`
+scores the provider's selection in the engine. `observe` follows its own subject and grader workflow.
 
 **Breaking change.** Retained `run`, `cycle` and `observe` scorecards can now carry
 [observed usage](ENGINE.md#observed-usage). Readers validate the previously ignored `observed_usage` field. It contains

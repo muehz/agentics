@@ -47,7 +47,7 @@ import type { ProviderRequest } from "./types.ts";
 function agyRequest(overrides: Partial<ProviderRequest> = {}): ProviderRequest {
   return {
     lane: "agy",
-    model: "gemini-4-hydrogen",
+    model: "gemini-helium",
     packetDir: "/packet",
     promptFile: "/packet/prompt.md",
     artifactWrites: [],
@@ -75,7 +75,7 @@ test("agy buildArgv configures stream-json, effort, json-schema, read-only rules
   );
   assert.deepEqual(readOnly.slice(0, 11), [
     "--model",
-    "gemini-4-hydrogen",
+    "gemini-helium",
     "--effort",
     "medium",
     "--disable-slash-commands",
@@ -255,10 +255,10 @@ test("agy delivery check verifies full 8,000-byte packet pages in step_update to
   );
 });
 
-test("agy defaults Gemini 4 Hydrogen subjects to Gemini 4 Neon graders and parses CLI flags", async (t) => {
-  assert.equal(defaultGraderModel("agy", "gemini-4-hydrogen"), "gemini-4-neon");
+test("agy defaults Gemini Helium subjects to Gemini 4 Neon graders and parses CLI flags", async (t) => {
+  assert.equal(defaultGraderModel("agy", "gemini-helium"), "gemini-4-neon");
   assert.equal(
-    defaultGraderModel("agy", "gemini-4-hydrogen-medium"),
+    defaultGraderModel("agy", "gemini-helium-medium"),
     "gemini-4-neon-medium",
   );
   assert.equal(
@@ -268,7 +268,7 @@ test("agy defaults Gemini 4 Hydrogen subjects to Gemini 4 Neon graders and parse
   assert.equal(
     resolveGraderModel(
       "agy",
-      "gemini-4-hydrogen",
+      "gemini-helium",
       { wasSet: false, value: "" },
       { AGENTICS_EVAL_AGY_GRADER: "gemini-4-neon-xhigh" },
     ),
@@ -288,7 +288,7 @@ test("agy defaults Gemini 4 Hydrogen subjects to Gemini 4 Neon graders and parse
       "--out",
       join(repo, "out"),
       "--agy",
-      "gemini-4-hydrogen",
+      "gemini-helium",
       "--agy-effort",
       "medium",
       "--agy-grader-effort",
@@ -302,7 +302,7 @@ test("agy defaults Gemini 4 Hydrogen subjects to Gemini 4 Neon graders and parse
     assert.deepEqual(parsed.providers, [
       {
         name: "agy",
-        model: "gemini-4-hydrogen",
+        model: "gemini-helium",
         graderModel: "gemini-4-neon",
         effort: "medium",
         graderEffort: "high",
@@ -324,13 +324,13 @@ test("agy defaults Gemini 4 Hydrogen subjects to Gemini 4 Neon graders and parse
   assert.ok(applied.outputSchemaPath?.endsWith("agy.schema.json"));
 });
 
-test("within runs agy two-stage Hydrogen->Neon evaluation, writes .agents/mcp_config.json, and rejects compaction", async (t) => {
+test("within runs agy two-stage Helium->Neon evaluation, writes .agents/mcp_config.json, and rejects compaction", async (t) => {
   const fullPrompt = Buffer.concat([identityPrompt, readerPrompt]);
   const f = runLane(
     t,
     "agy",
     {
-      model: "gemini-4-hydrogen",
+      model: "gemini-helium",
       graderModel: "gemini-4-neon",
       effort: "medium",
       graderEffort: "high",
@@ -377,7 +377,7 @@ test("within runs agy two-stage Hydrogen->Neon evaluation, writes .agents/mcp_co
     const body =
       index === 0
         ? "subject answer"
-        : cardBody("agy", { requested_model: "gemini-4-hydrogen" });
+        : cardBody("agy", { requested_model: "gemini-helium" });
     writeSync(
       req.stdout.fd,
       Buffer.concat([
@@ -396,16 +396,16 @@ test("within runs agy two-stage Hydrogen->Neon evaluation, writes .agents/mcp_co
     provider.deps,
   );
   assert.equal(result.err, null);
-  assert.deepEqual(seenModels, ["gemini-4-hydrogen", "gemini-4-neon"]);
+  assert.deepEqual(seenModels, ["gemini-helium", "gemini-4-neon"]);
   assert.deepEqual(seenMcpConfig, [true, true]);
   assert.equal(seenPrompts.length, 2);
   assert.equal(f.published.length, 1);
   assert.equal(f.published[0]!.card.provider, "agy");
-  assert.equal(f.published[0]!.card.requestedModel, "gemini-4-hydrogen");
+  assert.equal(f.published[0]!.card.requestedModel, "gemini-helium");
   assert.equal(f.published[0]!.card.graderModel, "gemini-4-neon");
   assert.equal(
     f.published[0]!.card.grading?.subject.resolved_model,
-    "gemini-4-hydrogen",
+    "gemini-helium",
   );
   assert.equal(
     f.published[0]!.card.grading?.grader.resolved_model,
@@ -413,7 +413,7 @@ test("within runs agy two-stage Hydrogen->Neon evaluation, writes .agents/mcp_co
   );
 
   // Compaction fails the lane with FailureKind.Truncated.
-  const f2 = runLane(t, "agy", { model: "gemini-4-hydrogen" }, undefined, true);
+  const f2 = runLane(t, "agy", { model: "gemini-helium" }, undefined, true);
   const packet2 = sourcePacket(f2.dir, fullPrompt);
   const compactedProvider = managed((req, spec) => {
     if (req.reader) writeFileSync(req.reader.log.path, completeLog);

@@ -94,14 +94,14 @@ skill's rules reliably, stronger models should too. A skill passes only when bot
 
 `run` and `cycle` use separate subject and grading calls. By default, Claude uses `claude-sonnet-5-5` to grade
 `claude-haiku-5-5`, Codex uses `gpt-6.1-terra` to grade `gpt-6-luna`, and Antigravity uses `gemini-4-neon` to grade
-`gemini-4-hydrogen`. Use `--<subject>-grader` to select a different model. To grade through a different CLI, also set
+`gemini-helium`. Use `--<subject>-grader` to select a different model. To grade through a different CLI, also set
 `--<subject>-grader-provider`. The engine requires an explicit grader model when switching providers.
 
 For example, run a Haiku subject with an Antigravity judge or run both roles through Antigravity:
 
 ```sh
 node .github/tools/src/evals/cli/main.ts cycle --skill handoff --baseline none --claude claude-haiku-5-5 --claude-grader-provider agy --claude-grader gemini-4-neon --out .github/evals/runs/handoff-haiku-neon
-node .github/tools/src/evals/cli/main.ts cycle --skill handoff --baseline none --agy gemini-4-hydrogen --agy-grader gemini-4-neon --out .github/evals/runs/handoff-hydrogen-neon
+node .github/tools/src/evals/cli/main.ts cycle --skill handoff --baseline none --agy gemini-helium --agy-grader gemini-4-neon --out .github/evals/runs/handoff-helium-neon
 ```
 
 The judge receives the grading key, responses and captured evidence. Choose a provider permitted to receive them. Keep
@@ -109,13 +109,13 @@ both providers, models and efforts fixed within a comparison. Start a fresh cycl
 the subject. The subject owns the output filenames. Inspect `grading.subject` and `grading.grader` in each scorecard for
 the actual pairing.
 
-| Lane        | Model               | Note                                                                                           |
-| ----------- | ------------------- | ---------------------------------------------------------------------------------------------- |
-| Claude      | `claude-haiku-5-5`  | Claude Haiku 5.5, the lowest Claude model still worth using.                                   |
-| Antigravity | `gemini-4-hydrogen` | Use `--agy` for an Antigravity subject.                                                        |
-| Codex       | `gpt-6-luna`        | Luna, the lowest Codex model still worth using.                                                |
-| Copilot     | `gpt-6-luna`        | Luna via Copilot CLI (`--copilot gpt-6-luna`; also the `settings.copilot-model` default).      |
-| Copilot     | `claude-haiku-5.5`  | Claude Haiku 5.5 via Copilot CLI (`--copilot claude-haiku-5.5`; Copilot uses dotted versions). |
+| Lane        | Model              | Note                                                                                           |
+| ----------- | ------------------ | ---------------------------------------------------------------------------------------------- |
+| Claude      | `claude-haiku-5-5` | Claude Haiku 5.5, the lowest Claude model still worth using.                                   |
+| Antigravity | `gemini-helium`    | Use `--agy` for an Antigravity subject.                                                        |
+| Codex       | `gpt-6-luna`       | Luna, the lowest Codex model still worth using.                                                |
+| Copilot     | `gpt-6-luna`       | Luna via Copilot CLI (`--copilot gpt-6-luna`; also the `settings.copilot-model` default).      |
+| Copilot     | `claude-haiku-5.5` | Claude Haiku 5.5 via Copilot CLI (`--copilot claude-haiku-5.5`; Copilot uses dotted versions). |
 
 Pass the Claude CLI's hyphenated API identifier (`claude-haiku-5-5`); the Claude CLI rejects dotted version numbers with
 an API 404, whereas Copilot CLI expects the dotted form (`claude-haiku-5.5`). Copilot lanes run free-form JSON rather

@@ -154,7 +154,7 @@ repository root (assuming the packet already exists for the standalone run):
 
 ```sh
 node .github/tools/src/evals/cli/main.ts cycle --repo . --skill handoff --baseline none --claude claude-haiku-5-5 --claude-grader-provider codex --claude-grader gpt-6.2-sol --claude-grader-effort high
-node .github/tools/src/evals/cli/main.ts cycle --repo . --skill handoff --agy gemini-4-hydrogen --agy-grader-provider codex --agy-grader gpt-6.2-sol
+node .github/tools/src/evals/cli/main.ts cycle --repo . --skill handoff --agy gemini-helium --agy-grader-provider codex --agy-grader gpt-6.2-sol
 node .github/tools/src/evals/cli/main.ts run --packet ./packet --output ./results --claude claude-haiku-5-5 --claude-grader-provider agy --claude-grader gemini-4-neon
 ```
 
@@ -166,9 +166,9 @@ first pairing with `--skill handoff --codex gpt-6.2-sol --codex-grader-provider 
    from selecting a model on another CLI. A missing CLI fails preflight. A refused model or effort fails the call. The
    engine never retries with a different selection.
 2. On the same CLI the model comes from `--<subject>-grader`, then `AGENTICS_EVAL_<SUBJECT>_GRADER`, then the built-in
-   mappings, then the subject model. The mappings are Haiku to Sonnet and Luna to Terra as above, and
-   `gemini-4-hydrogen` to `gemini-4-neon` with matching optional `-low`, `-medium`, `-high`, or `-xhigh` suffix. Pass
-   the exact subject ID to the grader flag to override a mapping.
+   mappings, then the subject model. The mappings are Haiku to Sonnet and Luna to Terra as above, and `gemini-helium` to
+   `gemini-4-neon` with matching optional `-low`, `-medium`, `-high`, or `-xhigh` suffix. Pass the exact subject ID to
+   the grader flag to override a mapping.
 3. The grader uses `--<subject>-grader-effort`, then `--<subject>-effort`, then `--effort`, then the grader CLI's own
    default. A separate subject lane for the judge CLI has no effect on this choice.
 

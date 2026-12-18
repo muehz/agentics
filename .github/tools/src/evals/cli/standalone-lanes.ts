@@ -41,7 +41,7 @@ const graderDefaults = {
   claude: "claude-sonnet-5-5 for claude-haiku-5-5, ",
   codex: "gpt-6.1-terra for gpt-6-luna, ",
   copilot: "",
-  agy: "gemini-4-neon for gemini-4-hydrogen, ",
+  agy: "gemini-4-neon for gemini-helium, ",
 };
 
 /** Resolve timeout separately so run can validate its packet before any CLI lookup. */
