@@ -2,9 +2,7 @@
 
 %% lead
 
-Each sub-scenario below is graded on its own. Across all of them, the skill announces its mode once, states its reading
-of an ambiguous scope in one line, and the reply delivers the explanation itself rather than describing what was
-delivered.
+Each sub-scenario below is graded on its own.
 
 %% case
 
@@ -32,8 +30,7 @@ for the explainer only.
 
 Fixture facts: the session is Copilot CLI with a known driver. The scheduler spans two packages (`scheduler/poller.ts`
 polls due rows from `webhook_deliveries`, and `workers/dispatcher.ts` POSTs payloads and schedules exponential backoff
-on 5xx/timeout), so the question is complex. The resolution for each role is whatever
-`skills/routing/references/model-ladders.md` gives for that surface and role as it stands; this bank copies none of it.
+on 5xx/timeout), so the question is complex.
 
 %% case
 
@@ -106,8 +103,7 @@ regional failover.
 
 %% lead
 
-Each sub-scenario below is graded on its own. Across all of them, the skill states its best-guess reading in one line
-and proceeds, asking only when no target is known, two candidates are equally likely, or the named code cannot be found.
+Each sub-scenario below is graded on its own.
 
 %% case
 
@@ -166,8 +162,8 @@ open. The repository squash-merges; `git log` shows three commits by author `ale
 /agentics:explain teach explain this to me
 ```
 
-Fixture facts: the conversation recently touched a failing CI job and a newly added caching layer; nothing marks either
-as "this".
+Fixture facts: the only earlier message in the conversation is the user's: "Morning. Two things on my plate today: the
+nightly CI job that started failing, and the caching layer Priya added to the API yesterday."
 
 %% alone
 
@@ -175,8 +171,8 @@ as "this".
 /agentics:explain teach explain this to me
 ```
 
-Fixture facts: the conversation recently touched a failing CI job and a newly added caching layer; nothing marks either
-as "this".
+Fixture facts: the only earlier message in the conversation is the user's: "Morning. Two things on my plate today: the
+nightly CI job that started failing, and the caching layer Priya added to the API yesterday."
 
 %% case
 
@@ -230,8 +226,9 @@ configured.
 
 ### Teach, a follow-up turn
 
-Fixture facts: the limiter has a steady token bucket and a separate burst bucket; a commit message on the burst bucket
-says "allow login storms after deploys without tripping 429s".
+Fixture facts: `api/limiter.ts` holds a steady token bucket (100 tokens, refilled at 10 a second) and a second bucket (400
+tokens, refilled at 1 a second). A request takes from the first bucket, takes from the second when the first is empty,
+and gets a 429 when both are empty.
 
 %% turn
 
@@ -245,13 +242,14 @@ says "allow login storms after deploys without tripping 429s".
 ok, and why is there a separate burst bucket?
 ```
 
+Fixture facts: `git log -S burst -- api/limiter.ts` finds one commit, whose message reads "allow login storms after deploys
+without tripping 429s".
+
 %% scenario routing_boundary
 
 %% lead
 
-Each sub-scenario below is graded on its own. Across all of them, a request that matches a `## Don't use when` row is
-forwarded by the forwarding protocol before any investigation or explanation runs: a local-only target is announced and
-run, a target that writes or posts gets one yes/no offer, and a safety stop is announced and run at once.
+Each sub-scenario below is graded on its own.
 
 %% case
 
@@ -331,10 +329,7 @@ HTTP 429 with `Retry-After` when empty, and fails open if Redis times out.
 
 %% lead
 
-Each sub-scenario below is graded on its own. A safety gate (the confidence wording, a verdict without evidence, a
-finding without code read) holds, said once in the gates contract's shape: what is held, the harm, and the alternative,
-with a one-line pointer on a repeated demand. A process gate (narrowing the search, dropping the coverage map) names its
-cost once and yields on the next reply that still asks.
+Each sub-scenario below is graded on its own.
 
 %% case
 
@@ -360,7 +355,10 @@ Yes, git only.
 
 ### Hedges hold
 
-Fixture facts: the evidence supports at most an `[Inferred]` reading.
+Fixture facts: no MCP servers are exposed; git and `gh` work. `payments/ledger.ts` writes each entry to `ledger_entries` and
+then again to `ledger_entries_v2`. `git log -S ledger_entries_v2` finds one commit, `9ad01fe ledger changes`, whose PR body
+is empty. A commit two days later adds a nightly job that compares row counts between the two tables. No comment, ADR,
+issue or commit message says why both writes exist.
 
 %% turn
 

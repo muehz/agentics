@@ -543,7 +543,7 @@ describe("parseScenarioTurns and renderSubjectBankForTurn", () => {
     assert.equal(happy.units[0]!.turns.length, 4);
 
     const h1 = renderSubjectBankForTurn(happy, 1);
-    assert.ok(h1.includes("Run forge eval on triage."));
+    assert.ok(h1.includes("Run forge eval on issue-intake."));
     assert.ok(h1.includes("Fixture H-F1:"));
     assert.equal(h1.includes("Fixture H-F2:"), false);
     assert.equal(h1.includes("Trace B1:"), false);
