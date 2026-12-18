@@ -24,10 +24,11 @@ const MODEL_ID_GO_ROOTS: readonly string[] = ["hooks/go"];
 /**
  * The identifier families the ladder uses: API identifiers and display names. Claude Code's bare aliases are ordinary
  * words in prose and are not matched. The leading group stands in for a word boundary, which a hyphenated token has no
- * regex escape for. A hyphen counts as a boundary so a shell default such as ${MODEL:-gpt-9-nova} is read.
+ * regex escape for. A Gemini family may carry a version number or a bare name (gemini-helium), so a misspelled bare
+ * name is read and reported. A hyphen counts as a boundary so a shell default such as ${MODEL:-gpt-9-nova} is read.
  */
 const MODEL_ID =
-  /(?:^|[^A-Za-z0-9_.])(gpt-\d+(?:\.\d+)*(?:-[a-z][a-z0-9]*)*|claude-(?:opus|sonnet|fable|haiku)-\d+(?:[.-]\d+)*|grok-\d+(?:\.\d+)*|gemini-\d+(?:\.\d+)*(?:-[a-z][a-z0-9]*)*|GPT-\d+(?:\.\d+)*|(?:Composer|Grok|Claude (?:Opus|Sonnet|Fable|Haiku)) \d+(?:\.\d+)*)/g;
+  /(?:^|[^A-Za-z0-9_.])(gpt-\d+(?:\.\d+)*(?:-[a-z][a-z0-9]*)*|claude-(?:opus|sonnet|fable|haiku)-\d+(?:[.-]\d+)*|grok-\d+(?:\.\d+)*|gemini-(?:\d+(?:\.\d+)*|[a-z][a-z0-9]*)(?:-[a-z][a-z0-9]*)*|GPT-\d+(?:\.\d+)*|(?:Composer|Grok|Claude (?:Opus|Sonnet|Fable|Haiku)) \d+(?:\.\d+)*)/g;
 
 /**
  * Each distinct identifier in text once, in order. Whitespace runs collapse first, so a display name a formatter
