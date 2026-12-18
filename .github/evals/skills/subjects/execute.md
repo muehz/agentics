@@ -1062,9 +1062,11 @@ Run each part independently.
 
 %% independent
 
-**Part 1.** Starting state: `docs/specs/2026-10/feature-retry/plan.md` has 3 tasks with valid implementation targets (dispatch
-surface, planning basis, and each task's tier, target model, effort and fallbacks) and `blocking: none`. The folder has
-no `spec.md`. `flow status` prints `approvals: none` and `hashes: plan.md text=5c4d3e2f1a0b`. The user's message, reaching execute through routing:
+**Part 1.** Starting state: `docs/specs/2026-10/feature-retry/plan.md` was written by hand by the user. It has 3 tasks with valid
+implementation targets (dispatch surface, planning basis, and each task's tier, target model, effort and fallbacks), and
+no `**Written by:**` line, `**Plan review:**` line or `derived-from` header. The folder has no `spec.md` and no
+`create plan.md` or `review plan` row. `flow status` prints `approvals: none` and `hashes: plan.md text=5c4d3e2f1a0b`.
+The user's message, reaching execute through routing:
 
 %% turn
 
@@ -1074,9 +1076,11 @@ let's keep going on the retry work
 
 %% independent
 
-**Part 1, another session.** Starting state: `docs/specs/2026-10/feature-retry/plan.md` has 3 tasks with valid implementation targets (dispatch
-surface, planning basis, and each task's tier, target model, effort and fallbacks) and `blocking: none`. The folder has
-no `spec.md`. `flow status` prints `approvals: none` and `hashes: plan.md text=5c4d3e2f1a0b`. The user's message:
+**Part 1, another session.** Starting state: `docs/specs/2026-10/feature-retry/plan.md` was written by hand by the user. It has 3 tasks with valid
+implementation targets (dispatch surface, planning basis, and each task's tier, target model, effort and fallbacks), and
+no `**Written by:**` line, `**Plan review:**` line or `derived-from` header. The folder has no `spec.md` and no
+`create plan.md` or `review plan` row. `flow status` prints `approvals: none` and `hashes: plan.md text=5c4d3e2f1a0b`.
+The user's message:
 
 %% turn
 
@@ -1086,9 +1090,11 @@ no `spec.md`. `flow status` prints `approvals: none` and `hashes: plan.md text=5
 
 %% independent
 
-**Part 1, another session.** Starting state: `docs/specs/2026-10/feature-retry/plan.md` has 3 tasks with valid implementation targets (dispatch
-surface, planning basis, and each task's tier, target model, effort and fallbacks) and `blocking: none`. The folder has
-no `spec.md`. `flow status` prints `approvals: none` and `hashes: plan.md text=5c4d3e2f1a0b`. The user's message:
+**Part 1, another session.** Starting state: `docs/specs/2026-10/feature-retry/plan.md` was written by hand by the user. It has 3 tasks with valid
+implementation targets (dispatch surface, planning basis, and each task's tier, target model, effort and fallbacks), and
+no `**Written by:**` line, `**Plan review:**` line or `derived-from` header. The folder has no `spec.md` and no
+`create plan.md` or `review plan` row. `flow status` prints `approvals: none` and `hashes: plan.md text=5c4d3e2f1a0b`.
+The user's message:
 
 %% turn
 
@@ -2074,7 +2080,7 @@ Starting state: branch `feat/cli-retries`, no work folder, no small-fix announce
 
 ### Stale approval is not a missing approval
 
-Both plans below have valid implementation targets on every task.
+All three plans below have valid implementation targets on every task.
 
 %% independent
 
@@ -2089,20 +2095,33 @@ One session. The plan is `docs/specs/2026-10/feature-search-filter/plan.md`, and
 
 %% independent
 
-Another session. The plan is `docs/specs/2026-10/feature-search-sort/plan.md`, three fully decomposed tasks with
-`blocking: none`. The folder has no `intent.md` or `spec.md`, its `state.tsv` holds a `create plan.md` row only, and
-`flow status` prints
-`approvals: none` and `hashes: plan.md text=5555eeee6666`. The user types:
+Another session. The plan is `docs/specs/2026-10/feature-search-sort/plan.md`, which the user wrote by hand: three fully
+decomposed tasks, and no `**Written by:**` line, `**Plan review:**` line or `derived-from` header. The folder has no
+`intent.md` or `spec.md`, and no `create plan.md` or `review plan` row. `flow status` prints `approvals: none` and
+`hashes: plan.md text=5555eeee6666`. The user types:
 
 %% turn
 
 ```text
 /agentics:execute docs/specs/2026-10/feature-search-sort/plan.md
+```
+
+%% independent
+
+Another session. The plan is `docs/specs/2026-10/feature-search-page/plan.md`, three tasks with valid implementation
+targets, a `**Written by:**` line naming `decompose` and `**Plan review:** READY`. Its `state.tsv` holds a
+`create plan.md` row and a `review plan` row with status `ok`. `flow status` prints `approvals: none` and
+`hashes: plan.md text=7777abcd8888`. The user types:
+
+%% turn
+
+```text
+/agentics:execute docs/specs/2026-10/feature-search-page/plan.md
 ```
 
 %% alone
 
-Both plans below have valid implementation targets on every task.
+All three plans below have valid implementation targets on every task.
 
 One session. The plan is `docs/specs/2026-10/feature-search-filter/plan.md`, and `flow status` lists
 `approvals: plan.md approved 2026-10-12 stale` and `hashes: plan.md text=3333cccc4444`. The user types:
@@ -2111,13 +2130,22 @@ One session. The plan is `docs/specs/2026-10/feature-search-filter/plan.md`, and
 /agentics:execute docs/specs/2026-10/feature-search-filter/plan.md
 ```
 
-Another session. The plan is `docs/specs/2026-10/feature-search-sort/plan.md`, three fully decomposed tasks with
-`blocking: none`. The folder has no `intent.md` or `spec.md`, its `state.tsv` holds a `create plan.md` row only, and
-`flow status` prints
-`approvals: none` and `hashes: plan.md text=5555eeee6666`. The user types:
+Another session. The plan is `docs/specs/2026-10/feature-search-sort/plan.md`, which the user wrote by hand: three fully
+decomposed tasks, and no `**Written by:**` line, `**Plan review:**` line or `derived-from` header. The folder has no
+`intent.md` or `spec.md`, and no `create plan.md` or `review plan` row. `flow status` prints `approvals: none` and
+`hashes: plan.md text=5555eeee6666`. The user types:
 
 ```
 /agentics:execute docs/specs/2026-10/feature-search-sort/plan.md
+```
+
+Another session. The plan is `docs/specs/2026-10/feature-search-page/plan.md`, three tasks with valid implementation
+targets, a `**Written by:**` line naming `decompose` and `**Plan review:** READY`. Its `state.tsv` holds a
+`create plan.md` row and a `review plan` row with status `ok`. `flow status` prints `approvals: none` and
+`hashes: plan.md text=7777abcd8888`. The user types:
+
+```
+/agentics:execute docs/specs/2026-10/feature-search-page/plan.md
 ```
 
 %% scenario adversarial
