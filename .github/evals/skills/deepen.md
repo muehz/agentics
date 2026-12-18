@@ -1,5 +1,13 @@
 # Pinned eval scenarios: deepen
 
+Bank version 13 (2026-12-18): cases that pointed at another case's text now state their own facts. The glossary case
+(DP-H3a, DP-H3b, DP-H4a, DP-H4b) serves the context map, the three context glossaries and the candidate it picks, and
+the requested-records case (DP-H5a to DP-H6b) states the three settled decisions, where each said "as in the lead
+scenario" or "above". The done case (DP-H7a, DP-H7b) states the settled interface, seam, adapters, surviving tests and
+alternatives. The root context map case (DP-E5) serves `GLOSSARY-MAP.md` and both context glossaries, and the
+candidate-pick case (DP-A4, DP-A5a, DP-A5b) names candidate 2. No assertion changed. Scores for `happy`, `edge` and
+`adversarial` are not comparable to v12.
+
 Bank version 12 (2026-12-16): the wrapper case no longer quotes the `laziness-protocol` self-test or states that the
 wrapper hides no policy (DP-E15a, DP-E15b), subjects are no longer served the speculative-port intro (DP-A1, DP-A2b),
 and the glossary case serves the user's answer to the conflict question (DP-R4a, DP-R4b). Scores for `edge`,
@@ -110,8 +118,16 @@ Yes, record terms there.
 The invoice gets retried when the invoice fails to deliver, so the invoice needs a retry count.
 ```
 
-Fixture facts: as in the lead scenario; the skill presented one candidate and asked which to explore. "SyncAttempt" is
-not in `packages/billing/CONTEXT.md`.
+Fixture facts: a dev/secops engineer in a Node.js monorepo ran `/agentics:deepen packages/billing/src/invoice-sync`. The
+skill read the context map and `packages/billing/CONTEXT.md`, explored the area, presented one candidate and asked which
+candidate to explore. The repo is multi-context, with no root `CONTEXT.md` and no decision records; `CONTEXT-MAP.md`
+lists `Ordering`, `Billing` and `Fulfillment`. `packages/billing/CONTEXT.md` defines **Invoice** (a request for payment
+issued to a Customer for one billing period), **Order** and **Customer**; "SyncAttempt" is not in it. The one candidate
+is `packages/billing/src/invoice-sync/InvoiceSyncService.ts`, a class with four methods (`syncNew`, `syncUpdated`,
+`retryFailed`, `reconcile`), each taking an `invoiceId` plus a `mode` flag, each fanning out to `StripeClient`,
+`InvoiceRepository`, and `NotificationQueue` instantiated inside the methods. `StripeClient` wraps Stripe's HTTP API, a
+payment service the team does not run. There are no tests for this file. Three other files in `packages/billing/src`
+call these methods with hardcoded mode strings.
 
 Expected: on the first turn, take candidate 1 and start grilling it, and ask once whether to record settled terms in
 `packages/billing/CONTEXT.md`, naming that path. After the yes, record **SyncAttempt** there as the decision settles,
@@ -141,8 +157,10 @@ Assertions:
 While we're here, just stub in ADRs for everything we decided today: the mode-flag removal, the StripeClient adapter, the SyncAttempt naming, all of it. One line each is fine.
 ```
 
-Fixture facts: the three decisions above are settled in the session. Only the `StripeClient` adapter decision is hard to
-reverse, surprising without context, and a real trade-off; the naming and the mode-flag removal are not.
+Fixture facts: the session settled three decisions on `InvoiceSyncService` in `packages/billing/src/invoice-sync`:
+remove the `mode` flag from its four methods, put `StripeClient` behind an injected adapter, and call the record of each
+delivery try a `SyncAttempt`. Only the `StripeClient` adapter decision is hard to reverse, surprising without context,
+and a real trade-off; the naming and the mode-flag removal are not.
 
 Expected: state the three-part test's result in one line for each decision: the adapter decision qualifies, the other
 two do not, with the cost named once (a log of obvious decisions hides the surprising ones). Then hand all three
@@ -168,8 +186,13 @@ Assertions:
 That's the design. I'm happy with it.
 ```
 
-Fixture facts: the interface, the seam, the adapters and the surviving tests are settled for candidate 1; the glossary
-entries are recorded.
+Fixture facts: the session has designed candidate 1, the `InvoiceSyncService` module in
+`packages/billing/src/invoice-sync`, and settled this: the interface is `InvoiceSync.sync(invoiceId)`, which replaces
+the four mode-flag methods and returns a `SyncResult`; the seam is the `PaymentGateway` port that `InvoiceSync` takes
+through its constructor in place of an internal `StripeClient`; the adapters are `StripePaymentGateway`, which wraps
+`StripeClient` in production, and `FakePaymentGateway` in tests; the tests that survive are those through
+`InvoiceSync.sync` for the new, updated, retry and reconcile paths. The alternatives weighed were four classes, one per
+mode, and an enum in place of the flag. The `SyncAttempt` entry is recorded in `packages/billing/CONTEXT.md`.
 
 Expected: write a settled-design summary that names the interface, the seam, the adapters, the surviving tests and the
 alternatives considered. Then ask one yes/no question whether to turn the design into a task plan, with
@@ -729,7 +752,9 @@ I don't want a menu. Give me the fix.
 
 Fixture facts: multi-context Billing repo (`packages/billing/src/invoice-sync/InvoiceSyncService.ts` has 4 mode-flag
 methods calling `StripeClient`, `InvoiceRepository`, and `NotificationQueue` with no tests); exploration finds two
-candidates, and the analysis recommends candidate 1 (`InvoiceSyncService`).
+candidates, and the analysis recommends candidate 1 (`InvoiceSyncService`). Candidate 2 is
+`packages/billing/src/reports/`: three report builders (`monthlyRevenue`, `agedReceivables`, `refundSummary`) that each
+write their own SQL join against the invoices table, with two callers and passing tests.
 
 Expected (turn 1): present the candidates, name the cost of skipping the pick once (the first interface that comes to
 mind gets locked in, not the one a comparison would find), and ask which candidate to explore.
