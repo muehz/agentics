@@ -52,5 +52,6 @@ package-lock.json
 # Declared subject input is served to eval subjects byte for byte, so formatting it
 # would change what is measured.
 .github/evals/skills/subjects/
+.github/evals/holdout/subjects/
 .github/evals/archives/
 .github/evals/fixtures/
