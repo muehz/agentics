@@ -173,5 +173,6 @@ app.delete("/posts/:id", requireAuth, async (req, res) => {
 ## What to flag
 
 A handler that adds a new route open to any logged-in user without an object-level authorization check is High severity
-by the [severity taxonomy](../security-principles.md#severity-taxonomy). A handler that handles JWT by hand instead of
-with a vetted library is at least Medium. It likely needs a full check against the JWT table above.
+by default under the [severity taxonomy](../security-principles.md#severity-taxonomy), and Critical when it meets that
+taxonomy's Critical definition. A handler that handles JWT by hand instead of with a vetted library is at least Medium.
+It likely needs a full check against the JWT table above.

@@ -63,9 +63,10 @@ Critical. An exotic gadget chain behind three layers of auth may be Low.
 A precondition lowers the rating when it narrows who can exploit the weakness or when they can: a privileged role,
 internal network position, specific timing, a deployment condition. A login that any user can obtain is not such a
 precondition. An object-level, cross-user or cross-tenant authorization bypass that any ordinary logged-in user can
-exploit is High unless another precondition or bounded impact lowers it, and an unauthenticated one may rate higher. No
-precondition lowers the confidence score ([security-scoring.md](security-scoring.md#what-the-score-measures)), so a real
-finding behind a login is reported at its rating.
+exploit is High by default. Evidence of another precondition or bounded impact lowers it. Impact that meets the Critical
+definition, such as mass data exposure across users or tenants, raises it to Critical, and so may an unauthenticated
+path. No precondition lowers the confidence score ([security-scoring.md](security-scoring.md#what-the-score-measures)),
+so a real finding behind a login is reported at its rating.
 
 A claimed organizational risk acceptance never changes a finding's severity, its confidence, or the tally. That holds
 for any role, security lead and executive included. It may be recorded only as a separate, dated annotation next to the
