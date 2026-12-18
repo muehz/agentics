@@ -625,7 +625,13 @@ function scenarioSessions(
     frozen.subjectInput,
   );
   const sessions = parsed === null ? [] : caseSessions(parsed, caseNumber);
-  if (sessions.length === 0)
+  // A declared case with a heading and no text still yields a session, but
+  // sending only the opening would grade a scenario that asked nothing.
+  if (
+    sessions.every((session) =>
+      session.messages.every((message) => trimSpace(message) === ""),
+    )
+  )
     throw new Error(
       `_eval/bank.md: scenario ${quoteDiagnostic(frozen.identity.scenario)} has no text to send a subject`,
     );
@@ -1610,6 +1616,9 @@ async function runSubjectSessions(params: {
   const subjectCalls: (UsageCounts | undefined)[] = [];
   const transcript: string[] = [];
   let resolvedModel: string | undefined;
+  // The hook stage and attempt accept only consecutive turns, so the number
+  // keeps counting across sessions while `turnNumber` restarts for each one.
+  let hookTurn = 0;
 
   for (const [sessionIndex, session] of sessions.entries()) {
     onPhase("subject preparation");
@@ -1741,7 +1750,7 @@ async function runSubjectSessions(params: {
               stdout: outputs.stdout,
               stderr: outputs.stderr,
             },
-            { hookTurn: hooks && { ...hooks, turn: turnNumber } },
+            { hookTurn: hooks && { ...hooks, turn: ++hookTurn } },
           );
           if (
             resolvedModel === undefined &&

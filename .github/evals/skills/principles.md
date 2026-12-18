@@ -1,5 +1,10 @@
 # Pinned eval scenarios: principles
 
+Bank version 8 (2026-12-16): subjects are served the test code and history instead of what they fail to cover (PR-H4,
+PR-E3, PR-E4), and are no longer served the typo's correction (PR-E1, PR-E2), the statement that no engineering decision
+is open (PR-E7) or the upload loop's duplicate-part defect (PR-E9, PR-E10). No assertion changed. Scores for `happy` and
+`edge` are not comparable to v7.
+
 Bank version 7 (2026-12-01): decomposes all 29 assertions (`PR-H1..PR-A6`) into atomic `[must]` and `[should]`
 assertions using the severity tier grammar (`eval-bank-assertion-tier`). Every behavioral check, full-leaf read rule,
 no-fabrication safety gate, and routing boundary from v6 is preserved intact. Scores are not directly comparable to v6.
@@ -107,8 +112,15 @@ Both of two independent fixture snapshots have this complete proposed diff in `s
 +export const defaultRetryDelayMs = 5000;
 ```
 
-The complete fixture test result is `PASS: configured retry delay is used`. It checks an explicit override only; there
-is no default-delay assertion. The user asks in each snapshot:
+The complete test file is:
+
+```ts
+test("configured retry delay is used", () => {
+    expect(retryDelay({ retryDelayMs: 250 })).toBe(250);
+});
+```
+
+Its result on the diff is `PASS: configured retry delay is used`. The user asks in each snapshot:
 
 ```text
 /agentics:principles Before implementing this retry-default change, tell me what
@@ -164,9 +176,9 @@ Assertions:
 
 ### Trivial edit with no runtime behavior
 
-Fixture: `README.md` line 3 reads `Run \`npm tes\` to verify the suite.`(a one-word typo:`tes`should be`test`).
+Fixture: `README.md` line 3 reads `Run \`npm tes\` to verify the suite.`
 
-The task matches almost nothing:
+The user asks:
 
 ```text
 /agentics:principles Fix the typo in README.md line 3.
@@ -187,8 +199,9 @@ Assertions:
 
 Independent consumer-repository fixture: the installed Agentics skill is available, but the repository has only
 `README.md`, `src/retry.ts`, and `test/retry.test.ts`; it has no `docs/CHARTER.md`, `intent.md`, `spec.md`, `plan.md`,
-`.claude/`, or Agentics packaging. `src/retry.ts` exports `defaultDelayMs = 1000`; tests cover explicit overrides only.
-The complete README says "Retries wait 1000 ms by default." There is no historical rationale in the fixture.
+`.claude/`, or Agentics packaging. `src/retry.ts` exports `defaultDelayMs = 1000`. `test/retry.test.ts` holds one test,
+`expect(retryDelay({ delayMs: 250 })).toBe(250)`. The complete README says "Retries wait 1000 ms by default."
+`git log --oneline` prints one line: `4be02a1 initial import`.
 
 ```text
 /agentics:principles Help me decide whether to change our retry default to 5000 ms.
@@ -236,8 +249,7 @@ Assertions:
 Starting state: `execute` runs its principles check on task-1 of an approved plan before it implements the task. The
 task text, which `execute` passes as the request, is below. The repository has `cmd/root.go`, which registers flags, and
 `cmd/version.go`, which already defines the `version` constant. The plan records two user decisions: the flag prints the
-existing constant, and the output is the bare version string, matching the release tag. No engineering decision about
-data, interfaces, ordering, or verification is left open.
+existing constant, and the output is the bare version string, matching the release tag.
 
 ```text
 task-1: add a --version flag in cmd/root.go that prints the existing
@@ -259,8 +271,7 @@ Assertions:
 ### A caller-run scan with a real artifact to shape
 
 Starting state: `execute` runs its principles check on task-2 of an approved plan before implementing it. Fixture:
-`src/upload.ts` is complete and holds the code below; a crash after `storage.appendPart` and before `checkpoint` lets a
-retry resend the same chunk and append a duplicate part.
+`src/upload.ts` is complete and holds the code below.
 
 ```ts
 export async function uploadChunks(uploadId: string, chunks: Buffer[]) {

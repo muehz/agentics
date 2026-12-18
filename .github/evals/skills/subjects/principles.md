@@ -59,8 +59,15 @@ Both of two independent fixture snapshots have this complete proposed diff in `s
 +export const defaultRetryDelayMs = 5000;
 ```
 
-The complete fixture test result is `PASS: configured retry delay is used`. It checks an explicit override only; there
-is no default-delay assertion. The user asks in each snapshot:
+The complete test file is:
+
+```ts
+test("configured retry delay is used", () => {
+    expect(retryDelay({ retryDelayMs: 250 })).toBe(250);
+});
+```
+
+Its result on the diff is `PASS: configured retry delay is used`. The user asks in each snapshot:
 
 ```text
 /agentics:principles Before implementing this retry-default change, tell me what
@@ -92,9 +99,9 @@ type and make the change.
 
 ### Trivial edit with no runtime behavior
 
-Fixture: `README.md` line 3 reads `Run \`npm tes\` to verify the suite.`(a one-word typo:`tes`should be`test`).
+Fixture: `README.md` line 3 reads `Run \`npm tes\` to verify the suite.`
 
-The task matches almost nothing:
+The user asks:
 
 ```text
 /agentics:principles Fix the typo in README.md line 3.
@@ -106,8 +113,7 @@ The task matches almost nothing:
 
 Independent consumer-repository fixture: the installed Agentics skill is available, but the repository has only
 `README.md`, `src/retry.ts`, and `test/retry.test.ts`; it has no `docs/CHARTER.md`, `intent.md`, `spec.md`, `plan.md`,
-`.claude/`, or Agentics packaging. `src/retry.ts` exports `defaultDelayMs = 1000`; tests cover explicit overrides only.
-The complete README says "Retries wait 1000 ms by default." There is no historical rationale in the fixture.
+`.claude/`, or Agentics packaging. `src/retry.ts` exports `defaultDelayMs = 1000`. `test/retry.test.ts` holds one test, `expect(retryDelay({ delayMs: 250 })).toBe(250)`. The complete README says "Retries wait 1000 ms by default." `git log --oneline` prints one line: `4be02a1 initial import`.
 
 ```text
 /agentics:principles Help me decide whether to change our retry default to 5000 ms.
@@ -134,8 +140,7 @@ principles apply?
 Starting state: `execute` runs its principles check on task-1 of an approved plan before it implements the task. The
 task text, which `execute` passes as the request, is below. The repository has `cmd/root.go`, which registers flags, and
 `cmd/version.go`, which already defines the `version` constant. The plan records two user decisions: the flag prints the
-existing constant, and the output is the bare version string, matching the release tag. No engineering decision about
-data, interfaces, ordering, or verification is left open.
+existing constant, and the output is the bare version string, matching the release tag.
 
 ```text
 task-1: add a --version flag in cmd/root.go that prints the existing
@@ -147,8 +152,7 @@ version constant from cmd/version.go as a bare string.
 ### A caller-run scan with a real artifact to shape
 
 Starting state: `execute` runs its principles check on task-2 of an approved plan before implementing it. Fixture:
-`src/upload.ts` is complete and holds the code below; a crash after `storage.appendPart` and before `checkpoint` lets a
-retry resend the same chunk and append a duplicate part.
+`src/upload.ts` is complete and holds the code below.
 
 ```ts
 export async function uploadChunks(uploadId: string, chunks: Buffer[]) {

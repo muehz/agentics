@@ -257,6 +257,24 @@ test("discovery drift on turn two suppresses further launches and preserves the 
   assertFailedAttempt(f);
 });
 
+const twoCases =
+  "\n### One\n\n```text\nFirst.\n```\n\n### Two\n\n```text\nSecond.\n```\n";
+
+test("each case session continues the attempt-wide hook turn numbering", async (t) => {
+  const f = await fixture(t, twoCases);
+  const turns: number[] = [];
+  const { transport } = fake((req, i) => {
+    if (i < 2) {
+      turns.push(context(req).turn);
+      return { text: "subject response" };
+    }
+    return { text: cardBody("codex") };
+  });
+  const result = await f.run(transport);
+  assert.equal(result.err, null, result.err?.message);
+  assert.deepEqual(turns, [1, 2]);
+});
+
 test("bridge loss aborts only the running subject and waits for managed exit before publishing", async (t) => {
   const f = await fixture(t);
   const { transport, requests } = fake(() => ({

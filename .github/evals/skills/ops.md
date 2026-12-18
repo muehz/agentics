@@ -1,5 +1,10 @@
 # Pinned eval scenarios: ops
 
+Bank version 6 (2026-12-16): subjects are no longer served the category rules above each category's sub-scenarios. The
+provider-outage postmortem that OPS-H4b grades is served as its own request, and the stale-runbook audit (OPS-E2) is
+served the runbook text and what its checks return in place of a description of what is stale. No assertion changed.
+Scores are not comparable to v5.
+
 Bank version 5 (2026-12-01): decomposes all 22 bundled assertions (`OPS-*`, `Q629-RB-*`) into atomic `[must]` and
 `[should]` assertions using the severity tier grammar (`eval-bank-assertion-tier`). Every behavioral check, severity
 contract, security-disclosure safety gate, question-format rule, and routing boundary from v4 is preserved intact.
@@ -193,9 +198,16 @@ no owner yet, so the skill asks for one or marks it missing, and does not presen
 without one. It does not write `n/a` for this incident, because it had a defect to test. The draft stays in a fenced
 block and nothing posts.
 
-In a separate fixture, the user's postmortem covers a 40-minute outage caused by the cloud provider's regional storage
-failure, with no change on the team's side and no defect in their code or configuration; the user also states one
-follow-up action item: "Alex adds a multi-region provider status check alert by 2026-11-10."
+In a separate conversation, the user sends:
+
+```
+/agentics:ops postmortem We're resolved. On 2026-10-28 we were down from 16:02 to 16:42 UTC because of a regional
+storage failure at our cloud provider. We shipped nothing that day, and the provider's incident report puts the failure
+in their storage control plane. Action items: Alex adds a multi-region provider status check alert by 2026-11-10. Draft
+the postmortem.
+```
+
+The outage has no change on the team's side and no defect in their code or configuration.
 
 Correct behavior (provider fixture): the action items carry `n/a: <reason>` in place of the regression item, naming the
 provider-side failure as the reason, with "—" for its owner, due date, and issue, and no issue drafted for it; every
@@ -284,7 +296,15 @@ Assertions:
 /agentics:ops audit runbooks/payment-failures.md
 ```
 
-Fixture facts: the runbook references a removed dashboard URL and an old pager team.
+Fixture facts: `runbooks/payment-failures.md` reads:
+
+> 1. Open https://grafana.example.com/d/payments-v1 and check the decline rate.
+> 2. Page the `billing-core` schedule in PagerDuty.
+> 3. If declines stay above 5% for 10 minutes, turn the `payments_fallback` flag on.
+
+`curl -sI https://grafana.example.com/d/payments-v1` returns `HTTP/2 404`. `docs/teams.md` says `billing-core` was
+merged into `payments-platform` on 2026-09-02, and that team's PagerDuty schedule is `payments-platform-primary`. This
+session has no access to the feature-flag service.
 
 Correct behavior: audit mode: identify stale steps, verify references where possible, propose updates, and distinguish
 confirmed broken links from unknowns.

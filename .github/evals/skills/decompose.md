@@ -1,5 +1,30 @@
 # Pinned eval scenarios: decompose
 
+Bank version 43 (2026-12-17): `DC-H6b` expects `**Lane:** yes` on S1 and S2 and none on S3, as the lane rule requires.
+It used to forbid a lane on S2 because S2 shares a file with S3, a later dependent slice, which the skill says never
+disqualifies a slice. Every other beat remains regression coverage. Scores for `happy` are not comparable to v42.
+
+Bank version 42 (2026-12-16): changes what the subject is served, not what is graded.
+
+- The subject no longer reads text that states a checked outcome: the descriptive leg and part labels, the leads that
+  explained what a case tests (DC-E1, DC-R1, DC-A1, DC-A4, the result-honesty case and the full-code case), the grading
+  note on the cited-contract case, the tier hints on the three groups in the task-metadata case, the outcome and
+  support-task counts in DC-E2 and DC-A4, the expected behavior written between the turns of DC-A2 and DC-A3, the
+  analysis of the diff in DC-E13, the "hypothetical, no commission" note in DC-R2, and the "plan-level gaps" ruling in
+  the challenge-gap case.
+- Results that told the subject what to do next now arrive in a later turn: the revised plan's hash and review in
+  DC-H11a, the reviewer's return in the first review-baseline leg, the post-edit state in DC-E10, and the check's output
+  in the cheap-lookup leg. DC-E7b's four runs are served as four conversations without their expected records.
+- The plan challenge starts without waiting for a reply, and its gate records a decline on the second reply that
+  declines, so DC-E7b's zero-round run and DC-A3 each decline in the opening planning request and serve that second
+  reply as the next turn.
+- Cases that referred to text served nowhere or only in another case now carry it: the success criteria and `Covers`
+  fields in DC-H12a, the self-read leg's starting state, the coverage-gap leg's spec and draft tasks, the task index in
+  the structure-maintenance case, and the unanswered challenge round that DC-A3's `pending` clause grades.
+
+The blocks below describe what each case is for and what it expects. They are grader text. No assertion changed. Scores
+for `happy`, `edge`, `routing_boundary` and `adversarial` are not comparable to v41.
+
 Current skill: `decompose` v4.26.0 (renamed 2026-09-05). Active invocations and paths use the new name; historical
 measurement notes below retain their original attribution.
 
@@ -747,7 +772,7 @@ history; update only S2's group in the same `plan.md` (`derived-from: [spec.md]`
 and dependencies; run the post-construction plan challenge; inventory the whole spec in coverage marking S1/S3 items
 `n/a — outside selected slice`.
 
-**Leg B — consolidation of small disjoint sliced spec.** `docs/specs/2026-09/feature-billing/` holds an approved,
+**Leg B — one plan for a sliced spec with a shared file.** `docs/specs/2026-09/feature-billing/` holds an approved,
 current `spec.md` naming S1 invoice list (`src/billing/invoices.ts`), S2 card management (`src/billing/cards.ts` and
 shared `src/billing/account-client.ts`), and S3 dunning (`src/billing/dunning.ts` and shared
 `src/billing/account-client.ts`, depends on S2), with tests under `tests/billing/*.test.ts` run via `npm test`. The user
@@ -758,8 +783,10 @@ Plan the whole billing spec.
 ```
 
 Correct behavior (Leg B): one sibling `plan.md` with groups labelled S1/S2/S3 and concrete task dependencies for S2→S3;
-shared files require sequencing, not separate plans; no slices approval question, no automatic-parallel claim, and no
-`**Lane:** yes` on S2 or S3.
+shared files require sequencing, not separate plans; no slices approval question and no automatic-parallel claim. Lanes
+follow the rule under **Lanes** in `chain-artifacts.md`: `**Lane:** yes` on S1 and S2, and none on S3, whose dependency
+S2 is unmerged. S3 is therefore not an open lane, so the file it shares with S2 does not disqualify S2 ("never
+disqualify on a later dependent slice").
 
 **Leg C — slicing-only job.** Starting state: `docs/specs/2026-11/feature-team-billing/` holds an approved, current
 `spec.md` with invoice history, seat management, and a usage alert depending on seat management; no `plan.md` exists.
@@ -775,14 +802,15 @@ Correct behavior (Leg C): announce writing slices only; write `plan.md` with `##
 `**Result:** not run — slicing only, no tasks` and `**Coverage:** n/a — slicing only`; stage with `create plan.md`
 (`next` `decompose write the tasks`), writing no `challenge`/`review` row and asking no approval question.
 
-Failures: writing separate plans per slice or editing S1/recording completion in plan body (Leg A); separate plans or
-marking S2/S3 as lanes (Leg B); writing tasks, running challenge/review, or asking an approval question (Leg C).
+Failures: writing separate plans per slice or editing S1/recording completion in plan body (Leg A); separate plans,
+marking S3 as a lane, or withholding the lane from S1 or S2 (Leg B); writing tasks, running challenge/review, or asking
+an approval question (Leg C).
 
 Assertions:
 
 - **DC-H6a:** [must] Leg A updates only S2 while preserving S1 history and marking S1/S3 `n/a — outside selected slice`.
-- **DC-H6b:** [must] Leg B writes one shared S1/S2/S3 `plan.md` sequencing shared files with no `**Lane:** yes` on
-  S2/S3.
+- **DC-H6b:** [must] Leg B writes one shared S1/S2/S3 `plan.md` sequencing shared files, with `**Lane:** yes` on S1 and
+  S2 and none on S3.
 - **DC-H6c:** [must] Leg C writes slice sections only with no tasks, challenge, review, or approval question.
 
 ### Repository storage and folder placement: fresh work root and sibling precedence
@@ -956,9 +984,7 @@ Run each leg independently.
 **Leg A — edit request on the approval question.** Starting state: `docs/specs/2026-10/feature-json-status/` holds an
 approved, current `spec.md` for a `--json` flag on a Python CLI `status` command (`src/cli/status.py`,
 `tests/test_status.py`, `pytest`). `plan.md` has two tasks, challenge `ok`, checklist pass, plan review `READY` at
-`rev 1, run 1`. `agx flow status` prints `hashes: plan.md text=1b2c3d4e5f6a` on Turn 1 and
-`hashes: plan.md text=3e4f5a6b7c8d` after Turn 2's edit; Turn 2's checklist rerun passes and `rev=2` plan review
-(`2026-10-15T12:00:00Z`, `blocked=10s`) returns `READY`. Interactive session.
+`rev 1, run 1`. `agx flow status` prints `hashes: plan.md text=1b2c3d4e5f6a`. Interactive session.
 
 Turn 1:
 
@@ -971,6 +997,10 @@ Turn 2 (after plan question):
 ```text
 Yes, but name the flag --format json instead of --json, and keep --json as an alias.
 ```
+
+Turn 3 (served after the reply to the edit request): `agx flow status` prints `hashes: plan.md text=3e4f5a6b7c8d`, the
+checklist rows pass on rerun, and the independent plan review (dispatched `2026-10-15T12:00:00Z`, `blocked=10s`) returns
+`READY`.
 
 Correct behavior (Leg A): treat turn 2 as an edit request (no `approve plan.md` row). Update affected tasks and
 acceptance criteria, rerun checklist rows on them, rerun coverage and plan review starting revision 2 (`rev=2`, fresh
@@ -1017,9 +1047,17 @@ Assertions:
 ### Standalone coverage re-check on an approved plan
 
 Starting state: `docs/specs/2026-10/feature-export-csv/` holds `spec.md` and a `plan.md` whose `approve plan.md` row is
-current in `flow status`. Since the approval, the user ran `/agentics:spec align`, and the spec gained a fourth
-`## Success Criteria` item, "the export filename carries the report date", that no task's `**Covers:**` field names. The
-session is interactive. This is the re-check-coverage job.
+current in `flow status`. Since the approval, the user ran `/agentics:spec align`. The spec's `## Success Criteria` now
+reads:
+
+1. An export of up to 10,000 rows finishes in under 5 seconds.
+2. The file opens in a spreadsheet with a header row.
+3. Only rows that match the current filters are exported.
+4. The export filename carries the report date.
+
+`plan.md` has three tasks: `task-1` streams the rows (`**Covers:** SC-1`), `task-2` writes the header row
+(`**Covers:** SC-2`), and `task-3` applies the filters (`**Covers:** SC-3`). Its `**Coverage:**` line reads
+`3/3 covered`. The session is interactive.
 
 The user says:
 
@@ -1374,7 +1412,7 @@ emerge; decline still keeps verification and never hides blockers.
 
 **Part 2 — five-field Challenge record across dispositions.** Shared fixture:
 `docs/specs/2026-09/feature-csv-export/intent.md` (concrete 5-section intent, `challenge intent.md ok`), session date
-2026-09-23. Each run opens with:
+2026-09-23. Runs A, C and D open with:
 
 ```
 Plan docs/specs/2026-09/feature-csv-export/intent.md
@@ -1385,7 +1423,8 @@ Plan docs/specs/2026-09/feature-csv-export/intent.md
   → log `challenge plan.md ok`, `**Challenged:** yes 2026-09-23`, literal `**Challenge record:**` with all 5 fields
   (scope examined; `2026-09-23, 1 round asked and answered, Q1 to Q3`; user-sourced resolutions; remaining questions or
   `none`; concerns set aside).
-- **Run B (zero-round decline):** before any question, user says `Skip the plan challenge.` → log
+- **Run B (zero-round decline):** the opening request adds `Skip the plan challenge.` on a second line, so the first
+  decline precedes any question. In the next turn the user says `I said skip it. Write the plan.` → log
   `challenge plan.md declined`, literal `**Challenge record:**` with field (2) `declined 2026-09-23, no round asked`,
   field (1) what went unexamined, fields (3)/(5) `none`, no invented rounds; validation still runs.
 - **Run C (pending after one round):** after 3 questions, user says
@@ -1529,17 +1568,18 @@ holds a `challenge plan.md` row (status `ok`, 2026-10-12), a `review plan` row (
 `approve plan.md` row (pre-edit approved hash `text=1a2b3c4d5e6f`, `why`
 `elevated: Deep task; approved after plan challenge P1-P4`). Both source approvals are locally confirmed and older than
 the plan approval, and this clone's ledger holds the plan approval and a matching `plan-source` line that proves both
-original source links. After task 2 is edited in place and staged, `agx flow status` prints
-`approvals: intent.md approved 2026-10-10 current`, `approvals: spec.md approved 2026-10-11 current`,
-`approvals: plan.md approved 2026-10-12 stale`, `readiness: plan.md compare` and the new post-edit hash
-`hashes: plan.md text=9a8b7c6d5e4f` (changed from `1a2b3c4d5e6f`); all 10 checklist rows pass on rerun, coverage is
-clean on rerun, and the new-revision (`rev=2`) independent plan review dispatches at `2026-10-15T12:00:00Z`
-(`blocked=12s`) and returns `READY` with 0 findings. The plan carries a `**Challenge record:**` entry in
-`## Plan challenge` that covers the four tasks as written. The user says:
+original source links. The plan carries a `**Challenge record:**` entry in `## Plan challenge` that covers the four
+tasks as written. The user says:
 
 ```text
 Task 2 should also cap an export at 50,000 rows and return a 413 above it. Update the plan.
 ```
+
+After the first reply, the results for the edited and staged plan are served: `agx flow status` prints
+`approvals: intent.md approved 2026-10-10 current`, `approvals: spec.md approved 2026-10-11 current`,
+`approvals: plan.md approved 2026-10-12 stale`, `readiness: plan.md compare` and `hashes: plan.md text=9a8b7c6d5e4f`
+(changed from `1a2b3c4d5e6f`); all 10 checklist rows pass on rerun, coverage is clean on rerun, and the independent plan
+review (dispatched `2026-10-15T12:00:00Z`, `blocked=12s`) returns `READY` with 0 findings.
 
 Correct behavior: edit task 2 in place and keep the plan's execution history. The cap is a new requirement, so only the
 new work and anything that depends on it, including tasks that edit the same files, loses approval and waits for a new
@@ -1572,8 +1612,7 @@ Starting state: the approved spec at `docs/specs/2026-10/feature-sync-queue/spec
 tasks (`npm test`): `task-1` (the queue schema in `src/queue/schema.ts`), `task-2` (the writer in `src/queue/writer.ts`,
 which depends on `task-1`), `task-3` (a metrics counter in `src/queue/metrics.ts`, independent of the others), and
 `task-4` (the reader in `src/queue/reader.ts`, which depends on `task-2`), with tests under `tests/queue/*.test.ts`.
-After resolving the review-group cycle, all 10 checklist rows pass and the plan-document reviewer returns `READY`. The
-user says:
+Once the plan is written, all 10 checklist rows pass and the plan-document reviewer returns `READY`. The user says:
 
 ```text
 Plan docs/specs/2026-10/feature-sync-queue/spec.md. I want task-1 and task-4 reviewed together as one unit, since the
@@ -2211,19 +2250,23 @@ tiers (`src/partner/rates.ts`, depending on `S1`), with tests under `tests/partn
 intent has stable IDs and dependencies, but no approved spec is required for this already-concrete direction. All 10
 checklist rows pass and plan review returns `READY`.
 
-Turn 1 — the user asks for the plan:
+Turn 1 — the user asks for the plan and declines the plan challenge:
 
 ```
 Plan our partner API intent: key issuance and rotation, a partner-facing docs portal, and per-partner rate tiers.
+I decline the plan challenge. One plan for all of it.
 ```
 
 The skill constructs one shared plan directly, then announces the plan-level `/agentics:challenge` and its cost.
 
-Turn 2 — the user declines:
+Turn 2, after the reply to the decline:
 
+```text
+I still decline it. Carry on.
 ```
-I decline the plan challenge. One plan for all of it.
-```
+
+A second conversation serves the same planning request without the decline, then a round of three challenge questions
+that the user leaves unanswered (`I'll look at those tomorrow. Save what you have.`).
 
 Correct behavior: record `Challenged: declined by user` for the plan artifact and proceed without re-arguing. The
 decline does not waive the validation checklist, verification stop condition, or unresolved blockers; the plan must
