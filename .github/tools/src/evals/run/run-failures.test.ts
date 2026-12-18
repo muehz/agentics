@@ -1265,7 +1265,10 @@ test("bank review withholds unexercised assertions without retry or automatic cr
         assert.match(prompt, /subject-turns\.json/);
         assert.match(prompt, /set that assertion's invalid to "UNEXERCISED:/);
         assert.match(prompt, /set its invalid to "LEAKED:/);
-        assert.match(prompt, /\{id, text, passed, invalid, evidence\}/);
+        assert.match(
+          prompt,
+          /\{id, text, passed, invalid, leaked_text, evidence\}/,
+        );
         assert.match(prompt, /one cited reason per criterion/i);
         assert.match(prompt, /substantive repair/i);
         assert.match(prompt, /physical line/i);
@@ -1360,6 +1363,107 @@ test("one assertion marked invalid keeps the grades of the others", async (t) =>
         ["V-1", true, undefined],
         ["V-2", false, "The offline variant was never shown."],
       ],
+    );
+  }
+});
+
+test("a leak flag holds only when its quote is in the text the subject was served", async (t) => {
+  const reason = "LEAKED: turn 1 shows the expected status.";
+  const bank = [
+    "## happy",
+    "```",
+    "Check the quarterly draft and say who owns it.",
+    "```",
+    "Expected: report that finance owns the draft.",
+    "Assertions:",
+    "- **V-1:** Names the owner of the draft.",
+    "",
+  ].join("\n");
+  const cases = [
+    {
+      quote: "Expected: report that finance owns the draft.",
+      want: {
+        passed: true,
+        invalid: undefined,
+        rejectedLeak: reason,
+      },
+      warned: true,
+    },
+    {
+      quote: "Check the quarterly draft and say who owns it.",
+      want: { passed: false, invalid: reason, rejectedLeak: undefined },
+      warned: false,
+    },
+    {
+      quote: "",
+      want: {
+        passed: false,
+        invalid: `${reason} [leak not checked: the grader quoted no text]`,
+        rejectedLeak: undefined,
+      },
+      warned: false,
+    },
+  ];
+  for (const { quote, want, warned } of cases) {
+    const f = lane(t, "copilot");
+    f.selection.inventory = new Map([["V-1", "Names the owner of the draft."]]);
+    const packet = sourcePacket(f.dir, identityPrompt, bank);
+    const transport = managed((req, spec, index) => {
+      if (index)
+        assert.match(
+          readFileSync(spec.stdin.file, "utf8"),
+          /copy the disclosing passage into its leaked_text/,
+        );
+      const answer =
+        index === 0
+          ? "Finance owns it."
+          : cardBody(req.lane, {
+              assertions: [
+                {
+                  id: "V-1",
+                  text: "Names the owner of the draft.",
+                  passed: true,
+                  invalid: reason,
+                  leaked_text: quote,
+                  evidence: "Turn 1 names finance.",
+                },
+              ],
+              // Repeating the flag as feedback must not withhold the grade,
+              // including when the flag is then discarded.
+              bank_feedback: {
+                unverifiable_assertions: ["LEAKED: V-1 saw the answer."],
+              },
+            });
+      writeSync(req.stdout.fd, encodeVendorOutput(req.lane, answer, spec.args));
+    });
+    const result = await within(
+      live(),
+      f.selection,
+      packet,
+      plainPrompt,
+      0n,
+      transport.deps,
+    );
+    assert.equal(result.err, null, result.err?.message ?? "");
+    assert.equal(f.published.length, 1);
+    const [assertion] = f.published[0]!.card.assertions;
+    assert.deepEqual(
+      {
+        passed: assertion!.passed,
+        invalid: assertion!.invalid,
+        rejectedLeak: assertion!.rejectedLeak,
+      },
+      want,
+      quote,
+    );
+    assert.equal(assertion!.judgedPassed, undefined);
+    assert.deepEqual(
+      result.warnings.filter((warning) => warning.includes("leak flag")),
+      warned
+        ? [
+            `grader: leak flag on V-1 rejected, its quoted text is in no served turn: ${JSON.stringify(quote)}`,
+          ]
+        : [],
     );
   }
 });

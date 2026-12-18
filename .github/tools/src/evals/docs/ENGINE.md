@@ -402,20 +402,39 @@ Give each required variant a visible request and all prerequisite facts in time,
 where appropriate. A variant described only in the answer key is unexercised.
 
 A grader that cannot fairly judge an assertion, because its prerequisite was never shown or the subject was shown the
-answer, sets that assertion's `invalid` to the turn and reason. The engine publishes the card and keeps every other
-grade. A scorecard assertion with `invalid` has `passed: false`, and it counts as neither passed nor failed. A lane with
-any such assertion gets the verdict `bank-review` and classifies `incomplete`, so it cannot be stamped and `decide` asks
-for another run. `cycle` and `aggregate` list each one with its scenario and reason. A grader cannot mark invalid an
-assertion whose deterministic workspace check failed.
+answer, sets that assertion's `invalid` to `UNEXERCISED` or `LEAKED` with the turn and reason. The engine publishes the
+card and keeps every other grade. A scorecard assertion with `invalid` has `passed: false`, and it counts as neither
+passed nor failed. A lane with any such assertion gets the verdict `bank-review` and classifies `incomplete`, so it
+cannot be stamped and `decide` asks for another run. `cycle` and `aggregate` list each one with its scenario and reason.
+A grader cannot mark invalid an assertion whose deterministic workspace check failed.
+
+The grader has the answer key next to the served turns, so the engine checks each leak flag before accepting it. A
+grader that flags a leak copies the disclosing text into the assertion's `leaked_text` and still judges `passed`. A flag
+is a leak flag when its reason starts with `LEAK` or it quotes text, unless the reason also says `UNEXERCISED`. The
+engine searches each `bank` string in `subject-turns.json` for the quote, ignoring case, line wrapping, Markdown markers
+and quote or dash style. An ellipsis splits the quote into passages that must appear in order within one turn.
+
+| Leak flag                                       | Result                                                                                                                 |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| The quote is in a served turn                   | The assertion stays invalid.                                                                                           |
+| The quote is in no served turn                  | The flag is discarded. The grader's `passed` counts, the reason moves to `rejected_leak`, and the lane gets a warning. |
+| There is no quote, or it has no letter or digit | The assertion stays invalid, and its reason ends `[leak not checked: the grader quoted no text]`.                      |
+| The subject ran in a workspace                  | The assertion stays invalid with a `[leak not checked: …]` reason, because the subject could read more than the turns. |
+| No served turns were recorded                   | The assertion stays invalid with a `[leak not checked: …]` reason.                                                     |
+
+The check establishes that the quoted text was served. Whether that text gives the answer away is still the grader's
+judgment, and a paraphrase of served text is discarded like any other text that was not served. `run` and `cycle` print
+the warning for a discarded flag, and the scorecard keeps `leaked_text` and `rejected_leak` on the assertion.
 
 `bank_feedback.unverifiable_assertions` is for a problem that makes the whole case ungradable or that no listed
 assertion covers. An entry withholds the whole affected grade unless it names only assertions marked invalid and makes
 no claim about the whole case. A withheld grade is a non-retryable `scorecard` failure for bank review. On a chunked
 scenario the other chunks still run and retain their evidence, but the category receives no aggregate.
 
-The engine relies on the grader to flag these conditions. Suggestions for future coverage go in `uncovered_outcomes`. An
-omitted answer to a visible request remains a subject error. Check a failed prerequisite separately from the follow-up
-that depended on it. State explicitly whether “one line” also limits explanation.
+The engine relies on the grader to flag these conditions, and does not check `UNEXERCISED` flags. Suggestions for future
+coverage go in `uncovered_outcomes`. An omitted answer to a visible request remains a subject error. Check a failed
+prerequisite separately from the follow-up that depended on it. State explicitly whether “one line” also limits
+explanation.
 
 Graders should give a cited reason for each criterion in `evidence`. Where the rubric lacks middle anchors, a 3 for
 `output_quality` means a substantive repair is needed before use, and a 4 means the result is usable with at most minor

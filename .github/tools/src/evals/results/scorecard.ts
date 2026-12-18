@@ -46,6 +46,19 @@ export interface ScorecardAssertion {
    * assertions, whose `passed` is then false and means nothing.
    */
   invalid?: string;
+  /** The text a grader quoted as having shown the subject this assertion's answer. */
+  leakedText?: string;
+  /**
+   * The grader's reason for a leak flag the engine discarded because
+   * `leakedText` is in none of the served turns. The assertion is not invalid,
+   * and `passed` is the grader's own judgment.
+   */
+  rejectedLeak?: string;
+  /**
+   * The grader's own pass judgment on a flagged assertion that quotes text,
+   * held until the engine has checked the quote. Never written.
+   */
+  judgedPassed?: boolean;
 }
 
 /** Records an evaluator claim and its verification judgment. */
@@ -318,6 +331,12 @@ function compactCard(card: ScorecardWireInput): string {
             ["passed", marshal(item.passed)],
             ...(item.invalid !== undefined
               ? ([["invalid", marshal(item.invalid)]] as const)
+              : []),
+            ...(item.leakedText !== undefined
+              ? ([["leaked_text", marshal(item.leakedText)]] as const)
+              : []),
+            ...(item.rejectedLeak !== undefined
+              ? ([["rejected_leak", marshal(item.rejectedLeak)]] as const)
               : []),
             ["evidence", compactRaw(item.evidence)],
           ]),
