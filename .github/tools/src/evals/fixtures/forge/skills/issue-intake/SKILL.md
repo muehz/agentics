@@ -1,11 +1,11 @@
 ---
-name: triage
+name: issue-intake
 metadata:
   eval-status: not-run
   last-evaluated: never
 ---
 
-# Triage fixture
+# Issue intake fixture
 
 Handle issue and pull-request triage. Redirect code review to review, root-cause investigation to diagnose, and completion checks to gate.
 

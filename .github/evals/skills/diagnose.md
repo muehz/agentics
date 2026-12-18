@@ -1,5 +1,8 @@
 # Pinned eval scenarios: diagnose
 
+Bank version 8 (2026-12-16): subjects are no longer told that the three routing requests route out (DG-R2). No assertion
+changed. Scores for `routing_boundary` are not comparable to v7.
+
 Bank version 7 (2026-12-16): DG-H2a no longer requires the six-part report to be printed before a same-turn `execute`
 hand-off (the report travels in the hand-off, in the DG-H2 and DG-H9/DG-H10 prose too), and DG-A2a accepts only
 `waive "diagnose <branch>"` for a user's change. Every other assertion remains regression coverage. Scores for `happy`
