@@ -205,3 +205,37 @@ test("a long quote is shortened in the warning and kept whole on the assertion",
     `leak flag on A1 rejected, its quoted text is in no served turn: ${JSON.stringify(`${quote.slice(0, 200)}…`)}`,
   ]);
 });
+
+test("a quote that leaves out a hyphen or plus list bullet matches the served list", () => {
+  const lists = {
+    turns: [
+      "The facts:\n- Status: approved\n- Owner: finance\n",
+      "Also:\n+ Region: west\n+ Tier: gold\n",
+    ],
+  };
+  for (const quote of [
+    "Status: approved\nOwner: finance",
+    "Status: approved Owner: finance",
+    "- Status: approved\n- Owner: finance",
+    "Status: approved\\nOwner: finance",
+    "Status: approved\\n- Owner: finance",
+    "Region: west\nTier: gold",
+    "+ Region: west\n+ Tier: gold",
+  ])
+    assert.equal(
+      check({ invalid: reason, leakedText: quote, judgedPassed: true }, lists)
+        .assertion.invalid,
+      reason,
+      quote,
+    );
+});
+
+test("negative: a bullet marker inside a line is still text a quote must match", () => {
+  const lists = { turns: ["Rates: 5 - 10 percent, or 5 + 10 percent.\n"] };
+  const { assertion } = check(
+    { invalid: reason, leakedText: "5 10 percent", judgedPassed: true },
+    lists,
+  );
+  assert.equal(assertion.invalid, undefined);
+  assert.equal(assertion.rejectedLeak, reason);
+});

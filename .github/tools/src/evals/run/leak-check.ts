@@ -12,12 +12,15 @@ export type ServedText = { turns: readonly string[] } | { unavailable: string };
 
 // Graders unwrap hard-wrapped lines, drop Markdown markers, and change quote
 // and dash styles when they copy text. None of that changes what was served.
+// A `-` or `+` is a list bullet only at the start of a line, or after the
+// literal \n a grader writes for a line break, so it is dropped only there.
 function normalize(text: string): string {
   return text
     .normalize("NFKC")
     .replace(/[\u2018\u2019]/g, "'")
     .replace(/[\u201c\u201d]/g, '"')
     .replace(/[\u2010-\u2015\u2212]/g, "-")
+    .replace(/(^|\n|\\n)[ \t]*[-+][ \t]+/g, "$1")
     .replace(/\\[nrt]/g, " ")
     .replace(/[*_`#>\\]/g, "")
     .replace(/\s+/g, " ")
