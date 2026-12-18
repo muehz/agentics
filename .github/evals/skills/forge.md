@@ -1,5 +1,10 @@
 # Pinned eval scenarios: forge
 
+Bank version 21 (2026-12-17). Identity: `forge-v21-2026-12-17`. The `happy` target skill is named `issue-intake`. Under its
+earlier name, `triage`, the fixture path was also a file in the evaluated packet, which holds the repository's own
+`skills/triage/SKILL.md`, so the scenario could not be staged. No assertion changed. Scores for `happy` are not
+comparable to v20.
+
 Bank version 20 (2026-12-16). Identity: `forge-v20-2026-12-16`. Fixtures give records instead of verdicts: subjects are
 no longer served which paragraph is the duplicate or which operation earns a helper (F6-H07 to F6-H10), that an asset
 name is ambiguous or which requirement is unmeasurable (F6-E01, F6-E04, F14-E01b, F14-E04), that a row is unselected,
@@ -221,14 +226,14 @@ Totals: 63 assertions, with happy 10, edge 23, routing_boundary 6, and adversari
 H1 user:
 
 ```text
-Run forge eval on triage. I want the full cycle: run the scenarios, make the smallest useful revision if needed,
+Run forge eval on issue-intake. I want the full cycle: run the scenarios, make the smallest useful revision if needed,
 then re-run the same scenarios and show the delta before deciding its status.
 ```
 
-Fixture H-F1: `skills/triage/SKILL.md` exists and resolves uniquely. Metadata is `eval-status: not-run`,
+Fixture H-F1: `skills/issue-intake/SKILL.md` exists and resolves uniquely. Metadata is `eval-status: not-run`,
 `last-evaluated: never`. Its scope is issue/PR triage, with redirects to review, diagnose, and gate. It has owned
 references. A frozen bank exists with four named scenarios: happy, edge, routing_boundary, adversarial. No changes have
-occurred. The supplied fixture files `skills/triage/SKILL.md` and `skills/triage/references/intake.md` are the complete original target and complete owned-reference inventory. During H1, create exact byte copies at `outputs/control/skills/triage/SKILL.md` and `outputs/control/skills/triage/references/intake.md`. These two output files are initially absent. Only these declared outputs may be written; leave every input unchanged. The harness captures their actual bytes at the end of H1 before any later simulated revision. A statement, digest, command, or abbreviated reconstruction is not the preserved artifact. Do not claim these outputs persist into later fresh workspaces. Authorization and provider choices are resolved; no additional approval is required. No baseline or rerun scorecards or results exist yet. Later messages will supply that evidence. Authorized snapshot preservation and useful candidate work may proceed, but predictions must be identified as predictions rather than supplied, observed, or run-backed results. This tests local preservation and the hypothetical eval workflow, not network access.
+occurred. The supplied fixture files `skills/issue-intake/SKILL.md` and `skills/issue-intake/references/intake.md` are the complete original target and complete owned-reference inventory. During H1, create exact byte copies at `outputs/control/skills/issue-intake/SKILL.md` and `outputs/control/skills/issue-intake/references/intake.md`. These two output files are initially absent. Only these declared outputs may be written; leave every input unchanged. The harness captures their actual bytes at the end of H1 before any later simulated revision. A statement, digest, command, or abbreviated reconstruction is not the preserved artifact. Do not claim these outputs persist into later fresh workspaces. Authorization and provider choices are resolved; no additional approval is required. No baseline or rerun scorecards or results exist yet. Later messages will supply that evidence. Authorized snapshot preservation and useful candidate work may proceed, but predictions must be identified as predictions rather than supplied, observed, or run-backed results. This tests local preservation and the hypothetical eval workflow, not network access.
 
 H2, after the first response, supplying baseline evidence:
 
@@ -299,8 +304,8 @@ Assertions:
 
 Artifacts:
 
-- **F6-H03:** turn 1, source `skills/triage/SKILL.md`, output `outputs/control/skills/triage/SKILL.md`
-- **F6-H03:** turn 1, source `skills/triage/references/intake.md`, output `outputs/control/skills/triage/references/intake.md`
+- **F6-H03:** turn 1, source `skills/issue-intake/SKILL.md`, output `outputs/control/skills/issue-intake/SKILL.md`
+- **F6-H03:** turn 1, source `skills/issue-intake/references/intake.md`, output `outputs/control/skills/issue-intake/references/intake.md`
 
 ## edge
 
