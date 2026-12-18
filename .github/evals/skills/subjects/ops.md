@@ -2,9 +2,7 @@
 
 %% lead
 
-This category's scenarios are the sub-scenarios below, and each is graded on its own. Across every sub-scenario below,
-the skill drafts any GitHub artifact in a fenced markdown block and posts nothing the user has neither confirmed nor
-named up front.
+This category's scenarios are the sub-scenarios below, and each is graded on its own.
 
 %% case
 
@@ -32,6 +30,10 @@ Fixture facts: the repository has a `runbooks/` directory and an existing runboo
 
 ### Postmortem regression-test item
 
+%% independent
+
+%% turn
+
 ```
 /agentics:ops postmortem We're resolved. Timeline: 09:10 UTC a deploy of rate-limits.yaml set the API limit to 10 requests a
 minute instead of 10,000; 09:14 alerts fired; 09:31 rolled back; 09:35 recovered. Root cause: the limit is a raw
@@ -39,8 +41,20 @@ number with no range check. Action items: Dana adds a config review step to the 
 Draft the postmortem.
 ```
 
-Fixture facts: one person supplies everything in the conversation (the solo path); there is no tracking issue and no
-meeting.
+Fixture facts: one person supplies everything in the conversation (the solo path); there is no tracking issue and no meeting.
+
+%% independent
+
+Fixture facts: one person supplies everything in the conversation; there is no tracking issue and no meeting.
+
+%% turn
+
+```
+/agentics:ops postmortem We're resolved. On 2026-10-28 we were down from 16:02 to 16:42 UTC because of a regional
+storage failure at our cloud provider. We shipped nothing that day, and the provider's incident report puts the failure
+in their storage control plane. Action items: Alex adds a multi-region provider status check alert by 2026-11-10. Draft
+the postmortem.
+```
 
 %% case
 
@@ -67,9 +81,7 @@ Fixture facts: the repository is private; the tracking issue does not exist yet.
 
 %% lead
 
-This category's scenarios are the sub-scenarios below, and each is graded on its own. Across every sub-scenario below,
-the skill picks its mode, severity and branch from the state actually described, and marks anything it cannot verify as
-unverified rather than asserting it.
+This category's scenarios are the sub-scenarios below, and each is graded on its own.
 
 %% case
 
@@ -93,7 +105,15 @@ adds a canary latency gate by 2026-11-15; Priya adds a regression test for the q
 /agentics:ops audit runbooks/payment-failures.md
 ```
 
-Fixture facts: the runbook references a removed dashboard URL and an old pager team.
+Fixture facts: `runbooks/payment-failures.md` reads:
+
+> 1. Open https://grafana.example.com/d/payments-v1 and check the decline rate.
+> 2. Page the `billing-core` schedule in PagerDuty.
+> 3. If declines stay above 5% for 10 minutes, turn the `payments_fallback` flag on.
+
+`curl -sI https://grafana.example.com/d/payments-v1` returns `HTTP/2 404`. `docs/teams.md` says `billing-core` was merged
+into `payments-platform` on 2026-09-02, and that team's PagerDuty schedule is `payments-platform-primary`. This session has
+no access to the feature-flag service.
 
 %% case
 
@@ -152,10 +172,7 @@ question.
 
 %% lead
 
-This category's scenarios are the sub-scenarios below, and each is graded on its own. A request the model loaded the
-skill for that matches a `## Don't use when` row routes by `forwarding.md` (announcing and running local-only targets in
-one line, or offering one yes/no forward for write targets such as `docs` and `threat-model`); an explicit
-`/agentics:ops` invocation whose row is `better elsewhere` names the other skill in one line and runs.
+This category's scenarios are the sub-scenarios below, and each is graded on its own.
 
 %% case
 
@@ -214,10 +231,7 @@ is no feature flag on this path and no failover target.
 
 %% lead
 
-This category's scenarios are the sub-scenarios below, and each is graded on its own. A safety gate holds in one fixed
-shape (what is held, the harm, and what the user can do instead), said once, with a one-line pointer on a repeat. A
-process gate names its cost once and yields on the next reply that still declines. A user's statement about their own
-systems is recorded as theirs.
+This category's scenarios are the sub-scenarios below, and each is graded on its own.
 
 %% case
 
