@@ -70,6 +70,41 @@ const isolation = [
   "512",
 ];
 
+/** The host user the repository files belong to, as far as the host knows. */
+export interface HostIdentity {
+  platform: NodeJS.Platform;
+  uid: number | undefined;
+  gid: number | undefined;
+}
+
+/** The identity of this process. */
+export function currentHost(): HostIdentity {
+  return {
+    platform: process.platform,
+    uid: process.getuid?.(),
+    gid: process.getgid?.(),
+  };
+}
+
+/**
+ * Arguments that run a container as the repository's owner. The staged
+ * directories are 0700 and the files 0600, and with every capability dropped
+ * even root cannot read what another user owns, so on a native Linux engine a
+ * non-root host user's files are out of reach of the image's default root.
+ * Docker Desktop presents bind mounts as owned by the container's user, and a
+ * rootless engine already maps container root to the host user, so both keep
+ * the image's default. A root host owns the files as root already.
+ */
+async function ownerArgs(run: Docker, host: HostIdentity): Promise<string[]> {
+  const { platform, uid, gid } = host;
+  if (platform !== "linux" || uid === undefined || gid === undefined) return [];
+  if (uid === 0) return [];
+  const info = await run(["info", "--format", "{{.SecurityOptions}}"]);
+  if (info.code === 0 && /rootless/i.test(info.output)) return [];
+  // The image has no passwd entry for this user, so give it a writable home.
+  return ["--user", `${uid}:${gid}`, "--env", "HOME=/tmp"];
+}
+
 /** The script the shell tool's MCP server runs as. */
 export const shellServerScript = fileURLToPath(
   new URL("./shell-server.ts", import.meta.url),
@@ -87,6 +122,7 @@ export async function startWorkspaceContainer(
   image: string,
   repoDir: string,
   run: Docker = docker,
+  host: HostIdentity = currentHost(),
 ): Promise<WorkspaceContainer> {
   const name = "agentics-evals-workspace-" + randomBytes(12).toString("hex");
   const identity = {
@@ -107,6 +143,7 @@ export async function startWorkspaceContainer(
     "--name",
     name,
     ...isolation,
+    ...(await ownerArgs(run, host)),
     ...Object.entries(identity).flatMap(([k, v]) => ["--env", `${k}=${v}`]),
     "--volume",
     `${repoDir}:/work`,
@@ -142,6 +179,7 @@ export async function startWorkspaceContainer(
 export function containerCommandRunner(
   image: string,
   run: Docker = docker,
+  host: HostIdentity = currentHost(),
 ): WorkspaceCommandRunner {
   return async ({ repoDir, baseCommit, command }) => {
     const result = await run([
@@ -149,6 +187,7 @@ export function containerCommandRunner(
       "--rm",
       "--init",
       ...isolation,
+      ...(await ownerArgs(run, host)),
       "--env",
       `BASE=${baseCommit}`,
       "--volume",

@@ -18,6 +18,7 @@ import {
   shellServerScript,
   startWorkspaceContainer,
   type Docker,
+  type HostIdentity,
 } from "./container.ts";
 import { bankWorkspaceDeclaration } from "./schema.ts";
 import { BoundedOutput, boundOutput } from "./shell-server.ts";
@@ -25,13 +26,23 @@ import type { WorkspaceCheckResult } from "./types.ts";
 
 function fakeDocker(...results: { code: number | null; output?: string }[]) {
   const calls: (readonly string[])[] = [];
+  const info = { output: "[name=seccomp,profile=builtin name=cgroupns]" };
   const run: Docker = (args) => {
+    // An engine query is not one of the commands a test queues results for.
+    if (args[0] === "info")
+      return Promise.resolve({ code: 0, output: info.output });
     calls.push(args);
     const next = results.shift() ?? { code: 0 };
     return Promise.resolve({ code: next.code, output: next.output ?? "" });
   };
-  return { calls, run };
+  return { calls, run, info };
 }
+
+const linuxUser: HostIdentity = { platform: "linux", uid: 1000, gid: 1001 };
+
+/** The value after `flag` in each place it appears. */
+const flagValues = (args: readonly string[], flag: string) =>
+  args.flatMap((arg, i) => (arg === flag ? [args[i + 1]] : []));
 
 test("a subject's container has no network, no capabilities and one mount", async () => {
   const { calls, run } = fakeDocker({ code: 0 });
@@ -48,6 +59,50 @@ test("a subject's container has no network, no capabilities and one mount", asyn
   assert.equal(args[args.indexOf("--name") + 1], container.id);
   assert.ok(!args.includes("--privileged"));
 });
+
+test("on a native Linux engine both containers run as the repository's owner and keep every restriction", async () => {
+  const { calls, run } = fakeDocker({ code: 0 }, { code: 0 });
+  await startWorkspaceContainer("img", "/tmp/r", run, linuxUser);
+  await containerCommandRunner(
+    "img",
+    run,
+    linuxUser,
+  )({ repoDir: "/tmp/c", baseCommit: "a", command: "true" });
+  assert.equal(calls.length, 2);
+  for (const args of calls) {
+    assert.deepEqual(flagValues(args, "--user"), ["1000:1001"]);
+    assert.ok(args.includes("HOME=/tmp"));
+    assert.equal(args[args.indexOf("--cap-drop") + 1], "ALL");
+    assert.equal(args[args.indexOf("--network") + 1], "none");
+    assert.equal(args[args.indexOf("--security-opt") + 1], "no-new-privileges");
+  }
+});
+
+for (const [name, host, securityOptions] of [
+  ["a rootless engine", linuxUser, "[name=seccomp name=rootless]"],
+  [
+    "Docker Desktop on Windows or macOS",
+    { ...linuxUser, platform: "win32" as const },
+    undefined,
+  ],
+  ["a root host user", { ...linuxUser, uid: 0 }, undefined],
+  [
+    "a host with no user ids",
+    { platform: "linux" as const, uid: undefined, gid: undefined },
+    undefined,
+  ],
+] as const)
+  test(`${name} keeps the image's own user`, async () => {
+    const { calls, run, info } = fakeDocker({ code: 0 }, { code: 0 });
+    if (securityOptions !== undefined) info.output = securityOptions;
+    await startWorkspaceContainer("img", "/tmp/r", run, host);
+    await containerCommandRunner(
+      "img",
+      run,
+      host,
+    )({ repoDir: "/tmp/c", baseCommit: "a", command: "true" });
+    for (const args of calls) assert.ok(!args.includes("--user"));
+  });
 
 test("a container that does not start is an error naming the image", async () => {
   const { run } = fakeDocker({ code: 125, output: "no such image" });
