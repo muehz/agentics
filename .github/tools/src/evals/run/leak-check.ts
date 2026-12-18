@@ -7,7 +7,7 @@
 import { oneLine, trimSpace } from "../encoding/text.ts";
 import type { Scorecard, ScorecardAssertion } from "../results/scorecard.ts";
 
-/** The served bank text of each subject call, or why a quote cannot be checked against it. */
+/** The messages the subject was sent, or why a quote cannot be checked against them. */
 export type ServedText = { turns: readonly string[] } | { unavailable: string };
 
 // Graders unwrap hard-wrapped lines, drop Markdown markers, and change quote
