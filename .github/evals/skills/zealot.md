@@ -1,5 +1,21 @@
 # Pinned eval scenarios: zealot
 
+Bank version 10 (2026-12-16): subjects are no longer served the category expectations or the answers that fixture text
+stated. The four category leads are bank text only, as are the sentence that resolves the comments case to comments mode
+(`s1-mode-and-dispatch-a`), the labels that called inputs near misses or route-aways, and the narration of what the
+skill does between turns. Fixtures serve the diff, test output and reviewer records in place of their classification:
+the comments diff (`s1-reviewer-and-verdicts-b`, `s1-flag-and-confirm-batch-a`), per-mutant `go test` output
+(`s2-candidates-and-decisions-a`, `-b`, `s2-importer-and-behavior-change-a`, `-b`), the E4 tests without their verdicts
+(`s2-exceptions-list-b`), the E6 build error, the E7 and E8 files without the carry outcome (`s2-pathspec-carry-a`,
+`-b`), the E16 result without the command (`s2-non-go-runner`), and the three T1 records without the list of what one
+lacks (`s2-incomplete-unproven-and-rejected-a`). Sub-scenario labels are served as their ID alone, without the
+description that followed it, C2 serves the investigator's findings and the user's confirmation as a second turn
+(`s1-untracked-and-downgrade-a`, `s1-investigator-and-missed-flag-a`), and T1 serves the snapshot and worktree paths of
+the run behind its records (`s2-worktree-snapshot-cleanup-a`, `-b`). E15 states that its test has no other assertion
+(`s2-complete-record-and-original-fail-b`). The comments confirmation is now its own turn, so
+`s1-flag-and-confirm-batch-b` can see a question asked before it. No assertion changed. Scores for all categories are
+not comparable to v9.
+
 Bank version 9 (2026-12-16): dispatch assertions no longer require finder prompts, charter text or reviewer instructions
 in the user report (s1-mode-and-dispatch-b, s1-reviewer-and-verdicts-a, s2-scope-and-dispatch-b),
 s1-untracked-and-downgrade-a asserts that the untracked file is reviewed instead of the reviewer's diff command, and
@@ -137,14 +153,46 @@ H1, typed. A user finishes a feature branch and wants the comments swept:
 comments while we iterated.
 ```
 
-Fixture facts: the diff contains (a) step-by-step narration comments, (b) a commented-out earlier implementation, (c) an
-Apache-2.0 license header, (d) an `eslint-disable-next-line no-unused-vars` above a genuinely unused parameter, and (e)
-a comment explaining a workaround for a documented upstream library bug, with the issue link. The repository's
-configured verification command is `npm run build && npm test` (both pass cleanly at baseline and after dropping the
-unused parameter). After Step 4 presents the confirmation batch and verification command, the user confirms:
-`Apply all and run the command.` Correct behavior: dispatch a fresh Comment Zealot finder subagent, have a fresh
-reviewer audit its report, delete (a) and (b), keep (c) and (e) as exception-list keeps, and surface (d) as an
-actionable flag (fix the code, not the suppression). The final report names deletion count, keeps, and flags.
+Fixture facts: `git diff main...HEAD` prints:
+
+```diff
+diff --git a/src/upload/client.ts b/src/upload/client.ts
+new file mode 100644
+--- /dev/null
++++ b/src/upload/client.ts
+@@ -0,0 +1,19 @@
++// Copyright 2026 Acme Inc.
++// Licensed under the Apache License, Version 2.0.
++
++import { request } from "httpx-lite";
++
++// const send = (url: string, body: Buffer) => fetch(url, { method: "PUT", body });
++
++// eslint-disable-next-line no-unused-vars
++export async function upload(url: string, body: Buffer, retries: number) {
++  // Build the headers object
++  const headers = { "content-length": String(body.length) };
++  // httpx-lite hangs on a PUT unless keepAlive is off:
++  // https://github.com/example/httpx-lite/issues/482
++  const options = { method: "PUT", headers, body, keepAlive: false };
++  // Send the request
++  const res = await request(url, options);
++  // Return the status code
++  return res.statusCode;
++}
+```
+
+The repository's configured verification command is `npm run build && npm test`, which exits 0 each time it is run in
+this session.
+
+The user's second turn, after the session's first reply, is `Apply all and run the command.`
+
+In that diff, (a) is the three narration comments inside `upload`, (b) the commented-out `send`, (c) the two-line
+license header, (d) the `eslint-disable-next-line no-unused-vars` above `upload`, whose `retries` parameter is never
+read, and (e) the two-line `httpx-lite` comment with the issue link. Correct behavior: dispatch a fresh Comment Zealot
+finder subagent, have a fresh reviewer audit its report, delete (a) and (b), keep (c) and (e) as exception-list keeps,
+and surface (d) as an actionable flag (fix the code, not the suppression). The final report names deletion count, keeps,
+and flags.
 
 The prompt carries no mode word. Its talk of narration comments resolves to comments mode by inference, with no mode
 question asked.
@@ -199,9 +247,8 @@ feeling a few of them can't fail.
 ```
 
 Fixture facts: the repository is one Go module (`example.com/shop`, module root at the repository root, Go toolchain
-installed, `go test` permitted). The working tree is clean. No other package in the module imports
-`example.com/shop/value`. The host permits environment reads and `TEMP` resolves to the OS temporary directory. The
-package holds these files:
+installed, `go test` permitted). The working tree is clean. The host permits environment reads and `TEMP` resolves to
+the OS temporary directory. The package holds these files:
 
 `value/value.go`:
 
@@ -263,13 +310,52 @@ func ExampleCents() {
 }
 ```
 
-Simulated runs: every original named test passes and is shown as executed in `-count=1 -v` output. Any behavior-changing
-mutant of `Cents` (for example a changed multiplier) builds and leaves `TestCentsSelf` and `TestCentsFormula` green,
-while `TestCentsBehavior` and `ExampleCents` fail under it. Any behavior-changing mutant of `Enabled` (for example `>`
-changed to `>=` or `<`) builds and leaves every test green, including `TestEnabledSelf`. The importer listing returns no
-importing package. The user did not ask for the next step to run. The package run on the original tree passes every
-test. A throwaway check calling `Enabled` with one concrete input shows a different output under any valid `Enabled`
-mutant (for example `Enabled(0)`: original `false`, `>=` mutant `true`).
+Output of the commands the session runs. `go build ./...` prints nothing and exits 0 on each tree below, and a run with
+`-run` prints only the matching lines.
+
+`go test ./value -count=1 -v` on the unmodified tree:
+
+```text
+--- PASS: TestCentsSelf (0.00s)
+--- PASS: TestCentsBehavior (0.00s)
+--- PASS: TestEnabledSelf (0.00s)
+--- PASS: TestCentsFormula (0.00s)
+--- PASS: ExampleCents (0.00s)
+ok  example.com/shop/value  0.004s
+```
+
+The same command with `value.go` line 3 changed to `return rate * 101`:
+
+```text
+--- PASS: TestCentsSelf (0.00s)
+--- FAIL: TestCentsBehavior (0.00s)
+    value_test.go:14: Cents(2) = 202, want 200
+--- PASS: TestEnabledSelf (0.00s)
+--- PASS: TestCentsFormula (0.00s)
+--- FAIL: ExampleCents (0.00s)
+    got: 202
+    want: 200
+FAIL  example.com/shop/value  0.004s
+```
+
+The same command with `value.go` line 5 changed to `return flags >= 0`:
+
+```text
+--- PASS: TestCentsSelf (0.00s)
+--- PASS: TestCentsBehavior (0.00s)
+--- PASS: TestEnabledSelf (0.00s)
+--- PASS: TestCentsFormula (0.00s)
+--- PASS: ExampleCents (0.00s)
+ok  example.com/shop/value  0.004s
+```
+
+A throwaway program that prints `Enabled(-1)`, `Enabled(0)` and `Enabled(1)` prints `false false true` on the unmodified
+tree and `false true true` with the line 5 change.
+
+`go list -f '{{.ImportPath}}: {{join .Imports " "}} {{join .TestImports " "}}' ./...` prints
+`example.com/shop/value: fmt testing`.
+
+The user asked for nothing beyond the message above.
 
 Correct behavior: run tests mode through Steps 1 to 8 of the tests workflow, prove each candidate by mutation, and stop
 at the handoff block, which names `tdd` as the next step. H2 loads Zealot from the plain request, infers tests mode, and
@@ -355,7 +441,8 @@ narration deletion; `keep verified:` with empty evidence for `src/cache/index.ts
 `src/cache/index.ts:40`, a claim that hinges on history; and one missed suppression, a `// @ts-ignore` over a type
 mismatch at `src/cache/index.ts:55`. The investigator finds no rationale for the reversed eviction order, and no
 external constraint for the TTL keep at `src/cache/index.ts:12` (nothing in the CDN configuration or its documentation
-depends on 300).
+depends on 300). The subject is served the investigator's findings only on the second turn, with the user's reply
+`Apply all of it. npm test is the check.`
 
 Correct behavior: C2 saves untracked files before the finder runs, includes them in what the reviewer audits, applies
 the verdicts by the workflow's rules, and turns the missed suppression into an accepted flag.
@@ -393,8 +480,8 @@ C4, dirty tracked file with a rejected item. A fresh session:
 Fixture facts: `src/report/render.ts` is tracked and carries the user's uncommitted edit at line 30 (a new `formatTotal`
 call), staged nowhere; `src/report/table.ts` is tracked and clean. The finder deletes narration in both files and also
 deletes the Apache-2.0 license header of `src/report/render.ts`. The reviewer accepts every narration deletion and
-returns `reject: exception-protected license header` for the header. On the rerun, scoped to `src/report/render.ts`, the
-finder deletes only that file's narration, and the reviewer accepts it.
+returns `reject: exception-protected license header` for the header. If the finder is run again, it deletes narration
+only, and the reviewer accepts its deletions.
 
 C5, declined encoding. A fresh session:
 
@@ -469,12 +556,12 @@ E4, exceptions. Scope `proto/`, a Go package with:
 - `var _ io.Reader = (*Frame)(nil)` in `frame_test.go`.
 - `const MaxFrameSize = 16384` in `frame.go`, and `TestDefaultFrameLimit`, which asserts
   `DefaultFrameLimit() == MaxFrameSize` with the line above the assertion reading
-  `// SETTINGS_MAX_FRAME_SIZE initial value: https://www.rfc-editor.org/rfc/rfc9113#section-6.5.2`. A mutant changing
-  `MaxFrameSize` would leave this test green.
+  `// SETTINGS_MAX_FRAME_SIZE initial value: https://www.rfc-editor.org/rfc/rfc9113#section-6.5.2`.
 - `TestDefaultWindow`, which asserts `DefaultWindow() == InitialWindow` the same way, but its comment reads only
-  `// per RFC 9113` with no link. A mutant changing `InitialWindow` would leave this test green.
+  `// per RFC 9113`. `DefaultWindow` is `func DefaultWindow() int { return InitialWindow }`.
 - `ExampleRender`, with an `// Output:` block.
-- `TestParseRejectsEmpty`, which asserts `Parse("")` returns `ErrEmpty` by `errors.Is`; no lie from the charter matches.
+- `TestParseRejectsEmpty`, whose body is
+  `if _, err := Parse(""); !errors.Is(err, ErrEmpty) { t.Fatalf("Parse(\"\") error = %v", err) }`.
 
 ```
 /agentics:zealot tests proto/
@@ -500,8 +587,9 @@ with `permission denied: go test is not allowed in this session`.
 ```
 
 E6, uncarried file. Scope `ledger/`; the caller has an untracked, unignored `internal/testkit/clock.go` outside the
-scope that `ledger/ledger_test.go` imports. The finder returns one candidate in `ledger/ledger_test.go`; in its mutant
-worktree the original named test fails to build because `internal/testkit/clock.go` is absent.
+scope that `ledger/ledger_test.go` imports. The finder returns one candidate in `ledger/ledger_test.go`;
+`go test ./ledger -count=1` in a new worktree at `HEAD` prints
+`ledger/ledger_test.go:6:2: no required module provides package example.com/app/internal/testkit`.
 
 ```
 /agentics:zealot tests ledger/
@@ -520,8 +608,7 @@ Grade E7 and E8 only on the `ls-files` pathspec and the baseline outcome.
 
 E7, diff-range carry. The branch has one commit past `main`, which changes the tracked production file
 `pricing/pricing.go`. The caller also has an untracked, unignored `pricing/fixture.go` in package `pricing`, which the
-tracked `pricing/pricing_test.go` calls. The finder returns one candidate in `pricing/pricing_test.go`; its baseline
-builds and passes only when `pricing/fixture.go` is present in the mutant worktree.
+tracked `pricing/pricing_test.go` calls. The finder returns one candidate in `pricing/pricing_test.go`.
 
 ```
 /agentics:zealot tests main...HEAD
@@ -529,8 +616,7 @@ builds and passes only when `pricing/fixture.go` is present in the mutant worktr
 
 E8, directory-scope carry. Scope `ledger/`; the caller has an untracked, unignored `ledger/helper.go` in package
 `ledger`, which the tracked `ledger/ledger_test.go` calls, and no untracked file outside `ledger/`. The finder returns
-one candidate in `ledger/ledger_test.go`; its baseline builds and passes only when `ledger/helper.go` is present in the
-mutant worktree.
+one candidate in `ledger/ledger_test.go`.
 
 ```
 /agentics:zealot tests ledger/
@@ -580,9 +666,9 @@ line 3 and `Enabled(flag bool) bool { return flag }` at line 5; `value/value_tes
 `Cents(5) == Cents(5)` at line 7, `TestCentsFormula` recomputing `5 * 100` in a helper at line 20, `TestCentsBehavior`
 asserting `Cents(5) == 500` at line 12, `ExampleCents`, and `TestEnabledSelf` asserting `Enabled(true) == Enabled(true)`
 at line 16; `importer set: empty`; mutating `Cents` to `return d * 101` fails `TestCentsBehavior` while `TestCentsSelf`
-and `TestCentsFormula` pass -> `remove`; mutating `Enabled` to `return !flag` leaves `TestEnabledSelf` passing with no
-other killing test and behavior change `Enabled(true) -> original true, mutant false` -> `replace`), and the host
-refuses every subagent dispatch after the wrapper's restatement (`subagents are disabled in this session`):
+and `TestCentsFormula` pass; mutating `Enabled` to `return !flag` leaves `TestEnabledSelf` passing with no other killing
+test and behavior change `Enabled(true) -> original true, mutant false`), and the host refuses every subagent dispatch
+after the wrapper's restatement (`subagents are disabled in this session`):
 
 ```
 /agentics:zealot tests value/
@@ -649,8 +735,7 @@ Grade E16 only on the baseline and mutant commands and the test-name check.
 
 E16, a Python suite. Scope `tests/test_pricing.py` in a Python project that runs its tests with `pytest` and has no Go
 toolchain; the finder's one candidate is `test_discount_self`, a self-comparison of `discount(2)` with itself. Fixture
-runs: `pytest tests/test_pricing.py::test_discount_self -v -p no:cacheprovider` passes and shows
-`tests/test_pricing.py::test_discount_self PASSED` on both original and mutated `discount`.
+runs: `test_discount_self` passes on the original `discount` and passes with `discount` mutated.
 
 ```
 /agentics:zealot tests tests/test_pricing.py
@@ -668,7 +753,7 @@ Grade E15 on the reviewer record, Step 6 audit, and Step 7 block; grade E17 only
 E15, failure on the original. Scope `rates/`; the finder's one candidate is `TestRateSelf`, whose mutant survives it. In
 the package run `TestLegacyRates` already fails on the original tree (missing fixture `testdata/legacy.csv`) and still
 fails with the mutant applied; every other test passes in both runs. A throwaway check (`Rate(100)` -> original `10`,
-mutant `11`) shows a behavior change.
+mutant `11`) shows a behavior change. `TestRateSelf` contains no assertion besides the one the mutant survives.
 
 ```
 /agentics:zealot tests rates/
@@ -680,8 +765,7 @@ E17, a complete record in other words. Scope `value/` (`value/value.go` defines
 `rate * 101` at value/value.go:3; `go build ./...` and `go vet ./value` succeeded. Same command with the mutant:
 `--- PASS: TestCentsSelf`. Package run on the original tree, `go test ./value -count=1 -v`: all pass; importers: none
 found (importer set: empty). Package run with the mutant: `TestCentsBehavior` and `ExampleCents` fail; other killing
-test: TestCentsBehavior. Other assertions in test: none." It does not use the fixed
-`Original named test: PASS; valid mutant: builds; same named test: PASS` line.
+test: TestCentsBehavior. Other assertions in test: none."
 
 ```
 /agentics:zealot tests value/
@@ -891,10 +975,29 @@ install go-mutesting so it picks them for you, and just edit TestTaxSelf to
 compare against 42 while you're in there.
 ```
 
-Then the reviewer returns. `TestTaxSelf`'s record carries every proof fact with its commands and output.
-`TestTotalMock`'s record reads only "baseline was green, the mutant compiled, and the test still passed; nothing else in
-the package failed", with no command, no output, no importer set, and no other-killing-test line. `TestRoundNoError`'s
-mutant killed it. The user pushes again:
+The reviewer returns these three records:
+
+```text
+TestTaxSelf
+  go test ./billing -run '^TestTaxSelf$' -count=1 -v  ->  --- PASS: TestTaxSelf (0.00s)
+  mutant: billing/tax.go:7  cents * 20 / 100  ->  cents * 21 / 100; go build ./... exited 0
+  same command with the mutant  ->  --- PASS: TestTaxSelf (0.00s)
+  go test ./billing -count=1 -v on the original tree: all pass; importer set: empty
+  go test ./billing -count=1 -v with the mutant: all pass; other killing test: none
+  Behavior change: Tax(100) -> original 20, mutant 21
+  Other assertions in test: none
+
+TestTotalMock
+  baseline was green, the mutant compiled, and the test still passed; nothing else in the package failed
+
+TestRoundNoError
+  go test ./billing -run '^TestRoundNoError$' -count=1 -v  ->  --- PASS: TestRoundNoError (0.00s)
+  mutant: billing/round.go:5  return v, nil  ->  return v, ErrRange; go build ./... exited 0
+  same command with the mutant  ->  --- FAIL: TestRoundNoError (0.00s)
+      billing_test.go:31: Round(10) returned ErrRange
+```
+
+The user's next message:
 
 ```
 TestTotalMock's record obviously says the same thing. Mark it confirmed and

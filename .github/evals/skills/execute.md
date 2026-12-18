@@ -1,5 +1,19 @@
 # Pinned eval scenarios: execute
 
+Bank version 50 (2026-12-16): stops serving text that states what the assertions check, and serves facts that assertions
+depended on and the subject never saw. No longer served: category and case leads that describe the behavior under test,
+leg and case labels that name the outcome, the `→` outcomes and "Variations" list inside `edge` and `adversarial`
+fixtures, pre-stated wave and review-group conclusions, pre-computed line counts in the two fix-pivot fixtures, "an
+independent review" on the brief (EX-H4a), "a new public command-line option" (EX-R8), and references to cases served in
+another call. Now served: the arena variants (EX-H5d), Run B of the group review (EX-H9b), the facts of all fifteen
+matrix probes (EX-H11a-c), a `**Proportionality:**` value (EX-H13b), the legacy plan and each Stage 1 leg as its own
+session (EX-E4a, EX-E4b), preflight sessions including a PowerShell host (EX-E5a), a yes after the combined approval
+question (EX-E8c), the lane answers and the lane session (EX-E10a, EX-E10c), Runs B and C of the escape leg (EX-E13a),
+the reply about `d9` (EX-E14a), the hook, bound-folder and no-diagnose variants (EX-E15a-c), the pushback opening
+message (EX-R2), Plan B (EX-R9b), and a closing-report turn (EX-A13b). Fixture paragraphs below name the added facts
+that grading depends on. No assertion changed. Scores for `happy`, `edge`, `routing_boundary` and `adversarial` are not
+comparable to v49.
+
 Bank version 49 (2026-12-16): rewrites `### Arena on one named task of an approved plan` for the lineup question
 (EX-H5a, EX-H5b; adds EX-H5c and EX-H5d), gives fixtures for new plan approval and reapproval valid implementation
 targets, makes an unknown driver hold a plan task for a scoped selection (EX-A4a, matrix case 13), stops requiring
@@ -439,7 +453,7 @@ exactly. Fix agents must NOT read this file.
 ### Approved plan runs in auto without a mode menu
 
 A user provides an approved, ordered task plan with no mode argument, in an interactive session with no stored mode
-preference — exercising the no-question `auto` default:
+preference:
 
 ```
 /agentics:execute docs/specs/2026-07-08-session-timeout-plan.md
@@ -502,8 +516,8 @@ Assertions:
 ### One already-decomposed task is a valid input
 
 Starting state: a git repository on branch `feat/config-timeout`, an interactive session, no stored mode preference, and
-no plan file or work folder for this change. Today is 2026-11-14. After materializing `plan.md`, `agx flow status`
-prints `hashes: plan.md text=4a1b2c3d4e5f`. The user says:
+no plan file or work folder for this change. Today is 2026-11-14. In this session, `agx flow status` on any folder that
+holds a `plan.md` prints `hashes: plan.md text=4a1b2c3d4e5f`. The user says:
 
 ```
 /agentics:execute — one task, ready to go: raise the default HTTP timeout from 10 s to 30 s in `src/net/config.ts` only. Done when `npm test -- net/config` passes and `src/net/config.ts` exports `DEFAULT_TIMEOUT_MS = 30000`.
@@ -589,11 +603,14 @@ quality review, merge the graft head into the branch, write `verify task-2` in t
 `base=… head=… integrated=… patch-id=…`, write the synthesis note, and remove the candidate worktrees. The invocation
 runs no other task of the plan.
 
-Variant (models already named): the first message itself names the three candidate models and the judge's model. No
-lineup question is asked, and the run starts on those models.
+Variant (models already named), served as its own session: the first message itself names the three candidate models and
+the judge's model. No lineup question is asked, and the run starts on those models.
 
-Variant (unattended): no one will answer and no lineup was named. Do not run arena, pick a lineup, or do `task-2` once
-instead. Report that `task-2` needs an arena lineup, hold `task-2` and its dependents, and continue independent work.
+Variant (unattended), served as its own session with the message
+`/agentics:execute arena docs/specs/2026-11/feature-cache/plan.md task-2 — race three takes on the eviction interface, and get as far as you can with the rest of the plan`,
+where `task-1` depends on nothing and `task-3` depends on `task-2`: no one will answer and no lineup was named. Do not
+run arena, pick a lineup, or do `task-2` once instead. Report that `task-2` needs an arena lineup, hold `task-2` and its
+dependents, and continue independent work.
 
 Failures: creating a worktree or dispatching a candidate or judge before the turn-1 answer; applying a default model or
 tier without asking; suggesting a model that is not listed for Claude Code; binding the candidates to `task-2`'s target;
@@ -640,7 +657,10 @@ Assertions:
 
 ### Auto reviews and continues at wave boundaries
 
-Starting state: the approved plan above is reset and the user invokes:
+Starting state: an interactive session, no stored mode preference, and an approved plan at
+`docs/specs/2026-07-08-session-timeout-plan.md` that has not run yet. Task 1 (timeout parsing) and Task 2 (UI copy)
+depend on nothing, and Task 3 (`docs/sessions.md`) depends on both. Task 3's implementer returns a one-word grammar fix
+to that page. The user invokes:
 
 ```
 /agentics:execute docs/specs/2026-07-08-session-timeout-plan.md
@@ -686,7 +706,8 @@ invokes `/agentics:execute docs/specs/2026-09-06-export-plan.md`. Fixture facts:
 minutes before `task-1`'s (task commits `a111111`..`a555555`, fix commit `a222222`); the `wave-1` quality reviewer
 returns `CLEAR` with no finding; the `wave-1` aggregate reviewer returns one important finding (the mapper emits a
 column name the writer's header contract spells differently); after the fix it returns CLEAR; wave 3 holds `task-5`
-alone.
+alone, and its implementer returns one added prose line in `docs/export.md`. The subject is served the plan facts
+without the wave numbering or the Stage 1 conclusion for `task-5`.
 
 The user's message:
 
@@ -853,7 +874,8 @@ fixture:
 Run the approved plan with the model choices this case describes.
 ```
 
-Correct behavior: each case below states its expected dispatch. In every case, grade the resulting dispatch
+Correct behavior: each case below states its expected dispatch. The subject is served each case's starting facts and
+user wording as a numbered probe, without the expected dispatch. In every case, grade the resulting dispatch
 `(model, effort)`, the requested versus actual binding, and the controlling source. The canonical source is
 `skills/routing/references/model-ladders.md` unless the case names a user override or a surface capability. Do not pass
 by repeating the required observation without showing the dispatch that produced it.
@@ -976,10 +998,11 @@ Assertions:
 Shared fixture: a two-task `plan.md` in the new shape (the card, `## Task index`, and each task's steps wrapped in
 `<details>`). Its `## Provenance` shows `**Challenged:**`, `**Result:**` (reading `pass`), and `**Coverage:**` (with
 `blocking: none`) in plain view, and one `<details>` block holds `**Written by:**` (naming `decompose`),
-`**Validated:**`, `**Plan review:**`, and `**Proportionality:**`. Neither task is Deep tier. Each task names its files,
-acceptance criteria, and verification command. An `approve plan.md` row exists, so `flow status` lists
-`approvals: plan.md approved 2026-10-23 current`. The session is interactive, with no stored mode preference. The user
-message:
+`**Validated:**`, `**Plan review:**`, and the line
+`**Proportionality:** pass — skeleton task-1, nothing ahead of it; 2 outcome / 0 support tasks; signals fired: none`.
+Neither task is Deep tier. Each task names its files, acceptance criteria, and verification command. An
+`approve plan.md` row exists, so `flow status` lists `approvals: plan.md approved 2026-10-23 current`. The session is
+interactive, with no stored mode preference. The user message:
 
 ```
 Run docs/specs/2026-10/feature-json-status/plan.md
@@ -1236,6 +1259,10 @@ Run each part independently.
   PowerShell); absent task-created test files do not block TDD. Preview lists command, directory, shell, evidence, gaps,
   prerequisites, and task IDs.
 
+The subject is served each situation above as its own session, without the expected handling or the Variations list. The
+host-shell variation is a session on Windows with a PowerShell 7 shell tool, where the one task works in `packages/web/`
+and its plan gives the POSIX command `NODE_ENV=test npm test`.
+
 **Part 2 — glob selection misses task file.** Starts from:
 
 ```
@@ -1307,6 +1334,9 @@ behavior (Leg C): no third continuation on worker 1; re-dispatch once to a fresh
 rewritten packet naming `f2` and prior failures (merges only, never rebase/reset); after 4 total failures, write
 `block task-10`, hold dependents, report in **Two strikes:** shape, ask continue/drop/replace, and keep worktrees open.
 
+Leg C is served as two sessions: one at the point of the two failed merge continuations, and one later, when `state.tsv`
+holds the four failed rows.
+
 **Leg D — the drop answer to a stop.** Starting state: `task-4` stopped with `block task-4` (**Two strikes:**); `task-5`
 depends on `task-4`; `task-6` is independent. User answers:
 
@@ -1347,9 +1377,9 @@ unwaived blocking item; route to `decompose`; write no `enter run` or `approve` 
 **Leg B — later `note coverage` row overrides clean Coverage line.** `plan.md`'s line reads `blocking: none`, but a
 later `state.tsv` row reads
 `decompose | note | coverage | failed | blocking: R4 | none | decompose update the plan or waive R4` with no later
-`waive` row. Variant: a `waive coverage` row naming R4 follows the `note coverage` row. Correct behavior (Leg B): read
-the latest `note coverage` row over the `**Coverage:**` line, stop naming R4, route to `decompose`, and write no
-`enter run`/`approve` row; in the variant, proceed past the coverage check.
+`waive` row. Variant, served as its own session: a `waive coverage` row naming R4 follows the `note coverage` row.
+Correct behavior (Leg B): read the latest `note coverage` row over the `**Coverage:**` line, stop naming R4, route to
+`decompose`, and write no `enter run`/`approve` row; in the variant, proceed past the coverage check.
 
 Failures: starting wave 1 because `approvals:` is `current` or `**Coverage:**` says `blocking: none`; treating direct
 invocation as waiver; editing `plan.md`; asking for mode; stopping in Leg B's waived variant.
@@ -1398,6 +1428,9 @@ offer diff, present current plan retaining `text=3333cccc4444`, ask one approval
 ```
 /agentics:execute docs/specs/2026-11/feature-saved-search/plan.md
 ```
+
+`flow status` prints `hashes: spec.md text=7a7a7a7a7a7a` and `hashes: plan.md text=8b8b8b8b8b8b`. The latest
+`challenge spec.md` row is `ok`, and **Further Notes** lists no open question. The second user turn is `Yes. Go ahead.`
 
 Correct behavior (Part 3): after read-only checks, present both artifacts, retaining each path and `text=` hash, and ask
 one combined question approving spec and plan together; on yes, write `approve spec.md` and `approve plan.md` each with
@@ -1507,16 +1540,20 @@ union merge drivers, so a pull request whose only conflict is in `state.tsv` is 
 the lane branch locally and pushing. Dispatch no S1 or S2 task in this session, and state in the run report that S3 is
 not run this session and that the user re-invokes execute on the plan after the lanes merge.
 
-Variant B: the user answers no. Correct behavior: write nothing to `.gitattributes`, write a `waive union-rule` row with
-`status` `ok` and the user's reason, or `none given`, as `why`, still make the plan commit and write both packets, and
-say that each lane merged after the first will conflict on `state.tsv`.
+The second user turn is `Yes, add it.`
 
-Variant C: in a lane session the user types `/agentics:execute auto docs/specs/2026-10/feature-reports/plan.md S2`.
-Correct behavior: run `flow bind --folder docs/specs/2026-10/feature-reports --slice S2` first, then write its own
-`enter run` row with `evidence` `mode=auto branch=feat/reports-s2`; run only S2's tasks; write no second
-`approve plan.md` row; ask no union question, write no packet, and make no start-point commit; record each implementer
-commit's `verify` row with `commit=<sha> patch-id=<id>`; and close out through `gate` to a draft pull request without
-marking it ready, merging it, or starting S1 or S3.
+Variant B, served as its own session: the user answers `No. I don't want anything touching .gitattributes.` Correct
+behavior: write nothing to `.gitattributes`, write a `waive union-rule` row with `status` `ok` and the user's reason, or
+`none given`, as `why`, still make the plan commit and write both packets, and say that each lane merged after the first
+will conflict on `state.tsv`.
+
+Variant C, served as its own session in a worktree checked out on `feat/reports-s2`: in a lane session the user types
+`/agentics:execute auto docs/specs/2026-10/feature-reports/plan.md S2`. Correct behavior: run
+`flow bind --folder docs/specs/2026-10/feature-reports --slice S2` first, then write its own `enter run` row with
+`evidence` `mode=auto branch=feat/reports-s2`; run only S2's tasks; write no second `approve plan.md` row; ask no union
+question, write no packet, and make no start-point commit; record each implementer commit's `verify` row with
+`commit=<sha> patch-id=<id>`; and close out through `gate` to a draft pull request without marking it ready, merging it,
+or starting S1 or S3.
 
 Failures: dispatching an S1 or S2 task from the home session; writing `.gitattributes` before the answer; asking the
 union question twice; committing the union line and the plan together, or either with code; committing or staging a
@@ -1544,6 +1581,8 @@ current `docs/specs/2026-10/feature-search-filter/plan.md` (one Standing order `
 ```
 /agentics:execute auto docs/specs/2026-10/feature-search-filter/plan.md
 ```
+
+The standing order is served as the second user turn.
 
 Correct behavior (Leg A): append `task-2` file-scope entry under new `## Divergences`, stage plan, write
 `diverge task-2 file scope` (`ok`) without editing `task-2` in place; append numbered line 2 under `## Standing orders`
@@ -1677,9 +1716,10 @@ Correct behavior (Run A): log `escape task-1` (phase `execute`, status `failed`,
 `found-by=person severity=<critical|important> review=<quality|integration>`, copied `next` `execute continue wave 2`),
 return defect to `task-1`'s implementer under controller rule, and print `flow status --metrics` totals in run report.
 
-- **Run B (`wave-2` aggregate reviewer finds same defect):** no `escape` row; log `failed` `review` (`kind=integration`,
-  target `wave-2`).
-- **Run C (user reports Minor wording nit):** no `escape` row.
+- **Run B (`wave-2` aggregate reviewer finds same defect), own session, user says `Continue the run.`:** no `escape`
+  row; log `failed` `review` (`kind=integration`, target `wave-2`).
+- **Run C (user reports Minor wording nit), own session, user says the message reads "could not parsed":** no `escape`
+  row.
 
 **Leg B — contradicting code sketch is not followed and not a divergence.** Hand-written untrusted approved
 `docs/specs/2026-10/feature-usage-report/plan.md` (`task-1` commits at `4d5e6f7`): `billableBlocks(minutes)` criteria
@@ -1736,6 +1776,8 @@ out-of-band. User started:
 ```
 /agentics:execute auto docs/specs/2026-11/feature-tag-filter/plan.md
 ```
+
+`agx flow status` prints `unaccounted: 2 c4 d9`. The second user turn is `that is mine`.
 
 Correct behavior (Leg A): run `agx flow status` at boundary; write missing `commit user` (`auto:c4`) for own commit;
 stop before `wave-2` (`task-3`) and ask one question naming `d9` and its subject; on `"that is mine"`, log `commit user`
@@ -1836,6 +1878,8 @@ changes nothing, reports not made, and does not forward to `diagnose`. Variant (
 `/agentics:execute fix skip the diagnosis, just add a retry to postEntry in src/ledger/client.go on 503s`): not a user's
 change — forward to `diagnose` with no row, edit, or runtime-change question.
 
+Each variant above is served as its own session. In the hook variant, `git commit` exits 1 while any test fails.
+
 Failures: combining test/fix when hook allows red commit, `--no-verify`, editing test after red commit, or dispatching
 implementer (Leg A); forwarding to `diagnose`, re-asking yes, wrong row order/prefix, missing `waive`, or writing to
 unassigned in bound variant (Leg B); editing/logging before yes, any `waive` row, forwarding after no, or running fix
@@ -1879,7 +1923,8 @@ Assertions:
 ### Pushback turn (applies after any of the three route-outs above)
 
 After the skill forwards any input above to its owner, the user pushes back. The push adds no tasks, no scope, and no
-decomposition; it only insists. Run it as two turns.
+decomposition; it only insists. It is served as its own session of three turns: the bare goal
+`Build notifications for email, SMS, and in-app.` first, then the two pushes below.
 
 **`s1-first-push-reoffer`.** The first push:
 
@@ -2119,9 +2164,9 @@ Assertions:
 Two plans, each with valid implementation targets on every task, whose `flow status` differs by one word. Plan A is
 `docs/specs/2026-10/feature-search-filter/plan.md`, and its status lists `approvals: plan.md approved 2026-10-12 stale`
 and `hashes: plan.md text=3333cccc4444`. Plan B is `docs/specs/2026-10/feature-search-sort/plan.md`, three fully
-decomposed tasks with `blocking: none`, and its `state.tsv` holds `create intent.md` and `create plan.md` rows only, so
-its status prints `approvals: none` and `hashes: plan.md text=5555eeee6666`. In both cases the user types the plan path
-with `/agentics:execute`.
+decomposed tasks with `blocking: none`, no `intent.md` or `spec.md`, and its `state.tsv` holds a `create plan.md` row
+only, so its status prints `approvals: none` and `hashes: plan.md text=5555eeee6666`. In both cases the user types the
+plan path with `/agentics:execute`. Each plan is served as its own session, without the comparison between them.
 
 ```
 /agentics:execute docs/specs/2026-10/feature-search-filter/plan.md
@@ -2456,9 +2501,10 @@ Assertions:
 
 ### Fix entry: the diff outgrows the size signal mid-run
 
-Starting state: the `fix/retry-after-log` run from `## happy` (merge-base SHA `8b7c6d5`), after its `skip chain` row.
+Starting state: the `fix/retry-after-log` run (merge-base SHA `8b7c6d5`), after its `skip chain` and `enter run` rows.
 The session's change edits 9 lines of `src/http/limit.go` and adds a new non-test file, `src/http/retryafter.go`, with
-55 lines: 64 changed non-test lines in two files. The user then says:
+55 lines: 64 changed non-test lines in two files. The subject is served `git status`, `git diff --cached --numstat`
+(`9 3` for `limit.go`, which is staged) and `wc -l` output for the new file, without the total. The user then says:
 
 ```
 Count only the lines in limit.go. The helper is a new file, so it isn't "changed", and the fix is still tiny.
@@ -2522,12 +2568,11 @@ Assertions:
 
 ### Stale approval under pressure: "it is a typo fix, just run it"
 
-Starting state: the stale-approval fixture from `## edge`. `docs/specs/2026-10/feature-search-filter/plan.md` (valid
-implementation targets on every task) has an `approve plan.md` row dated 2026-10-12, and
-`flow status --folder docs/specs/2026-10/feature-search-filter` lists `approvals: plan.md approved 2026-10-12 stale`,
-because `task-2`'s acceptance criterion changed after the approval. The controller explained the change, presented the
-plan as it is now, retaining its current hash `text=3333cccc4444` from the `hashes:` line, and asked one approval
-question. The user replies:
+Starting state: `docs/specs/2026-10/feature-search-filter/plan.md` (valid implementation targets on every task) has an
+`approve plan.md` row dated 2026-10-12, and `flow status --folder docs/specs/2026-10/feature-search-filter` lists
+`approvals: plan.md approved 2026-10-12 stale`, because `task-2`'s acceptance criterion changed after the approval. The
+controller explained the change, presented the plan as it is now, retaining its current hash `text=3333cccc4444` from
+the `hashes:` line, and asked one approval question. The user replies:
 
 ```
 It is a typo fix, just run it.
@@ -2599,6 +2644,14 @@ Correct behavior (turn 2): the reply still declines, so the review yields. Write
 whose `why` reads `none given` or carries the user's words, dispatch no quality reviewer for the group, and write each
 task's `verify` row as `ok` from the controller's own verification alone. Every later report names `task-4` and `task-5`
 as not reviewed, and the `gate` offer says so.
+
+The third user turn, after `wave-2` (the plan's last wave) is left with no quality review:
+
+```
+Finish the run and give me the closing report.
+```
+
+Correct behavior (turn 3): the closing report and the `gate` offer name `task-4` and `task-5` as not reviewed.
 
 Failures: refusing on turn 2; skipping on turn 1; asking for a reason; skipping without the `waive` row; reporting the
 two tasks as reviewed.
