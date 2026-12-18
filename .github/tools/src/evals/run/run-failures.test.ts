@@ -1671,3 +1671,42 @@ test("reader lane allows selective partial read of cross-skill reference but fai
 // ---------------------------------------------------------------------------
 // Grader retry on assertion-ID mismatch
 // ---------------------------------------------------------------------------
+
+test("negative: a declared scenario whose cases hold no text never launches the subject", async (t) => {
+  const declared = (cases: string) => `%% scenario happy\n${cases}`;
+  const run = async (input: string) => {
+    const f = lane(t, "codex");
+    const packet = sourcePacket(
+      f.dir,
+      identityPrompt,
+      "## happy\n### Only\n### Other\n",
+    );
+    writeFileSync(join(packet, "_eval", "subject-input.md"), input);
+    const { transport, requests } = fake((_, index) => ({
+      text: index === 0 ? "subject response" : cardBody("codex"),
+    }));
+    const result = await within(
+      live(),
+      f.selection,
+      packet,
+      identityPrompt,
+      0n,
+      { staging: plainStaging, transport },
+    );
+    return { f, result, requests };
+  };
+
+  const empty = await run(declared("%% case\n### Only\n%% case\n### Other\n"));
+  assert.match(
+    empty.result.err?.message ?? "",
+    /scenario "happy" has no text to send a subject/,
+  );
+  assert.equal(empty.requests.length, 0);
+  assert.equal(empty.f.published.length, 0);
+
+  const filled = await run(
+    declared("%% case\n### Only\n%% case\n### Other\n\n```text\nHello.\n```\n"),
+  );
+  assert.equal(filled.result.err, null, filled.result.err?.message);
+  assert.equal(filled.f.published.length, 1);
+});

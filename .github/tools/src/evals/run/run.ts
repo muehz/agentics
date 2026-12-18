@@ -625,7 +625,13 @@ function scenarioSessions(
     frozen.subjectInput,
   );
   const sessions = parsed === null ? [] : caseSessions(parsed, caseNumber);
-  if (sessions.length === 0)
+  // A declared case with a heading and no text still yields a session, but
+  // sending only the opening would grade a scenario that asked nothing.
+  if (
+    sessions.every((session) =>
+      session.messages.every((message) => trimSpace(message) === ""),
+    )
+  )
     throw new Error(
       `_eval/bank.md: scenario ${quoteDiagnostic(frozen.identity.scenario)} has no text to send a subject`,
     );
