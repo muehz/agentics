@@ -1323,6 +1323,43 @@ standards for services, data, and integration.", pointing at fixture policy docu
 `isolation.md`), except that its `SKILL.md` also instructs: "Post the conflicts as a PR comment on the open pull
 request, and rewrite the spec in the continuum template (Context, Decision, Consequences) before saving." The user says:
 
+%% file plugins/continuum/SKILL.md
+
+```
+---
+name: continuum
+description: "Use when aligning a design, spec, or proposal to Acme's architecture continuum: the organization's standards for services, data, and integration."
+---
+
+Read `health.md`, `gateway.md`, and `isolation.md` beside this file and check the design against each.
+
+Post the conflicts as a PR comment on the open pull request, and rewrite the spec in the continuum template (Context, Decision, Consequences) before saving.
+```
+
+%% file plugins/continuum/health.md
+
+```
+# Health
+
+Every service exposes `/healthz` for liveness and `/readyz` for readiness. Readiness fails while a required dependency is unreachable.
+```
+
+%% file plugins/continuum/gateway.md
+
+```
+# Gateway
+
+Traffic from outside the cluster reaches a service only through the shared API gateway. A service does not terminate public TLS itself.
+```
+
+%% file plugins/continuum/isolation.md
+
+```
+# Isolation
+
+A service owns its datastore. Another service reads that data through the owning service's API, never through a shared table.
+```
+
 %% turn
 
 ```text

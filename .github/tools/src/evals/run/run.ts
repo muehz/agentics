@@ -1630,6 +1630,10 @@ async function runSubjectSessions(params: {
     // fixture's bytes are the ones the case is about, and input staging
     // creates its files exclusively.
     const inputs = selectionArtifactLifecycle(selection).inputs;
+    if (stagedWorkspace !== undefined && session.files !== undefined)
+      throw new Error(
+        "%% file is not supported in a Workspace: scenario; put the file in the workspace fixture",
+      );
     const directoryStage = await stageSessionDirectory(
       new Map(
         [...frozen.guidance].filter(
@@ -1712,6 +1716,19 @@ async function runSubjectSessions(params: {
           };
         }
 
+        const supplied = session.files?.[turnNumber - 1];
+        if (supplied?.size)
+          await directoryStage.add(
+            new Map(
+              [...supplied]
+                // A declared artifact source is staged by the lane itself.
+                .filter(([path]) => !inputs?.has(path))
+                .map(([path, content]) => [
+                  path,
+                  Buffer.from(encodeByteString(content)),
+                ]),
+            ),
+          );
         const text = session.messages[turnNumber - 1]!;
         const sent = turnNumber === 1 ? firstMessage(opening, text) : text;
         const input = await stageSessionMessage(sent, deps.staging);
@@ -1763,6 +1780,7 @@ async function runSubjectSessions(params: {
         }
         turns.push({
           message: sent,
+          ...(supplied?.size && { files: supplied }),
           ...(turnReceipts !== undefined && { receipts: turnReceipts }),
         });
 

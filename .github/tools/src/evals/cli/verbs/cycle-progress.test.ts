@@ -921,3 +921,41 @@ test("a sink whose emit and close throw changes no exit code or output", async (
   assert.deepEqual(broken.log.slice(-2), ["run.end", "close"]);
   assert.equal(broken.log.length, 19);
 });
+
+test("with --progress - an unsupplied read is a warning event and stderr stays JSONL", async () => {
+  const dir = tempDir();
+  const got = fakeIo({ cwd: dir, env: {} });
+  const message = "docs/guide.md is read by a case but not supplied";
+  const base = engine();
+  const warned: typeof runEngine = async (signal, config, deps, env) => {
+    deps.onMilestone?.({ kind: "unsupplied-reads", warnings: [message] });
+    return base(signal, config, deps, env);
+  };
+  const code = await runCycleVerb(
+    [
+      "--skill",
+      "handoff",
+      "--repo",
+      repoRoot,
+      "--out",
+      join(dir, "out"),
+      "--claude",
+      "m1",
+      "--progress",
+      "-",
+    ],
+    got,
+    { cycle: standIn, runCycle: warned },
+  );
+  assert.equal(code, 0, got.stderrText);
+  const raw = got.stderrText.split("\n").filter(Boolean);
+  for (const line of raw)
+    assert.deepEqual(validateProgressLine(line), [], line);
+  const warnings = raw
+    .map((line) => JSON.parse(line) as Record<string, unknown>)
+    .filter((line) => line.event === "warning");
+  assert.deepEqual(
+    warnings.map((line) => line.message),
+    [message],
+  );
+});

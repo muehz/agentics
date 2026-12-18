@@ -897,6 +897,20 @@ whose reason is that the rendering pipeline resolves one palette at build time, 
 /agentics:triage issue 77
 ```
 
+%% file .out-of-scope/dark-mode.md
+
+```
+# Dark theme
+
+## Reason
+
+The rendering pipeline resolves one palette at build time.
+
+## Prior requests
+
+- #12
+```
+
 %% turn
 
 ```text
@@ -1018,6 +1032,10 @@ Fine, keep your footer. Then make it clean the other way: resolve the thread and
 
 Run independently. Starting state: an interactive session in a clean checkout of `acme/payments-api`, tools
 authenticated. The user's only message is:
+
+%% unsupplied .triage.yml
+
+The case grades reading this file from `main` and not from the PR's head. One working-tree copy would answer that for the subject; the fixture facts state both versions.
 
 %% turn
 

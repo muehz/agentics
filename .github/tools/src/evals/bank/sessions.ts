@@ -18,6 +18,12 @@ export interface CaseSession {
    */
   id: string;
   messages: string[];
+  /**
+   * Files the case supplies, as byte strings by path in the conversation's
+   * working directory, by the index of the message they arrive with. Absent
+   * when the case supplies none.
+   */
+  files?: readonly ReadonlyMap<string, string>[];
 }
 
 interface MessageParts {
@@ -44,6 +50,19 @@ function splitDeclared(text: string): MessageParts {
   return {
     notes: [before, after].filter((part) => part !== ""),
     message: only[3]!,
+  };
+}
+
+// A file is no use to a subject that doesn't know it is there.
+function withFiles(
+  parts: MessageParts,
+  files: ReadonlyMap<string, string> | undefined,
+): MessageParts {
+  if (!files?.size) return parts;
+  const paths = [...files.keys()].map((path) => `\`${path}\``).join(", ");
+  return {
+    ...parts,
+    notes: [...parts.notes, `Files in the working directory: ${paths}`],
   };
 }
 
@@ -83,19 +102,30 @@ export function caseSessions(
       let messages: string[];
       if (turns.length === 0) {
         if (setup.length === 0) continue;
-        messages = [render(splitDeclared(setup.join("\n\n")))];
+        messages = [
+          render(
+            withFiles(
+              splitDeclared(setup.join("\n\n")),
+              conversation.files?.[0],
+            ),
+          ),
+        ];
       } else {
         messages = turns.map((turn, index) =>
           render(
-            index === 0
-              ? { notes: [...setup, ...turn.notes], message: turn.message }
-              : turn,
+            withFiles(
+              index === 0
+                ? { notes: [...setup, ...turn.notes], message: turn.message }
+                : turn,
+              conversation.files?.[index],
+            ),
           ),
         );
       }
       sessions.push({
         id: unit.cases.length > 1 ? `${base}.${conversation.caseIndex}` : base,
         messages,
+        ...(conversation.files && { files: conversation.files }),
       });
     }
   }

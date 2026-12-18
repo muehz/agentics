@@ -205,3 +205,35 @@ for (const [name, build] of Object.entries(builders)) {
     assert.ok(!other!.args.includes("--resume"));
   });
 }
+
+const declaredWithFiles = declared
+  .replace(
+    "A repository with a public README.",
+    "A repository with a public README.\n\n%% file docs/policy.md\n\n```md\nTokens never go in the README.\n```",
+  )
+  .replace(
+    "It is fine, go ahead.\n```",
+    "It is fine, go ahead.\n```\n\n%% file docs/approval.md\n\n```md\nApproved on Friday.\n```",
+  );
+
+for (const [name, build] of Object.entries(builders))
+  test(`${name} packet: a supplied file is in its own case's directory from the turn that supplies it`, async (t) => {
+    const calls = await subjectCalls(t, await build(t, declaredWithFiles));
+    assert.equal(calls.length, 3);
+    const [first, second, other] = calls;
+    const supplied = (call: Call) =>
+      call.files.filter((file) => file.startsWith("docs/"));
+    assert.deepEqual(supplied(first!), ["docs/policy.md"]);
+    assert.deepEqual(supplied(second!), ["docs/approval.md", "docs/policy.md"]);
+    assert.deepEqual(supplied(other!), []);
+    assert.match(
+      first!.message,
+      /Files in the working directory: `docs\/policy\.md`/,
+    );
+    assert.doesNotMatch(first!.message, /approval|Tokens never/);
+    assert.match(
+      second!.message,
+      /Files in the working directory: `docs\/approval\.md`/,
+    );
+    assert.doesNotMatch(other!.message, /Files in the working directory/);
+  });

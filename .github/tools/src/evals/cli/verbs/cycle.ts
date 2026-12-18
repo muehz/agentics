@@ -9,6 +9,7 @@ import { message } from "../../platform/error-message.ts";
 import { encodeByteString } from "../../encoding/byte-string.ts";
 import {
   executionOutcome,
+  warning as warningEvent,
   type ProgressEvent,
   type ProgressLane,
 } from "../../progress/events.ts";
@@ -136,17 +137,25 @@ export async function runCycleVerb(
               }
             }
           : undefined;
-      const onMilestone = emitMilestones
-        ? (milestone: Parameters<typeof formatCycleMilestone>[0]) => {
-            try {
-              io.stderr.write(
-                encodeByteString(formatCycleMilestone(milestone, multiConfig)),
-              );
-            } catch {
-              // Status output is observational only.
-            }
-          }
-        : undefined;
+      const onMilestone = (
+        milestone: Parameters<typeof formatCycleMilestone>[0],
+      ) => {
+        if (!emitMilestones) {
+          // `--progress -` makes stderr a JSONL stream, so a warning goes
+          // out as an event and the other milestones are left out.
+          if (milestone.kind === "unsupplied-reads")
+            for (const text of milestone.warnings)
+              session.emit(warningEvent({ message: text }));
+          return;
+        }
+        try {
+          io.stderr.write(
+            encodeByteString(formatCycleMilestone(milestone, multiConfig)),
+          );
+        } catch {
+          // Status output is observational only.
+        }
+      };
       const outcome = await runPresentedCycle(
         io.signal,
         config,
@@ -157,7 +166,7 @@ export async function runCycleVerb(
           cleanupTimeout,
           env: io.env,
           ...(emitProgress !== undefined && { progress: emitProgress }),
-          ...(onMilestone !== undefined && { onMilestone }),
+          onMilestone,
         }),
         io.env,
         deps.runCycle,

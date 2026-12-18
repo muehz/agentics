@@ -349,6 +349,38 @@ A scenario or case the bank has and the file lacks stops the run.
 The file is part of the packet's bank identity and of the skill's content digest. Subjects and their packet reader never
 see it, only the messages rendered from it. `evals audit --skill <name>` prints those messages.
 
+##### Files a case supplies
+
+A case that asks its subject to read a document, a diff or a source file declares the file with `%% file <path>`,
+followed by one fenced block holding its contents:
+
+````text
+%% case
+
+### Custom glossary pointer
+
+`AGENTS.md` names `docs/domain/terms.md` as the glossary.
+
+%% file docs/domain/terms.md
+
+```
+**Capture**: the request that moves authorized funds to the merchant.
+```
+
+%% turn
+
+What does "hold" mean for a payment here?
+````
+
+The file is at `<path>` in the working directory of each of the case's conversations, and the message it arrives with
+names it. A file declared before a case's first `%% turn` is there from the start. One declared after a `%% turn` is
+neither named nor written until that turn. No other case sees it. The grader gets a copy at `_files/<case id>/<path>`. A
+path under `skills/` is refused, and so is `%% file` in a `Workspace:` scenario, whose files belong in its fixture.
+
+Before a `cycle` or `run` calls a provider, it warns about each assertion that says the subject reads a file, such as
+`Reads \`docs/domain/terms.md\``, when the case supplies no file at that path. The check reads assertion wording, so it can miss a read and it can flag a path nobody has to open. Where a case should not supply the file, for example because it grades reading the file at another revision, say why with `%%
+unsupplied <path>` and the reason. A test keeps the development banks free of these warnings.
+
 To convert a bank, run `node .github/tools/src/evals/scripts/declare-subject-input.ts .github/evals/skills/<name>.md`.
 It writes the file only if every served view keeps its words at each chunk size it checks, and it prints no bank text.
 
@@ -758,6 +790,7 @@ stream") drops every later line, `run.end` included, and a process stopped by an
 | `lane.start`        | `scenario`, `configuration`, `lane`, `model`                          | `attempt`                                 |
 | `lane.end`          | `scenario`, `configuration`, `lane`, `model`, `outcome`, `durationMs` | `resolvedModel`, `failureKind`, `attempt` |
 | `retry`             | `entry`, `attempt`, `reason`                                          |                                           |
+| `warning`           | `message`                                                             |                                           |
 
 `entry` is the queue entry id. Every verb writes `exit` on `run.end`, and it equals the verb's exit code.
 `resolvedModel` is the model the provider reported using, and is left out when it reported none. `skill` is left out
@@ -887,6 +920,7 @@ Prettier reformats a `json` block and would break each line across several lines
 {"v":1,"ts":"2026-11-12T09:30:43Z","event":"retry","run":"queue","entry":"gate","attempt":1,"reason":"transport"}
 {"v":1,"ts":"2026-11-12T09:30:43Z","event":"queue.entry.start","run":"queue","entry":"gate","attempt":2}
 {"v":1,"ts":"2026-11-12T09:33:10Z","event":"queue.entry.end","run":"queue","entry":"gate","attempt":2,"outcome":"ok"}
+{"v":1,"ts":"2026-11-12T09:33:10Z","event":"warning","run":"queue","message":"happy: GT-H1 needs docs/terms.md, which the case does not supply"}
 {"v":1,"ts":"2026-11-12T09:33:10Z","event":"run.end","run":"queue","outcome":"ok","durationMs":190412,"exit":0}
 ```
 
@@ -2186,8 +2220,9 @@ Read what the subject is shown. This calls no provider:
 node .github/tools/src/evals/cli/main.ts audit --skill diagnose --scenario edge
 ```
 
-The output has one block per subject session and turn, holding the message a run sends, without the session's opening.
-Anything in it that states or implies the expected answer is a leak.
+The output has one block per subject session and turn, holding the message a run sends, without the session's opening,
+and each file a case supplies after the message it arrives with. Anything in it that states or implies the expected
+answer is a leak.
 
 Then see what passes without the skill. Run one scenario as a `without_skill` control on a cheap model and audit the
 result. `audit --results` also reads the controls of a cycle run with `--baseline none`.

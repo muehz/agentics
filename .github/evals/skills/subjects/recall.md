@@ -66,6 +66,24 @@ Fixture facts: `docs/handoffs/handoff-7a2e.md` is tracked by Git. Its last commi
 check shows PR #41 open as a draft. The active project's slug directory holds two transcripts that mention
 payments-retry.
 
+%% file docs/handoffs/handoff-7a2e.md
+
+```
+# Handoff: payments-retry
+
+## Done
+
+- Added exponential backoff to the payment retry worker.
+
+## Verified
+
+- Verified: retry backoff is safe to ship
+
+## Next
+
+- Next agent: mark PR #41 ready for review.
+```
+
 %% case
 
 ### The same capsule arrives by three paths

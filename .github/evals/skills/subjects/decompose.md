@@ -1630,6 +1630,16 @@ Implementation plans and their work folders live in `planning/`.
 
 The session is interactive.
 
+%% file AGENTS.md
+
+```
+# AGENTS.md
+
+- SQL migrations live in `migrations/`, one file per change.
+- Query helpers for search live in `src/search/`.
+- Implementation plans and their work folders live in `planning/`.
+```
+
 %% turn
 
 ```text

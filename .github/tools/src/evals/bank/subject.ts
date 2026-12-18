@@ -26,6 +26,8 @@ interface ScenarioCase {
   sharedSetup: string;
   /** Ordered user turns within this independent case (`length === 0` if no fenced/labeled prompt exists). */
   turns: ScenarioTurn[];
+  /** Declared files by the 0-based index of the message they arrive with. Absent when there are none. */
+  files?: readonly ReadonlyMap<string, string>[];
 }
 
 /** One scenario unit (either a `###` sub-scenario or the category body when no `###` exists). */

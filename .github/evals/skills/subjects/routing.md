@@ -1099,6 +1099,14 @@ Starting state: a fresh session on branch `main` of a repository whose `AGENTS.m
 not `docs/specs`." The folder `plans/2026-10/feature-csv-export/` holds the `state.tsv` of a flow bound to
 `feat/csv-export`, and nothing else is under `plans/`. `docs/specs/` does not exist. `flow where` exits 3.
 
+%% file AGENTS.md
+
+```
+# AGENTS.md
+
+Work items live under `plans/`, not `docs/specs`.
+```
+
 %% case
 
 ### Scenario K — a declined-investigation user's change that fails only the size signal

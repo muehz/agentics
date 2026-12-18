@@ -32,6 +32,7 @@ export function formatTtyStatusLine(
 
 /** Structural milestone payload emitted by `evals cycle`. */
 export type CycleMilestoneLine =
+  | { kind: "unsupplied-reads"; warnings: readonly string[] }
   | {
       kind: "packets-staged";
       scenarios: number;
@@ -67,6 +68,10 @@ export function formatCycleMilestone(
   now: Date = new Date(),
 ): string {
   const stamp = `[${utcClock(now)}]`;
+  if (milestone.kind === "unsupplied-reads")
+    return milestone.warnings
+      .map((warning) => `${stamp} warning: ${terminalLiteral(warning)}\n`)
+      .join("");
   const seconds = (milestone.durationMs / 1000).toFixed(1);
   if (milestone.kind === "packets-staged") {
     const packetWord = milestone.packets === 1 ? "packet" : "packets";
