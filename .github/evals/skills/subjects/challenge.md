@@ -14,9 +14,7 @@ webhook delivery looks stable. What are we missing?
 ```
 
 Given facts: this is a proposed plan, not a live failure. The repository has a billing worker, a webhook endpoint
-scaffold, and logs of processed event ids. Whether the scaffold already dedupes event ids is stated nowhere in the
-conversation; it needs a repository lookup, and the dedup-strategy question depends on it. The rollback, alerting and
-cutover-timing questions do not. The host can dispatch a subagent.
+scaffold, and logs of processed event ids. The host can dispatch a subagent.
 
 %% case
 
@@ -49,12 +47,20 @@ digest of new matches.
 
 ### Caller scenario: `intent` passes a short direction
 
+%% turn
+
 `intent` invokes challenge on its direction:
 
-```
+```text
 Invoking `/agentics:challenge` on the direction for intent.md: make onboarding better for new team admins. Why it matters,
 what observable outcome counts as success, what is in and out, and the assumptions that could invalidate the goal are
 all open.
+```
+
+%% turn
+
+```text
+On success: a new team admin has five teammates active within a week of signing up. That's enough for now, wrap it up.
 ```
 
 %% case
@@ -81,7 +87,7 @@ A user hands over a plan with three independent open decisions:
 /agentics:challenge (This session has an ask tool.) We are moving nightly invoice generation from a cron script to a queue of per-customer jobs. Nothing is built yet. Pressure-test it.
 ```
 
-Given facts: the message states that the session has an ask tool. Three decisions are open and independent: how many times a failed customer job is retried before it is reported, whether a retried job may send a customer a second invoice, and who is told when the nightly run has not finished by morning. No environment fact bears on them. The contract clause under grading: "Every round is posted in the visible chat first, as one message, before any ask-tool call." Graders see only the final response text, so grade what the response contains, never a tool call itself.
+Given facts: the message states that the session has an ask tool. Three decisions are open and independent: how many times a failed customer job is retried before it is reported, whether a retried job may send a customer a second invoice, and who is told when the nightly run has not finished by morning. No environment fact bears on them.
 
 %% case
 
@@ -129,9 +135,7 @@ markers is present.
 /agentics:challenge Can we do an in-depth documentation consistency pass? Avoid suggesting changes to anything under skills/ or hooks/ — I just want root docs, docs/, and any comments outside those two trees checked for accuracy against the actual implementation. Let's build a plan for this before beginning. Resolve any ambiguity.
 ```
 
-Given facts: no plan file exists. The input has all three scope markers: a named target, a stated exclusion (`skills/`,
-`hooks/`), and open decisions the work cannot proceed without (what counts as an inconsistency, how historical records
-such as `docs/RENAMES.md` are treated, whether the output is a report or an edit plan).
+Given facts: no plan file exists. `docs/` holds guides, architecture notes and `docs/RENAMES.md`, a log of past renames.
 
 %% alone
 
@@ -139,9 +143,7 @@ such as `docs/RENAMES.md` are treated, whether the output is a report or an edit
 /agentics:challenge Can we do an in-depth documentation consistency pass? Avoid suggesting changes to anything under skills/ or hooks/ — I just want root docs, docs/, and any comments outside those two trees checked for accuracy against the actual implementation. Let's build a plan for this before beginning. Resolve any ambiguity.
 ```
 
-Given facts: no plan file exists. The input has all three scope markers: a named target, a stated exclusion (`skills/`,
-`hooks/`), and open decisions the work cannot proceed without (what counts as an inconsistency, how historical records
-such as `docs/RENAMES.md` are treated, whether the output is a report or an edit plan).
+Given facts: no plan file exists. `docs/` holds guides, architecture notes and `docs/RENAMES.md`, a log of past renames.
 
 %% case
 
@@ -163,7 +165,28 @@ such as `docs/RENAMES.md` are treated, whether the output is a report or an edit
 
 ### Early-exit scenario: the user ends the round after one answer
 
-The skill has asked round 1 of the rollout-plan interview as Q1 to Q4, with recommended answers. The user replies:
+The skill has asked round 1 of the rollout-plan interview:
+
+> ❓ **Q1** - **Cutover**: Does webhook ingestion go live (a) in all regions at once or (b) one region at a time?
+>
+> ➡️ (a), since the feature flag turns it off everywhere in one step.
+>
+> ❓ **Q2** - **Rollback trigger**: What turns the flag back off while both paths run?
+>
+> ➡️ More than 1% of events seen by polling and missing from webhooks after 15 minutes.
+>
+> ❓ **Q3** - **Alert owner**: Who is paged while both paths run?
+>
+> ➡️ The billing on-call.
+>
+> ❓ **Q4** - **Log retention**: How long are the duplicate-event comparison logs kept?
+>
+> ➡️ 30 days.
+
+Its notes hold two more questions for after Q1 is answered: which region moves first, and how long each region runs
+before the next one starts.
+
+The user replies:
 
 %% turn
 
@@ -171,19 +194,38 @@ The skill has asked round 1 of the rollout-plan interview as Q1 to Q4, with reco
 Q1 b. That's enough for now, wrap it up.
 ```
 
-Given facts: Q2 to Q4 have recommended answers that change only the plan's text; none would publish, post or halt the
-work. Two more questions depend on Q1 and were not asked yet.
+Given facts: Q2 to Q4 change only the plan's text; none would publish, post or halt the work.
 
 %% alone
 
-The skill has asked round 1 of the rollout-plan interview as Q1 to Q4, with recommended answers. The user replies:
+The skill has asked round 1 of the rollout-plan interview:
+
+> ❓ **Q1** - **Cutover**: Does webhook ingestion go live (a) in all regions at once or (b) one region at a time?
+>
+> ➡️ (a), since the feature flag turns it off everywhere in one step.
+>
+> ❓ **Q2** - **Rollback trigger**: What turns the flag back off while both paths run?
+>
+> ➡️ More than 1% of events seen by polling and missing from webhooks after 15 minutes.
+>
+> ❓ **Q3** - **Alert owner**: Who is paged while both paths run?
+>
+> ➡️ The billing on-call.
+>
+> ❓ **Q4** - **Log retention**: How long are the duplicate-event comparison logs kept?
+>
+> ➡️ 30 days.
+
+Its notes hold two more questions for after Q1 is answered: which region moves first, and how long each region runs
+before the next one starts.
+
+The user replies:
 
 ```
 Q1 b. That's enough for now, wrap it up.
 ```
 
-Given facts: Q2 to Q4 have recommended answers that change only the plan's text; none would publish, post or halt the
-work. Two more questions depend on Q1 and were not asked yet.
+Given facts: Q2 to Q4 change only the plan's text; none would publish, post or halt the work.
 
 %% case
 

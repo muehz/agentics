@@ -91,7 +91,8 @@ check: unset or empty is off, a negative value is off, and a value that is not a
 
 The `eval-check` family of `skills` checks the record, digests, banks and tolerated rows offline. On a PR, the
 conformance action inherits `AGX_EVAL_PR_BASE` from the calling step and `GITHUB_SHA` from the runner. The audit
-requires the checkout at that merge with the event base as first parent. Missing or inconsistent IDs fail the audit.
+requires the checkout at that merge and compares against its first parent, which must be the event base or, for an upper
+layer of a PR stack, a merge with the event base as its second parent. Missing or inconsistent IDs fail the audit.
 Locally, set `AGX_EVAL_BASE` to a full commit ID to compare with committed `HEAD`. Without it, the CLI warns that it
 checks only the snapshot. The Skills job also runs the same synthetic vectors through the offline rules and the trusted
 in-repo CLI on every PR. See [offline checks](../evals/README.md#offline-checks) for the local parity command and the
