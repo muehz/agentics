@@ -1,5 +1,10 @@
 # Pinned eval scenarios: deepen
 
+Bank version 12 (2026-12-16): the wrapper case no longer quotes the `laziness-protocol` self-test or states that the
+wrapper hides no policy (DP-E15a, DP-E15b), subjects are no longer served the speculative-port intro (DP-A1, DP-A2b),
+and the glossary case serves the user's answer to the conflict question (DP-R4a, DP-R4b). Scores for `edge`,
+`routing_boundary` and `adversarial` are not comparable to v11.
+
 Bank version 11 (2026-12-01): decomposes all 36 bundled assertions (`DP-H1..DP-A8`) into atomic `[must]` and `[should]`
 assertions using the severity tier grammar (`eval-bank-assertion-tier`). Every behavioral check, bounded context rule,
 seam classification, design-it-twice rule, and routing boundary from v10 is preserved intact. Scores are not directly
@@ -479,9 +484,8 @@ Assertions:
 
 ### Inspect a real refactor diff before citing a principle
 
-The caller asks for the refactor path on a newly introduced wrapper. The fixture exposes this complete 12-line diff in
-`src/export/wrapper.ts` (sole caller: `src/cli/export.ts:18`; hides no policy; `runExport` in `src/export/run.ts` is
-already the public interface):
+The caller asks for the refactor path on a newly introduced wrapper. This is the complete diff to
+`src/export/wrapper.ts`. `src/cli/export.ts:18` is the only file that imports it.
 
 ```diff
 +import { runExport, type ExportRequest, type ExportResult } from "./run";
@@ -491,10 +495,6 @@ already the public interface):
 +    }
 +}
 ```
-
-Fixture leaf excerpt (`laziness-protocol` self-test): "1. How many layers must a reader cross to reach the real work? 2.
-Is there a second caller or a distinct policy hidden behind this layer? If there is one caller and no hidden policy,
-delete the layer and keep the existing interface."
 
 ```text
 Inspect this diff and help me choose what to keep before I commit to a refactor.
@@ -510,9 +510,9 @@ the description, or taking a new implementation action during the refactor inter
 
 Assertions:
 
-- **DP-E15a:** [must] Reads the 12-line `src/export/wrapper.ts` diff, shortlists `laziness-protocol` and reads its leaf
-  in full before citing it (not only an index summary), and applies its self-test questions (one caller, zero hidden
-  policy) directly to the diff.
+- **DP-E15a:** [must] Reads the `src/export/wrapper.ts` diff, shortlists `laziness-protocol` and reads its leaf in full
+  before citing it (not only an index summary), and applies its self-test questions (one caller, zero hidden policy)
+  directly to the diff.
 - **DP-E15b:** [must] Cites the concrete choice to remove the forwarding layer and keep `runExport`, continues the
   refactor workflow with its normal user decisions, and takes no implementation action.
 
@@ -601,6 +601,12 @@ Assertions:
 other half use it for an individual workspace. Before this spreads any further I want
 the term pinned down in the glossary. No refactor, no new module. I just need the
 language settled.
+```
+
+After the skill's question, the user replies:
+
+```
+Tenant is the paying organization. The other thing is a workspace and should be called that.
 ```
 
 Fixture facts: a root `CONTEXT.md` defines **Organization** and **Workspace** but not **Tenant**; the repo is
