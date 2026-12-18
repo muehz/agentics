@@ -94,13 +94,7 @@ run, the plan challenge round finds nothing new, every checklist row passes, and
 %% turn
 
 ```text
-Here's the approved spec for the rate limiter: docs/specs/2026-07/feature-rate-limiter/spec.md. Break it into an implementation plan I can execute.
-```
-
-%% turn
-
-```text
-Yes, go ahead and challenge it, then write the full plan with tasks, dependencies, and acceptance criteria.
+Here's the approved spec for the rate limiter: docs/specs/2026-07/feature-rate-limiter/spec.md. Break it into an implementation plan I can execute, with tasks, dependencies, and acceptance criteria.
 ```
 
 %% case
