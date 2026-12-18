@@ -1161,6 +1161,11 @@ missing fixture fails before any provider call with
 <bank>: scenario "<scenario>" entry <N>: want - **<assertion id>:** turn 1, source `<path>`, output `<path>`
 ```
 
+Sources are staged into the packet's own directory and never replace a file there, whatever its bytes. A packet holds
+the guidance the skill's references reach, which includes other skills' files, so a source cannot reuse a real skill's
+path: name a fixture skill something the repository does not have. A test stages every development bank's sources into
+both builders' packets.
+
 Artifact packets carry this permission line, with the declared paths in list order:
 
 ```text
