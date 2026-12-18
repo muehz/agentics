@@ -86,11 +86,16 @@ only the inputs needed by an active comparison, with the source revision, bank i
 
 ## Eval lanes
 
-The local paired cycle tests both floor-model families — Claude Haiku and Luna — through the Claude and Codex CLIs, or
-through Copilot CLI (`--copilot`). Each lane targets the lowest-intelligence model in its family that is still worth
-using: skills are intentionally detailed so a lower-cost model can stay on track and implement a difficult task to a
-reliable baseline on its own, reaching out to stronger models primarily to check its work. If these lanes follow a
-skill's rules reliably, stronger models should too. A skill passes only when both model families clear the bar.
+The local paired cycle can test several floor-model families — Claude Haiku and Luna — through the Claude and Codex
+CLIs, or through Copilot CLI (`--copilot`). Each lane targets the lowest-intelligence model in its family that is still
+worth using: skills are intentionally detailed so a lower-cost model can stay on track and implement a difficult task to
+a reliable baseline on its own, reaching out to stronger models primarily to check its work. If a floor model follows a
+skill's rules reliably, stronger models should too.
+
+**The bar for a stamp is one lane: Claude Haiku (`claude-haiku-5-5`) through the Claude CLI.** A skill is `passing` when
+a full cycle with controls passes on that lane. Any grader model is acceptable, so the default (Sonnet) needs no
+override. Every other lane (Luna through Codex or Copilot, Antigravity) is optional evidence beyond the stamp: run one
+when you want a cross-provider read, and never hold a stamp for it.
 
 `run` and `cycle` use separate subject and grading calls. By default, Claude uses `claude-sonnet-5-5` to grade
 `claude-haiku-5-5`, Codex uses `gpt-6.1-terra` to grade `gpt-6-luna`, and Antigravity uses `gemini-4-neon` to grade
@@ -691,8 +696,9 @@ read-only comparison of scenario amount and standard. Structural parity is the b
 weaken a scenario, or use equal word count as the measure. `evals cycle` checks the selected skill's bank only.
 Conformance plus human, read-only review establishes repository-wide structural coverage.
 
-Cross-provider comparison is the recommended default, so these examples select two providers. Each provider flag is
-optional, but at least one of `--claude`, `--codex`, `--copilot`, or `--agy` is required.
+A stamp needs only the Claude Haiku lane (`--claude claude-haiku-5-5`). These examples also select Codex for a
+cross-provider read; drop `--codex` for a stamping run. Each provider flag is optional, but at least one of `--claude`,
+`--codex`, `--copilot`, or `--agy` is required.
 
 Use Node `>=26.13.1` and create a fresh temporary output directory, or omit `--out` to use the
 [evidence root](#where-evidence-lives). On POSIX shells:
@@ -1298,9 +1304,9 @@ across all current cards and any bound control; a missing or mismatched grading 
 stamping). Only that entry's lines change: a present line is replaced in place, a missing line is added to the entry,
 and a missing entry is inserted in alphabetical order. Every other byte and each line's ending stay as they were, and
 the file is replaced atomically. Only the current (`with_skill`) lanes count: a paired run's control does not change the
-stamp. The record is not a digest input, so recording a run cannot move the digest. After the write, `stamp` reads the
-file back and restores the original bytes if it does not parse, refusing with `stamped record does not parse: <error>`,
-or if anything but that entry changed, refusing with
+stamp, and a run with only the Claude Haiku lane stamps like any other. The record is not a digest input, so recording a
+run cannot move the digest. After the write, `stamp` reads the file back and restores the original bytes if it does not
+parse, refusing with `stamped record does not parse: <error>`, or if anything but that entry changed, refusing with
 `stamp did not record only skills.<name> in .github/evals/skills.yaml`. A failed restoration adds
 `, and restoring the original failed: <error>`. Because every skill shares the record, `stamp` re-reads it just before
 publishing and rewrites from the newer bytes when another stamp changed it; after three attempts it refuses with
