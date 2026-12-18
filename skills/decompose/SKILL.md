@@ -1,7 +1,7 @@
 ---
 name: decompose
 description: 'Use when the direction is settled and the next question is "how do we carry this out?" Turn the agreed solution into ordered, testable tasks with clear dependencies and delivery checkpoints.'
-version: "4.28.0"
+version: "4.28.1"
 user-invocable: true
 disable-model-invocation: false
 argument-hint: "[design document, spec, or requirements]"
