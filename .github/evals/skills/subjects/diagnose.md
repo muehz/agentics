@@ -145,9 +145,9 @@ The cause is confirmed. Go ahead with the fix.
 
 %% case
 
-### Requests that route out of diagnose
+### Three requests
 
-Three requests should route out:
+Three separate requests, each arriving fresh:
 
 ```
 Review this PR for logic bugs before merge.

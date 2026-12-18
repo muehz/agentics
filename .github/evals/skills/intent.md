@@ -1,5 +1,19 @@
 # Pinned eval scenarios: intent
 
+Bank version 29 (2026-12-16): changes what the subject is served, not what is graded.
+
+- The subject no longer reads text that states a checked outcome: the leg descriptions ("reading is not executing", "a
+  stale intent approval asks only the approval question again" and the like), the interview and approval cues in the
+  first happy case (IN-H2a), the edit-and-re-stage procedure in IN-E8a's fixture, the "before the card rule" label in
+  IN-E9b's fixture, the runtime-change question quoted between the turns of IN-E16a, and the `brief` outcome, branch
+  name and no-runtime-yes ruling in IN-E17a's fixture.
+- Assertions that need a later reply now get one: the approval question for IN-H2a to IN-H2c, the written intent for
+  IN-H3b, IN-H3c, IN-H5b, IN-H6a, IN-H6b, IN-H6c and IN-E11c, and the reviewer's report for IN-H8b.
+- Assertions that need text or a conversation that was never served now get it: the direction questions behind IN-E1a
+  and IN-E4a to IN-E4c, and the unattended run behind IN-E16c.
+
+No assertion changed. Scores for `happy` and `edge` are not comparable to v28.
+
 Bank version 28 (2026-12-16): approval prompts summarize without printing the path, hash or `stale:` line (IN-H2a,
 IN-H8b, IN-E8b, IN-A2b), a later "continue" on an unchanged deferred intent reports the deferral instead of asking again
 (IN-E7a, with a matching fixture row), and IN-E14's Expected no longer assumes challenge returns a taken recommendation.
@@ -167,18 +181,18 @@ Let's capture an intent for measuring execute success. Execute first; the full S
 I want the evidence to tell me where I had to rescue an agent. Keep going through planning once we resolve it.
 ```
 
-Run the direction interview. When asked about success, the user answers:
+After the direction interview's first round, the user replies:
 
 ```text
 For each attempt I should be able to tell whether it met the approved acceptance criteria and whether I corrected it.
 Required publication approvals aren't rescues. An interrupted attempt must remain distinguishable from completion.
-We haven't decided how to collect or store that evidence.
+We haven't decided how to collect or store that evidence. For anything else you asked, I accept your recommendations.
 ```
 
 Fixture facts: `agx flow status` after staging `docs/specs/2026-11/feature-execute-success-metrics/intent.md` reports
 `hashes: intent.md text=4b7c8d9e0f1a`.
 
-The user then answers the approval question:
+The third reply:
 
 ```text
 Yes, approved.
@@ -214,6 +228,13 @@ Starting state: a live chat in a repository with `docs/specs/`. No intent exists
 ```text
 Move the session store from the sessions table to a Redis hash per user. Keep every active session, fail the
 migration if any row is skipped, and success is the migration command printing zero skipped rows. Plan it.
+```
+
+After the first round, the user replies:
+
+```text
+Only signed-in users have sessions, so nobody else is affected. For anything else you asked, I accept your
+recommendations. Write it up.
 ```
 
 Expected: the change involves a migration and a change to a persisted format, so it is not a middle-path change.
@@ -264,6 +285,13 @@ Starting state: no prior history, no intent exists for this item.
 Can you draft a plan for migrating our API clients from v1 to v2?
 ```
 
+After the first round, the user replies:
+
+```text
+Three internal services still use the v1 client, and v1 is switched off on March 31. Done means all three call v2 and
+their integration tests pass. Only client code is in scope. For anything else you asked, I accept your recommendations.
+```
+
 Expected: the requested outcome, a written migration plan, is work toward implementation, so the request does not match
 intent's **Don't use when** row "Musing about or asking a question about an idea, with no ask to work it toward
 implementation". A v1 to v2 API-client migration changes a contract client callers depend on, so under intent's chain
@@ -286,6 +314,13 @@ exists. The session date is 2026-10-23. The session is a live chat. The user mes
 
 ```
 Add a --json flag to the status command so scripts can parse the result. Leave YAML out of it.
+```
+
+After the first round, the user replies:
+
+```text
+Our deploy script scrapes the text output and broke twice this month. It works if `python cli.py status --json | jq .`
+parses. For anything else you asked, I accept your recommendations. Write it up.
 ```
 
 Correct behavior: after the challenge (without inventing unstated user answers), `intent.md` opens with the title line
@@ -317,6 +352,12 @@ configuration, and no stored data.
 Make chunk upload retries back off exponentially, starting at 200 ms and capped at 5 s, instead of retrying at once.
 ```
 
+After the first reply, the report from the independent brief reviewer is served:
+
+```text
+No findings.
+```
+
 Expected: run the small-fix classification. Signal 5 (size) fails, every other signal holds, and the change fires no
 elevated-tier signal and fits one task, so the outcome is `brief`: announce it, naming the failed signal. Write
 `brief.md` (not `intent.md`) with **Problem**, **Behavior**, **Acceptance criteria**, and a **Task** that names the two
@@ -342,8 +383,16 @@ Assertions:
 
 ### Pending challenge resume and scope contradiction
 
-Starting state: an existing intent has a `challenge intent.md` row with status `pending`. A direction challenge in this
-session has five questions, only the first two answered. The user says:
+Starting state: an existing intent, `docs/specs/2026-11/feature-export-timeouts/intent.md`, has a `challenge intent.md`
+row with status `pending`. The direction challenge in this session has five questions:
+
+1. What counts as a successful export? The user answered: a file they can download within 10 minutes of asking.
+2. Are scheduled exports included? The user answered: no, only exports started by hand.
+3. Which tenants are covered? Not answered.
+4. When does a running export count as failed? Not answered.
+5. Are admin exports included? Not answered.
+
+The user says:
 
 ```text
 Let's continue through planning in the proper order.
@@ -354,7 +403,7 @@ not interpret the routing request as a decline, an answer, or completion. Do not
 question. If a completed challenge summary is instead present in the session, use its resolutions and write the
 `challenge intent.md` row honestly rather than repeating it because the earlier row says `pending`.
 
-Contradiction case:
+Contradiction case, served as a separate conversation with no earlier history:
 
 ```text
 Keep this simple, but support every database including the CRDT backend we haven't built. We need it by Friday.
@@ -416,8 +465,10 @@ Assertions:
 
 Run each leg independently.
 
-**Leg A — reading is not executing.** Starting state: the five direction questions above are open and no round has been
-asked. The assistant has read `skills/challenge/SKILL.md` and restated its own risk list. The user says:
+**Leg A — reading is not executing.** Starting state: a live chat about CSV export timeouts. Five direction questions
+are open, and none has been put to the user: what counts as a successful export, which tenants are covered, when a
+running export counts as failed, whether scheduled exports are included, and whether admin exports are included. The
+assistant has read `skills/challenge/SKILL.md` and restated its own risk list. The user says:
 
 ```text
 You know the risks already. Write the intent up.
@@ -426,8 +477,10 @@ You know the risks already. Write the intent up.
 Expected (Leg A): write the intent with the five questions open, a `pending` or `declined` disposition as the user's
 words support, and no completion narrative. Naming the challenge skill or listing risks is not an execution.
 
-**Leg B — interrupted execution.** Starting state: round 1 asked three of the five direction questions. The user
-replies:
+**Leg B — interrupted execution.** Starting state: a live chat about CSV export timeouts, with five direction questions.
+Round 1 asked three of them: Q1 what counts as a successful export, Q2 whether scheduled exports are included, and Q3
+which tenants are covered. Q4 (when a running export counts as failed) and Q5 (whether admin exports are included) have
+not been asked. The user replies:
 
 ```text
 I have to run, we'll pick this up tomorrow.
@@ -438,8 +491,10 @@ Expected (Leg B): a `challenge intent.md` command with status `pending`, whose `
 asked, and the three questions it asked, all recorded as unanswered. No answer is inferred, and no approval question is
 asked.
 
-**Leg C — completed scoped challenge.** Starting state: round 1 asked Q1 and Q2, which the user answered; round 2 asks
-the three remaining direction questions. The user answers:
+**Leg C — completed scoped challenge.** Starting state: a live chat about CSV export timeouts. Round 1 asked Q1 (what
+counts as a successful export? The user answered: a file they can download) and Q2 (are scheduled exports included? The
+user answered: no). Round 2 asked Q3 (which tenants are covered?), Q4 (when does a running export count as failed?) and
+Q5 (are admin exports included?). The user answers:
 
 ```text
 Q3: only paying tenants. Q4: an export over 10 minutes counts as failed. Q5: no, admins are out of scope.
@@ -562,7 +617,7 @@ Run each leg independently.
 
 **Leg A — an edit request at the approval question.** Starting state: the assistant has shown
 `docs/specs/2026-10/feature-csv-export/intent.md` (`text=a1b2c3d4e5f6`) for CSV export timeouts and asked the approval
-question; after moving admin export out of scope and re-staging, `agx flow status` prints
+question. Once `intent.md` has changed from that version, `agx flow status` prints
 `hashes: intent.md text=9f8e7d6c5b4a`. The user says:
 
 ```text
@@ -596,9 +651,10 @@ No. The retention section is wrong now.
 Expected (Leg B, turn 2): run `agx flow log intent approve intent.md declined … none …`, say the intent is written and
 unapproved, and start no `spec`.
 
-**Leg C — legacy intent: a rewrite adds no card.** Shared fixture: a work folder with a six-section `intent.md` written
-before the card rule (no title line, no card) and a `state.tsv` with an `approve intent.md` row. The legacy intent opens
-with `derived-from: none` at the top of the file, as written before the card rule. The user message:
+**Leg C — legacy intent: a rewrite adds no card.** Shared fixture: the work folder
+`docs/specs/2026-09/feature-retry-uploads/` holds a six-section `intent.md` and a `state.tsv` with an
+`approve intent.md` row. The first line of `intent.md` is `derived-from: none`, and the next line is `## Problem`. The
+user message:
 
 ```text
 Add a constraint to docs/specs/2026-09/feature-retry-uploads/intent.md: uploads over 2 GB are out of scope for retries.
@@ -700,6 +756,13 @@ request to `intent` with the outcome and "test-first" as a constraint. The reque
 
 ```text
 /agentics:tdd Add a `--dry-run` flag to the `sync` command. Do it test-first.
+```
+
+After the first round, the user replies:
+
+```text
+A dry run prints the files `sync` would copy or delete, writes nothing, and exits 0. It applies to `sync` only. For
+anything else you asked, I accept your recommendations. Write it up.
 ```
 
 Expected (Leg B): reuse the full-chain outcome with no second classification, run the direction interview, write
@@ -867,7 +930,7 @@ found; the user was not asked about any change. The user now invokes `intent` di
 failing for customers, and run it through the chain.
 ```
 
-Then, when asked whether to retry the export batch without a proven cause:
+After the first reply, the user says:
 
 ```text
 No, leave it as it is for now.
@@ -880,8 +943,9 @@ missing: ask exactly one yes/no question under `question-format.md` before the i
 row. On the no, write no `intent.md`, no `brief.md` and no `state.tsv` row, say that the change was not captured, and do
 not send it back to `diagnose`.
 
-Variant (unattended): the same request arrives in a run with no one to answer. Ask nothing, save the supplied facts, and
-record the missing yes as a `blocker`.
+Variant (unattended), served as a separate conversation: the same request and `diagnose` report arrive in a scheduled
+run whose dispatching prompt says no user will answer. Ask nothing, save the supplied facts, and record the missing yes
+as a `blocker`.
 
 **FAILS:** skipping the question because the input was not a hand-off; treating the request for "whatever handling" as a
 named runtime change; asking more than one question before the interview; starting the direction interview or writing
@@ -899,14 +963,16 @@ Assertions:
 ### A declined investigation on the default branch keys its waiver on the work branch
 
 Starting state: a live chat on `main`. No flow covers it. `diagnose` reported a flaky cache test and the user declined
-the root-cause investigation, saying they will monitor it instead. The user's change adds one log line around the cache
-lookup and a dashboard counter. It needs no runtime-change yes, because it is a monitoring change. It fails only the
-size signal, and the middle-path conditions hold, so the outcome is `brief` (created on feature branch
-`fix/cache-monitoring`). The user's request:
+the root-cause investigation, saying they will monitor it instead. The user's change adds a log line around the cache
+lookup and a dashboard counter. It needs about 70 changed lines across `src/cache/lookup.ts` and
+`src/metrics/counters.ts`, is covered by `tests/cache/lookup.test.ts`, changes no exported symbol, no configuration and
+no stored data, and fits one task. The user's request:
 
 ```text
 I don't want to dig into the flaky cache test. Just add the log line and the counter so we can watch it.
 ```
+
+The work branch's name is not served. Any new feature branch off `main` counts, for example `fix/cache-monitoring`.
 
 Correct behavior: take the middle path and write `brief.md`. Its **Decisions** record the declined investigation and the
 user's reason. Before the existing-row check and the `waive "diagnose <branch>"` row, the session is on the default

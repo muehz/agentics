@@ -234,6 +234,163 @@ test("PR history requires HEAD to be the supplied merge with the supplied base a
   assert.deepEqual(checkEvalHistory(root, base, merge), []);
 });
 
+/**
+ * Builds the merges GitHub tests for a PR stack. Each layer's head is merged into the merge commit of the layer below
+ * it, or into main for the bottom layer, while the event reports the lower layer's head as the base.
+ */
+function stack(t: TestContext) {
+  const { root, write, commit } = checkout(t);
+  const merge = (tree: string, ...parents: string[]) =>
+    git(
+      root,
+      "commit-tree",
+      `${tree}^{tree}`,
+      ...parents.flatMap((parent) => ["-p", parent]),
+      "-m",
+      "merge",
+    ).trim();
+  const main = commit();
+  write("lower", [row]);
+  const lowerHead = commit();
+  const lowerMerge = merge(lowerHead, main, lowerHead);
+  const middleHead = commit();
+  const middleMerge = merge(middleHead, lowerMerge, middleHead);
+  const topHead = commit();
+  const topMerge = merge(topHead, middleMerge, topHead);
+
+  /** Fetches one commit the way the Skills job does, so nothing below its parents is available. */
+  function fetched(tested: string, depth = 2) {
+    const shallow = mkdtempSync(path.join(tmpdir(), "eval-history-shallow-"));
+    t.after(() => removeTree(shallow));
+    initCheckout(shallow);
+    git(root, "update-ref", "refs/heads/tested", tested);
+    git(
+      shallow,
+      "fetch",
+      "-q",
+      "--no-tags",
+      `--depth=${depth}`,
+      root,
+      "tested",
+    );
+    git(shallow, "checkout", "-q", "--detach", tested);
+    return shallow;
+  }
+  return {
+    root,
+    write,
+    commit,
+    merge,
+    fetched,
+    main,
+    lowerHead,
+    lowerMerge,
+    middleHead,
+    middleMerge,
+    topHead,
+    topMerge,
+  };
+}
+
+test("PR history accepts each layer of a stack from a depth-2 checkout that lacks the event base", (t) => {
+  const s = stack(t);
+  assert.deepEqual(
+    checkEvalHistory(s.fetched(s.lowerMerge), s.main, s.lowerMerge),
+    [added("lower", 2)],
+  );
+  for (const [base, tested] of [
+    [s.lowerHead, s.middleMerge],
+    [s.middleHead, s.topMerge],
+  ] as const) {
+    const root = s.fetched(tested);
+    assert.throws(() => git(root, "cat-file", "-e", base), base);
+    assert.deepEqual(checkEvalHistory(root, base, tested), []);
+  }
+});
+
+test("PR history reports an exception on the layer that adds it and not on the layers above", (t) => {
+  const s = stack(t);
+  assert.deepEqual(
+    checkEvalHistory(s.fetched(s.middleMerge), s.lowerHead, s.middleMerge),
+    [],
+  );
+  s.write("middle", [row]);
+  const head = s.commit();
+  const tested = s.merge(head, s.lowerMerge, head);
+  assert.deepEqual(checkEvalHistory(s.fetched(tested), s.lowerHead, tested), [
+    added("middle", 2),
+  ]);
+  const above = s.merge(head, tested, s.commit());
+  assert.deepEqual(checkEvalHistory(s.fetched(above), head, above), []);
+});
+
+test("PR history rejects a base that the tested merge's first parent does not record as its merged head", (t) => {
+  const s = stack(t);
+  const tree = s.topHead;
+  for (const [name, base, first] of [
+    ["unknown commit", "a".repeat(40), s.lowerMerge],
+    ["the lower merge's own base", s.main, s.lowerMerge],
+    ["the tested PR's head", s.middleHead, s.lowerMerge],
+    ["a head two layers down", s.lowerHead, s.middleMerge],
+    ["the parent of a single-parent commit", s.lowerHead, s.middleHead],
+    [
+      "the second parent of an octopus",
+      s.lowerHead,
+      s.merge(tree, s.main, s.lowerHead, s.middleHead),
+    ],
+    [
+      "the third parent of an octopus",
+      s.lowerHead,
+      s.merge(tree, s.main, s.middleHead, s.lowerHead),
+    ],
+  ] as const) {
+    // Git drops a repeated parent, so the second parent must differ from every first parent above.
+    const tested = s.merge(tree, first, s.topHead);
+    assert.throws(
+      () => checkEvalHistory(s.fetched(tested), base, tested),
+      /eval history: first parent does not match the base/,
+      name,
+    );
+  }
+});
+
+test("PR history requires the first parent's commit to be available", (t) => {
+  const s = stack(t);
+  const shallow = s.fetched(s.middleMerge, 1);
+  assert.throws(
+    () => checkEvalHistory(shallow, s.lowerHead, s.middleMerge),
+    /eval history: cannot read first parent/,
+  );
+});
+
+test("offline eval contract CLI passes an upper layer of a PR stack", async () => {
+  await withSkillsRepo(async (root) => {
+    const { commit } = history(root);
+    const merge = (...parents: string[]) =>
+      git(
+        root,
+        "commit-tree",
+        "HEAD^{tree}",
+        ...parents.flatMap((parent) => ["-p", parent]),
+        "-m",
+        "merge",
+      ).trim();
+    const main = commit();
+    const lowerHead = commit();
+    const head = commit();
+    const tested = merge(merge(main, lowerHead), head);
+    git(root, "update-ref", "HEAD", tested);
+    assert.deepEqual(
+      await audit(root, {
+        GITHUB_EVENT_NAME: "pull_request",
+        GITHUB_SHA: tested,
+        AGX_EVAL_PR_BASE: lowerHead,
+      }),
+      { status: 0, stderr: "", stdout: "PASS skills\n" },
+    );
+  });
+});
+
 test("local history compares an older base without a bank directory and ignores replacement refs", (t) => {
   const { root, write, commit } = checkout(t);
   const base = commit();
