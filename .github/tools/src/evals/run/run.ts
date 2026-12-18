@@ -1610,6 +1610,9 @@ async function runSubjectSessions(params: {
   const subjectCalls: (UsageCounts | undefined)[] = [];
   const transcript: string[] = [];
   let resolvedModel: string | undefined;
+  // The hook stage and attempt accept only consecutive turns, so the number
+  // keeps counting across sessions while `turnNumber` restarts for each one.
+  let hookTurn = 0;
 
   for (const [sessionIndex, session] of sessions.entries()) {
     onPhase("subject preparation");
@@ -1724,7 +1727,7 @@ async function runSubjectSessions(params: {
               stdout: outputs.stdout,
               stderr: outputs.stderr,
             },
-            { hookTurn: hooks && { ...hooks, turn: turnNumber } },
+            { hookTurn: hooks && { ...hooks, turn: ++hookTurn } },
           );
           if (
             resolvedModel === undefined &&
