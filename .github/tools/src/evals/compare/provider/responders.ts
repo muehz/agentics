@@ -140,12 +140,15 @@ export function fixtureStage({
 }: Pick<Invocation, "env" | "stdin" | "cwdFiles">):
   "subject" | "grader" | undefined {
   if (env.AGENTICS_EVAL_SHIM_SEPARATE_GRADING !== "1") return undefined;
-  if (stdin.startsWith("You are the evaluation subject. ")) return "subject";
   if (
     cwdFiles.includes("_eval/identity.json") &&
     cwdFiles.includes("_eval/subject-response.txt")
   )
     return "grader";
+  // A subject is sent an ordinary request with nothing that marks it, so
+  // every other graded-lane call is one.
+  if (!stdin.startsWith("You are an independent read-only grader. "))
+    return "subject";
 }
 
 export function graderIdentity(cwd: string): ReturnType<typeof promptIdentity> {
@@ -496,6 +499,9 @@ function promptDeclaredArtifacts(
   cwdFiles: readonly string[],
 ): { source: string; output: string }[] {
   const match =
+    /You can create these files in the working directory:\s*([^\r\n]+?)\.(?:\s|$)/.exec(
+      stdin,
+    ) ??
     /at these exact paths:\s*([^\r\n]+?)\.(?:\s|$)/.exec(stdin) ??
     /declared output paths:\s*([^\r\n]+?)\.(?:\s|$)/.exec(stdin);
   if (!match) return [];
@@ -517,10 +523,15 @@ function promptDeclaredArtifacts(
 // reproduced byte for byte; anything else is refused instead of altered.
 function artifact(invocation: Invocation): ResponderResult {
   if (fixtureStage(invocation) === "grader") return artifactGrade(invocation);
-  const { asset, scenario } = promptIdentity(invocation.stdin);
   const strict = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   const files: Record<string, string> = {};
-  const fromBank = bankArtifacts(readBank(invocation, asset), scenario);
+  // Only a subject that is sent a packet prompt has a bank to read; a subject
+  // session is told its output paths in its opening.
+  const prompted = /asset must be exactly "/.test(invocation.stdin);
+  const identity = prompted ? promptIdentity(invocation.stdin) : null;
+  const fromBank = identity
+    ? bankArtifacts(readBank(invocation, identity.asset), identity.scenario)
+    : [];
   const pairs =
     fromBank.length > 0
       ? fromBank
@@ -587,9 +598,9 @@ const modes: Record<string, (invocation: Invocation) => ResponderResult> = {
   descendant: (invocation) => ({ ...ok(invocation), descendant: true }),
   "probe-cycle-record": probeCycleRecord,
   "token-echo": tokenEcho,
-  // The `artifact` answer from a reader lane that skips the named page.
+  // The `ok` answer from a reader lane that skips the named page.
   "skip-page": (invocation) => ({
-    ...artifact(invocation),
+    ...ok(invocation),
     skipPage: readerPage(invocation),
   }),
   // The `ok` card from a Copilot reader lane that reads the named page but

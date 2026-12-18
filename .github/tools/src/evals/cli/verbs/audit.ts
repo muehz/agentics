@@ -1,6 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { servedCalls } from "../../bank/served.ts";
+import { servedSessions } from "../../bank/sessions.ts";
 import {
   parseSubjectInput,
   subjectInputPath,
@@ -29,7 +29,7 @@ import type { Io } from "../io.ts";
 
 /**
  * Checks a bank before it is trusted with a full run. With `--skill` it prints
- * what each subject call is served and calls no provider. With `--results` it
+ * the messages each subject session is sent and calls no provider. With `--results` it
  * lists the assertions of a retained run that passed without the skill loaded.
  * Exits 2 for a flag or argument refusal and 1 when the input cannot be read.
  */
@@ -38,7 +38,7 @@ export async function run(argv: string[], io: Io): Promise<number> {
   const skill = flags.string(
     "skill",
     "",
-    "print what each subject call is served from this skill's bank",
+    "print the messages each subject session is sent from this skill's bank",
   );
   const scenario = flags.string(
     "scenario",
@@ -53,7 +53,7 @@ export async function run(argv: string[], io: Io): Promise<number> {
   const chunkSizeFlag = flags.value(
     "sub-scenario-chunk-size",
     repeatRejecting(),
-    `with --skill, max ### sub-scenarios per call (default ${defaultSubScenarioChunkSize}, or ${subScenarioChunkSizeEnv}; 0 disables chunking)`,
+    `with --skill, max ### sub-scenarios per grading group (default ${defaultSubScenarioChunkSize}, or ${subScenarioChunkSizeEnv}; 0 disables chunking)`,
   );
   const results = flags.string(
     "results",
@@ -117,20 +117,18 @@ export async function run(argv: string[], io: Io): Promise<number> {
   const wanted = scenario.value === "" ? defaultScenarios : [scenario.value];
   let printed = 0;
   for (const name of wanted) {
-    let calls;
+    let groups;
     try {
-      calls = servedCalls(bank, name, chunkSize, input);
+      groups = servedSessions(bank, name, chunkSize, input);
     } catch (cause) {
       return fail(message(cause), 1);
     }
-    if (calls === null) continue;
-    for (const [index, call] of calls.entries()) {
-      for (const [turn, text] of call.turns.entries()) {
-        const where = [name];
-        if (calls.length > 1)
-          where.push(`call ${index + 1} of ${calls.length}`);
-        if (call.turns.length > 1)
-          where.push(`turn ${turn + 1} of ${call.turns.length}`);
+    if (groups === null) continue;
+    for (const { id, messages } of groups.flatMap((group) => group.sessions)) {
+      for (const [turn, text] of messages.entries()) {
+        const where = [name, ...sessionLabel(id)];
+        if (messages.length > 1)
+          where.push(`turn ${turn + 1} of ${messages.length}`);
         io.stdout.write(
           encodeByteString(
             terminalText(
@@ -150,6 +148,13 @@ export async function run(argv: string[], io: Io): Promise<number> {
       1,
     );
   return 0;
+}
+
+function sessionLabel(id: string): string[] {
+  const [caseNumber, conversation] = id.slice(1).split(".");
+  const label = caseNumber === "0" ? [] : [`case ${caseNumber}`];
+  if (conversation !== undefined) label.push(`conversation ${conversation}`);
+  return label;
 }
 
 interface ControlAssertion extends Pick<

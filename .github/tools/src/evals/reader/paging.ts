@@ -64,15 +64,15 @@ export function footerPrefix(k: number, n: number): string {
 
 /**
  * Renders the end-of-page footer line. When `k < n`, includes the remaining
- * page range; when `tracked` is true (default), warns explicitly that stopping
- * causes `incomplete_read`.
+ * page range; when `tracked` is true (default), asks for them before the answer.
+ * A subject reads this line, so it does not name the check that enforces it.
  */
 export function footer(k: number, n: number, tracked = true): string {
   const base = footerPrefix(k, n);
   if (k >= n) return base;
   const remaining = k + 1 === n ? `page ${n}` : `pages ${k + 1}-${n}`;
   if (!tracked) return `${base} (optional; ${remaining} unread)`;
-  return `${base} - INCOMPLETE: read ${remaining}; stopping causes incomplete_read`;
+  return `${base} - INCOMPLETE: read ${remaining} before answering`;
 }
 
 const utf8 = (s: string): number => Buffer.byteLength(s, "utf8");
@@ -156,7 +156,7 @@ const JOIN_BYTES = 2;
 function maxFooterBytes(n: number): number {
   if (n <= 1) return utf8(footer(1, 1));
   return utf8(
-    `${footerPrefix(n, n)} - INCOMPLETE: read pages ${n}-${n}; stopping causes incomplete_read`,
+    `${footerPrefix(n, n)} - INCOMPLETE: read pages ${n}-${n} before answering`,
   );
 }
 

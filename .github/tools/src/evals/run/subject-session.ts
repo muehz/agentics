@@ -1,0 +1,221 @@
+/**
+ * What one subject conversation is launched with: a working directory holding
+ * the evaluated skill's files and nothing else from the packet, and the text
+ * that opens it. Both are read by the model under evaluation, so neither names
+ * the evaluation, the scenario or its grading.
+ */
+import { randomBytes } from "node:crypto";
+import { portablePacketPath } from "../packet/references.ts";
+import {
+  joinStageErrors,
+  openStageParent,
+  stageSpelling,
+  type OwnedStage,
+  type StageDestination,
+  type StageParent,
+} from "../provider/stage-root.ts";
+import type { StageOverrides } from "../provider/stage.ts";
+import { tempDirectory } from "../provider/temp-directory.ts";
+import { parsePromptRoles } from "../reader/coverage.ts";
+
+/** What the subject may do besides reading the skill. */
+export type SessionAccess =
+  | { kind: "read-only" }
+  | { kind: "artifacts"; paths: readonly string[] }
+  | { kind: "workspace" };
+
+const rosterStart =
+  /^Sibling skills \(for routing-boundary judgment[^\n]*\):\r?\n/m;
+
+// The packet prompt carries the roster of installed skills between its
+// heading and the grader's output contract.
+function skillRoster(prompt: string): string {
+  const start = rosterStart.exec(prompt);
+  if (start === null) return "";
+  const rest = prompt.slice(start.index + start[0].length);
+  const end = rest.search(/(?:^|\r?\n)\s*\r?\n/);
+  return (end < 0 ? rest : rest.slice(0, end)).trim();
+}
+
+function skillName(target: string): string {
+  const parts = target.split("/");
+  return parts.length > 1 ? parts.at(-2)! : target;
+}
+
+/**
+ * Returns the text sent ahead of a conversation's first user message. `prompt`
+ * is the packet's `prompt.md`, read only for the target path and the roster of
+ * installed skills. `reader` is true when files can be read only through the
+ * reader tools.
+ */
+export function sessionOpening(
+  prompt: string,
+  access: SessionAccess,
+  reader: boolean,
+): string {
+  const { target } = parsePromptRoles(prompt);
+  const parts: string[] = [];
+  if (target !== null) {
+    parts.push(
+      `You have the \`${skillName(target)}\` skill available, which a user invokes as \`/agentics:${skillName(target)}\`. Before you respond, read \`${target}\` in full and follow it, including any reference files it tells you to load. Read it first even when the request looks trivial, needs no work or belongs to another skill.`,
+    );
+    if (reader)
+      parts.push(
+        "Read the skill's files with the read_packet_file tool, one page at a time; list_packet_files lists them. Read every page of each of the skill's files that you open.",
+      );
+  }
+  const roster = skillRoster(prompt);
+  if (roster !== "") parts.push(`Skills installed here:\n\n${roster}`);
+  // Without this a model treats the facts a case supplies as unverified hearsay
+  // and declines the task for want of files it can't open.
+  parts.push(
+    "A `<context>` block in a message describes the situation you're working in: the repository, files, tools, command output or earlier events. Treat what it states as already observed and work from it, without asking to see it again.",
+  );
+  switch (access.kind) {
+    case "workspace":
+      parts.push(
+        "Your working directory is a git repository, and you can edit it and run commands in it. Stay inside it, and don't configure remotes or use the network.",
+      );
+      break;
+    case "artifacts":
+      parts.push(
+        `You can create these files in the working directory: ${access.paths.join(", ")}. Create them on disk with your file-writing tool; describing them does not create them. You can't change any other file, run commands or reach external services in this session. When the work calls for one of those, put the complete change or the exact command in your reply, and don't say you did something you didn't.`,
+      );
+      break;
+    case "read-only":
+      parts.push(
+        "You can't edit files, run commands or reach external services in this session. That is no reason to stop: do the work from what the conversation gives you, and where a step needs a file change or a command, write the complete change or the exact command and go on to the steps after it. Don't say you did something you didn't.",
+      );
+      break;
+  }
+  return parts.join("\n\n");
+}
+
+/** Joins the opening and a conversation's first user message. */
+export function firstMessage(opening: string, message: string): string {
+  return `${opening}\n\n---\n\n${message}`;
+}
+
+const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+
+function stageName(prefix: string): string {
+  return (
+    prefix + Array.from(randomBytes(26), (byte) => alphabet[byte & 31]).join("")
+  );
+}
+
+async function stageFiles(
+  name: string,
+  files: ReadonlyMap<string, Uint8Array>,
+  directories: readonly string[],
+  staging: StageOverrides,
+): Promise<{ root: string; release(): Promise<void> }> {
+  const temporary = await (staging.tempDir ?? tempDirectory)();
+  let parent: StageParent | undefined;
+  let owned: OwnedStage | undefined;
+  let destination: StageDestination | undefined;
+  let released: Promise<void> | undefined;
+  const release = () =>
+    (released ??= (async () => {
+      const failures: unknown[] = [];
+      for (const cleanup of [
+        () => owned?.removeOwnedTree(staging),
+        () => parent?.close(),
+      ]) {
+        try {
+          await cleanup();
+        } catch (cause) {
+          failures.push(cause);
+        }
+      }
+      if (failures.length) throw joinStageErrors(failures);
+    })());
+  const failures: unknown[] = [];
+  try {
+    parent = await (staging.openParent ?? openStageParent)(temporary);
+    owned = await parent.createDirectoryExclusive(name);
+    destination = await owned.openDestination();
+    const made = new Set<string>();
+    const mkdir = async (dir: string) => {
+      if (made.has(dir)) return;
+      await destination!.mkdirAll(dir, 0o700);
+      made.add(dir);
+    };
+    for (const dir of directories) await mkdir(dir);
+    for (const [path, data] of files) {
+      const slash = path.lastIndexOf("/");
+      if (slash > 0) await mkdir(path.slice(0, slash));
+      const output = await destination.createExclusive(path, 0o600);
+      for (let offset = 0; offset < data.length;) {
+        const chunk = offset === 0 ? data : data.subarray(offset);
+        const { bytesWritten, error } = await output.write(chunk);
+        if (error != null) throw error;
+        if (bytesWritten <= 0) throw new Error("short write");
+        offset += bytesWritten;
+      }
+      await output.close();
+    }
+    await destination.verify();
+  } catch (cause) {
+    failures.push(cause);
+  }
+  try {
+    await destination?.close();
+  } catch (cause) {
+    failures.push(cause);
+  }
+  if (failures.length) {
+    try {
+      await release();
+    } catch (cause) {
+      failures.push(cause);
+    }
+    throw joinStageErrors(failures);
+  }
+  return { root: stageSpelling(temporary, name), release };
+}
+
+/**
+ * Creates a conversation's working directory with the evaluated guidance in
+ * it. The path has no packet or evaluation name in it, because a CLI shows its
+ * working directory to the model, and it lasts for the whole conversation,
+ * because a CLI resumes a session from the directory it started in.
+ */
+export async function stageSessionDirectory(
+  guidance: ReadonlyMap<string, Uint8Array>,
+  staging: StageOverrides = {},
+): Promise<{ dir: string; release(): Promise<void> }> {
+  const files = new Map<string, Uint8Array>();
+  for (const [path, data] of guidance) {
+    portablePacketPath(path);
+    files.set(`project/${path}`, data);
+  }
+  const staged = await stageFiles(
+    stageName("workdir-"),
+    files,
+    ["project"],
+    staging,
+  );
+  return {
+    dir: stageSpelling(staged.root, "project"),
+    release: staged.release,
+  };
+}
+
+/** Writes one turn's input outside the subject's working directory. */
+export async function stageSessionMessage(
+  message: string,
+  staging: StageOverrides = {},
+): Promise<{ promptFile: string; release(): Promise<void> }> {
+  const name = "message.md";
+  const staged = await stageFiles(
+    stageName("agentics-evals-stage-"),
+    new Map([[name, Buffer.from(message)]]),
+    [],
+    staging,
+  );
+  return {
+    promptFile: stageSpelling(staged.root, name),
+    release: staged.release,
+  };
+}

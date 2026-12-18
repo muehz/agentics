@@ -61,7 +61,7 @@ const scenarioRationale = /\bwhat\s+this\s+scenario\s+(?:pins|tests|checks)\b/i;
 
 /** An author rationale directly below a heading can repeat its answer-bearing
  * subtitle. Keep the same neutral label in the bank and prompt roster. */
-export function subjectTitleMap(
+function subjectTitleMap(
   lines: readonly BankLine[],
   scenario: string,
 ): Map<string, string> {

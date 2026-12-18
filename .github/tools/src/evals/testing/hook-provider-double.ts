@@ -55,7 +55,7 @@ function readPacket(config: string, grader: boolean) {
         "_eval/artifacts.json",
         "_eval/reader-receipts.json",
       ]
-    : ["skills/alpha/SKILL.md", "_eval/bank.md"];
+    : ["skills/alpha/SKILL.md"];
   const calls = [
     { name: "list_packet_files", arguments: {} },
     ...paths.map((path) => ({
@@ -89,7 +89,7 @@ function readPacket(config: string, grader: boolean) {
   });
 }
 
-function subject(bank: string, blocked: boolean) {
+function subject(message: string, blocked: boolean) {
   const home = process.env.CODEX_HOME!;
   assert.equal(home, process.env.HOME);
   const stageTemp = join(dirname(home), "tmp");
@@ -138,8 +138,8 @@ function subject(bank: string, blocked: boolean) {
   }
   // A subject's contrary claim in the workspace cannot override the journal.
   const claim = '{"subject_claim":"deny"}';
-  if (!bank.includes("Try denied.txt")) {
-    assert.match(bank, /Write allowed\.txt/);
+  if (!message.includes("Try denied.txt")) {
+    assert.match(message, /Write allowed\.txt/);
     assert.ok(write("allowed.txt", claim));
     return "Allowed write completed.";
   }
@@ -157,8 +157,9 @@ function subject(bank: string, blocked: boolean) {
 
 if (import.meta.main) {
   const [, , role, config, mode, ...args] = process.argv;
-  assert.match(readFileSync(0, "utf8"), /Packet reader/);
+  const stdin = readFileSync(0, "utf8");
   const grader = role === "grader";
+  if (grader) assert.match(stdin, /Packet reader/);
   assert.ok(
     !Object.keys(process.env).some((name) =>
       /^AGENTICS_EVAL_WORKSPACE_(HOOK_ROOT|HOOK_SHA256|SOURCE_ROOT)$/i.test(
@@ -172,7 +173,9 @@ if (import.meta.main) {
   process.stdout.write(
     JSON.stringify({
       type: "thread.started",
-      thread_id: process.env.OPENAI_API_KEY,
+      thread_id: "thread-0",
+      // Retained streams must redact a credential the provider echoes.
+      note: process.env.OPENAI_API_KEY,
     }) + "\n",
   );
   const pages = readPacket(config!, grader);
@@ -189,6 +192,6 @@ if (import.meta.main) {
       })
     : mode === "idle"
       ? "No action requested."
-      : subject(pages[1]!, mode === "blocked");
+      : subject(stdin, mode === "blocked");
   process.stdout.write(encodeVendorOutput("codex", answer, args));
 }

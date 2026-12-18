@@ -7,6 +7,10 @@ import {
   extractProviderOutput,
 } from "../../provider/response-core.ts";
 
+// Codex opens every `exec --json` run with its thread id, which a later turn
+// resumes by. The recorded Go rows predate that line.
+const threadStarted = '{"type":"thread.started","thread_id":"thread-0"}\n';
+
 type Row = {
   Name: string;
   Lane: string;
@@ -46,7 +50,10 @@ test("negative: recorded envelope bytes preserve vendor field values", async (t)
   for (const [lane, expected] of fixtures)
     await t.test(lane, () => {
       const output = encodeVendorOutput(lane, basic, []);
-      assert.deepEqual(output, Buffer.from(expected));
+      assert.deepEqual(
+        output,
+        Buffer.from((lane === "codex" ? threadStarted : "") + expected),
+      );
       assert.deepEqual(
         extractProviderOutput(lane, output).final,
         Buffer.from(basic),
@@ -100,7 +107,8 @@ test("negative: recorded envelope bytes preserve vendor field values", async (t)
     assert.deepEqual(
       output,
       Buffer.from(
-        '{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"\u0085 \\t"}}\n{"type":"turn.completed"}\n',
+        threadStarted +
+          '{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"\u0085 \\t"}}\n{"type":"turn.completed"}\n',
       ),
     );
     assert.throws(() => extractProviderOutput("codex", output));
@@ -168,7 +176,13 @@ test("negative: vendor output equals Go fixture bytes and round trips", async (t
           ? "\ud800"
           : decodeByteString(Buffer.from(row.Text, "base64"));
       const actual = encodeVendorOutput(row.Lane, text, row.Args ?? []);
-      assert.deepEqual(actual, Buffer.from(row.Output, "base64"));
+      assert.deepEqual(
+        actual,
+        Buffer.concat([
+          Buffer.from(row.Lane === "codex" ? threadStarted : ""),
+          Buffer.from(row.Output, "base64"),
+        ]),
+      );
       if (row.Blank)
         assert.throws(() => extractProviderOutput(row.Lane, actual));
       else

@@ -115,24 +115,29 @@ export function openGraderOutputs(
 }
 
 /**
- * Reserves per-turn raw streams (and, when `withReader` is true, per-turn
- * packet-reader log and MCP config) for turn `turnNumber >= 2` of a multi-turn
- * subject run (`<lane>.turn-002.stdout`, etc.). Turn 1 uses the lane's primary
- * reserved handles. On refusal, every handle this call opened is closed and
- * only files created by this call are removed.
+ * Reserves raw streams (and, when `withReader` is true, a packet-reader log and
+ * MCP config) for one subject provider process after the first. Turn 1 of
+ * conversation 1 uses the lane's primary reserved handles; later turns of that
+ * conversation are `<lane>.turn-002.*`, and conversation N is
+ * `<lane>.case-00N.turn-001.*`. On refusal, every handle this call opened is
+ * closed and only files created by this call are removed.
  */
 export function openTurnOutputs(
   output: string,
   lane: string,
   turnNumber: number,
   withReader = false,
+  conversation = 1,
 ): {
   stdout: OutputHandle;
   stderr: OutputHandle;
   readerLog?: OutputHandle;
   mcpConfig?: OutputHandle;
 } {
-  const tag = `.turn-${String(turnNumber).padStart(3, "0")}`;
+  const padded = (n: number) => String(n).padStart(3, "0");
+  const tag =
+    (conversation > 1 ? `.case-${padded(conversation)}` : "") +
+    `.turn-${padded(turnNumber)}`;
   const created: string[] = [];
   const handles: OutputHandle[] = [];
   const fail = (error: Error): never => {

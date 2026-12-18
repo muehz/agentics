@@ -280,7 +280,8 @@ test(
     ] as const) {
       assert.equal(call.lane, "claude");
       assert.equal(call.asset, "skills/demo/SKILL.md");
-      assert.equal(call.scenario, "happy");
+      // A subject session is not told its scenario.
+      assert.equal(call.scenario, call === grader ? "happy" : "");
       assert.equal(call.configuration, "with_skill");
       const at = call.argv.indexOf("--model");
       assert.ok(at >= 0, call.argv.join(" "));

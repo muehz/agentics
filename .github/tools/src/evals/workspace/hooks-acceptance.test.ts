@@ -131,7 +131,7 @@ function fixture(
       startManaged(spec) {
         assert.equal(spec.command, process.execPath);
         assert.ok(request.reader);
-        const role = request.reader.role ?? "subject";
+        const role = request.reader.role === "grader" ? "grader" : "subject";
         if (role === "grader") assert.equal(request.workspaceHooks, undefined);
         for (const [name, value] of Object.entries(request.env ?? {})) {
           if (

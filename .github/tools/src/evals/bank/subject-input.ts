@@ -14,8 +14,9 @@
  *   turns is served whole, as a single turn.
  * - `%% independent` starts another conversation inside the current case. Its
  *   text is served with each of that conversation's turns.
- * - `%% alone` holds the text served for the current case when no case in the
- *   same call has a second turn, in place of the case's other text.
+ * - `%% alone` holds the whole text of a case that declares no turns and no
+ *   setup of its own. A case with `%% turn` blocks is served from those, because
+ *   every case runs in its own session.
  */
 import { scanBank } from "./structure.ts";
 import type { ParsedScenarioTurns } from "./subject.ts";
@@ -32,10 +33,7 @@ export interface SubjectInputCase {
   /** Text served with every turn of every conversation in the case. */
   setup: string;
   conversations: SubjectInputConversation[];
-  /**
-   * Text served in place of `setup` and `conversations` when no case in the
-   * same call has a second turn. Empty when the case is served one way.
-   */
+  /** Text served as the whole case when it declares no conversations. */
   alone: string;
 }
 
@@ -273,13 +271,12 @@ export function declaredScenarioTurns(
   const target = scenario.trim();
   const found = declaredScenario(bankText, target, input);
   if (found === null) return null;
-  const multiTurn = found.declared.cases.some((unit) =>
-    unit.conversations.some((item) => item.turns.length > 1),
-  );
   let position = 0;
   let maxTurns = 0;
   const units = found.declared.cases.map((unit) => {
-    const alone = !multiTurn && unit.alone !== "";
+    // Each case is served in its own session, so `%% alone` applies only to a
+    // case that has no other declared turns.
+    const alone = unit.conversations.length === 0 && unit.alone !== "";
     // A case without turns is one turn holding all of its text.
     const whole = alone || unit.conversations.length === 0;
     const conversations = whole

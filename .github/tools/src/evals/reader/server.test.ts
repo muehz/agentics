@@ -779,7 +779,7 @@ describe("packet reader server", () => {
     assert.ok(utf8(ownedP1Text) <= pageBytes);
     assert.match(
       ownedP1Text,
-      /\[packet-reader\] end of page 1 of \d+ - INCOMPLETE: read pages? 2.*stopping causes incomplete_read/,
+      /\[packet-reader\] end of page 1 of \d+ - INCOMPLETE: read pages? 2.*before answering/,
     );
     assert.match(
       ownedP1Text,

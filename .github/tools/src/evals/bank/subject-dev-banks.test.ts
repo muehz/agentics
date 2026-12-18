@@ -10,7 +10,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { servedCalls } from "./served.ts";
+import { servedSessions } from "./sessions.ts";
 import { parseSubjectInput, subjectInputPath } from "./subject-input.ts";
 import { stripBankForSubject } from "./subject.ts";
 
@@ -61,10 +61,10 @@ function served(file: string, bank: string): { view: string; text: string }[] {
   );
   const views: { view: string; text: string }[] = [];
   for (const scenario of scenarios) {
-    const calls = servedCalls(bank, scenario, chunkSize, input) ?? [];
-    for (const [index, call] of calls.entries()) {
-      const label = calls.length > 1 ? `${scenario}#${index + 1}` : scenario;
-      for (const [turn, text] of call.turns.entries()) {
+    const groups = servedSessions(bank, scenario, chunkSize, input) ?? [];
+    for (const { id, messages } of groups.flatMap((group) => group.sessions)) {
+      const label = `${scenario} ${id}`;
+      for (const [turn, text] of messages.entries()) {
         assert.ok(text, `${label} turn ${turn + 1} rendered nothing`);
         views.push({ view: `${label} turn ${turn + 1}`, text });
       }

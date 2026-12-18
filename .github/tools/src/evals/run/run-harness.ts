@@ -46,10 +46,21 @@ import {
 } from "./run.ts";
 
 const asset = "skills/review/SKILL.md";
-function checkTurnBanks(cwd: string, expected: string[], readerPath?: string) {
+/** Asserts the user messages a grader is told each subject conversation was sent. */
+function checkCaseMessages(
+  cwd: string,
+  expected: readonly { case: string; messages: readonly string[] }[],
+) {
   const manifest = JSON.parse(
     readFileSync(join(cwd, "_eval/subject-turns.json"), "utf8"),
-  );
+  ) as {
+    grader_bank_sha256: string;
+    response_sha256: string;
+    cases: {
+      case: string;
+      turns: { turn: number; message: string; sha256: string }[];
+    }[];
+  };
   const hash = (s: string) => createHash("sha256").update(s).digest("hex");
   assert.equal(
     manifest.grader_bank_sha256,
@@ -59,18 +70,18 @@ function checkTurnBanks(cwd: string, expected: string[], readerPath?: string) {
     manifest.response_sha256,
     hash(readFileSync(join(cwd, "_eval/subject-response.txt"), "utf8")),
   );
-  assert.equal(manifest.turns.length, expected.length);
-  for (const [i, bank] of expected.entries()) {
-    const view = manifest.turns[i];
-    assert.equal(view.turn, i + 1);
-    assert.equal(view.bank, bank);
-    assert.equal(view.sha256, hash(bank));
-    if (readerPath) {
-      assert.equal(view.reader.path, readerPath);
-      assert.equal(view.reader.sha256, hash(bank));
-      assert.equal(view.reader.complete, true);
-    } else assert.equal(view.reader, null);
-  }
+  assert.deepEqual(
+    manifest.cases.map((item) => ({
+      case: item.case,
+      messages: item.turns.map((turn) => turn.message),
+    })),
+    expected,
+  );
+  for (const item of manifest.cases)
+    for (const [i, turn] of item.turns.entries()) {
+      assert.equal(turn.turn, i + 1);
+      assert.equal(turn.sha256, hash(turn.message));
+    }
 }
 const identityPrompt = Buffer.from(
   `The asset must be exactly "${asset}".\nScenario heading: happy\n`,
@@ -79,19 +90,24 @@ const plainPrompt = Buffer.from("synthetic");
 const live = () => new AbortController().signal;
 const frozenRubric = "# Rubric\r\nAssess the task result.\r\n";
 const captureBank =
-  "## happy\nAssertions:\n- **CHECK-1:** First requirement\n\nArtifacts:\n- **CHECK-1:** turn 1, source `in.txt`, output `outputs/out.txt`\n";
+  "## happy\nDo the task.\n\nAssertions:\n- **CHECK-1:** First requirement\n\nArtifacts:\n- **CHECK-1:** turn 1, source `in.txt`, output `outputs/out.txt`\n";
 
 function sourcePacket(
   dir: string,
   prompt = identityPrompt,
-  bank = "## happy\n",
+  bank = "## happy\nDo the task.\n",
 ): string {
   const packet = join(dir, "packet");
   mkdirSync(join(packet, "_eval"), { recursive: true });
   writeFileSync(join(packet, "prompt.md"), prompt);
   writeFileSync(join(packet, "_eval", "bank.md"), bank);
   writeFileSync(join(packet, "_eval", "rubric.md"), frozenRubric);
-  writeFileSync(join(packet, "candidate.md"), "private task guidance");
+  writeFileSync(join(packet, "candidate.md"), "packet file outside skills/");
+  mkdirSync(join(packet, "skills", "review"), { recursive: true });
+  writeFileSync(
+    join(packet, "skills", "review", "SKILL.md"),
+    "private task guidance",
+  );
   return packet;
 }
 
@@ -295,7 +311,7 @@ function runFixture(
       ...(prompt !== identityPrompt && prompt !== plainPrompt ? [prompt] : []),
     ]),
     selection.inventory?.size
-      ? "## happy\nAssertions:\n" +
+      ? "## happy\nDo the task.\n\nAssertions:\n" +
           [...selection.inventory]
             .map(([id, text]) => `- **${id}:** ${text}\n`)
             .join("")
@@ -552,7 +568,7 @@ export {
   captureBank,
   capturedLane,
   cardBody,
-  checkTurnBanks,
+  checkCaseMessages,
   closed,
   completeLog,
   failing,

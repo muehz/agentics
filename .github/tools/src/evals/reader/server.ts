@@ -219,7 +219,7 @@ const TOOLS = [
   {
     name: "list_packet_files",
     description:
-      "Lists every file in the packet, one per line: <path>\\t<bytes>\\t<pages>, sorted by path.",
+      "Lists every readable file, one per line: <path>\\t<bytes>\\t<pages>, sorted by path.",
     inputSchema: {
       type: "object",
       properties: {},
@@ -229,7 +229,7 @@ const TOOLS = [
   {
     name: "read_packet_file",
     description:
-      "Reads one page of a packet file. Returns a header line, the page text, an end-of-page line (with an INCOMPLETE warning when required/tracked pages remain), and a pending-incomplete-files trailer whenever any tracked file still has unread pages. Read every page 1..N of required files (target, scenario bank) and any opened file belonging to the target skill, or the run fails incomplete_read.",
+      "Reads one page of a file. Returns a header line, the page text, an end-of-page line (with an INCOMPLETE note when pages remain), and a pending-incomplete-files trailer whenever a file still has unread pages. Read every page 1..N of a file before relying on it.",
     inputSchema: {
       type: "object",
       properties: {

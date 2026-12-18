@@ -141,6 +141,9 @@ either role, including the same model for both. The engine does not infer model 
 | 2026-10-01 | `claude-sonnet-5-5` | `claude-sonnet-5-5`   | `gpt-6-luna`  | `gpt-6-luna`         | Claude Sonnet 5.5, through stamps dated 2026-10-08. Not comparable with stamps from a later lane. |
 | 2026-09    | `claude-sonnet-5`   | `claude-sonnet-5`     | `gpt-6-luna`  | `gpt-6-luna`         | The 2026-09 re-eval sweep.                                                                        |
 
+From 2026-12-16 each case runs in [its own subject session](#two-stage-grading). Scorecards and stamps from runs before
+that change are not comparable with later ones on any lane: take a new baseline for a skill before reporting a delta.
+
 Pass the Claude lane's API identifier, with hyphens. The Claude CLI rejects `claude-sonnet-5.5` with an API 404.
 
 ### Choose a grader
@@ -223,74 +226,77 @@ selected bank and rubric into those two `_eval/` paths. A selected repository in
 or under either reserved path makes the build fail before it writes the packet. The check includes case variants and
 identical contents.
 
-The subject runs blind: before launching the subject, the engine strips all grading and answer-key material from the
-subject's staged copy of `_eval/bank.md` (and any separate legacy `Pinned scenario bank:` file) — removing the bank
-preamble/contract, `Expected` / `Expected (...)`, `Correct behavior` / `Correct behavior (...)`, `Pass`, `Fail` /
-`Failures` / `Failure modes` / `Scripted failure modes` / `**FAILS:**`, `Judge anchor`, `The held clause`, `Assertions`
-(with assertion IDs), `Artifacts` declarations, and inline grading directives — leaving only the evaluated scenario
-heading, `###` sub-scenario headings, setup/fixture facts, and user prompts up through the current turn. The subject
-workspace and its MCP packet reader also omit `_eval/rubric.md` (and any legacy `Rubric:` file outside the evaluated
-target skill's own directory), and the subject prompt removes `Rubric:` and `Grading runner:` lines. The full unstripped
-bank and rubric remain frozen in memory exclusively for the grader (while the retained packet directory on disk stays
-unchanged).
+The subject runs blind. Each `###` case, and each independent conversation inside a case, runs in its own provider
+session, one after another within a lane or chunk. A scenario without `###` cases is one session. A session's messages
+come from the bank's [declared subject input](#declared-subject-input), or are [derived](#derived-subject-input) from
+the bank by removing the bank preamble, grading sections and assertion IDs. The category description and lead label,
+case headings, case numbers and other cases are never sent.
 
-For multi-turn scenarios (scenarios or `###` sub-scenarios with two or more ordered user turns, such as `Turn 1` /
-`Turn 2` or consecutive fenced user prompt blocks), the engine dispatches each turn as its own fresh, sequential subject
-run: Turn 1 sees only scenario-wide fixture facts and Turn 1 (never Turn 2+ or later-turn fixtures); Turn `k` sees
-fixture facts, Turns `1..k` (plus fixtures introduced up through Turn `k`), and the subject's verbatim responses from
-Turns `1..k-1`, never Turn `k+1`+. Turn 1 uses the primary `<lane>.*` stream and reader files; later turns write
-`<lane>.turn-NNN.{stdout,stderr,reader.jsonl,mcp.json}` beside them. Declared artifacts run on their declared turn while
-other turns run read-only in fresh workspaces. After all turns complete, the engine concatenates the verbatim per-turn
-subject responses with `=== TURN N ===` delimiters into `_eval/subject-response.txt`, merges per-turn reader receipts
-into `_eval/reader-receipts.json`, and hands the full unstripped bank, `_eval/rubric.md`, and complete multi-turn
-transcript to the grader.
+The first message has three parts: an opening that names the target skill file to read, lists the installed skills, says
+that a `<context>` block holds facts to work from and states what the session may do (reply only, create the declared
+output files, or work in the staged repository); a `---` line; and the case's first user turn, with any fixture text
+around it in a `<context>` block, minus a leading `Fixture facts:` or `Shared fixture:` label. It does not include
+`prompt.md`. The session's working directory holds the evaluated `skills/` guidance and nothing else from the packet, so
+there is no bank, rubric or prompt for the subject or its packet reader to open. A `without_skill` session has an empty
+directory and an opening without a skill line. The full bank and rubric remain frozen in memory for the grader, and the
+retained packet on disk stays unchanged.
+
+Later turns of a case (such as `Turn 2`, or a second fenced user prompt) are sent to the same session, after the subject
+has answered the previous one, and carry only that turn's text and fixtures. The engine resumes the session with the
+CLI's own mechanism: `--session-id` then `--resume` for Claude, `exec resume <thread id>` for Codex, `--session-id` for
+Copilot, and `--conversation <id>` for Antigravity. A CLI that reports no session id on a turn that has to be continued
+fails the lane. Sessions with one turn are not persisted on lanes that can turn persistence off. Sessions with later
+turns are stored by the CLI in its usual session directory. Resume was verified end to end on Claude Code. The other
+three lanes are covered by tests against fake CLIs only.
+
+The first session's first turn uses the primary `<lane>.*` stream and reader files. Its later turns write
+`<lane>.turn-NNN.{stdout,stderr,reader.jsonl,mcp.json}`, and the Nth session writes `<lane>.case-00N.turn-NNN.*`.
+Declared artifacts are writable on their declared turn. An `Artifacts:` scenario must resolve to one session. The
+sessions of a `Workspace:` scenario work in the same disposable repository, in case order, and checks run after the last
+one. After every session completes, the engine concatenates the verbatim responses into `_eval/subject-response.txt`,
+each session under `=== CASE s<k> ===` (a scenario without `###` cases has no header) and each turn of a multi-turn
+session under `=== TURN N ===`, merges reader receipts into `_eval/reader-receipts.json`, and hands the full unstripped
+bank, `_eval/rubric.md` and the whole transcript to the grader.
 
 The grader gets a fresh workspace with copies of the full unstripped frozen bank (sliced to the evaluated scenario when
 present) and rubric, the lane identity, the evaluated `skills/` guidance files from the packet (up to 1 MiB per file and
 4 MiB total), `_eval/reader-receipts.json` summarizing the packet-reader calls served to the subject, the retained
-subject response (or combined multi-turn transcript), and any declared captures with their manifest
-(`_eval/artifacts.json`, where `[]` means no artifact captures were declared). The subject prompt omits grader-only
-sections when present; for read-only (non-artifact) scenarios it instructs the subject not to modify files on disk while
-delivering complete verbatim file contents, exact diffs/paths, and exact CLI commands in its response, and for
-declared-artifact scenarios it explicitly instructs the subject to create each declared output file on disk while
-keeping all other files unchanged (reinforced after the packet-reader paragraph so reader lanes do not misread the read
-restriction as blocking declared artifact writes). When `_eval/artifacts.json` is `[]`, the grader prompt instructs the
-grader that the subject ran read-only and must not be failed solely for labeling a file write, edit, deletion, subagent
-dispatch, or external CLI command as proposed, simulated, or not applied on disk when the complete required content,
-diff/path, or command is present in `_eval/subject-response.txt`. On reader lanes, the grader also receives the
-read-only MCP packet reader (with its own `<lane>.grader.reader.jsonl` and `<lane>.grader.mcp.json` beside the grader
-streams, separate from the subject's `<lane>.reader.jsonl` and `_eval/reader-receipts.json`) so evidence reads return
-bounded UTF-8 pages directly without shell codepage conversion (and disabling Codex's `shell_tool` on Windows).
-Non-reader graders read the staged evidence directly with explicit Windows/PowerShell UTF-8 guidance. Access outside the
-staged workspace follows the provider's existing confinement controls. The engine checks captured size and digest before
-staging the bytes and validates the grader's score against the frozen identity and evidence, rejecting duplicate
-assertion IDs even on banks without an explicit `Assertions:` inventory and rejecting all-zero cards whose evidence
-reports unreadable or unavailable inputs. For `without_skill` baselines, the grader prompt states that target skill
-guidance under `skills/` is intentionally absent (`guidance_files: []`). If the first grader attempt still returns an
-unreadable-evidence all-zero scorecard while budget remains, the engine re-stages the grading evidence and retries the
-grader once, recording `<lane>.grader.retry.stdout.txt` and `<lane>.grader.retry.stderr.txt` with a recovered warning.
-If a grader attempt fails assertion-ID validation (missing, unexpected, or repeated assertion IDs) while budget remains,
-the engine retries up to twice (recording `.grader.retry.*` / `.grader.retry-3.*`) with a crisp diagnostic appended to
-the retry prompt naming the exact mismatch and required assertion IDs. Grade streams use `<lane>.grader.stdout.txt` and
-`<lane>.grader.stderr.txt`. The primary lane streams record the subject (Turn 1 for multi-turn runs). Failures identify
-the stage. A subject failure (on any turn) ends the lane before later turns and grading, and a grader failure leaves no
-scorecard. Queue retries restart the whole cycle attempt.
+subject transcript, and any declared captures with their manifest (`_eval/artifacts.json`, where `[]` means no artifact
+captures were declared). When `_eval/artifacts.json` is `[]`, the grader prompt instructs the grader that the subject
+ran read-only and must not be failed solely for labeling a file write, edit, deletion, subagent dispatch, or external
+CLI command as proposed, simulated, or not applied on disk when the complete required content, diff/path, or command is
+present in `_eval/subject-response.txt`. On reader lanes, the grader also receives the read-only MCP packet reader (with
+its own `<lane>.grader.reader.jsonl` and `<lane>.grader.mcp.json` beside the grader streams, separate from the subject's
+`<lane>.reader.jsonl` and `_eval/reader-receipts.json`) so evidence reads return bounded UTF-8 pages directly without
+shell codepage conversion (and disabling Codex's `shell_tool` on Windows). Non-reader graders read the staged evidence
+directly with explicit Windows/PowerShell UTF-8 guidance. Access outside the staged workspace follows the provider's
+existing confinement controls. The engine checks captured size and digest before staging the bytes and validates the
+grader's score against the frozen identity and evidence, rejecting duplicate assertion IDs even on banks without an
+explicit `Assertions:` inventory and rejecting all-zero cards whose evidence reports unreadable or unavailable inputs.
+For `without_skill` baselines, the grader prompt states that target skill guidance under `skills/` is intentionally
+absent (`guidance_files: []`). If the first grader attempt still returns an unreadable-evidence all-zero scorecard while
+budget remains, the engine re-stages the grading evidence and retries the grader once, recording
+`<lane>.grader.retry.stdout.txt` and `<lane>.grader.retry.stderr.txt` with a recovered warning. If a grader attempt
+fails assertion-ID validation (missing, unexpected, or repeated assertion IDs) while budget remains, the engine retries
+up to twice (recording `.grader.retry.*` / `.grader.retry-3.*`) with a crisp diagnostic appended to the retry prompt
+naming the exact mismatch and required assertion IDs. Grade streams use `<lane>.grader.stdout.txt` and
+`<lane>.grader.stderr.txt`. The primary lane streams record the first session's first turn. Failures identify the stage.
+A subject failure (in any session or turn) ends the lane before later sessions and grading, and a grader failure leaves
+no scorecard. Queue retries restart the whole cycle attempt.
 
 ### Turn evidence and bank review
 
-The grader's private `_eval/subject-turns.json` records the exact bank view for each subject call in this lane or chunk.
-Each `turns[]` entry gives the one-based `turn`, the `bank` string, its UTF-8 `sha256` and the matching subject bank
-`reader` receipt. A null receipt means the bytes were staged without proof of a read. The engine checks a reader's
-complete per-call receipt against the rendered bytes, including the reader's second blinding pass. A mismatch stops the
-lane before grading. `grader_bank_sha256` covers the grader's full scenario bank and `response_sha256` covers the exact
-response or delimited transcript. All hashes use SHA-256.
+The grader's private `_eval/subject-turns.json` records what each subject session in this lane or chunk was sent. Each
+`cases[]` entry names the session in `case` (`s2` for the second case, `s2.3` for that case's third conversation, `s0`
+for a scenario without cases) and lists its `turns[]`. A turn gives its one-based `turn`, the `message` sent, that
+text's UTF-8 `sha256` and the packet-reader receipts served during the turn. A null `reader` means the turn had no
+reader. `grader_bank_sha256` covers the grader's full scenario bank and `response_sha256` covers the exact transcript.
+All hashes use SHA-256.
 
 The manifest is temporary grader evidence. For an offline audit use the pinned engine, retained packet and original
-chunk size. Slice the bank with `sliceBankSubScenarios` if chunked. Use `stripBankForSubject` for a single call or
-`parseScenarioTurns` and `renderSubjectBankForTurn` for successive calls. On reader lanes apply `stripBankForSubject` to
-the staged text again. Compare each UTF-8 digest with the bank read in that turn's `<lane>.reader.jsonl` or
-`<lane>.turn-NNN.reader.jsonl`. A shared filename or merged receipt cannot establish which bytes were visible on a
-particular turn. A new renderer cannot retroactively change what an old subject saw.
+chunk size: `servedSessions` in `bank/sessions.ts` returns the messages for a bank, scenario and chunk size. The first
+message of a session is sent after the opening described in [Two-stage grading](#two-stage-grading), and the recorded
+`message` includes it. A new renderer cannot retroactively change what an old subject saw.
 
 #### Declared subject input
 
@@ -334,12 +340,14 @@ Send it.
 ```
 ````
 
-Cases appear in the bank's order, one `%% case` per `###` heading, and the first line of each is the heading the subject
-sees. `%% independent` starts another conversation inside the current case. `%% alone` holds the text served for a case
-when no case in the same call has a second turn. A scenario or case the bank has and the file lacks stops the run.
+Cases appear in the bank's order, one `%% case` per `###` heading, and the first line of each is that heading, which
+identifies the case and is not sent. `%% independent` starts another conversation inside the current case. A turn whose
+text holds one `text` fence is sent as the fence's contents, with the text around it in a `<context>` block; any other
+turn is sent as written. `%% alone` is read only for a case that declares no conversations, so new files do not need it.
+A scenario or case the bank has and the file lacks stops the run.
 
 The file is part of the packet's bank identity and of the skill's content digest. Subjects and their packet reader never
-see it, only the text rendered from it. `evals audit --skill <name>` prints that text.
+see it, only the messages rendered from it. `evals audit --skill <name>` prints those messages.
 
 To convert a bank, run `node .github/tools/src/evals/scripts/declare-subject-input.ts .github/evals/skills/<name>.md`.
 It writes the file only if every served view keeps its words at each chunk size it checks, and it prints no bank text.
@@ -487,9 +495,10 @@ files still have unread pages appends a one-line `pending incomplete files:` tra
 [packet-reader] pending incomplete files: <path> (missing <ranges>)
 ```
 
-When `prompt.md` is present at the root of the staged workspace (a subject packet) and names `Pinned scenario bank:` and
-`Scenario heading:`, the reader blinds the staged scenario bank at startup — stripping the bank preamble/contract and
-all grading/answer-key sections (`Expected`, `Correct behavior`,
+A subject session of `run` or `cycle` reads a directory that holds only the evaluated guidance, so the reader has no
+bank or rubric to serve it. For other packet workspaces, when `prompt.md` is present at the root and names
+`Pinned scenario bank:` and `Scenario heading:`, the reader blinds the staged scenario bank at startup — stripping the
+bank preamble/contract and all grading/answer-key sections (`Expected`, `Correct behavior`,
 `Fail`/`Failures`/`Failure modes`/`Scripted failure modes`, `Judge anchor`, `Assertions`, `Artifacts`, and assertion ID
 lists) while keeping only the evaluated `## <scenario>` heading, setup/fixture facts, and user prompts — and hides
 `_eval/rubric.md` (plus any legacy `Rubric:` path outside the evaluated target skill's own directory) from both
@@ -515,18 +524,18 @@ Each reader lane retains two files beside its card: `<lane>.reader.jsonl`, the r
 `list_packet_files` and `read_packet_file`, restricts native file/shell/URL tools via `--settings` permissions, and
 retains `agy.mcp.json` beside the card.
 
-After the subject exits (each turn on a multi-turn scenario), the engine checks the log against the required set: the
-files named by the prompt's `Target:` and `Pinned scenario bank:` lines (never `_eval/rubric.md`, which is hidden from
-subjects), plus every opened file owned by the target skill (`skills/<name>/`). Each must have had every page served, at
-one version. Cross-skill references and other optional packet files may be read selectively without failing
-`incomplete_read`, though serving two versions of any path still fails. A reader that never started fails the attempt as
-`process`; a missing page fails it as `incomplete_read`, for example
+After each subject turn, the engine checks the logs of the session so far against the required set: the file named by
+the packet prompt's `Target:` line, plus every opened file owned by the target skill (`skills/<name>/`). A page read on
+an earlier turn of the same session counts. Each must have had every page served, at one version. Cross-skill references
+and other optional packet files may be read selectively without failing `incomplete_read`, though serving two versions
+of any path still fails. A reader that never started fails the attempt as `process`; a missing page fails it as
+`incomplete_read`, for example
 `incomplete_read: codex did not read .github/evals/skills/forge.md in full: served pages 1 of 2; missing 2`. A
 standalone `run` packet fails `process` on every reader lane unless its `prompt.md` has a `Target: <path> - …` line (or
 `Target guidance: absent`) and a `Pinned scenario bank:` line.
 
-On a reader lane, the subject's stdin starts with role instructions, then includes `prompt.md` and a short paragraph
-that explains which files the model must read in full through the reader.
+On a reader lane, the session's opening names the reader tools and asks for every page of each skill file the subject
+opens. A grader's stdin carries its own paragraph about which files it must read in full.
 
 The reader log proves that a page was served, not that the model saw all of it. Copilot and Antigravity (`agy`) have a
 delivery check: every page the log shows served must appear with its header and footer lines in the lane's tool output
@@ -2177,8 +2186,8 @@ Read what the subject is shown. This calls no provider:
 node .github/tools/src/evals/cli/main.ts audit --skill diagnose --scenario edge
 ```
 
-The output has one block per subject call and turn, split the way a run splits the scenario. Anything in it that states
-or implies the expected answer is a leak.
+The output has one block per subject session and turn, holding the message a run sends, without the session's opening.
+Anything in it that states or implies the expected answer is a leak.
 
 Then see what passes without the skill. Run one scenario as a `without_skill` control on a cheap model and audit the
 result. `audit --results` also reads the controls of a cycle run with `--baseline none`.

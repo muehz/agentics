@@ -128,6 +128,7 @@ test("current TypeScript builders pass this checkout and preserve raw-byte fixtu
       ["_eval/bank.md", `.github/evals/skills/${row.skill}.md`],
       ["_eval/rubric.md", RUBRIC_FILE],
     ]);
+    // Every bank in this checkout declares its subject input; the raw fixture's does not.
     if (row.repo === agentics)
       aliases.set(
         "_eval/subject-input.md",
