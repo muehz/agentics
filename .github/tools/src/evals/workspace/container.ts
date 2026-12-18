@@ -78,7 +78,7 @@ export interface HostIdentity {
 }
 
 /** The identity of this process. */
-export function currentHost(): HostIdentity {
+function currentHost(): HostIdentity {
   return {
     platform: process.platform,
     uid: process.getuid?.(),
