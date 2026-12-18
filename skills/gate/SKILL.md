@@ -1,7 +1,7 @@
 ---
 name: gate
 description: "Use when someone asks whether work is complete, a branch is ready, or a release or infrastructure change can proceed. Check the evidence, identify unmet requirements, and give a clear disposition. Use check mode for verification while work is still underway."
-version: "5.4.0"
+version: "5.4.1"
 user-invocable: true
 disable-model-invocation: false
 argument-hint: "branch [name] [--no-docs] [--no-review] | release [tag-or-sha] | change [name] | check [artifact]; aliases: pr/feature→branch, deploy/deployment→release, cab/cr→change, validate/verify→check"

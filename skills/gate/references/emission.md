@@ -144,6 +144,13 @@ Run `flow where` from the feature worktree. The rows go to the printed flow's `s
 named no folder, on a small fix (exit 5), and on the default branch or a detached `HEAD`, pass
 `--folder <work-root>/unassigned`. Gate never creates a work folder.
 
+`<work-root>` is `docs/specs`, or the directory `AGENTS.md`, `CLAUDE.md`, or `.claude/CLAUDE.md` names, as
+[repo-conventions.md](../../routing/references/repo-conventions.md#work-root) resolves and validates it. A directory
+other than `docs/specs` also needs the `FLOW_WORK_ROOT` prefix on every `flow` call
+([flow-state.md](../../execute/references/flow-state.md#where-it-lives)). Substitute it in every command and in every
+path shown to the user. `--folder` takes the same logical path under both storage settings; under `local` the file
+itself is in the [clone-local store](../../execute/references/flow-state.md#storage).
+
 Options 1 and 4 resolve the folder before the merge or the discard and pass `--folder` on every later call, because the
 shell then stands on the base, where `flow where` finds no flow for this branch. After a discard, a folder that existed
 only on the deleted branch holds no `state.tsv` in the current checkout, and `flow log --folder` would create it; the
