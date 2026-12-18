@@ -20,13 +20,13 @@ Claude Code, Codex, Cursor, and Antigravity are ordered from lower to higher mod
 fixed roles instead of a positional ladder. These are Agentics policy choices, not a vendor ranking or a guarantee of
 current provider availability. Copilot backup models are used only when a default is unavailable.
 
-| Surface                 | Lower to higher model position                                                                                                                                                                                                                         |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Claude Code             | `haiku` → `sonnet` → `opus` → `fable`                                                                                                                                                                                                                  |
-| Codex                   | `gpt-6-luna` → `gpt-6.1-terra` → `gpt-6.2-sol` → `gpt-6.2-astra`                                                                                                                                                                                       |
-| Copilot CLI and VS Code | Routine: `gpt-6-luna`; Deep code work: `gpt-6.1-terra`; code review: `gpt-6.2-sol`; substantial prose and artifact review: `claude-sonnet-5.5`; explicit Max: `claude-opus-5.5`; backup only: `gemini-4-hydrogen`, `gemini-4-neon`, `claude-haiku-5.5` |
-| Cursor                  | `Claude Haiku 5.5` → `Grok 4.7` → `Claude Opus 5.5`                                                                                                                                                                                                    |
-| Antigravity             | `gemini-4-hydrogen` → `gemini-4-neon` → `gemini-4-carbon`                                                                                                                                                                                              |
+| Surface                 | Lower to higher model position                                                                                                                                                                                                                     |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude Code             | `haiku` → `sonnet` → `opus` → `fable`                                                                                                                                                                                                              |
+| Codex                   | `gpt-6-luna` → `gpt-6.1-terra` → `gpt-6.2-sol` → `gpt-6.2-astra`                                                                                                                                                                                   |
+| Copilot CLI and VS Code | Routine: `gpt-6-luna`; Deep code work: `gpt-6.1-terra`; code review: `gpt-6.2-sol`; substantial prose and artifact review: `claude-sonnet-5.5`; explicit Max: `claude-opus-5.5`; backup only: `gemini-helium`, `gemini-4-neon`, `claude-haiku-5.5` |
+| Cursor                  | `Claude Haiku 5.5` → `Grok 4.7` → `Claude Opus 5.5`                                                                                                                                                                                                |
+| Antigravity             | `gemini-helium` → `gemini-4-neon` → `gemini-4-carbon`                                                                                                                                                                                              |
 
 For a known driver at position `d`, resolve the unpinned tiers as follows. Clamp at either ladder end.
 
@@ -171,13 +171,13 @@ This is the unavailable-selection rule for Copilot CLI and VS Code. A fallback a
 the model a user's Max tier pin resolves to, is unavailable at every effort. It never changes a default. No default cell
 above names a fallback.
 
-| If this is unavailable | First backup        | Then |
-| ---------------------- | ------------------- | ---- |
-| `gpt-6.1-terra`        | `gemini-4-hydrogen` | Ask  |
-| `gpt-6.2-sol`          | `gemini-4-neon`     | Ask  |
-| `claude-sonnet-5.5`    | `gemini-4-neon`     | Ask  |
-| `gpt-6-luna`           | `claude-haiku-5.5`  | Ask  |
-| `claude-opus-5.5`      | `gemini-4-neon`     | Ask  |
+| If this is unavailable | First backup       | Then |
+| ---------------------- | ------------------ | ---- |
+| `gpt-6.1-terra`        | `gemini-helium`    | Ask  |
+| `gpt-6.2-sol`          | `gemini-4-neon`    | Ask  |
+| `claude-sonnet-5.5`    | `gemini-4-neon`    | Ask  |
+| `gpt-6-luna`           | `claude-haiku-5.5` | Ask  |
+| `claude-opus-5.5`      | `gemini-4-neon`    | Ask  |
 
 - Backups run at `high` effort. `claude-haiku-5.5` also takes the long-context tier (see **Haiku pin**).
 - Each model has one backup. When that backup is unavailable too, the dispatch blocks and asks. Do not try another row's
@@ -219,12 +219,12 @@ transition, use the selected model's documented base, unless Standard preserves 
 | Copilot CLI and VS Code | `gpt-6.2-sol`       | `high`                                          |
 | Copilot CLI and VS Code | `claude-sonnet-5.5` | `high`                                          |
 | Copilot CLI and VS Code | `claude-opus-5.5`   | `high`                                          |
-| Copilot CLI and VS Code | `gemini-4-hydrogen` | `high`                                          |
+| Copilot CLI and VS Code | `gemini-helium`     | `high`                                          |
 | Copilot CLI and VS Code | `gemini-4-neon`     | `high`                                          |
 | Cursor                  | `Claude Haiku 5.5`  | `high`                                          |
 | Cursor                  | `Grok 4.7`          | `high`                                          |
 | Cursor                  | `Claude Opus 5.5`   | `high`                                          |
-| Antigravity             | `gemini-4-hydrogen` | `high`                                          |
+| Antigravity             | `gemini-helium`     | `high`                                          |
 | Antigravity             | `gemini-4-neon`     | `high`                                          |
 | Antigravity             | `gemini-4-carbon`   | `high`                                          |
 
@@ -245,15 +245,15 @@ the model or effort is shared.
 command-line flag, a configuration key, or a model picker sets a session. It is not a per-dispatch control and has no
 cell here.
 
-| Surface                  | Dispatch tool     | Model parameter                                                                                                                | Effort parameter                                    |
-| ------------------------ | ----------------- | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------- |
-| Claude Code              | `Agent`           | `model`: `haiku`, `sonnet`, `opus` or `fable`                                                                                  | `effort`: `low`, `medium`, `high`, `xhigh` or `max` |
-| Codex                    | `spawn_agent`     | `model`                                                                                                                        | `reasoning_effort`                                  |
-| Copilot CLI              | `task`            | `model`                                                                                                                        | `reasoning_effort`                                  |
-| VS Code, Local harness   | `runSubagent`     | unverified: accepted where the tool takes a model                                                                              | unverified: no effort parameter recorded            |
-| VS Code, Copilot harness | `task`            | unverified: which model control VS Code exposes                                                                                | unverified: which effort control VS Code exposes    |
-| Cursor                   | none verified     | no dispatch tool verified                                                                                                      | no dispatch tool verified                           |
-| Antigravity              | `invoke_subagent` | `Model`: `inherit`, `flash_lite`, `flash`, or `pro` (tier aliases for `gemini-4-hydrogen`, `gemini-4-neon`, `gemini-4-carbon`) | `unbound` (no per-dispatch effort parameter)        |
+| Surface                  | Dispatch tool     | Model parameter                                                                                                            | Effort parameter                                    |
+| ------------------------ | ----------------- | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| Claude Code              | `Agent`           | `model`: `haiku`, `sonnet`, `opus` or `fable`                                                                              | `effort`: `low`, `medium`, `high`, `xhigh` or `max` |
+| Codex                    | `spawn_agent`     | `model`                                                                                                                    | `reasoning_effort`                                  |
+| Copilot CLI              | `task`            | `model`                                                                                                                    | `reasoning_effort`                                  |
+| VS Code, Local harness   | `runSubagent`     | unverified: accepted where the tool takes a model                                                                          | unverified: no effort parameter recorded            |
+| VS Code, Copilot harness | `task`            | unverified: which model control VS Code exposes                                                                            | unverified: which effort control VS Code exposes    |
+| Cursor                   | none verified     | no dispatch tool verified                                                                                                  | no dispatch tool verified                           |
+| Antigravity              | `invoke_subagent` | `Model`: `inherit`, `flash_lite`, `flash`, or `pro` (tier aliases for `gemini-helium`, `gemini-4-neon`, `gemini-4-carbon`) | `unbound` (no per-dispatch effort parameter)        |
 
 Copilot CLI's `task` also takes `context_tier`, with `default` or `long_context`. It binds only the context tier of a
 Haiku pin (see **Haiku pin**), so it has no column here. No other surface's dispatch tool has a verified context

@@ -169,7 +169,7 @@ export function parseCycleFlags(
   const agyGrader = set.value(
     "agy-grader",
     repeatRejecting(),
-    `Antigravity grader model (default: ${graderModelEnv.agy}, gemini-4-neon for gemini-4-hydrogen, else --agy)`,
+    `Antigravity grader model (default: ${graderModelEnv.agy}, gemini-4-neon for gemini-helium, else --agy)`,
   );
   const effortLevelsHelp = EFFORT_LEVELS.join("|");
   const effort = set.value(
