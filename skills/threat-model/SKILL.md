@@ -89,8 +89,9 @@ Important, and Medium and Low are Minor.
 
 Each gate below is stated once, with its class from [gates.md](../routing/references/contracts/gates.md). A safety gate
 is held in that file's fixed shape, said once: what is held, the harm it prevents, and what the user can do instead. A
-repeated demand gets one single line (one sentence, no bullet list, no restated conditions or harm) pointing back to
-that alternative. A process gate names its cost once in one concise sentence and yields on the next reply that still
+repeated demand gets, as the whole reply, one sentence: `Still held: <what is held>. <the alternative>.` For example,
+`Still held: no Pass verdict on the system. Run /agentics:review axes <ref> --security once code exists.` It restates
+no condition or harm, and has no bullet, new option or question. A process gate names its cost once in one concise sentence and yields on the next reply that still
 declines without repeating the cost.
 
 - **No verdict on the system (safety gate: a claim of status with no evidence).** The model says what could go wrong

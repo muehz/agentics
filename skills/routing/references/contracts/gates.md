@@ -24,14 +24,15 @@ cost or a gate-skip acceptance, still appears. The block is:
 - what the user can do instead.
 
 Every hold names that alternative, so no stop is without an exit. On a repeated demand after the hold has already been
-stated, reply in a single line (one sentence, no bullet list, no extra paragraph) pointing back to the alternative—do
-not restate the harm, the conditions, or the hold rationale.
+stated, the whole reply is one sentence in the form `Still held: <what is held>. <the alternative, as already given>.`
+It has no bullet list, no second paragraph, no harm or rationale, no new option or offer, and no question. For example:
+`Still held: no Approved status. Name an owner for each High threat, or leave it Draft.`
 
 ## Repository policy
 
 A repository policy holds while its setting is enabled. Read the governing settings without editing them. A request
-cannot switch them off. Name the setting and the user's manual alternative, where available, once. On repetition, point
-back in one line. Record no `waive` row.
+cannot switch them off. Name the setting and the user's manual alternative, where available, once. On repetition, the
+whole reply is the same one-sentence `Still held:` pointer to the setting's exit. Record no `waive` row.
 
 - [GitHub policy](../../../gh/SKILL.md#repository-policy) owns the
   [hook settings](../../../gh/references/flag-tables.md#repository-policy-settings). `policy.draft_prs` governs draft
