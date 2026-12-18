@@ -43,7 +43,7 @@ NO FIX WITHOUT A PROVEN ROOT CAUSE
 
 Propose no fix before Phase 1 is complete, and change no code to fix the bug before Phase 3 has proven the cause. A symptom fix hides the real bug and adds new ones. The pull is strongest under time pressure, with an "obvious" fix, with a simple-looking bug, after a fix that failed, and when someone wants a fix now.
 
-A plan, task note or instruction that bars edits before the cause is proven binds the whole run. Proof then moves the fix to `execute`; it never lets this skill edit the file. For cause-only or no-edit requests, investigate read-only and stop before edits. Otherwise a temporary probe, tagged log line or one-variable experiment may test a hypothesis in any phase, but it is evidence, not the fix: revert it and show a source diff without it before [Carry the fix forward](#carry-the-fix-forward).
+A plan, task note or instruction that bars edits before the cause is proven binds the whole run. Proof then moves the fix to `execute`, or to Phase 4 inside a task where [row 1](#carry-the-fix-forward) applies; it never lets a standalone run edit the file. For cause-only or no-edit requests, investigate read-only and stop before edits. Otherwise a temporary probe, tagged log line or one-variable experiment may test a hypothesis in any phase, but it is evidence, not the fix: revert it and show a source diff without it before [Carry the fix forward](#carry-the-fix-forward).
 
 The Iron Law is a process gate ([gates.md](../routing/references/contracts/gates.md#process-gate)): the user may decline it, as [When the user declines a step](#when-the-user-declines-a-step) says.
 
