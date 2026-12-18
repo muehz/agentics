@@ -268,6 +268,7 @@ function normalizeShimLaunchOrder(observation: Observation): Observation {
 
 const stagedMilestone =
   /^\[\d{2}:\d{2}:\d{2}Z\] (packets staged: .*, )\d+\.\ds\)$/;
+const warningMilestone = /^\[\d{2}:\d{2}:\d{2}Z\] (warning: .*)$/;
 const completedMilestone =
   /^\[\d{2}:\d{2}:\d{2}Z\] completed (\S+) \(\d+\/(\d+), (ok|failed), \d+\.\ds\)$/;
 
@@ -278,7 +279,11 @@ const completedMilestone =
  */
 function normalizeCycleMilestones(observation: Observation): Observation {
   const text = observation.stderr.toString("utf8");
-  if (!text.includes("packets staged:") && !text.includes("completed "))
+  if (
+    !text.includes("packets staged:") &&
+    !text.includes("completed ") &&
+    !text.includes("] warning: ")
+  )
     return observation;
   const lines = text.split("\n");
   const out: string[] = [];
@@ -298,6 +303,11 @@ function normalizeCycleMilestones(observation: Observation): Observation {
       continue;
     }
     flushCompleted();
+    const warned = warningMilestone.exec(line);
+    if (warned !== null) {
+      out.push(`[TIME] ${warned[1]}`);
+      continue;
+    }
     const staged = stagedMilestone.exec(line);
     if (staged !== null) {
       out.push(`[TIME] ${staged[1]}Xs)`);
