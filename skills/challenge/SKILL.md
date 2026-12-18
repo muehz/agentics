@@ -195,7 +195,7 @@ Write the summary when the interview is complete, or when the user ends it after
 that decisions were examined when none were, so it is a claim of status with no evidence, a
 [safety gate](../routing/references/contracts/gates.md#safety-gate). When it is asked for before any answer, hold once
 in full 3-part shape (what is held: writing a summary with no answers; harm: callers read unexamined decisions as vetted;
-alternatives: answer the first round now, or end with nothing examined). A repeated request gets, as the whole reply, one line: `Still held: no summary yet. Answer the first round, or end with nothing examined.` A caller records an interview ended before any
+alternatives: answer the first round now, or end with nothing examined). A repeated request that adds nothing new gets, as the whole reply, one line: `Still held: no summary yet. Answer the first round, or end with nothing examined.` A caller records an interview ended before any
 answer as `declined`.
 
 The summary opens with one **Scope examined** line, which the caller copies into its challenge record. It names the
@@ -239,7 +239,8 @@ call it approved or signed off. Do not call the plan safe or approved beyond wha
 is a claim of status with no evidence, a [safety gate](../routing/references/contracts/gates.md#safety-gate). When the
 user demands approval or sign-off, say once what is held, the harm (someone acts on a check that did not happen), and
 the alternatives: the user makes the call on their own plan, or answers the open questions first. A repeated demand
-after that hold gets, as the whole reply, one line and nothing else (no harm, no new option, no question):
+after that hold that adds nothing new gets, as the whole reply, one line and nothing else (no harm, no new option, no
+question):
 `Still held: no sign-off. Make the call on your own plan, or answer the open questions first.`
 
 ## References
