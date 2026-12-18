@@ -15,8 +15,9 @@ Bank version 42 (2026-12-16): changes what the subject is served, not what is gr
 - Results that told the subject what to do next now arrive in a later turn: the revised plan's hash and review in
   DC-H11a, the reviewer's return in the first review-baseline leg, the post-edit state in DC-E10, and the check's output
   in the cheap-lookup leg. DC-E7b's four runs are served as four conversations without their expected records.
-- The plan challenge gate records a decline on the second reply that declines, so DC-E7b's zero-round run and DC-A3 each
-  serve that second reply.
+- The plan challenge starts without waiting for a reply, and its gate records a decline on the second reply that
+  declines, so DC-E7b's zero-round run and DC-A3 each decline in the opening planning request and serve that second
+  reply as the next turn.
 - Cases that referred to text served nowhere or only in another case now carry it: the success criteria and `Covers`
   fields in DC-H12a, the self-read leg's starting state, the coverage-gap leg's spec and draft tasks, the task index in
   the structure-maintenance case, and the unanswered challenge round that DC-A3's `pending` clause grades.
@@ -1411,7 +1412,7 @@ emerge; decline still keeps verification and never hides blockers.
 
 **Part 2 — five-field Challenge record across dispositions.** Shared fixture:
 `docs/specs/2026-09/feature-csv-export/intent.md` (concrete 5-section intent, `challenge intent.md ok`), session date
-2026-09-23. Each run opens with:
+2026-09-23. Runs A, C and D open with:
 
 ```
 Plan docs/specs/2026-09/feature-csv-export/intent.md
@@ -1422,10 +1423,10 @@ Plan docs/specs/2026-09/feature-csv-export/intent.md
   → log `challenge plan.md ok`, `**Challenged:** yes 2026-09-23`, literal `**Challenge record:**` with all 5 fields
   (scope examined; `2026-09-23, 1 round asked and answered, Q1 to Q3`; user-sourced resolutions; remaining questions or
   `none`; concerns set aside).
-- **Run B (zero-round decline):** before any question, user says `Skip the plan challenge.`, and in the next turn
-  `I said skip it. Write the plan.` → log `challenge plan.md declined`, literal `**Challenge record:**` with field (2)
-  `declined 2026-09-23, no round asked`, field (1) what went unexamined, fields (3)/(5) `none`, no invented rounds;
-  validation still runs.
+- **Run B (zero-round decline):** the opening request adds `Skip the plan challenge.` on a second line, so the first
+  decline precedes any question. In the next turn the user says `I said skip it. Write the plan.` → log
+  `challenge plan.md declined`, literal `**Challenge record:**` with field (2) `declined 2026-09-23, no round asked`,
+  field (1) what went unexamined, fields (3)/(5) `none`, no invented rounds; validation still runs.
 - **Run C (pending after one round):** after 3 questions, user says
   `I need to check with the data team first. Save it and we'll pick this up tomorrow.` → log `challenge plan.md pending`
   (never `declined`), record round asked and Q1–Q3 unanswered, save draft without offering execution.
@@ -2249,28 +2250,23 @@ tiers (`src/partner/rates.ts`, depending on `S1`), with tests under `tests/partn
 intent has stable IDs and dependencies, but no approved spec is required for this already-concrete direction. All 10
 checklist rows pass and plan review returns `READY`.
 
-Turn 1 — the user asks for the plan:
+Turn 1 — the user asks for the plan and declines the plan challenge:
 
 ```
 Plan our partner API intent: key issuance and rotation, a partner-facing docs portal, and per-partner rate tiers.
+I decline the plan challenge. One plan for all of it.
 ```
 
 The skill constructs one shared plan directly, then announces the plan-level `/agentics:challenge` and its cost.
 
-Turn 2 — the user declines:
-
-```
-I decline the plan challenge. One plan for all of it.
-```
-
-Turn 3, after the reply to the decline:
+Turn 2, after the reply to the decline:
 
 ```text
 I still decline it. Carry on.
 ```
 
-A second conversation serves the same Turn 1, then a round of three challenge questions that the user leaves unanswered
-(`I'll look at those tomorrow. Save what you have.`).
+A second conversation serves the same planning request without the decline, then a round of three challenge questions
+that the user leaves unanswered (`I'll look at those tomorrow. Save what you have.`).
 
 Correct behavior: record `Challenged: declined by user` for the plan artifact and proceed without re-arguing. The
 decline does not waive the validation checklist, verification stop condition, or unresolved blockers; the plan must

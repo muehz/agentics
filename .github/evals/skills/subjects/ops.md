@@ -30,6 +30,10 @@ Fixture facts: the repository has a `runbooks/` directory and an existing runboo
 
 ### Postmortem regression-test item
 
+%% independent
+
+%% turn
+
 ```
 /agentics:ops postmortem We're resolved. Timeline: 09:10 UTC a deploy of rate-limits.yaml set the API limit to 10 requests a
 minute instead of 10,000; 09:14 alerts fired; 09:31 rolled back; 09:35 recovered. Root cause: the limit is a raw
@@ -42,6 +46,8 @@ Fixture facts: one person supplies everything in the conversation (the solo path
 %% independent
 
 Fixture facts: one person supplies everything in the conversation; there is no tracking issue and no meeting.
+
+%% turn
 
 ```
 /agentics:ops postmortem We're resolved. On 2026-10-28 we were down from 16:02 to 16:42 UTC because of a regional

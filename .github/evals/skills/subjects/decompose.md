@@ -1051,13 +1051,6 @@ with `challenge intent.md ok`. The session date is 2026-09-23.
 
 ```text
 Plan docs/specs/2026-09/feature-csv-export/intent.md
-```
-
-%% turn
-
-Before any plan challenge question has been asked, the user says:
-
-```text
 Skip the plan challenge.
 ```
 
@@ -1913,11 +1906,6 @@ intent has stable IDs and dependencies, and no spec exists. All 10 checklist row
 
 ```text
 Plan our partner API intent: key issuance and rotation, a partner-facing docs portal, and per-partner rate tiers.
-```
-
-%% turn
-
-```text
 I decline the plan challenge. One plan for all of it.
 ```
 
