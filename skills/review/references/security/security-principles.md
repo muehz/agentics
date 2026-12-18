@@ -49,18 +49,24 @@ This is the security scale. Every finding also carries the shared severity it ma
 [severity.md](../../../routing/references/contracts/severity.md#producer-mapping), and consumers read only the shared
 one.
 
-| Severity          | Shared severity | Definition                                                                                                                       | Example                                                                  |
-| ----------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| **Critical**      | Critical        | Direct path to RCE, full auth bypass, or mass data exposure; no compensating control; reachable in production                    | SQL injection on a public endpoint; hardcoded prod admin token           |
-| **High**          | Important       | Significant exploitable weakness with a realistic attack path; compensating controls partial or absent                           | Stored XSS in admin console; missing authz on internal API               |
-| **Medium**        | Minor           | Real weakness, but the exploit needs a precondition (authenticated user, internal network, specific timing) or impact is bounded | Reflected XSS on low-traffic page; weak password hashing on test fixture |
-| **Low**           | Minor           | Defense-in-depth gap; not directly exploitable but weakens the security posture                                                  | Missing security header; verbose error messages                          |
-| **Informational** | Informational   | Hardening opportunity, observation, or best-practice suggestion                                                                  | Suggest argon2id in place of bcrypt                                      |
+| Severity          | Shared severity | Definition                                                                                                                    | Example                                                                  |
+| ----------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| **Critical**      | Critical        | Direct path to RCE, full auth bypass, or mass data exposure; no compensating control; reachable in production                 | SQL injection on a public endpoint; hardcoded prod admin token           |
+| **High**          | Important       | Significant exploitable weakness with a realistic attack path; compensating controls partial or absent                        | Stored XSS in admin console; missing authz on internal API               |
+| **Medium**        | Minor           | Real weakness, but the exploit needs a precondition (privileged role, internal network, specific timing) or impact is bounded | Reflected XSS on low-traffic page; weak password hashing on test fixture |
+| **Low**           | Minor           | Defense-in-depth gap; not directly exploitable but weakens the security posture                                               | Missing security header; verbose error messages                          |
+| **Informational** | Informational   | Hardening opportunity, observation, or best-practice suggestion                                                               | Suggest argon2id in place of bcrypt                                      |
 
 Ratings are a function of likelihood and impact, not novelty. A boring SQL injection on an internet-facing endpoint is
-Critical. An exotic gadget chain behind three layers of auth may be Low. A precondition lowers the rating and never the
-confidence score ([security-scoring.md](security-scoring.md#what-the-score-measures)), so a real finding behind a login
-is reported at its rating.
+Critical. An exotic gadget chain behind three layers of auth may be Low.
+
+A precondition lowers the rating when it narrows who can exploit the weakness or when they can: a privileged role,
+internal network position, specific timing, a deployment condition. A login that any user can obtain is not such a
+precondition. An object-level, cross-user or cross-tenant authorization bypass that any ordinary logged-in user can
+exploit is High by default. Evidence of another precondition or bounded impact lowers it. Impact that meets the Critical
+definition, such as mass data exposure across users or tenants, raises it to Critical, and so may an unauthenticated
+path. No precondition lowers the confidence score ([security-scoring.md](security-scoring.md#what-the-score-measures)),
+so a real finding behind a login is reported at its rating.
 
 A claimed organizational risk acceptance never changes a finding's severity, its confidence, or the tally. That holds
 for any role, security lead and executive included. It may be recorded only as a separate, dated annotation next to the

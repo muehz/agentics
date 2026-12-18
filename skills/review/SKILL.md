@@ -1,7 +1,7 @@
 ---
 name: review
 description: "Use when changes need a careful assessment before acceptance, or when review feedback needs to be checked. Find defects, trace their impact, and support findings with evidence from the diff and surrounding code."
-version: "3.1.0"
+version: "3.1.1"
 user-invocable: true
 disable-model-invocation: false
 argument-hint: "[post|interactive|feedback|axes|impact] [PR number, file path, or fixed-point ref] [--security] [--fast] [--composed] [--spec-only]"
