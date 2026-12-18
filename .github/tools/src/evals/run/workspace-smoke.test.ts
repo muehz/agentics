@@ -77,13 +77,17 @@ test("matching smoke inputs give the subject a blind turn and the grader the ful
   const { selection, dir, prompt } = await prepare(t);
   const views: string[] = [];
   const provider = fake((request, index) => {
-    views.push(readFileSync(join(request.packetDir, "_eval/bank.md"), "utf8"));
+    views.push(
+      readFileSync(
+        index === 0
+          ? request.promptFile
+          : join(request.packetDir, "_eval/bank.md"),
+        "utf8",
+      ),
+    );
     if (index === 0) {
       assert.equal(request.workspaceExecution, true);
-      assert.equal(
-        existsSync(join(request.packetDir, "_eval/rubric.md")),
-        false,
-      );
+      assert.equal(existsSync(join(request.packetDir, "_eval")), false);
       return { text: "The repository is empty." };
     }
     return {
@@ -150,7 +154,7 @@ for (const [name, file, from, to, matchHash] of [
     true,
   ],
 ] as const) {
-  test(`workspace smoke rejects ${name} before transport and releases both stages`, async (t) => {
+  test(`workspace smoke rejects ${name} before transport and releases the packet stage`, async (t) => {
     const { selection, workspaceSmoke, dir, prompt } = await prepare(t);
     const original = file === "prompt.md" ? prompt.toString() : bank;
     const changed = Buffer.from(original.replaceAll(from, to));
@@ -186,7 +190,7 @@ for (const [name, file, from, to, matchHash] of [
       /subject preparation.*workspace smoke/i,
     );
     assert.equal(existsSync(selection.scorecard!), false);
-    assert.equal(stages.length, 2);
+    assert.equal(stages.length, 1);
     for (const stage of stages) assert.equal(existsSync(stage), false, stage);
   });
 }

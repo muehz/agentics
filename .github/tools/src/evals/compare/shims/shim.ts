@@ -387,6 +387,8 @@ function promptRequired(prompt: string): string[] {
   let target = false,
     bank = false,
     rubric = false;
+  const session = sessionTarget(prompt);
+  if (session !== undefined) paths.push(session);
   for (const raw of prompt.split("\n")) {
     const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
     let m: RegExpExecArray | null;
@@ -402,6 +404,26 @@ function promptRequired(prompt: string): string[] {
     }
   }
   return [...new Set(paths)];
+}
+
+/** The skill file a subject session's first message asks to be read, if any. */
+function sessionTarget(text: string): string | undefined {
+  return /Before you respond, read `([^`]+)` in full/.exec(text)?.[1];
+}
+
+/**
+ * A subject session is not told its scenario or configuration, so a record
+ * takes both from where the lane keeps its reader files.
+ */
+function sessionPlace(argv: readonly string[]) {
+  const wiring = argv.join("\n").replaceAll("\\", "/").replace(/\/+/g, "/");
+  return {
+    scenario:
+      /\/(happy|edge|routing_boundary|adversarial)\/(?:chunks\/chunk-\d+\/)?[^/]*\.(?:mcp\.json|reader\.jsonl)/.exec(
+        wiring,
+      )?.[1],
+    configuration: /\/(without_skill|old_skill)\//.exec(wiring)?.[1],
+  };
 }
 
 const readerWaitMs = 10_000;
@@ -1168,7 +1190,8 @@ async function main(): Promise<number> {
   const stage = fixtureStage({ env, stdin, cwdFiles: paths });
   const identity = stage === "grader" ? graderIdentity(cwd) : undefined;
   const subjectPromptAsset = () => {
-    const fromTarget = /(?:^|\n)Target: ([^\r\n]+?) - /.exec(stdin)?.[1];
+    const fromTarget =
+      sessionTarget(stdin) ?? /(?:^|\n)Target: ([^\r\n]+?) - /.exec(stdin)?.[1];
     if (fromTarget) return fromTarget;
     if (!paths.includes("prompt.md")) return undefined;
     try {
@@ -1183,12 +1206,15 @@ async function main(): Promise<number> {
     identity?.asset ??
     /asset must be exactly "([^"\r\n]*)"/.exec(stdin)?.[1] ??
     (stage === "subject" ? subjectPromptAsset() : undefined);
+  const place = stage === "subject" ? sessionPlace(argv) : undefined;
   const scenario =
     identity?.scenario ??
+    place?.scenario ??
     /scenario must be exactly "([^"\r\n]*)"/.exec(stdin)?.[1] ??
     /(?:^|\n)Scenario heading: ([^\r\n]*)/.exec(stdin)?.[1];
   const configuration =
     identity?.configuration ??
+    place?.configuration ??
     /(?:^|\n)Configuration: ([^\r\n]*?)\. Report this exact configuration\./.exec(
       stdin,
     )?.[1] ??

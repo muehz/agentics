@@ -1,6 +1,7 @@
 import { quoteDiagnostic } from "../encoding/text.ts";
 import type { Redaction } from "../evidence/bindings.ts";
 import type { HookCapability } from "./hook-policy.ts";
+import type { Conversation } from "./session.ts";
 
 /** Provider lanes and outcomes shared by the evaluation runner. */
 export const providerLanes = ["claude", "codex", "copilot", "agy"] as const;
@@ -52,6 +53,11 @@ export interface ProviderRequest {
   promptFile: string;
   artifactWrites: string[];
   schema?: unknown;
+  /**
+   * The subject conversation this process serves. Omitted for graders and for
+   * runs that are not subject turns, which are never resumed.
+   */
+  conversation?: Conversation;
   timeoutMs: number;
   progress?: (event: ProviderProgressEvent) => void;
   stdout: { path: string; fd: number };
@@ -75,6 +81,18 @@ export interface ProviderRequest {
    * while keeping packet guidance served via the read-only MCP packet reader.
    */
   workspaceExecution?: boolean;
+  /**
+   * Gives a Claude reader session one more MCP tool, which runs commands in an
+   * already started workspace container. Excludes `workspaceExecution`: the CLI
+   * keeps no file or shell tools of its own on the host.
+   */
+  workspaceShell?: {
+    /** Absolute path of the shell server's entry point. */
+    script: string;
+    container: string;
+    /** Absolute path the server appends one JSON line per command to. */
+    log: string;
+  };
   /** Only an admitted disposable subject carries a fresh turn capability.
    * A declaration alone requests hooks but does not establish qualification. */
   workspaceHooks?: true | HookCapability;
@@ -146,8 +164,11 @@ export interface ProviderRequest {
     pageBytes: number;
     log: { path: string; fd: number };
     mcpConfig: { path: string; fd: number };
-    /** Selects the reader prompt paragraph; defaults to `"subject"`. */
-    role?: "subject" | "grader";
+    /**
+     * Selects the reader prompt paragraph; defaults to `"subject"`. A
+     * `"session"` prompt is sent as written, with no paragraph appended.
+     */
+    role?: "subject" | "grader" | "session";
   };
   /** Parent environment to filter; defaults to process.env in the provider implementation. */
   env?: NodeJS.ProcessEnv;

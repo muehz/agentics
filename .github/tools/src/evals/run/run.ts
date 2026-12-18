@@ -7,6 +7,7 @@ import {
   type BankSubScenarioChunk,
 } from "../bank/structure.ts";
 import { servedScenarioTurns } from "../bank/served.ts";
+import { caseSessions, type CaseSession } from "../bank/sessions.ts";
 import {
   createArtifactLaneLifecycle,
   GraderFailure,
@@ -62,6 +63,7 @@ import {
   workspaceSupportError,
 } from "../provider/argv.ts";
 import { runProvider } from "../provider/run.ts";
+import { continueConversation, openConversation } from "../provider/session.ts";
 import type { HookAdapter } from "../provider/hook-policy.ts";
 import type { StageOverrides } from "../provider/stage.ts";
 import { claudeBatchShimError } from "../provider/executable.ts";
@@ -78,9 +80,11 @@ import {
   type ProviderResult,
 } from "../provider/types.ts";
 import {
+  hiddenSubjectPaths,
   checkCoverage,
   CoverageError,
   mergeReaderReceipts,
+  parsePromptRoles,
   requiredSet,
   summarizeReaderReceipts,
   type ReaderReceiptSummary,
@@ -119,14 +123,20 @@ import {
 } from "../storage/publication.ts";
 import {
   prepareGradingEvidence,
-  type SubjectTurnEvidence,
+  type SubjectCaseEvidence,
 } from "./grading-evidence.ts";
 import {
   prepareChunkGradingInput,
   prepareGradingInput,
-  prepareTurnGradingInput,
   type FrozenGradingInput,
 } from "./grading-input.ts";
+import {
+  firstMessage,
+  sessionOpening,
+  stageSessionDirectory,
+  stageSessionMessage,
+  type SessionAccess,
+} from "./subject-session.ts";
 import { LaneBudgetError, startLaneBudget } from "./lane-budget.ts";
 import { createHookAttempt, HookAttemptFailure } from "./hook-attempt.ts";
 import {
@@ -148,8 +158,17 @@ import {
   captureWorkspaceEvidence,
   persistWorkspaceEvidence,
 } from "../workspace/capture.ts";
-import { workspaceClaimError } from "../workspace/checks.ts";
 import { checkLeakFlags, type ServedText } from "./leak-check.ts";
+import {
+  applyDecidedAssertions,
+  workspaceClaimError,
+} from "../workspace/checks.ts";
+import {
+  containerCommandRunner,
+  shellServerScript,
+  startWorkspaceContainer,
+  type WorkspaceContainer,
+} from "../workspace/container.ts";
 import type { HookStage } from "../workspace/hook-stage.ts";
 import {
   loadWorkspaceFixture,
@@ -214,6 +233,11 @@ export interface Selection extends OutputSelection {
   workspaceHookFactory?: AdmittedHookFactory;
   /** Expected original packet bytes and identity for a workspace smoke lane. */
   workspaceSmoke?: WorkspaceSmoke;
+  /**
+   * Docker image for a `Workspace:` scenario. The subject's commands and the
+   * bank's `command` checks run in containers from it.
+   */
+  workspaceImage?: string;
   /** Bundled fixture root override for standalone `run` workspace scenarios. */
   workspaceFixtureRoot?: string;
   /** Host repository checkout root that disposable workspaces must never overlap. */
@@ -402,7 +426,7 @@ function selectionArtifactLifecycle(
  */
 export function request(
   selection: Omit<Selection, "configuration" | "inventory" | "publishCard">,
-  options: { captureOutputs?: boolean } = {},
+  options: { captureOutputs?: boolean; stageInputs?: boolean } = {},
 ): SelectionRequest {
   const lifecycle = selectionArtifactLifecycle(selection);
   const hooks = lifecycle.prepareExecution(options);
@@ -550,12 +574,16 @@ export async function within(
   )[0]!;
 }
 
-function checkWorkspaceSmoke(expected: WorkspaceSmoke, frozen: FrozenInputs) {
+function checkWorkspaceSmoke(
+  expected: WorkspaceSmoke,
+  configuration: string,
+  frozen: FrozenInputs,
+) {
   const { identity, workspace, bank, prompt } = frozen;
   if (
     identity.asset !== skillTarget(expected.skill).asset ||
     identity.scenario !== expected.scenario ||
-    identity.configuration !== "with_skill"
+    identity.configuration !== configuration
   )
     throw new Error("workspace smoke: frozen prompt identity mismatch");
   if (workspace === null)
@@ -604,6 +632,29 @@ function sameDeclarations(
       );
     })
   );
+}
+
+function scenarioSessions(
+  frozen: FrozenInputs,
+  caseNumber?: (position: number) => number,
+): CaseSession[] {
+  const parsed = servedScenarioTurns(
+    decodeByteString(frozen.bank),
+    frozen.identity.scenario,
+    frozen.subjectInput,
+  );
+  const sessions = parsed === null ? [] : caseSessions(parsed, caseNumber);
+  // A declared case with a heading and no text still yields a session, but
+  // sending only the opening would grade a scenario that asked nothing.
+  if (
+    sessions.every((session) =>
+      session.messages.every((message) => trimSpace(message) === ""),
+    )
+  )
+    throw new Error(
+      `_eval/bank.md: scenario ${quoteDiagnostic(frozen.identity.scenario)} has no text to send a subject`,
+    );
+  return sessions;
 }
 
 function stageIdentity(
@@ -837,10 +888,13 @@ async function attempt(
       deps.staging,
       artifactWrites,
     );
-    const subjectStage = ownStage(frozen.subject, frozen.release);
     verifyFrozenHooks(preflight.declaration, selection, frozen);
     if (selection.workspaceSmoke)
-      checkWorkspaceSmoke(selection.workspaceSmoke, frozen);
+      checkWorkspaceSmoke(
+        selection.workspaceSmoke,
+        selection.configuration,
+        frozen,
+      );
     const declarations = checkCaptureSelection(selection, lifecycle, frozen);
     const chunkSize = effectiveSubScenarioChunkSize(
       { subScenarioChunkSize: selection.subScenarioChunkSize },
@@ -922,11 +976,12 @@ async function attempt(
         // waiting behind earlier scenarios does not consume execution budget.
         budget = startLaneBudget(parent, timeout, deps.now);
       }
-      let subjectOutcome!: SubjectTurnOutcome;
+      let subjectOutcome!: SubjectOutcome;
       let graded!: Awaited<ReturnType<typeof gradeWithRetries>>;
       let capture: ArtifactStage | undefined;
       let workspaceEvidence: WorkspaceEvidence | undefined;
       let stagedWorkspace: StagedWorkspace | undefined;
+      let container: WorkspaceContainer | undefined;
       let hooks: SubjectHooks | undefined;
       try {
         if (parent.aborted) {
@@ -949,6 +1004,16 @@ async function attempt(
             },
           );
         }
+        const sessions = scenarioSessions(frozen);
+        if (sessions.length > 1) {
+          // A Workspace: scenario's cases run in order in one repository.
+          // An artifact capture belongs to a turn number, which is ambiguous
+          // across sessions.
+          if ((declarations?.length ?? 0) > 0)
+            throw new Error(
+              `_eval/bank.md: scenario ${quoteDiagnostic(frozen.identity.scenario)} declares Artifacts:, which needs a single case, and has ${sessions.length}`,
+            );
+        }
         const subject = request(selection);
         delete subject.jsonSchema;
         delete subject.outputSchemaPath;
@@ -961,6 +1026,7 @@ async function attempt(
             {
               env: selection.env ?? process.env,
               executable: selection.executable,
+              image: selection.workspaceImage,
               workspaceHooks: selection.workspaceHookFactory?.probe,
             },
           );
@@ -995,12 +1061,26 @@ async function attempt(
             };
           }
           const loadedFixture = workspaceFixture;
+          const image = selection.workspaceImage;
+          if (image !== undefined)
+            container = await startWorkspaceContainer(
+              image,
+              liveWorkspace.repoDir,
+            );
+          const running = container;
           captureWorkspace = async () => {
+            // Nothing the subject left running may change the repository
+            // while it is captured.
+            await running?.remove();
             workspaceEvidence = await captureWorkspaceEvidence({
               workspace: liveWorkspace,
               spec: loadedFixture.spec,
               lane: selection.name,
               parentEnv: selection.env,
+              ...(image !== undefined && {
+                runCommand: containerCommandRunner(image),
+                commandLog: await readCommandLog(liveWorkspace),
+              }),
             });
             await persistWorkspaceEvidence(
               directory,
@@ -1012,24 +1092,28 @@ async function attempt(
 
         let subjectFailure: Error | undefined;
         try {
-          subjectOutcome = await runSubjectTurns({
+          subjectOutcome = await runSubjectSessions({
             parent,
             selection,
             subject,
-            subjectStage,
             frozen,
+            sessions,
             declarations: declarations ?? [],
             directory,
             originalPacketDir: packet,
             stdout,
             stderr,
             ...(stagedWorkspace !== undefined && { stagedWorkspace }),
+            ...(container !== undefined && { container }),
             hooks,
             ...(captureWorkspace !== undefined && { captureWorkspace }),
-            budget,
+            sessionBudget: (index) => {
+              if (index > 0)
+                budget = startLaneBudget(parent, timeout, deps.now);
+              return budget;
+            },
             deps,
             handles,
-            closeStage,
             invoke,
             onPhase: (nextPhase) => {
               phase = nextPhase;
@@ -1051,6 +1135,11 @@ async function attempt(
               budget,
               warnings,
             );
+          if (container !== undefined) {
+            const running = container;
+            container = undefined;
+            await running.remove();
+          }
           if (stagedWorkspace !== undefined) {
             const ws = stagedWorkspace;
             stagedWorkspace = undefined;
@@ -1081,6 +1170,11 @@ async function attempt(
           },
         });
       } finally {
+        try {
+          await container?.remove();
+        } catch {
+          // Preserve primary failure; the container also removes itself.
+        }
         if (stagedWorkspace !== undefined) {
           try {
             await stagedWorkspace.release();
@@ -1097,6 +1191,9 @@ async function attempt(
       const graderEffort = effectiveGraderEffort(selection);
       if (capture) lifecycle.bindCard(card, capture);
       if (workspaceEvidence) {
+        warnings.push(
+          ...applyDecidedAssertions(card, workspaceEvidence.checks),
+        );
         const wsClaimErr = workspaceClaimError(card, workspaceEvidence.checks);
         if (wsClaimErr) throw new GraderFailure(FailureKind.Grader, wsClaimErr);
       }
@@ -1225,27 +1322,44 @@ async function checkOutputBudget(lane: string, stdoutPath: string) {
   );
 }
 
-// Fails a reader lane whose reader log does not show every page of the
-// prompt's required set, and every page of any other file it opened, served;
-// then, on Copilot, whose stream does not show the model each served page
-// whole. An unreadable log counts as a reader that never started; unreadable
+// The files a conversation must read: the target skill, when the packet has one.
+function requiredGuidance(prompt: Uint8Array): string[] {
+  const text = Buffer.from(prompt).toString("utf8");
+  const { bank } = parsePromptRoles(text);
+  return requiredSet(text).filter((path) => path !== bank);
+}
+
+// Fails a conversation whose reader logs do not show every page of the target
+// skill, and every page of any other file of that skill it opened, served by
+// the end of the turn just run; then, on Copilot and Antigravity, whose streams
+// do not show the model each served page whole, a turn whose pages were cut. A
+// reader server starts with every turn, so each turn's log must show it
+// started. An unreadable log counts as a reader that never started; unreadable
 // stdout skips the delivery check and is left for the card parse to report.
 async function checkReader(
   lane: string,
-  logPath: string,
-  prompt: Uint8Array,
+  logPaths: readonly string[],
+  required: readonly string[],
   stdout: OutputHandle,
-): Promise<ReaderReceiptSummary> {
-  let log: string | null;
-  try {
-    log = await readFile(nodeFsPath(logPath), "utf8");
-  } catch {
-    log = null;
+): Promise<{ turn: ReaderReceiptSummary; conversation: ReaderReceiptSummary }> {
+  const logs: (string | null)[] = [];
+  for (const path of logPaths) {
+    try {
+      logs.push(await readFile(nodeFsPath(path), "utf8"));
+    } catch {
+      logs.push(null);
+    }
   }
+  const logPath = logPaths.at(-1)!;
+  const log = logs.at(-1) ?? null;
   try {
-    const required = requiredSet(Buffer.from(prompt).toString("utf8"));
-    checkCoverage(lane, log, required, logPath);
-    const receipts = summarizeReaderReceipts(log, required);
+    checkCoverage(lane, log, [], logPath);
+    const joined = logs.map((text) => text ?? "").join("");
+    checkCoverage(lane, joined, required, logPath);
+    const receipts = {
+      turn: summarizeReaderReceipts(log, required),
+      conversation: summarizeReaderReceipts(joined, required),
+    };
     if ((lane !== "copilot" && lane !== "agy") || log === null) return receipts;
     let raw: Buffer;
     try {
@@ -1345,14 +1459,27 @@ const maxUnreadableGraderRetries = 1;
 const maxInventoryGraderRetries = 2;
 const maxTotalGraderAttempts = 3;
 
-interface SubjectTurnOutcome {
-  ranSubject: ProviderResult;
+interface SubjectOutcome {
   resolvedModel?: string;
   readerReceipts?: ReaderReceiptSummary;
-  subjectResponse?: Buffer;
+  subjectResponse: Buffer;
   subjectCalls: (UsageCounts | undefined)[];
   subjectWarnings: string[];
-  subjectTurns: SubjectTurnEvidence[];
+  subjectCases: SubjectCaseEvidence[];
+}
+
+function commandLogPath(workspace: StagedWorkspace): string {
+  // Beside the repository, so the subject's container cannot reach it.
+  return join(workspace.tmpDir, "commands.jsonl");
+}
+
+async function readCommandLog(workspace: StagedWorkspace): Promise<string> {
+  try {
+    return await readFile(nodeFsPath(commandLogPath(workspace)), "utf8");
+  } catch (cause) {
+    // The shell server creates the log when it starts.
+    throw wrap("workspace shell never started", cause);
+  }
 }
 
 function pathVariants(raw: string): string[] {
@@ -1417,48 +1544,53 @@ function sharedClaudeTempDenyWrites(
   return deny;
 }
 
-async function runSubjectTurns(params: {
+async function runSubjectSessions(params: {
   parent: AbortSignal;
   selection: Selection;
   subject: SelectionRequest;
-  subjectStage: PreparedStageRequest;
   frozen: FrozenInputs;
+  sessions: readonly CaseSession[];
   declarations: readonly ArtifactDeclaration[];
   directory: string;
   originalPacketDir?: string;
   stdout: OutputHandle;
   stderr: OutputHandle;
   stagedWorkspace?: StagedWorkspace;
+  /** The running container, when the subject's commands run in one. */
+  container?: WorkspaceContainer;
   hooks?: SubjectHooks;
   captureWorkspace?: () => Promise<void>;
-  budget: ReturnType<typeof startLaneBudget>;
+  /**
+   * The budget for the case at `index`. Each case gets the whole lane
+   * timeout, and the grade shares the last case's.
+   */
+  sessionBudget: (index: number) => ReturnType<typeof startLaneBudget>;
   deps: Dependencies;
   handles: Set<OutputHandle | undefined>;
-  closeStage: () => Promise<void>;
   invoke: (
     stage: Omit<ProviderRequest, "signal" | "timeoutMs">,
     options?: InvokeOptions,
   ) => Promise<ProviderResult>;
   onPhase: (phase: string) => void;
-}): Promise<SubjectTurnOutcome> {
+}): Promise<SubjectOutcome> {
   const {
     parent,
     selection,
     subject,
-    subjectStage,
     frozen,
+    sessions,
     declarations,
     directory,
     originalPacketDir,
     stdout,
     stderr,
     stagedWorkspace,
+    container,
     hooks,
     captureWorkspace,
-    budget,
+    sessionBudget,
     deps,
     handles,
-    closeStage,
     invoke,
     onPhase,
   } = params;
@@ -1466,7 +1598,6 @@ async function runSubjectTurns(params: {
   const workspaceDenyReadPaths =
     stagedWorkspace !== undefined
       ? [
-          ...(hooks ? [subjectStage.packetDir, subjectStage.promptFile] : []),
           ...(originalPacketDir !== undefined
             ? pathVariants(originalPacketDir)
             : []),
@@ -1499,264 +1630,303 @@ async function runSubjectTurns(params: {
           ],
         })
       : [];
+  // A container subject runs from the guidance directory like a read-only one
+  // and reaches the repository only through the shell server.
   const workspaceInvokeFields =
-    stagedWorkspace !== undefined
+    container !== undefined && stagedWorkspace !== undefined
       ? {
-          workspaceExecution: true as const,
-          workingDirectory: stagedWorkspace.repoDir,
-          extraEnv: {
-            ...stagedWorkspace.subjectEnv,
-            ...(selection.name === "claude" && {
-              CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1",
-              CLAUDE_CODE_TMPDIR: stagedWorkspace.tmpDir,
-              TMPDIR: stagedWorkspace.tmpDir,
-            }),
+          workspaceShell: {
+            script: shellServerScript,
+            container: container.id,
+            log: commandLogPath(stagedWorkspace),
           },
-          workspaceDenyReadPaths,
-          workspaceEphemeralDenyReadPaths: [
-            stagedWorkspace.homeDir,
-            ...(hooks ? [hooks.stage.privateDir] : []),
-          ],
-          ...(allowWindowsCodexWorkspace && {
-            allowWindowsCodexWorkspace: true,
-          }),
-          ...(selection.name === "claude" && {
-            workspaceTempDenyReadPaths,
-            workspaceTmpDir: stagedWorkspace.tmpDir,
-            workspaceDenyWritePaths: sharedClaudeTempDenyWrites(
-              stagedWorkspace.rootDir,
-              selection.env,
-            ),
-            ...(workspaceAllowReadPaths.length > 0 && {
-              workspaceAllowReadPaths,
-            }),
-          }),
         }
-      : {};
-
-  const parsedTurns = servedScenarioTurns(
-    decodeByteString(frozen.bank),
-    frozen.identity.scenario,
-    frozen.subjectInput,
-  );
-  if (parsedTurns === null || parsedTurns.maxTurns <= 1) {
-    if (captureWorkspace !== undefined) {
-      const priorPost = subject.postExecution;
-      subject.postExecution = async (dir) => {
-        await captureWorkspace();
-        await priorPost?.(dir);
-      };
-    }
-    onPhase("subject");
-    const ranSubject = await invoke(
-      {
-        ...subject,
-        ...subjectStage,
-        ...workspaceInvokeFields,
-        stdout,
-        stderr,
-      },
-      { hookTurn: hooks && { ...hooks, turn: 1 } },
-    );
-    budget.remainingMs();
-    await checkOutputBudget(selection.name, stdout.path);
-    await checkAgyCompaction(selection.name, stdout.path);
-    const readerReceipts = subject.reader
-      ? await checkReader(
-          selection.name,
-          subject.reader.log.path,
-          frozen.prompt,
-          stdout,
-        )
-      : undefined;
-    return {
-      ranSubject,
-      ...(ranSubject.resolvedModel !== undefined && {
-        resolvedModel: ranSubject.resolvedModel,
-      }),
-      readerReceipts,
-      subjectCalls: [],
-      subjectWarnings: [],
-      subjectTurns: [{ bank: frozen.subjectBank, receipts: readerReceipts }],
-    };
-  }
-
-  const totalTurns = parsedTurns.maxTurns;
-  const withReader = subject.reader !== undefined;
-  const priorResponses: { turnNumber: number; response: string }[] = [];
-  const subjectTurns: SubjectTurnEvidence[] = [];
-  const subjectWarnings: string[] = [];
-  const subjectCalls: (UsageCounts | undefined)[] = [];
-  let firstSubjectResult!: ProviderResult;
-  let resolvedModel: string | undefined;
-
-  for (let turnNumber = 1; turnNumber <= totalTurns; turnNumber++) {
-    if (parent.aborted) {
-      throw new Failure(FailureKind.Cancelled, new Error("run cancelled"));
-    }
-    onPhase("subject preparation");
-    budget.remainingMs();
-
-    const turnDeclarations = declarations.filter(
-      (d) => Number(d.turn) === turnNumber,
-    );
-    const hasTurnArtifacts =
-      turnDeclarations.length > 0 &&
-      selection.artifacts !== null &&
-      selection.artifacts !== undefined;
-    const turnArtifactWrites = hasTurnArtifacts
-      ? turnDeclarations.map((d) => d.path)
-      : [];
-
-    const turnOutputs =
-      turnNumber === 1
+      : stagedWorkspace !== undefined
         ? {
-            stdout,
-            stderr,
-            ...(selection.readerLog !== undefined && {
-              readerLog: selection.readerLog,
+            workspaceExecution: true as const,
+            workingDirectory: stagedWorkspace.repoDir,
+            extraEnv: {
+              ...stagedWorkspace.subjectEnv,
+              ...(selection.name === "claude" && {
+                CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1",
+                CLAUDE_CODE_TMPDIR: stagedWorkspace.tmpDir,
+                TMPDIR: stagedWorkspace.tmpDir,
+              }),
+            },
+            workspaceDenyReadPaths,
+            workspaceEphemeralDenyReadPaths: [
+              stagedWorkspace.homeDir,
+              ...(hooks ? [hooks.stage.privateDir] : []),
+            ],
+            ...(allowWindowsCodexWorkspace && {
+              allowWindowsCodexWorkspace: true,
             }),
-            ...(selection.mcpConfig !== undefined && {
-              mcpConfig: selection.mcpConfig,
+            ...(selection.name === "claude" && {
+              workspaceTempDenyReadPaths,
+              workspaceTmpDir: stagedWorkspace.tmpDir,
+              workspaceDenyWritePaths: sharedClaudeTempDenyWrites(
+                stagedWorkspace.rootDir,
+                selection.env,
+              ),
+              ...(workspaceAllowReadPaths.length > 0 && {
+                workspaceAllowReadPaths,
+              }),
             }),
           }
-        : openTurnOutputs(directory, selection.name, turnNumber, withReader);
-    if (turnNumber > 1) {
-      handles.add(turnOutputs.stdout);
-      handles.add(turnOutputs.stderr);
-      handles.add(turnOutputs.readerLog);
-      handles.add(turnOutputs.mcpConfig);
-    }
+        : {};
 
-    const turnPrepared = await prepareTurnGradingInput({
-      templatePacketDir: frozen.subject.packetDir,
-      fullFrozen: frozen,
-      parsedTurns,
-      turnNumber,
-      priorResponses,
-      artifactWrites: turnArtifactWrites,
-      staging: deps.staging,
-    });
-    let releaseTurnStage: (() => Promise<void>) | undefined =
-      turnPrepared.release;
-    const turnStage: PreparedStageRequest = {
-      ...turnPrepared.subject,
-      stage: async (source) => {
-        const s = await turnPrepared.subject.stage(source);
-        return {
-          ...s,
-          release: () => {
-            releaseTurnStage = undefined;
-            return s.release();
-          },
-        };
-      },
-    };
+  const withReader = subject.reader !== undefined;
+  const promptText = Buffer.from(frozen.prompt).toString("utf8");
+  const declaredWrites = [
+    ...new Set([...subject.artifactWrites, ...declarations.map((d) => d.path)]),
+  ];
+  const access: SessionAccess =
+    container !== undefined
+      ? { kind: "container" }
+      : stagedWorkspace !== undefined
+        ? { kind: "workspace" }
+        : declaredWrites.length > 0
+          ? { kind: "artifacts", paths: declaredWrites }
+          : { kind: "read-only" };
+  const opening = sessionOpening(promptText, access, withReader);
+  // The grading rubric is itself a file under skills/ in a packet.
+  const hidden = hiddenSubjectPaths(parsePromptRoles(promptText));
 
-    try {
-      const turnSelection: Selection = {
-        ...selection,
-        stdout: turnOutputs.stdout,
-        stderr: turnOutputs.stderr,
-        readerLog: turnOutputs.readerLog,
-        mcpConfig: turnOutputs.mcpConfig,
-        jsonSchema: undefined,
-        outputSchemaPath: undefined,
-      };
-      // Keep immutable artifact source inputs staged on every turn so later
-      // turns (e.g. forge/happy H2/H3) can inspect the target files, while
-      // confining artifact writes and capture strictly to the declared turn.
-      const turnRequest = request(turnSelection, {
-        captureOutputs: hasTurnArtifacts,
-      });
-      delete turnRequest.jsonSchema;
-      delete turnRequest.outputSchemaPath;
-      if (captureWorkspace !== undefined && turnNumber === totalTurns) {
-        const priorPost = turnRequest.postExecution;
-        turnRequest.postExecution = async (dir) => {
-          await captureWorkspace();
-          await priorPost?.(dir);
-        };
-      }
+  const subjectCases: SubjectCaseEvidence[] = [];
+  const conversationReceipts: ReaderReceiptSummary[] = [];
+  const subjectWarnings: string[] = [];
+  const subjectCalls: (UsageCounts | undefined)[] = [];
+  const transcript: string[] = [];
+  let resolvedModel: string | undefined;
+  // The hook stage and attempt accept only consecutive turns, so the number
+  // keeps counting across sessions while `turnNumber` restarts for each one.
+  let hookTurn = 0;
 
-      onPhase("subject");
-      const ranTurn = await invoke(
-        {
-          ...turnRequest,
-          ...turnStage,
-          ...workspaceInvokeFields,
-          stdout: turnOutputs.stdout,
-          stderr: turnOutputs.stderr,
-        },
-        {
-          keepOwnedStage: true,
-          hookTurn: hooks && { ...hooks, turn: turnNumber },
-        },
+  for (const [sessionIndex, session] of sessions.entries()) {
+    onPhase("subject preparation");
+    const budget = sessionBudget(sessionIndex);
+    const remaining = budget.remainingMs();
+    if (hooks && sessionIndex > 0)
+      hooks.deadlineMs = remaining ? Date.now() + Math.floor(remaining) : 0;
+    // A fixture source may name a file the packet's skills also hold. The
+    // fixture's bytes are the ones the case is about, and input staging
+    // creates its files exclusively.
+    const inputs = selectionArtifactLifecycle(selection).inputs;
+    if (stagedWorkspace !== undefined && session.files !== undefined)
+      throw new Error(
+        "%% file is not supported in a Workspace: scenario; put the file in the workspace fixture",
       );
-      if (turnNumber === 1) firstSubjectResult = ranTurn;
-      if (
-        resolvedModel === undefined &&
-        ranTurn.resolvedModel !== undefined &&
-        trimSpace(ranTurn.resolvedModel) !== ""
-      ) {
-        resolvedModel = ranTurn.resolvedModel;
-      }
-      budget.remainingMs();
-      await checkOutputBudget(selection.name, turnOutputs.stdout.path);
-      await checkAgyCompaction(selection.name, turnOutputs.stdout.path);
-      const receipts = turnRequest.reader
-        ? await checkReader(
-            selection.name,
-            turnRequest.reader.log.path,
-            turnPrepared.prompt,
-            turnOutputs.stdout,
-          )
-        : undefined;
-      subjectTurns.push({ bank: turnPrepared.subjectBank, receipts });
+    const directoryStage = await stageSessionDirectory(
+      new Map(
+        [...frozen.guidance].filter(
+          ([path]) => !inputs?.has(path) && !hidden.has(path),
+        ),
+      ),
+      deps.staging,
+    );
+    try {
+      const totalTurns = session.messages.length;
+      const turns: SubjectCaseEvidence["turns"][number][] = [];
+      const logPaths: string[] = [];
+      const replies: string[] = [];
+      let conversation = openConversation(selection.name, totalTurns);
+      let receipts: ReaderReceiptSummary | undefined;
 
-      onPhase("subject evidence");
-      let output: Awaited<ReturnType<typeof readOutput>>;
-      try {
-        output = await readOutput({
-          lane: selection.name,
-          stdoutPath: turnOutputs.stdout.path,
+      for (let turnNumber = 1; turnNumber <= totalTurns; turnNumber++) {
+        if (parent.aborted) {
+          throw new Failure(FailureKind.Cancelled, new Error("run cancelled"));
+        }
+        onPhase("subject preparation");
+        budget.remainingMs();
+
+        const primary = sessionIndex === 0 && turnNumber === 1;
+        const outputs = primary
+          ? {
+              stdout,
+              stderr,
+              ...(selection.readerLog !== undefined && {
+                readerLog: selection.readerLog,
+              }),
+              ...(selection.mcpConfig !== undefined && {
+                mcpConfig: selection.mcpConfig,
+              }),
+            }
+          : openTurnOutputs(
+              directory,
+              selection.name,
+              turnNumber,
+              withReader,
+              sessionIndex + 1,
+            );
+        if (!primary) {
+          handles.add(outputs.stdout);
+          handles.add(outputs.stderr);
+          handles.add(outputs.readerLog);
+          handles.add(outputs.mcpConfig);
+        }
+
+        // Outputs are writable and captured only on the turn that declares
+        // them. A lane that is one turn long captures on that turn.
+        const onlyTurn = sessions.length === 1 && totalTurns === 1;
+        const hasTurnArtifacts =
+          onlyTurn ||
+          (selection.artifacts !== null &&
+            selection.artifacts !== undefined &&
+            declarations.some((d) => Number(d.turn) === turnNumber));
+        const turnRequest = request(
+          {
+            ...selection,
+            stdout: outputs.stdout,
+            stderr: outputs.stderr,
+            readerLog: outputs.readerLog,
+            mcpConfig: outputs.mcpConfig,
+            jsonSchema: undefined,
+            outputSchemaPath: undefined,
+          },
+          { captureOutputs: hasTurnArtifacts, stageInputs: turnNumber === 1 },
+        );
+        if (turnRequest.reader) turnRequest.reader.role = "session";
+        if (
+          captureWorkspace !== undefined &&
+          sessionIndex === sessions.length - 1 &&
+          turnNumber === totalTurns
+        ) {
+          const priorPost = turnRequest.postExecution;
+          turnRequest.postExecution = async (dir) => {
+            await captureWorkspace();
+            await priorPost?.(dir);
+          };
+        }
+
+        const supplied = session.files?.[turnNumber - 1];
+        if (supplied?.size)
+          await directoryStage.add(
+            new Map(
+              [...supplied]
+                // A declared artifact source is staged by the lane itself.
+                .filter(([path]) => !inputs?.has(path))
+                .map(([path, content]) => [
+                  path,
+                  Buffer.from(encodeByteString(content)),
+                ]),
+            ),
+          );
+        const text = session.messages[turnNumber - 1]!;
+        const sent = turnNumber === 1 ? firstMessage(opening, text) : text;
+        const input = await stageSessionMessage(sent, deps.staging);
+        try {
+          onPhase("subject");
+          const ran = await invoke(
+            {
+              ...turnRequest,
+              conversation,
+              packetDir: directoryStage.dir,
+              promptFile: input.promptFile,
+              // The conversation owns the directory: a CLI resumes a session
+              // from the directory it started in.
+              stage: async () => ({
+                dir: directoryStage.dir,
+                release: async () => {},
+              }),
+              ...workspaceInvokeFields,
+              stdout: outputs.stdout,
+              stderr: outputs.stderr,
+            },
+            { hookTurn: hooks && { ...hooks, turn: ++hookTurn } },
+          );
+          if (
+            resolvedModel === undefined &&
+            ran.resolvedModel !== undefined &&
+            trimSpace(ran.resolvedModel) !== ""
+          )
+            resolvedModel = ran.resolvedModel;
+        } finally {
+          await input.release();
+        }
+        budget.remainingMs();
+        await checkOutputBudget(selection.name, outputs.stdout.path);
+        await checkAgyCompaction(selection.name, outputs.stdout.path);
+        let turnReceipts: ReaderReceiptSummary | undefined;
+        if (turnRequest.reader) {
+          logPaths.push(turnRequest.reader.log.path);
+          const checked = await checkReader(
+            selection.name,
+            logPaths,
+            // Read after the provider call, so a prompt the reader rules
+            // cannot parse does not hide a provider failure.
+            requiredGuidance(frozen.prompt),
+            outputs.stdout,
+          );
+          turnReceipts = checked.turn;
+          receipts = checked.conversation;
+        }
+        turns.push({
+          message: sent,
+          ...(supplied?.size && { files: supplied }),
+          ...(turnReceipts !== undefined && { receipts: turnReceipts }),
         });
-      } catch (cause) {
-        if (cause instanceof ProviderTransportError) throw cause;
-        throw new ProviderTransportError(message(cause), { cause });
+
+        onPhase("subject evidence");
+        let output: Awaited<ReturnType<typeof readOutput>>;
+        try {
+          output = await readOutput({
+            lane: selection.name,
+            stdoutPath: outputs.stdout.path,
+          });
+        } catch (cause) {
+          if (cause instanceof ProviderTransportError) throw cause;
+          throw new ProviderTransportError(message(cause), { cause });
+        }
+        subjectCalls.push(output.usage);
+        replies.push(decodeByteString(output.final));
+        for (const warning of output.warnings) {
+          subjectWarnings.push(
+            sessions.length === 1 && totalTurns === 1
+              ? warning
+              : `[${session.id} turn ${turnNumber}] ${warning}`,
+          );
+        }
+        if (turnNumber < totalTurns)
+          conversation = continueConversation(
+            selection.name,
+            conversation,
+            await readRetainedStdout(outputs.stdout.path),
+          );
       }
-      subjectCalls.push(output.usage);
-      priorResponses.push({
-        turnNumber,
-        response: decodeByteString(output.final),
-      });
-      for (const warning of output.warnings) {
-        subjectWarnings.push(`[turn ${turnNumber}] ${warning}`);
-      }
-    } finally {
-      const cleanup = releaseTurnStage;
-      releaseTurnStage = undefined;
-      await cleanup?.();
+
+      if (receipts !== undefined) conversationReceipts.push(receipts);
+      subjectCases.push({ id: session.id, turns });
+      const body =
+        replies.length === 1
+          ? replies[0]!
+          : replies
+              .map((reply, i) => `=== TURN ${i + 1} ===\n${reply}`)
+              .join("\n\n");
+      // A scenario without cases has one unnamed conversation, so its
+      // transcript is that conversation and nothing else.
+      transcript.push(
+        session.id === "s0" && sessions.length === 1
+          ? body
+          : `=== CASE ${session.id} ===\n${body}`,
+      );
+    } catch (cause) {
+      // The case's own failure is the one to report, so a cleanup failure
+      // behind it is dropped.
+      await directoryStage.release().catch(() => {});
+      throw cause;
     }
+    await directoryStage.release();
   }
 
-  await closeStage();
-  const combined =
-    priorResponses
-      .map(
-        ({ turnNumber, response }) => `=== TURN ${turnNumber} ===\n${response}`,
-      )
-      .join("\n\n") + "\n";
   return {
-    ranSubject: firstSubjectResult,
     ...(resolvedModel !== undefined && { resolvedModel }),
     readerReceipts: withReader
-      ? mergeReaderReceipts(subjectTurns.flatMap((turn) => turn.receipts ?? []))
+      ? mergeReaderReceipts(conversationReceipts)
       : undefined,
-    subjectResponse: Buffer.from(encodeByteString(combined)),
+    subjectResponse: Buffer.from(encodeByteString(transcript.join("\n\n"))),
     subjectCalls,
     subjectWarnings,
-    subjectTurns,
+    subjectCases,
   };
 }
 
@@ -1781,7 +1951,7 @@ async function gradeWithRetries(params: {
   frozen: FrozenInputs;
   directory: string;
   stdoutPath: string;
-  subjectOutcome: SubjectTurnOutcome;
+  subjectOutcome: SubjectOutcome;
   capture?: ArtifactStage;
   workspace?: WorkspaceEvidence;
   budget: ReturnType<typeof startLaneBudget>;
@@ -1812,7 +1982,8 @@ async function gradeWithRetries(params: {
     subjectOutcome: {
       subjectResponse,
       subjectWarnings,
-      subjectTurns,
+      subjectCalls,
+      subjectCases,
       readerReceipts,
     },
     capture,
@@ -1825,7 +1996,6 @@ async function gradeWithRetries(params: {
     onPhase,
   } = params;
 
-  let subjectCalls = params.subjectOutcome.subjectCalls;
   const graderCalls: (UsageCounts | undefined)[] = [];
   let evidenceWarnings: string[] = [];
   let ranGrader!: ProviderResult;
@@ -1848,9 +2018,9 @@ async function gradeWithRetries(params: {
       lane: selection.name,
       graderProvider: cross || lane === "agy" ? lane : undefined,
       stdoutPath,
-      ...(subjectResponse !== undefined && { subjectResponse }),
-      ...(subjectWarnings !== undefined && { subjectWarnings }),
-      subjectTurns,
+      subjectResponse,
+      subjectWarnings,
+      subjectCases,
       ...(readerReceipts && { readerReceipts }),
       ...(retryNote !== undefined && { retryNote }),
       ...(capture && { capture: { directory, stage: capture } }),
@@ -1860,9 +2030,6 @@ async function gradeWithRetries(params: {
       }),
     });
     evidenceWarnings = evidence.warnings;
-    // Restaging on retry reads the same single-turn response again.
-    if (graderAttempt === 1 && subjectResponse === undefined)
-      subjectCalls = [evidence.subjectUsage];
     const graderStage = ownStage(evidence.grader, evidence.release);
 
     onPhase("grader preparation");
@@ -2129,7 +2296,7 @@ async function runChunkedScenario(params: {
     // Each chunk receives a fresh timeout budget once it begins executing (after
     // leaving any provider slot queue), preventing queued multi-wave chunks from
     // expiring on a shared category-level clock.
-    const chunkBudget = startLaneBudget(chunkAbort.signal, timeout, deps.now);
+    let chunkBudget = startLaneBudget(chunkAbort.signal, timeout, deps.now);
 
     const invokeChunk = async (
       stage: Omit<ProviderRequest, "signal" | "timeoutMs">,
@@ -2188,15 +2355,10 @@ async function runChunkedScenario(params: {
       localHandles.add(chunkOutputs.readerLog);
       localHandles.add(chunkOutputs.mcpConfig);
 
-      const chunkFrozen = await prepareChunkGradingInput(
-        frozen.subject.packetDir,
-        frozen,
-        chunk,
-        deps.staging,
-      );
-      const chunkSubjectStage = ownLocalStage(
-        chunkFrozen.subject,
-        chunkFrozen.release,
+      const chunkFrozen = prepareChunkGradingInput(frozen, chunk);
+      const sessions = scenarioSessions(
+        chunkFrozen,
+        (position) => chunk.subScenarios[position - 1]!.index,
       );
       const chunkSelection: Selection = {
         ...selection,
@@ -2216,20 +2378,23 @@ async function runChunkedScenario(params: {
       delete chunkSubject.jsonSchema;
       delete chunkSubject.outputSchemaPath;
 
-      const chunkSubjectOutcome = await runSubjectTurns({
+      const chunkSubjectOutcome = await runSubjectSessions({
         parent: chunkAbort.signal,
         selection: chunkSelection,
         subject: chunkSubject,
-        subjectStage: chunkSubjectStage,
         frozen: chunkFrozen,
+        sessions,
         declarations: [],
         directory: chunkDir,
         stdout: chunkOutputs.stdout,
         stderr: chunkOutputs.stderr,
-        budget: chunkBudget,
+        sessionBudget: (index) => {
+          if (index > 0)
+            chunkBudget = startLaneBudget(chunkAbort.signal, timeout, deps.now);
+          return chunkBudget;
+        },
         deps,
         handles: localHandles,
-        closeStage: closeLocalStage,
         invoke: invokeChunk,
         onPhase: (nextPhase) => {
           chunkPhase = nextPhase;

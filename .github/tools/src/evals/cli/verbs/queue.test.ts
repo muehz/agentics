@@ -28,7 +28,6 @@ import { runProvider } from "../../provider/run.ts";
 import { promptInput } from "../../provider/stdin.ts";
 import { probePrompt } from "../../queue/probe.ts";
 import { run as runEntries } from "../../queue/run.ts";
-import { requiredSet } from "../../reader/coverage.ts";
 import { pagesFor } from "../../reader/paging.ts";
 import { clean } from "../../repo/paths.ts";
 import { marker } from "../../repo/root.ts";
@@ -61,7 +60,9 @@ function markReadPages(
   pageBytes: number,
 ): void {
   const records: Record<string, unknown>[] = [{ tool: "start" }];
-  for (const path of requiredSet(prompt)) {
+  // Only a conversation's first message names the skill to read.
+  const target = /read `([^`]+)` in full/.exec(prompt)?.[1];
+  for (const path of target === undefined ? [] : [target]) {
     const bytes = readFileSync(join(packet, ...path.split("/")));
     const sha256 = createHash("sha256").update(bytes).digest("hex");
     const pages = pagesFor(bytes, Buffer.byteLength(path), pageBytes).length;
@@ -215,11 +216,11 @@ test(
                 assert.ok(card.text);
                 answer = card.text;
               } else {
-                assert.match(stdin, /^You are the evaluation subject\. /);
-                assert.ok(stdin.includes("Target: " + asset + " - "));
-                assert.ok(
-                  stdin.includes("Scenario heading: " + scenario + "\n"),
+                assert.doesNotMatch(
+                  stdin,
+                  /evaluation subject|Scenario heading/,
                 );
+                assert.equal(req.reader?.role, "session");
                 assert.ok(req.reader);
                 if (req.model === failedModel && scenario === "happy")
                   exitCode = 16;
@@ -416,12 +417,9 @@ test(
         (scenario === "happy"
           ? happyStages
           : scenario === "edge"
-            ? // handoff's edge heading splits into chunk-01 (1 turn + grader)
-              // and chunk-02 (2 turns + grader).
-              (["subject", "grader", "subject", "subject", "grader"] as const)
-            : scenario === "adversarial"
-              ? (["subject", "subject", "grader"] as const)
-              : (["subject", "grader"] as const)
+            ? // handoff's edge heading splits into two chunks, each graded.
+              (["subject", "grader", "grader"] as const)
+            : (["subject", "grader"] as const)
         ).map((stage) => ({
           entry,
           attempt: "attempt-" + attempt,
@@ -445,16 +443,26 @@ test(
       a: { scenario: string; stage: string },
       b: { scenario: string; stage: string },
     ) => a.scenario.localeCompare(b.scenario) || a.stage.localeCompare(b.stage);
+    // How many subject calls a scenario takes follows from its cases and
+    // their turns, so they count once per scenario here.
+    const subjects = new Set<string>();
+    const stages = calls.filter(({ entry, attempt, scenario, stage }) => {
+      if (stage !== "subject") return true;
+      const key = [entry, attempt, scenario].join("\0");
+      if (subjects.has(key)) return false;
+      subjects.add(key);
+      return true;
+    });
     let offset = 0;
     for (const attempt of expectedAttempts) {
       const end = offset + attempt.length;
       assert.deepEqual(
-        calls.slice(offset, end).sort(byScenarioAndStage),
+        stages.slice(offset, end).sort(byScenarioAndStage),
         attempt.sort(byScenarioAndStage),
       );
       offset = end;
     }
-    assert.equal(calls.length, offset);
+    assert.equal(stages.length, offset);
     const firstFailure = join(out, first, "attempt-1", "happy");
     const secondFailure = join(out, second, "attempt-1", "happy");
     assert.ok(existsSync(join(firstFailure, "claude.grader.stdout.txt")));

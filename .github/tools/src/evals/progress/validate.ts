@@ -33,6 +33,7 @@ export const PROGRESS_EVENTS: Readonly<Record<string, EventShape>> = {
   "lane.end": {
     required: { ...laneFields, outcome: "outcome", durationMs: "integer" },
   },
+  warning: { required: { message: "string" } },
   retry: {
     required: { entry: "string", attempt: "integer", reason: "class" },
   },

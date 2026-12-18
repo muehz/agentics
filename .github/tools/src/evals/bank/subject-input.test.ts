@@ -7,9 +7,11 @@ import {
   declaredTitleMap,
   formatSubjectInput,
   parseSubjectInput,
+  sliceSubjectInput,
   subjectInputPath,
 } from "./subject-input.ts";
 import { compareServedInput, deriveSubjectInput } from "./subject-migration.ts";
+import { caseSessions } from "./sessions.ts";
 import { renderSubjectBankForTurn } from "./subject.ts";
 
 const bank = [
@@ -120,15 +122,25 @@ test("each chunk is served only its own cases", () => {
   assert.doesNotMatch(calls[1]!.turns.join("\n"), /First|Third/);
 });
 
-test("a case's alone text is served only when no case in its call has a second turn", () => {
-  const calls = servedCalls(bank, "happy", 1, input)!;
-  assert.equal(
-    calls[2]!.turns[0],
-    "## happy\n\n### Third\n\nThe user says:\n\n```\nClose the report.\n```\n",
+test("a case with declared turns is served from them, not from its alone text", () => {
+  for (const chunkSize of [0, 1]) {
+    const served = servedCalls(bank, "happy", chunkSize, input)!
+      .flatMap((call) => call.turns)
+      .join("\n");
+    assert.match(served, /Close the report\./);
+    assert.doesNotMatch(served, /The user says/);
+  }
+});
+
+test("a case with alone text and no declared turns is served that text", () => {
+  const only = parseSubjectInput(
+    "%% scenario happy\n%% case\n### Only\n%% alone\nThe user says hello.\n",
   );
-  const whole = servedCalls(bank, "happy", 0, input)!;
-  assert.match(whole[0]!.turns[0]!, /#### Turn 1\n\n```\nClose the report\./);
-  assert.doesNotMatch(whole[0]!.turns[0]!, /The user says/);
+  const parsed = declaredScenarioTurns("## happy\n### Only\n", "happy", only)!;
+  assert.equal(
+    renderSubjectBankForTurn(parsed, 1),
+    "## happy\n\n### Only\n\nThe user says hello.\n",
+  );
 });
 
 test("independent conversations keep their own text and end separately", () => {
@@ -332,4 +344,249 @@ test("negative: a subject input file has no bank left behind", () => {
   const banks = new Set(readdirSync(dir));
   for (const name of readdirSync(new URL("subjects/", dir)))
     assert.ok(banks.has(name), `subjects/${name} has no bank`);
+});
+
+const withFiles = `%% scenario happy
+
+%% case
+
+### First
+
+Look at the schema.
+
+%% file config/schema.ts
+
+\`\`\`ts
+export const tiers = ["free", "paid"];
+\`\`\`
+
+%% unsupplied CLAUDE.md
+
+The case is about a tool that reads it.
+
+%% case
+
+### Second
+
+Fixture: the report exists.
+
+%% file docs/report.md
+
+~~~~md
+# Report
+
+\`\`\`sh
+npm test
+\`\`\`
+~~~~
+
+%% turn
+
+Open the report.
+
+%% turn
+
+Now read the appendix.
+
+%% file docs/appendix.md
+
+\`\`\`md
+Retention is 30 days.
+\`\`\`
+
+%% case
+
+### Third
+
+Close the report.
+`;
+
+function sessionsFor(text: string) {
+  return caseSessions(
+    declaredScenarioTurns(bank, "happy", parseSubjectInput(text))!,
+  );
+}
+
+test("a case is told the path of each file it supplies, not the contents", () => {
+  const [first] = sessionsFor(withFiles);
+  assert.deepEqual(first!.messages, [
+    "<context>\nFiles in the working directory: `config/schema.ts`\n</context>\n\nLook at the schema.",
+  ]);
+  assert.deepEqual(
+    [...first!.files![0]!],
+    [["config/schema.ts", 'export const tiers = ["free", "paid"];\n']],
+  );
+});
+
+test("a file supplied with a later turn is neither named nor supplied before that turn", () => {
+  const second = sessionsFor(withFiles)[1]!;
+  assert.doesNotMatch(second.messages[0]!, /appendix/);
+  assert.match(second.messages[0]!, /working directory: `docs\/report\.md`/);
+  assert.match(
+    second.messages[1]!,
+    /Files in the working directory: `docs\/appendix\.md`/,
+  );
+  assert.deepEqual(
+    second.files!.map((files) => [...files.keys()]),
+    [["docs/report.md"], ["docs/appendix.md"]],
+  );
+});
+
+test("negative: a case that supplies no files is told of none", () => {
+  const third = sessionsFor(withFiles)[2]!;
+  assert.equal(third.files, undefined);
+  assert.doesNotMatch(third.messages.join("\n"), /working directory/);
+});
+
+test("a fenced file keeps the code fences inside it", () => {
+  assert.equal(
+    sessionsFor(withFiles)[1]!.files![0]!.get("docs/report.md"),
+    "# Report\n\n```sh\nnpm test\n```\n",
+  );
+});
+
+test("a chunk keeps its own cases' files and drops the others'", () => {
+  const slice = sliceSubjectInput(parseSubjectInput(withFiles), "happy", [2]);
+  const [unit] = slice.get("happy")!.cases;
+  assert.equal(slice.get("happy")!.cases.length, 1);
+  assert.deepEqual(
+    unit!.files!.map((file) => file.path),
+    ["docs/report.md"],
+  );
+});
+
+test("each independent conversation in a case gets the case's files", () => {
+  const sessions = sessionsFor(`%% scenario happy
+%% case
+### First
+%% file notes.md
+\`\`\`
+kept
+\`\`\`
+%% independent
+%% turn
+Leg A.
+%% independent
+%% turn
+Leg B.
+%% case
+### Second
+Open the report.
+%% case
+### Third
+Close the report.
+`);
+  assert.deepEqual(
+    sessions.slice(0, 2).map((s) => [s.id, [...s.files![0]!.keys()]]),
+    [
+      ["s1.1", ["notes.md"]],
+      ["s1.2", ["notes.md"]],
+    ],
+  );
+});
+
+test("a case served as its alone text is supplied its files with it", () => {
+  const [first] = sessionsFor(`%% scenario happy
+%% case
+### First
+%% file notes.md
+\`\`\`
+kept
+\`\`\`
+%% alone
+Start, on one line.
+%% case
+### Second
+Open the report.
+%% case
+### Third
+Close the report.
+`);
+  assert.match(first!.messages[0]!, /`notes\.md`[\s\S]*Start, on one line\./);
+  assert.deepEqual([...first!.files![0]!.keys()], ["notes.md"]);
+});
+
+test("directive lines inside a supplied file are file contents", () => {
+  const text = `%% scenario happy
+%% case
+### First
+%% file docs/format.md
+\`\`\`\`md
+An example:
+
+%% case
+
+\`\`\`
+%% turn
+\`\`\`
+\`\`\`\`
+%% turn
+Read the format.
+`;
+  const input = parseSubjectInput(text);
+  const [unit] = input.get("happy")!.cases;
+  assert.equal(input.get("happy")!.cases.length, 1);
+  assert.equal(
+    unit!.files![0]!.content,
+    "An example:\n\n%% case\n\n```\n%% turn\n```\n",
+  );
+  assert.deepEqual(parseSubjectInput(formatSubjectInput(input)), input);
+});
+
+const head = "%% scenario happy\n%% case\n### First\n";
+for (const [name, text, problem] of [
+  ["a file without a fenced block", `${head}%% file a.md\nloose`, /one fenced/],
+  [
+    "a file holding two fenced blocks",
+    `${head}%% file a.md\n\`\`\`\none\n\`\`\`\n\`\`\`\ntwo\n\`\`\``,
+    /one fenced/,
+  ],
+  [
+    "a file path that leaves the case",
+    `${head}%% file ../a.md\n\`\`\`\nx\n\`\`\``,
+    /not a portable relative path/,
+  ],
+  [
+    "an absolute file path",
+    `${head}%% file /a.md\n\`\`\`\nx\n\`\`\``,
+    /not a portable relative path/,
+  ],
+  [
+    "a file under the evaluated skill's directory",
+    `${head}%% file skills/docs/SKILL.md\n\`\`\`\nx\n\`\`\``,
+    /holds the evaluated skill/,
+  ],
+  [
+    "a path declared twice in one case",
+    `${head}%% file a.md\n\`\`\`\nx\n\`\`\`\n%% file A.md\n\`\`\`\ny\n\`\`\``,
+    /declared twice/,
+  ],
+  [
+    "a path both supplied and unsupplied",
+    `${head}%% file a.md\n\`\`\`\nx\n\`\`\`\n%% unsupplied a.md\nno`,
+    /declared twice/,
+  ],
+  [
+    "an unsupplied path without a reason",
+    `${head}%% unsupplied a.md`,
+    /reason/,
+  ],
+  [
+    "a file after the alone text",
+    `${head}%% alone\nwhole\n%% file a.md\n\`\`\`\nx\n\`\`\``,
+    /before %% alone/,
+  ],
+  [
+    "a file before any case",
+    "%% scenario happy\n%% file a.md\n```\nx\n```",
+    /before any %% case/,
+  ],
+] as const)
+  test(`negative: ${name} is refused`, () => {
+    assert.throws(() => parseSubjectInput(text), problem);
+  });
+
+test("formatting a file with supplied files and parsing it again is lossless", () => {
+  const input = parseSubjectInput(withFiles);
+  assert.deepEqual(parseSubjectInput(formatSubjectInput(input)), input);
 });

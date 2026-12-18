@@ -395,7 +395,8 @@ on `main` updates only on a push that runs every shard.
   the launcher, and the dispatch smoke, and leaves the module tests to `go-suite`. The skills leg also tests the code
   examples in forge's MCP security checklist and checks synthetic eval vectors against both the offline rules and the
   trusted in-repo CLI. On every PR, including forks and asset-only changes, Skills fetches the merge and its parents. It
-  verifies the merge ID and first parent against the event and rejects new tolerated rows by full row, path and
+  verifies the merge ID against the event and requires the first parent to be the event base or, on an upper layer of a
+  PR stack, a merge of the event base. It rejects new tolerated rows relative to that first parent by full row, path and
   occurrence count. Unavailable history fails the audit. Maintainers still run full validation locally.
 
     **Check / Manifests** runs on every Validate event, including fork and docs-only PRs, with read-only contents

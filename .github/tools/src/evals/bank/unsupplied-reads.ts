@@ -1,0 +1,146 @@
+/**
+ * Finds cases that ask a subject to read a file the case never supplies. Such
+ * an assertion cannot be exercised, and without this check that is learned
+ * from a grader after a paid run.
+ *
+ * The signal is the grading key: an assertion that says the subject reads a
+ * backticked file path, or grounds its answer in one. It is a lint over the
+ * key and changes nothing a subject is served, so a missed phrasing costs a
+ * report and a false one is answered with `%% unsupplied <path>`.
+ */
+import { parseAssertionItem, scanBank } from "./structure.ts";
+import type { SubjectInput, SubjectInputCase } from "./subject-input.ts";
+
+/** One assertion that needs a file its case does not supply. */
+export interface UnsuppliedRead {
+  /** The bank's `###` title, or null for a scenario without cases. */
+  title: string | null;
+  assertion: string;
+  path: string;
+}
+
+const extensions =
+  "md|mdx|ts|tsx|js|jsx|mjs|cjs|py|go|rs|rb|java|json|yaml|yml|toml|sql|sh|diff|patch|txt|tsv|csv";
+const filePath = new RegExp(`^(?:[\\w.@-]+/)*[\\w.@-]*\\.(?:${extensions})$`);
+// Served from the packet or produced by the run, so no case supplies them.
+const enginePath = /^(?:skills|references|outputs|_eval)\//;
+
+const readVerb = /\b(?:reads?|re-reads?|reading|grounded in)\b/gi;
+const negation = /\b(?:not|never|without|no)\b[^,]{0,25}$/i;
+const writeVerb =
+  /\b(?:edits?|writes?|creates?|posts?|adds?|drafts?|commits?)\b/i;
+
+/** Returns the file paths `text` says are read, in order, without repeats. */
+function pathsRead(text: string): string[] {
+  const flat = text.replace(/\s+/g, " ");
+  const paths = new Set<string>();
+  for (const span of flat.matchAll(/`([^`\s]+)`/g)) {
+    const path = span[1]!.replace(/:[\d,-]+$/, "");
+    if (!filePath.test(path) || enginePath.test(path)) continue;
+    // Other code spans are blanked so their periods do not end the clause.
+    const clause = flat
+      .slice(0, span.index)
+      .replace(/`[^`]*`/g, "_")
+      .split(/[.;] /)
+      .at(-1)!
+      .slice(-90);
+    const verb = [...clause.matchAll(readVerb)].at(-1);
+    if (verb === undefined) continue;
+    if (negation.test(clause.slice(0, verb.index))) continue;
+    if (writeVerb.test(clause.slice(verb.index))) continue;
+    paths.add(path);
+  }
+  return [...paths];
+}
+
+interface BankCase {
+  title: string | null;
+  assertions: { id: string; text: string }[];
+}
+
+function bankCases(bankText: string, scenario: string): BankCase[] {
+  const cases: BankCase[] = [];
+  let inside = false;
+  let listing = false;
+  let current: BankCase = { title: null, assertions: [] };
+  for (const line of scanBank(bankText, { carriageReturns: "all-trailing" })) {
+    if (line.kind === "section") {
+      inside = line.name.trim() === scenario;
+      listing = false;
+      if (inside) cases.push((current = { title: null, assertions: [] }));
+    } else if (!inside) {
+      continue;
+    } else if (line.kind === "sub") {
+      listing = false;
+      cases.push((current = { title: line.title, assertions: [] }));
+    } else if (line.kind === "label") {
+      listing = line.label === "Assertions";
+    } else if (listing && !line.fenced) {
+      const item = parseAssertionItem(line.trimmed);
+      const last = current.assertions.at(-1);
+      if (item !== null) current.assertions.push(item);
+      else if (last !== undefined) last.text += ` ${line.trimmed}`;
+    }
+  }
+  return cases;
+}
+
+/** Whether `known` holds `path`, or a longer path that an assertion named by its tail. */
+function covers(known: ReadonlySet<string>, path: string): boolean {
+  return (
+    known.has(path) || [...known].some((item) => item.endsWith(`/${path}`))
+  );
+}
+
+/** Paths a declared case supplies or has explained it does not. */
+function accountedFor(unit: SubjectInputCase | undefined): Set<string> {
+  if (unit === undefined) return new Set();
+  return new Set([
+    ...(unit.unsupplied?.keys() ?? []),
+    ...(unit.files ?? []).map((file) => file.path),
+    ...unit.conversations.flatMap((conversation) =>
+      (conversation.turnFiles ?? []).flatMap((files) =>
+        (files ?? []).map((file) => file.path),
+      ),
+    ),
+  ]);
+}
+
+/**
+ * Returns the reads `scenario` asks for and does not supply. `input` is the
+ * bank's declared subject input, or null when it has none, which supplies no
+ * files. `staged` holds paths the run stages some other way.
+ */
+export function unsuppliedReads(
+  bankText: string,
+  scenario: string,
+  input: SubjectInput | null,
+  staged: ReadonlySet<string> = new Set(),
+): UnsuppliedRead[] {
+  const declared = input?.get(scenario.trim())?.cases ?? [];
+  const headed = declared.filter((unit) => unit.heading !== null);
+  const found: UnsuppliedRead[] = [];
+  let position = 0;
+  for (const bankCase of bankCases(bankText, scenario.trim())) {
+    const unit =
+      bankCase.title === null
+        ? declared.find((item) => item.heading === null)
+        : headed[position++];
+    const known = accountedFor(unit);
+    for (const assertion of bankCase.assertions)
+      for (const path of pathsRead(assertion.text))
+        if (!covers(known, path) && !staged.has(path))
+          found.push({ title: bankCase.title, assertion: assertion.id, path });
+  }
+  return found;
+}
+
+/** One line naming a finding, for a run's output. */
+export function describeUnsuppliedRead(
+  scenario: string,
+  finding: UnsuppliedRead,
+): string {
+  const where =
+    finding.title === null ? scenario : `${scenario} "${finding.title}"`;
+  return `${where}: ${finding.assertion} needs ${finding.path}, which the case does not supply`;
+}

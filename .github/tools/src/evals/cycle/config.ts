@@ -402,6 +402,7 @@ export type SymlinkCreator = (
 
 /** Observational phase milestone emitted during a cycle run. */
 export type CycleMilestone =
+  | { kind: "unsupplied-reads"; warnings: readonly string[] }
   | {
       kind: "packets-staged";
       scenarios: number;

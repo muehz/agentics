@@ -24,6 +24,7 @@ export async function run(
   const prepared = await prepareWorkspace(argv, io, deps);
   if (typeof prepared === "number") return prepared;
   const {
+    configuration,
     smoke,
     fixture,
     hostRepoRoot,
@@ -33,7 +34,6 @@ export async function run(
     timeout,
     selections,
   } = prepared;
-  const configuration = "with_skill";
   const stdout = (line: string) =>
     io.stdout.write(encodeByteString(line + "\n"));
   stdout(

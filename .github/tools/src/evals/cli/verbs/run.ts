@@ -12,7 +12,12 @@ import { message } from "../../platform/error-message.ts";
 import { nodeFsPath } from "../../platform/fs-path.ts";
 import { encodeByteString } from "../../encoding/byte-string.ts";
 import { terminalLiteral } from "../../encoding/text.ts";
-import { executionOutcome, type ProgressLane } from "../../progress/events.ts";
+import { unsuppliedReadWarnings } from "../../run/unsupplied-read-warnings.ts";
+import {
+  executionOutcome,
+  warning as warningEvent,
+  type ProgressLane,
+} from "../../progress/events.ts";
 import { addProgressFlag } from "../../progress/flag.ts";
 import { startProgressSession } from "../../progress/session.ts";
 import type { openProgress as openSink } from "../../progress/sink.ts";
@@ -147,9 +152,15 @@ export async function runLaunch(
     return fail(`prepare outputs: ${message(cause)}`);
   }
 
+  const warnings = await unsuppliedReadWarnings(packet.value);
+  const target = progress();
+  // `--progress -` makes stderr a JSONL stream, which carries them as events.
+  if (target !== "-")
+    for (const text of warnings)
+      stderr(`evals run: warning: ${terminalLiteral(text)}\n`);
+
   // The lane reads the prompt from its frozen packet.
   const legacyPrompt = new Uint8Array();
-  const target = progress();
   if (target === "") {
     const results = await launch(
       io.signal,
@@ -181,6 +192,7 @@ export async function runLaunch(
     },
     ...(deps.openProgress === undefined ? {} : { open: deps.openProgress }),
   });
+  for (const text of warnings) session.emit(warningEvent({ message: text }));
   const lanes: LaneProgress = {
     scenario,
     configuration: "packet",

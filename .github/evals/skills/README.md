@@ -6,7 +6,8 @@ that a runner improvised a different test.
 
 What the eval subject is served is written separately, in `subjects/<skill>.md`
 ([declared subject input](../../tools/src/evals/docs/ENGINE.md#declared-subject-input)). The bank is the grader's key. A
-pull request that changes a case's setup, facts or user messages changes both files.
+pull request that changes a case's setup, facts or user messages changes both files. Files a case supplies for the
+subject to read are [declared only in that file](../../tools/src/evals/docs/ENGINE.md#files-a-case-supplies).
 
 This file is the bank contract. The rules come from two decision records:
 [0022](../../../docs/adr/0022-eval-strategy.md) decides what a bank may assert and when it changes, and

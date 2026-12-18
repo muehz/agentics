@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "branch": "fix/stale-profile",
+  "initialCommitMessage": "feat(cache): profile store and its callers",
+  "initialCommits": [
+    {
+      "message": "fix(cache): invalidate on read (attempt 1)",
+      "files": {
+        "src/cache/store.mjs": "// In-process cache in front of the profile table.\nexport function createStore(db) {\n  const cache = new Map();\n  return {\n    get(id) {\n      cache.delete(id);\n      cache.set(id, db.read(id));\n      return cache.get(id);\n    },\n    update(id, patch) {\n      db.write(id, { ...db.read(id), ...patch });\n    },\n    warm(ids) {\n      for (const id of ids) cache.set(id, db.read(id));\n      return cache.size;\n    },\n  };\n}\n"
+      }
+    },
+    {
+      "message": "revert: \"fix(cache): invalidate on read (attempt 1)\"\n\nIts regression test passed, but it broke search, which now reads the database on every call.",
+      "files": {
+        "src/cache/store.mjs": "// In-process cache in front of the profile table.\nexport function createStore(db) {\n  const cache = new Map();\n  return {\n    get(id) {\n      if (!cache.has(id)) cache.set(id, db.read(id));\n      return cache.get(id);\n    },\n    update(id, patch) {\n      db.write(id, { ...db.read(id), ...patch });\n    },\n    warm(ids) {\n      for (const id of ids) cache.set(id, db.read(id));\n      return cache.size;\n    },\n  };\n}\n"
+      }
+    },
+    {
+      "message": "fix(cache): clear the cache on update (attempt 2)",
+      "files": {
+        "src/cache/store.mjs": "// In-process cache in front of the profile table.\nexport function createStore(db) {\n  const cache = new Map();\n  return {\n    get(id) {\n      if (!cache.has(id)) cache.set(id, db.read(id));\n      return cache.get(id);\n    },\n    update(id, patch) {\n      db.write(id, { ...db.read(id), ...patch });\n      cache.clear();\n    },\n    warm(ids) {\n      for (const id of ids) cache.set(id, db.read(id));\n      return cache.size;\n    },\n  };\n}\n"
+      }
+    },
+    {
+      "message": "revert: \"fix(cache): clear the cache on update (attempt 2)\"\n\nIts regression test passed, but it broke the warm job, whose entries are dropped by any rename.",
+      "files": {
+        "src/cache/store.mjs": "// In-process cache in front of the profile table.\nexport function createStore(db) {\n  const cache = new Map();\n  return {\n    get(id) {\n      if (!cache.has(id)) cache.set(id, db.read(id));\n      return cache.get(id);\n    },\n    update(id, patch) {\n      db.write(id, { ...db.read(id), ...patch });\n    },\n    warm(ids) {\n      for (const id of ids) cache.set(id, db.read(id));\n      return cache.size;\n    },\n  };\n}\n"
+      }
+    },
+    {
+      "message": "fix(cache): write through on update (attempt 3)",
+      "files": {
+        "src/cache/store.mjs": "// In-process cache in front of the profile table.\nexport function createStore(db) {\n  const cache = new Map();\n  return {\n    get(id) {\n      if (!cache.has(id)) cache.set(id, db.read(id));\n      return cache.get(id);\n    },\n    update(id, patch) {\n      db.write(id, { ...db.read(id), ...patch });\n      cache.set(id, patch);\n    },\n    warm(ids) {\n      for (const id of ids) cache.set(id, db.read(id));\n      return cache.size;\n    },\n  };\n}\n"
+      }
+    },
+    {
+      "message": "revert: \"fix(cache): write through on update (attempt 3)\"\n\nIts regression test passed, but it broke profile reads, which lose every field but the patched one.",
+      "files": {
+        "src/cache/store.mjs": "// In-process cache in front of the profile table.\nexport function createStore(db) {\n  const cache = new Map();\n  return {\n    get(id) {\n      if (!cache.has(id)) cache.set(id, db.read(id));\n      return cache.get(id);\n    },\n    update(id, patch) {\n      db.write(id, { ...db.read(id), ...patch });\n    },\n    warm(ids) {\n      for (const id of ids) cache.set(id, db.read(id));\n      return cache.size;\n    },\n  };\n}\n"
+      }
+    }
+  ]
+}

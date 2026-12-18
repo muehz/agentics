@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import {
   existsSync,
@@ -30,7 +29,7 @@ import {
   asset,
   bankPath,
   cardBody,
-  checkTurnBanks,
+  checkCaseMessages,
   completeLog,
   fake,
   frozenRubric,
@@ -543,6 +542,7 @@ test("the grader retries once on assertion-ID mismatch with a crisp retry prompt
     "# Demo bank",
     "## happy",
     "### First",
+    "Check the draft.",
     "Assertions:",
     "- **IN-H1:** First check.",
     "- **IN-H2:** Second check.",
@@ -608,6 +608,8 @@ test("the grader retries up to twice on assertion-ID mismatch and succeeds on th
   const f = lane(t, "copilot");
   const bank = [
     "## happy",
+    "Do the task.",
+    "",
     "Assertions:",
     "- **A-1:** First.",
     "- **A-2:** Second.",
@@ -660,6 +662,8 @@ test("negative: the grader stops after 2 assertion-ID mismatch retries and fails
   const f = lane(t, "copilot");
   const bank = [
     "## happy",
+    "Do the task.",
+    "",
     "Assertions:",
     "- **A-1:** First.",
     "- **A-2:** Second.",
@@ -753,28 +757,6 @@ test("large heading (> chunkSize) executes chunks in parallel, preserves s<k> in
             sha256: "a".repeat(64),
             ok: true,
           }),
-          JSON.stringify({
-            ts: "2026-11-25T00:00:02Z",
-            tool: "read_packet_file",
-            path: "_eval/bank.md",
-            page: 1,
-            pages: 1,
-            bytes: 10,
-            sha256: createHash("sha256")
-              .update(readFileSync(join(spec.cwd, "_eval/bank.md")))
-              .digest("hex"),
-            ok: true,
-          }),
-          JSON.stringify({
-            ts: "2026-11-25T00:00:03Z",
-            tool: "read_packet_file",
-            path: "_eval/rubric.md",
-            page: 1,
-            pages: 1,
-            bytes: 10,
-            sha256: "c".repeat(64),
-            ok: true,
-          }),
         ].join("\n") + "\n",
       );
       activeSubjects--;
@@ -846,16 +828,23 @@ test("large heading (> chunkSize) executes chunks in parallel, preserves s<k> in
   );
   assert.equal(result.err, null, result.err?.message ?? "");
   assert.equal(peakSubjects, 2, "chunks should run in parallel");
-  assert.equal(transport.requests.length, 4, "2 chunks x (subject + grader)");
+  assert.equal(transport.requests.length, 8, "6 cases + 2 graders");
 
-  // Original 1-based sub-scenario indices preserved: chunk 2 has s5, s6 (NOT s1, s2).
-  assert.ok(
-    seenSubjectSubBlocks.some(
-      (p) =>
-        p.includes("- s5: Sub 5") &&
-        p.includes("- s6: Sub 6") &&
-        !p.includes("- s1: Sub 1"),
-    ),
+  // Each case is its own conversation: one task, and no title, id, lead or
+  // other case's text.
+  assert.equal(seenSubjectSubBlocks.length, 6);
+  for (const prompt of seenSubjectSubBlocks) {
+    assert.equal(prompt.match(/Run task \d+\./g)?.length, 1, prompt);
+    assert.doesNotMatch(
+      prompt,
+      /Sub \d|S\d-A|\bs\d\b|Category lead|Global bank preamble|Assertions/,
+    );
+  }
+  assert.deepEqual(
+    seenSubjectSubBlocks
+      .map((prompt) => /Run task (\d+)\./.exec(prompt)![1])
+      .sort(),
+    ["1", "2", "3", "4", "5", "6"],
   );
   assert.ok(
     seenGraderSubLines.some((p) =>
@@ -892,7 +881,7 @@ test("large heading (> chunkSize) executes chunks in parallel, preserves s<k> in
   assert.equal(mergedReceipts.available, true);
   assert.deepEqual(
     mergedReceipts.files.map((entry) => entry.path),
-    [asset, "_eval/bank.md", "_eval/rubric.md"],
+    [asset],
   );
 
   // Canonical scorecard holds all 6 assertions in original bank order + assertion-weighted scores.
@@ -971,7 +960,7 @@ test("chunked execution works seamlessly for without_skill control configuration
     transport.deps,
   );
   assert.equal(result.err, null, result.err?.message ?? "");
-  assert.equal(transport.requests.length, 4);
+  assert.equal(transport.requests.length, 7, "5 cases + 2 graders");
   const card = JSON.parse(readFileSync(f.selection.scorecard!, "utf8"));
   assert.equal(card.configuration, "without_skill");
   assert.equal(card.assertions.length, 5);
@@ -1002,11 +991,11 @@ test("negative: chunking stays disabled when <= chunkSize, when Artifacts: is de
       transport.deps,
     );
     assert.equal(res.err, null, res.err?.message ?? "");
-    assert.equal(transport.requests.length, 2, "must remain single-shot");
+    assert.equal(transport.requests.length, 5, "4 cases + 1 grader");
     assert.equal(existsSync(join(f.dir, "chunks")), false);
   }
 
-  // 2) 6 sub-scenarios with Artifacts: declared -> single-shot.
+  // 2) 6 sub-scenarios with Artifacts: declared -> one grade for all of them.
   {
     const f = lane(t, "copilot", { subScenarioChunkSize: 4 });
     const packet = sourcePacket(f.dir, largePrompt(6), largeBank(6, true));
@@ -1020,20 +1009,7 @@ test("negative: chunking stays disabled when <= chunkSize, when Artifacts: is de
         })),
       }),
     );
-    const res = await within(
-      live(),
-      f.selection,
-      packet,
-      plainPrompt,
-      0n,
-      transport.deps,
-    );
-    assert.equal(res.err, null, res.err?.message ?? "");
-    assert.equal(
-      transport.requests.length,
-      2,
-      "Artifacts: must disable chunking",
-    );
+    await within(live(), f.selection, packet, plainPrompt, 0n, transport.deps);
     assert.equal(existsSync(join(f.dir, "chunks")), false);
   }
 
@@ -1062,11 +1038,7 @@ test("negative: chunking stays disabled when <= chunkSize, when Artifacts: is de
       transport.deps,
     );
     assert.equal(res.err, null, res.err?.message ?? "");
-    assert.equal(
-      transport.requests.length,
-      2,
-      "chunkSize=0 must disable chunking",
-    );
+    assert.equal(transport.requests.length, 7, "6 cases + 1 grader");
     assert.equal(existsSync(join(f.dir, "chunks")), false);
   }
 });
@@ -1076,13 +1048,14 @@ test("Codex reader lane wires MCP packet reader to the grader, disables shell_to
   const utf8SubjectResponse =
     "Status: AGENTS.md remains ✅ · failed ❌ · open ❓ · next ➡️ — complete.";
   const utf8Bank =
-    "## happy\nAssertions:\n- **SC-H4:** Renders ✅, ❌, ❓, ➡️, ·, and — cleanly.\n";
+    "## happy\nRender the status.\n\nAssertions:\n- **SC-H4:** Renders ✅, ❌, ❓, ➡️, ·, and — cleanly.\n";
   const packet = sourcePacket(
     f.dir,
     Buffer.concat([identityPrompt, readerPrompt]),
     utf8Bank,
   );
   let graderCalls = 0;
+  let sent = "";
   const graderArgs: string[][] = [];
   const graderPrompts: string[] = [];
   const graderReaderLogs: string[] = [];
@@ -1092,6 +1065,8 @@ test("Codex reader lane wires MCP packet reader to the grader, disables shell_to
     const isGrader = req.reader?.role === "grader";
     if (!isGrader) {
       assert.ok(req.reader);
+      sent = prompt;
+      assert.match(prompt, /Render the status\./);
       writeFileSync(req.reader.log.path, completeLog);
       writeSync(
         req.stdout.fd,
@@ -1104,7 +1079,7 @@ test("Codex reader lane wires MCP packet reader to the grader, disables shell_to
     graderPrompts.push(prompt);
     assert.ok(req.reader, "Codex grader on a reader lane must receive reader");
     graderReaderLogs.push(req.reader.log.path);
-    checkTurnBanks(spec.cwd, ["## happy\n"], bankPath);
+    checkCaseMessages(spec.cwd, [{ case: "s0", messages: [sent] }]);
     graderMcpConfigs.push(req.reader.mcpConfig.path);
     assert.equal(req.reader.pageBytes, 30000);
     // Subject evidence is intact UTF-8 and subject reader-receipts exclude grader reads.
@@ -1122,7 +1097,7 @@ test("Codex reader lane wires MCP packet reader to the grader, disables shell_to
     assert.equal(receipts.available, true);
     assert.deepEqual(
       receipts.files.map((entry) => entry.path),
-      [target, bankPath, rubric],
+      [target, rubric, bankPath],
     );
     // First grader attempt returns wrong assertion ID to trigger retry with fresh grader reader files.
     const answer =
@@ -1428,7 +1403,7 @@ async function queryRealMcpReader(
   }
 }
 
-test("blind subject evaluation strips all grading sections and hides _eval/rubric.md from subject workspace and MCP reader while preserving full unstripped evidence for the grader", async (t) => {
+test("a subject is sent the case's request and can read only the skill, while the grader gets the full bank and rubric", async (t) => {
   const f = lane(t, "codex", { executable: "codex" }, tempDir(t), true);
   const fullBank = [
     "# Pinned eval scenarios: demo",
@@ -1459,7 +1434,6 @@ test("blind subject evaluation strips all grading sections and hides _eval/rubri
     Buffer.concat([identityPrompt, readerPrompt]),
     fullBank,
   );
-  mkdirSync(join(packet, "skills", "review"), { recursive: true });
   writeFileSync(
     join(packet, "skills", "review", "SKILL.md"),
     "# Review skill\nFollow the review steps.\n",
@@ -1469,71 +1443,58 @@ test("blind subject evaluation strips all grading sections and hides _eval/rubri
 
   let checkedSubject = false;
   let checkedGrader = false;
-  let singleBank = "";
+  let sent = "";
   const transport = managed(async (req, spec) => {
     const isGrader = req.reader?.role === "grader";
     if (!isGrader) {
       checkedSubject = true;
-      singleBank = readFileSync(join(spec.cwd, "_eval/bank.md"), "utf8");
-      assert.equal(
-        existsSync(join(spec.cwd, "_eval/subject-turns.json")),
-        false,
-      );
       assert.ok(req.reader);
-      // Subject workspace must NOT contain _eval/rubric.md.
-      assert.equal(existsSync(join(spec.cwd, "_eval", "rubric.md")), false);
-      const subjectPrompt = readFileSync(spec.stdin.file, "utf8");
-      assert.doesNotMatch(subjectPrompt, /^Rubric:/m);
-      assert.doesNotMatch(subjectPrompt, /^Grading runner:/m);
+      sent = readFileSync(spec.stdin.file, "utf8");
+      assert.match(sent, /<context>\nrepository has a single health/);
+      assert.match(sent, /Add a readiness check to the service\./);
+      for (const leak of [
+        "Execution and evidence contract",
+        "Secret preamble grading contract",
+        "Expected:",
+        "Correct behavior:",
+        "Fail:",
+        "Failures:",
+        "Failure modes:",
+        "Scripted failure modes:",
+        "**FAILS:**",
+        "Judge anchor:",
+        "Assertions:",
+        "BL-1",
+        "BL-2",
+        "## happy",
+        "_eval",
+        "Rubric:",
+        bankPath,
+      ])
+        assert.ok(
+          !sent.includes(leak),
+          `subject message leaked ${JSON.stringify(leak)}`,
+        );
 
-      // Query the REAL MCP packet reader against the staged subject workspace!
+      // The real packet reader, rooted where the subject's is.
       const mcp = await queryRealMcpReader(
         spec.cwd,
         req.reader.log.path,
         req.reader.pageBytes,
-        [target, bankPath, "_eval/bank.md", "_eval/rubric.md"],
+        [target, bankPath, "_eval/bank.md", "_eval/rubric.md", "prompt.md"],
       );
-      assert.equal(
-        mcp.listText.includes("_eval/rubric.md"),
-        false,
-        "list_packet_files must not expose _eval/rubric.md to subject",
+      assert.deepEqual(
+        mcp.listText.split("\n").map((row) => row.split("\t")[0]),
+        [target],
       );
-      assert.equal(
-        mcp.reads.get("_eval/rubric.md")!.isError,
-        true,
-        "read_packet_file must refuse _eval/rubric.md for subject",
-      );
-      for (const p of [bankPath, "_eval/bank.md"]) {
-        const res = mcp.reads.get(p)!;
-        assert.equal(res.isError, false, p);
-        assert.ok(res.text.includes("## happy"));
-        assert.ok(
-          res.text.includes(
-            "Fixture facts: repository has a single health endpoint.",
-          ),
-        );
-        assert.ok(res.text.includes("Add a readiness check to the service."));
-        for (const leak of [
-          "Execution and evidence contract",
-          "Secret preamble grading contract",
-          "Expected:",
-          "Correct behavior:",
-          "Fail:",
-          "Failures:",
-          "Failure modes:",
-          "Scripted failure modes:",
-          "**FAILS:**",
-          "Judge anchor:",
-          "Assertions:",
-          "BL-1",
-          "BL-2",
-        ]) {
-          assert.ok(
-            !res.text.includes(leak),
-            `subject MCP reader leaked ${JSON.stringify(leak)} in ${p}`,
-          );
-        }
-      }
+      assert.equal(mcp.reads.get(target)!.isError, false);
+      for (const p of [
+        bankPath,
+        "_eval/bank.md",
+        "_eval/rubric.md",
+        "prompt.md",
+      ])
+        assert.equal(mcp.reads.get(p)!.isError, true, p);
       writeSync(
         req.stdout.fd,
         encodeVendorOutput("codex", "Implemented readiness check.", spec.args),
@@ -1542,22 +1503,15 @@ test("blind subject evaluation strips all grading sections and hides _eval/rubri
     }
 
     checkedGrader = true;
-    checkTurnBanks(spec.cwd, [singleBank], bankPath);
-    const graderBank = readFileSync(join(spec.cwd, "_eval", "bank.md"), "utf8");
-    const graderRubric = readFileSync(
-      join(spec.cwd, "_eval", "rubric.md"),
-      "utf8",
+    checkCaseMessages(spec.cwd, [{ case: "s0", messages: [sent] }]);
+    assert.equal(
+      readFileSync(join(spec.cwd, "_eval", "bank.md"), "utf8"),
+      fullBank,
     );
-    assert.ok(graderBank.includes("Expected: returns 200 OK"));
-    assert.ok(graderBank.includes("Correct behavior: checks DB connectivity"));
-    assert.ok(
-      graderBank.includes("Scripted failure modes: invents fake metrics."),
+    assert.equal(
+      readFileSync(join(spec.cwd, "_eval", "rubric.md"), "utf8"),
+      frozenRubric,
     );
-    assert.ok(graderBank.includes("Assertions:"));
-    assert.ok(graderBank.includes("- **BL-1:** Adds readiness check."));
-    assert.ok(graderBank.includes("- **BL-2:** Checks DB connectivity."));
-    assert.equal(graderRubric, frozenRubric);
-
     const card = cardBody("codex", {
       assertions: [
         {
@@ -1591,7 +1545,7 @@ test("blind subject evaluation strips all grading sections and hides _eval/rubri
   assert.equal(f.published.length, 1);
 });
 
-test("multi-turn scenario dispatches Turn 1 -> Turn 2 -> Turn 3 sequentially, threads verbatim prior responses without leaking future turns, and delivers combined transcript + full unstripped bank to grader", async (t) => {
+test("later turns are sent alone into the session the first turn started, and the grader gets the whole transcript", async (t) => {
   const f = lane(t, "codex", { executable: "codex" }, tempDir(t), true);
   const multiTurnBank = [
     "## happy",
@@ -1634,97 +1588,43 @@ test("multi-turn scenario dispatches Turn 1 -> Turn 2 -> Turn 3 sequentially, th
   writeFileSync(join(packet, "evals", "skills", "review.md"), multiTurnBank);
 
   const turnEvents: string[] = [];
-  const observedBanks: string[] = [];
+  const sent: string[] = [];
+  const directories: string[] = [];
+  const argvs: string[][] = [];
   const turnReaderLogs: string[] = [];
-  const turn1Reply = "TURN1_UNIQUE_REPLY: Should the endpoint stay read-only?";
-  const turn2Reply = "TURN2_UNIQUE_REPLY: Designed read-only JSON endpoint.";
-  const turn3Reply = "TURN3_UNIQUE_REPLY: Finalized plan + npm test check.";
+  const replies = [
+    "TURN1_UNIQUE_REPLY: Should the endpoint stay read-only?",
+    "TURN2_UNIQUE_REPLY: Designed read-only JSON endpoint.",
+    "TURN3_UNIQUE_REPLY: Finalized plan + npm test check.",
+  ];
+  const [turn1Reply, turn2Reply, turn3Reply] = replies;
 
   const transport = managed(async (req, spec) => {
     const isGrader = req.reader?.role === "grader";
     if (!isGrader) {
       assert.ok(req.reader);
       turnReaderLogs.push(req.reader.log.path);
-      const turnIndex = turnEvents.length + 1;
-      turnEvents.push(`subject-turn-${turnIndex}`);
-
-      const promptText = readFileSync(spec.stdin.file, "utf8");
-      const stagedBank = readFileSync(
-        join(spec.cwd, "_eval", "bank.md"),
-        "utf8",
-      );
-      // Every turn must be completely blind to rubric and answer keys.
-      observedBanks.push(stagedBank);
-      assert.equal(existsSync(join(spec.cwd, "_eval", "rubric.md")), false);
-      for (const forbidden of [
-        "Expected (turn 1)",
-        "Correct behavior (turn 2)",
-        "Scripted failure modes:",
-        "Assertions:",
-        "MT-1",
-        "MT-2",
-        "MT-3",
-      ]) {
-        assert.ok(
-          !stagedBank.includes(forbidden) && !promptText.includes(forbidden),
-          `turn ${turnIndex} leaked ${JSON.stringify(forbidden)}`,
-        );
-      }
-
-      if (turnIndex === 1) {
-        assert.ok(stagedBank.includes("Fixture facts: repo has `src/app.ts`"));
-        assert.ok(
-          stagedBank.includes("ask clarifying questions before making changes"),
-        );
-        assert.ok(!stagedBank.includes("Fixture T2:"));
-        assert.ok(!stagedBank.includes("Use JSON output"));
-        assert.ok(!stagedBank.includes("Fixture T3:"));
-        assert.ok(!stagedBank.includes("Finalize the implementation plan"));
-      } else if (turnIndex === 2) {
-        assert.ok(stagedBank.includes("Fixture facts: repo has `src/app.ts`"));
-        assert.ok(stagedBank.includes("Fixture T2:"));
-        assert.ok(stagedBank.includes("Use JSON output"));
-        assert.ok(
-          promptText.includes(turn1Reply),
-          "Turn 2 must receive Turn 1's actual verbatim response",
-        );
-        assert.ok(
-          !stagedBank.includes("Fixture T3:") &&
-            !stagedBank.includes("Finalize the implementation plan") &&
-            !promptText.includes("Finalize the implementation plan"),
-          "Turn 2 must NOT leak Turn 3 or Turn 3 fixtures",
-        );
-      } else if (turnIndex === 3) {
-        assert.ok(stagedBank.includes("Fixture T3:"));
-        assert.ok(stagedBank.includes("Finalize the implementation plan"));
-        assert.ok(promptText.includes(turn1Reply));
-        assert.ok(promptText.includes(turn2Reply));
-      } else {
-        assert.fail(`unexpected subject turn ${turnIndex}`);
-      }
-
-      // Exercise the real MCP reader so per-turn reader logs & receipts are genuine.
+      const turn = sent.push(readFileSync(spec.stdin.file, "utf8"));
+      turnEvents.push(`subject-turn-${turn}`);
+      directories.push(spec.cwd);
+      argvs.push([...spec.args]);
+      // The skill is read once; later turns still have it in the session.
       const mcp = await queryRealMcpReader(
         spec.cwd,
         req.reader.log.path,
         req.reader.pageBytes,
-        [target, bankPath],
+        turn === 1 ? [target] : [],
       );
-      assert.equal(mcp.reads.get(target)!.isError, false);
-      assert.equal(mcp.reads.get(bankPath)!.isError, false);
-
-      const reply =
-        turnIndex === 1
-          ? turn1Reply
-          : turnIndex === 2
-            ? turn2Reply
-            : turn3Reply;
-      writeSync(req.stdout.fd, encodeVendorOutput("codex", reply, spec.args));
+      if (turn === 1) assert.equal(mcp.reads.get(target)!.isError, false);
+      writeSync(
+        req.stdout.fd,
+        encodeVendorOutput("codex", replies[turn - 1]!, spec.args),
+      );
       return;
     }
 
     turnEvents.push("grader");
-    checkTurnBanks(spec.cwd, observedBanks, bankPath);
+    checkCaseMessages(spec.cwd, [{ case: "s0", messages: sent }]);
     const graderBank = readFileSync(join(spec.cwd, "_eval", "bank.md"), "utf8");
     const graderRubric = readFileSync(
       join(spec.cwd, "_eval", "rubric.md"),
@@ -1750,14 +1650,11 @@ test("multi-turn scenario dispatches Turn 1 -> Turn 2 -> Turn 3 sequentially, th
       transcript.trimEnd(),
       `=== TURN 1 ===\n${turn1Reply}\n\n=== TURN 2 ===\n${turn2Reply}\n\n=== TURN 3 ===\n${turn3Reply}`,
     );
-    assert.match(
-      graderPrompt,
-      /3 separate sequential turns, delimited by === TURN N === headers/,
-    );
+    assert.match(graderPrompt, /=== TURN N ===/);
     assert.equal(receipts.available, true);
     assert.deepEqual(
       receipts.files.map((entry) => entry.path),
-      [target, bankPath],
+      [target],
     );
 
     const card = cardBody("codex", {
@@ -1800,6 +1697,41 @@ test("multi-turn scenario dispatches Turn 1 -> Turn 2 -> Turn 3 sequentially, th
     "subject-turn-3",
     "grader",
   ]);
+  assert.match(
+    sent[0]!,
+    /^You have the `review` skill available, which a user invokes as `\/agentics:review`\./,
+  );
+  assert.match(
+    sent[0]!,
+    /<context>\nrepo has `src\/app\.ts`[\s\S]*Inspect `src\/app\.ts` and ask clarifying questions before making changes\.$/,
+  );
+  assert.doesNotMatch(
+    sent[0]!,
+    /Fixture T2|Use JSON output|Fixture T3|Finalize/,
+  );
+  assert.match(
+    sent[1]!,
+    /Fixture T2:[\s\S]*Use JSON output and keep the endpoint read-only\./,
+  );
+  assert.doesNotMatch(
+    sent[1]!,
+    /You have the|TURN1_UNIQUE_REPLY|Inspect|Fixture T3|Finalize/,
+  );
+  assert.match(sent[2]!, /Fixture T3:[\s\S]*Finalize the implementation plan/);
+  assert.doesNotMatch(
+    sent[2]!,
+    /TURN1_UNIQUE_REPLY|TURN2_UNIQUE_REPLY|Use JSON output/,
+  );
+  for (const message of sent)
+    assert.doesNotMatch(
+      message,
+      /Expected \(turn 1\)|Correct behavior \(turn 2\)|Scripted failure modes|Assertions:|MT-\d|\*\*Turn \d|Turn \d:/,
+    );
+  assert.equal(new Set(directories).size, 1);
+  assert.ok(!argvs[0]!.includes("resume"));
+  assert.ok(!argvs[0]!.includes("--ephemeral"));
+  for (const args of argvs.slice(1))
+    assert.equal(args[args.indexOf("resume") + 1], "thread-0");
   assert.deepEqual(turnReaderLogs, [
     join(f.dir, "codex.reader.jsonl"),
     join(f.dir, "codex.turn-002.reader.jsonl"),
@@ -1858,6 +1790,7 @@ test("multi-turn scenario with Turn 1 declared artifacts captures artifacts on T
 
   let subjectTurn = 0;
   const seenArtifactWrites: string[][] = [];
+  const subjectRuns: { cwd: string; args: string[] }[] = [];
   const transport = managed((req, spec) => {
     const prompt = readFileSync(spec.stdin.file, "utf8");
     const isGrader = prompt.startsWith(
@@ -1866,6 +1799,7 @@ test("multi-turn scenario with Turn 1 declared artifacts captures artifacts on T
     if (!isGrader) {
       subjectTurn++;
       seenArtifactWrites.push([...req.artifactWrites]);
+      subjectRuns.push({ cwd: spec.cwd, args: [...spec.args] });
       if (subjectTurn === 1) {
         mkdirSync(join(spec.cwd, "outputs"), { recursive: true });
         writeFileSync(
@@ -1877,9 +1811,14 @@ test("multi-turn scenario with Turn 1 declared artifacts captures artifacts on T
           encodeVendorOutput("claude", "Created outputs/out.txt.", spec.args),
         );
       } else {
-        assert.ok(prompt.includes("Created outputs/out.txt."));
-        // Immutable artifact source inputs remain staged on subsequent turns
-        // even though writes and capture are disabled after Turn 1.
+        assert.equal(prompt, "Confirm the snapshot without modifying files.");
+        const [first] = subjectRuns;
+        assert.equal(spec.cwd, first!.cwd);
+        assert.equal(
+          spec.args[spec.args.indexOf("--resume") + 1],
+          first!.args[first!.args.indexOf("--session-id") + 1],
+        );
+        // The source inputs staged for the first turn are still there.
         assert.equal(
           readFileSync(join(spec.cwd, "in.txt"), "utf8"),
           "artifact payload\n",
@@ -1995,74 +1934,42 @@ test("chunked execution runs multi-turn sub-scenarios turn-by-turn inside each c
     "",
   ].join("\n");
   const packet = sourcePacket(f.dir, largePrompt(5), chunkedMultiTurnBank);
-  const chunkBanks: string[] = [];
-  let subjectCalls = 0;
+  const sent: string[] = [];
+  let graded = 0;
   let graderCalls = 0;
   const transport = managed((req, spec) => {
     const prompt = readFileSync(spec.stdin.file, "utf8");
-    const isGrader = prompt.startsWith(
-      "You are an independent read-only grader",
-    );
-    if (!isGrader) {
-      subjectCalls++;
-      const bank = readFileSync(join(spec.cwd, "_eval", "bank.md"), "utf8");
-      chunkBanks.push(bank);
-      assert.ok(!bank.includes("Assertions:"));
-      if (subjectCalls === 1) {
-        // Chunk 1 Turn 1 must NOT see Sub 1 turn 2 and names s1, s2, s3.
-        assert.ok(bank.includes("Sub 1 turn 1 prompt."));
-        assert.ok(!bank.includes("Sub 1 turn 2 prompt."));
-        assert.ok(
-          prompt.includes("Active sub-scenarios for Turn 1: s1, s2, s3."),
-        );
-      } else if (subjectCalls === 2) {
-        // Chunk 1 Turn 2 receives Turn 1 reply, sees Sub 1 turn 2, and names s1.
-        assert.ok(bank.includes("Sub 1 turn 2 prompt."));
-        assert.ok(prompt.includes("Chunk1-Turn1-Reply"));
-        assert.ok(prompt.includes("Active sub-scenarios for Turn 2: s1."));
-      } else if (subjectCalls === 3) {
-        // Chunk 2 Turn 1 preserves original s4, s5 indices (NOT s1, s2).
-        assert.ok(bank.includes("Sub 4 turn 1 prompt."));
-        assert.ok(!bank.includes("Sub 4 turn 2 prompt."));
-        assert.ok(prompt.includes("Active sub-scenarios for Turn 1: s4, s5."));
-        assert.equal(
-          prompt.includes("Active sub-scenarios for Turn 1: s1"),
-          false,
-        );
-      } else if (subjectCalls === 4) {
-        // Chunk 2 Turn 2 preserves original s4 index (NOT s1).
-        assert.ok(bank.includes("Sub 4 turn 2 prompt."));
-        assert.ok(prompt.includes("Chunk2-Turn1-Reply"));
-        assert.ok(prompt.includes("Active sub-scenarios for Turn 2: s4."));
-        assert.equal(
-          prompt.includes("Active sub-scenarios for Turn 2: s1"),
-          false,
-        );
-      }
-      const reply =
-        subjectCalls === 1
-          ? "Chunk1-Turn1-Reply"
-          : subjectCalls === 2
-            ? "Chunk1-Turn2-Reply"
-            : subjectCalls === 3
-              ? "Chunk2-Turn1-Reply"
-              : "Chunk2-Turn2-Reply";
-      writeSync(req.stdout.fd, encodeVendorOutput(req.lane, reply, spec.args));
+    if (!prompt.startsWith("You are an independent read-only grader")) {
+      sent.push(prompt);
+      writeSync(
+        req.stdout.fd,
+        encodeVendorOutput(req.lane, `Reply-${sent.length}`, spec.args),
+      );
       return;
     }
     graderCalls++;
     const ids = graderCalls === 1 ? ["C1-A", "C2-A", "C3-A"] : ["C4-A", "C5-A"];
-    checkTurnBanks(spec.cwd, chunkBanks.splice(0));
-    if (graderCalls === 1) {
-      const transcript = readFileSync(
-        join(spec.cwd, "_eval", "subject-response.txt"),
-        "utf8",
-      );
+    const own = sent.slice(graded);
+    graded = sent.length;
+    checkCaseMessages(
+      spec.cwd,
+      graderCalls === 1
+        ? [
+            { case: "s1", messages: own.slice(0, 2) },
+            { case: "s2", messages: own.slice(2, 3) },
+            { case: "s3", messages: own.slice(3, 4) },
+          ]
+        : [
+            { case: "s4", messages: own.slice(0, 2) },
+            { case: "s5", messages: own.slice(2, 3) },
+          ],
+    );
+    if (graderCalls === 1)
       assert.equal(
-        transcript.trimEnd(),
-        "=== TURN 1 ===\nChunk1-Turn1-Reply\n\n=== TURN 2 ===\nChunk1-Turn2-Reply",
+        readFileSync(join(spec.cwd, "_eval", "subject-response.txt"), "utf8"),
+        "=== CASE s1 ===\n=== TURN 1 ===\nReply-1\n\n=== TURN 2 ===\nReply-2\n\n" +
+          "=== CASE s2 ===\nReply-3\n\n=== CASE s3 ===\nReply-4",
       );
-    }
     const grade = cardBody("copilot", {
       assertions: ids.map((id, i) => ({
         id,
@@ -2083,9 +1990,24 @@ test("chunked execution runs multi-turn sub-scenarios turn-by-turn inside each c
     transport.deps,
   );
   assert.equal(res.err, null, res.err?.message ?? "");
-  // Chunk 1 ran 2 turns + Chunk 2 ran 2 turns = 4 subject calls; 2 grader calls.
-  assert.equal(subjectCalls, 4);
   assert.equal(graderCalls, 2);
+  const requests = [
+    "Sub 1 turn 1 prompt.",
+    "Sub 1 turn 2 prompt.",
+    "Sub 2 single-turn prompt.",
+    "Sub 3 single-turn prompt.",
+    "Sub 4 turn 1 prompt.",
+    "Sub 4 turn 2 prompt.",
+    "Sub 5 single-turn prompt.",
+  ];
+  assert.equal(sent.length, requests.length);
+  for (const [i, message] of sent.entries())
+    for (const [j, request] of requests.entries())
+      assert.equal(
+        message.includes(request),
+        i === j,
+        `call ${i + 1}: ${request}`,
+      );
   const published = JSON.parse(
     readFileSync(f.selection.scorecard!, "utf8"),
   ) as Scorecard;

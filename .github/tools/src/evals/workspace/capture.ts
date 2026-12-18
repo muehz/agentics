@@ -32,6 +32,7 @@ import {
   type CapturedSnapshot,
   type CapturedUntrackedFile,
   type StagedWorkspace,
+  type WorkspaceCommandRunner,
   type WorkspaceEvidence,
   type WorkspaceRedaction,
   type WorkspaceSpec,
@@ -119,6 +120,10 @@ export async function captureWorkspaceEvidence(params: {
   parentEnv?: ParentEnv;
   /** Optional override for untracked filename listing byte budget (used in tests). */
   maxUntrackedListBytes?: number;
+  /** Runs the spec's `command` checks against the captured copy. */
+  runCommand?: WorkspaceCommandRunner;
+  /** The shell tool's command log, retained and handed to the grader. */
+  commandLog?: string;
 }): Promise<WorkspaceEvidence> {
   const { workspace, spec } = params;
   const secrets: EnvSecret[] =
@@ -486,6 +491,8 @@ export async function captureWorkspaceEvidence(params: {
       branch,
       status: statusBounded.text,
       checks: spec.checks,
+      baseCommit: workspace.baseCommitSha,
+      ...(params.runCommand && { runCommand: params.runCommand }),
     });
     const checks = rawChecks.map((check) => ({
       ...check,
@@ -507,6 +514,10 @@ export async function captureWorkspaceEvidence(params: {
       path: applyRedactionString(entry.path, secrets, redactionTally),
       bytes: entry.bytes,
     }));
+    const commands =
+      params.commandLog === undefined
+        ? undefined
+        : applyRedactionString(params.commandLog, secrets, redactionTally);
 
     const redactions: WorkspaceRedaction[] = [...redactionTally.entries()]
       .sort(([a], [b]) => compareBytes(a, b))
@@ -539,6 +550,7 @@ export async function captureWorkspaceEvidence(params: {
       checks,
       all_checks_passed: checks.every((c) => c.passed),
       redactions,
+      ...(commands !== undefined && { commands }),
     };
   } finally {
     await captureCtx.release();
@@ -624,4 +636,10 @@ export async function persistWorkspaceEvidence(
     `${lane}.workspace.staged.diff`,
     stagedDiff,
   );
+  if (evidence.commands !== undefined)
+    await publishMetadata(
+      resultsDir,
+      `${lane}.workspace.commands.jsonl`,
+      Buffer.from(evidence.commands, "utf8"),
+    );
 }

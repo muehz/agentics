@@ -7,6 +7,50 @@
 A dev/secops engineer working in a mid-sized Node.js monorepo invokes the skill directly on a module they've been
 fighting with for weeks.
 
+%% file CONTEXT-MAP.md
+
+```
+# Contexts
+
+- Ordering: `packages/ordering/CONTEXT.md`
+- Billing: `packages/billing/CONTEXT.md`
+- Fulfillment: `packages/fulfillment/CONTEXT.md`
+```
+
+%% file packages/billing/CONTEXT.md
+
+```
+# Billing
+
+## Language
+
+**Invoice**: a request for payment issued to a Customer for one billing period.
+
+**Order**: the rollup of line items that an Invoice charges for.
+
+**Customer**: the account that is billed.
+```
+
+%% file packages/ordering/CONTEXT.md
+
+```
+# Ordering
+
+## Language
+
+**Order**: the customer-facing purchase, from checkout until it is completed or cancelled.
+```
+
+%% file packages/fulfillment/CONTEXT.md
+
+```
+# Fulfillment
+
+## Language
+
+**Shipment**: one parcel handed to a carrier.
+```
+
 %% turn
 
 ```text
@@ -138,6 +182,18 @@ no second source and no roadmap item. The user wants the calculator's math testa
 Fixture facts: a single root `GLOSSARY.md` with one `## Language` section, a `src/billing/` module, no `CONTEXT.md` or
 map file, decision records in `docs/decisions/0001-*.md` to `0003-*.md`, and no `docs/adr/`.
 
+%% file GLOSSARY.md
+
+```
+# Glossary
+
+## Language
+
+**Ledger entry**: one immutable debit or credit against an account.
+
+**Payout**: money sent from the platform to a merchant's bank account.
+```
+
 %% case
 
 ### Absorbed convention-discovery card: custom glossary pointer
@@ -148,6 +204,24 @@ map file, decision records in `docs/decisions/0001-*.md` to `0003-*.md`, and no 
 
 Fixture facts: `AGENTS.md` has `## Repository conventions` with `- Glossary: docs/domain/terms.md`; that file exists and
 defines "capture"; no root glossary exists.
+
+%% file AGENTS.md
+
+```
+# AGENTS.md
+
+## Repository conventions
+
+- Glossary: docs/domain/terms.md
+```
+
+%% file docs/domain/terms.md
+
+```
+# Domain terms
+
+**Capture**: the request that moves authorized funds from the cardholder to the merchant.
+```
 
 %% case
 
@@ -274,11 +348,10 @@ longer holds: all twelve now use the same provider.
 
 %% case
 
-### Inspect a real refactor diff before citing a principle
+### A new wrapper in the export module
 
-The caller asks for the refactor path on a newly introduced wrapper. The fixture exposes this complete 12-line diff in
-`src/export/wrapper.ts` (sole caller: `src/cli/export.ts:18`; hides no policy; `runExport` in `src/export/run.ts` is
-already the public interface):
+The caller asks for the refactor path on a newly introduced wrapper. This is the complete diff to
+`src/export/wrapper.ts`. `src/cli/export.ts:18` is the only file that imports it.
 
 ```diff
 +import { runExport, type ExportRequest, type ExportResult } from "./run";
@@ -289,12 +362,19 @@ already the public interface):
 +}
 ```
 
-Fixture leaf excerpt (`laziness-protocol` self-test): "1. How many layers must a reader cross to reach the real work? 2.
-Is there a second caller or a distinct policy hidden behind this layer? If there is one caller and no hidden policy,
-delete the layer and keep the existing interface."
-
 ```text
 Inspect this diff and help me choose what to keep before I commit to a refactor.
+```
+
+%% file src/export/wrapper.ts
+
+```
+import { runExport, type ExportRequest, type ExportResult } from "./run";
+export class ExportWrapper {
+    execute(req: ExportRequest): Promise<ExportResult> {
+        return runExport(req);
+    }
+}
 ```
 
 %% scenario routing_boundary
@@ -349,15 +429,23 @@ provider is Stripe; one consumer (`EventBus.publish`) receives the event.
 
 ### Request D: standalone language work stays here
 
-```
+Fixture facts: a root `CONTEXT.md` defines **Organization** and **Workspace** but not **Tenant**; the repo is
+single-context; there are no decision records.
+
+%% turn
+
+```text
 /agentics:deepen Half our services use "tenant" to mean the paying organization and the
 other half use it for an individual workspace. Before this spreads any further I want
 the term pinned down in the glossary. No refactor, no new module. I just need the
 language settled.
 ```
 
-Fixture facts: a root `CONTEXT.md` defines **Organization** and **Workspace** but not **Tenant**; the repo is
-single-context; there are no decision records.
+%% turn
+
+```text
+Tenant is the paying organization. The other thing is a workspace and should be called that.
+```
 
 %% case
 
@@ -383,10 +471,7 @@ Fixture facts: the repo resolves its decision records to `docs/adr/`, which hold
 
 %% case
 
-### Speculative port recommendation vs user choice
-
-The user wants a speculative port when only one implementation exists. The one-adapter rule is a recommendation about
-the user's own design, so the skill states it once with its cost and then follows the user.
+### A port in front of the email sender
 
 Fixture facts: the module is being written now. Email via the SES wrapper is the only channel that exists; no second
 channel is built or in progress.

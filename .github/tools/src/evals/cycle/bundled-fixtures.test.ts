@@ -36,11 +36,11 @@ test("the bundled fixture root is the fixtures directory of this repository", ()
 test("the forge fixtures keep the bytes Agentics committed", () => {
   const pinned: [string, string][] = [
     [
-      "skills/triage/SKILL.md",
-      "d4e8690377b0521832ea52cf1cf650d75b4c20e193c5a95ebdf1e8f228bfa8c6",
+      "skills/issue-intake/SKILL.md",
+      "b521ffe7454462f2473297b17a32120efc36a45f355b40bd9b38c4f4ffd25257",
     ],
     [
-      "skills/triage/references/intake.md",
+      "skills/issue-intake/references/intake.md",
       "e125ba9c52e66b90b9a813f4a3dcdc01303656107dfc3970139b1a26ed970a15",
     ],
   ];
@@ -78,7 +78,7 @@ test("the root argument selects another directory, and only that one is read", (
 
 test("a fixture is named by the evals/fixtures path Agentics banks use", () => {
   assert.equal(
-    bundledFixturePath("forge", "skills/triage/SKILL.md"),
-    "evals/fixtures/forge/skills/triage/SKILL.md",
+    bundledFixturePath("forge", "skills/issue-intake/SKILL.md"),
+    "evals/fixtures/forge/skills/issue-intake/SKILL.md",
   );
 });

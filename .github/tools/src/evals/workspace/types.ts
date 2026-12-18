@@ -41,8 +41,27 @@ export type WorkspaceFixtureRef =
       identity: string;
     };
 
-/** One deterministic post-run check evaluated against the disposable temp repo. */
-export type WorkspaceCheck =
+/** Runs one `command` check against a captured repository. Throws when the command could not run at all. */
+export type WorkspaceCommandRunner = (input: {
+  repoDir: string;
+  baseCommit: string;
+  command: string;
+}) => Promise<{ passed: boolean; detail: string }>;
+
+/**
+ * One deterministic post-run check evaluated against the disposable temp repo.
+ * A check with `decides` sets its assertion's result by itself; any other
+ * check only stops a grader from passing the assertion it names.
+ */
+export type WorkspaceCheck = { decides?: true } & WorkspaceCheckBody;
+
+type WorkspaceCheckBody =
+  | {
+      id: string;
+      assertion_id?: string;
+      kind: "command";
+      command: string;
+    }
   | {
       id: string;
       assertion_id?: string;
@@ -225,6 +244,7 @@ export interface CapturedUntrackedFile {
 export interface WorkspaceCheckResult {
   id: string;
   assertion_id?: string;
+  decides?: true;
   kind: WorkspaceCheck["kind"];
   target: string;
   passed: boolean;
@@ -269,4 +289,6 @@ export interface WorkspaceEvidence {
   checks: WorkspaceCheckResult[];
   all_checks_passed: boolean;
   redactions: WorkspaceRedaction[];
+  /** JSON lines of the commands the subject ran, present only for a container run. */
+  commands?: string;
 }

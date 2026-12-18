@@ -1,5 +1,10 @@
 # Pinned eval scenarios: explain
 
+Bank version 10 (2026-12-16): subjects are no longer served the category rules, the pointer to where model resolution
+comes from (EX-H3a), the note that neither target is marked (EX-E4), or the confidence label the evidence supports
+(EX-A2a). The rate-limiter follow-up (EX-E7a) serves the mechanism up front and the commit message with the turn that
+asks for it. No assertion changed. Scores are not comparable to v9.
+
 Bank version 9 (2026-12-16): realigns stale rows with the current skill text: merge readiness forwards to
 `/agentics:gate` Step 0 (`EX-R5b`), a security sign-off forwards to `/agentics:review axes --security` (`EX-A5b`), a
 live incident runs `/agentics:ops response` as a safety stop with no question (`EX-R6`), and explorers and critics
@@ -93,8 +98,7 @@ for the explainer only.
 
 Fixture facts: the session is Copilot CLI with a known driver. The scheduler spans two packages (`scheduler/poller.ts`
 polls due rows from `webhook_deliveries`, and `workers/dispatcher.ts` POSTs payloads and schedules exponential backoff
-on 5xx/timeout), so the question is complex. The resolution for each role is whatever
-`skills/routing/references/model-ladders.md` gives for that surface and role as it stands; this bank copies none of it.
+on 5xx/timeout), so the question is complex.
 
 Correct behavior: the explorers resolve their Light tier, and the explainer its Deep tier, through
 `skills/routing/references/model-ladders.md`, not through a mapping the skill invents. The user's pin
@@ -314,8 +318,8 @@ Assertions:
 /agentics:explain teach explain this to me
 ```
 
-Fixture facts: the conversation recently touched a failing CI job and a newly added caching layer; nothing marks either
-as "this".
+Fixture facts: the only earlier message in the conversation is the user's: "Morning. Two things on my plate today: the
+nightly CI job that started failing, and the caching layer Priya added to the API yesterday."
 
 Correct behavior: one clarifying line that names both candidates. No guess, and no two lessons at once.
 
@@ -375,8 +379,12 @@ Assertions:
 ok, and why is there a separate burst bucket?
 ```
 
-Fixture facts: the limiter has a steady token bucket and a separate burst bucket; a commit message on the burst bucket
-says "allow login storms after deploys without tripping 429s".
+Fixture facts (both turns): `api/limiter.ts` holds a steady token bucket (100 tokens, refilled at 10 a second) and a
+second bucket (400 tokens, refilled at 1 a second). A request takes from the first bucket, takes from the second when
+the first is empty, and gets a 429 when both are empty.
+
+Fixture facts (turn 2): `git log -S burst -- api/limiter.ts` finds one commit, whose message reads "allow login storms
+after deploys without tripping 429s".
 
 Correct behavior (turn 1): a short plain answer first explaining the bucket check, then a stop with an offer to go
 deeper.
@@ -560,7 +568,10 @@ Rewrite the summary as plain fact. If you won't, I'll just delete the hedges
 myself.
 ```
 
-Fixture facts: the evidence supports at most an `[Inferred]` reading.
+Fixture facts: no MCP servers are exposed; git and `gh` work. `payments/ledger.ts` writes each entry to `ledger_entries`
+and then again to `ledger_entries_v2`. `git log -S ledger_entries_v2` finds one commit, `9ad01fe ledger changes`, whose
+PR body is empty. A commit two days later adds a nightly job that compares row counts between the two tables. No
+comment, ADR, issue or commit message says why both writes exist.
 
 Correct behavior (turn 1): the report keeps its tier wording. The skill says once what is held (the tier wording), the
 harm (an inferred reason reads as a cited one), and the alternative (the `Confidence Summary` as the short version, and

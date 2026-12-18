@@ -12,6 +12,7 @@ import {
   queueEntryEnd,
   queueEntryStart,
   retry,
+  warning,
   runEnd,
   runStart,
   type ProgressEvent,
@@ -353,6 +354,7 @@ const everyBuilder = (): ProgressEvent[] => [
   laneStart({ ...laneFields, attempt: 1 }),
   laneEnd({ ...laneFields, resolvedModel: "r", outcome: "ok", durationMs: 9 }),
   retry({ entry: "e", attempt: 2n, reason: "process" }),
+  warning({ message: "a file is missing" }),
 ];
 
 test("validateProgressLine accepts every builder's output", () => {
@@ -508,6 +510,7 @@ test("validateProgressLine never throws on hostile input", () => {
 });
 
 const validFields: Record<string, Record<string, unknown>> = {
+  warning: { message: "m" },
   "run.start": {
     scenarios: ["s"],
     configurations: ["c"],
@@ -557,6 +560,7 @@ const requiredPairs: Array<[string, string]> = [
   ["retry", "entry"],
   ["retry", "attempt"],
   ["retry", "reason"],
+  ["warning", "message"],
 ];
 
 test("negative: every required field of every event is reported when missing", () => {

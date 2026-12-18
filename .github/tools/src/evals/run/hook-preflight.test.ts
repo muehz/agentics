@@ -38,7 +38,7 @@ import {
 } from "./run-harness.ts";
 import { launch, within } from "./run.ts";
 
-const ordinary = "## happy\n";
+const ordinary = "## happy\nDo the task.\n\n";
 const hooked =
   ordinary +
   "Workspace:\n- **fixture:** `empty`\n- **hooks:** `agentics-pre-tool`\n";

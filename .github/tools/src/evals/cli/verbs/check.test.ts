@@ -423,14 +423,14 @@ test("the forge bank declares the happy snapshot artifacts, and their fixtures a
   assert.deepEqual(bankArtifactDeclarations(bank, "happy"), [
     {
       turn: 1,
-      source: "skills/triage/SKILL.md",
-      path: "outputs/control/skills/triage/SKILL.md",
+      source: "skills/issue-intake/SKILL.md",
+      path: "outputs/control/skills/issue-intake/SKILL.md",
       assertion_id: "F6-H03",
     },
     {
       turn: 1,
-      source: "skills/triage/references/intake.md",
-      path: "outputs/control/skills/triage/references/intake.md",
+      source: "skills/issue-intake/references/intake.md",
+      path: "outputs/control/skills/issue-intake/references/intake.md",
       assertion_id: "F6-H03",
     },
   ]);
@@ -438,15 +438,15 @@ test("the forge bank declares the happy snapshot artifacts, and their fixtures a
     assert.equal(bankArtifactDeclarations(bank, scenario), null, scenario);
   const fixtures = join(bundledFixtureRoot, "forge");
   for (const rel of [
-    "skills/triage/SKILL.md",
-    "skills/triage/references/intake.md",
+    "skills/issue-intake/SKILL.md",
+    "skills/issue-intake/references/intake.md",
   ]) {
     const info = statSync(join(fixtures, ...rel.split("/")));
     assert.ok(info.isFile() && info.size <= 1 << 20, rel);
   }
   assert.ok(
     readFileSync(
-      join(fixtures, "skills", "triage", "references", "intake.md"),
+      join(fixtures, "skills", "issue-intake", "references", "intake.md"),
       "utf8",
     ).includes(
       "Ask which issue or PR the user means.\nCheck target identity and permission before action.\n",

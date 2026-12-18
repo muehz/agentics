@@ -460,7 +460,9 @@ function checkGradedSide(name: string, side: SideObservation): void {
     }) => {
       assert.equal(actualLane, lane);
       assert.ok(argv.includes("--model"));
-      const subject = stdin.startsWith("You are the evaluation subject. ");
+      const subject = !stdin.startsWith(
+        "You are an independent read-only grader. ",
+      );
       assert.equal(
         argv[argv.indexOf("--model") + 1],
         subject ? model : graderModel,
@@ -496,28 +498,25 @@ function checkGradedSide(name: string, side: SideObservation): void {
       };
     },
   );
+  // How many calls a scenario's subject takes follows from its cases and their
+  // turns, and no subject call names its scenario, so grades are matched
+  // exactly and subjects only counted.
   const required =
     name === queueRetry ? [stages(true), stages(false)] : [stages(false)];
-  const byLane = (
-    a: { asset: string; scenario: string; stage: string },
-    b: { asset: string; scenario: string; stage: string },
-  ) =>
-    a.asset.localeCompare(b.asset) ||
-    a.scenario.localeCompare(b.scenario) ||
-    a.stage.localeCompare(b.stage);
-  let offset = 0;
-  for (const stages of required) {
-    const end = offset + stages.length;
-    const observed = actual.slice(offset, end);
-    assert.deepEqual(
-      observed.map(({ asset }) => asset),
-      stages.map(({ asset }) => asset),
-      name,
-    );
-    assert.deepEqual(observed.sort(byLane), stages.sort(byLane), name);
-    offset = end;
-  }
-  assert.equal(actual.length, offset, name);
+  const graders = (list: readonly (typeof actual)[number][]) =>
+    list
+      .filter(({ stage }) => stage === "grader")
+      .map((call) => JSON.stringify([call.asset, call.scenario]))
+      .sort();
+  const expectedStages = required.flat();
+  assert.deepEqual(
+    graders(actual),
+    graders(expectedStages.map((call) => ({ ...call }))),
+    name,
+  );
+  const subjects = (list: readonly { stage: string }[]) =>
+    list.filter(({ stage }) => stage === "subject").length;
+  assert.ok(subjects(actual) >= subjects(expectedStages), name);
 }
 
 function checkGradedProgress(name: string, lines: readonly string[]): void {

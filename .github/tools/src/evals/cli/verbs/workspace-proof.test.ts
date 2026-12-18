@@ -87,7 +87,7 @@ for (const canonical of ["conflicting", "absent"]) {
     const before = readFileSync(yaml);
     const { exit, calls } = await dispatchWorkspace(h);
     assert.equal(exit, 0, h.io.stderrText + h.io.stdoutText);
-    assert.equal(calls, 2);
+    assert.equal(calls, 3);
     assertWorkspaceRun(h);
     const bankHash = hash("sha256", workspaceBank);
     assert.deepEqual(

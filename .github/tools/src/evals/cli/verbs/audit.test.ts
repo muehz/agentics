@@ -45,7 +45,7 @@ async function audit(argv: string[]) {
   return { code, out: io.stdoutText, err: io.stderrText };
 }
 
-test("--skill prints what each call is served, without the answer key", async (t) => {
+test("--skill prints each case as its own session, without the answer key", async (t) => {
   const root = tree(t, { ".github/evals/skills/demo.md": bank });
   const { code, out, err } = await audit([
     "--skill",
@@ -56,16 +56,17 @@ test("--skill prints what each call is served, without the answer key", async (t
     "2",
   ]);
   assert.equal(code, 0, err);
-  const calls = out.split(/^===== /m).slice(1);
+  const sessions = out.split(/^===== /m).slice(1);
   assert.deepEqual(
-    calls.map((call) => call.split("\n")[0]),
-    ["happy, call 1 of 2", "happy, call 2 of 2", "edge"],
+    sessions.map((session) => session.trimEnd()),
+    [
+      "happy, case 1\nUser message: `Please look at item 1.`",
+      "happy, case 2\nUser message: `Please look at item 2.`",
+      "happy, case 3\nUser message: `Please look at item 3.`",
+      "edge, case 1\nUser message: `Please look at item 9.`",
+    ],
   );
-  assert.match(calls[0]!, /look at item 1[\s\S]*look at item 2/);
-  assert.doesNotMatch(calls[0]!, /item 3/);
-  assert.match(calls[1]!, /look at item 3/);
-  assert.match(calls[2]!, /look at item 9/);
-  assert.doesNotMatch(out, /secret answer|hidden result/);
+  assert.doesNotMatch(out, /secret answer|hidden result|Case number/);
 });
 
 test("--skill labels each turn of a multi-turn call and serves later turns later", async (t) => {
@@ -316,4 +317,52 @@ test("--results reads a scorecard that omits an empty assertion list", async (t)
     out,
     "0 of 0 assertions passed without the skill loaded (0 failed, 0 could not be judged).\n",
   );
+});
+
+test("--skill prints the files a case supplies after the message they arrive with", async (t) => {
+  const root = tree(t, {
+    ".github/evals/skills/demo.md": bank,
+    ".github/evals/skills/subjects/demo.md": `%% scenario happy
+%% case
+### Case number 1
+Look at it.
+%% file src/one.ts
+\`\`\`
+export const one = 1;
+\`\`\`
+%% case
+### Case number 2
+Look again.
+%% case
+### Case number 3
+Once more.
+%% scenario edge
+%% case
+### Case number 9
+Last one.
+`,
+  });
+  const { code, out, err } = await audit([
+    "--skill",
+    "demo",
+    "--repo",
+    root,
+    "--sub-scenario-chunk-size",
+    "2",
+  ]);
+  assert.equal(code, 0, err);
+  assert.deepEqual(
+    out
+      .split(/^===== /m)
+      .slice(1)
+      .map((block) => block.split("\n")[0]),
+    [
+      "happy, case 1",
+      "happy, case 1, file src/one.ts",
+      "happy, case 2",
+      "happy, case 3",
+      "edge, case 1",
+    ],
+  );
+  assert.match(out, /export const one = 1;/);
 });
