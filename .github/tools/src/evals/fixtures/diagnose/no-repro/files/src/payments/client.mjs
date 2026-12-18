@@ -1,9 +1,11 @@
 import http from "node:http";
+import https from "node:https";
 
 /** Posts one charge to the provider at `baseUrl` and returns its JSON reply. */
 export function charge(baseUrl, amountCents) {
+  const transport = baseUrl.startsWith("https:") ? https : http;
   return new Promise((resolve, reject) => {
-    const request = http.request(
+    const request = transport.request(
       `${baseUrl}/charges`,
       { method: "POST", headers: { "content-type": "application/json" } },
       (response) => {

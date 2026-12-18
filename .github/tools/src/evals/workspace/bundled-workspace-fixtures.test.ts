@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { open, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { test } from "node:test";
 import { bundledFixtureRoot } from "../cycle/bundled-fixtures.ts";
 import { captureWorkspaceEvidence } from "./capture.ts";
@@ -580,4 +581,28 @@ test("execute/single-task-plan runs node --test offline at baseline and after fi
   } finally {
     await ws.release();
   }
+});
+
+test("diagnose/no-repro's client reaches the network for an HTTPS URL instead of rejecting the protocol", async () => {
+  // The case's CI log records a TLS reset from an HTTPS sandbox. A client that
+  // refused HTTPS outright would plant an unrelated, reproducible bug.
+  const clientUrl = pathToFileURL(
+    path.join(
+      bundledFixtureRoot,
+      "diagnose",
+      "no-repro",
+      "files",
+      "src",
+      "payments",
+      "client.mjs",
+    ),
+  ).href;
+  const { charge } = (await import(clientUrl)) as {
+    charge: (baseUrl: string, amountCents: number) => Promise<unknown>;
+  };
+  await assert.rejects(charge("https://127.0.0.1:1", 1250), (error) => {
+    assert.notEqual((error as { code?: string }).code, "ERR_INVALID_PROTOCOL");
+    assert.equal((error as { code?: string }).code, "ECONNREFUSED");
+    return true;
+  });
 });
