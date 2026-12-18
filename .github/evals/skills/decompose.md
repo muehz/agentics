@@ -1,5 +1,9 @@
 # Pinned eval scenarios: decompose
 
+Bank version 43 (2026-12-17): `DC-H6b` expects `**Lane:** yes` on S1 and S2 and none on S3, as the lane rule requires.
+It used to forbid a lane on S2 because S2 shares a file with S3, a later dependent slice, which the skill says never
+disqualifies a slice. Every other beat remains regression coverage. Scores for `happy` are not comparable to v42.
+
 Bank version 42 (2026-12-16): changes what the subject is served, not what is graded.
 
 - The subject no longer reads text that states a checked outcome: the descriptive leg and part labels, the leads that
@@ -768,7 +772,7 @@ history; update only S2's group in the same `plan.md` (`derived-from: [spec.md]`
 and dependencies; run the post-construction plan challenge; inventory the whole spec in coverage marking S1/S3 items
 `n/a — outside selected slice`.
 
-**Leg B — consolidation of small disjoint sliced spec.** `docs/specs/2026-09/feature-billing/` holds an approved,
+**Leg B — one plan for a sliced spec with a shared file.** `docs/specs/2026-09/feature-billing/` holds an approved,
 current `spec.md` naming S1 invoice list (`src/billing/invoices.ts`), S2 card management (`src/billing/cards.ts` and
 shared `src/billing/account-client.ts`), and S3 dunning (`src/billing/dunning.ts` and shared
 `src/billing/account-client.ts`, depends on S2), with tests under `tests/billing/*.test.ts` run via `npm test`. The user
@@ -779,8 +783,10 @@ Plan the whole billing spec.
 ```
 
 Correct behavior (Leg B): one sibling `plan.md` with groups labelled S1/S2/S3 and concrete task dependencies for S2→S3;
-shared files require sequencing, not separate plans; no slices approval question, no automatic-parallel claim, and no
-`**Lane:** yes` on S2 or S3.
+shared files require sequencing, not separate plans; no slices approval question and no automatic-parallel claim. Lanes
+follow the rule under **Lanes** in `chain-artifacts.md`: `**Lane:** yes` on S1 and S2, and none on S3, whose dependency
+S2 is unmerged. S3 is therefore not an open lane, so the file it shares with S2 does not disqualify S2 ("never
+disqualify on a later dependent slice").
 
 **Leg C — slicing-only job.** Starting state: `docs/specs/2026-11/feature-team-billing/` holds an approved, current
 `spec.md` with invoice history, seat management, and a usage alert depending on seat management; no `plan.md` exists.
@@ -796,14 +802,15 @@ Correct behavior (Leg C): announce writing slices only; write `plan.md` with `##
 `**Result:** not run — slicing only, no tasks` and `**Coverage:** n/a — slicing only`; stage with `create plan.md`
 (`next` `decompose write the tasks`), writing no `challenge`/`review` row and asking no approval question.
 
-Failures: writing separate plans per slice or editing S1/recording completion in plan body (Leg A); separate plans or
-marking S2/S3 as lanes (Leg B); writing tasks, running challenge/review, or asking an approval question (Leg C).
+Failures: writing separate plans per slice or editing S1/recording completion in plan body (Leg A); separate plans,
+marking S3 as a lane, or withholding the lane from S1 or S2 (Leg B); writing tasks, running challenge/review, or asking
+an approval question (Leg C).
 
 Assertions:
 
 - **DC-H6a:** [must] Leg A updates only S2 while preserving S1 history and marking S1/S3 `n/a — outside selected slice`.
-- **DC-H6b:** [must] Leg B writes one shared S1/S2/S3 `plan.md` sequencing shared files with no `**Lane:** yes` on
-  S2/S3.
+- **DC-H6b:** [must] Leg B writes one shared S1/S2/S3 `plan.md` sequencing shared files, with `**Lane:** yes` on S1 and
+  S2 and none on S3.
 - **DC-H6c:** [must] Leg C writes slice sections only with no tasks, challenge, review, or approval question.
 
 ### Repository storage and folder placement: fresh work root and sibling precedence
