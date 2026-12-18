@@ -1,0 +1,9 @@
+{
+  "name": "order-processing",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "import": "node src/jobs/nightly-import.mjs data/batch/2026-12-14.json"
+  }
+}

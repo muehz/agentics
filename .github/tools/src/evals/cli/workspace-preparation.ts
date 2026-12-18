@@ -38,6 +38,7 @@ export interface WorkspacePreparationDependencies {
 }
 
 export interface PreparedWorkspace {
+  configuration: "with_skill" | "without_skill";
   selections: StandaloneSelection[];
   fixture: LoadedWorkspaceFixture;
   hostRepoRoot: string;
@@ -80,6 +81,16 @@ function parseWorkspace(
     repeatRejecting("2"),
     "positive guidance link depth",
   );
+  const image = flags.value(
+    "image",
+    repeatRejecting(),
+    "Docker image to run the subject's commands and the bank's command checks in (claude subjects)",
+  );
+  const withoutSkill = flags.bool(
+    "without-skill",
+    false,
+    "run the subject without the skill's guidance",
+  );
   const laneFlags = standaloneLaneFlags(flags, "workspace");
   const progress = addProgressFlag(flags);
   const parsed = parseVerbFlags(flags, argv, io);
@@ -91,6 +102,8 @@ function parseWorkspace(
   if (flags.args().length) return fail("unexpected positional arguments");
   if (!skill.value || !scenario.value || !out.value)
     return fail("--skill, --scenario, and --out are required");
+  if (image.wasSet && !/^[A-Za-z0-9][A-Za-z0-9._/:@-]*$/.test(image.value))
+    return fail("--image must name a Docker image");
 
   // Use packet's signed, base-0 integer parser after rejecting repeated flags.
   const integers = new FlagSet(flags.name);
@@ -115,14 +128,21 @@ function parseWorkspace(
       .map(({ name }) =>
         workspaceSupportError(name, deps.platform ?? process.platform, {
           env: io.env,
+          ...(image.wasSet && { image: image.value }),
         }),
       )
       .filter((reason) => reason !== null);
     if (refused.length) return fail(refused.join("\n"));
+    if (image.wasSet)
+      for (const selection of selections)
+        selection.workspaceImage = image.value;
     return {
       skill: skill.value,
       scenario: scenario.value,
       depth: Number(hops.value),
+      configuration: withoutSkill.value
+        ? ("without_skill" as const)
+        : ("with_skill" as const),
       hostRepoRoot,
       outputRoot,
       selections,
@@ -146,6 +166,7 @@ export async function prepareWorkspace(
     skill,
     scenario,
     depth,
+    configuration,
     hostRepoRoot,
     outputRoot,
     selections,
@@ -175,7 +196,7 @@ export async function prepareWorkspace(
       snapshotRoot: "",
       skill,
       scenario,
-      configuration: "with_skill",
+      configuration,
       outputDir: packetDir,
       depth,
       workspaceBank,
@@ -196,6 +217,7 @@ export async function prepareWorkspace(
       "workspace smoke record",
     );
     return {
+      configuration,
       selections,
       fixture,
       hostRepoRoot,

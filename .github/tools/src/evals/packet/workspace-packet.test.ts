@@ -79,7 +79,7 @@ test("a workspace-only packet keeps the captured bank, case order, permissions a
   assert.deepEqual(tree(second), tree(options.outputDir));
 });
 
-test("workspace packets require the matching with_skill selection and source", async (t) => {
+test("workspace packets refuse old_skill and a selection or source that is not the bank's", async (t) => {
   const { repo, options } = minimal(t);
   const workspaceBank = await capture(
     repo,
@@ -87,7 +87,6 @@ test("workspace packets require the matching with_skill selection and source", a
     "happy",
   );
   for (const change of [
-    { configuration: "without_skill" },
     { configuration: "old_skill" },
     { skill: "git" },
     { scenario: "edge" },
@@ -98,6 +97,24 @@ test("workspace packets require the matching with_skill selection and source", a
       /workspace bank.*with_skill/,
     );
   }
+});
+
+test("a workspace packet can be built without the skill", async (t) => {
+  const { repo, options } = minimal(t);
+  const workspaceBank = await capture(
+    repo,
+    Buffer.from("## happy\n" + declaration),
+    "happy",
+  );
+  await buildConfiguration({
+    ...options,
+    workspaceBank,
+    configuration: "without_skill",
+  });
+  assert.match(
+    readFileSync(join(options.outputDir, "prompt.md"), "utf8"),
+    /^Configuration: without_skill\./m,
+  );
 });
 
 test("smoke guidance omits linked and backticked banks while keeping ordinary references and lead numbering", async (t) => {

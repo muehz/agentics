@@ -33,6 +33,13 @@ state.
 | [`scaffold.md`](scaffold.md)   | `evals/fixtures/scaffold/init-minimal`    | `main`              | Runs a read-only readiness audit with zero repository mutations                                                 |
 | [`tdd.md`](tdd.md)             | `empty`                                   | `main`              | Implements a zero-dependency Node ESM helper and `node:test` suite test-first (RED then GREEN) without `commit` |
 
+## The diagnose pilot bank
+
+[`diagnose.md`](diagnose.md) is not a smoke bank. It holds nine cases from the canonical `diagnose` bank, one per `##`
+heading, each with its own fixture, and settles some assertions with `decide` checks. Its cases run with `--image`,
+which puts the subject's commands in a Docker container and so works on Windows too. See
+[Run a workspace scenario in a container](../../tools/src/evals/docs/ENGINE.md#run-a-workspace-scenario-in-a-container).
+
 ## Running a workspace smoke bank
 
 Build a standalone packet targeting the skill, copy the desired `.github/evals/workspace/<skill>.md` over

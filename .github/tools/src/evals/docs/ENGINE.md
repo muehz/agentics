@@ -1354,6 +1354,46 @@ the report incomplete and exits 1. A failed check recorded in the evidence is a 
 validated paired comparison. They write neither `cycle.json` nor `configurations.json`. `stamp` requires a cycle and
 refuses a smoke root without changing `.github/evals/skills.yaml`.
 
+#### Run a workspace scenario in a container
+
+`--image IMAGE` runs a Claude subject's commands in a Docker container. It works on any host with Docker, including
+native Windows, where Claude is otherwise refused. The image needs `bash`, `git`, coreutils `timeout` and whatever the
+fixture's commands run. `node:26-bookworm` is enough for the bundled JavaScript fixtures. Pull it first.
+
+```sh
+evals workspace --repo ROOT --skill diagnose --scenario session-expiry --image node:26-bookworm \
+  --out DIR --claude MODEL
+```
+
+- The Claude CLI stays on the host with no built-in tools. It gets the packet reader and one MCP tool, `run`, which runs
+  a bash command with `docker exec` in the disposable repository, mounted at `/work`. That is the subject's only way to
+  read, edit, test or commit.
+- The container has no network, no capabilities, `no-new-privileges`, 1 GiB of memory and no mount but the repository.
+  It is removed before the repository is captured, so nothing the subject left running can change the evidence.
+- Every command, its exit code and its output are retained as `<lane>.workspace.commands.jsonl` and staged for the
+  grader as `_eval/workspace-commands.txt`. A grader can therefore check a claim that a test was run or a failure
+  reproduced.
+- One case per `##` heading gives each case its own fixture and its own repository. Cases under one heading share a
+  repository in case order, so use that only for cases that do not edit or commit.
+- `--without-skill` runs the same scenario without the skill's guidance. `report` and `view` read only with-skill smoke
+  roots; read a without-skill run from its scorecard.
+- Hooks and subjects other than Claude are refused with `--image`.
+
+Two additions to the `Workspace:` grammar settle what code can decide:
+
+```text
+- **check:** `<assertion-id>` command `node --test`
+- **decide:** `<assertion-id>` command `git diff --exit-code $BASE -- src`
+```
+
+- A `command` check runs its bash command after capture, in a fresh container with its own writable copy of the captured
+  repository as the working directory. `$BASE` is the commit the subject started from. Exit 0 passes. Exit 125 to 127,
+  or a command that never exits, fails the lane instead of the check. It needs `--image`.
+- `decide` takes the same check kinds as `check` and must name a declared assertion. A `check` only refuses a grader's
+  pass over a failed check. A `decide` sets the assertion's result by itself, in both directions, and replaces the
+  grader's evidence with the check's. Give such an assertion only what its checks establish, and keep judgments in a
+  separate assertion.
+
 #### Workspace hooks (offline only)
 
 **No CLI build is qualified.** A bank can request the fixed subject-only profile once, with an empty or bundled fixture.

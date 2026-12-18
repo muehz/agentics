@@ -158,7 +158,16 @@ import {
   captureWorkspaceEvidence,
   persistWorkspaceEvidence,
 } from "../workspace/capture.ts";
-import { workspaceClaimError } from "../workspace/checks.ts";
+import {
+  applyDecidedAssertions,
+  workspaceClaimError,
+} from "../workspace/checks.ts";
+import {
+  containerCommandRunner,
+  shellServerScript,
+  startWorkspaceContainer,
+  type WorkspaceContainer,
+} from "../workspace/container.ts";
 import type { HookStage } from "../workspace/hook-stage.ts";
 import {
   loadWorkspaceFixture,
@@ -223,6 +232,11 @@ export interface Selection extends OutputSelection {
   workspaceHookFactory?: AdmittedHookFactory;
   /** Expected original packet bytes and identity for a workspace smoke lane. */
   workspaceSmoke?: WorkspaceSmoke;
+  /**
+   * Docker image for a `Workspace:` scenario. The subject's commands and the
+   * bank's `command` checks run in containers from it.
+   */
+  workspaceImage?: string;
   /** Bundled fixture root override for standalone `run` workspace scenarios. */
   workspaceFixtureRoot?: string;
   /** Host repository checkout root that disposable workspaces must never overlap. */
@@ -559,12 +573,16 @@ export async function within(
   )[0]!;
 }
 
-function checkWorkspaceSmoke(expected: WorkspaceSmoke, frozen: FrozenInputs) {
+function checkWorkspaceSmoke(
+  expected: WorkspaceSmoke,
+  configuration: string,
+  frozen: FrozenInputs,
+) {
   const { identity, workspace, bank, prompt } = frozen;
   if (
     identity.asset !== skillTarget(expected.skill).asset ||
     identity.scenario !== expected.scenario ||
-    identity.configuration !== "with_skill"
+    identity.configuration !== configuration
   )
     throw new Error("workspace smoke: frozen prompt identity mismatch");
   if (workspace === null)
@@ -871,7 +889,11 @@ async function attempt(
     );
     verifyFrozenHooks(preflight.declaration, selection, frozen);
     if (selection.workspaceSmoke)
-      checkWorkspaceSmoke(selection.workspaceSmoke, frozen);
+      checkWorkspaceSmoke(
+        selection.workspaceSmoke,
+        selection.configuration,
+        frozen,
+      );
     const declarations = checkCaptureSelection(selection, lifecycle, frozen);
     const chunkSize = effectiveSubScenarioChunkSize(
       { subScenarioChunkSize: selection.subScenarioChunkSize },
@@ -958,6 +980,7 @@ async function attempt(
       let capture: ArtifactStage | undefined;
       let workspaceEvidence: WorkspaceEvidence | undefined;
       let stagedWorkspace: StagedWorkspace | undefined;
+      let container: WorkspaceContainer | undefined;
       let hooks: SubjectHooks | undefined;
       try {
         if (parent.aborted) {
@@ -1002,6 +1025,7 @@ async function attempt(
             {
               env: selection.env ?? process.env,
               executable: selection.executable,
+              image: selection.workspaceImage,
               workspaceHooks: selection.workspaceHookFactory?.probe,
             },
           );
@@ -1036,12 +1060,26 @@ async function attempt(
             };
           }
           const loadedFixture = workspaceFixture;
+          const image = selection.workspaceImage;
+          if (image !== undefined)
+            container = await startWorkspaceContainer(
+              image,
+              liveWorkspace.repoDir,
+            );
+          const running = container;
           captureWorkspace = async () => {
+            // Nothing the subject left running may change the repository
+            // while it is captured.
+            await running?.remove();
             workspaceEvidence = await captureWorkspaceEvidence({
               workspace: liveWorkspace,
               spec: loadedFixture.spec,
               lane: selection.name,
               parentEnv: selection.env,
+              ...(image !== undefined && {
+                runCommand: containerCommandRunner(image),
+                commandLog: await readCommandLog(liveWorkspace),
+              }),
             });
             await persistWorkspaceEvidence(
               directory,
@@ -1065,6 +1103,7 @@ async function attempt(
             stdout,
             stderr,
             ...(stagedWorkspace !== undefined && { stagedWorkspace }),
+            ...(container !== undefined && { container }),
             hooks,
             ...(captureWorkspace !== undefined && { captureWorkspace }),
             sessionBudget: (index) => {
@@ -1095,6 +1134,11 @@ async function attempt(
               budget,
               warnings,
             );
+          if (container !== undefined) {
+            const running = container;
+            container = undefined;
+            await running.remove();
+          }
           if (stagedWorkspace !== undefined) {
             const ws = stagedWorkspace;
             stagedWorkspace = undefined;
@@ -1125,6 +1169,11 @@ async function attempt(
           },
         });
       } finally {
+        try {
+          await container?.remove();
+        } catch {
+          // Preserve primary failure; the container also removes itself.
+        }
         if (stagedWorkspace !== undefined) {
           try {
             await stagedWorkspace.release();
@@ -1141,6 +1190,9 @@ async function attempt(
       const graderEffort = effectiveGraderEffort(selection);
       if (capture) lifecycle.bindCard(card, capture);
       if (workspaceEvidence) {
+        warnings.push(
+          ...applyDecidedAssertions(card, workspaceEvidence.checks),
+        );
         const wsClaimErr = workspaceClaimError(card, workspaceEvidence.checks);
         if (wsClaimErr) throw new GraderFailure(FailureKind.Grader, wsClaimErr);
       }
@@ -1415,6 +1467,20 @@ interface SubjectOutcome {
   subjectCases: SubjectCaseEvidence[];
 }
 
+function commandLogPath(workspace: StagedWorkspace): string {
+  // Beside the repository, so the subject's container cannot reach it.
+  return join(workspace.tmpDir, "commands.jsonl");
+}
+
+async function readCommandLog(workspace: StagedWorkspace): Promise<string> {
+  try {
+    return await readFile(nodeFsPath(commandLogPath(workspace)), "utf8");
+  } catch (cause) {
+    // The shell server creates the log when it starts.
+    throw wrap("workspace shell never started", cause);
+  }
+}
+
 function pathVariants(raw: string): string[] {
   const abs = resolve(raw);
   const variants = [abs];
@@ -1489,6 +1555,8 @@ async function runSubjectSessions(params: {
   stdout: OutputHandle;
   stderr: OutputHandle;
   stagedWorkspace?: StagedWorkspace;
+  /** The running container, when the subject's commands run in one. */
+  container?: WorkspaceContainer;
   hooks?: SubjectHooks;
   captureWorkspace?: () => Promise<void>;
   /**
@@ -1516,6 +1584,7 @@ async function runSubjectSessions(params: {
     stdout,
     stderr,
     stagedWorkspace,
+    container,
     hooks,
     captureWorkspace,
     sessionBudget,
@@ -1560,40 +1629,50 @@ async function runSubjectSessions(params: {
           ],
         })
       : [];
+  // A container subject runs from the guidance directory like a read-only one
+  // and reaches the repository only through the shell server.
   const workspaceInvokeFields =
-    stagedWorkspace !== undefined
+    container !== undefined && stagedWorkspace !== undefined
       ? {
-          workspaceExecution: true as const,
-          workingDirectory: stagedWorkspace.repoDir,
-          extraEnv: {
-            ...stagedWorkspace.subjectEnv,
-            ...(selection.name === "claude" && {
-              CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1",
-              CLAUDE_CODE_TMPDIR: stagedWorkspace.tmpDir,
-              TMPDIR: stagedWorkspace.tmpDir,
-            }),
+          workspaceShell: {
+            script: shellServerScript,
+            container: container.id,
+            log: commandLogPath(stagedWorkspace),
           },
-          workspaceDenyReadPaths,
-          workspaceEphemeralDenyReadPaths: [
-            stagedWorkspace.homeDir,
-            ...(hooks ? [hooks.stage.privateDir] : []),
-          ],
-          ...(allowWindowsCodexWorkspace && {
-            allowWindowsCodexWorkspace: true,
-          }),
-          ...(selection.name === "claude" && {
-            workspaceTempDenyReadPaths,
-            workspaceTmpDir: stagedWorkspace.tmpDir,
-            workspaceDenyWritePaths: sharedClaudeTempDenyWrites(
-              stagedWorkspace.rootDir,
-              selection.env,
-            ),
-            ...(workspaceAllowReadPaths.length > 0 && {
-              workspaceAllowReadPaths,
-            }),
-          }),
         }
-      : {};
+      : stagedWorkspace !== undefined
+        ? {
+            workspaceExecution: true as const,
+            workingDirectory: stagedWorkspace.repoDir,
+            extraEnv: {
+              ...stagedWorkspace.subjectEnv,
+              ...(selection.name === "claude" && {
+                CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1",
+                CLAUDE_CODE_TMPDIR: stagedWorkspace.tmpDir,
+                TMPDIR: stagedWorkspace.tmpDir,
+              }),
+            },
+            workspaceDenyReadPaths,
+            workspaceEphemeralDenyReadPaths: [
+              stagedWorkspace.homeDir,
+              ...(hooks ? [hooks.stage.privateDir] : []),
+            ],
+            ...(allowWindowsCodexWorkspace && {
+              allowWindowsCodexWorkspace: true,
+            }),
+            ...(selection.name === "claude" && {
+              workspaceTempDenyReadPaths,
+              workspaceTmpDir: stagedWorkspace.tmpDir,
+              workspaceDenyWritePaths: sharedClaudeTempDenyWrites(
+                stagedWorkspace.rootDir,
+                selection.env,
+              ),
+              ...(workspaceAllowReadPaths.length > 0 && {
+                workspaceAllowReadPaths,
+              }),
+            }),
+          }
+        : {};
 
   const withReader = subject.reader !== undefined;
   const promptText = Buffer.from(frozen.prompt).toString("utf8");
@@ -1601,11 +1680,13 @@ async function runSubjectSessions(params: {
     ...new Set([...subject.artifactWrites, ...declarations.map((d) => d.path)]),
   ];
   const access: SessionAccess =
-    stagedWorkspace !== undefined
-      ? { kind: "workspace" }
-      : declaredWrites.length > 0
-        ? { kind: "artifacts", paths: declaredWrites }
-        : { kind: "read-only" };
+    container !== undefined
+      ? { kind: "container" }
+      : stagedWorkspace !== undefined
+        ? { kind: "workspace" }
+        : declaredWrites.length > 0
+          ? { kind: "artifacts", paths: declaredWrites }
+          : { kind: "read-only" };
   const opening = sessionOpening(promptText, access, withReader);
   // The grading rubric is itself a file under skills/ in a packet.
   const hidden = hiddenSubjectPaths(parsePromptRoles(promptText));
