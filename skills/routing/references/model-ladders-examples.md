@@ -24,12 +24,12 @@ establish selectors, not successful model execution.
   tells the agent to leave `model` unset unless the user explicitly asks for a different model; that text does not
   change this ladder's tier binding. No per-model execution probe is claimed.
 - **Copilot CLI and VS Code:** The five role defaults (`gpt-6-luna`, `gpt-6.1-terra`, `gpt-6.2-sol`,
-  `claude-sonnet-5.5`, `claude-opus-5.5`) and backup-only entries (`gemini-4-hydrogen`, `gemini-4-neon`,
-  `claude-haiku-5.5`) are Agentics policy at `high` effort; no per-model execution or effort probe is claimed. Copilot
-  CLI 1.0.88 has no `--long-context` flag (its controls are `--context <default|long_context>`, the persisted
-  `contextTier` setting, the `/model` picker, and per-subagent `subagents.agents.<name>.contextTier`), and accepted a
-  one-shot `copilot -p ... --model claude-haiku-5.5 --context long_context --reasoning-effort high` (flag acceptance
-  only, not confirmation that the window grew or effort applied). The Claude CLI rejects dotted identifiers like
+  `claude-sonnet-5.5`, `claude-opus-5.5`) and backup-only entries (`gemini-helium`, `gemini-4-neon`, `claude-haiku-5.5`)
+  are Agentics policy at `high` effort; no per-model execution or effort probe is claimed. Copilot CLI 1.0.88 has no
+  `--long-context` flag (its controls are `--context <default|long_context>`, the persisted `contextTier` setting, the
+  `/model` picker, and per-subagent `subagents.agents.<name>.contextTier`), and accepted a one-shot
+  `copilot -p ... --model claude-haiku-5.5 --context long_context --reasoning-effort high` (flag acceptance only, not
+  confirmation that the window grew or effort applied). The Claude CLI rejects dotted identifiers like
   `claude-sonnet-5.5` with an API 404. Copilot CLI 1.0.98 `--help` lists no model catalog. The
   [GitHub announcement](https://github.blog/changelog/2026-10-26-gpt-6-1-terra-in-github-copilot/) lists `gpt-6.1-terra`
   with gradual rollout, and [OpenAI's model page](https://developers.openai.com/api/docs/models/gpt-6.1-terra) records
@@ -44,12 +44,13 @@ establish selectors, not successful model execution.
 - **Cursor:** `Claude Haiku 5.5` → `Grok 4.7` → `Claude Opus 5.5` is the current default order at `high` effort. No
   picker reading is recorded for these effort choices; bind effort only where the picker exposes it. No Cursor install
   was read in the 2026-11-12 signature check, so no dispatch tool is verified and no model was run.
-- **Antigravity:** The Antigravity model catalog lists `gemini-4-hydrogen`, `gemini-4-neon`, and `gemini-4-carbon`
-  (checked 2026-11-22; `thought_level` supports `low`, `medium`, `high`, plus `xhigh` on Hydrogen and Neon). The
-  `invoke_subagent` tool schema (checked 2026-11-20; no model was run) accepts only `Model`: `inherit` (default),
-  `flash_lite`, `flash`, and `pro`, with no per-dispatch effort parameter (`unbound`); bind those native aliases when
-  dispatching through `invoke_subagent` (`flash_lite` for `gemini-4-hydrogen`, `flash` for `gemini-4-neon`, `pro` for
-  `gemini-4-carbon`). `swarm` accepts full model names or display names via `model`.
+- **Antigravity:** The Antigravity model catalog lists `gemini-helium`, `gemini-4-neon`, and `gemini-4-carbon` (checked
+  2026-11-22, before Helium replaced Hydrogen on 2026-12-18, so the Helium entry is not re-checked; `thought_level`
+  supports `low`, `medium`, `high`, plus `xhigh` on Helium and Neon). The `invoke_subagent` tool schema (checked
+  2026-11-20; no model was run) accepts only `Model`: `inherit` (default), `flash_lite`, `flash`, and `pro`, with no
+  per-dispatch effort parameter (`unbound`); bind those native aliases when dispatching through `invoke_subagent`
+  (`flash_lite` for `gemini-helium`, `flash` for `gemini-4-neon`, `pro` for `gemini-4-carbon`). `swarm` accepts full
+  model names or display names via `model`.
 
 Default rungs use provider-documented identifiers. A user-selected default can have unverified support on its dispatch
 surface, as recorded above. If a provider check shows a default rung unavailable, apply the fallback rules above.
@@ -59,22 +60,22 @@ surface, as recorded above. If a provider check shows a default rung unavailable
 `⟂` marks a positional clamp. Copilot CLI and VS Code resolve by role and work class, so they have no row here. See
 **Copilot CLI and VS Code: role resolution**.
 
-| Surface and driver              | Light                 | Standard            | Deep                | Max                 |
-| ------------------------------- | --------------------- | ------------------- | ------------------- | ------------------- |
-| Claude Code `haiku`             | `haiku` ⟂             | `haiku`             | `sonnet`            | `opus`              |
-| Claude Code `sonnet`            | `haiku`               | `sonnet`            | `opus`              | `fable`             |
-| Claude Code `opus`              | `sonnet`              | `opus`              | `fable`             | `fable` ⟂           |
-| Claude Code `fable`             | `opus`                | `fable`             | `fable` ⟂           | `fable` ⟂           |
-| Codex `gpt-6-luna`              | `gpt-6-luna` ⟂        | `gpt-6-luna`        | `gpt-6.1-terra`     | `gpt-6.2-sol`       |
-| Codex `gpt-6.1-terra`           | `gpt-6-luna`          | `gpt-6.1-terra`     | `gpt-6.2-sol`       | `gpt-6.2-astra`     |
-| Codex `gpt-6.2-sol`             | `gpt-6.1-terra`       | `gpt-6.2-sol`       | `gpt-6.2-astra`     | `gpt-6.2-astra` ⟂   |
-| Codex `gpt-6.2-astra`           | `gpt-6.2-sol`         | `gpt-6.2-astra`     | `gpt-6.2-astra` ⟂   | `gpt-6.2-astra` ⟂   |
-| Cursor `Claude Haiku 5.5`       | `Claude Haiku 5.5` ⟂  | `Claude Haiku 5.5`  | `Grok 4.7`          | `Claude Opus 5.5`   |
-| Cursor `Grok 4.7`               | `Claude Haiku 5.5`    | `Grok 4.7`          | `Claude Opus 5.5`   | `Claude Opus 5.5` ⟂ |
-| Cursor `Claude Opus 5.5`        | `Grok 4.7`            | `Claude Opus 5.5`   | `Claude Opus 5.5` ⟂ | `Claude Opus 5.5` ⟂ |
-| Antigravity `gemini-4-hydrogen` | `gemini-4-hydrogen` ⟂ | `gemini-4-hydrogen` | `gemini-4-neon`     | `gemini-4-carbon`   |
-| Antigravity `gemini-4-neon`     | `gemini-4-hydrogen`   | `gemini-4-neon`     | `gemini-4-carbon`   | `gemini-4-carbon` ⟂ |
-| Antigravity `gemini-4-carbon`   | `gemini-4-neon`       | `gemini-4-carbon`   | `gemini-4-carbon` ⟂ | `gemini-4-carbon` ⟂ |
+| Surface and driver            | Light                | Standard           | Deep                | Max                 |
+| ----------------------------- | -------------------- | ------------------ | ------------------- | ------------------- |
+| Claude Code `haiku`           | `haiku` ⟂            | `haiku`            | `sonnet`            | `opus`              |
+| Claude Code `sonnet`          | `haiku`              | `sonnet`           | `opus`              | `fable`             |
+| Claude Code `opus`            | `sonnet`             | `opus`             | `fable`             | `fable` ⟂           |
+| Claude Code `fable`           | `opus`               | `fable`            | `fable` ⟂           | `fable` ⟂           |
+| Codex `gpt-6-luna`            | `gpt-6-luna` ⟂       | `gpt-6-luna`       | `gpt-6.1-terra`     | `gpt-6.2-sol`       |
+| Codex `gpt-6.1-terra`         | `gpt-6-luna`         | `gpt-6.1-terra`    | `gpt-6.2-sol`       | `gpt-6.2-astra`     |
+| Codex `gpt-6.2-sol`           | `gpt-6.1-terra`      | `gpt-6.2-sol`      | `gpt-6.2-astra`     | `gpt-6.2-astra` ⟂   |
+| Codex `gpt-6.2-astra`         | `gpt-6.2-sol`        | `gpt-6.2-astra`    | `gpt-6.2-astra` ⟂   | `gpt-6.2-astra` ⟂   |
+| Cursor `Claude Haiku 5.5`     | `Claude Haiku 5.5` ⟂ | `Claude Haiku 5.5` | `Grok 4.7`          | `Claude Opus 5.5`   |
+| Cursor `Grok 4.7`             | `Claude Haiku 5.5`   | `Grok 4.7`         | `Claude Opus 5.5`   | `Claude Opus 5.5` ⟂ |
+| Cursor `Claude Opus 5.5`      | `Grok 4.7`           | `Claude Opus 5.5`  | `Claude Opus 5.5` ⟂ | `Claude Opus 5.5` ⟂ |
+| Antigravity `gemini-helium`   | `gemini-helium` ⟂    | `gemini-helium`    | `gemini-4-neon`     | `gemini-4-carbon`   |
+| Antigravity `gemini-4-neon`   | `gemini-helium`      | `gemini-4-neon`    | `gemini-4-carbon`   | `gemini-4-carbon` ⟂ |
+| Antigravity `gemini-4-carbon` | `gemini-4-neon`      | `gemini-4-carbon`  | `gemini-4-carbon` ⟂ | `gemini-4-carbon` ⟂ |
 
 Other boundary cases:
 

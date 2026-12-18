@@ -62,11 +62,11 @@ export interface Provider {
 const defaultGraderModels: ReadonlyMap<string, string> = new Map([
   ["claude/claude-haiku-5-5", "claude-sonnet-5-5"],
   ["codex/gpt-6-luna", "gpt-6.1-terra"],
-  ["agy/gemini-4-hydrogen", "gemini-4-neon"],
-  ["agy/gemini-4-hydrogen-low", "gemini-4-neon-low"],
-  ["agy/gemini-4-hydrogen-medium", "gemini-4-neon-medium"],
-  ["agy/gemini-4-hydrogen-high", "gemini-4-neon-high"],
-  ["agy/gemini-4-hydrogen-xhigh", "gemini-4-neon-xhigh"],
+  ["agy/gemini-helium", "gemini-4-neon"],
+  ["agy/gemini-helium-low", "gemini-4-neon-low"],
+  ["agy/gemini-helium-medium", "gemini-4-neon-medium"],
+  ["agy/gemini-helium-high", "gemini-4-neon-high"],
+  ["agy/gemini-helium-xhigh", "gemini-4-neon-xhigh"],
 ]);
 
 /** Environment variables that override the default grader model per provider lane. */

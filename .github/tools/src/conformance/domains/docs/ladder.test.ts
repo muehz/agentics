@@ -115,10 +115,10 @@ test("modelids checked-in ladder carries the Antigravity model order", () => {
   const ladder = loadLadder(checkoutRoot);
   assert.deepEqual(
     ladder.surfaces.get("Antigravity"),
-    ["gemini-4-hydrogen", "gemini-4-neon", "gemini-4-carbon"],
+    ["gemini-helium", "gemini-4-neon", "gemini-4-carbon"],
     "Antigravity rungs are ordered from lower to higher",
   );
-  for (const id of ["gemini-4-hydrogen", "gemini-4-neon", "gemini-4-carbon"])
+  for (const id of ["gemini-helium", "gemini-4-neon", "gemini-4-carbon"])
     assert.equal(isKnown(ladder, id), true, `${id} is known on the ladder`);
 });
 

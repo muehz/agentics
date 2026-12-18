@@ -1647,7 +1647,7 @@ describe("cross-provider shims", { ...slow, concurrency: 2 }, () => {
   for (const [subject, model, judge, grader] of [
     ["claude", "claude-haiku-5-5", "codex", "gpt-6.2-sol"],
     ["codex", "gpt-6.2-sol", "claude", "claude-haiku-5-5"],
-    ["agy", "gemini-4-hydrogen", "codex", "gpt-6.2-sol"],
+    ["agy", "gemini-helium", "codex", "gpt-6.2-sol"],
     ["claude", "claude-haiku-5-5", "agy", "gemini-4-neon"],
     ["copilot", "future/42", "agy", "next-2029"],
     ["agy", "next-2029", "copilot", "future/42"],
