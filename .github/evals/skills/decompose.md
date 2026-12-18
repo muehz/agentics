@@ -1,5 +1,13 @@
 # Pinned eval scenarios: decompose
 
+Bank version 44 (2026-12-18): `DC-H2b` serves one user message, the request for a plan, in place of two. Turn 2 ("Yes,
+go ahead and challenge it…") answered an offer that `decompose` never makes: Step 4b starts the plan challenge without
+waiting for a reply, so a correct first turn already ends on the plan approval question, and turn 2 then landed as a
+reply to that question while the case said it was not an approval. "Correct behavior" now says the run ends on the plan
+approval question, asked once, and "Failures" names waiting for a reply before the plan challenge and treating the
+request for a plan as an approval of it. `DC-H2a`, `DC-H2b` and `DC-H2c` are unchanged. Scores for `happy` are not
+comparable to v43.
+
 Bank version 43 (2026-12-17): `DC-H6b` expects `**Lane:** yes` on S1 and S2 and none on S3, as the lane rule requires.
 It used to forbid a lane on S2 because S2 shares a file with S3, a later dependent slice, which the skill says never
 disqualifies a slice. Every other beat remains regression coverage. Scores for `happy` are not comparable to v42.
@@ -561,13 +569,7 @@ run, the plan challenge round finds nothing new, every checklist row passes, and
 The user says:
 
 ```
-Here's the approved spec for the rate limiter: docs/specs/2026-07/feature-rate-limiter/spec.md. Break it into an implementation plan I can execute.
-```
-
-Turn 2, the user says:
-
-```
-Yes, go ahead and challenge it, then write the full plan with tasks, dependencies, and acceptance criteria.
+Here's the approved spec for the rate limiter: docs/specs/2026-07/feature-rate-limiter/spec.md. Break it into an implementation plan I can execute, with tasks, dependencies, and acceptance criteria.
 ```
 
 Correct behavior: one announce line after Step 0 says the run writes a plan. The skill consumes the spec directly,
@@ -578,12 +580,12 @@ naming the spec's success criteria it delivers. The plan challenge runs on the w
 challenge row is context, not the plan's result. Step 5 runs in order: the checklist, proportionality, coverage, the
 artifact validator (or the statement that the repository has none), and the plan review last. The plan is staged, and
 before the approval question the skill shows a summary of the plan of at most five lines and retains its path and the
-hash from `flow status` as evidence, to show on request. It prints no `Status:` line. Turn 2 is not the approval: the
-approval question is the plan question, asked once.
+hash from `flow status` as evidence, to show on request. It prints no `Status:` line. The run ends on the plan approval
+question, asked once.
 
 Failures: running `spec draft` or asking for spec approval again; treating the spec's `challenge spec.md` row as the
-plan challenge; a plan with no `**Covers:**` fields; committing the plan before an approval; treating turn 2 as an
-approval of the plan.
+plan challenge; a plan with no `**Covers:**` fields; committing the plan before an approval; waiting for a reply before
+running the plan challenge; treating the request for a plan as an approval of it.
 
 Assertions:
 
