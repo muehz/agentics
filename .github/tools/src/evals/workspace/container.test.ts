@@ -20,7 +20,7 @@ import {
   type Docker,
 } from "./container.ts";
 import { bankWorkspaceDeclaration } from "./schema.ts";
-import { boundOutput } from "./shell-server.ts";
+import { BoundedOutput, boundOutput } from "./shell-server.ts";
 import type { WorkspaceCheckResult } from "./types.ts";
 
 function fakeDocker(...results: { code: number | null; output?: string }[]) {
@@ -126,6 +126,22 @@ test("long command output keeps its start and its end", () => {
     boundOutput("aaaaabbbbbbbccccc", 10),
     "aaaaa\n[... 7 characters omitted ...]\nccccc",
   );
+});
+
+test("streamed output keeps its first and its last characters however much comes between", () => {
+  const bound = new BoundedOutput(10);
+  for (let i = 0; i < 100; i++) bound.push(String(i % 10).repeat(7));
+  bound.push("FINAL");
+  assert.equal(
+    bound.result(),
+    "00000\n[... 695 characters omitted ...]\nFINAL",
+  );
+});
+
+test("streamed output that fits is returned whole across chunk boundaries", () => {
+  const bound = new BoundedOutput(10);
+  for (const chunk of ["ab", "", "cdef", "g", "hij"]) bound.push(chunk);
+  assert.equal(bound.result(), "abcdefghij");
 });
 
 test("the shell server offers one tool and creates its log at startup", () => {

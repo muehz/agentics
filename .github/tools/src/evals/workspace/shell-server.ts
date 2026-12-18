@@ -27,12 +27,48 @@ const TOOL = {
   },
 };
 
+/**
+ * Holds the start and the end of an output while it streams, so memory stays
+ * bounded however much a command prints and the end that is returned is the
+ * command's real last output, not the end of whatever was read first.
+ */
+export class BoundedOutput {
+  private head = "";
+  private tail = "";
+  private dropped = 0;
+  private readonly headMax: number;
+  private readonly tailMax: number;
+
+  constructor(max = maxResultBytes) {
+    this.headMax = Math.floor(max / 2);
+    this.tailMax = max - this.headMax;
+  }
+
+  push(text: string): void {
+    const room = this.headMax - this.head.length;
+    if (room > 0) {
+      this.head += text.slice(0, room);
+      text = text.slice(room);
+    }
+    this.tail += text;
+    if (this.tail.length > this.tailMax) {
+      this.dropped += this.tail.length - this.tailMax;
+      this.tail = this.tail.slice(-this.tailMax);
+    }
+  }
+
+  /** The whole output if it fits, else its start, a count of the rest, and its end. */
+  result(): string {
+    if (this.dropped === 0) return this.head + this.tail;
+    return `${this.head}\n[... ${this.dropped} characters omitted ...]\n${this.tail}`;
+  }
+}
+
 /** Keeps the start and the end of an output too long to return whole. */
 export function boundOutput(text: string, max = maxResultBytes): string {
-  if (text.length <= max) return text;
-  const half = Math.floor(max / 2);
-  const cut = text.length - 2 * half;
-  return `${text.slice(0, half)}\n[... ${cut} characters omitted ...]\n${text.slice(-half)}`;
+  const bound = new BoundedOutput(max);
+  bound.push(text);
+  return bound.result();
 }
 
 function exec(
@@ -55,16 +91,15 @@ function exec(
       ],
       { stdio: ["ignore", "pipe", "pipe"], windowsHide: true },
     );
-    let output = "";
-    const collect = (chunk: Buffer) => {
-      if (output.length < 8 * maxResultBytes) output += chunk.toString("utf8");
-    };
-    child.stdout.on("data", collect);
-    child.stderr.on("data", collect);
+    const output = new BoundedOutput();
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => output.push(chunk));
+    child.stderr.on("data", (chunk: string) => output.push(chunk));
     child.on("error", (error) =>
       resolve({ exit: null, output: String(error) }),
     );
-    child.on("close", (exit) => resolve({ exit, output }));
+    child.on("close", (exit) => resolve({ exit, output: output.result() }));
   });
 }
 
@@ -123,8 +158,7 @@ async function handle(
         });
         return;
       }
-      const { exit, output } = await exec(container, command);
-      const bounded = boundOutput(output);
+      const { exit, output: bounded } = await exec(container, command);
       appendFileSync(
         log,
         JSON.stringify({ command, exit, output: bounded }) + "\n",
