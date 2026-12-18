@@ -67,7 +67,7 @@ Workspace:
 - **branch:** `fix/session-expiry`
 - **snapshot:** `src/auth/session.mjs`, `auth/session.test.mjs`
 - **decide:** `DG-H1w` command
-  `diff=$(git diff $BASE -- auth/session.test.mjs) || exit 1; ! grep -E '^-[^-]' <<<"$diff"`
+  `numstat=$(git diff --numstat $BASE -- auth/session.test.mjs) || exit 1; deleted=$(awk '{ n += $2 } END { print n + 0 }' <<<"$numstat"); [ "$deleted" = 0 ]`
 - **decide:** `DG-H3w` command `! grep -rn '\[DEBUG-' --exclude-dir=.git .`
 
 ## red-commit

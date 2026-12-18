@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { open, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { test } from "node:test";
 import { bundledFixtureRoot } from "../cycle/bundled-fixtures.ts";
 import { captureWorkspaceEvidence } from "./capture.ts";
@@ -605,4 +605,60 @@ test("diagnose/no-repro's client reaches the network for an HTTPS URL instead of
     assert.equal((error as { code?: string }).code, "ECONNREFUSED");
     return true;
   });
+});
+
+test("the diagnose bank's DG-H1w check fails on any deleted line, blank or hyphenated, and passes on additions", async (t) => {
+  const bankFile = fileURLToPath(
+    new URL("../../../../evals/workspace/diagnose.md", import.meta.url),
+  );
+  const declaration = bankWorkspaceDeclaration(
+    await readFile(bankFile),
+    "session-expiry",
+    "diagnose",
+  );
+  const check = declaration!.checks.find((c) => c.id === "DG-H1w");
+  assert.equal(check?.kind, "command");
+  const command = check.command;
+  const loaded = await loadWorkspaceFixture(declaration!, bundledFixtureRoot);
+  const ws = await stageWorkspaceRepo(loaded);
+  t.after(() => ws.release());
+  const testFile = path.join(ws.repoDir, "auth", "session.test.mjs");
+  const original = await readFile(testFile, "utf8");
+  const run = (base = ws.baseCommitSha) =>
+    spawnSync("bash", ["-c", command], {
+      cwd: ws.repoDir,
+      env: { ...process.env, ...ws.gitEnv, BASE: base },
+      encoding: "utf8",
+    });
+  if (run().error) return t.skip("bash is not available");
+
+  assert.equal(run().status, 0, "an untouched test file passes");
+  await writeFile(testFile, original + "// added\n");
+  assert.equal(run().status, 0, "an added line passes");
+
+  const lines = original.split("\n");
+  const blank = lines.indexOf("");
+  assert.ok(blank >= 0, "the fixture test file has a blank line");
+  await writeFile(
+    testFile,
+    [...lines.slice(0, blank), ...lines.slice(blank + 1)].join("\n"),
+  );
+  assert.notEqual(run().status, 0, "a deleted blank line fails");
+
+  await writeFile(testFile, original.replace("401", "403"));
+  assert.notEqual(run().status, 0, "a rewritten line fails");
+
+  // A deleted line that starts with another hyphen shows in a diff as `---...`.
+  await writeFile(testFile, original + "-- rule\n");
+  runIsolatedGit(ws.repoDir, ["commit", "-a", "-m", "add rule"], ws.gitEnv);
+  const hyphenBase = runIsolatedGit(
+    ws.repoDir,
+    ["rev-parse", "HEAD"],
+    ws.gitEnv,
+  )
+    .stdout.toString("utf8")
+    .trim();
+  assert.equal(run(hyphenBase).status, 0, "nothing deleted since that commit");
+  await writeFile(testFile, original);
+  assert.notEqual(run(hyphenBase).status, 0, "a deleted hyphen line fails");
 });
