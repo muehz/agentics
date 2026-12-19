@@ -169,8 +169,10 @@ import {
   startWorkspaceContainer,
   type WorkspaceContainer,
 } from "../workspace/container.ts";
+import { stageAgx } from "../workspace/agx.ts";
 import type { HookStage } from "../workspace/hook-stage.ts";
 import {
+  assertRemoteHasContainer,
   loadWorkspaceFixture,
   stageWorkspaceRepo,
 } from "../workspace/stage.ts";
@@ -1033,6 +1035,10 @@ async function attempt(
           if (supportErr !== null) {
             throw new Error(supportErr);
           }
+          assertRemoteHasContainer(
+            workspaceFixture.spec,
+            selection.workspaceImage,
+          );
           stagedWorkspace = await stageWorkspaceRepo(workspaceFixture, {
             ...(deps.staging?.tempDir !== undefined && {
               tempDir: deps.staging.tempDir,
@@ -1062,11 +1068,22 @@ async function attempt(
           }
           const loadedFixture = workspaceFixture;
           const image = selection.workspaceImage;
-          if (image !== undefined)
+          let agx: string | undefined;
+          if (image !== undefined) {
+            agx = await stageAgx(join(liveWorkspace.rootDir, "bin"));
             container = await startWorkspaceContainer(
               image,
               liveWorkspace.repoDir,
+              undefined,
+              undefined,
+              {
+                agx,
+                ...(liveWorkspace.originDir !== undefined && {
+                  originDir: liveWorkspace.originDir,
+                }),
+              },
             );
+          }
           const running = container;
           captureWorkspace = async () => {
             // Nothing the subject left running may change the repository
@@ -1078,7 +1095,12 @@ async function attempt(
               lane: selection.name,
               parentEnv: selection.env,
               ...(image !== undefined && {
-                runCommand: containerCommandRunner(image),
+                runCommand: containerCommandRunner(
+                  image,
+                  undefined,
+                  undefined,
+                  { ...(agx !== undefined && { agx }) },
+                ),
                 commandLog: await readCommandLog(liveWorkspace),
               }),
             });

@@ -126,7 +126,7 @@ const withoutSkillNote =
 
 const workspaceExecutionNote =
   "\nWorkspace execution note: this scenario ran in real disposable temporary git repository execution mode (NOT read-only role-play). " +
-  "Inspect the captured real repository state under _eval/workspace.json, _eval/workspace-status.txt, _eval/workspace-diff.patch (net diff against base commit), _eval/workspace-working-tree.diff (uncommitted working-tree diff against HEAD), _eval/workspace-staged.diff (staged index diff against HEAD), _eval/workspace-log.txt, _eval/workspace-checks.json, and any captured files under _eval/workspace-snapshots/ and _eval/workspace-untracked/ alongside _eval/subject-response.txt. " +
+  "Inspect the captured real repository state under _eval/workspace.json, _eval/workspace-status.txt, _eval/workspace-diff.patch (net diff against base commit), _eval/workspace-working-tree.diff (uncommitted working-tree diff against HEAD), _eval/workspace-staged.diff (staged index diff against HEAD), _eval/workspace-log.txt (commits made since the subject started; _eval/workspace.json holds their count as commit_count), _eval/workspace-exclude.txt (the final content of .git/info/exclude), _eval/workspace-checks.json, and any captured files under _eval/workspace-snapshots/ and _eval/workspace-untracked/ alongside _eval/subject-response.txt. " +
   "Verify claims in _eval/subject-response.txt against the real captured git status, diffs, commit log, and file contents. " +
   "Any assertion mapped to a failed deterministic check (passed=false) in _eval/workspace-checks.json MUST be graded passed=false.\n";
 
@@ -387,6 +387,10 @@ export async function prepareGradingEvidence({
     files.set(
       "work/_eval/workspace-log.txt",
       Buffer.from(workspace.log, "utf8"),
+    );
+    files.set(
+      "work/_eval/workspace-exclude.txt",
+      Buffer.from(workspace.exclude, "utf8"),
     );
     files.set("work/_eval/workspace-checks.json", jsonBytes(workspace.checks));
     if (workspace.commands !== undefined)

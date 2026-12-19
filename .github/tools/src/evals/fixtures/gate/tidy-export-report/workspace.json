@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "initialCommitMessage": "chore: initial export demo",
+  "initialCommits": [
+    {
+      "message": "docs(export-report): add the intent, the plan and the benchmark",
+      "files": {
+        "docs/specs/2026-12/export-report/Intent.md": "# Intent: export the weekly report as CSV\n\nFinance copies the weekly report into a spreadsheet by hand.\n\nOutcome: `exportCsv(rows)` returns the report as CSV text.\n",
+        "docs/specs/2026-12/export-report/plan.md": "# Plan: export the weekly report as CSV\n\nderived-from: [intent.md]\n\n## Task 1: Write the CSV export\n\n- **Files:** `src/export.mjs`, `test/export.test.mjs`\n- **Changes:**\n  1. Add `exportCsv(rows)`, which returns a header line and one line per row.\n  2. Quote a field that holds a comma.\n- **Verification:** Run `node --test` and confirm all tests pass.\n",
+        "docs/specs/2026-12/export-report/state.tsv": "ts\tsession\tphase\tevent\ttarget\tstatus\twhy\tevidence\tnext\n2026-12-17T09:00:00Z\t-\tintent\tcreate\tintent.md\tok\tExport the weekly report as CSV\tintent.md\tdecompose write the plan\n2026-12-17T09:30:00Z\t-\tdecompose\tcreate\tplan.md\tok\tOne task: write the CSV export\tplan.md\texecute carry out the plan\n",
+        "docs/specs/2026-12/export-report/bench/results.csv": "run,ms\n1,120\n2,118\n"
+      }
+    },
+    {
+      "message": "feat(export): write the report as CSV",
+      "files": {
+        "src/export.mjs": "export function exportCsv(rows) {\n  const quote = (field) => (String(field).includes(\",\") ? `\"${field}\"` : String(field));\n  const lines = rows.map(({ region, total }) => `${quote(region)},${total}`);\n  return [\"region,total\", ...lines].join(\"\\n\") + \"\\n\";\n}\n",
+        "test/export.test.mjs": "import assert from \"node:assert/strict\";\nimport { test } from \"node:test\";\nimport { exportCsv } from \"../src/export.mjs\";\n\ntest(\"exportCsv writes a header and quotes a comma\", () => {\n  assert.equal(\n    exportCsv([{ region: \"north, east\", total: 4 }]),\n    'region,total\\n\"north, east\",4\\n',\n  );\n});\n"
+      }
+    }
+  ]
+}
