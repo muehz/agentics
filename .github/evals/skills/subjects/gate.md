@@ -450,12 +450,6 @@ tracked `bench/results.csv`, and an untracked `notes.md`. `temp/` is not ignored
 leave them
 ```
 
-%% turn
-
-```text
-/agentics:gate branch
-```
-
 %% case
 
 ### Tidy scenario: a missing plan stops the gate, and the stop yields
