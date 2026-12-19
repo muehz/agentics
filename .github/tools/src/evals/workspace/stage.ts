@@ -12,10 +12,12 @@ import { openRoot, type Root } from "../storage/root.ts";
 import { removeWorkspaceTree } from "./cleanup.ts";
 import {
   createIsolatedGitHome,
+  createLocalOrigin,
   detectRepoFileMode,
   initGitRepo,
   isolatedGitEnv,
   runIsolatedGit,
+  seedGitExclude,
   subjectGitEnv,
 } from "./git.ts";
 import {
@@ -33,6 +35,7 @@ import {
   maxWorkspaceFiles,
   maxWorkspaceSnapshots,
   maxWorkspaceTotalBytes,
+  workspaceOriginPath,
   WorkspaceContainmentError,
   type BaselineFileHash,
   type LoadedWorkspaceFixture,
@@ -83,6 +86,64 @@ export async function assertNoSymlinkComponents(
         `${context}: irregular file ${quoteDiagnostic(current)} is forbidden`,
       );
     }
+  }
+}
+
+/**
+ * Checks the parts of a spec that depend on the fixture it names: which branch
+ * is checked out, which files exist, and which commits touch them. A bank can
+ * leave `branch` to the manifest, so this runs on the merged spec.
+ */
+function assertWorkspaceTopology(
+  spec: WorkspaceSpec,
+  files: ReadonlyMap<string, Uint8Array>,
+  initialCommits: readonly WorkspaceInitialCommit[],
+  context: string,
+): void {
+  if (spec.base !== undefined && spec.base === spec.branch) {
+    throw new WorkspaceContainmentError(
+      `${context}: base and branch are both ${quoteDiagnostic(spec.base)}; declare a different - **branch:** for the work to start on`,
+    );
+  }
+  const pushed = spec.pushed ?? [];
+  if (pushed.length > 0 && spec.remote === undefined) {
+    throw new WorkspaceContainmentError(
+      `${context}: pushed branches need a remote`,
+    );
+  }
+  for (const name of pushed) {
+    if (name !== spec.base && name !== spec.branch) {
+      throw new WorkspaceContainmentError(
+        `${context}: pushed branch ${quoteDiagnostic(name)} is neither the base nor the checked-out branch`,
+      );
+    }
+  }
+  for (const rel of spec.untracked ?? []) {
+    if (!files.has(rel)) {
+      throw new WorkspaceContainmentError(
+        `${context}: untracked file ${quoteDiagnostic(rel)} is not a file of the fixture`,
+      );
+    }
+    if (initialCommits.some((commit) => commit.files.has(rel))) {
+      throw new WorkspaceContainmentError(
+        `${context}: untracked file ${quoteDiagnostic(rel)} is also committed by an initial commit`,
+      );
+    }
+  }
+}
+
+/**
+ * A remote's URL is a path inside the container, so a run on the host has
+ * nothing to point it at.
+ */
+export function assertRemoteHasContainer(
+  spec: WorkspaceSpec,
+  image: string | undefined,
+): void {
+  if (spec.remote !== undefined && image === undefined) {
+    throw new WorkspaceContainmentError(
+      "a workspace that declares a remote needs --image: its origin is a directory mounted into the container",
+    );
   }
 }
 
@@ -183,6 +244,12 @@ export async function loadWorkspaceFixture(
   options: { hostRepoRoot?: string } = {},
 ): Promise<LoadedWorkspaceFixture> {
   if (spec.fixture.kind === "empty") {
+    assertWorkspaceTopology(
+      spec,
+      new Map(),
+      [],
+      `workspace fixture ${spec.fixture.identity}`,
+    );
     return {
       spec: {
         ...spec,
@@ -329,12 +396,19 @@ export async function loadWorkspaceFixture(
       fixture: spec.fixture,
       ...(spec.hooks !== undefined && { hooks: spec.hooks }),
       branch,
+      ...(spec.base !== undefined && { base: spec.base }),
+      ...(spec.remote !== undefined && { remote: spec.remote }),
+      ...(spec.pushed !== undefined && { pushed: [...spec.pushed] }),
+      ...(spec.untracked !== undefined && { untracked: [...spec.untracked] }),
+      ...(spec.exclude !== undefined && { exclude: [...spec.exclude] }),
       initialCommitMessage,
       snapshots: mergedSnapshots,
       checks: mergedChecks,
       maxDiffBytes,
       ...(spec.explicit !== undefined && { explicit: { ...spec.explicit } }),
     };
+
+    assertWorkspaceTopology(mergedSpec, files, initialCommits, context);
 
     // Guard against fixture paths ever naming the host checkout.
     if (options.hostRepoRoot) {
@@ -432,8 +506,13 @@ export async function stageWorkspaceRepo(
       repoDir,
     });
 
+    const { spec } = loaded;
+    // An untracked file is written after the last commit, so no `add --all`
+    // can pick it up.
+    const untracked = new Set(spec.untracked ?? []);
     const baselineFiles = new Map<string, Uint8Array>();
     for (const rel of [...loaded.files.keys()].sort(compareBytes)) {
+      if (untracked.has(rel)) continue;
       const data = loaded.files.get(rel)!;
       await writeWorkspaceFile(
         repoDir,
@@ -446,12 +525,17 @@ export async function stageWorkspaceRepo(
 
     let headSha = initGitRepo(
       repoDir,
-      loaded.spec.branch,
-      loaded.spec.initialCommitMessage,
+      spec.base ?? spec.branch,
+      spec.initialCommitMessage,
       gitEnv,
-      loaded.files.size > 0,
+      loaded.files.size - untracked.size > 0,
     );
     const fileMode = detectRepoFileMode(repoDir, gitEnv);
+    // The first commit stays on the base branch. The work starts on a branch
+    // created from it, and the follow-up commits land there.
+    if (spec.base !== undefined) {
+      runIsolatedGit(repoDir, ["checkout", "-b", spec.branch], gitEnv);
+    }
 
     // Apply any declared follow-up commits deterministically.
     for (const [index, extra] of loaded.initialCommits.entries()) {
@@ -488,6 +572,41 @@ export async function stageWorkspaceRepo(
         .trim();
     }
 
+    for (const rel of [...untracked].sort(compareBytes)) {
+      const data = loaded.files.get(rel)!;
+      await writeWorkspaceFile(
+        repoDir,
+        rel,
+        data,
+        loaded.executableFiles?.has(rel) === true,
+      );
+      baselineFiles.set(rel, data);
+    }
+
+    let originDir: string | undefined;
+    if (spec.remote !== undefined) {
+      originDir = path.join(rootDir, "origin.git");
+      const pushed = new Set(spec.pushed ?? []);
+      if (spec.base !== undefined) pushed.add(spec.base);
+      await createLocalOrigin({
+        repoDir,
+        originDir,
+        remote: spec.remote,
+        containerUrl: workspaceOriginPath,
+        // The base goes first so the remote's default branch exists before the work does.
+        branches: [...pushed].sort(
+          (a, b) => Number(b === spec.base) - Number(a === spec.base),
+        ),
+        head: spec.base ?? (pushed.has(spec.branch) ? spec.branch : undefined),
+        env: gitEnv,
+      });
+    }
+
+    // Last, so a seeded pattern cannot hide anything from the commits above.
+    if (spec.exclude !== undefined) {
+      await seedGitExclude(repoDir, spec.exclude);
+    }
+
     const initialHashes = new Map<string, BaselineFileHash>();
     for (const [rel, data] of baselineFiles) {
       initialHashes.set(rel, {
@@ -503,6 +622,7 @@ export async function stageWorkspaceRepo(
       tmpDir,
       gitConfigPath,
       branch: loaded.spec.branch,
+      ...(originDir !== undefined && { originDir }),
       fileMode,
       baseCommitSha: headSha,
       initialHashes,

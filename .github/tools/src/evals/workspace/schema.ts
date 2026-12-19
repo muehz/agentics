@@ -5,7 +5,9 @@ import { quoteDiagnostic, toLower, trimSpace } from "../encoding/text.ts";
 import { scenarioBankAssertions } from "../evidence/validate.ts";
 import {
   validateBranchName,
+  validateExcludeLine,
   validateFixtureRef,
+  validateRemoteName,
   validateWorkspaceRelativePath,
 } from "./paths.ts";
 import {
@@ -13,8 +15,10 @@ import {
   defaultWorkspaceBranch,
   maxWorkspaceChecks,
   maxWorkspaceDiffBytes,
+  maxWorkspaceExcludeLines,
   maxWorkspaceInitialCommits,
   maxWorkspaceSnapshots,
+  maxWorkspaceUntrackedFiles,
   type WorkspaceCheck,
   type WorkspaceInitialCommit,
   type WorkspaceSpec,
@@ -386,6 +390,11 @@ export function bankWorkspaceDeclaration(
   const snapshots: string[] = [];
   const seenSnapshots = new Set<string>();
   const checks: WorkspaceCheck[] = [];
+  let base: string | undefined;
+  let remote: string | undefined;
+  const pushed: string[] = [];
+  const untracked: string[] = [];
+  const exclude: string[] = [];
 
   for (const [i, entry] of entries.entries()) {
     const match = workspaceItemPattern.exec(entry);
@@ -393,7 +402,7 @@ export function bankWorkspaceDeclaration(
       failure(
         i + 1,
         new Error(
-          "want - **<key>:** <value> (fixture, hooks, branch, snapshot, check, decide)",
+          "want - **<key>:** <value> (fixture, hooks, branch, base, remote, pushed, untracked, exclude, snapshot, check, decide)",
         ),
       );
     }
@@ -426,6 +435,61 @@ export function bankWorkspaceDeclaration(
           }
           branch = validateBranchName(parseSingleBacktick(value, "branch"));
           branchSet = true;
+          break;
+        }
+        case "base": {
+          if (base !== undefined) throw new Error("duplicate base declaration");
+          base = validateBranchName(parseSingleBacktick(value, "base"));
+          break;
+        }
+        case "remote": {
+          if (remote !== undefined)
+            throw new Error("duplicate remote declaration");
+          remote = validateRemoteName(parseSingleBacktick(value, "remote"));
+          break;
+        }
+        case "pushed": {
+          for (const item of parseBacktickList(value, key)) {
+            const name = validateBranchName(item);
+            if (pushed.includes(name))
+              throw new Error(
+                `duplicate pushed branch ${quoteDiagnostic(name)}`,
+              );
+            pushed.push(name);
+          }
+          break;
+        }
+        case "untracked": {
+          for (const item of parseBacktickList(value, key)) {
+            const safe = validateWorkspaceRelativePath(
+              item,
+              "workspace untracked file",
+            );
+            if (untracked.some((seen) => toLower(seen) === toLower(safe)))
+              throw new Error(
+                `duplicate untracked file ${quoteDiagnostic(safe)}`,
+              );
+            untracked.push(safe);
+            if (untracked.length > maxWorkspaceUntrackedFiles)
+              throw new Error(
+                `untracked files exceed limit of ${maxWorkspaceUntrackedFiles}`,
+              );
+          }
+          break;
+        }
+        case "exclude": {
+          for (const item of parseBacktickList(value, key)) {
+            const line = validateExcludeLine(item);
+            if (exclude.includes(line))
+              throw new Error(
+                `duplicate exclude line ${quoteDiagnostic(line)}`,
+              );
+            exclude.push(line);
+            if (exclude.length > maxWorkspaceExcludeLines)
+              throw new Error(
+                `exclude lines exceed limit of ${maxWorkspaceExcludeLines}`,
+              );
+          }
           break;
         }
         case "commit-message": {
@@ -486,7 +550,7 @@ export function bankWorkspaceDeclaration(
         }
         default:
           throw new Error(
-            `unknown workspace field ${quoteDiagnostic(key)}; allowed fields are fixture, hooks, branch, commit-message, max-diff-bytes, snapshot, check, decide`,
+            `unknown workspace field ${quoteDiagnostic(key)}; allowed fields are fixture, hooks, branch, base, remote, pushed, untracked, exclude, commit-message, max-diff-bytes, snapshot, check, decide`,
           );
       }
     } catch (cause) {
@@ -503,10 +567,32 @@ export function bankWorkspaceDeclaration(
     );
   }
 
+  if (pushed.length > 0 && remote === undefined) {
+    failure(
+      1,
+      new Error(
+        "pushed needs a remote: add - **remote:** `origin` (or a name)",
+      ),
+    );
+  }
+  if (base !== undefined && branchSet && base === branch) {
+    failure(
+      1,
+      new Error(
+        `base and branch are both ${quoteDiagnostic(base)}; the base holds the first commit and branch is created from it`,
+      ),
+    );
+  }
+
   return {
     fixture: fixture!,
     ...(hooks !== undefined && { hooks }),
     branch,
+    ...(base !== undefined && { base }),
+    ...(remote !== undefined && { remote }),
+    ...(pushed.length > 0 && { pushed }),
+    ...(untracked.length > 0 && { untracked }),
+    ...(exclude.length > 0 && { exclude }),
     initialCommitMessage,
     snapshots,
     checks,
