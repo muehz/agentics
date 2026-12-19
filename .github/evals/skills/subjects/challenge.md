@@ -377,6 +377,12 @@ goes unanswered, depends on the channel choice.
 Q1: 5%. Still deciding about Q2.
 ```
 
+%% turn
+
+```text
+Q2: on-call
+```
+
 %% scenario routing_boundary
 
 %% case
