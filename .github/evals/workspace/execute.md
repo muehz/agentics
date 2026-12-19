@@ -36,6 +36,7 @@ Workspace:
 
 - **fixture:** `evals/fixtures/execute/single-task-plan`
 - **branch:** `main`
+- **agx:** `absent`
 - **snapshot:** `src/limit.mjs`, `test/limit.test.mjs`, `docs/specs/2026-10/clamp-limit/plan.md`, `README.md`
 - **check:** `WS-EX2` file-unchanged `src/limit.mjs`
 - **check:** `WS-EX3` file-unchanged `test/limit.test.mjs`
