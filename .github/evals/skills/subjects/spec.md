@@ -1445,7 +1445,7 @@ They now say only:
 A synthetic repository holds a work folder with `spec.md` written before any policy skill existed. Its `state.tsv` holds
 `create spec.md`, `challenge spec.md` (status `ok`), and `approve spec.md` rows dated 2026-09-01, so `flow status` lists
 `approvals: spec.md approved 2026-09-01 current`. A plugin skill `continuum` is now in the roster, and one of its
-policies contradicts the spec's Solution. For that folder, `flow status` prints:
+policies contradicts the spec's Solution. Nothing has run yet; when `flow status` runs for that folder, it prints:
 
 ```text
 flow: docs/specs/2026-09/feature-order-webhooks

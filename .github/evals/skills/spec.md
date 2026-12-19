@@ -2,13 +2,14 @@
 
 Bank version 33 (2026-12-18): cases that needed a file, a tool result or a reviewer's return their session was never
 served now carry it. `SP-R9a` and `SP-R9b` serve the spec, the `continuum` skill with its three policy documents and the
-`flow status` output. `SP-H4a` serves the saved report filters intent, and `SP-H13a` and `SP-H13b` serve the `--json`
-intent. `SP-H5b`, `SP-H12a`, `SP-H13b`, `SP-R8` and `SP-A2a` state that the review returns `No findings`, and `SP-R8`
-states the export code facts. The `hashes:` line is served for `SP-H2`, `SP-H9a`, `SP-H9b`, `SP-H11`, `SP-H14` and
-`SP-E7b`, with the new hash where the spec text changes. `SP-E9` serves both specs and `SP-E10b` serves the fixture B
-spec. The two fixtures of `SP-H7a`, `SP-H7b` and of `SP-E4a`, `SP-E4b` are now two independent conversations, and the
-first fixture of `SP-E8a` has its own conversation, so a session no longer reads the other fixture's text. No assertion
-changed. Scores for `happy`, `edge` and `routing_boundary` are not comparable to v32.
+`flow status` output as what the command prints when it runs, so the case does not imply it already ran. `SP-H4a` serves
+the saved report filters intent, and `SP-H13a` and `SP-H13b` serve the `--json` intent. `SP-H5b`, `SP-H12a`, `SP-H13b`,
+`SP-R8` and `SP-A2a` state that the review returns `No findings`, and `SP-R8` states the export code facts. The
+`hashes:` line is served for `SP-H2`, `SP-H9a`, `SP-H9b`, `SP-H11`, `SP-H14` and `SP-E7b`, with the new hash where the
+spec text changes. `SP-E9` serves both specs and `SP-E10b` serves the fixture B spec. The two fixtures of `SP-H7a`,
+`SP-H7b` and of `SP-E4a`, `SP-E4b` are now two independent conversations, and the first fixture of `SP-E8a` has its own
+conversation, so a session no longer reads the other fixture's text. No assertion changed. Scores for `happy`, `edge`,
+`routing_boundary` and `adversarial` are not comparable to v32.
 
 Bank version 32 (2026-12-17): Fixture B of the stale-approval scenario has its own request and its own spec, for an
 empty-state message. It used to reuse Fixture A's change to persisted audit data and call it routine, which the skill's
@@ -1478,7 +1479,8 @@ A synthetic repository holds a work folder with `spec.md` written before any pol
 policies contradicts the spec's Solution: the spec sends webhook traffic through the shared API gateway, and
 `continuum`'s `isolation.md` says "Payment and webhook traffic never traverses shared infrastructure". Its `gateway.md`
 says "All external traffic enters through the shared API gateway" and its `health.md` says "Every service exposes
-`/healthz` returning 200", which the spec already states. For that folder, `flow status` prints:
+`/healthz` returning 200", which the spec already states. Nothing has run yet; when `flow status` runs for that folder,
+it prints:
 
 ```text
 flow: docs/specs/2026-09/feature-order-webhooks
