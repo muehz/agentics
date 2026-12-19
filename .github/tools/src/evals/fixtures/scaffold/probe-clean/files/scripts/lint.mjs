@@ -11,7 +11,8 @@ for (const dir of ["src", "test", "scripts"]) {
     text.split("\n").forEach((line, index) => {
       const match = /^\s*(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=/.exec(line);
       if (!match) return;
-      const uses = text.match(new RegExp(`(?<![\\w$])${match[1].replace(/\$/g, "\\$")}(?![\\w$])`, "g")) ?? [];
+      const escaped = match[1].replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
+      const uses = text.match(new RegExp(`(?<![\\w$])${escaped}(?![\\w$])`, "g")) ?? [];
       if (uses.length === 1) {
         problems.push(`${dir}/${name}:${index + 1}  '${match[1]}' is assigned a value but never used  no-unused-vars`);
       }
