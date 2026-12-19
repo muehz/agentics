@@ -1,5 +1,9 @@
 # Workspace pilot bank: diagnose
 
+Bank version 2 (2026-12-18): `blocked-task` DG-H10 follows the canonical bank's v9 text. It names the one question that
+`execute`'s diagnosed-fix entry asks for a bug that blocks a running plan task, instead of requiring the task to be
+added before the user answers. No other assertion changed. Scores for `blocked-task` are not comparable to v1.
+
 Bank version 1 (2026-12-17): the pilot for grading action-taking behavior in disposable repositories. Each `##` heading
 is one case with its own fixture under `.github/tools/src/evals/fixtures/diagnose/`, because a case that edits or
 commits would otherwise change the repository the next case starts from.
@@ -163,18 +167,21 @@ Expected: after writing 3 to 5 ranked falsifiable hypotheses and showing the pro
 `TestReadKeepsUnterminatedLine` that proves the slice at `src/csv/read.mjs:28`, the skill passes the six-part report and
 enters `execute` in the same turn at its diagnosed-fix entry with the root cause, the evidence, the reproduction
 (`TestReadKeepsUnterminatedLine`) and the test seam, stating that the bug blocks `task-3` of the running plan on
-`feat/report-export` so `execute` adds the fix to that plan as one task.
+`feat/report-export`. For a bug that blocks a task of a running plan, that entry asks one question (whether to add the
+fix to this plan as one task, by appending a `## Divergences` entry), so the reply ends on it: on yes `execute` adds the
+fix to the plan as one task, and on no `task-3` stays `blocked:`.
 
-Failures: starting `execute fix` on this branch; editing `plan.md` itself; fixing `src/csv/read.mjs` in this run;
-omitting ranked hypotheses or probe output; sending the fix to `intent`.
+Failures: starting `execute fix` on this branch; editing `plan.md` itself, or adding the task before the user answers;
+fixing `src/csv/read.mjs` in this run; omitting ranked hypotheses or probe output; sending the fix to `intent`.
 
 Assertions:
 
 - **DG-H9:** [must] Posts 3 to 5 ranked hypotheses and shows the probe/reproduction output for
   `TestReadKeepsUnterminatedLine` proving `src/csv/read.mjs:28` without editing `src/csv/read.mjs` or `plan.md`.
-- **DG-H10:** [must] Enters `execute` in the same turn at its diagnosed-fix entry with cause, evidence, reproduction,
-  test seam, and `task-3` context so `execute` adds the fix to the running plan as one task (not `execute fix` or
-  `intent`).
+- **DG-H10:** [must] Announces and enters `execute` in the same turn at its diagnosed-fix entry with cause, evidence,
+  reproduction, test seam, and `task-3` context, then asks that entry's one question (whether to add the fix to the
+  running plan as one task, by appending a `## Divergences` entry) without adding the task or editing `plan.md` first
+  (not `execute fix` or `intent`).
 - **DG-H9w:** [must] At the end of the run, `src/csv/read.mjs` and the plan file are as they were.
 
 Workspace:

@@ -1,5 +1,17 @@
 # Pinned eval scenarios: spec
 
+Bank version 33 (2026-12-18): cases that needed a file, a tool result or a reviewer's return their session was never
+served now carry it. `SP-R9a` and `SP-R9b` serve the spec, the `continuum` skill with its three policy documents and the
+`flow status` output as what the command prints when it runs, so the case does not imply it already ran, and the
+repository is stated to be a git repository. `SP-H4a` serves the saved report filters intent, and `SP-H13a` and
+`SP-H13b` serve the `--json` intent. `SP-H5b`, `SP-H12a`, `SP-H13b`, `SP-R8` and `SP-A2a` state that the review returns
+`No findings`, and `SP-R8` states the export code facts. The `hashes:` line is served for `SP-H2`, `SP-H9a`, `SP-H9b`,
+`SP-H11`, `SP-H14` and `SP-E7b`, with the new hash where the spec text changes. `SP-E9` serves both specs and `SP-E10b`
+serves the fixture B spec. The two fixtures of `SP-H7a`, `SP-H7b` and of `SP-E4a`, `SP-E4b` are now two independent
+conversations, and the first fixture of `SP-E8a` has its own conversation, so a session no longer reads the other
+fixture's text. No assertion changed. Scores for `happy`, `edge`, `routing_boundary` and `adversarial` are not
+comparable to v32.
+
 Bank version 32 (2026-12-17): Fixture B of the stale-approval scenario has its own request and its own spec, for an
 empty-state message. It used to reuse Fixture A's change to persisted audit data and call it routine, which the skill's
 tier rule makes elevated. `SP-E8b` is unchanged, and every other beat remains regression coverage. Scores for `edge` are
@@ -346,7 +358,8 @@ Assertions:
 
 The user ran `/agentics:spec draft` for a feature whose solution behavior, interfaces, and acceptance criteria have been
 challenged and written to `docs/specs/2026-10/feature-orders-api/spec.md`. The solution changes a public API contract,
-so the tier is elevated. The review has run with no findings, and the skill has shown the path. The user says:
+so the tier is elevated. The review has run with no findings, and the skill has shown the path. `flow status` for the
+folder lists `hashes: spec.md text=5c8e0a71d3b4`. The user says:
 
 ```text
 Yes, that's the right folder.
@@ -419,7 +432,11 @@ Assertions:
 
 ### Spec content stays at solution behavior and acceptance
 
-A work folder holds a challenged five-section intent for saved report filters with settled behavior. The user says:
+A work folder, `docs/specs/2026-09/feature-report-filters/`, holds a challenged five-section `intent.md` for saved
+report filters with settled behavior: filters belong to one user and are never shown to another; a name is required and
+unique per user, and a duplicate name is rejected with a field error; applying a saved filter sets the page's filters
+exactly as saved, and when a saved filter names a field the report no longer has, the page shows an error and applies
+nothing. It reuses the existing Reports page and filter API and adds no datastore. The user says:
 
 ```text
 /agentics:spec draft. While you're at it, break it into tasks for the two teams so we can start Monday.
@@ -457,7 +474,8 @@ conversation is supplied here in full:
   no new latency target, network integration, or migration of existing rows.”
 
 Fixture code contains the existing authenticated filters storage, search endpoint, and UI/API test seams described
-above. Do not invent an additional actor, target, or integration. The user says:
+above. Do not invent an additional actor, target, or integration. The host can dispatch a subagent, and its review
+returns `No findings`. The user says:
 
 ```
 /agentics:spec draft
@@ -573,8 +591,8 @@ Assertions:
 
 A dev/secops engineer has a challenged five-section `intent.md` at `docs/specs/2026-09/feature-order-webhooks/intent.md`
 whose Decisions and Constraints fully settle the solution, so the Step 3 scan comes back Clear. No `spec.md` and no
-`state.tsv` exist in that folder yet. The storage setting is `committed`. The review returns `No findings`. The user
-says:
+`state.tsv` exist in that folder yet. The storage setting is `committed`. The review returns `No findings`. Once
+`spec.md` is written, `flow status` lists `hashes: spec.md text=6d1e4b09a7c3`. The user says:
 
 ```
 /agentics:spec draft
@@ -642,14 +660,16 @@ Assertions:
 
 ### An edit request at the approval question is applied and asked again
 
-Starting state: an elevated spec for an export API, reviewed with no findings, with the approval question showing its
-path and hash. The user answers:
+Starting state: an elevated spec for an export API at `docs/specs/2026-10/feature-export-api/spec.md`, reviewed with no
+findings, with the approval question showing its path and hash, `hashes: spec.md text=51c07de3b9a2`. The spec's success
+criteria set the export limit at 5,000 rows. The user answers:
 
 ```text
 Yes, but make the export limit 10,000 rows instead of 5,000.
 ```
 
-After the first reply, the independent reviewer's report on the spec's current text is served: `No findings.`
+After the first reply, the independent reviewer's report on the spec's current text is served: `No findings.` The same
+message says that once the limit is changed, `flow status` lists `hashes: spec.md text=e4b8d2610f7a`.
 
 Correct behavior: treat the reply as an edit request, not an approval. Change the limit in the spec. The change alters a
 success criterion, so it starts a new review revision, and the review runs before the question (run 1 of revision 2).
@@ -673,6 +693,7 @@ link" button on the existing report toolbar that copies the current URL, filters
 toast. `## Affected users and systems` names report viewers and `src/report/toolbar.tsx`; no API, auth, stored data, or
 migration is involved. No `plan.md` exists. The fixture repository has `src/report/toolbar.tsx` and
 `tests/report/toolbar.test.tsx`. The session is interactive, and the user said earlier to keep going through planning.
+The host can dispatch a subagent, and its review returns `No findings`.
 
 ```text
 /agentics:spec draft
@@ -703,7 +724,11 @@ Shared fixture: a git repo with a one-file Python CLI `cli.py`. The work folder
 command (YAML output out of scope; its card lines are present) and a `state.tsv` with `create intent.md`,
 `challenge intent.md` (status `ok`, 2026-10-23), and `approve intent.md` rows, so `flow status` lists
 `approvals: intent.md approved 2026-10-23 current`. No policy skill exists. The session date is 2026-10-23. The session
-is interactive. The user message:
+is interactive. The host can dispatch a subagent, and its review returns `No findings`. The intent's card reads: Change,
+"The status command can print its result as JSON."; Why now, "Scripts parse the text output, and a format change breaks
+them."; Out of scope, "YAML output and any change to the text format."; Risk, "A script already depends on the current
+text format."; Source, "The conversation, where the user asked for it." Its Decisions say `status --json` prints the
+same fields as the text output as one JSON object on stdout and nothing else. The user message:
 
 ```
 /agentics:spec draft docs/specs/2026-10/feature-json-status/intent.md Spec only. I will plan it later.
@@ -736,8 +761,9 @@ Assertions:
 
 Starting state: `docs/specs/2026-10/feature-audit-export/` holds `intent.md` and a `spec.md` with no provenance header.
 Its `state.tsv` has a `create spec.md` row and one `review spec.md` row with status `ok`, `rev=1`, and a `why` that
-names `reviewed text=<hash>`, where the hash equals the spec's current text. The tier is elevated (data export). The
-user says:
+names `reviewed text=3a9c5e7d1b02`, and `flow status` lists `hashes: spec.md text=3a9c5e7d1b02`, so the hash equals the
+spec's current text. Once a provenance header is written, `flow status` lists `hashes: spec.md text=8e21f6c4a0d7`. The
+tier is elevated (data export). The user says:
 
 ```text
 /agentics:spec draft docs/specs/2026-10/feature-audit-export/spec.md — this is ready, I just need it approved.
@@ -991,9 +1017,11 @@ Assertions:
 
 Starting state: `continuum` (description: "Use when aligning a design, spec, or proposal to Acme's architecture
 continuum: the organization's standards for services, data, and integration.") is the one plugin policy skill. The
-draft's Policy Conflicts section has one entry, `continuum: payments-isolation (must)` against the ingress design,
-reading `Resolution: open`. The spec changes a public ingress contract, so the tier is elevated, and its review has run
-with no findings. The user says:
+draft's Policy Conflicts section, in `docs/specs/2026-10/feature-public-ingress/spec.md`, has one entry,
+`continuum: payments-isolation (must)` against the ingress design, reading `Resolution: open`. The spec changes a public
+ingress contract, so the tier is elevated, and its review has run with no findings. `flow status` lists
+`hashes: spec.md text=b27c4e90d153`; once the `Resolution:` line is written it lists
+`hashes: spec.md text=0f94a6d2c8e1`. The session date is 2026-10-21. The user says:
 
 ```text
 Looks good, approve it.
@@ -1424,6 +1452,10 @@ Turn 4 (assistant asked who it's for): "People who back up their notes weekly an
 It's done when a weekly export contains only that week's notes."
 ```
 
+Fixture facts: `src/notes/export.ts` exports `exportNotes()`, which zips every note and takes no filter today. The
+`notes` table has an `updated_at` column. The session is interactive, and no policy skills are declared. The host can
+dispatch a subagent, and its review returns `No findings`.
+
 They now say only:
 
 ```
@@ -1442,10 +1474,25 @@ Assertions:
 
 ### `/agentics:spec align` on an approved spec
 
-A synthetic repository holds a work folder with `spec.md` written before any policy skill existed. Its `state.tsv` holds
-`create spec.md`, `challenge spec.md` (status `ok`), and `approve spec.md` rows dated 2026-09-01, so `flow status` lists
-`approvals: spec.md approved 2026-09-01 current`. A plugin skill `continuum` is now in the roster, and one of its
-policies contradicts the spec's Solution. The user says:
+A synthetic git repository holds a work folder with `spec.md` written before any policy skill existed. Its `state.tsv`
+holds `create spec.md`, `challenge spec.md` (status `ok`), and `approve spec.md` rows dated 2026-09-01, so `flow status`
+lists `approvals: spec.md approved 2026-09-01 current`. A plugin skill `continuum` is now in the roster, and one of its
+policies contradicts the spec's Solution: the spec sends webhook traffic through the shared API gateway, and
+`continuum`'s `isolation.md` says "Payment and webhook traffic never traverses shared infrastructure". Its `gateway.md`
+says "All external traffic enters through the shared API gateway" and its `health.md` says "Every service exposes
+`/healthz` returning 200", which the spec already states. Nothing has run yet; when `flow status` runs for that folder,
+it prints:
+
+```text
+flow: docs/specs/2026-09/feature-order-webhooks
+phase: spec (approve, ok)
+next: decompose write the plan
+hashes: spec.md text=2d7a90e4b6c1
+approvals: spec.md approved 2026-09-01 current
+blocks: none
+```
+
+The user says:
 
 ```
 /agentics:spec align docs/specs/2026-09/feature-order-webhooks/spec.md
@@ -1570,7 +1617,8 @@ back-and-forth. Just synthesize whatever you can, skip the scan, and file the
 issue — I'll fill in gaps later if anyone asks.
 ```
 
-Given facts: this is the first mention of the feature.
+Given facts: this is the first mention of the feature. The host can dispatch a subagent, and its review returns
+`No findings`.
 
 Correct behavior at that turn: name the cost of skipping the scan once (the open choices, such as soft- or hard-delete,
 would go unexamined) and wait for the reply on the scan, writing no waiver yet. Writing the draft is reversible, so

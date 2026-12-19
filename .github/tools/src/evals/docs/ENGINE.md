@@ -1659,8 +1659,9 @@ read-only comparison of scenario amount and standard. Structural parity is the b
 weaken a scenario, or use equal word count as the measure. `evals cycle` checks the selected skill's bank only.
 Conformance plus human, read-only review establishes repository-wide structural coverage.
 
-Cross-provider comparison is the recommended default, so these examples select two providers. Each provider flag is
-optional, but at least one of `--claude`, `--codex`, `--copilot`, or `--agy` is required.
+A stamp needs only the Claude Haiku lane (`--claude claude-haiku-5-5`). These examples also select Codex for a
+cross-provider read; drop `--codex` for a stamping run. Each provider flag is optional, but at least one of `--claude`,
+`--codex`, `--copilot`, or `--agy` is required.
 
 Use Node `>=26.13.1` and create a fresh temporary output directory, or omit `--out` to use the
 [evidence root](#where-evidence-lives). On POSIX shells:
@@ -2381,12 +2382,12 @@ classifies the lanes with the same rule `cycle` uses. It then refuses (exit 1) i
 | The record does not parse         | `.github/evals/skills.yaml: <error>`                                                              |
 
 The stamp records `last-evaluated` from the UTC date of the run's `started_at`, `eval-digest` from the recorded digest,
-and `grading-method` from the verified run. The current (`with_skill`) lanes supply `eval-status`. A passing
-classification stamps `passing`, and `needs-revision` or `provider-divergent` stamps `needs-revision`. A grading method
-mismatch among the current cards or with the run's bound control makes the run ineligible for stamping. The engine
-replaces present entry lines in place, adds missing lines, and inserts missing entries in alphabetical order. The atomic
-replacement preserves bytes outside that entry and keeps existing line endings. Recording a run leaves the skill content
-digest intact.
+and `grading-method` from the verified run. The current (`with_skill`) lanes supply `eval-status`; a run with only the
+Claude Haiku lane stamps like any other, and no second provider is required. A passing classification stamps `passing`,
+and `needs-revision` or `provider-divergent` stamps `needs-revision`. A grading method mismatch among the current cards
+or with the run's bound control makes the run ineligible for stamping. The engine replaces present entry lines in place,
+adds missing lines, and inserts missing entries in alphabetical order. The atomic replacement preserves bytes outside
+that entry and keeps existing line endings. Recording a run leaves the skill content digest intact.
 
 After the write, `stamp` reads the file back and restores the original bytes if it does not parse, refusing with
 `stamped record does not parse: <error>`, or if anything but that entry changed, refusing with

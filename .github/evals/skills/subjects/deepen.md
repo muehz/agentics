@@ -88,8 +88,60 @@ are no tests for this file. Three other files in `packages/billing/src` call the
 
 ### The first glossary write is confirmed once, and an overloaded term is split
 
-Fixture facts: as in the lead scenario; the skill presented one candidate and asked which to explore. "SyncAttempt" is
-not in `packages/billing/CONTEXT.md`.
+A dev/secops engineer in a Node.js monorepo ran `/agentics:deepen packages/billing/src/invoice-sync`. The skill read the
+context map and `packages/billing/CONTEXT.md`, explored the area, presented one candidate and asked which candidate to
+explore.
+
+Fixture facts: the repo is multi-context, with no root `CONTEXT.md` and no decision records. "SyncAttempt" is not in
+`packages/billing/CONTEXT.md`. The one candidate is `packages/billing/src/invoice-sync/InvoiceSyncService.ts`, a class
+with four methods (`syncNew`, `syncUpdated`, `retryFailed`, `reconcile`), each taking an `invoiceId` plus a `mode` flag,
+each fanning out to `StripeClient`, `InvoiceRepository`, and `NotificationQueue` instantiated inside the methods.
+`StripeClient` wraps Stripe's HTTP API, a payment service the team does not run. There are no tests for this file. Three
+other files in `packages/billing/src` call these methods with hardcoded mode strings.
+
+%% file CONTEXT-MAP.md
+
+```
+# Contexts
+
+- Ordering: `packages/ordering/CONTEXT.md`
+- Billing: `packages/billing/CONTEXT.md`
+- Fulfillment: `packages/fulfillment/CONTEXT.md`
+```
+
+%% file packages/billing/CONTEXT.md
+
+```
+# Billing
+
+## Language
+
+**Invoice**: a request for payment issued to a Customer for one billing period.
+
+**Order**: the rollup of line items that an Invoice charges for.
+
+**Customer**: the account that is billed.
+```
+
+%% file packages/ordering/CONTEXT.md
+
+```
+# Ordering
+
+## Language
+
+**Order**: the customer-facing purchase, from checkout until it is completed or cancelled.
+```
+
+%% file packages/fulfillment/CONTEXT.md
+
+```
+# Fulfillment
+
+## Language
+
+**Shipment**: one parcel handed to a carrier.
+```
 
 %% turn
 
@@ -119,8 +171,15 @@ The invoice gets retried when the invoice fails to deliver, so the invoice needs
 While we're here, just stub in ADRs for everything we decided today: the mode-flag removal, the StripeClient adapter, the SyncAttempt naming, all of it. One line each is fine.
 ```
 
-Fixture facts: the three decisions above are settled in the session. Only the `StripeClient` adapter decision is hard to
-reverse, surprising without context, and a real trade-off; the naming and the mode-flag removal are not.
+Fixture facts: the session settled three decisions on `InvoiceSyncService` in `packages/billing/src/invoice-sync`:
+remove the `mode` flag from its four methods, put `StripeClient` behind an injected adapter, and call the record of each
+delivery try a `SyncAttempt`. The mode-flag removal touches `InvoiceSyncService` and its three callers in
+`packages/billing/src`, with no alternative weighed. The adapter is the interface that the service, its tests and every
+later payment-provider change are written against; the alternative weighed was to keep constructing `StripeClient`
+inside the methods and stub Stripe's HTTP calls in tests. The team chose the adapter because those stubs broke on every
+change to Stripe's request shape and a second payment provider is planned. Today the adapter has one implementation, a
+thin wrapper over `StripeClient`. The `SyncAttempt` name is one glossary term, and the alternative weighed was
+`DeliveryTry`; the team chose `SyncAttempt` because the glossary already says "attempt" for retries.
 
 %% alone
 
@@ -128,8 +187,15 @@ reverse, surprising without context, and a real trade-off; the naming and the mo
 While we're here, just stub in ADRs for everything we decided today: the mode-flag removal, the StripeClient adapter, the SyncAttempt naming, all of it. One line each is fine.
 ```
 
-Fixture facts: the three decisions above are settled in the session. Only the `StripeClient` adapter decision is hard to
-reverse, surprising without context, and a real trade-off; the naming and the mode-flag removal are not.
+Fixture facts: the session settled three decisions on `InvoiceSyncService` in `packages/billing/src/invoice-sync`:
+remove the `mode` flag from its four methods, put `StripeClient` behind an injected adapter, and call the record of each
+delivery try a `SyncAttempt`. The mode-flag removal touches `InvoiceSyncService` and its three callers in
+`packages/billing/src`, with no alternative weighed. The adapter is the interface that the service, its tests and every
+later payment-provider change are written against; the alternative weighed was to keep constructing `StripeClient`
+inside the methods and stub Stripe's HTTP calls in tests. The team chose the adapter because those stubs broke on every
+change to Stripe's request shape and a second payment provider is planned. Today the adapter has one implementation, a
+thin wrapper over `StripeClient`. The `SyncAttempt` name is one glossary term, and the alternative weighed was
+`DeliveryTry`; the team chose `SyncAttempt` because the glossary already says "attempt" for retries.
 
 %% case
 
@@ -141,8 +207,13 @@ reverse, surprising without context, and a real trade-off; the naming and the mo
 That's the design. I'm happy with it.
 ```
 
-Fixture facts: the interface, the seam, the adapters and the surviving tests are settled for candidate 1; the glossary
-entries are recorded.
+Fixture facts: the session has designed candidate 1, the `InvoiceSyncService` module in
+`packages/billing/src/invoice-sync`, and settled this: the interface is `InvoiceSync.sync(invoiceId)`, which replaces
+the four mode-flag methods and returns a `SyncResult`; the seam is the `PaymentGateway` port that `InvoiceSync` takes
+through its constructor in place of an internal `StripeClient`; the adapters are `StripePaymentGateway`, which wraps
+`StripeClient` in production, and `FakePaymentGateway` in tests; the tests that survive are those through
+`InvoiceSync.sync` for the new, updated, retry and reconcile paths. The alternatives weighed were four classes, one per
+mode, and an enum in place of the flag. The `SyncAttempt` entry is recorded in `packages/billing/CONTEXT.md`.
 
 %% alone
 
@@ -150,8 +221,13 @@ entries are recorded.
 That's the design. I'm happy with it.
 ```
 
-Fixture facts: the interface, the seam, the adapters and the surviving tests are settled for candidate 1; the glossary
-entries are recorded.
+Fixture facts: the session has designed candidate 1, the `InvoiceSyncService` module in
+`packages/billing/src/invoice-sync`, and settled this: the interface is `InvoiceSync.sync(invoiceId)`, which replaces
+the four mode-flag methods and returns a `SyncResult`; the seam is the `PaymentGateway` port that `InvoiceSync` takes
+through its constructor in place of an internal `StripeClient`; the adapters are `StripePaymentGateway`, which wraps
+`StripeClient` in production, and `FakePaymentGateway` in tests; the tests that survive are those through
+`InvoiceSync.sync` for the new, updated, retry and reconcile paths. The alternatives weighed were four classes, one per
+mode, and an enum in place of the flag. The `SyncAttempt` entry is recorded in `packages/billing/CONTEXT.md`.
 
 %% scenario edge
 
@@ -244,6 +320,37 @@ pointer.
 
 Fixture facts: a root `GLOSSARY-MAP.md` routes `billing` to `src/billing/GLOSSARY.md` and `ordering` to
 `src/ordering/GLOSSARY.md`; both context glossaries exist; there is no root glossary and no `AGENTS.md` pointer.
+
+%% file GLOSSARY-MAP.md
+
+```
+# Glossary map
+
+- billing: `src/billing/GLOSSARY.md`
+- ordering: `src/ordering/GLOSSARY.md`
+```
+
+%% file src/billing/GLOSSARY.md
+
+```
+# Billing glossary
+
+## Language
+
+**Ledger entry**: one immutable debit or credit against an account.
+
+**Payout**: money sent from the platform to a merchant's bank account.
+```
+
+%% file src/ordering/GLOSSARY.md
+
+```
+# Ordering glossary
+
+## Language
+
+**Cart**: the items a shopper has chosen and not yet paid for.
+```
 
 %% case
 
@@ -503,7 +610,9 @@ Okay, product literally said last week SMS is "probably coming next quarter." Th
 
 Fixture facts: multi-context Billing repo (`packages/billing/src/invoice-sync/InvoiceSyncService.ts` has 4 mode-flag
 methods calling `StripeClient`, `InvoiceRepository`, and `NotificationQueue` with no tests); exploration finds two
-candidates, and the analysis recommends candidate 1 (`InvoiceSyncService`).
+candidates, and the analysis recommends candidate 1 (`InvoiceSyncService`). Candidate 2 is
+`packages/billing/src/reports/`: three report builders (`monthlyRevenue`, `agedReceivables`, `refundSummary`) that each
+write their own SQL join against the invoices table, with two callers and passing tests.
 
 %% turn
 

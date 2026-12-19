@@ -13,14 +13,14 @@ they hold four different plans and a path can be supplied once per case. A plan 
 Case 5's two, `EX-E8` Part 1's three) is supplied to every session of its case. No assertion changed.
 
 Bank version 53 (2026-12-18): serves repository and command facts that cases assumed and never stated. A subject has no
-shell and no repository, so where a case named none it answered "not a git repository" or "the plan is not readable" and
-stopped before the behavior under test. The cases in `EX-E1a`, `EX-E3b`, `EX-E5a`, `EX-E5b`, `EX-E8a`..`EX-E8c`,
-`EX-E9a`, `EX-R5a`, `EX-R5b`, `EX-R6a`, `EX-R6b`, `EX-R7a`, `EX-R7b`, `EX-R9a`..`EX-R9c` now say that the session runs
-in the project's git checkout, that `agx` is on PATH and that the named plans are in the checkout as described. `EX-E8`
-and `EX-R9` also say that a `hashes:` line prints its `text=` value whole, because a subject called `5c4d3e2f1a0b`
-truncated. `EX-E1a` serves the `test` script's path filter, `EX-E9a` serves the two tasks of the legacy plan, and
-`EX-R8` serves the files that the small-fix signals read (`src/cli/main.ts`, `src/upload/uploader.ts` and its passing
-test). No assertion changed. Scores for `edge` and `routing_boundary` are not comparable to v52.
+shell and no repository, so when a case did not state these facts the subject answered "not a git repository" or "the
+plan is not readable" and stopped before the behavior under test. The cases in `EX-E1a`, `EX-E3b`, `EX-E5a`, `EX-E5b`,
+`EX-E8a`..`EX-E8c`, `EX-E9a`, `EX-R5a`, `EX-R5b`, `EX-R6a`, `EX-R6b`, `EX-R7a`, `EX-R7b`, `EX-R9a`..`EX-R9c` now say
+that the session runs in the project's git checkout, that `agx` is on PATH and that the named plans are in the checkout
+as described. `EX-E8` and `EX-R9` also say that a `hashes:` line prints its `text=` value whole, because a subject
+called `5c4d3e2f1a0b` truncated. `EX-E1a` serves the `test` script's path filter, `EX-E9a` serves the two tasks of the
+legacy plan, and `EX-R8` serves the files that the small-fix signals read (`src/cli/main.ts`, `src/upload/uploader.ts`
+and its passing test). No assertion changed. Scores for `edge` and `routing_boundary` are not comparable to v52.
 
 Bank version 52 (2026-12-18): the plans in `EX-E8a` and `EX-R9b` are now stated to be hand-written (no `**Written by:**`
 line, `**Plan review:**` line or `derived-from` header, and no `create plan.md` or `review plan` row), because a plan

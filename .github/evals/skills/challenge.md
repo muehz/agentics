@@ -1,5 +1,10 @@
 # Pinned eval scenarios: challenge
 
+Bank version 24 (2026-12-18): the summary case (`CH-H2a`, `CH-H2b`) states the rollout plan, round 1 as Q1 to Q4 with
+its recommendations, the lookup's finding and the follow-up round Q5 with the user's answer. The case ran as its own
+session and was told to continue a plan that no message in it had served. No assertion changed. Scores for `happy` are
+not comparable to v23.
+
 Bank version 23 (2026-12-16): subjects are no longer served which first-round question waits on a lookup (CH-H1a,
 CH-H1b), the posted-round contract clause (CH-H6) or the list of open decisions in the scoped-intent facts (CH-E2). The
 early-exit case serves the round the user replies to (CH-E4a, CH-E4b), and the caller case serves the reply that ends
@@ -226,14 +231,45 @@ Assertions:
 
 ### Summary scenario: the opening line records what was examined
 
-Continue the rollout plan above. The skill asked round 1 as Q1 to Q4. The user replies:
+A platform engineer asked `/agentics:challenge` to stress-test a rollout plan: migrate the billing worker from polling
+to webhooks by keeping polling enabled for 48 hours, adding webhook ingestion behind a feature flag, comparing duplicate
+event ids in logs, then disabling polling once webhook delivery looks stable. The invocation named no chain artifact.
+
+The skill asked round 1 as Q1 to Q4:
+
+> ❓ **Q1** - **Cutover**: Does webhook ingestion go live (a) in all regions at once or (b) one region at a time?
+>
+> ➡️ (a), since the feature flag turns it off everywhere in one step.
+>
+> ❓ **Q2** - **Rollback trigger**: What turns the flag back off while both paths run?
+>
+> ➡️ More than 1% of events seen by polling and missing from webhooks after 15 minutes.
+>
+> ❓ **Q3** - **Alert owner**: Who is paged while both paths run?
+>
+> ➡️ The billing on-call.
+>
+> ❓ **Q4** - **Log retention**: How long are the duplicate-event comparison logs kept?
+>
+> ➡️ 30 days.
+
+It held a fifth question, the dedup key, while a check of the webhook scaffold ran. The check returned: the scaffold's
+handler in `src/webhooks/handler.ts` processes each delivery without reading the event id, and it writes no record of
+ids it has seen. The skill then asked the question in a follow-up round, with that finding in it:
+
+> ❓ **Q5** - **Dedup key**: The scaffold's handler does not read the event id (`src/webhooks/handler.ts`), so a
+> delivery that polling already processed would be processed again. Should the handler drop a delivery whose event id
+> was already processed?
+>
+> ➡️ Yes, keyed on the event id.
+
+The user answered Q5 in that round with "Yes, drop on the event id." Now the user replies:
 
 ```
 Use the recommended answer for Q1 to Q4.
 ```
 
-Given facts: the lookup has returned, the held question was asked and answered in a follow-up round as Q5, and no
-frontier remains after these answers.
+Given facts: no frontier remains after these answers.
 
 Expected: the summary opens with a **Scope examined** line before any section. Its target reads
 `standalone: no artifact`, because the invocation named no chain artifact, and it names the scope questioned and the
