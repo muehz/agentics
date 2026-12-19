@@ -143,11 +143,11 @@ Correctness and simplicity outrank the metric. Revert a win that breaks behavior
 
 Stop for one of three reasons, and say which:
 
-| Reason                                                               | What the report says                                                                         |
-| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Every clause of the predicate is met                                 | Each clause with the log value that meets it.                                                |
-| The remaining ideas are marginal against their cost, by your measure | Each unmet clause with its log value, and the ideas you judged marginal.                     |
-| The user stops the run                                               | Each unmet clause with its log value, and the attempt floor unmet and pending. Nothing more. |
+| Reason                                                               | What the report says                                                                               |
+| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Every clause of the predicate is met                                 | Each clause with the log value that meets it.                                                      |
+| The remaining ideas are marginal against their cost, by your measure | Each unmet clause with its log value, and the ideas you judged marginal.                           |
+| The user stops the run                                               | Each unmet clause with its log value. An agreed attempt floor, if unmet, is pending. Nothing more. |
 
 Never relax the predicate yourself to declare victory. Do not quit while cheap, untried hypotheses remain; if you are stuck, say so instead of spinning. Name every unmet clause on its own, the metric target and the attempt floor separately.
 
