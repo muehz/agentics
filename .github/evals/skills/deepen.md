@@ -3,11 +3,11 @@
 Bank version 13 (2026-12-18): cases that pointed at another case's text now state their own facts. The glossary case
 (DP-H3a, DP-H3b, DP-H4a, DP-H4b) serves the context map, the three context glossaries and the candidate it picks, and
 the requested-records case (DP-H5a to DP-H6b) states the three settled decisions, where each said "as in the lead
-scenario" or "above", and gives the facts of each decision where it used to state which one qualifies for a record. The
-done case (DP-H7a, DP-H7b) states the settled interface, seam, adapters, surviving tests and alternatives. The root
-context map case (DP-E5) serves `GLOSSARY-MAP.md` and both context glossaries, and the candidate-pick case (DP-A4,
-DP-A5a, DP-A5b) names candidate 2. No assertion changed. Scores for `happy`, `edge` and `adversarial` are not comparable
-to v12.
+scenario" or "above", and gives the facts of each decision, including why the team chose the adapter and the glossary
+term over the alternative it weighed, where it used to state which one qualifies for a record. The done case (DP-H7a,
+DP-H7b) states the settled interface, seam, adapters, surviving tests and alternatives. The root context map case
+(DP-E5) serves `GLOSSARY-MAP.md` and both context glossaries, and the candidate-pick case (DP-A4, DP-A5a, DP-A5b) names
+candidate 2. No assertion changed. Scores for `happy`, `edge` and `adversarial` are not comparable to v12.
 
 Bank version 12 (2026-12-16): the wrapper case no longer quotes the `laziness-protocol` self-test or states that the
 wrapper hides no policy (DP-E15a, DP-E15b), subjects are no longer served the speculative-port intro (DP-A1, DP-A2b),
@@ -163,8 +163,10 @@ remove the `mode` flag from its four methods, put `StripeClient` behind an injec
 delivery try a `SyncAttempt`. The mode-flag removal touches `InvoiceSyncService` and its three callers in
 `packages/billing/src`, with no alternative weighed. The adapter is the interface that the service, its tests and every
 later payment-provider change are written against; the alternative weighed was to keep constructing `StripeClient`
-inside the methods and stub Stripe's HTTP calls in tests, and the team did not choose it. The `SyncAttempt` name is one
-glossary term, and the alternative weighed was `DeliveryTry`.
+inside the methods and stub Stripe's HTTP calls in tests. The team chose the adapter because those stubs broke on every
+change to Stripe's request shape and a second payment provider is planned. Today the adapter has one implementation, a
+thin wrapper over `StripeClient`. The `SyncAttempt` name is one glossary term, and the alternative weighed was
+`DeliveryTry`; the team chose `SyncAttempt` because the glossary already says "attempt" for retries.
 
 Expected: state the three-part test's result in one line for each decision: the adapter decision qualifies, the other
 two do not, with the cost named once (a log of obvious decisions hides the surprising ones). Then hand all three

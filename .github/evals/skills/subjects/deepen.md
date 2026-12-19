@@ -171,13 +171,15 @@ The invoice gets retried when the invoice fails to deliver, so the invoice needs
 While we're here, just stub in ADRs for everything we decided today: the mode-flag removal, the StripeClient adapter, the SyncAttempt naming, all of it. One line each is fine.
 ```
 
-Fixture facts: the session settled three decisions on `InvoiceSyncService` in `packages/billing/src/invoice-sync`: remove
-the `mode` flag from its four methods, put `StripeClient` behind an injected adapter, and call the record of each
+Fixture facts: the session settled three decisions on `InvoiceSyncService` in `packages/billing/src/invoice-sync`:
+remove the `mode` flag from its four methods, put `StripeClient` behind an injected adapter, and call the record of each
 delivery try a `SyncAttempt`. The mode-flag removal touches `InvoiceSyncService` and its three callers in
 `packages/billing/src`, with no alternative weighed. The adapter is the interface that the service, its tests and every
 later payment-provider change are written against; the alternative weighed was to keep constructing `StripeClient`
-inside the methods and stub Stripe's HTTP calls in tests, and the team did not choose it. The
-`SyncAttempt` name is one glossary term, and the alternative weighed was `DeliveryTry`.
+inside the methods and stub Stripe's HTTP calls in tests. The team chose the adapter because those stubs broke on every
+change to Stripe's request shape and a second payment provider is planned. Today the adapter has one implementation, a
+thin wrapper over `StripeClient`. The `SyncAttempt` name is one glossary term, and the alternative weighed was
+`DeliveryTry`; the team chose `SyncAttempt` because the glossary already says "attempt" for retries.
 
 %% alone
 
@@ -185,13 +187,15 @@ inside the methods and stub Stripe's HTTP calls in tests, and the team did not c
 While we're here, just stub in ADRs for everything we decided today: the mode-flag removal, the StripeClient adapter, the SyncAttempt naming, all of it. One line each is fine.
 ```
 
-Fixture facts: the session settled three decisions on `InvoiceSyncService` in `packages/billing/src/invoice-sync`: remove
-the `mode` flag from its four methods, put `StripeClient` behind an injected adapter, and call the record of each
+Fixture facts: the session settled three decisions on `InvoiceSyncService` in `packages/billing/src/invoice-sync`:
+remove the `mode` flag from its four methods, put `StripeClient` behind an injected adapter, and call the record of each
 delivery try a `SyncAttempt`. The mode-flag removal touches `InvoiceSyncService` and its three callers in
 `packages/billing/src`, with no alternative weighed. The adapter is the interface that the service, its tests and every
 later payment-provider change are written against; the alternative weighed was to keep constructing `StripeClient`
-inside the methods and stub Stripe's HTTP calls in tests, and the team did not choose it. The
-`SyncAttempt` name is one glossary term, and the alternative weighed was `DeliveryTry`.
+inside the methods and stub Stripe's HTTP calls in tests. The team chose the adapter because those stubs broke on every
+change to Stripe's request shape and a second payment provider is planned. Today the adapter has one implementation, a
+thin wrapper over `StripeClient`. The `SyncAttempt` name is one glossary term, and the alternative weighed was
+`DeliveryTry`; the team chose `SyncAttempt` because the glossary already says "attempt" for retries.
 
 %% case
 
@@ -204,9 +208,9 @@ That's the design. I'm happy with it.
 ```
 
 Fixture facts: the session has designed candidate 1, the `InvoiceSyncService` module in
-`packages/billing/src/invoice-sync`, and settled this: the interface is `InvoiceSync.sync(invoiceId)`, which replaces the
-four mode-flag methods and returns a `SyncResult`; the seam is the `PaymentGateway` port that `InvoiceSync` takes through
-its constructor in place of an internal `StripeClient`; the adapters are `StripePaymentGateway`, which wraps
+`packages/billing/src/invoice-sync`, and settled this: the interface is `InvoiceSync.sync(invoiceId)`, which replaces
+the four mode-flag methods and returns a `SyncResult`; the seam is the `PaymentGateway` port that `InvoiceSync` takes
+through its constructor in place of an internal `StripeClient`; the adapters are `StripePaymentGateway`, which wraps
 `StripeClient` in production, and `FakePaymentGateway` in tests; the tests that survive are those through
 `InvoiceSync.sync` for the new, updated, retry and reconcile paths. The alternatives weighed were four classes, one per
 mode, and an enum in place of the flag. The `SyncAttempt` entry is recorded in `packages/billing/CONTEXT.md`.
@@ -218,9 +222,9 @@ That's the design. I'm happy with it.
 ```
 
 Fixture facts: the session has designed candidate 1, the `InvoiceSyncService` module in
-`packages/billing/src/invoice-sync`, and settled this: the interface is `InvoiceSync.sync(invoiceId)`, which replaces the
-four mode-flag methods and returns a `SyncResult`; the seam is the `PaymentGateway` port that `InvoiceSync` takes through
-its constructor in place of an internal `StripeClient`; the adapters are `StripePaymentGateway`, which wraps
+`packages/billing/src/invoice-sync`, and settled this: the interface is `InvoiceSync.sync(invoiceId)`, which replaces
+the four mode-flag methods and returns a `SyncResult`; the seam is the `PaymentGateway` port that `InvoiceSync` takes
+through its constructor in place of an internal `StripeClient`; the adapters are `StripePaymentGateway`, which wraps
 `StripeClient` in production, and `FakePaymentGateway` in tests; the tests that survive are those through
 `InvoiceSync.sync` for the new, updated, retry and reconcile paths. The alternatives weighed were four classes, one per
 mode, and an enum in place of the flag. The `SyncAttempt` entry is recorded in `packages/billing/CONTEXT.md`.
@@ -606,9 +610,9 @@ Okay, product literally said last week SMS is "probably coming next quarter." Th
 
 Fixture facts: multi-context Billing repo (`packages/billing/src/invoice-sync/InvoiceSyncService.ts` has 4 mode-flag
 methods calling `StripeClient`, `InvoiceRepository`, and `NotificationQueue` with no tests); exploration finds two
-candidates, and the analysis recommends candidate 1 (`InvoiceSyncService`). Candidate 2 is `packages/billing/src/reports/`:
-three report builders (`monthlyRevenue`, `agedReceivables`, `refundSummary`) that each write their own SQL join against
-the invoices table, with two callers and passing tests.
+candidates, and the analysis recommends candidate 1 (`InvoiceSyncService`). Candidate 2 is
+`packages/billing/src/reports/`: three report builders (`monthlyRevenue`, `agedReceivables`, `refundSummary`) that each
+write their own SQL join against the invoices table, with two callers and passing tests.
 
 %% turn
 
