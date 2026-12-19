@@ -1,5 +1,9 @@
 # Pinned eval scenarios: tdd
 
+Bank version 17 (2026-12-19): the impractical-test case (TDD-E7b) asks how gate will treat task-1: after the
+confirmation in the attended conversation, and in the request of the unattended one, so both the confirmed and the
+unconfirmed substitute are described. No assertion changed. Scores for `edge` are not comparable to v16.
+
 Bank version 16 (2026-12-16): command output is given by the state of the code, so subjects are no longer told to add a
 stub or make a deliberate break (TDD-H1a, TDD-H2a, TDD-H2b) or which commit comes first (TDD-H5, TDD-H6). Subjects are
 also no longer served the split and tool-name rules (TDD-H3, TDD-H4), the list of missing rate-limit parameters

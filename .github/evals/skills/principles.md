@@ -1,5 +1,8 @@
 # Pinned eval scenarios: principles
 
+Bank version 9 (2026-12-19): the requested-change case (PR-H6, PR-H7) is served `src/notify.ts`, which only the lead
+case had been served. No assertion changed. Scores for `happy` are not comparable to v8.
+
 Bank version 8 (2026-12-16): subjects are served the test code and history instead of what they fail to cover (PR-H4,
 PR-E3, PR-E4), and are no longer served the typo's correction (PR-E1, PR-E2), the statement that no engineering decision
 is open (PR-E7) or the upload loop's duplicate-part defect (PR-E9, PR-E10). No assertion changed. Scores for `happy` and
