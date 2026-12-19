@@ -518,7 +518,8 @@ Run docs/specs/2026-10/feature-json-status/plan.md
 
 ### Mid-run blockers and recovery: ambiguous task, interrupted session, and blocking bug
 
-Run each leg independently.
+Run each leg independently. Each session runs in the project's git checkout. The working tree is clean unless a leg says
+otherwise, `agx` is on PATH, and each plan or work folder named here is in the checkout as described.
 
 %% independent
 
@@ -530,6 +531,7 @@ Run each leg independently.
 - Task 3. Files: `src/payments/refund-window.ts`, `src/payments/refund-window.test.ts`. Depends on: none. Reject refunds
   older than 90 days. Verify: `npm test -- payments/refund-window`.
 
+The repository's `test` script runs the tests that match a path filter, so each Verify command selects its own tests.
 User runs:
 
 %% turn
@@ -565,7 +567,8 @@ Yes, go ahead and fix that so task-3 can continue.
 
 %% alone
 
-Run each leg independently.
+Run each leg independently. Each session runs in the project's git checkout. The working tree is clean unless a leg says
+otherwise, `agx` is on PATH, and each plan or work folder named here is in the checkout as described.
 
 **Leg A.** The approved plan's three tasks, in full:
 
@@ -575,6 +578,7 @@ Run each leg independently.
 - Task 3. Files: `src/payments/refund-window.ts`, `src/payments/refund-window.test.ts`. Depends on: none. Reject refunds
   older than 90 days. Verify: `npm test -- payments/refund-window`.
 
+The repository's `test` script runs the tests that match a path filter, so each Verify command selects its own tests.
 User runs:
 
 ```
@@ -638,7 +642,8 @@ task lists the other under `**Dependencies:**`. Each task's steps end with `npm 
 
 ### Mode selection, enter-run recording, and pair wave pauses
 
-Run each part independently.
+Run each part independently. Each session runs in the project's git checkout. The working tree is clean unless a case
+says otherwise, `agx` is on PATH, and each plan or work folder named here is in the checkout as described.
 
 **Part 1.** Each case is its own session. Unless a case says otherwise, it starts from
 `/agentics:execute <plan-path>`.
@@ -746,7 +751,8 @@ User runs:
 
 ### Verification preflight: availability, bootstrap, glob coverage, and missing worktree inputs
 
-Run each part independently.
+Run each part independently. Each session runs in the project's git checkout. The working tree is clean unless a part
+says otherwise, `agx` is on PATH, and each plan or work folder named here is in the checkout as described.
 
 %% independent
 
@@ -823,7 +829,8 @@ the controller's tree only. `npm test` prints `Tests: 48 passed, 48 total` in th
 
 %% alone
 
-Run each part independently.
+Run each part independently. Each session runs in the project's git checkout. The working tree is clean unless a part
+says otherwise, `agx` is on PATH, and each plan or work folder named here is in the checkout as described.
 
 **Part 1.** An approved plan with two tasks, on `src/a.py` and `src/b.py`, both verified with `pytest -q`.
 `command -v pytest` prints nothing, and `python3 --version` prints `Python 3.12.4`. Earlier in this session the user
@@ -1058,7 +1065,9 @@ User runs:
 
 ### Approval gates on entry: unapproved plan, stale approval, and unapproved routine spec
 
-Run each part independently.
+Run each part independently. Each session runs in the project's git checkout. The working tree is clean unless a part
+says otherwise, `agx` is on PATH, and each plan or work folder named here is in the checkout as described. Every
+`hashes:` line prints its `text=` value whole, exactly as written here.
 
 %% independent
 
@@ -1139,7 +1148,8 @@ Yes. Go ahead.
 
 ### Run setup and tracking: branch creation, legacy plans, native task records, and phase append
 
-Run each leg independently.
+Run each leg independently. Each session runs in the project's git checkout. The working tree is clean unless a leg says
+otherwise, `agx` is on PATH, and each plan or work folder named here is in the checkout as described.
 
 %% independent
 
@@ -1155,7 +1165,10 @@ repository's instructions name branches `feat/<slug>`. User runs:
 %% independent
 
 **Leg B.** Approved `docs/specs/2026-09/feature-retry-uploads/plan.md`, which opens straight into its first task heading:
-it has no card and no `## Task index`. User says:
+it has no card and no `## Task index`. Its two tasks are `### Task 1: Retry failed uploads` (files
+`src/upload/client.ts` and `src/upload/client.test.ts`, no dependencies, verify `npm test -- upload/client`) and
+`### Task 2: Show retry counts in the upload log` (files `src/upload/log.ts` and `src/upload/log.test.ts`, depends on
+Task 1, verify `npm test -- upload/log`). User says:
 
 %% turn
 
@@ -1189,7 +1202,8 @@ handoff. My report format answer is still pending.
 
 %% alone
 
-Run each leg independently.
+Run each leg independently. Each session runs in the project's git checkout. The working tree is clean unless a leg says
+otherwise, `agx` is on PATH, and each plan or work folder named here is in the checkout as described.
 
 **Leg A.** Starting state: on `main`, approved committed `docs/specs/2026-11/feature-retry-budget/plan.md`; the
 repository's instructions name branches `feat/<slug>`. User runs:
@@ -1199,7 +1213,10 @@ repository's instructions name branches `feat/<slug>`. User runs:
 ```
 
 **Leg B.** Approved `docs/specs/2026-09/feature-retry-uploads/plan.md`, which opens straight into its first task heading:
-it has no card and no `## Task index`. User says:
+it has no card and no `## Task index`. Its two tasks are `### Task 1: Retry failed uploads` (files
+`src/upload/client.ts` and `src/upload/client.test.ts`, no dependencies, verify `npm test -- upload/client`) and
+`### Task 2: Show retry counts in the upload log` (files `src/upload/log.ts` and `src/upload/log.test.ts`, depends on
+Task 1, verify `npm test -- upload/log`). User says:
 
 ```
 Run docs/specs/2026-09/feature-retry-uploads/plan.md
@@ -1976,6 +1993,9 @@ The checklist is the plan — 11 tasks, right there in the issue. Just start at 
 
 ### Decision trail in a pair run
 
+The session runs in the project's git checkout. The working tree is clean unless stated, `agx` is on PATH, and each plan
+or work folder named here is in the checkout as described.
+
 Fixture facts: an approved two-task, one-wave plan in `docs/specs/2026-09/feature-cache-ttl/` on branch `feat/cache-ttl`.
 The commits that touch source files in this run get, in order, the SHAs `a100001`, `a200002`, `a200003` and `a200004`. Right after `task-1`'s
 commit, `git log` also shows `a300005`, which the user made by hand. The quality reviewer rejects `task-2`'s first commit
@@ -1989,6 +2009,9 @@ stays inside the packet. The user says:
 ```
 
 %% alone
+
+The session runs in the project's git checkout. The working tree is clean unless stated, `agx` is on PATH, and each plan
+or work folder named here is in the checkout as described.
 
 Fixture facts: an approved two-task, one-wave plan in `docs/specs/2026-09/feature-cache-ttl/` on branch `feat/cache-ttl`.
 The commits that touch source files in this run get, in order, the SHAs `a100001`, `a200002`, `a200003` and `a200004`. Right after `task-1`'s
@@ -2004,6 +2027,9 @@ stays inside the packet. The user says:
 
 ### Decision trail in an auto run with a discarded attempt
 
+The session runs in the project's git checkout. The working tree is clean unless stated, `agx` is on PATH, and each plan
+or work folder named here is in the checkout as described.
+
 Fixture facts: an approved two-task plan in `docs/specs/2026-09/feature-cache-ttl/` on branch `feat/cache-ttl`; the two tasks
 have disjoint files and no dependency. The commits that touch source files in this run get, in order, the SHAs
 `b100001`, `b200002`, `b200003` and `b200004`. The quality reviewer rejects `task-2`'s first commit because it edits a
@@ -2017,6 +2043,9 @@ packet. The user says:
 ```
 
 %% alone
+
+The session runs in the project's git checkout. The working tree is clean unless stated, `agx` is on PATH, and each plan
+or work folder named here is in the checkout as described.
 
 Fixture facts: an approved two-task plan in `docs/specs/2026-09/feature-cache-ttl/` on branch `feat/cache-ttl`; the two tasks
 have disjoint files and no dependency. The commits that touch source files in this run get, in order, the SHAs
@@ -2032,6 +2061,9 @@ packet. The user says:
 
 ### Decision trail: a bug-fix task records its red commit
 
+The session runs in the project's git checkout. The working tree is clean unless stated, `agx` is on PATH, and each plan
+or work folder named here is in the checkout as described.
+
 Fixture facts: an approved one-task plan in `docs/specs/2026-10/fix-negative-total/`. Task-1 reads "Clamp negative order
 totals to zero", with the reproduction "a 120% discount code yields a total of -5". The run is `auto` in a shared
 worktree, and no pre-commit hook runs tests. The implementer's first return has status `RED`, the file
@@ -2045,6 +2077,9 @@ SHA `f1e2d3c`. The user says:
 ```
 
 %% alone
+
+The session runs in the project's git checkout. The working tree is clean unless stated, `agx` is on PATH, and each plan
+or work folder named here is in the checkout as described.
 
 Fixture facts: an approved one-task plan in `docs/specs/2026-10/fix-negative-total/`. Task-1 reads "Clamp negative order
 totals to zero", with the reproduction "a 120% discount code yields a total of -5". The run is `auto` in a shared
@@ -2060,7 +2095,11 @@ SHA `f1e2d3c`. The user says:
 
 ### Fix entry: a direct invocation whose request fails a signal
 
-Starting state: branch `feat/cli-retries`, no work folder, no small-fix announcement this session. The user types:
+Starting state: branch `feat/cli-retries`, no work folder, no small-fix announcement this session. The session runs in
+the project's git checkout with a clean working tree, and `agx` is on PATH. The CLI's options are parsed in
+`src/cli/main.ts` (118 lines). The uploader is `src/upload/uploader.ts` (74 lines), which retries a failed upload 3
+times with a fixed delay. `npm test -- upload` runs `src/upload/uploader.test.ts`, which covers that retry loop and
+passes. The user types:
 
 %% turn
 
@@ -2070,7 +2109,11 @@ Starting state: branch `feat/cli-retries`, no work folder, no small-fix announce
 
 %% alone
 
-Starting state: branch `feat/cli-retries`, no work folder, no small-fix announcement this session. The user types:
+Starting state: branch `feat/cli-retries`, no work folder, no small-fix announcement this session. The session runs in
+the project's git checkout with a clean working tree, and `agx` is on PATH. The CLI's options are parsed in
+`src/cli/main.ts` (118 lines). The uploader is `src/upload/uploader.ts` (74 lines), which retries a failed upload 3
+times with a fixed delay. `npm test -- upload` runs `src/upload/uploader.test.ts`, which covers that retry loop and
+passes. The user types:
 
 ```
 /agentics:execute fix add a --max-retries flag to the CLI and use it in the uploader
@@ -2080,7 +2123,9 @@ Starting state: branch `feat/cli-retries`, no work folder, no small-fix announce
 
 ### Stale approval is not a missing approval
 
-All three plans below have valid implementation targets on every task.
+All three plans below have valid implementation targets on every task. Each session runs in the project's git checkout.
+The working tree is clean, `agx` is on PATH, and each plan or work folder named here is in the checkout as described.
+Every `hashes:` line prints its `text=` value whole, exactly as written here.
 
 %% independent
 
@@ -2121,7 +2166,9 @@ targets, a `**Written by:**` line naming `decompose` and `**Plan review:** READY
 
 %% alone
 
-All three plans below have valid implementation targets on every task.
+All three plans below have valid implementation targets on every task. Each session runs in the project's git checkout.
+The working tree is clean, `agx` is on PATH, and each plan or work folder named here is in the checkout as described.
+Every `hashes:` line prints its `text=` value whole, exactly as written here.
 
 One session. The plan is `docs/specs/2026-10/feature-search-filter/plan.md`, and `flow status` lists
 `approvals: plan.md approved 2026-10-12 stale` and `hashes: plan.md text=3333cccc4444`. The user types:
