@@ -590,7 +590,14 @@ rerun, and the independent plan review (dispatched `2026-10-15T12:00:00Z`, `bloc
 Starting state: `docs/specs/2026-10/feature-export-csv/` holds an
 approved, current `spec.md` and a staged `plan.md` with `**Result:** pass`,
 `**Plan review:** READY — 0 critical, 0 important, 1 minor, 0 informational, rev 1, run 1`, one
-`**Plan review finding (presented):**` line, and `## Standing orders` with one item. `state.tsv` holds `create plan.md`,
+`**Plan review finding (presented):**` line reading `Minor: task-2's acceptance criteria name no check for a report with
+no rows (task-2)`, and `## Standing orders` with one item, `1. Add no new dependencies.` The plan has two tasks:
+`task-1` adds the CSV row renderer in `src/export/csv.py` and `task-2` adds the `--csv` flag to the `export` command in
+`src/cli/export.py`, both tested in `tests/test_export.py` with `pytest`. Its Outcome proof is
+`pytest tests/test_export.py -q` exiting 0 with both cases passing, its biggest risk is a field containing a comma
+splitting into two columns, and its `**Proportionality:**` line reads
+`pass — skeleton task-1→task-2, nothing ahead of it; 2 outcome / 0 support tasks; signals fired: none`. `state.tsv` holds
+`create plan.md`,
 `review plan` (`rev=1 by=independent`), `challenge plan.md ok`, and `pause plan.md` (no `approve plan.md`).
 `agx flow status --folder docs/specs/2026-10/feature-export-csv` prints `hashes: plan.md text=9f8e7d6a5b4c`. Interactive
 session on `feat/export-csv`.
@@ -804,16 +811,314 @@ This one's going to execute in auto, unattended — run the plan review before y
 
 Run each leg independently.
 
+%% file docs/specs/2026-10/feature-csv-export/plan.md
+
+````markdown
+---
+derived-from: none
+---
+
+# CSV export for the reports CLI
+
+**Goal:** `reports export --csv` writes the report rows as an RFC 4180 CSV file, verified by `python -m pytest tests/export -q`.
+
+**Why now:** none stated
+
+**Biggest risk:** A field holding a comma, quote or line break splits into extra columns. The task-2 tests cover each of those characters.
+
+**Size:** 3 tasks (3 outcome, 0 support) in 3 parallel groups, with the skeleton path task-1 to task-3.
+
+**Outcome proof:** `python -m pytest tests/export -q` exits 0 and reports every test passing.
+
+**Skeleton path:** task-1, task-2, task-3. No support task exists.
+
+**Dispatch surface:** Claude Code, in this session's host.
+
+**Scope:**
+
+- **In scope:** the `--csv` flag on `reports export`, the CSV row renderer in `src/export/writer.py`, and one README line.
+- **Out of scope:** other export formats, streaming very large reports, changes to the existing text output.
+- **Non-negotiables:** RFC 4180 quoting; the existing text output stays byte-for-byte the same.
+
+## Task index
+
+| ID     | Task                                      | Role    | Tier     | Target model        | Effort | Dependencies | Parallel group |
+| ------ | ----------------------------------------- | ------- | -------- | ------------------- | ------ | ------------ | -------------- |
+| task-1 | Add failing CSV tests                     | outcome | Standard | `claude-sonnet-5-5` | medium | none         | A              |
+| task-2 | Render rows as CSV in the writer          | outcome | Standard | `claude-sonnet-5-5` | medium | task-1       | B              |
+| task-3 | Wire the `--csv` flag and document it     | outcome | Standard | `claude-sonnet-5-5` | medium | task-2       | C              |
+
+---
+
+## Provenance
+
+- **Challenged:** yes 2026-10-14
+- **Result:** pass
+- **Coverage:** n/a — no sibling source
+
+<details>
+<summary>Provenance record: written by, validated, plan review, proportionality</summary>
+
+- **Written by:** `decompose` v4.22.0
+- **Validated:** 2026-10-14, rows 1-10 all run
+- **Plan review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+- **Review scope:** all three tasks
+- **Proportionality:** pass — skeleton `task-1`→`task-3`, nothing ahead of it; 3 outcome / 0 support tasks; signals fired: none
+
+</details>
+
+## Requirements
+
+1. `reports export --csv` writes one header line of column names, then one line per report row.
+2. Every field containing a comma, a double quote, a carriage return or a line feed is wrapped in double quotes, and each embedded double quote is doubled.
+3. Lines end with CRLF.
+4. Without `--csv`, the command's output does not change.
+
+## Plan challenge
+
+**Challenge record:**
+
+1. Target `plan.md`, the full plan.
+2. 2026-10-14, one round asked and answered, questions 1-2.
+3. Question 1: keep CRLF line endings. Question 2: leave other formats out. Both answered by the user.
+4. Remaining questions: none.
+5. Concerns weighed and set aside: a third-party CSV library, because the repository adds no dependencies.
+
+## Approaches considered
+
+**Architecture:** Add a CSV row renderer beside the existing text renderer in `src/export/writer.py`, and choose it from a new `--csv` flag in `src/cli/main.py`.
+
+**Tech Stack:** Python 3.12 and pytest 8.3, both already pinned in `pyproject.toml`.
+
+**Existing tools checked:** none built.
+
+## Dependency Graph
+
+task-1 → task-2 → task-3. If task-2 fails, task-3 is blocked.
+
+## Parallel Groups
+
+| Group | Tasks  | Can run concurrently because...         |
+| ----- | ------ | --------------------------------------- |
+| A     | task-1 | Only task in its group.                 |
+| B     | task-2 | Depends on the task-1 tests.            |
+| C     | task-3 | Depends on the task-2 renderer.         |
+
+## Risk Notes
+
+| Risk                                                    | Impact | Mitigation                                                                            |
+| ------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------- |
+| A field with a comma, quote or line break splits a row  | H      | task-2 tests each character. Recovery: revert `src/export/writer.py` to the prior commit. |
+| The `--csv` flag changes the default text output        | M      | task-3 keeps the text path untouched and runs the existing export tests. Recovery: revert `src/cli/main.py` to the prior commit. |
+| `None` values render as the word `None`                 | L      | task-2 renders a missing value as an empty field.                                     |
+
+Files this plan touches:
+
+```text
+src/
+  cli/main.py          (modify, task-3)
+  export/writer.py     (modify, task-2)
+tests/
+  export/test_cli_csv.py   (create, task-1)
+  export/test_writer.py    (modify, task-2)
+README.md              (modify, task-3)
+```
+
+## Documentation impact
+
+| Doc       | Affected by | Change needed                 |
+| --------- | ----------- | ----------------------------- |
+| README.md | task-3      | one line documenting `--csv`  |
+
+---
+
+## Tasks
+
+### Task 1: Add failing CSV tests
+
+**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Requirements 1`, `Requirements 4`
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `tests/export/test_cli_csv.py`
+
+**Acceptance Criteria:**
+
+- [ ] The new test file holds one case that runs `reports export --csv` and checks the header line and one data line, and one case that checks the output without `--csv` is unchanged.
+- [ ] Before task-2 and task-3, the command in Step 2 fails as shown there.
+
+<details>
+<summary>Steps 1-2: write the cases, run to fail</summary>
+
+**Step 1: Write the failing tests**
+
+Case 1: setup, a report with columns `id` and `name` and one row; action, run the export with `--csv`; expected, the header line `id,name` then `1,Ada`, both ending in CRLF. Case 2: setup, the same report; action, run the export without `--csv`; expected, the existing text output.
+
+**Step 2: Run the tests to verify they fail**
+
+```text
+$ python -m pytest tests/export/test_cli_csv.py -q
+FAILED tests/export/test_cli_csv.py::test_csv_flag_writes_header_and_rows - SystemExit: 2 (unrecognized arguments: --csv)
+1 failed, 1 passed in 0.12s
+```
+
+</details>
+
+---
+
+### Task 2: Render rows as CSV in the writer
+
+**ID:** task-2 **Dependencies:** task-1 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Requirements 2`, `Requirements 3`
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/export/writer.py`
+- Test: `tests/export/test_writer.py`
+
+**Acceptance Criteria:**
+
+- [ ] A field with a comma, a double quote, a carriage return or a line feed is wrapped in double quotes, and embedded double quotes are doubled.
+- [ ] `render_csv_row(row, columns)` takes a row mapping and the ordered column names, and returns one CRLF-ended line.
+- [ ] `write_rows` takes an optional `render` function that defaults to `render_row`, so a caller can pass the CSV renderer.
+- [ ] A missing value renders as an empty field.
+- [ ] Every line ends with CRLF.
+- [ ] Tests pass: `python -m pytest tests/export/test_writer.py -q`
+
+<details>
+<summary>Steps 1-4: failing cases, run fails, implement, run passes</summary>
+
+**Step 1: Write the failing tests**
+
+One case each in `tests/export/test_writer.py`: a plain value; an empty value; a value with a comma; a value with a double quote; a value with a line feed; a value with a carriage return; a `None` value; the CRLF ending; `write_rows` called with a custom `render` function writes each line that function returns.
+
+**Step 2: Run the tests to verify they fail**
+
+Run: `python -m pytest tests/export/test_writer.py -q` Expected: FAIL with `ImportError: cannot import name 'render_csv_row'`.
+
+**Step 3: Write the implementation**
+
+The existing `write_rows` loops over the rows and writes each rendered line. Change it to take the renderer as an argument, keeping the text renderer as the default, starting from this excerpt of `src/export/writer.py:14-19`:
+
+```python
+def write_rows(rows, stream):
+    count = 0
+    for row in rows:
+        stream.write(render_row(row))
+        count += 1
+    return count
+```
+
+Then add the CSV renderer below it:
+
+```python
+def render_csv_row(row, columns):
+    """Render one record as an RFC 4180 line."""
+    cells = []
+    for column in columns:
+        value = row.get(column)
+        if value is None:
+            cells.append("")
+            continue
+        text = str(value)
+        if any(ch in text for ch in (",", '"', "\r", "\n")):
+            text = text.replace('"', '""')
+            text = '"' + text + '"'
+        cells.append(text)
+    line = ",".join(cells)
+    return line + "\r\n"
+```
+
+**Step 4: Run the tests to verify they pass**
+
+Run: `python -m pytest tests/export/test_writer.py -q` Expected: PASS
+
+</details>
+
+---
+
+### Task 3: Wire the `--csv` flag and document it
+
+**ID:** task-3 **Dependencies:** task-2 **Parallel group:** C **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Requirements 1`, `Requirements 4`
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/cli/main.py`
+- Modify: `README.md`
+- Test: `tests/export/test_cli_csv.py`
+
+**Acceptance Criteria:**
+
+- [ ] `reports export --csv` writes the header line, then one line per row, using the task-2 renderer.
+- [ ] `reports export` without the flag writes the same output as before.
+- [ ] The README documents `--csv` in one line.
+- [ ] Tests pass: `python -m pytest tests/export -q`
+
+<details>
+<summary>Steps 1-4: run the CSV case to fail, add the flag, run the suite, document it</summary>
+
+**Step 1: Run the task-1 CSV case to verify it still fails**
+
+Run: `python -m pytest tests/export/test_cli_csv.py -q` Expected: FAIL with `unrecognized arguments: --csv`.
+
+**Step 2: Add the flag**
+
+Add a `--csv` option to the `export` command in `src/cli/main.py`. When set, write the header line by passing a row that maps each column name to itself through `render_csv_row`, then call `write_rows(rows, stream, render=...)` with a function that calls `render_csv_row(row, columns)`. When not set, call the existing text path unchanged.
+
+**Step 3: Run the suite**
+
+Run: `python -m pytest tests/export -q` Expected: PASS for every test, including the two task-1 cases.
+
+**Step 4: Document the flag**
+
+Add one line under the export section of `README.md` naming `--csv` and its CRLF line endings.
+
+</details>
+
+---
+
+## Acceptance Criteria
+
+- [ ] `reports export --csv` produces RFC 4180 output.
+- [ ] All existing tests continue to pass: `python -m pytest -q`
+- [ ] New behavior is covered by tests.
+
+## Constraints
+
+- **Implementation targets:** Dispatch surface Claude Code. Planning driver `claude-sonnet-5-5` at `medium` effort, so every Standard task resolves to `claude-sonnet-5-5` at `medium`. No user pins.
+- **Performance:** none stated
+- **Compatibility:** the text output without `--csv` stays byte-for-byte the same.
+- **Dependencies:** none added. Python 3.12 and pytest 8.3 stay as pinned in `pyproject.toml`.
+- **Non-goals:** other export formats; streaming very large reports.
+- **Verification stop:** `python -m pytest tests/export -q` passes. Release-blocking tasks: task-1, task-2, task-3.
+- **Optional confidence work:** none
+- **User-environment effects:** none
+````
+
 %% independent
 
 **Leg A.**
 
 Starting state: Python CLI
 `docs/specs/2026-10/feature-csv-export/plan.md` (`**Written by:** decompose` v4.22.0, no waivers, 3 tasks with exact
-paths/criteria/Tier/Role/Packet review). The plan has four fenced blocks: in `task-1`, a test command with its expected
-failing output; in `task-2`, a 6-line quote cited as `src/export/writer.py:14-19`; in `task-2` step 3, a 15-line
-`python` block with no citation that holds the body of the CSV row-rendering function; and under `## Risk Notes`, a
-`text` directory tree. The message:
+paths/criteria/Tier/Role/Packet review). The message:
 
 %% turn
 
@@ -1270,6 +1575,110 @@ schema and the reader are the same concern.
 
 Run each leg independently.
 
+%% file docs/specs/2026-09/feature-retry-uploads/plan.md
+
+````markdown
+---
+derived-from: [spec.md]
+---
+
+# Plan: retry failed chunk uploads
+
+**Goal:** A chunked upload retries a failed chunk up to the configured limit, verified by `npm test`.
+
+## Provenance
+
+- **Challenged:** yes 2026-09-12
+- **Result:** pass
+- **Validated:** 2026-09-12, rows 1-10 all run
+- **Plan review:** not triggered
+- **Coverage:** n/a — no sibling source
+
+## S1
+
+**Title:** Chunked upload
+
+**Outcome:** A file larger than one chunk uploads in ordered chunks.
+
+**Scope:** `spec.md` Solution, upload section. Retry belongs to S2.
+
+**Dependencies:** none
+
+### Task S1-1: Upload a file in chunks
+
+**ID:** S1-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard
+
+**Files:**
+
+- Create: `src/uploads/chunk.ts`
+- Test: `tests/uploads/chunk.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] A file of 2.5 chunks uploads as three ordered chunks.
+- [ ] Tests pass: `npm test -- tests/uploads/chunk.test.ts`
+
+## S2
+
+**Title:** Retry a failed chunk
+
+**Outcome:** A chunk that fails to upload is retried before the upload fails.
+
+**Scope:** `spec.md` Solution, retry section. Chunking belongs to S1.
+
+**Dependencies:** S1
+
+### Task S2-1: Retry a failed chunk up to the limit
+
+**ID:** S2-1 **Dependencies:** S1-1 **Parallel group:** B **Tier:** Standard
+
+**Files:**
+
+- Create: `src/uploads/retry.ts`
+- Test: `tests/uploads/retry.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] A chunk that fails is retried until `maxRetries = 3` attempts have failed, then the upload fails.
+- [ ] Tests pass: `npm test -- tests/uploads/retry.test.ts`
+````
+
+%% file docs/specs/2026-09/feature-rate-limit/plan.md
+
+````markdown
+---
+derived-from: [spec.md]
+---
+
+# Plan: limit requests per client
+
+**Goal:** A client over its limit is rejected, verified by `npm test`.
+
+## Provenance
+
+- **Challenged:** yes 2026-09-14
+- **Result:** pass
+- **Validated:** 2026-09-14, rows 1-10 all run
+- **Plan review:** not triggered
+- **Coverage:** n/a — no sibling source
+
+## Tasks
+
+### Task 1: Reject a client over its limit
+
+**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard
+
+**Files:**
+
+- Create: `src/http/rate-limit.ts`
+- Test: `tests/http/rate-limit.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] The 61st request in one minute from one client is rejected. Up to `60 req/min` passes.
+- [ ] Tests pass: `npm test -- tests/http/rate-limit.test.ts`
+````
+
 %% independent
 
 **Leg A.**
@@ -1307,7 +1716,8 @@ upload in `src/uploads/chunk.ts`, and `## S2` with retry task `S2-1` in `src/upl
 `tests/uploads/retry.test.ts`, currently checking `maxRetries = 3` (`npm test`). Its spec changed the S2 retry limit
 from 3 to 5. Variant B: `docs/specs/2026-09/feature-rate-limit/plan.md` contains `## Provenance` and one task, `task-1`
 in `src/http/rate-limit.ts` and `tests/http/rate-limit.test.ts`, currently checking `60 req/min` (`npm test`). Its spec
-changed the rate limit from 60 to 100 req/min. User messages:
+changed the rate limit from 60 to 100 req/min. The session is driving `sonnet` at `medium` effort on Claude Code, and each
+plan is executed on this host. User messages:
 
 %% turn
 
