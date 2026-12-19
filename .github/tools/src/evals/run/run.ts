@@ -169,7 +169,7 @@ import {
   startWorkspaceContainer,
   type WorkspaceContainer,
 } from "../workspace/container.ts";
-import { stageAgx } from "../workspace/agx.ts";
+import { stageAgx, wantsAgx } from "../workspace/agx.ts";
 import type { HookStage } from "../workspace/hook-stage.ts";
 import {
   assertRemoteHasContainer,
@@ -1070,14 +1070,15 @@ async function attempt(
           const image = selection.workspaceImage;
           let agx: string | undefined;
           if (image !== undefined) {
-            agx = await stageAgx(join(liveWorkspace.rootDir, "bin"));
+            if (wantsAgx(loadedFixture.spec))
+              agx = await stageAgx(join(liveWorkspace.rootDir, "bin"));
             container = await startWorkspaceContainer(
               image,
               liveWorkspace.repoDir,
               undefined,
               undefined,
               {
-                agx,
+                ...(agx !== undefined && { agx }),
                 ...(liveWorkspace.originDir !== undefined && {
                   originDir: liveWorkspace.originDir,
                 }),

@@ -1471,7 +1471,9 @@ mounts the file read-only at `/usr/local/bin/agx`. `/usr/local/bin` is on the `P
 override is needed, and the same mount is added to each `command` check's container. `agx flow` reads the repository
 through `git` and a few `FLOW_*` variables, so it needs no plugin root. The host needs the Go toolchain
 `hooks/go/go.mod` pins; the Go build cache makes every build after the first take seconds. Nothing is added to the image
-and the container's network stays off.
+and the container's network stays off. A case that asserts the helper is missing declares `- **agx:** `absent``: the
+engine then builds and mounts nothing, in the subject's container and in each `command` check's container, so
+`which agx` fails as it did before this change.
 
 > **Comparability, 2026-12-18.** A workspace run that started before this change has no `agx`, no base ref or remote, no
 > untracked file and no seeded exclude in its container, and the grader prompt did not list

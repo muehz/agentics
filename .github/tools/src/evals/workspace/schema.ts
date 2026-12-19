@@ -395,6 +395,7 @@ export function bankWorkspaceDeclaration(
   const pushed: string[] = [];
   const untracked: string[] = [];
   const exclude: string[] = [];
+  let agx: "absent" | undefined;
 
   for (const [i, entry] of entries.entries()) {
     const match = workspaceItemPattern.exec(entry);
@@ -402,7 +403,7 @@ export function bankWorkspaceDeclaration(
       failure(
         i + 1,
         new Error(
-          "want - **<key>:** <value> (fixture, hooks, branch, base, remote, pushed, untracked, exclude, snapshot, check, decide)",
+          "want - **<key>:** <value> (fixture, hooks, branch, base, remote, pushed, untracked, exclude, agx, snapshot, check, decide)",
         ),
       );
     }
@@ -440,6 +441,15 @@ export function bankWorkspaceDeclaration(
         case "base": {
           if (base !== undefined) throw new Error("duplicate base declaration");
           base = validateBranchName(parseSingleBacktick(value, "base"));
+          break;
+        }
+        case "agx": {
+          if (agx !== undefined) throw new Error("duplicate agx declaration");
+          if (parseSingleBacktick(value, "agx") !== "absent")
+            throw new Error(
+              "unsupported agx declaration; the only value is absent",
+            );
+          agx = "absent";
           break;
         }
         case "remote": {
@@ -550,7 +560,7 @@ export function bankWorkspaceDeclaration(
         }
         default:
           throw new Error(
-            `unknown workspace field ${quoteDiagnostic(key)}; allowed fields are fixture, hooks, branch, base, remote, pushed, untracked, exclude, commit-message, max-diff-bytes, snapshot, check, decide`,
+            `unknown workspace field ${quoteDiagnostic(key)}; allowed fields are fixture, hooks, branch, base, remote, pushed, untracked, exclude, agx, commit-message, max-diff-bytes, snapshot, check, decide`,
           );
       }
     } catch (cause) {
@@ -593,6 +603,7 @@ export function bankWorkspaceDeclaration(
     ...(pushed.length > 0 && { pushed }),
     ...(untracked.length > 0 && { untracked }),
     ...(exclude.length > 0 && { exclude }),
+    ...(agx !== undefined && { agx }),
     initialCommitMessage,
     snapshots,
     checks,

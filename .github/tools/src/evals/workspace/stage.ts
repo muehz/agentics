@@ -124,7 +124,13 @@ function assertWorkspaceTopology(
         `${context}: untracked file ${quoteDiagnostic(rel)} is not a file of the fixture`,
       );
     }
-    if (initialCommits.some((commit) => commit.files.has(rel))) {
+    // Fold case: on a case-insensitive filesystem NOTES.md and notes.md are one file.
+    const folded = toLower(rel);
+    if (
+      initialCommits.some((commit) =>
+        [...commit.files.keys()].some((path) => toLower(path) === folded),
+      )
+    ) {
       throw new WorkspaceContainmentError(
         `${context}: untracked file ${quoteDiagnostic(rel)} is also committed by an initial commit`,
       );
@@ -401,6 +407,7 @@ export async function loadWorkspaceFixture(
       ...(spec.pushed !== undefined && { pushed: [...spec.pushed] }),
       ...(spec.untracked !== undefined && { untracked: [...spec.untracked] }),
       ...(spec.exclude !== undefined && { exclude: [...spec.exclude] }),
+      ...(spec.agx !== undefined && { agx: spec.agx }),
       initialCommitMessage,
       snapshots: mergedSnapshots,
       checks: mergedChecks,

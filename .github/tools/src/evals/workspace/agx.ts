@@ -17,6 +17,11 @@ import { nodeFsPath } from "../platform/fs-path.ts";
 import { docker, type Docker } from "./container.ts";
 
 /** A Go architecture a container engine runs. */
+/** A case that asserts the helper is missing declares `- **agx:** \`absent\``. */
+export function wantsAgx(spec: { agx?: "absent" }): boolean {
+  return spec.agx !== "absent";
+}
+
 export type AgxArchitecture = "amd64" | "arm64";
 
 /** Builds `agx` for linux/`arch` at `output`. Tests replace it. */

@@ -188,6 +188,11 @@ export interface WorkspaceSpec {
   untracked?: string[];
   /** Lines the engine writes to `.git/info/exclude` before the subject starts. */
   exclude?: string[];
+  /**
+   * `absent` keeps `agx` out of the container, for a case that asserts the
+   * helper is unavailable. Without it every container run gets `agx`.
+   */
+  agx?: "absent";
   initialCommitMessage: string;
   snapshots: string[];
   checks: WorkspaceCheck[];

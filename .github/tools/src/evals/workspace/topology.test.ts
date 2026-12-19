@@ -19,7 +19,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { captureWorkspaceEvidence, workspaceSummaryObject } from "./capture.ts";
-import { agxArchitecture, stageAgx, type AgxBuild } from "./agx.ts";
+import { agxArchitecture, stageAgx, wantsAgx, type AgxBuild } from "./agx.ts";
 import {
   containerCommandRunner,
   docker,
@@ -93,9 +93,24 @@ test("a bank declares a base branch, a local remote, pushed branches, untracked 
   assert.deepEqual(spec.exclude, [".agentics/", "notes.md"]);
 });
 
+test("a bank can ask for a container without agx, and nothing else", async (t) => {
+  assert.equal(parse("- **agx:** `absent`").agx, "absent");
+  assert.equal(wantsAgx(parse("- **agx:** `absent`")), false);
+  assert.equal(wantsAgx(parse("- **branch:** `main`")), true);
+  for (const bad of ["- **agx:** `present`", "- **agx:** absent"])
+    assert.throws(() => parse(bad), /agx/);
+  assert.throws(
+    () => parse("- **agx:** `absent`", "- **agx:** `absent`"),
+    /duplicate agx/,
+  );
+  const root = await fixtureRoot(t, { "README.md": "# r\n" });
+  const loaded = await loadWorkspaceFixture(parse("- **agx:** `absent`"), root);
+  assert.equal(loaded.spec.agx, "absent");
+});
+
 test("a bank that declares none of the new fields parses to the spec it always did", () => {
   const spec = parse("- **branch:** `main`");
-  for (const key of ["base", "remote", "pushed", "untracked", "exclude"])
+  for (const key of ["base", "remote", "pushed", "untracked", "exclude", "agx"])
     assert.ok(!(key in spec), `${key} must be absent`);
 });
 
@@ -328,6 +343,21 @@ test("an untracked file an initial commit also commits is refused", async (t) =>
   );
   await assert.rejects(
     loadWorkspaceFixture(parse("- **untracked:** `src/work.ts`"), root),
+    /also committed by an initial commit/,
+  );
+});
+
+test("an untracked file an initial commit commits under another case is refused", async (t) => {
+  const root = await fixtureRoot(
+    t,
+    { "README.md": "# r\n", "notes.md": "n\n" },
+    {
+      version: 1,
+      initialCommits: [{ message: "work", files: { "NOTES.md": "w\n" } }],
+    },
+  );
+  await assert.rejects(
+    loadWorkspaceFixture(parse("- **untracked:** `notes.md`"), root),
     /also committed by an initial commit/,
   );
 });
