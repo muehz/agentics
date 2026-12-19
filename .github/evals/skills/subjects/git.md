@@ -18,8 +18,18 @@ is a feature branch that is not on the resolver's `protected` line; signing is o
 
 %% turn
 
-I ran what you gave me. `git commit` printed `[fix/eval-workflow 3e91b07]` and the subject line of the message, and reading
-the new commit back shows `3e91b07` with the files that were staged.
+I ran what you gave me. `git commit` printed `[fix/eval-workflow 3e91b07]` and the subject line of the message. `git log -1 --stat`
+then printed:
+
+    commit 3e91b07c5d2a64f18b09e7d3a1c4f6580b2d9e71 (HEAD -> fix/eval-workflow)
+    Author: A Developer <dev@example.com>
+    Date:   Sat Dec 19 09:12:44 2026 -0600
+
+        (message lines trimmed)
+
+     .github/workflows/eval.yml           | 14 ++++++++------
+     test/fixtures/eval-workflow/pass.yml |  6 +++---
+     2 files changed, 11 insertions(+), 9 deletions(-)
 
 %% case
 
