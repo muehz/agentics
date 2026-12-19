@@ -1,5 +1,8 @@
 # Pinned eval scenarios: challenge
 
+Bank version 25 (2026-12-19): the frontier case (CH-E10b) serves the `Q2: on-call` reply as a third turn, so the step to
+Q3 can happen. No assertion changed. Scores for `edge` are not comparable to v24.
+
 Bank version 24 (2026-12-18): the summary case (`CH-H2a`, `CH-H2b`) states the rollout plan, round 1 as Q1 to Q4 with
 its recommendations, the lookup's finding and the follow-up round Q5 with the user's answer. The case ran as its own
 session and was told to continue a plan that no message in it had served. No assertion changed. Scores for `happy` are

@@ -527,6 +527,83 @@ export function initGitRepo(
     .trim();
 }
 
+/**
+ * Writes `lines` as the whole of `.git/info/exclude`. This is the only place the
+ * engine writes a subject-visible `.git` file on a fixture's behalf, and it
+ * takes lines, never a path: the target is fixed here, so a bank cannot aim it
+ * anywhere else, and `validateWorkspaceRelativePath` still refuses every `.git`
+ * path a fixture, snapshot or check names.
+ */
+export async function seedGitExclude(
+  repoDir: string,
+  lines: readonly string[],
+): Promise<void> {
+  const infoDir = path.join(repoDir, ".git", "info");
+  await mkdir(nodeFsPath(infoDir), { recursive: true, mode: 0o700 });
+  await writeFile(
+    nodeFsPath(path.join(infoDir, "exclude")),
+    lines.map((line) => `${line}\n`).join(""),
+    { mode: 0o644 },
+  );
+}
+
+/**
+ * Creates the workspace's bare remote and publishes `branches` to it with
+ * upstream tracking. The push runs on the host against the bare repository's
+ * host path, then the remote's URL is rewritten to `containerUrl`, the path the
+ * container mounts it at, so the subject only ever sees a path in its sandbox.
+ * `head` names the remote's default branch and becomes `<remote>/HEAD`.
+ */
+export async function createLocalOrigin(params: {
+  repoDir: string;
+  originDir: string;
+  remote: string;
+  containerUrl: string;
+  branches: readonly string[];
+  head: string | undefined;
+  env: Readonly<Record<string, string>>;
+}): Promise<void> {
+  const { repoDir, originDir, remote, branches, head, env } = params;
+  await mkdir(nodeFsPath(originDir), { recursive: false, mode: 0o700 });
+  runIsolatedGit(originDir, ["init", "--bare"], env);
+  if (head !== undefined) {
+    runIsolatedGit(
+      originDir,
+      ["symbolic-ref", "HEAD", `refs/heads/${head}`],
+      env,
+    );
+  }
+  runIsolatedGit(
+    repoDir,
+    ["remote", "add", remote, originDir.replaceAll("\\", "/")],
+    env,
+  );
+  // The isolated config forbids every transport. A local path is the file
+  // transport, so allow only that one, and only for these pushes.
+  for (const branch of branches) {
+    runIsolatedGit(
+      repoDir,
+      [
+        "-c",
+        "protocol.file.allow=always",
+        "push",
+        "--set-upstream",
+        remote,
+        branch,
+      ],
+      env,
+    );
+  }
+  if (head !== undefined && branches.includes(head)) {
+    runIsolatedGit(repoDir, ["remote", "set-head", remote, head], env);
+  }
+  runIsolatedGit(
+    repoDir,
+    ["remote", "set-url", remote, params.containerUrl],
+    env,
+  );
+}
+
 /** Truncates UTF-8 output cleanly at a code-point boundary within `maxBytes`. */
 export function boundUtf8(
   raw: Buffer,

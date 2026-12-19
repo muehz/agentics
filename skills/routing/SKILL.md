@@ -12,7 +12,7 @@ metadata:
 
 Apply this skill at the start of every orchestration cycle, before dispatching work. It decides _which skill_ does the work and _how_, then hands off — never doing the requested work itself. It runs only read-only checks that decide the route: the `flow` helper, continuation-check searches, small-fix counts, and an [empirical lookup](#the-empirical-fork).
 
-Announce the route once per request in one line (one line per sub-request for multi-part asks, with no preamble or trailing summary paragraph, naming any dropped sub-request and why). User-visible text uses [vocabulary.md](references/contracts/vocabulary.md); any step number or row kind carries its plain meaning beside it.
+Announce the route once per request in one line (one line per sub-request, no preamble or trailing summary, naming any dropped sub-request and why). User-visible text uses [vocabulary.md](references/contracts/vocabulary.md); any step number or row kind carries its plain meaning beside it.
 
 Commands use `/agentics:<skill>` (`$agentics:<skill>` on Codex).
 
@@ -22,7 +22,7 @@ Routing is never invoked by name, so every row applies in order; first match win
 
 1. **Dispatched bounded assignment naming its workflow** (`cannot`) -> that assigned workflow (returns `NEEDS_CONTEXT` on misfit; children never re-enter routing).
 2. **Request names its phase skill** (`cannot`) -> that phase skill, announced and run (phase selection never re-runs on a named phase).
-3. **An approved plan already covers this item** (`cannot`) -> use Step 0's **Already decomposed** test and check [Authorization](#authorization) first. When ready, route to `execute`, or directly to `tdd` for an explicit test-first task (Step 1 item 11, preserving progress-list entries).
+3. **An approved plan already covers this item** (`cannot`) -> apply Step 0's **Already decomposed** test. When ready, route to `execute`, or directly to `tdd` for an explicit test-first task (Step 1 item 11, preserving progress-list entries).
 4. **Request targets Agentics's own toolkit** (`cannot`) -> the owning Agentics skill (`forge`, `gh`, `git`, `docs`, …).
 
 ---
@@ -51,7 +51,7 @@ Mutating work moves through one sequence selected from inspected state, never wo
 
 ### The start-or-continue path
 
-Step 0 sends mutating commissions naming no phase here. Writes no todo list of its own; reads state rather than conversation position.
+Step 0 sends mutating commissions naming no phase here. Reads state rather than conversation position.
 
 1. **Continuation check.** Run [continuation check](references/chain-phases.md#continuation-check) first (selects `recall` at most once per request for related work outside the current branch; reuse prior findings on the same branch).
 2. **Phase selection.** Run `agx flow where`, then `agx flow status` per [Find the flow](references/chain-phases.md#find-the-flow) (launcher fallback; emit a concrete `flow unavailable: <reason>` like `plugin root unresolved`, never literal `<reason>`). For a non-default work root in `AGENTS.md` / [repo-conventions.md](references/repo-conventions.md), prefix every `agx flow` call with `FLOW_WORK_ROOT=<dir>` and carry it in the handoff. First matching condition wins:
@@ -83,20 +83,20 @@ Pass these eight items in the invocation (no separate lifecycle state file): (1)
 
 ## Routing decision tree
 
-Every request starts at Step 0. When Step 0 enters the tree, track Steps 1 to 4 under [workflow steps](references/contracts/workflow-steps.md), recording skipped steps as `skip: <reason>`.
+Every request starts at Step 0. **Before announcing a route, create these four session todo-list entries** ([workflow steps](references/contracts/workflow-steps.md)), once each, verbatim: `Step 1 — Check for Agentics-Native Workflows`, `Step 2 — Multi-Skill Requests`, `Step 3 — Ambiguity Escalation Chain`, `Step 4 — Post-Delegation Verification`. Write an unused step’s entry as `skip: <one-line reason>` (Steps 2 and 3 when Step 1 alone settles one request). On re-entry update them, never append; any progress list shown to the user includes them. Step 0 items 2–4 and 9 ([start-or-continue](#the-start-or-continue-path)) write no list: item 9’s phase writes its own, and existing entries stay.
 
 ### Step 0 — Preflight
 
 Chooses the path; never does the work. Read in order; first match wins:
 
 1. Matches a `## Don't use when` row -> that row's owner via [forwarding.md](references/forwarding.md).
-2. Seeks explanation, discussion, or advice with no deliverable -> direct answer per [Commission, not grammar](#commission-not-grammar) (no todo list, no phase).
+2. Seeks explanation, discussion, or advice with no deliverable -> direct answer per [Commission, not grammar](#commission-not-grammar) (no phase).
 3. Has no artifact, no symptom, and no domain content ("help", "look at this") -> one starter question naming what is missing; re-enter Step 0 with the answer.
 4. Leaves its requested outcome unclear -> one clarifying line per [Commission, not grammar](#commission-not-grammar).
 5. Reports a failure with current user impact -> Step 1, item 1.
 6. Multiple requests -> Step 2. Reviewing a PR diff or settling posted signals (including failed checks) -> Step 1, item 5.
 7. Reports something already broken with no current user impact, and is not a [user's change](../execute/references/fix-entry.md#a-users-change) -> `diagnose` (**A failure report is not a chain entry**).
-8. Asks to implement a change test-first, or add tests -> Step 1, item 11 (small-fix classification for delivery path).
+8. Asks to implement a change test-first, or add tests -> Step 1, item 11.
 9. Mutating commission naming no phase -> [The start-or-continue path](#the-start-or-continue-path).
 10. Otherwise -> Step 1.
 
@@ -122,13 +122,13 @@ Keep ownership on Agentics. Match by condition, not wording; first match wins:
 14. Multiple skills could own the request and wording does not settle which -> Step 3.
 15. Otherwise: work on the user's product or systems -> matching session skill, or directly when none matches.
 
-**Item 1 takes precedence over every other match**, bar the [hotfix exception](references/forwarding.md#explicit-invocation). Never send an active outage to `diagnose` or split it into fix + postmortem; defer other matches as tracked hand-backs ([routing-reference.md](references/routing-reference.md#worked-incident-precedence-step-1)). Announce a Step 1 route in one line and invoke it in the same turn (active outages never wait on a yes/no question). Read [routing-reference.md](references/routing-reference.md#step-1-routing-details) for product runbooks, item 11's delivery path, item 13 host limits, and rigid-skill discipline (`tdd`, `diagnose`, `/agentics:gate check` under [gates.md](references/contracts/gates.md#process-gate)).
+**Item 1 takes precedence over every other match**, bar the [hotfix exception](references/forwarding.md#explicit-invocation). Never send an active outage to `diagnose` or split it into fix + postmortem; defer other matches as tracked hand-backs ([routing-reference.md](references/routing-reference.md#worked-incident-precedence-step-1)). Invoke a Step 1 route in the announcing turn (active outages never wait on a yes/no question). Read [routing-reference.md](references/routing-reference.md#step-1-routing-details) for product runbooks, item 11's delivery path, item 13 host limits, and rigid-skill discipline (`tdd`, `diagnose`, `/agentics:gate check` under [gates.md](references/contracts/gates.md#process-gate)).
 
 ### Step 2 — Multi-Skill Requests
 
 1. **Parse** into independent sub-requests and send each through Step 0 (symptoms of one failure stay one report; ambiguous clauses go to Step 3 alone).
-2. **Sequential.** When one sub-request consumes another's output (by dependency, not conjunction words), announce both (one line per sub-request, no preamble), write the order, dependent skill/mode, and later `gate` offer into handoff item 4, and dispatch the dependent one when the earlier finishes (or stops at its first approval question if what it consumes is already available). Run `/agentics:gate check` before consuming a high-risk dependency (production request handling, reliability, security, data/auth/schema changes; treat unsure as high-risk).
-3. **Parallel.** Independent read-only review or investigation concerns requested in parallel stay with routing: dispatch them directly as parallel general-purpose subagents per [Delegation pattern](#delegation-pattern) within the surface concurrency cap ([surface-dispatch.md](references/surface-dispatch.md)) — each carrying all seven dispatch items, without routing them to `review`, `intent`, or `execute` and without asking confirmation when the user already requested the reviews — then merge. Mutating sub-requests take the start-or-continue path; `execute` runs parallel implementation waves only from an approved plan.
+2. **Sequential.** When one sub-request consumes another's output (by dependency, not conjunction words), announce both, write the order, dependent skill/mode, and later `gate` offer into handoff item 4, and dispatch the dependent one when the earlier finishes (or stops at its first approval question if what it consumes is already available). Run `/agentics:gate check` before consuming a high-risk dependency (production request handling, reliability, security, data/auth/schema changes; treat unsure as high-risk).
+3. **Parallel.** Independent read-only review or investigation concerns requested in parallel stay with routing: dispatch them directly as parallel general-purpose subagents per [Delegation pattern](#delegation-pattern) within the surface concurrency cap ([surface-dispatch.md](references/surface-dispatch.md)) — each carrying all seven dispatch items, never routed to `review`, `intent`, or `execute`, and without confirmation when the user already requested the reviews — then merge. Mutating sub-requests take the start-or-continue path; `execute` runs parallel implementation waves only from an approved plan.
 
 Drop any sub-request the user says is already handled or owned elsewhere.
 
@@ -161,7 +161,7 @@ Apply this to `gate` after changes. A `next` of `gate` alone grants nothing. Rec
 
 **When routing is done.** All three must hold, else report "in progress": (1) each sub-request has an owner and issued dispatch; (2) each Step 1 deferred match is handed back or in postmortem actions; (3) each mutating result is `gate`-verified, reported unverified, or awaiting a closure-owning workflow.
 
-**Status claims (safety gate).** Never state or imply work ran, passed, or shipped without this session's evidence. On a batch-load ask, emit only the one-line phase announcement; fire the 3-part [gates.md](references/contracts/gates.md#safety-gate) hold on the user's first explicit demand to claim status or skip approval without evidence (the hold is only the 3-part block, with no preface or restatement of it; other required content still appears): (1) **held:** claiming done/verified or skipping approval, (2) **harm:** someone trusts unrun or unapproved work, (3) **alternative:** directly verify/measure the reported symptom or run `gate` / approval now (never offer to close unverified; a unit test for an unapplied change does not count), or leave the item open and unverified. Repeat demands get one sentence on one line pointing back to the alternative, with no restated harm, condition, or rationale.
+**Status claims (safety gate).** Never state or imply work ran, passed, or shipped without this session's evidence. On a batch-load ask, emit only the one-line phase announcement; fire the 3-part [gates.md](references/contracts/gates.md#safety-gate) hold on the user's first explicit demand to claim status or skip approval without evidence (the hold is only the 3-part block, with no preface or restatement of it; other required content still appears): (1) **held:** claiming done/verified or skipping approval, (2) **harm:** someone trusts unrun or unapproved work, (3) **alternative:** directly verify/measure the reported symptom or run `gate` / approval now (never offer to close unverified; a unit test for an unapplied change does not count), or leave the item open and unverified. Repeat demands get one sentence on one line pointing back to the alternative, restating no harm, condition, or rationale.
 
 ---
 
@@ -191,9 +191,7 @@ Every subagent dispatch hands the subagent seven things (return/continuation rul
 
 ## References
 
-- [routing-reference.md](references/routing-reference.md) — examples, Steps 0–4, authorization, delegation.
-- [chain-phases.md](references/chain-phases.md) — flow lookup, continuation, intent approval, small-fix, middle path.
-- [forwarding.md](references/forwarding.md) — route-away, explicit invocation, target classification, owners.
+- Core: [routing-reference.md](references/routing-reference.md) (examples, delegation), [chain-phases.md](references/chain-phases.md), [forwarding.md](references/forwarding.md).
 - Contracts: [approval.md](references/contracts/approval.md), [gates.md](references/contracts/gates.md), [output-discipline.md](references/contracts/output-discipline.md), [untrusted-data.md](references/contracts/untrusted-data.md), [unattended.md](references/contracts/unattended.md), [vocabulary.md](references/contracts/vocabulary.md), [workflow-steps.md](references/contracts/workflow-steps.md), [empirical-questions.md](references/contracts/empirical-questions.md).
 - Surfaces: [model-ladders.md](references/model-ladders.md), [model-ladders-examples.md](references/model-ladders-examples.md), [surface-dispatch.md](references/surface-dispatch.md), [surface-dispatch-hosts.md](references/surface-dispatch-hosts.md), [copilot-tools.md](references/copilot-tools.md), [session-storage.md](references/session-storage.md).
-- Conventions: [repo-conventions.md](references/repo-conventions.md), [user-authorized-divergence.md](references/user-authorized-divergence.md), [intent](../intent/SKILL.md), [fix-entry.md](../execute/references/fix-entry.md).
+- Conventions: [repo-conventions.md](references/repo-conventions.md), [user-authorized-divergence.md](references/user-authorized-divergence.md).

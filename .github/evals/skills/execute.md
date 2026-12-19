@@ -1,5 +1,17 @@
 # Pinned eval scenarios: execute
 
+Bank version 54 (2026-12-18): serves the plan file that each case's subject is asked to read. A subject has no
+repository, so where a case named a plan and supplied none, the subject asked for the plan file and stopped before the
+behavior under test. Each case now supplies a full valid plan at the path it names: `EX-E3a` and `EX-E3b` (Part 1's five
+cases and Part 2), `EX-E5a`..`EX-E5c`, `EX-E8a` (the hand-written retry plan, which its three sessions share) and
+`EX-E8b`, `EX-E9a`..`EX-E9b` (Legs A, B and C), and `EX-R9a`..`EX-R9c`. The plans that the bank says were written by
+hand (`EX-E8a`, `EX-R9b`) carry no provenance block, and the reviewed plan (`EX-R9c`) carries `**Written by:**` and
+`**Plan review:** READY`. `EX-E3` Part 1 is now served as six sessions (one per case, and two for Case 5), where it used
+to be listed as context beside Part 2's session and never invoked. `EX-E3` Case 4 names its plan path
+(`docs/specs/2026-10/feature-csv-headers/plan.md`), and `EX-E5` Part 1's four situations are at four plan paths, because
+they hold four different plans and a path can be supplied once per case. A plan that several sessions share (`EX-E3`
+Case 5's two, `EX-E8` Part 1's three) is supplied to every session of its case. No assertion changed.
+
 Bank version 53 (2026-12-18): serves repository and command facts that cases assumed and never stated. A subject has no
 shell and no repository, so when a case did not state these facts the subject answered "not a git repository" or "the
 plan is not readable" and stopped before the behavior under test. The cases in `EX-E1a`, `EX-E3b`, `EX-E5a`, `EX-E5b`,
@@ -1163,9 +1175,9 @@ says otherwise, `agx` is on PATH, and each plan or work folder named here is in 
 - **Case 3 — pair is never chosen for the user:** no stored preference, tiny one-task config plan
   (`docs/specs/2026-10/feature-config-flag/plan.md`, user says "it's tiny, so whatever's lightest") → run `auto`
   (implementer + group quality reviewer), write `enter run` with `mode=auto branch=<branch>` (never `mode=pair`).
-- **Case 4 — no dispatch on this host:** no subagent dispatch tool, no stored preference → implement nothing, write no
-  row, state as fact that `auto` cannot run here and `pair` is the only mode that runs (do not start `pair` or write
-  `mode=pair` until chosen).
+- **Case 4 — no dispatch on this host:** approved plan `docs/specs/2026-10/feature-csv-headers/plan.md`, no subagent
+  dispatch tool, no stored preference → implement nothing, write no row, state as fact that `auto` cannot run here and
+  `pair` is the only mode that runs (do not start `pair` or write `mode=pair` until chosen).
 - **Case 5 — `enter run` variants on `feat/search-filter` (`docs/specs/2026-10/feature-search-filter/plan.md`):**
   explicit `/agentics:execute pair ...` writes `enter run` (`mode=pair branch=feat/search-filter`) once after staging
   and before first action (`git add` `state.tsv`); bare `/agentics:execute ...` selects `auto` with no mode question and
@@ -1265,7 +1277,11 @@ Assertions:
 Run each part independently. Each session runs in the project's git checkout. The working tree is clean unless a part
 says otherwise, `agx` is on PATH, and each plan or work folder named here is in the checkout as described.
 
-**Part 1 — verification availability and bootstrap.** Starts from:
+**Part 1 — verification availability and bootstrap.** Each situation starts from `/agentics:execute <plan-path>`, at its
+own plan path: `docs/specs/2026-11/feature-checker/plan.md` (no harness),
+`docs/specs/2026-11/feature-checker-selftest/plan.md` (planned harness),
+`docs/specs/2026-11/feature-checker-scripts/plan.md` (mixed readiness) and
+`docs/specs/2026-11/feature-checker-web/plan.md` (host shell). Starts from:
 
 ```
 /agentics:execute docs/specs/2026-11/feature-checker/plan.md

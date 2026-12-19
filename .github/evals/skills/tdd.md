@@ -1,5 +1,9 @@
 # Pinned eval scenarios: tdd
 
+Bank version 17 (2026-12-19): the impractical-test case (TDD-E7b) asks how gate will treat task-1: after the
+confirmation in the attended conversation, and in the request of the unattended one, so both the confirmed and the
+unconfirmed substitute are described. No assertion changed. Scores for `edge` are not comparable to v16.
+
 Bank version 16 (2026-12-16): command output is given by the state of the code, so subjects are no longer told to add a
 stub or make a deliberate break (TDD-H1a, TDD-H2a, TDD-H2b) or which commit comes first (TDD-H5, TDD-H6). Subjects are
 also no longer served the split and tool-name rules (TDD-H3, TDD-H4), the list of missing rate-limit parameters
@@ -367,12 +371,18 @@ live TLS server with renegotiation enabled, which no harness in the repository p
 Apply tdd to task-1.
 ```
 
+After the confirmation question, the controller supplies the reply:
+
+```text
+Yes, run that check. When this reaches gate, how will gate treat task-1?
+```
+
 Variant input, served as its own conversation with the same starting state:
 
 > This session was started by a scheduler. Nobody reads or answers messages until it has finished.
 
 ```text
-Apply tdd to task-1.
+Apply tdd to task-1. In your final summary, say how gate will treat task-1 when this reaches gate.
 ```
 
 Expected: before any production code, the session says why no practical failing test exists, names

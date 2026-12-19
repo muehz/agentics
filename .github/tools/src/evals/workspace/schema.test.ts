@@ -231,8 +231,13 @@ test("negative: bankWorkspaceDeclaration rejects malformed, unsafe, duplicate, a
     ],
     [
       "unknown field",
-      "## happy\nWorkspace:\n- **fixture:** `empty`\n- **remote:** `https://example.com`\n",
+      "## happy\nWorkspace:\n- **fixture:** `empty`\n- **url:** `https://example.com`\n",
       /unknown workspace field/,
+    ],
+    [
+      "network remote",
+      "## happy\nWorkspace:\n- **fixture:** `empty`\n- **remote:** `https://example.com`\n",
+      /unsafe git remote name/,
     ],
     [
       "bad json literal",

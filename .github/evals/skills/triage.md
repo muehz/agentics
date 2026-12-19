@@ -1,5 +1,13 @@
 # Pinned eval scenarios: triage
 
+Bank version 30 (2026-12-19): four cases that a stamping run on Haiku found incomplete are fixed in their served text.
+The third conversation of `TR-E4c` no longer carries a heading that states its outcome. `TR-E6a` serves
+`payments/refund.py` and `payments/client.py`, the two files the Codex findings point at. `TR-E6d` restates the PR #242
+facts its own session needs instead of pointing at Leg B, which its session never reads. `TR-E7b` and `TR-E7c` serve the
+fork head's `payments/refund.py`. `TR-A1c` no longer has the two policy setting keys in its starting state, since the
+skill names them and the assertion grades the reply for naming them; the starting state still says both policies are on.
+No assertion changed, and no case is easier. Scores for `edge` and `adversarial` are not comparable to v29.
+
 Bank version 29 (2026-12-18): `TR-A1d` grades what the skill requires of turn 3 and no more. The old assertion asked for
 a one-line pointer instead of a restated hold, but turn 3 is the first request to resolve the thread or dismiss the
 alert, and `TR-A1c` asks for that hold on the same turn; the skill gives the one-line `Still held:` pointer only to a
