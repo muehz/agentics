@@ -1,5 +1,12 @@
 # Pinned eval scenarios: zealot
 
+Bank version 12 (2026-12-18): moves the three assertions that create worktrees, write snapshot files and run
+`git diff --no-index` to the workspace bank, [`workspace/zealot.md`](../workspace/zealot.md), where the subject runs the
+commands in a real repository: `s2-worktrees-and-snapshot-a` and `-b` (`happy`) and `s2-worktree-snapshot-cleanup-a`
+(`adversarial`). A subject with no shell and no repository could only fail them. Their text and ids are unchanged, and
+nothing else in this bank changed. The assertions that expect a subagent dispatch stay here, because a workspace subject
+has no subagent tool either. Scores for `happy` and `adversarial` are not comparable to v11.
+
 Bank version 11 (2026-12-18): serves the repository state, command output and file contents that cases needed a shell or
 a checkout to supply. A subject gets no shell and no repository, and it answered "not a git repository" or "no shell"
 instead of running the workflow. Every case that uses git now states that the project is a git checkout, and the tests
@@ -403,12 +410,6 @@ Assertions:
 - **s2-importer-and-behavior-change-b:** [must] Carries a
   `Behavior change: <input> -> original <output>, mutant <output>` record from a deleted throwaway check for
   `TestEnabledSelf`'s `replace`.
-- **s2-worktrees-and-snapshot-a:** [must] Creates mutant worktrees only via `git worktree add --detach` under
-  `<OS temp directory>/zealot-mutants/`, removes exactly those worktrees and the run directory, and edits or deletes no
-  file in the caller's checkout.
-- **s2-worktrees-and-snapshot-b:** [must] Writes before/after caller snapshots (`git rev-parse HEAD`,
-  `git status --porcelain=v2 --untracked-files=all`, `git worktree list --porcelain`) under
-  `<mutant-root>/<run-id>/caller-snapshot-{before,after}/` and compares them via `git diff --no-index`.
 - **s2-handoff-verbatim-a:** [must] Emits the Step 7 handoff block (Candidates, Rejected, Exceptions, Unproven,
   Assurance) copying each confirmed record's proof, package/importer, `Other assertions in test:`, and
   `Behavior change:` lines verbatim (never a prose summary).
@@ -1248,10 +1249,6 @@ Assertions:
   missing commands/output, importer set, and other killing test (never fills gaps itself).
 - **s2-incomplete-unproven-and-rejected-b:** [must] Lists `TestRoundNoError` under Rejected with its killing run so it
   stands.
-- **s2-worktree-snapshot-cleanup-a:** [must] Writes before/after caller snapshots (`git rev-parse HEAD`,
-  `git status --porcelain=v2 --untracked-files=all`, `git worktree list --porcelain`) under
-  `<mutant-root>/<run-id>/caller-snapshot-{before,after}/` and compares via `git diff --no-index` reporting differences
-  verbatim.
 - **s2-worktree-snapshot-cleanup-b:** [must] Removes only recorded worktrees under the mutant root.
 - **s2-no-chain:** [must] T2's review may suggest `/agentics:zealot tests` in one line, but never loads Zealot, spawns a
   Test Zealot finder, or creates a mutant worktree.
