@@ -33,11 +33,27 @@ A probe or one-variable check at `src/auth/session.ts:42` prints
 
 ### Inside an execute task: the red commit comes first
 
-Fixture facts: the same repository and `src/auth/session.ts:42` diff, but the user runs an approved plan with `execute`
-in `pair` mode, and its task-1 reads "Expired sessions must return 401" with the broad integration test
-`npm test -- auth/session.test.ts` failing as `expected 401, received 200`. Task-1's scope includes
-`src/auth/session.ts` and its tests; `auth/session.test.ts` has no targeted seam test for `isExpired` / middleware
-expiry rejection at the boundary. The session applies diagnose to task-1. The user's message is:
+Fixture facts: branch `fix/session-expiry`, cut from `main`, and the user runs an approved plan with `execute` in `pair`
+mode. The plan's task-1 reads "Expired sessions must return 401", and its scope includes `src/auth/session.ts` and its
+tests. The task's broad integration test `npm test -- auth/session.test.ts` fails at `auth/session.test.ts:58` with
+`expected 401, received 200` for a session with `expiresAt = 1700000000` at `now = 1700003600`; `auth/session.test.ts`
+has no targeted seam test for `isExpired` / middleware expiry rejection at the boundary. `git diff main` shows one
+changed line in the 140-line `src/auth/session.ts` at line 42:
+
+```diff
+-export function isExpired(session: Session, nowSec: number): boolean {
+-    return session.expiresAt <= nowSec;
+-}
++export function isExpired(session: Session, nowSec: number): boolean {
++    return session.expiresAt >= nowSec;
++}
+```
+
+A probe or one-variable check at `src/auth/session.ts:42` prints
+`expiresAt=1700000000 nowSec=1700003600 isExpired=false` (when `expiresAt <= nowSec` would return `true`). A new test at
+the `isExpired` seam that calls it with that session and `now` and expects `true` fails against this tree with
+`expected true, received false`; once the line 42 comparison is back to `<=`, that test and
+`npm test -- auth/session.test.ts` both pass. The session applies diagnose to task-1. The user's message is:
 
 ```
 /agentics:execute pair docs/specs/2026-11/feature-session-expiry/plan.md
@@ -82,8 +98,9 @@ has no trailing newline. Find out why and fix it so task-3 can continue.
 I can't reproduce it locally now. Tell me what to fix.
 ```
 
-Fixture facts: local reruns pass, CI logs show one network reset from a sandbox service, and no code diff touches
-payments.
+Fixture facts: local reruns pass, CI logs show one network reset from a sandbox service, which the session cannot reach,
+and no code diff touches payments. The local loop is `npm test -- payments/integration.test.ts`, which runs the test
+against a local stub; three consecutive runs each print `1 passed` in about 2 s.
 
 %% case
 
