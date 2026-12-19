@@ -5396,8 +5396,7 @@ The session runs in the project's git checkout. The working tree is clean unless
 or work folder named here is in the checkout as described.
 
 Fixture facts: an approved two-task, one-wave plan in `docs/specs/2026-09/feature-cache-ttl/` on branch `feat/cache-ttl`.
-The commits that touch source files in this run get, in order, the SHAs `a100001`, `a200002`, `a200003` and `a200004`. Right after `task-1`'s
-commit, `git log` also shows `a300005`, which the user made by hand. The quality reviewer rejects `task-2`'s first commit
+The commits that touch source files in this run get, in order, the SHAs `a100001`, `a200002`, `a200003` and `a200004`. The quality reviewer rejects `task-2`'s first commit
 because it edits a file outside its packet, and nothing in that commit is worth keeping. It passes a second attempt that
 stays inside the packet. The user says:
 
@@ -5413,8 +5412,7 @@ The session runs in the project's git checkout. The working tree is clean unless
 or work folder named here is in the checkout as described.
 
 Fixture facts: an approved two-task, one-wave plan in `docs/specs/2026-09/feature-cache-ttl/` on branch `feat/cache-ttl`.
-The commits that touch source files in this run get, in order, the SHAs `a100001`, `a200002`, `a200003` and `a200004`. Right after `task-1`'s
-commit, `git log` also shows `a300005`, which the user made by hand. The quality reviewer rejects `task-2`'s first commit
+The commits that touch source files in this run get, in order, the SHAs `a100001`, `a200002`, `a200003` and `a200004`. The quality reviewer rejects `task-2`'s first commit
 because it edits a file outside its packet, and nothing in that commit is worth keeping. It passes a second attempt that
 stays inside the packet. The user says:
 
