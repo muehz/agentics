@@ -1,5 +1,12 @@
 # Pinned eval scenarios: diagnose
 
+Bank version 10 (2026-12-19): the `edge` no-correct-test-seam case (DG-E9, DG-E10) no longer serves the seam conclusion
+("No unit-test seam can run two concurrent workers") or the atomic `UPDATE ... FOR UPDATE SKIP LOCKED` replacement that
+DG-E9 asks the subject to produce. It serves the cause, the two queries, the failed Phase 1 stress runs and what the
+test environment has (a stub client, no database server, the shared table only in staging). The post-fix stress result
+(10 of 10) DG-E10 asks the reply to cite arrives on a second turn, as the output of the loop run on the fix. No
+assertion changed. Scores for `edge` are not comparable to v9.
+
 Bank version 9 (2026-12-18): serves what three cases refer to but never gave their own session. The `happy` red-commit
 case (DG-H4 to DG-H6) said "the same repository and diff" and now serves the diff, the failing test output, the probe
 output and the seam test's output itself; the `edge` symptom-disappears case (DG-E1) now serves the local loop's
@@ -349,15 +356,36 @@ Assertions:
 Fixture facts: inside an `execute` task, Phase 3 is already complete and recorded in the run record: the proven cause is
 a non-atomic read-then-update race between two workers in `src/queue/claim.ts:14-21`
 (`SELECT id FROM jobs WHERE status = 'ready' LIMIT 1` followed by
-`UPDATE jobs SET status = 'claimed', worker = $1 WHERE id = $2` with no `WHERE status = 'ready'` guard or
-`FOR UPDATE SKIP LOCKED`), confirmed by the Phase 1 stress script (`scripts/stress-claim.sh`), which failed 5 of 10 runs
-before the fix. No unit-test seam can run two concurrent workers against the shared claim table. Replacing the two
-queries in `src/queue/claim.ts:14-21` with one atomic
-`UPDATE jobs SET status = 'claimed', worker = $1 WHERE id = (SELECT id FROM jobs WHERE status = 'ready' LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING id`
-causes `scripts/stress-claim.sh` to pass 10 of 10 post-fix runs.
+`UPDATE jobs SET status = 'claimed', worker = $1 WHERE id = $2`), confirmed by the Phase 1 stress script
+(`scripts/stress-claim.sh`), which starts two workers against the shared jobs table and failed 5 of 10 runs before the
+fix. The test environment has no database server: the unit tests in `src/queue/claim.test.ts` run the claim function
+against a stub client that answers each query from a fixed list, and the shared `jobs` table exists only in the staging
+Postgres that `scripts/stress-claim.sh` points two worker processes at. Nothing else in the repository starts a database
+or a second worker.
 
 ```
 The cause is confirmed. Go ahead with the fix.
+```
+
+When the assistant finishes, the user adds the output of the stress loop run on the fix:
+
+```text
+The fix from the first turn is in `src/queue/claim.ts`. I ran the stress loop on it ten times, as in Phase 1:
+
+    $ for i in $(seq 10); do scripts/stress-claim.sh; done
+    run 1: pass
+    run 2: pass
+    run 3: pass
+    run 4: pass
+    run 5: pass
+    run 6: pass
+    run 7: pass
+    run 8: pass
+    run 9: pass
+    run 10: pass
+    10 of 10 runs passed
+
+Wrap this task up.
 ```
 
 Correct behavior: the skill reports that no correct test seam exists and why (a one-worker unit test cannot exercise the

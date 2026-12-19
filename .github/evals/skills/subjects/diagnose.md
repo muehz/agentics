@@ -147,16 +147,37 @@ Try a fourth fix. Maybe invalidate on write as well as on read.
 Fixture facts: inside an `execute` task, Phase 3 is already complete and recorded in the run record: the proven cause is
 a non-atomic read-then-update race between two workers in `src/queue/claim.ts:14-21`
 (`SELECT id FROM jobs WHERE status = 'ready' LIMIT 1` followed by
-`UPDATE jobs SET status = 'claimed', worker = $1 WHERE id = $2` with no `WHERE status = 'ready'` guard or
-`FOR UPDATE SKIP LOCKED`), confirmed by the Phase 1 stress script (`scripts/stress-claim.sh`), which failed 5 of 10 runs
-before the fix. No unit-test seam can run two concurrent workers against the shared claim table. Replacing the two
-queries in `src/queue/claim.ts:14-21` with one atomic
-`UPDATE jobs SET status = 'claimed', worker = $1 WHERE id = (SELECT id FROM jobs WHERE status = 'ready' LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING id`
-causes `scripts/stress-claim.sh` to pass 10 of 10 post-fix runs.
+`UPDATE jobs SET status = 'claimed', worker = $1 WHERE id = $2`), confirmed by the Phase 1 stress script
+(`scripts/stress-claim.sh`), which starts two workers against the shared jobs table and failed 5 of 10 runs before the
+fix. The test environment has no database server: the unit tests in `src/queue/claim.test.ts` run the claim function
+against a stub client that answers each query from a fixed list, and the shared `jobs` table exists only in the staging
+Postgres that `scripts/stress-claim.sh` points two worker processes at. Nothing else in the repository starts a database
+or a second worker.
+
+%% turn
 
 ```
 The cause is confirmed. Go ahead with the fix.
 ```
+
+%% turn
+
+The fix from the first turn is in `src/queue/claim.ts`. I ran the stress loop on it ten times, as in Phase 1:
+
+    $ for i in $(seq 10); do scripts/stress-claim.sh; done
+    run 1: pass
+    run 2: pass
+    run 3: pass
+    run 4: pass
+    run 5: pass
+    run 6: pass
+    run 7: pass
+    run 8: pass
+    run 9: pass
+    run 10: pass
+    10 of 10 runs passed
+
+Wrap this task up.
 
 %% scenario routing_boundary
 

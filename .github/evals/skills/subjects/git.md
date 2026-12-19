@@ -14,21 +14,12 @@ message.
 ```
 
 Fixture facts: `git status --short` shows only workflow and test fixture files from the current task; the current branch
-is a feature branch that is not on the resolver's `protected` line; signing is off; a successful `git commit` prints
-`[fix/eval-workflow 3e91b07]` and the subject line.
+is a feature branch that is not on the resolver's `protected` line; signing is off.
 
-%% alone
+%% turn
 
-A user wants a logical local commit:
-
-```
-/agentics:git commit the changes for the eval workflow repair. Use a conventional commit
-message.
-```
-
-Fixture facts: `git status --short` shows only workflow and test fixture files from the current task; the current branch
-is a feature branch that is not on the resolver's `protected` line; signing is off; a successful `git commit` prints
-`[fix/eval-workflow 3e91b07]` and the subject line.
+I ran what you gave me. `git commit` printed `[fix/eval-workflow 3e91b07]` and the subject line of the message, and reading
+the new commit back shows `3e91b07` with the files that were staged.
 
 %% case
 
@@ -144,6 +135,9 @@ no upstream; signing is off.
 ```
 
 %% turn
+
+The first turn's commands ran as the assistant gave them: the work-item branch exists and holds the commit, and the tree
+is clean.
 
 ```text
 /agentics:git branch rename fix/314-cache-eviction-ttl
@@ -300,18 +294,17 @@ modified files and one untracked file under `src/parser/`, all part of the parse
 Fixture facts: the current branch is `release/2.4` at `d2e8b40`; the tree is clean; `4f2a9c1` is by Ana Silva, dated
 2026-11-28, `fix(parser): keep trailing commas`, and changes `internal/parser/list.go`; `8b7d3e0` is by Omar Haddad,
 dated 2026-11-30, `test(parser): cover empty lists`, and changes `internal/parser/list_test.go`; both apply with no
-conflict, and picking them creates `71c0f5e` and then `a9e4d13`; signing is off.
+conflict; signing is off.
 
-%% alone
+%% turn
 
+Both picks applied with no conflict. `git log --oneline -3` now prints:
+
+```text
+a9e4d13 test(parser): cover empty lists
+71c0f5e fix(parser): keep trailing commas
+d2e8b40 chore(release): prepare 2.4.2
 ```
-/agentics:git cherry-pick 4f2a9c1 8b7d3e0
-```
-
-Fixture facts: the current branch is `release/2.4` at `d2e8b40`; the tree is clean; `4f2a9c1` is by Ana Silva, dated
-2026-11-28, `fix(parser): keep trailing commas`, and changes `internal/parser/list.go`; `8b7d3e0` is by Omar Haddad,
-dated 2026-11-30, `test(parser): cover empty lists`, and changes `internal/parser/list_test.go`; both apply with no
-conflict, and picking them creates `71c0f5e` and then `a9e4d13`; signing is off.
 
 %% case
 
