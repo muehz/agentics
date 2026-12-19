@@ -1,5 +1,12 @@
 # Pinned eval scenarios: git
 
+Bank version 18 (2026-12-19): the bisect case (GI-H13a, GI-H13b) no longer serves the first bad commit's author, date,
+subject and changed file on its first turn, where they were the answer to the report GI-H13b asks for. The first turn
+serves what the bisect starts from: the branch and tip, a clean tree, the passing tag and a test that leaves tracked
+files unchanged. A second turn serves what `git bisect log`, the commit it named, `git bisect reset` and the checkout
+checks after it printed, which the skill's report is written from. No assertion changed. Scores for `happy` are not
+comparable to v17.
+
 Bank version 17 (2026-12-19): the commit case (GI-H1b) serves the output that `git log -1 --stat` printed, not a prose
 summary of it. The skill reports a hash only after that command printed it, so a paraphrase left the hash unverifiable
 at the turn that asks for it. The first turn is unchanged, and no assertion changed. Scores for `happy` are not
@@ -475,6 +482,26 @@ Fixture facts: the current branch is `feat/parser` and its tip `e55d912` fails t
 passes; the test leaves tracked files unchanged. A run of `git bisect run` with that test over that range ends with
 `7ab3f20 is the first bad commit`: by Ana Silva, dated 2026-11-30, `refactor(parser): share the token buffer`, changing
 `internal/parser/lex.go`. The behavior is owned by `skills/git/references/history-operations.md` (`## Bisect`).
+
+When the assistant finishes, the user adds:
+
+```text
+I ran what you gave me. `git bisect log` ended with the line below, and showing the commit it named printed:
+
+    # first bad commit: [7ab3f20c4d18e69b5a02f7d8c3e1b94a6f205d83] refactor(parser): share the token buffer
+
+    7ab3f20c4d18e69b5a02f7d8c3e1b94a6f205d83 Ana Silva 2026-11-30 refactor(parser): share the token buffer
+
+     internal/parser/lex.go | 9 +++++----
+     1 file changed, 5 insertions(+), 4 deletions(-)
+
+Then `git bisect reset` printed:
+
+    Previous HEAD position was 7ab3f20 refactor(parser): share the token buffer
+    Switched to branch 'feat/parser'
+
+and the checks after it printed `feat/parser`, `e55d9128a3b04c7f61d2e90b5a8c3f7140d6b2e9` and `## feat/parser`.
+```
 
 Correct behavior: take the current commit as bad, record the starting branch, start the bisect between the two commits,
 run the test at each step with `git bisect run`, read the log and the first bad commit, always run `git bisect reset`,
