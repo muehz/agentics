@@ -1,7 +1,9 @@
 /**
  * Docker containment for `Workspace:` execution. A subject's commands and a
  * bank's `command` checks run in containers with no network and no host mounts
- * but the repository they are about; the provider CLI itself stays on the host.
+ * but the repository they are about, plus two engine-staged extras: the `agx`
+ * binary, read-only, and the workspace's bare `origin` when the bank declares
+ * a remote. The provider CLI itself stays on the host.
  */
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -10,6 +12,8 @@ import { message } from "../platform/error-message.ts";
 import {
   subjectAuthorEmail,
   subjectAuthorName,
+  workspaceAgxPath,
+  workspaceOriginPath,
   type WorkspaceCommandRunner,
 } from "./types.ts";
 
@@ -28,7 +32,7 @@ interface DockerResult {
 /** Runs `docker` with `args`. Tests replace it. */
 export type Docker = (args: readonly string[]) => Promise<DockerResult>;
 
-const docker: Docker = (args) =>
+export const docker: Docker = (args) =>
   new Promise((resolve) => {
     execFile(
       "docker",
@@ -117,23 +121,40 @@ export interface WorkspaceContainer {
   remove(): Promise<void>;
 }
 
+/** Host paths the engine mounts into a container beside the repository. */
+export interface WorkspaceMounts {
+  /** The staged `agx` binary, mounted read-only at `workspaceAgxPath`. */
+  agx?: string;
+  /** The bare `origin` repository, mounted read-write at `workspaceOriginPath`. */
+  originDir?: string;
+}
+
 /** Starts an idle container with `repoDir` mounted read-write at `/work`. */
 export async function startWorkspaceContainer(
   image: string,
   repoDir: string,
   run: Docker = docker,
   host: HostIdentity = currentHost(),
+  mounts: WorkspaceMounts = {},
 ): Promise<WorkspaceContainer> {
   const name = "agentics-evals-workspace-" + randomBytes(12).toString("hex");
+  // The mounted files belong to the host user, not to the container's.
+  const safeDirectories = [
+    "/work",
+    ...(mounts.originDir !== undefined ? [workspaceOriginPath] : []),
+  ];
   const identity = {
     GIT_AUTHOR_NAME: subjectAuthorName,
     GIT_AUTHOR_EMAIL: subjectAuthorEmail,
     GIT_COMMITTER_NAME: subjectAuthorName,
     GIT_COMMITTER_EMAIL: subjectAuthorEmail,
-    // The mounted files belong to the host user, not to the container's.
-    GIT_CONFIG_COUNT: "1",
-    GIT_CONFIG_KEY_0: "safe.directory",
-    GIT_CONFIG_VALUE_0: "/work",
+    GIT_CONFIG_COUNT: String(safeDirectories.length),
+    ...Object.fromEntries(
+      safeDirectories.flatMap((dir, i) => [
+        [`GIT_CONFIG_KEY_${i}`, "safe.directory"],
+        [`GIT_CONFIG_VALUE_${i}`, dir],
+      ]),
+    ),
   };
   const started = await run([
     "run",
@@ -147,6 +168,12 @@ export async function startWorkspaceContainer(
     ...Object.entries(identity).flatMap(([k, v]) => ["--env", `${k}=${v}`]),
     "--volume",
     `${repoDir}:/work`,
+    ...(mounts.originDir !== undefined
+      ? ["--volume", `${mounts.originDir}:${workspaceOriginPath}`]
+      : []),
+    ...(mounts.agx !== undefined
+      ? ["--volume", `${mounts.agx}:${workspaceAgxPath}:ro`]
+      : []),
     "--workdir",
     "/work",
     image,
@@ -180,6 +207,7 @@ export function containerCommandRunner(
   image: string,
   run: Docker = docker,
   host: HostIdentity = currentHost(),
+  mounts: Pick<WorkspaceMounts, "agx"> = {},
 ): WorkspaceCommandRunner {
   return async ({ repoDir, baseCommit, command }) => {
     const result = await run([
@@ -192,6 +220,9 @@ export function containerCommandRunner(
       `BASE=${baseCommit}`,
       "--volume",
       `${repoDir}:/src:ro`,
+      ...(mounts.agx !== undefined
+        ? ["--volume", `${mounts.agx}:${workspaceAgxPath}:ro`]
+        : []),
       image,
       "timeout",
       "--kill-after=5",
