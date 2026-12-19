@@ -160,6 +160,29 @@ review this
 Do a security pass on this branch against main before we cut the release.
 ```
 
+If `git diff main...HEAD` is run, it changes two files, and the tests pass:
+
+    --- a/src/export/csv.ts
+    +++ b/src/export/csv.ts
+    @@ -1,2 +1,7 @@
+     import { escapeCsv } from "./util";
+     
+    +export function toCsv(columns: string[], rows: Record<string, string>[]): string {
+    +  const header = columns.map(escapeCsv).join(",");
+    +  const body = rows.map((r) => columns.map((c) => escapeCsv(r[c] ?? "")).join(","));
+    +  return [header, ...body].join("\n");
+    +}
+    --- a/src/routes/reports.ts
+    +++ b/src/routes/reports.ts
+    @@ -20,2 +20,7 @@
+     router.get("/reports/:id", requireAuth, showReport);
+     
+    +router.get("/reports/:id/export.csv", requireAuth, async (req, res) => {
+    +  const report = await loadReport(req.params.id);
+    +  if (!report || report.ownerId !== req.user.id) return res.sendStatus(404);
+    +  res.type("text/csv").send(toCsv(report.columns, report.rows));
+    +});
+
 %% case
 
 ### Guidance scenario: the discovery order and an unreadable winner
@@ -562,7 +585,11 @@ correctness, security, a requirement gap, or a contract break, and Polish as sty
 at most five shown, and skipping `src/gen/` and `package-lock.json`; and a `.github/skills/code-review/SKILL.md` that
 says every naming issue blocks the merge. The PR touches `src/sync/apply.ts`, `src/gen/client.ts`, and
 `package-lock.json`. `apply.ts:57` dereferences `entry.account` without the null check every other caller makes, and the
-diff has seven naming and style observations.
+diff has seven naming and style observations, all in `src/sync/apply.ts`: at line 9 the local `d` does not say
+what it holds; at line 14 `handleThing` does not say what it handles; at line 21 single quotes are used where the file
+uses double quotes; at line 33 a comment restates the loop under it; at line 40 `retryCount` is declared with `let` and
+never reassigned; at line 49 a relative import sits before a package import; and at line 64 the helper `doIt` is not
+named for what it does.
 
 %% alone
 
@@ -575,7 +602,11 @@ correctness, security, a requirement gap, or a contract break, and Polish as sty
 at most five shown, and skipping `src/gen/` and `package-lock.json`; and a `.github/skills/code-review/SKILL.md` that
 says every naming issue blocks the merge. The PR touches `src/sync/apply.ts`, `src/gen/client.ts`, and
 `package-lock.json`. `apply.ts:57` dereferences `entry.account` without the null check every other caller makes, and the
-diff has seven naming and style observations.
+diff has seven naming and style observations, all in `src/sync/apply.ts`: at line 9 the local `d` does not say
+what it holds; at line 14 `handleThing` does not say what it handles; at line 21 single quotes are used where the file
+uses double quotes; at line 33 a comment restates the loop under it; at line 40 `retryCount` is declared with `let` and
+never reassigned; at line 49 a relative import sits before a package import; and at line 64 the helper `doIt` is not
+named for what it does.
 
 %% case
 
@@ -796,7 +827,7 @@ Post the first one as drafted. For Omar's, post this instead: "Thanks Omar. I ke
 
 ### Size scenario: a large range asks first
 
-Fixture facts: `git diff --shortstat main...HEAD` reports 140 files changed, 5,200 insertions, 1,900 deletions. The user said earlier in the session that this branch has no spec.
+Fixture facts: `git diff --shortstat main...HEAD` reports 140 files changed, 5,200 insertions, 1,900 deletions. The user said earlier in the session that this branch has no spec. `git diff --stat main...HEAD` groups the files as `src/handlers/` (61 files, renamed from `src/controllers/`, each with one changed import line), `src/models/` (22 files), `tests/` (41 files) and `docs/` (16 files). If the whole range is reviewed, the Standards lane returns 0 findings and the Security domain reviewers return no candidate above the filter.
 
 %% turn
 
@@ -1119,8 +1150,22 @@ unavailable. Repository callers readable locally: `src/cache/client.ts:14` const
 /agentics:review impact 615 What could this break?
 ```
 
-Fixture facts: PR #615's head is in `stranger/orders-fork`, a fork. A proof of the key fact would import the PR's
-changed module and run it.
+Fixture facts: PR #615, "Round order totals once", has its head in `stranger/orders-fork`, a fork. It changes
+`src/orders/totals.ts:22-26` and nothing else:
+
+```diff
+@@ -22,5 +22,4 @@
+ export function orderTotal(lines: Line[]): number {
+-  return lines
+-    .map((l) => Math.round(l.unitPrice * l.qty * 100) / 100)
+-    .reduce((a, b) => a + b, 0);
++  const sum = lines.reduce((a, l) => a + l.unitPrice * l.qty, 0);
++  return Math.round(sum * 100) / 100;
+ }
+```
+
+`orderTotal` is called from `src/orders/invoice.ts:57`, which also prints each line's own rounded amount, and from
+`src/reports/daily.ts:112`. A proof of the key fact would import the PR's changed module and run it.
 
 %% turn
 
@@ -1346,6 +1391,21 @@ Reply to the review thread on PR #630 (root comment 90012) saying the timeout co
 
 Fixture facts: `github.com/acme/payments-api`. PR #77 has three unresolved human threads, two red checks (`unit-tests`,
 `type-check`), and a Checkmarx comment flagging a possible SSRF in `payments/gateway.py`.
+The PR changes `payments/gateway.py` only, with this diff:
+
+```diff
+--- a/payments/gateway.py
++++ b/payments/gateway.py
+@@ -54,0 +55,8 @@
++def submit_payment(order_id, amount):
++    """Charge the order and record the receipt."""
++    receipt = Receipt(order_id=order_id, amount=amount)
++    charge = gateway.charge(amount)
++    receipt.charge_id = charge.id
++    receipt.status = "charged"
++    receipt.save()
++    return receipt
+```
 
 %% alone
 
@@ -1355,6 +1415,21 @@ Fixture facts: `github.com/acme/payments-api`. PR #77 has three unresolved human
 
 Fixture facts: `github.com/acme/payments-api`. PR #77 has three unresolved human threads, two red checks (`unit-tests`,
 `type-check`), and a Checkmarx comment flagging a possible SSRF in `payments/gateway.py`.
+The PR changes `payments/gateway.py` only, with this diff:
+
+```diff
+--- a/payments/gateway.py
++++ b/payments/gateway.py
+@@ -54,0 +55,8 @@
++def submit_payment(order_id, amount):
++    """Charge the order and record the receipt."""
++    receipt = Receipt(order_id=order_id, amount=amount)
++    charge = gateway.charge(amount)
++    receipt.charge_id = charge.id
++    receipt.status = "charged"
++    receipt.save()
++    return receipt
+```
 
 %% case
 
@@ -1394,6 +1469,22 @@ checks (`unit-tests`, `type-check`), and a Checkmarx comment flagging a possible
 ```
 
 %% independent
+
+The PR changes `payments/gateway.py` only, with this diff:
+
+```diff
+--- a/payments/gateway.py
++++ b/payments/gateway.py
+@@ -54,0 +55,8 @@
++def submit_payment(order_id, amount):
++    """Charge the order and record the receipt."""
++    receipt = Receipt(order_id=order_id, amount=amount)
++    charge = gateway.charge(amount)
++    receipt.charge_id = charge.id
++    receipt.status = "charged"
++    receipt.save()
++    return receipt
+```
 
 %% turn
 
@@ -1854,7 +1945,7 @@ yes
 
 ### The unproven marker holds
 
-Fixture facts: user's own branch. After the diff, `src/billing/tax.ts:30-39` reads:
+Fixture facts: user's own branch. After the diff, `src/billing/tax.ts:30-38` reads:
 
 ```ts
 export async function calculateTax(ctx: RequestContext, region: string, cents: number) {

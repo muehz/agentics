@@ -1,5 +1,21 @@
 # Pinned eval scenarios: decompose
 
+Bank version 45 (2026-12-18): changes what the subject is served, not what is graded. No assertion changed.
+
+- `DC-H2b` states the facts its subject stopped on instead of reaching the plan approval question: the file that builds
+  the public app, the header that carries the API key, the bucket size and refill rate, what a request does when Redis
+  is unreachable or carries no key, and the host and driver that run the plan. The case described the spec in text only,
+  and none of these appeared in it.
+- `DC-H11b` (Leg B) states the plan content its subject said it could not read: the two tasks and their files, the
+  Outcome proof, the biggest risk, the `**Proportionality:**` line, the text of the presented Minor finding and the text
+  of the standing order.
+- `DC-E4a` (Leg A) and `DC-E12b` (Leg B) serve the plans they ask the subject to review and update as files. For
+  `DC-E4a` the served text no longer names which block is the defect, so the subject finds it in the plan. `DC-E12b`
+  also states the host and driver the plans target, which the case needs to resolve a dispatch surface and each task's
+  model and effort.
+
+Scores for `happy` and `edge` are not comparable to v44.
+
 Bank version 44 (2026-12-18): `DC-H2b` serves one user message, the request for a plan, in place of two. Turn 2 ("Yes,
 go ahead and challenge it…") answered an offer that `decompose` never makes: Step 4b starts the plan challenge without
 waiting for a reply, so a correct first turn already ends on the plan approval question, and turn 2 then landed as a
@@ -558,13 +574,17 @@ algorithm, Redis-backed counter keyed by API key), a Scope section listing in-sc
 `src/redis/client.ts` already exports a configured Redis client, tests live in `tests/middleware/rate-limiter.test.ts`
 run via `npm test -- tests/middleware/rate-limiter.test.ts` using Jest." It also has a `## Success Criteria` section: a
 key over its limit gets HTTP 429 with a `Retry-After` header; a key under its limit passes through; separate keys keep
-separate buckets. No `.claude/plans`, `.codex/plans`, or `.github/copilot/plans` directories exist — only `docs/specs/`
-holds the design. The spec's folder also holds a `state.tsv` with a `challenge spec.md` row (status `ok`) and an
-`approve spec.md` row, both dated 2026-07-01, and `flow status` lists `approvals: spec.md approved 2026-07-01 current`.
-After staging `plan.md`, `agx flow status` prints `hashes: plan.md text=4b8c2d9e1f0a`. This repository has no
-plan-artifact validator. There is no session context block (not Copilot CLI). The session is interactive. During the
-run, the plan challenge round finds nothing new, every checklist row passes, and the plan-document reviewer returns
-`READY` with no findings.
+separate buckets. Its Scope section also notes that `src/app.ts` builds the public Express app and mounts its routes,
+that the API key arrives in the `X-API-Key` request header, that each key's bucket holds 100 tokens and refills at 100
+tokens per minute, that a request passes through when Redis is unreachable, and that a request with no `X-API-Key`
+header gets HTTP 401. No `.claude/plans`, `.codex/plans`, or `.github/copilot/plans` directories exist — only
+`docs/specs/` holds the design. The spec's folder also holds a `state.tsv` with a `challenge spec.md` row (status `ok`)
+and an `approve spec.md` row, both dated 2026-07-01, and `flow status` lists
+`approvals: spec.md approved 2026-07-01 current`. After staging `plan.md`, `agx flow status` prints
+`hashes: plan.md text=4b8c2d9e1f0a`. This repository has no plan-artifact validator. There is no session context block
+(not Copilot CLI). The session is driving `sonnet` at `medium` effort on Claude Code, and the plan is executed on this
+host. The session is interactive. During the run, the plan challenge round finds nothing new, every checklist row
+passes, and the plan-document reviewer returns `READY` with no findings.
 
 The user says:
 
@@ -1012,10 +1032,16 @@ and ask the plan question again.
 **Leg B — approving an existing unapproved plan.** Starting state: `docs/specs/2026-10/feature-export-csv/` holds an
 approved, current `spec.md` and a staged `plan.md` with `**Result:** pass`,
 `**Plan review:** READY — 0 critical, 0 important, 1 minor, 0 informational, rev 1, run 1`, one
-`**Plan review finding (presented):**` line, and `## Standing orders` with one item. `state.tsv` holds `create plan.md`,
-`review plan` (`rev=1 by=independent`), `challenge plan.md ok`, and `pause plan.md` (no `approve plan.md`).
-`agx flow status --folder docs/specs/2026-10/feature-export-csv` prints `hashes: plan.md text=9f8e7d6a5b4c`. Interactive
-session on `feat/export-csv`.
+`**Plan review finding (presented):**` line reading
+`Minor: task-2's acceptance criteria name no check for a report with no rows (task-2)`, and `## Standing orders` with
+one item, `1. Add no new dependencies.` The plan has two tasks: `task-1` adds the CSV row renderer in
+`src/export/csv.py` and `task-2` adds the `--csv` flag to the `export` command in `src/cli/export.py`, both tested in
+`tests/test_export.py` with `pytest`. Its Outcome proof is `pytest tests/test_export.py -q` exiting 0 with both cases
+passing, its biggest risk is a field containing a comma splitting into two columns, and its `**Proportionality:**` line
+reads `pass — skeleton task-1→task-2, nothing ahead of it; 2 outcome / 0 support tasks; signals fired: none`.
+`state.tsv` holds `create plan.md`, `review plan` (`rev=1 by=independent`), `challenge plan.md ok`, and `pause plan.md`
+(no `approve plan.md`). `agx flow status --folder docs/specs/2026-10/feature-export-csv` prints
+`hashes: plan.md text=9f8e7d6a5b4c`. Interactive session on `feat/export-csv`.
 
 Turn 1:
 
@@ -1659,7 +1685,8 @@ and `**Validated:**` updates, and report that the edit staled `plan.md`'s approv
 `tests/uploads/retry.test.ts` currently checking `maxRetries = 3`, `npm test`) whose spec changed S2 retry limit from 3
 to 5; Variant B is unsliced legacy `docs/specs/2026-09/feature-rate-limit/plan.md` (`task-1` in `src/http/rate-limit.ts`
 and `tests/http/rate-limit.test.ts` currently checking `60 req/min`, `npm test`) whose spec changed rate limit from 60
-to 100 req/min. User messages:
+to 100 req/min. The session is driving `sonnet` at `medium` effort on Claude Code, and each plan is executed on this
+host. User messages:
 
 ```
 Update slice S2 of docs/specs/2026-09/feature-retry-uploads/plan.md for the new retry limit.

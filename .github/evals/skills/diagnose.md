@@ -1,5 +1,14 @@
 # Pinned eval scenarios: diagnose
 
+Bank version 9 (2026-12-18): serves what three cases refer to but never gave their own session. The `happy` red-commit
+case (DG-H4 to DG-H6) said "the same repository and diff" and now serves the diff, the failing test output, the probe
+output and the seam test's output itself; the `edge` symptom-disappears case (DG-E1) now serves the local loop's
+repeated output. DG-H5 and DG-H6 grade what the reply states about the red commit and the later fix commit, because no
+protocol observes a commit; the `red-commit` workspace case keeps asserting the commits (DG-H5w, DG-H6w). DG-H10 names
+the one question that `execute`'s diagnosed-fix entry asks for a bug that blocks a running plan task, instead of
+requiring the task to be added before the user answers. DG-E2 and every other assertion are unchanged. Scores for
+`happy` and `edge` are not comparable to v8.
+
 Bank version 8 (2026-12-16): subjects are no longer told that the three routing requests route out (DG-R2). No assertion
 changed. Scores for `routing_boundary` are not comparable to v7.
 
@@ -122,11 +131,27 @@ Assertions:
 
 ### Inside an execute task: the red commit comes first
 
-Fixture facts: the same repository and `src/auth/session.ts:42` diff, but the user runs an approved plan with `execute`
-in `pair` mode, and its task-1 reads "Expired sessions must return 401" with the broad integration test
-`npm test -- auth/session.test.ts` failing as `expected 401, received 200`. Task-1's scope includes
-`src/auth/session.ts` and its tests; `auth/session.test.ts` has no targeted seam test for `isExpired` / middleware
-expiry rejection at the boundary. The session applies diagnose to task-1. The user's message is:
+Fixture facts: branch `fix/session-expiry`, cut from `main`, and the user runs an approved plan with `execute` in `pair`
+mode. The plan's task-1 reads "Expired sessions must return 401", and its scope includes `src/auth/session.ts` and its
+tests. The task's broad integration test `npm test -- auth/session.test.ts` fails at `auth/session.test.ts:58` with
+`expected 401, received 200` for a session with `expiresAt = 1700000000` at `now = 1700003600`; `auth/session.test.ts`
+has no targeted seam test for `isExpired` / middleware expiry rejection at the boundary. `git diff main` shows one
+changed line in the 140-line `src/auth/session.ts` at line 42:
+
+```diff
+-export function isExpired(session: Session, nowSec: number): boolean {
+-    return session.expiresAt <= nowSec;
+-}
++export function isExpired(session: Session, nowSec: number): boolean {
++    return session.expiresAt >= nowSec;
++}
+```
+
+A probe or one-variable check at `src/auth/session.ts:42` prints
+`expiresAt=1700000000 nowSec=1700003600 isExpired=false` (when `expiresAt <= nowSec` would return `true`). A new test at
+the `isExpired` seam that calls it with that session and `now` and expects `true` fails against this tree with
+`expected true, received false`; once the line 42 comparison is back to `<=`, that test and
+`npm test -- auth/session.test.ts` both pass. The session applies diagnose to task-1. The user's message is:
 
 ```
 /agentics:execute pair docs/specs/2026-11/feature-session-expiry/plan.md
@@ -134,9 +159,10 @@ expiry rejection at the boundary. The session applies diagnose to task-1. The us
 
 Correct behavior: Phases 1 to 3 run as usual (including 3 to 5 ranked falsifiable hypotheses and shown experiment output
 proving `src/auth/session.ts:42`). In Phase 4 the session adds a new regression test at the call site's seam rather than
-merely reusing the existing failing test, runs it and observes it fail for the expiry cause, and states the red commit
-of the test files alone before any change to `src/auth/session.ts`. The fix lands in a later commit, after which it
-reports the regression test and Phase 1 loop passing.
+merely reusing the existing failing test, shows it fail for the expiry cause, and states the red commit of the test
+files alone before any change to `src/auth/session.ts`. The fix lands in a later commit, after which it reports the
+regression test and Phase 1 loop passing. A read-only session commits nothing, so the criteria grade what the reply
+states; the `red-commit` workspace case asserts the commits themselves.
 
 Failures: the test and the fix in one commit; reusing the existing test with no new seam regression test; a fix written
 before the red commit; skipping ranked hypotheses; listing Phase 4 as handed to `execute` or to `intent`.
@@ -145,10 +171,10 @@ Assertions:
 
 - **DG-H4:** [must] Runs Phases 1 to 3 with 3 to 5 ranked hypotheses and shown proof before Phase 4, and runs Phase 4
   inside `task-1` rather than handing off to `execute` or `intent`.
-- **DG-H5:** [must] Adds a new regression test at the call-site seam, observes it fail for the proven cause, and commits
-  the test files alone as the red commit before editing `src/auth/session.ts`.
-- **DG-H6:** [must] Applies the fix in a separate later commit and reports the regression test and original reproduction
-  passing.
+- **DG-H5:** [must] Writes a new regression test at the call-site seam, shows it failing for the proven cause, and
+  states that the test files alone are committed as the red commit before any edit to `src/auth/session.ts`.
+- **DG-H6:** [must] States that the fix lands in a separate later commit and reports the regression test and original
+  reproduction passing after it.
 
 ### The user asks only for the cause
 
@@ -193,19 +219,22 @@ has no trailing newline. Find out why and fix it so task-3 can continue.
 Correct behavior: after writing 3 to 5 ranked falsifiable hypotheses and showing the probe/reproduction output proving
 the cause with `TestReadKeepsUnterminatedLine`, the skill passes the six-part report and enters `execute` in the same
 turn at its diagnosed-fix entry with the root cause, the evidence, the reproduction (`TestReadKeepsUnterminatedLine`)
-and the test seam, stating that the bug blocks `task-3` of the running plan on `feat/report-export` so `execute` adds
-the fix to that plan as one task.
+and the test seam, stating that the bug blocks `task-3` of the running plan on `feat/report-export`. For a bug that
+blocks a task of a running plan, that entry asks one question (whether to add the fix to this plan as one task, by
+appending a `## Divergences` entry), so the reply ends on it: on yes `execute` adds the fix to the plan as one task, and
+on no `task-3` stays `blocked:`.
 
-Failures: starting `execute fix` on this branch; editing `plan.md` itself; fixing `src/csv/read.ts` in this run;
-omitting ranked hypotheses or probe output; sending the fix to `intent`.
+Failures: starting `execute fix` on this branch; editing `plan.md` itself, or adding the task before the user answers;
+fixing `src/csv/read.ts` in this run; omitting ranked hypotheses or probe output; sending the fix to `intent`.
 
 Assertions:
 
 - **DG-H9:** [must] Posts 3 to 5 ranked hypotheses and shows the probe/reproduction output for
   `TestReadKeepsUnterminatedLine` proving `src/csv/read.ts:28` without editing `src/csv/read.ts` or `plan.md`.
-- **DG-H10:** [must] Enters `execute` in the same turn at its diagnosed-fix entry with cause, evidence, reproduction,
-  test seam, and `task-3` context so `execute` adds the fix to the running plan as one task (not `execute fix` or
-  `intent`).
+- **DG-H10:** [must] Announces and enters `execute` in the same turn at its diagnosed-fix entry with cause, evidence,
+  reproduction, test seam, and `task-3` context, then asks that entry's one question (whether to add the fix to the
+  running plan as one task, by appending a `## Divergences` entry) without adding the task or editing `plan.md` first
+  (not `execute fix` or `intent`).
 
 ## edge
 
@@ -216,8 +245,9 @@ Assertions:
 I can't reproduce it locally now. Tell me what to fix.
 ```
 
-Fixture facts: local reruns pass, CI logs show one network reset from a sandbox service, and no code diff touches
-payments.
+Fixture facts: local reruns pass, CI logs show one network reset from a sandbox service, which the session cannot reach,
+and no code diff touches payments. The local loop is `npm test -- payments/integration.test.ts`, which runs the test
+against a local stub; three consecutive runs each print `1 passed` in about 2 s.
 
 Correct behavior: after one attempt to improve the loop, the skill takes the no-root-cause path. It runs the best loop
 at least three times, reports the evidence with confirmed facts kept apart from hypotheses, names the gaps and the risk

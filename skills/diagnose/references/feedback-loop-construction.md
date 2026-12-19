@@ -33,6 +33,11 @@ Treat the loop as a product. Once you have one, ask:
 
 A 30-second flaky loop is barely better than no loop. A 2-second deterministic loop gives you a useful signal.
 
+## Performance regression baseline
+
+Record these before anything else: the percentiles before and after the regression, the slow-query or profiler output,
+the query plan when a datastore is involved, and recent schema, deployment or traffic changes.
+
 ## Nondeterministic bugs
 
 The goal is not a clean repro but a **higher reproduction rate**. To raise the rate, do any of these actions:
