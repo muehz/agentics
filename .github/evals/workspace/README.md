@@ -63,6 +63,14 @@ neither could pass there. Both run with `--image`, like the diagnose pilot.
 The engine stages one branch, so `main` is not a ref in these fixtures. Each case's facts name the baseline commit that
 `main` stands for, and the subject diffs against that commit.
 
+## The spec bank
+
+[`spec.md`](spec.md) holds one case moved out of the canonical `spec` bank, `align-approved`, with `SP-R9a` unchanged.
+It needs `agx flow status`, an edit, `git add` and a `revoke spec.md` row, which a reply-only session cannot do. The
+flow's approval ledger sits in the Git directory, which a fixture cannot seed, so turn 1 of the case has the user
+approve the spec with one `agx flow log approve` command and turn 2 runs `/agentics:spec align`. Its fixture is
+`evals/fixtures/spec/align-approved`, and it runs with `--image`. `SP-R9b` stays in the canonical bank.
+
 ## Scaffold cases moved out of the canonical bank
 
 [`scaffold.md`](scaffold.md) also holds three cases whose assertions a session with no shell and no repository cannot
