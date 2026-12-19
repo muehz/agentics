@@ -83,7 +83,7 @@ Pass these eight items in the invocation (no separate lifecycle state file): (1)
 
 ## Routing decision tree
 
-Every request starts at Step 0. **Before announcing a route, create these four session todo-list entries** ([workflow steps](references/contracts/workflow-steps.md)), once each, verbatim: `Step 1 — Check for Agentics-Native Workflows`, `Step 2 — Multi-Skill Requests`, `Step 3 — Ambiguity Escalation Chain`, `Step 4 — Post-Delegation Verification`. Write an unused step’s entry as `skip: <one-line reason>` (a single-owner route skips Steps 2 and 3). On re-entry update them, never append; any progress list shown to the user includes them. Step 0 items 1–4 and 9 ([start-or-continue](#the-start-or-continue-path)) write no list: the owner they hand to writes its own, and existing entries stay.
+Every request starts at Step 0. **Before announcing a route, create these four session todo-list entries** ([workflow steps](references/contracts/workflow-steps.md)), once each, verbatim: `Step 1 — Check for Agentics-Native Workflows`, `Step 2 — Multi-Skill Requests`, `Step 3 — Ambiguity Escalation Chain`, `Step 4 — Post-Delegation Verification`. Write an unused step’s entry as `skip: <one-line reason>` (Steps 2 and 3 when Step 1 alone settles one request). On re-entry update them, never append; any progress list shown to the user includes them. Step 0 items 2–4 and 9 ([start-or-continue](#the-start-or-continue-path)) write no list: item 9’s phase writes its own, and existing entries stay.
 
 ### Step 0 — Preflight
 
