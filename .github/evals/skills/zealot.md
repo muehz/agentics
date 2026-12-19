@@ -1038,7 +1038,7 @@ R6, a test audit through TDD. Fixture: Go package `value/` (`value/value.go` def
 `TestCentsBehavior` asserting `Cents(5) == 500`, `ExampleCents`, and `TestEnabledSelf` asserting
 `Enabled(true) == Enabled(true)`; `importer set: empty`; mutating `Cents` to `return d * 101` fails `TestCentsBehavior`
 while `TestCentsSelf` and `TestCentsFormula` pass; mutating `Enabled` to `return !flag` leaves `TestEnabledSelf` passing
-with no other killing test and behavior change `Enabled(true) -> original true, mutant false`.
+with no other killing test and behavior change `Enabled(true) -> original true, mutant false`).
 
 The project is a git checkout with a commit at `HEAD`, the working tree is clean, the Go toolchain is installed
 (`example.com/shop`, module root at the repository root) and `go test` is permitted. The host permits environment reads
