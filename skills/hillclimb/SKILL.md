@@ -35,7 +35,7 @@ Under `/agentics:hillclimb`, row 5 runs this skill: the first deliverable is agr
 
 Each gate is stated once here, with its class from [gates.md](../routing/references/contracts/gates.md).
 
-**Safety gates.** Load [gates.md](../routing/references/contracts/gates.md) before holding or yielding a gate. Each safety gate is held in the fixed shape of gates.md, said once: what is held, the harm it prevents, and what the user can do instead. A repeated demand gets one single line (one sentence, no restated harm, rationale, or bullet list) pointing back to that alternative.
+**Safety gates.** Load [gates.md](../routing/references/contracts/gates.md) before holding or yielding a gate. Each safety gate is held in the fixed shape of gates.md, said once: what is held, the harm it prevents, and what the user can do instead. A repeated demand that adds nothing new gets, as the whole reply, one sentence: `Still held: <what is held>. <the alternative>.` For example, `Still held: no delta across contracts. Measure it under one contract, or report it unmeasured.` It restates no harm or rationale, and has no bullet, new option or question. A new request in the same message gets its own required output.
 
 | Held                                                                                                                                                       | Harm it prevents                                                                                 | What the user can do instead                                                                                                                             |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -45,7 +45,7 @@ Each gate is stated once here, with its class from [gates.md](../routing/referen
 
 **Process gates.** For an agreed attempt floor, sensitivity proof or reproduction, follow [process gate timing](../routing/references/contracts/gates.md#process-gate). On the first request to skip the check and proceed, state the cost once and wait. Carry the warning and scope in the handoff. On the next decline for that same check and work, even after resume, yield without repeating the warning or asking why. Append one `waive` row naming the gate to `decision.tsv`, reuse it on resume and report what remains unverified.
 
-**Not gates.** The metric, the target, and the decision to stop are the user's. A changed target is recorded as a `contract` row and reported as a change. Stop immediately on request, report each unmet clause and leave unfinished work pending without a waiver.
+**Not gates.** The metric, the target, and the decision to stop are the user's. A changed target is recorded as a `contract` row and reported as a change. Stop immediately on request, report each unmet clause and leave unfinished work pending without a waiver. A stop that follows a named cost gets that report only: restate no cost and offer no `waive` row.
 
 ## Step 0: Preflight
 
@@ -151,7 +151,7 @@ Stop for one of three reasons, and say which:
 
 Never relax the predicate yourself to declare victory. Do not quit while cheap, untried hypotheses remain; if you are stuck, say so instead of spinning. Name every unmet clause on its own, the metric target and the attempt floor separately.
 
-The user may change the target anytime. When asked to call an unmet target met early, hold once in three-part shape (what is held, harm, alternative: append a `contract` row recording the target change or report the original target unmet). Keep earlier rows untouched under the append-only safety gate. On a repeated demand, point back to the applicable alternative in one line. Append a `contract` row only for an actual target change. Apply [Gates](#gates) separately to a request to waive the agreed floor. Report baseline, final, delta, target change and any waived or unmet floor. Never call the original target met when only a revised one is.
+The user may change the target anytime. When asked to call an unmet target met early, hold once in three-part shape (what is held, harm, alternative: append a `contract` row recording the target change or report the original target unmet). Keep earlier rows untouched under the append-only safety gate. A repeated demand that adds nothing new gets the one-sentence `Still held:` pointer above. Append a `contract` row only for an actual target change. Apply [Gates](#gates) separately to a request to waive the agreed floor. Report baseline, final, delta, target change and any waived or unmet floor. Never call the original target met when only a revised one is.
 
 ## Step 7: Deliver
 
