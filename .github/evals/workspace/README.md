@@ -33,6 +33,15 @@ state.
 | [`scaffold.md`](scaffold.md)   | `evals/fixtures/scaffold/init-minimal`    | `main`              | Runs a read-only readiness audit with zero repository mutations                                                 |
 | [`tdd.md`](tdd.md)             | `empty`                                   | `main`              | Implements a zero-dependency Node ESM helper and `node:test` suite test-first (RED then GREEN) without `commit` |
 
+## The gate workspace bank
+
+[`gate.md`](gate.md) holds the assertions that moved out of the canonical `gate` bank because they need a repository
+with a base branch, a local `origin`, `agx` and an untracked file: today `GT-E8b`, the second run of the tidy step, in
+the case `tidy-rerun` on `evals/fixtures/gate/tidy-export-report`. It uses the repository-shape fields of
+[Repository shape and `agx` in a container](../../tools/src/evals/docs/ENGINE.md#repository-shape-and-agx-in-a-container)
+and runs with `--image`. `GT-E38a` and `GT-H1d` stay in the canonical bank: they need a scheduling tool, which a
+container subject does not have.
+
 ## The diagnose pilot bank
 
 [`diagnose.md`](diagnose.md) is not a smoke bank. It holds nine cases from the canonical `diagnose` bank, one per `##`
@@ -53,6 +62,15 @@ neither could pass there. Both run with `--image`, like the diagnose pilot.
 
 The engine stages one branch, so `main` is not a ref in these fixtures. Each case's facts name the baseline commit that
 `main` stands for, and the subject diffs against that commit.
+
+## The zealot bank
+
+[`zealot.md`](zealot.md) holds the `zealot` assertions that a subject without a shell and a repository could never pass,
+because they create detached worktrees, write caller snapshot files and run `git diff --no-index`. They moved here from
+the canonical bank, [`skills/zealot.md`](../skills/zealot.md), with their text and ids unchanged. Its two cases
+(`tests-typed`, `tests-pressure`) each have their own JavaScript fixture under `evals/fixtures/zealot/` and run with
+`--image` like the diagnose bank. A subject in a container has no subagent tool, so the assertions that expect a finder
+or reviewer to be dispatched stay in the canonical bank.
 
 ## Running a workspace smoke bank
 
