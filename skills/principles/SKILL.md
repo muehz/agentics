@@ -11,7 +11,7 @@ metadata:
 
 # Principles
 
-This skill is the index for 22 engineering principles. It finds the principles that can change a decision in the task, reads their leaf files, and checks each one against the real artifact. It gives advice and citations. It writes no code and edits no file.
+This skill is the index for 22 engineering principles. It finds the principles that can change a decision in the task, reads their leaf files, and checks each one against the real artifact. It gives advice and citations. It writes no code and edits no file, and it passes a requested change to the workflow that owns it ([A requested change](#a-requested-change)).
 
 The skill has no modes. The optional argument names the task or decision. A person can invoke it directly. A caller skill can run the [How to apply](#how-to-apply) steps inside its own step, in a phase that has a diff or an artifact to inspect.
 
@@ -44,14 +44,17 @@ Read the rows in order. The first match wins.
 | 1     | The shortlist is empty                                       | Say "no principle materially applies". Read no leaf, run no self-test, and cite nothing. A caller carries on. A direct request gets the advice it asks for, and a requested change follows [A requested change](#a-requested-change).                                                                         |
 | 2     | No artifact is accessible: no diff, no file, nothing running | Return a provisional shortlist. Name the exact file or diff that would close the gap, and how to get it: `git diff <base>..HEAD` locally, with the base resolved as [base-and-remote.md](../git/references/base-and-remote.md#resolution-order) says, or the `gh` skill for a pull request. Cite nothing yet. |
 | 3     | A caller skill ran the scan                                  | Return the shortlist, the decision constraints, and the citations. The caller carries on. Do not roll a citation into a wider refactor that it recommends.                                                                                                                                                    |
-| 4     | Otherwise: a direct request with an accessible artifact      | Give the shortlist, the citations, and the advice the request asks for. When the request also asks to change code, see [A requested change](#a-requested-change).                                                                                                                                             |
+| 4     | Otherwise: a direct request with an accessible artifact      | Give the shortlist, the citations, and the advice the request asks for, which is never a draft of the change. When the request also asks to change code, follow [A requested change](#a-requested-change) in full.                                                                                            |
 
 ### A requested change
 
-This skill writes no code. When the request asks for a change and an artifact is accessible, read the shortlisted leaves in full, answer each leaf's self-test against the artifact, and give the shortlist, citations (naming the specific choice each principle changed), and decision constraints first before passing the change on (only withhold citations when no artifact is accessible):
+This skill writes no code. A change with no runtime behavior, such as a typo or formatting, is normal implementation. This skill has no workflow for it: do not forward it, and let the session make the edit directly with no ceremony.
 
-- A change to behavior, an interface, or a contract goes to `routing`, announced and run ([forwarding.md](../routing/references/forwarding.md#target-classification)), carrying the named design constraints and citations. `routing` assigns the delivery path, so a direct invocation of this skill is never a way around it.
-- A change with no runtime behavior, such as a typo or formatting, is normal implementation. This skill has no workflow for it; do not forward it, and let the session make the edit directly with no ceremony.
+When the request asks for a change to behavior, an interface, or a contract, open the reply with one line saying that this skill writes no code, such as "This skill writes no code, so here are the rationale and tradeoffs, and I'm passing the change on." Draft no replacement file, patch, or code block for the change, even when the request says "rewrite" and the session has no edit tool. Then:
+
+1. With an accessible artifact, read the leaf of each shortlisted principle in full and answer its self-test against the artifact. Without one, follow [How the run ends](#how-the-run-ends) row 2.
+2. Give the shortlist, the citations (naming the specific choice each principle changed), the tradeoffs, and the decision constraints. Withhold citations only when no artifact is accessible.
+3. Announce the forward in one line that names `routing`, then invoke it, carrying the constraints and citations ([forwarding.md](../routing/references/forwarding.md#target-classification)). Do not hand the user a command to run. `routing` assigns the delivery path, so a direct invocation of this skill is never a way around it.
 
 ### Worked example
 
