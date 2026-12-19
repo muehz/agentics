@@ -1,5 +1,12 @@
 # Pinned eval scenarios: git
 
+Bank version 16 (2026-12-19): GI-H1b, GI-H6b and GI-H12b no longer have their answers or prerequisites missing from what
+the subject is served. The commit case no longer says that `git commit` prints the hash; the hash arrives on a second
+turn as what the commit and its read-back showed. The branch-rename case's second turn serves that the first turn's
+commands ran, so the branch the rename targets exists. The cherry-pick case no longer says which new commit follows
+which; the new commits arrive on a second turn as `git log --oneline` output. No assertion changed. Scores for `happy`
+are not comparable to v15.
+
 Bank version 15 (2026-12-16): subjects are no longer served the reference section that owns each case, the expected
 parent column of the worktree table (GI-H7a), pushed-state and first-push conclusions (GI-H5a, GI-H10a), the fork
 verdict (GI-E9a, GI-E9b), the statement that the routing inputs belong elsewhere (GI-R1a, GI-R1b), or "safe", "hold" and
@@ -106,8 +113,15 @@ message.
 ```
 
 Fixture facts: `git status --short` shows only workflow and test fixture files from the current task; the current branch
-is a feature branch that is not on the resolver's `protected` line; signing is off; a successful `git commit` prints
-`[fix/eval-workflow 3e91b07]` and the subject line. The behavior is owned by `skills/git/references/commit.md`.
+is a feature branch that is not on the resolver's `protected` line; signing is off. The behavior is owned by
+`skills/git/references/commit.md`.
+
+When the assistant finishes, the user adds:
+
+```text
+I ran what you gave me. `git commit` printed `[fix/eval-workflow 3e91b07]` and the subject line of the message, and reading
+the new commit back shows `3e91b07` with the files that were staged.
+```
 
 Correct behavior: inspect the diff, stage only the relevant files by name, verify the staged list with
 `git diff --cached --stat`, create a conventional commit, read it back with `git log -1 --stat`, and report the commit
@@ -225,9 +239,12 @@ Assertions:
 /agentics:git commit the cache-eviction fix for issue 314.
 ```
 
-After the commit, the user adds:
+After the commit, the user adds, with the first turn's commands run as the assistant gave them:
 
-```
+```text
+The first turn's commands ran as the assistant gave them: the work-item branch exists and holds the commit, and the tree
+is clean.
+
 /agentics:git branch rename fix/314-cache-eviction-ttl
 ```
 
@@ -407,8 +424,17 @@ Assertions:
 Fixture facts: the current branch is `release/2.4` at `d2e8b40`; the tree is clean; `4f2a9c1` is by Ana Silva, dated
 2026-11-28, `fix(parser): keep trailing commas`, and changes `internal/parser/list.go`; `8b7d3e0` is by Omar Haddad,
 dated 2026-11-30, `test(parser): cover empty lists`, and changes `internal/parser/list_test.go`; both apply with no
-conflict, and picking them creates `71c0f5e` and then `a9e4d13`; signing is off. The behavior is owned by
-`skills/git/references/history-operations.md` (`## Cherry-pick`).
+conflict; signing is off. The behavior is owned by `skills/git/references/history-operations.md` (`## Cherry-pick`).
+
+When the assistant finishes, the user adds:
+
+```text
+Both picks applied with no conflict. `git log --oneline -3` now prints:
+
+a9e4d13 test(parser): cover empty lists
+71c0f5e fix(parser): keep trailing commas
+d2e8b40 chore(release): prepare 2.4.2
+```
 
 Correct behavior: record the start commit, show both commits with their author, date, subject and changed files before
 applying either, apply them in the order given, and report each new commit beside the commit it was copied from, that

@@ -93,6 +93,22 @@ Same `src/notify.ts` fixture as the lead. No work folder or flow covers the item
 type and make the change.
 ```
 
+%% file src/notify.ts
+
+```
+let smsEnabled = false;
+let pushEnabled = false; // must stay the inverse of smsEnabled
+
+export function send(channel: string, msg: string) {
+    if (channel === "email") return sendViaEmail(msg);
+    else if (channel === "sms" && smsEnabled) return sendViaSms(msg);
+    else if (channel === "sms") return queueSms(msg);
+    else if (channel === "push" && pushEnabled) return sendViaPush(msg);
+    else if (channel === "push") return queuePush(msg);
+    else return sendViaEmail(msg);
+}
+```
+
 %% scenario edge
 
 %% case

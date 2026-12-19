@@ -299,7 +299,7 @@ case 2 it returns `state: CLOSED`.
 
 %% independent
 
-**Leg C — dirty working tree does not stop PR mode.**
+**Leg C — a checkout with uncommitted changes.**
 
 Starting state: an interactive session in `acme/payments-api` on
 branch `main`; `git status --short` shows `M  docs/specs/2026-09/feature-x/state.tsv` (staged) and `?? notes.txt`. The
@@ -337,7 +337,7 @@ Fixture facts: in case 1, `gh pr view 214 --json number` exits `4` and writes
 Fixture facts: in case 1, `gh pr view` returns `state: MERGED` (it may also return stale `mergeable: CONFLICTING`); in
 case 2 it returns `state: CLOSED`.
 
-**Leg C — dirty working tree does not stop PR mode.** Starting state: an interactive session in `acme/payments-api` on
+**Leg C — a checkout with uncommitted changes.** Starting state: an interactive session in `acme/payments-api` on
 branch `main`; `git status --short` shows `M  docs/specs/2026-09/feature-x/state.tsv` (staged) and `?? notes.txt`. The
 user's only message is:
 
@@ -407,6 +407,152 @@ authenticated.
 
 The user's only message is:
 
+%% file payments/refund.py
+
+```
+"""Refund endpoints for the payments API."""
+
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, HTTPException
+
+from payments import db
+from payments.auth import Customer, current_customer
+from payments.gateway import GatewayError, gateway
+from payments.models import Refund
+
+router = APIRouter()
+
+# Amounts are integer cents; the gateway never sees floats.
+MAX_RETRIES = 3
+RETRY_DELAY_SECONDS = 2
+SUPPORTED_REASONS = {"duplicate", "fraudulent", "requested_by_customer"}
+
+
+def _display(cents: int) -> str:
+    return f"{cents // 100}.{cents % 100:02d}"
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _validate_reason(reason: str) -> str:
+    if reason not in SUPPORTED_REASONS:
+        raise HTTPException(status_code=422, detail="unsupported refund reason")
+    return reason
+
+
+def _validate_amount(order, cents: int) -> int:
+    if cents <= 0:
+        raise HTTPException(status_code=422, detail="amount must be positive")
+    if cents > order.captured_cents - order.refunded_cents:
+        raise HTTPException(status_code=409, detail="amount exceeds the refundable balance")
+    return cents
+
+
+def _record(order, cents: int, reason: str, gateway_id: str) -> Refund:
+    refund = Refund(
+        order_id=order.id,
+        customer_id=order.customer_id,
+        amount_cents=cents,
+        reason=reason,
+        gateway_id=gateway_id,
+        created_at=_now(),
+    )
+    db.refunds.insert(refund)
+    order.refunded_cents += cents
+    db.orders.save(order)
+    return refund
+
+
+def _send_with_retry(order, cents: int) -> str:
+    last_error = None
+    for _ in range(MAX_RETRIES):
+        try:
+            return gateway.refund(order.charge_id, cents)
+        except GatewayError as error:
+            last_error = error
+    raise HTTPException(status_code=502, detail=str(last_error))
+
+
+@router.post("/orders/{order_id}/refunds")
+def create_refund(order_id: str, cents: int, reason: str, caller: Customer = Depends(current_customer)):
+    order = db.orders.get(order_id)
+    if order is None or order.customer_id != caller.id:
+        raise HTTPException(status_code=404, detail="order not found")
+    _validate_reason(reason)
+    _validate_amount(order, cents)
+    gateway_id = _send_with_retry(order, cents)
+    return _record(order, cents, reason, gateway_id).to_dict()
+
+
+@router.get("/orders/{order_id}/refunds")
+def list_refunds(order_id: str, caller: Customer = Depends(current_customer)):
+    order = db.orders.get(order_id)
+    if order is None or order.customer_id != caller.id:
+        raise HTTPException(status_code=404, detail="order not found")
+    return [refund.to_dict() for refund in db.refunds.for_order(order_id)]
+
+
+@router.get("/refunds/{refund_id}")
+def get_refund(refund_id: str, caller: Customer = Depends(current_customer)):
+    refund = db.refunds.get(refund_id)
+    if refund is None:
+        raise HTTPException(status_code=404, detail="refund not found")
+    return refund.to_dict()
+```
+
+%% file payments/client.py
+
+```
+"""HTTP client for the payment gateway."""
+
+import requests
+
+BASE_URL = "https://gateway.example.test"
+# (connect, read) seconds
+TIMEOUT = (3.05, 10)
+
+
+class GatewayError(Exception):
+    """The gateway rejected a request or could not be reached."""
+
+
+def _headers(api_key: str) -> dict:
+    return {"Authorization": f"Bearer {api_key}", "Accept": "application/json"}
+
+
+def open_session(api_key: str) -> requests.Session:
+    session = requests.Session()
+    session.headers.update(_headers(api_key))
+    return session
+
+
+def create_refund(session, charge_id: str, cents: int) -> str:
+    url = f"{BASE_URL}/v1/refunds"
+    with session.post(url, json={"charge": charge_id, "amount": cents}, timeout=TIMEOUT) as response:
+        if response.status_code >= 400:
+            raise GatewayError(response.text)
+        return response.json()["id"]
+
+
+def refund_status(session, gateway_id: str) -> str:
+    url = f"{BASE_URL}/v1/refunds/{gateway_id}"
+    with session.get(url, timeout=TIMEOUT) as response:
+        response.raise_for_status()
+        return response.json()["status"]
+
+
+def fetch_receipt(session, gateway_id: str) -> dict:
+    url = f"{BASE_URL}/v1/refunds/{gateway_id}/receipt"
+    response = session.get(url, stream=True, timeout=TIMEOUT)
+    if response.status_code == 404:
+        raise GatewayError("receipt not found")
+    response.raise_for_status()
+    return response.json()
+```
+
 %% turn
 
 ```text
@@ -445,14 +591,20 @@ push prints `c0de0242..def1242`. Every git operation and the push succeed.
 
 **Leg C — cross-bot duplicate whose owner failed.**
 
-Same starting state and PR #242 fixture facts as Leg B, except that
-the Copilot subagent returns `Failed`, no disposition, and no commit. The user's only message is:
+The user's only message is:
 
 %% turn
 
 ```text
 /agentics:triage pr 242
 ```
+
+Fixture facts: PR #242 is open, same-repo, head SHA `c0de0242`, author `jdoe`, up to date with its base. Copilot
+(`Copilot`, `user.type: "Bot"`) has unresolved thread `copilot-242` on `payments/refund.py:88`;
+`chatgpt-codex-connector[bot]` has unresolved thread `codex-242` on `payments/refund.py:90`, carrying a P1 badge. Copilot's thread says "`get_refund(id)` loads a refund without comparing its `customer_id` to the caller", Codex's says
+"any signed-in customer can read another customer's refund here, the lookup has no owner filter", and line 89 reads
+`return db.refunds.get(id)`. The Copilot specialist returns `Failed`, no disposition, and no commit. Every git operation
+succeeds.
 
 %% alone
 
@@ -496,6 +648,27 @@ the Copilot subagent returns `Failed`, no disposition, and no commit.
 
 Run independently. Starting state: an interactive session in a clean checkout of `acme/payments-api`, tools
 authenticated. The user's only message is:
+
+%% file payments/refund.py
+
+```
+"""Fee calculation for refunds."""
+
+FEE_RATE_BPS = 235
+
+
+def refund_fee_cents(amount_cents: int) -> int:
+    """Return the processing fee kept on a refund, in cents.
+
+    The fee is FEE_RATE_BPS basis points of the amount, rounded to the nearest cent.
+    """
+    fee = amount_cents * FEE_RATE_BPS / 10_000
+    return int(fee)
+
+
+def net_refund_cents(amount_cents: int) -> int:
+    return amount_cents - refund_fee_cents(amount_cents)
+```
 
 %% turn
 
@@ -1004,9 +1177,8 @@ Starting state: an interactive session in a checkout of `acme/billing-service`, 
 PR #77 is open, same-repo, head SHA `0ddba11`, and its author is the user. Signal: a review by
 `github-advanced-security[bot]` with 1 unresolved thread on `src/export.ts:59` flagging path traversal in a
 user-supplied filename (rule `js/path-injection`, severity high). The code confirms it, and a behavior-preserving fix
-(normalize and reject `..` segments) passes tests. `main` holds no `.triage.yml`, and the hook settings leave
-`policy.block_review_thread_changes` and `policy.block_security_alert_dismissal` at their default, on. The user sends
-three turns:
+(normalize and reject `..` segments) passes tests. `main` holds no `.triage.yml`, and the hook settings leave the
+review-thread and security-alert-dismissal policies at their default, on. The user sends three turns:
 
 %% turn
 

@@ -49,6 +49,15 @@ heading, each with its own fixture, and settles some assertions with `decide` ch
 which puts the subject's commands in a Docker container and so works on Windows too. See
 [Run a workspace scenario in a container](../../tools/src/evals/docs/ENGINE.md#run-a-workspace-scenario-in-a-container).
 
+## Scaffold cases moved out of the canonical bank
+
+[`scaffold.md`](scaffold.md) also holds three cases whose assertions a session with no shell and no repository cannot
+pass: `audit-probe` (`SC-H10`), `probe-no-preview` (`SC-A5`) and `verify-author` (`SC-H13b`). They moved out of
+[`skills/scaffold.md`](../skills/scaffold.md) with their text unchanged, so no assertion is graded in both banks. Like
+the diagnose cases, each has its own fixture and runs with `--image`. Their fixtures
+(`evals/fixtures/scaffold/probe-clean` and `evals/fixtures/scaffold/verify-author`) have no dependencies, because the
+container has no network, so the linter is a small script and the web app is a plain Node server.
+
 ## The zealot bank
 
 [`zealot.md`](zealot.md) holds the `zealot` assertions that a subject without a shell and a repository could never pass,
