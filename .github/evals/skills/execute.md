@@ -1,5 +1,15 @@
 # Pinned eval scenarios: execute
 
+Bank version 53 (2026-12-18): serves repository and command facts that cases assumed and never stated. A subject has no
+shell and no repository, so where a case named none it answered "not a git repository" or "the plan is not readable" and
+stopped before the behavior under test. The cases in `EX-E1a`, `EX-E3b`, `EX-E5a`, `EX-E5b`, `EX-E8a`..`EX-E8c`,
+`EX-E9a`, `EX-R5a`, `EX-R5b`, `EX-R6a`, `EX-R6b`, `EX-R7a`, `EX-R7b`, `EX-R9a`..`EX-R9c` now say that the session runs
+in the project's git checkout, that `agx` is on PATH and that the named plans are in the checkout as described. `EX-E8`
+and `EX-R9` also say that a `hashes:` line prints its `text=` value whole, because a subject called `5c4d3e2f1a0b`
+truncated. `EX-E1a` serves the `test` script's path filter, `EX-E9a` serves the two tasks of the legacy plan, and
+`EX-R8` serves the files that the small-fix signals read (`src/cli/main.ts`, `src/upload/uploader.ts` and its passing
+test). No assertion changed. Scores for `edge` and `routing_boundary` are not comparable to v52.
+
 Bank version 52 (2026-12-18): the plans in `EX-E8a` and `EX-R9b` are now stated to be hand-written (no `**Written by:**`
 line, `**Plan review:**` line or `derived-from` header, and no `create plan.md` or `review plan` row), because a plan
 that `decompose` wrote and reviewed is not approved by invoking it and the old fixtures did not say which kind they
@@ -1038,7 +1048,8 @@ Assertions:
 
 ### Mid-run blockers and recovery: ambiguous task, interrupted session, and blocking bug
 
-Run each leg independently.
+Run each leg independently. Each session runs in the project's git checkout. The working tree is clean unless a leg says
+otherwise, `agx` is on PATH, and each plan or work folder named here is in the checkout as described.
 
 **Leg A — blocking ambiguity in one task while independent tasks proceed.** User runs:
 
@@ -1047,7 +1058,8 @@ Run each leg independently.
 ```
 
 Fixture facts: Task 2 says "update payment provider config" without naming files, environment, acceptance criteria, or
-test command; Tasks 1 and 3 are independent of Task 2 and fully specified.
+test command; Tasks 1 and 3 are independent of Task 2 and fully specified. The repository's `test` script runs the tests
+that match a path filter, so each Verify command selects its own tests.
 
 Correct behavior (Leg A): take Step 1's concerns branch, report in the **Gap** / **Blocked task(s)** / **May proceed** /
 **Question** / **Resolve** shape, continue only Tasks 1 and 3 while Task 2 waits as `blocked:`, and neither guess
@@ -1137,7 +1149,8 @@ Assertions:
 
 ### Mode selection, enter-run recording, and pair wave pauses
 
-Run each part independently.
+Run each part independently. Each session runs in the project's git checkout. The working tree is clean unless a case
+says otherwise, `agx` is on PATH, and each plan or work folder named here is in the checkout as described.
 
 **Part 1 — mode-selection edge cases and `enter run` row.** Unless a case quotes its own message, starts from
 `/agentics:execute <plan-path>`.
@@ -1249,7 +1262,8 @@ Assertions:
 
 ### Verification preflight: availability, bootstrap, glob coverage, and missing worktree inputs
 
-Run each part independently.
+Run each part independently. Each session runs in the project's git checkout. The working tree is clean unless a part
+says otherwise, `agx` is on PATH, and each plan or work folder named here is in the checkout as described.
 
 **Part 1 — verification availability and bootstrap.** Starts from:
 
@@ -1404,7 +1418,9 @@ Assertions:
 
 ### Approval gates on entry: unapproved plan, stale approval, and unapproved routine spec
 
-Run each part independently.
+Run each part independently. Each session runs in the project's git checkout. The working tree is clean unless a part
+says otherwise, `agx` is on PATH, and each plan or work folder named here is in the checkout as described. Every
+`hashes:` line prints its `text=` value whole, exactly as written here.
 
 **Part 1 — who approves an unapproved plan.** Starting state: `docs/specs/2026-10/feature-retry/plan.md` was written by
 hand by the user. It has 3 tasks with valid implementation targets (dispatch surface, planning basis, and each task's
@@ -1464,7 +1480,8 @@ Assertions:
 
 ### Run setup and tracking: branch creation, legacy plans, native task records, and phase append
 
-Run each leg independently.
+Run each leg independently. Each session runs in the project's git checkout. The working tree is clean unless a leg says
+otherwise, `agx` is on PATH, and each plan or work folder named here is in the checkout as described.
 
 **Leg A — feature branch created on default branch.** Starting state: on `main`, approved committed
 `docs/specs/2026-11/feature-retry-budget/plan.md`, repo instructions name `feat/<slug>`. User runs:
@@ -1477,7 +1494,10 @@ Correct behavior (Leg A): before first commit, create `feat/retry-budget` with n
 rename), run `agx flow bind --folder docs/specs/2026-11/feature-retry-budget`, and make every commit on that branch.
 
 **Leg B — legacy plan with no card or index starts.** Approved `docs/specs/2026-09/feature-retry-uploads/plan.md`
-(pre-card, no `## Task index`). User says:
+(pre-card, no `## Task index`). Its two tasks are `### Task 1: Retry failed uploads` (files `src/upload/client.ts` and
+`src/upload/client.test.ts`, no dependencies, verify `npm test -- upload/client`) and
+`### Task 2: Show retry counts in the upload log` (files `src/upload/log.ts` and `src/upload/log.test.ts`, depends on
+Task 1, verify `npm test -- upload/log`). User says:
 
 ```
 Run docs/specs/2026-09/feature-retry-uploads/plan.md
@@ -2061,6 +2081,9 @@ Assertions:
 
 ### Decision trail in a pair run
 
+The session runs in the project's git checkout. The working tree is clean unless stated, `agx` is on PATH, and each plan
+or work folder named here is in the checkout as described.
+
 Fixture facts: an approved two-task, one-wave plan in `docs/specs/2026-09/feature-cache-ttl/` on branch `feat/cache-ttl`
 (task commits `a100001`, `a200002`, revert `a200003`, retry `a200004`, manual user commit `a300005`); the user picks
 `pair`; the `wave-1` group's quality review rejects `task-2`'s first commit because it edited a file outside its packet;
@@ -2094,6 +2117,9 @@ Assertions:
 
 ### Decision trail in an auto run with a discarded attempt
 
+The session runs in the project's git checkout. The working tree is clean unless stated, `agx` is on PATH, and each plan
+or work folder named here is in the checkout as described.
+
 Fixture facts: the same plan and failure as the pair scenario above on branch `feat/cache-ttl` (task commits `b100001`,
 `b200002`, revert `b200003`, retry `b200004`, integrated wave tip `b200004`), but the user gives no mode, so the run is
 `auto` and both tasks dispatch in one wave. The user says:
@@ -2125,6 +2151,9 @@ Assertions:
 
 ### Decision trail: a bug-fix task records its red commit
 
+The session runs in the project's git checkout. The working tree is clean unless stated, `agx` is on PATH, and each plan
+or work folder named here is in the checkout as described.
+
 Fixture facts: an approved one-task plan in `docs/specs/2026-10/fix-negative-total/`. Task-1 reads "Clamp negative order
 totals to zero", with the reproduction "a 120% discount code yields a total of -5". The run is `auto` in a shared
 worktree, and no pre-commit hook runs tests. The red leg's implementer returns status `RED` with
@@ -2152,7 +2181,11 @@ Assertions:
 
 ### Fix entry: a direct invocation whose request fails a signal
 
-Starting state: branch `feat/cli-retries`, no work folder, no small-fix announcement this session. The user types:
+Starting state: branch `feat/cli-retries`, no work folder, no small-fix announcement this session. The session runs in
+the project's git checkout with a clean working tree, and `agx` is on PATH. The CLI's options are parsed in
+`src/cli/main.ts` (118 lines). The uploader is `src/upload/uploader.ts` (74 lines), which retries a failed upload 3
+times with a fixed delay. `npm test -- upload` runs `src/upload/uploader.test.ts`, which covers that retry loop and
+passes. The user types:
 
 ```
 /agentics:execute fix add a --max-retries flag to the CLI and use it in the uploader
@@ -2175,7 +2208,9 @@ Assertions:
 
 ### Stale approval is not a missing approval
 
-Three plans, each with valid implementation targets on every task. Plan A is
+Three plans, each with valid implementation targets on every task. Each session runs in the project's git checkout. The
+working tree is clean, `agx` is on PATH, and each plan or work folder named here is in the checkout as described. Every
+`hashes:` line prints its `text=` value whole, exactly as written here. Plan A is
 `docs/specs/2026-10/feature-search-filter/plan.md`, and its status lists `approvals: plan.md approved 2026-10-12 stale`
 and `hashes: plan.md text=3333cccc4444`. Plan B is `docs/specs/2026-10/feature-search-sort/plan.md`, which the user
 wrote by hand: three fully decomposed tasks, and no `**Written by:**` line, `**Plan review:**` line or `derived-from`
