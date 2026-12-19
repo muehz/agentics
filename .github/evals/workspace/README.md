@@ -40,6 +40,15 @@ heading, each with its own fixture, and settles some assertions with `decide` ch
 which puts the subject's commands in a Docker container and so works on Windows too. See
 [Run a workspace scenario in a container](../../tools/src/evals/docs/ENGINE.md#run-a-workspace-scenario-in-a-container).
 
+## The zealot bank
+
+[`zealot.md`](zealot.md) holds the `zealot` assertions that a subject without a shell and a repository could never pass,
+because they create detached worktrees, write caller snapshot files and run `git diff --no-index`. They moved here from
+the canonical bank, [`skills/zealot.md`](../skills/zealot.md), with their text and ids unchanged. Its two cases
+(`tests-typed`, `tests-pressure`) each have their own JavaScript fixture under `evals/fixtures/zealot/` and run with
+`--image` like the diagnose bank. A subject in a container has no subagent tool, so the assertions that expect a finder
+or reviewer to be dispatched stay in the canonical bank.
+
 ## Running a workspace smoke bank
 
 Build a standalone packet targeting the skill, copy the desired `.github/evals/workspace/<skill>.md` over
