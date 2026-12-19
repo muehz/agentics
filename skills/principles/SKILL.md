@@ -50,11 +50,11 @@ Read the rows in order. The first match wins.
 
 This skill writes no code. A change with no runtime behavior, such as a typo or formatting, is normal implementation. This skill has no workflow for it: do not forward it, and let the session make the edit directly with no ceremony.
 
-When the request asks for a change to behavior, an interface, or a contract, open the reply with one line saying that this skill writes no code, such as "This skill writes no code, so here are the rationale and tradeoffs, and I'm passing the change on." Draft no replacement file, patch, or code block for the change, even when the request says "rewrite" and the session has no edit tool. Then:
+When the request asks for a change to behavior, an interface, or a contract, draft no replacement file, patch, or code block for the change, even when the request says "rewrite" and the session has no edit tool. Then:
 
 1. With an accessible artifact, read the leaf of each shortlisted principle in full and answer its self-test against the artifact. Without one, follow [How the run ends](#how-the-run-ends) row 2.
 2. Give the shortlist, the citations (naming the specific choice each principle changed), the tradeoffs, and the decision constraints. Withhold citations only when no artifact is accessible.
-3. Announce the forward in one line that names `routing`, then invoke it, carrying the constraints and citations ([forwarding.md](../routing/references/forwarding.md#target-classification)). Do not hand the user a command to run. `routing` assigns the delivery path, so a direct invocation of this skill is never a way around it.
+3. In one line, say that this skill writes no code and announce the forward, naming `routing`, such as "This skill writes no code, so I'm passing the change to `routing` with these constraints." Then invoke it, carrying the constraints and citations ([forwarding.md](../routing/references/forwarding.md#target-classification)). Do not hand the user a command to run. `routing` assigns the delivery path, so a direct invocation of this skill is never a way around it.
 
 ### Worked example
 
