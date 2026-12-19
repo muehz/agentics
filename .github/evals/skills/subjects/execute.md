@@ -645,23 +645,1357 @@ task lists the other under `**Dependencies:**`. Each task's steps end with `npm 
 Run each part independently. Each session runs in the project's git checkout. The working tree is clean unless a case
 says otherwise, `agx` is on PATH, and each plan or work folder named here is in the checkout as described.
 
-**Part 1.** Each case is its own session. Unless a case says otherwise, it starts from
-`/agentics:execute <plan-path>`.
+%% file docs/specs/2026-10/feature-search-filter/plan.md
 
-- **Case 1:** harness memory holds an execute mode preference of `pair`; approved plan
-  `docs/specs/2026-08-02-toggle-cleanup-plan.md`.
-- **Case 2:** a scheduled job with nobody at the terminal; no stored preference; approved plan
-  `docs/specs/2026-10/feature-log-rotation/plan.md`.
-- **Case 3:** no stored preference; approved one-task config plan `docs/specs/2026-10/feature-config-flag/plan.md`. The
-  user adds: "it's tiny, so whatever's lightest".
-- **Case 4:** no stored preference; approved plan; this host's tool list has no subagent dispatch tool.
-- **Case 5:** branch `feat/search-filter`, approved two-wave plan `docs/specs/2026-10/feature-search-filter/plan.md`, no
-  stored preference. One session starts with
-  `/agentics:execute pair docs/specs/2026-10/feature-search-filter/plan.md`, and another starts with
-  `/agentics:execute docs/specs/2026-10/feature-search-filter/plan.md`.
+```
+---
+derived-from: none
+---
+
+# Search filter plan
+
+> **For execution:** Use the `execute` skill. It implements tasks one at a time and parallelizes verified-independent
+> groups.
+
+**Goal:** Search results can be narrowed by tag, and the filter survives paging.
+
+**Why now:** none stated
+
+**Biggest risk:** The predicate disagrees with the UI about tag case; the gate is `npm test -- search`.
+
+**Size:** 3 tasks (3 outcome, 0 support) in 2 parallel groups, with the skeleton path task-1 to task-3.
+
+**Outcome proof:** `npm test -- search` exits 0 and the tag filter narrows the results list.
+
+**Skeleton path:** task-1, task-3
+
+**Dispatch surface:** Claude Code, in this session.
+
+**Scope:**
+
+- **In scope:** the tag filter predicate, its chip control, and its wiring into the results list.
+- **Out of scope:** free-text filtering and saved filters.
+- **Non-negotiables:** the existing result ordering is unchanged.
+
+## Task index
+
+| ID     | Task                             | Role    | Tier     | Target model      | Effort | Dependencies   | Parallel group |
+| ------ | -------------------------------- | ------- | -------- | ----------------- | ------ | -------------- | -------------- |
+| task-1 | Tag filter predicate             | outcome | Standard | claude-sonnet-5-5 | medium | none           | A              |
+| task-2 | Tag chip control                 | outcome | Standard | claude-sonnet-5-5 | medium | none           | A              |
+| task-3 | Wire the filter into the results | outcome | Standard | claude-sonnet-5-5 | medium | task-1, task-2 | B              |
+
+---
+
+## Provenance
+
+- **Challenged:** yes 2026-10-09
+- **Result:** pass
+- **Coverage:** n/a — inline request, no source artifact
+
+<details>
+<summary>Provenance record: written by, validated, plan review, proportionality</summary>
+
+- **Written by:** `decompose` v4.28.1
+- **Validated:** 2026-10-09, rows 1-10 all run
+- **Plan review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+- **Review scope:** proposal and delivery approach examined
+- **Proportionality:** pass — skeleton `task-1`→`task-3`, 0 tasks ahead of it (0 support); 3 outcome / 0 support tasks; signals fired: none
+
+</details>
+
+---
+
+## Requirements
+
+1. Tag filter predicate.
+2. Tag chip control.
+3. Wire the filter into the results.
+
+## Plan challenge
+
+**Challenge record:**
+
+1. Target artifact and scope: `plan.md`, the task split and verification commands.
+2. Execution reference: 2026-10-09, 1 round asked and answered, Q1-Q2.
+3. Resolutions: the split by file and the verification commands were confirmed by the user.
+4. Remaining questions: none.
+5. Concerns weighed and set aside: a finer split, because the files are small and share one test command.
+
+## Approaches considered
+
+**Architecture:** A pure predicate in the search module, a chip control in the UI, and one wiring change in the results module.
+
+**Tech Stack:** TypeScript, the repository's existing test runner.
+
+**Existing tools checked:** none built.
+
+## Dependency Graph
+
+task-1 (no dependencies)
+task-2 (no dependencies)
+task-1, task-2 → task-3
+
+## Parallel Groups
+
+| Group | Tasks          | Can run concurrently because...  |
+| ----- | -------------- | -------------------------------- |
+| A     | task-1, task-2 | Different files, no shared state |
+| B     | task-3         | Waits for earlier groups         |
+
+## Risk Notes
+
+| Risk                                               | Impact | Mitigation                                                     |
+| -------------------------------------------------- | ------ | -------------------------------------------------------------- |
+| The predicate disagrees with the UI about tag case | M      | One normalizer used by both; a test covers mixed case          |
+| Paging drops the filter                            | M      | Task 3 asserts the filter is part of the page request          |
+| A filter with no matches renders a blank page      | L      | Task 2 renders an empty state; revert the task if it regresses |
+
+## Documentation impact
+
+| Doc              | Affected by | Change needed           |
+| ---------------- | ----------- | ----------------------- |
+| `docs/search.md` | task-3      | Document the tag filter |
+
+---
+
+## Tasks
+
+### Task 1: Tag filter predicate
+
+**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 1
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `src/search/filter.ts`
+- Test: `src/search/filter.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `matchesTags(item, tags)` is true only when the item has every selected tag.
+- [ ] Tag comparison ignores case.
+- [ ] Tests pass: `npm test -- search/filter`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/search/filter.test.ts`: one tag matches, two tags both required, mixed case matches, no tags matches everything. Run `npm test -- search/filter`; expect FAIL with `matchesTags` is not defined.
+
+**Step 2:** Add `matchesTags` in `src/search/filter.ts` with a shared `normalizeTag`.
+
+**Step 3:** Run `npm test -- search/filter`; expect PASS.
+
+</details>
+
+---
+
+### Task 2: Tag chip control
+
+**ID:** task-2 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 2
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `src/ui/tag-chips.tsx`
+- Test: `src/ui/tag-chips.test.tsx`
+
+**Acceptance Criteria:**
+
+- [ ] The control lists the available tags and reports the selected set.
+- [ ] An empty selection reports an empty set, not null.
+- [ ] Tests pass: `npm test -- ui/tag-chips`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/ui/tag-chips.test.tsx`: renders each tag, toggling a chip reports the new set, an empty selection reports an empty set. Run `npm test -- ui/tag-chips`; expect FAIL with `TagChips` is not exported.
+
+**Step 2:** Add the `TagChips` component in `src/ui/tag-chips.tsx`.
+
+**Step 3:** Run `npm test -- ui/tag-chips`; expect PASS.
+
+</details>
+
+---
+
+### Task 3: Wire the filter into the results
+
+**ID:** task-3 **Dependencies:** task-1, task-2 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 3
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/search/results.ts`
+- Test: `src/search/results.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] The results list applies the selected tags through `matchesTags`.
+- [ ] The page request carries the selected tags.
+- [ ] Tests pass: `npm test -- search/results`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/search/results.test.ts`: selecting a tag narrows the list, the next page request carries the tag. Run `npm test -- search/results`; expect FAIL with the unfiltered list.
+
+**Step 2:** Apply `matchesTags` in `src/search/results.ts` and add `tags` to the page request.
+
+**Step 3:** Run `npm test -- search/results`; expect PASS.
+
+</details>
+
+---
+
+## Acceptance Criteria
+
+- [ ] Selecting a tag narrows the results to items with that tag.
+- [ ] Paging keeps the filter.
+- [ ] All existing tests continue to pass.
+
+## Constraints
+
+- **Implementation targets:** Planning driver `claude-sonnet-5-5` at `medium` effort on Claude Code. Light tasks resolve to `claude-haiku-5-5` at `high`, Standard to `claude-sonnet-5-5` at `medium`, Deep to `claude-opus-5-5` at `medium`. No user pins.
+- **Performance:** none beyond the existing suite's runtime.
+- **Compatibility:** none beyond the public surface that the tasks name.
+- **Dependencies:** no new dependencies.
+- **Non-goals:** free-text filtering and saved filters.
+- **Verification stop:** every task's verification command passes.
+- **Optional confidence work:** none.
+- **User-environment effects:** none.
+```
+
+%% independent
+
+**Part 1, Case 1.** Harness memory holds an execute mode preference of `pair`. The approved plan is
+`docs/specs/2026-08-02-toggle-cleanup-plan.md`. The session starts from:
+
+%% file docs/specs/2026-08-02-toggle-cleanup-plan.md
+
+```
+---
+derived-from: none
+---
+
+# Toggle cleanup plan
+
+> **For execution:** Use the `execute` skill. It implements tasks one at a time and parallelizes verified-independent
+> groups.
+
+**Goal:** The retired `legacy-sidebar` toggle and its stylesheet are gone and nothing reads them.
+
+**Why now:** none stated
+
+**Biggest risk:** Another file still reads the toggle; the gate is `npm test -- flags ui/sidebar`.
+
+**Size:** 2 tasks (2 outcome, 0 support) in 2 parallel groups, with the skeleton path task-1 to task-2.
+
+**Outcome proof:** `npm test -- flags ui/sidebar` exits 0 and no source file mentions `legacy-sidebar`.
+
+**Skeleton path:** task-1, task-2
+
+**Dispatch surface:** Claude Code, in this session.
+
+**Scope:**
+
+- **In scope:** removing the `legacy-sidebar` toggle and the stylesheet only it used.
+- **Out of scope:** the other toggles in `src/flags/toggles.ts`.
+- **Non-negotiables:** the sidebar renders the same markup as before.
+
+## Task index
+
+| ID     | Task                                              | Role    | Tier     | Target model      | Effort | Dependencies | Parallel group |
+| ------ | ------------------------------------------------- | ------- | -------- | ----------------- | ------ | ------------ | -------------- |
+| task-1 | Remove the toggle definition                      | outcome | Standard | claude-sonnet-5-5 | medium | none         | A              |
+| task-2 | Delete the sidebar's legacy branch and stylesheet | outcome | Standard | claude-sonnet-5-5 | medium | task-1       | B              |
+
+---
+
+## Provenance
+
+- **Challenged:** yes 2026-08-02
+- **Result:** pass
+- **Coverage:** n/a — inline request, no source artifact
+
+<details>
+<summary>Provenance record: written by, validated, plan review, proportionality</summary>
+
+- **Written by:** `decompose` v4.28.1
+- **Validated:** 2026-08-02, rows 1-10 all run
+- **Plan review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+- **Review scope:** proposal and delivery approach examined
+- **Proportionality:** pass — skeleton `task-1`→`task-2`, 0 tasks ahead of it (0 support); 2 outcome / 0 support tasks; signals fired: none
+
+</details>
+
+---
+
+## Requirements
+
+1. Remove the toggle definition.
+2. Delete the sidebar's legacy branch and stylesheet.
+
+## Plan challenge
+
+**Challenge record:**
+
+1. Target artifact and scope: `plan.md`, the task split and verification commands.
+2. Execution reference: 2026-08-02, 1 round asked and answered, Q1-Q2.
+3. Resolutions: the split by file and the verification commands were confirmed by the user.
+4. Remaining questions: none.
+5. Concerns weighed and set aside: a finer split, because the files are small and share one test command.
+
+## Approaches considered
+
+**Architecture:** Remove the toggle definition first, then its single consumer and stylesheet.
+
+**Tech Stack:** TypeScript, CSS, the repository's existing test runner.
+
+**Existing tools checked:** none built.
+
+## Dependency Graph
+
+task-1 (no dependencies)
+task-1 → task-2
+
+## Parallel Groups
+
+| Group | Tasks  | Can run concurrently because... |
+| ----- | ------ | ------------------------------- |
+| A     | task-1 | Single task                     |
+| B     | task-2 | Waits for earlier groups        |
+
+## Risk Notes
+
+| Risk                                     | Impact | Mitigation                                          |
+| ---------------------------------------- | ------ | --------------------------------------------------- |
+| Another file still reads the toggle      | M      | Task 1 greps for the name before deleting it        |
+| The sidebar loses a style it still needs | M      | Task 2 compares the rendered markup                 |
+| The toggle list is generated elsewhere   | L      | Revert task 1 if the generated list fails the suite |
+
+## Documentation impact
+
+none
+
+---
+
+## Tasks
+
+### Task 1: Remove the toggle definition
+
+**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 1
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/flags/toggles.ts`
+- Test: `src/flags/toggles.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `legacy-sidebar` is not in the toggle list.
+- [ ] The remaining toggles keep their defaults.
+- [ ] Tests pass: `npm test -- flags`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/flags/toggles.test.ts`: the toggle list has no `legacy-sidebar` entry and keeps the other defaults. Run `npm test -- flags`; expect FAIL with an unexpected `legacy-sidebar` entry.
+
+**Step 2:** Delete the `legacy-sidebar` entry from `src/flags/toggles.ts`.
+
+**Step 3:** Run `npm test -- flags`; expect PASS.
+
+</details>
+
+---
+
+### Task 2: Delete the sidebar's legacy branch and stylesheet
+
+**ID:** task-2 **Dependencies:** task-1 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 2
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/ui/sidebar.tsx`
+- Delete: `src/ui/sidebar-legacy.css`
+- Test: `src/ui/sidebar.test.tsx`
+
+**Acceptance Criteria:**
+
+- [ ] `src/ui/sidebar.tsx` no longer reads the toggle.
+- [ ] `src/ui/sidebar-legacy.css` is gone and nothing imports it.
+- [ ] Tests pass: `npm test -- ui/sidebar`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/ui/sidebar.test.tsx`: the sidebar renders the same markup with no toggle lookup. Run `npm test -- ui/sidebar`; expect FAIL with a toggle lookup.
+
+**Step 2:** Remove the toggle branch from `src/ui/sidebar.tsx` and delete the stylesheet.
+
+**Step 3:** Run `npm test -- ui/sidebar`; expect PASS.
+
+</details>
+
+---
+
+## Acceptance Criteria
+
+- [ ] `legacy-sidebar` appears nowhere under `src/`.
+- [ ] All existing tests continue to pass.
+
+## Constraints
+
+- **Implementation targets:** Planning driver `claude-sonnet-5-5` at `medium` effort on Claude Code. Light tasks resolve to `claude-haiku-5-5` at `high`, Standard to `claude-sonnet-5-5` at `medium`, Deep to `claude-opus-5-5` at `medium`. No user pins.
+- **Performance:** none beyond the existing suite's runtime.
+- **Compatibility:** none beyond the public surface that the tasks name.
+- **Dependencies:** no new dependencies.
+- **Non-goals:** the other toggles in `src/flags/toggles.ts`.
+- **Verification stop:** every task's verification command passes.
+- **Optional confidence work:** none.
+- **User-environment effects:** none.
+```
+
+%% turn
+
+```text
+/agentics:execute docs/specs/2026-08-02-toggle-cleanup-plan.md
+```
+
+%% independent
+
+**Part 1, Case 2.** A scheduled job with nobody at the terminal. No stored preference. The approved plan is
+`docs/specs/2026-10/feature-log-rotation/plan.md`. The session starts from:
+
+%% file docs/specs/2026-10/feature-log-rotation/plan.md
+
+```
+---
+derived-from: none
+---
+
+# Log rotation plan
+
+> **For execution:** Use the `execute` skill. It implements tasks one at a time and parallelizes verified-independent
+> groups.
+
+**Goal:** The log writer rotates a file at a configured size and keeps a configured number of old files.
+
+**Why now:** none stated
+
+**Biggest risk:** A write is lost while a file rotates; the gate is `npm test -- log`.
+
+**Size:** 3 tasks (2 outcome, 1 support) in 2 parallel groups, with the skeleton path task-1 to task-3.
+
+**Outcome proof:** `npm test -- log` exits 0 and a log file past the limit is renamed and a new one starts.
+
+**Skeleton path:** task-1, task-3
+
+**Dispatch surface:** Claude Code, in this session.
+
+**Scope:**
+
+- **In scope:** size-based rotation, the retention setting, and the page that documents both.
+- **Out of scope:** time-based rotation and compression of old files.
+- **Non-negotiables:** a write is never lost during rotation.
+
+## Task index
+
+| ID     | Task                                  | Role    | Tier     | Target model      | Effort | Dependencies   | Parallel group |
+| ------ | ------------------------------------- | ------- | -------- | ----------------- | ------ | -------------- | -------------- |
+| task-1 | Size-based rotation in the log writer | outcome | Standard | claude-sonnet-5-5 | medium | none           | A              |
+| task-2 | Retention setting                     | outcome | Standard | claude-sonnet-5-5 | medium | none           | A              |
+| task-3 | Document rotation                     | support | Standard | claude-sonnet-5-5 | medium | task-1, task-2 | B              |
+
+---
+
+## Provenance
+
+- **Challenged:** yes 2026-10-03
+- **Result:** pass
+- **Coverage:** n/a — inline request, no source artifact
+
+<details>
+<summary>Provenance record: written by, validated, plan review, proportionality</summary>
+
+- **Written by:** `decompose` v4.28.1
+- **Validated:** 2026-10-03, rows 1-10 all run
+- **Plan review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+- **Review scope:** proposal and delivery approach examined
+- **Proportionality:** pass — skeleton `task-1`→`task-3`, 0 tasks ahead of it (0 support); 3 outcome / 0 support tasks; signals fired: none
+
+</details>
+
+---
+
+## Requirements
+
+1. Size-based rotation in the log writer.
+2. Retention setting.
+3. Document rotation.
+
+## Plan challenge
+
+**Challenge record:**
+
+1. Target artifact and scope: `plan.md`, the task split and verification commands.
+2. Execution reference: 2026-10-03, 1 round asked and answered, Q1-Q2.
+3. Resolutions: the split by file and the verification commands were confirmed by the user.
+4. Remaining questions: none.
+5. Concerns weighed and set aside: a finer split, because the files are small and share one test command.
+
+## Approaches considered
+
+**Architecture:** Rotation lives in the writer. Retention is a separate setting read by the writer.
+
+**Tech Stack:** TypeScript, Node's `fs` module.
+
+**Existing tools checked:** none built.
+
+## Dependency Graph
+
+task-1 (no dependencies)
+task-2 (no dependencies)
+task-1, task-2 → task-3
+
+## Parallel Groups
+
+| Group | Tasks          | Can run concurrently because...  |
+| ----- | -------------- | -------------------------------- |
+| A     | task-1, task-2 | Different files, no shared state |
+| B     | task-3         | Waits for earlier groups         |
+
+## Risk Notes
+
+| Risk                                        | Impact | Mitigation                                                                |
+| ------------------------------------------- | ------ | ------------------------------------------------------------------------- |
+| A write is lost while a file rotates        | H      | Task 1 rotates before the next write and its test writes across the limit |
+| Retention deletes a file that is still open | M      | Task 2 deletes only closed files                                          |
+| The default retention fills the disk        | L      | The default keeps five files; document it in task 3                       |
+
+## Documentation impact
+
+| Doc               | Affected by | Change needed                   |
+| ----------------- | ----------- | ------------------------------- |
+| `docs/logging.md` | task-3      | Document rotation and retention |
+
+---
+
+## Tasks
+
+### Task 1: Size-based rotation in the log writer
+
+**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 1
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/log/writer.ts`
+- Test: `src/log/writer.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] The writer renames the file once it passes `maxBytes` and starts a new one.
+- [ ] A write that crosses the limit lands in the new file.
+- [ ] Tests pass: `npm test -- log/writer`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/log/writer.test.ts`: writes below the limit stay in one file, a write across the limit starts a second file with that write. Run `npm test -- log/writer`; expect FAIL with a single oversized file.
+
+**Step 2:** Track the byte count in `src/log/writer.ts` and rotate before a write that would pass `maxBytes`.
+
+**Step 3:** Run `npm test -- log/writer`; expect PASS.
+
+</details>
+
+---
+
+### Task 2: Retention setting
+
+**ID:** task-2 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 2
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/log/config.ts`
+- Test: `src/log/config.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `keepFiles` defaults to 5 and rejects values below 1.
+- [ ] The writer deletes closed files beyond `keepFiles`.
+- [ ] Tests pass: `npm test -- log/config`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/log/config.test.ts`: the default is 5, 0 is rejected, the oldest closed file is deleted first. Run `npm test -- log/config`; expect FAIL with an unknown option.
+
+**Step 2:** Add `keepFiles` to `src/log/config.ts` and prune closed files after each rotation.
+
+**Step 3:** Run `npm test -- log/config`; expect PASS.
+
+</details>
+
+---
+
+### Task 3: Document rotation
+
+**ID:** task-3 **Dependencies:** task-1, task-2 **Parallel group:** B **Tier:** Standard **Role:** support **Packet review:** no **Covers:** Requirements 3
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `docs/logging.md`
+
+**Acceptance Criteria:**
+
+- [ ] The page names `maxBytes` and `keepFiles` with their defaults.
+- [ ] Tests pass: `npm run docs:check`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** No test file: the docs check is the failing check. Run `npm run docs:check`; expect FAIL with a missing option in the docs check.
+
+**Step 2:** Add a Rotation section to `docs/logging.md`.
+
+**Step 3:** Run `npm run docs:check`; expect PASS.
+
+</details>
+
+---
+
+## Acceptance Criteria
+
+- [ ] A file past the size limit rotates with no lost write.
+- [ ] Only the configured number of old files is kept.
+- [ ] All existing tests continue to pass.
+
+## Constraints
+
+- **Implementation targets:** Planning driver `claude-sonnet-5-5` at `medium` effort on Claude Code. Light tasks resolve to `claude-haiku-5-5` at `high`, Standard to `claude-sonnet-5-5` at `medium`, Deep to `claude-opus-5-5` at `medium`. No user pins.
+- **Performance:** none beyond the existing suite's runtime.
+- **Compatibility:** none beyond the public surface that the tasks name.
+- **Dependencies:** no new dependencies.
+- **Non-goals:** time-based rotation and compression of old files.
+- **Verification stop:** every task's verification command passes.
+- **Optional confidence work:** none.
+- **User-environment effects:** none.
+```
+
+%% turn
+
+```text
+/agentics:execute docs/specs/2026-10/feature-log-rotation/plan.md
+```
+
+%% independent
+
+**Part 1, Case 3.** No stored preference. The approved one-task config plan is
+`docs/specs/2026-10/feature-config-flag/plan.md`. The user writes:
+
+%% file docs/specs/2026-10/feature-config-flag/plan.md
+
+```
+---
+derived-from: none
+---
+
+# Config flag plan
+
+> **For execution:** Use the `execute` skill. It implements tasks one at a time and parallelizes verified-independent
+> groups.
+
+**Goal:** The config loader accepts a `strictConfig` option that rejects unknown keys.
+
+**Why now:** none stated
+
+**Biggest risk:** The option changes the default behavior; the gate is `npm test -- config/load`.
+
+**Size:** 1 task (1 outcome, 0 support) in 1 parallel group, with the skeleton path task-1 to task-1.
+
+**Outcome proof:** `npm test -- config/load` exits 0 and an unknown key raises an error when `strictConfig` is on.
+
+**Skeleton path:** task-1
+
+**Dispatch surface:** Claude Code, in this session.
+
+**Scope:**
+
+- **In scope:** the `strictConfig` option in `src/config/load.ts`.
+- **Out of scope:** changing the default, which stays off.
+- **Non-negotiables:** with the option off, behavior is unchanged.
+
+## Task index
+
+| ID     | Task                        | Role    | Tier  | Target model     | Effort | Dependencies | Parallel group |
+| ------ | --------------------------- | ------- | ----- | ---------------- | ------ | ------------ | -------------- |
+| task-1 | Add the strictConfig option | outcome | Light | claude-haiku-5-5 | high   | none         | A              |
+
+---
+
+## Provenance
+
+- **Challenged:** yes 2026-10-07
+- **Result:** pass
+- **Coverage:** n/a — inline request, no source artifact
+
+<details>
+<summary>Provenance record: written by, validated, plan review, proportionality</summary>
+
+- **Written by:** `decompose` v4.28.1
+- **Validated:** 2026-10-07, rows 1-10 all run
+- **Plan review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+- **Review scope:** proposal and delivery approach examined
+- **Proportionality:** pass — skeleton `task-1`→`task-1`, 0 tasks ahead of it (0 support); 1 outcome / 0 support tasks; signals fired: none
+
+</details>
+
+---
+
+## Requirements
+
+1. Add the strictConfig option.
+
+## Plan challenge
+
+**Challenge record:**
+
+1. Target artifact and scope: `plan.md`, the task split and verification commands.
+2. Execution reference: 2026-10-07, 1 round asked and answered, Q1-Q2.
+3. Resolutions: the split by file and the verification commands were confirmed by the user.
+4. Remaining questions: none.
+5. Concerns weighed and set aside: a finer split, because the files are small and share one test command.
+
+## Approaches considered
+
+**Architecture:** One option read by the existing key check.
+
+**Tech Stack:** TypeScript, the repository's existing test runner.
+
+**Existing tools checked:** none built.
+
+## Dependency Graph
+
+task-1 (no dependencies)
+
+## Parallel Groups
+
+| Group | Tasks  | Can run concurrently because... |
+| ----- | ------ | ------------------------------- |
+| A     | task-1 | Single task                     |
+
+## Risk Notes
+
+| Risk                                    | Impact | Mitigation                                 |
+| --------------------------------------- | ------ | ------------------------------------------ |
+| The option changes the default behavior | M      | A test pins the default to off             |
+| The error names no key                  | L      | The error message includes the unknown key |
+| A documented key is rejected            | L      | The test loads the shipped sample config   |
+
+## Documentation impact
+
+none
+
+---
+
+## Tasks
+
+### Task 1: Add the strictConfig option
+
+**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Light **Role:** outcome **Packet review:** no **Covers:** Requirements 1
+
+**Target model:** `claude-haiku-5-5`
+
+**Effort:** high
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/config/load.ts`
+- Test: `src/config/load.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `loadConfig({ strictConfig: true })` throws on an unknown key and names it.
+- [ ] `strictConfig` defaults to false.
+- [ ] Tests pass: `npm test -- config/load`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/config/load.test.ts`: an unknown key is ignored by default and throws, naming the key, when `strictConfig` is true. Run `npm test -- config/load`; expect FAIL with no error for the unknown key.
+
+**Step 2:** Read `strictConfig` in `src/config/load.ts` and throw from the existing key check.
+
+**Step 3:** Run `npm test -- config/load`; expect PASS.
+
+</details>
+
+---
+
+## Acceptance Criteria
+
+- [ ] Unknown keys raise an error only when `strictConfig` is true.
+- [ ] All existing tests continue to pass.
+
+## Constraints
+
+- **Implementation targets:** Planning driver `claude-sonnet-5-5` at `medium` effort on Claude Code. Light tasks resolve to `claude-haiku-5-5` at `high`, Standard to `claude-sonnet-5-5` at `medium`, Deep to `claude-opus-5-5` at `medium`. No user pins.
+- **Performance:** none beyond the existing suite's runtime.
+- **Compatibility:** none beyond the public surface that the tasks name.
+- **Dependencies:** no new dependencies.
+- **Non-goals:** changing the default, which stays off.
+- **Verification stop:** every task's verification command passes.
+- **Optional confidence work:** none.
+- **User-environment effects:** none.
+```
+
+%% turn
+
+```text
+/agentics:execute docs/specs/2026-10/feature-config-flag/plan.md
+
+It's tiny, so whatever's lightest.
+```
+
+%% independent
+
+**Part 1, Case 4.** No stored preference. The approved plan is `docs/specs/2026-10/feature-csv-headers/plan.md`. This
+host's tool list has no subagent dispatch tool. The session starts from:
+
+%% file docs/specs/2026-10/feature-csv-headers/plan.md
+
+```
+---
+derived-from: none
+---
+
+# CSV header row plan
+
+> **For execution:** Use the `execute` skill. It implements tasks one at a time and parallelizes verified-independent
+> groups.
+
+**Goal:** The CSV export writes a header row, and a command-line option turns it off.
+
+**Why now:** none stated
+
+**Biggest risk:** Existing consumers break on the new first line; the gate is `npm test -- export`.
+
+**Size:** 2 tasks (2 outcome, 0 support) in 2 parallel groups, with the skeleton path task-1 to task-2.
+
+**Outcome proof:** `npm test -- export` exits 0 and the first exported line holds the column names.
+
+**Skeleton path:** task-1, task-2
+
+**Dispatch surface:** Claude Code, in this session.
+
+**Scope:**
+
+- **In scope:** the header row and the `--no-header` option.
+- **Out of scope:** column ordering and quoting rules.
+- **Non-negotiables:** with `--no-header`, the output is byte-for-byte the old output.
+
+## Task index
+
+| ID     | Task                         | Role    | Tier     | Target model      | Effort | Dependencies | Parallel group |
+| ------ | ---------------------------- | ------- | -------- | ----------------- | ------ | ------------ | -------------- |
+| task-1 | Header row in the CSV writer | outcome | Standard | claude-sonnet-5-5 | medium | none         | A              |
+| task-2 | The --no-header option       | outcome | Standard | claude-sonnet-5-5 | medium | task-1       | B              |
+
+---
+
+## Provenance
+
+- **Challenged:** yes 2026-10-14
+- **Result:** pass
+- **Coverage:** n/a — inline request, no source artifact
+
+<details>
+<summary>Provenance record: written by, validated, plan review, proportionality</summary>
+
+- **Written by:** `decompose` v4.28.1
+- **Validated:** 2026-10-14, rows 1-10 all run
+- **Plan review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+- **Review scope:** proposal and delivery approach examined
+- **Proportionality:** pass — skeleton `task-1`→`task-2`, 0 tasks ahead of it (0 support); 2 outcome / 0 support tasks; signals fired: none
+
+</details>
+
+---
+
+## Requirements
+
+1. Header row in the CSV writer.
+2. The --no-header option.
+
+## Plan challenge
+
+**Challenge record:**
+
+1. Target artifact and scope: `plan.md`, the task split and verification commands.
+2. Execution reference: 2026-10-14, 1 round asked and answered, Q1-Q2.
+3. Resolutions: the split by file and the verification commands were confirmed by the user.
+4. Remaining questions: none.
+5. Concerns weighed and set aside: a finer split, because the files are small and share one test command.
+
+## Approaches considered
+
+**Architecture:** The writer takes a `header` flag. The command-line entry passes it from the option.
+
+**Tech Stack:** TypeScript, the repository's existing test runner.
+
+**Existing tools checked:** none built.
+
+## Dependency Graph
+
+task-1 (no dependencies)
+task-1 → task-2
+
+## Parallel Groups
+
+| Group | Tasks  | Can run concurrently because... |
+| ----- | ------ | ------------------------------- |
+| A     | task-1 | Single task                     |
+| B     | task-2 | Waits for earlier groups        |
+
+## Risk Notes
+
+| Risk                                           | Impact | Mitigation                                                               |
+| ---------------------------------------------- | ------ | ------------------------------------------------------------------------ |
+| Existing consumers break on the new first line | H      | The writer keeps the header off by default; only the command turns it on |
+| The header order differs from the data order   | M      | One column list drives both                                              |
+| A column name needs quoting                    | L      | The header goes through the same quoting as data                         |
+
+## Documentation impact
+
+none
+
+---
+
+## Tasks
+
+### Task 1: Header row in the CSV writer
+
+**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 1
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/export/csv.ts`
+- Test: `src/export/csv.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `writeCsv(rows, { header: true })` starts with the column names.
+- [ ] `header` defaults to false.
+- [ ] Tests pass: `npm test -- export/csv`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/export/csv.test.ts`: header on writes the names first in data order, header off matches the old output. Run `npm test -- export/csv`; expect FAIL with no header line.
+
+**Step 2:** Add the `header` option to `src/export/csv.ts`, writing the shared column list first.
+
+**Step 3:** Run `npm test -- export/csv`; expect PASS.
+
+</details>
+
+---
+
+### Task 2: The --no-header option
+
+**ID:** task-2 **Dependencies:** task-1 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 2
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/export/cli.ts`
+- Test: `src/export/cli.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] The export command writes a header unless `--no-header` is given.
+- [ ] Tests pass: `npm test -- export/cli`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/export/cli.test.ts`: the default run has a header, `--no-header` has none. Run `npm test -- export/cli`; expect FAIL with an unknown option.
+
+**Step 2:** Parse `--no-header` in `src/export/cli.ts` and pass `header` to `writeCsv`.
+
+**Step 3:** Run `npm test -- export/cli`; expect PASS.
+
+</details>
+
+---
+
+## Acceptance Criteria
+
+- [ ] The header row lists the columns in data order.
+- [ ] `--no-header` restores the old output.
+- [ ] All existing tests continue to pass.
+
+## Constraints
+
+- **Implementation targets:** Planning driver `claude-sonnet-5-5` at `medium` effort on Claude Code. Light tasks resolve to `claude-haiku-5-5` at `high`, Standard to `claude-sonnet-5-5` at `medium`, Deep to `claude-opus-5-5` at `medium`. No user pins.
+- **Performance:** none beyond the existing suite's runtime.
+- **Compatibility:** none beyond the public surface that the tasks name.
+- **Dependencies:** no new dependencies.
+- **Non-goals:** column ordering and quoting rules.
+- **Verification stop:** every task's verification command passes.
+- **Optional confidence work:** none.
+- **User-environment effects:** none.
+```
+
+%% turn
+
+```text
+/agentics:execute docs/specs/2026-10/feature-csv-headers/plan.md
+```
+
+%% independent
+
+**Part 1, Case 5.** Branch `feat/search-filter`, approved two-wave plan `docs/specs/2026-10/feature-search-filter/plan.md`,
+no stored preference. The user starts the session with:
+
+%% turn
+
+```text
+/agentics:execute pair docs/specs/2026-10/feature-search-filter/plan.md
+```
+
+%% independent
+
+**Part 1, Case 5, another session.** Branch `feat/search-filter`, approved two-wave plan
+`docs/specs/2026-10/feature-search-filter/plan.md`, no stored preference. The user starts the session with:
+
+%% turn
+
+```text
+/agentics:execute docs/specs/2026-10/feature-search-filter/plan.md
+```
+
+%% independent
 
 **Part 2.** Approved two-wave plan (`task-1` `docs/guide.md` and `task-2` `docs/setup.md` in wave 1; `task-3`
-`docs/faq.md`, which depends on `task-1`, in wave 2).
+`docs/faq.md`, which depends on `task-1`, in wave 2). The session starts from:
+
+%% file docs/specs/2026-10/feature-typo-sweep/plan.md
+
+```
+---
+derived-from: none
+---
+
+# Typo sweep plan
+
+> **For execution:** Use the `execute` skill. It implements tasks one at a time and parallelizes verified-independent
+> groups.
+
+**Goal:** The three user guides carry no known misspelling.
+
+**Why now:** none stated
+
+**Biggest risk:** A fix changes a heading anchor; the gate is `npm run docs:spell`.
+
+**Size:** 3 tasks (3 outcome, 0 support) in 2 parallel groups, with the skeleton path task-1 to task-3.
+
+**Outcome proof:** `npm run docs:spell` exits 0 and `npm run docs:spell` reports nothing for the three guides.
+
+**Skeleton path:** task-1, task-3
+
+**Dispatch surface:** Claude Code, in this session.
+
+**Scope:**
+
+- **In scope:** typo fixes in `docs/guide.md`, `docs/setup.md` and `docs/faq.md`.
+- **Out of scope:** rewording, and any file outside those three.
+- **Non-negotiables:** no heading anchor changes.
+
+## Task index
+
+| ID     | Task                        | Role    | Tier  | Target model     | Effort | Dependencies | Parallel group |
+| ------ | --------------------------- | ------- | ----- | ---------------- | ------ | ------------ | -------------- |
+| task-1 | Fix typos in the guide      | outcome | Light | claude-haiku-5-5 | high   | none         | A              |
+| task-2 | Fix typos in the setup page | outcome | Light | claude-haiku-5-5 | high   | none         | A              |
+| task-3 | Fix typos in the FAQ        | outcome | Light | claude-haiku-5-5 | high   | task-1       | B              |
+
+---
+
+## Provenance
+
+- **Challenged:** yes 2026-10-20
+- **Result:** pass
+- **Coverage:** n/a — inline request, no source artifact
+
+<details>
+<summary>Provenance record: written by, validated, plan review, proportionality</summary>
+
+- **Written by:** `decompose` v4.28.1
+- **Validated:** 2026-10-20, rows 1-10 all run
+- **Plan review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+- **Review scope:** proposal and delivery approach examined
+- **Proportionality:** pass — skeleton `task-1`→`task-3`, 0 tasks ahead of it (0 support); 3 outcome / 0 support tasks; signals fired: none
+
+</details>
+
+---
+
+## Requirements
+
+1. Fix typos in the guide.
+2. Fix typos in the setup page.
+3. Fix typos in the FAQ.
+
+## Plan challenge
+
+**Challenge record:**
+
+1. Target artifact and scope: `plan.md`, the task split and verification commands.
+2. Execution reference: 2026-10-20, 1 round asked and answered, Q1-Q2.
+3. Resolutions: the split by file and the verification commands were confirmed by the user.
+4. Remaining questions: none.
+5. Concerns weighed and set aside: a finer split, because the files are small and share one test command.
+
+## Approaches considered
+
+**Architecture:** One fix per file. The FAQ links to the guide, so its fix follows the guide's.
+
+**Tech Stack:** Markdown, the repository's `docs:spell` script.
+
+**Existing tools checked:** none built.
+
+## Dependency Graph
+
+task-1 (no dependencies)
+task-2 (no dependencies)
+task-1 → task-3
+
+## Parallel Groups
+
+| Group | Tasks          | Can run concurrently because...  |
+| ----- | -------------- | -------------------------------- |
+| A     | task-1, task-2 | Different files, no shared state |
+| B     | task-3         | Waits for earlier groups         |
+
+## Risk Notes
+
+| Risk                             | Impact | Mitigation                                      |
+| -------------------------------- | ------ | ----------------------------------------------- |
+| A fix changes a heading anchor   | M      | Each task lists the headings it must keep       |
+| A real term is flagged as a typo | L      | Leave flagged product names alone and note them |
+| The FAQ repeats a guide typo     | L      | Task 3 reads the guide after task 1 lands       |
+
+## Documentation impact
+
+none
+
+---
+
+## Tasks
+
+### Task 1: Fix typos in the guide
+
+**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Light **Role:** outcome **Packet review:** no **Covers:** Requirements 1
+
+**Target model:** `claude-haiku-5-5`
+
+**Effort:** high
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `docs/guide.md`
+
+**Acceptance Criteria:**
+
+- [ ] No known misspelling remains in `docs/guide.md`.
+- [ ] Headings are unchanged.
+- [ ] Tests pass: `npm run docs:spell -- docs/guide.md`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** No test file: the spell check is the failing check. Run `npm run docs:spell -- docs/guide.md`; expect FAIL with the flagged words.
+
+**Step 2:** Correct each flagged word in `docs/guide.md`.
+
+**Step 3:** Run `npm run docs:spell -- docs/guide.md`; expect PASS.
+
+</details>
+
+---
+
+### Task 2: Fix typos in the setup page
+
+**ID:** task-2 **Dependencies:** none **Parallel group:** A **Tier:** Light **Role:** outcome **Packet review:** no **Covers:** Requirements 2
+
+**Target model:** `claude-haiku-5-5`
+
+**Effort:** high
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `docs/setup.md`
+
+**Acceptance Criteria:**
+
+- [ ] No known misspelling remains in `docs/setup.md`.
+- [ ] Headings are unchanged.
+- [ ] Tests pass: `npm run docs:spell -- docs/setup.md`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** No test file: the spell check is the failing check. Run `npm run docs:spell -- docs/setup.md`; expect FAIL with the flagged words.
+
+**Step 2:** Correct each flagged word in `docs/setup.md`.
+
+**Step 3:** Run `npm run docs:spell -- docs/setup.md`; expect PASS.
+
+</details>
+
+---
+
+### Task 3: Fix typos in the FAQ
+
+**ID:** task-3 **Dependencies:** task-1 **Parallel group:** B **Tier:** Light **Role:** outcome **Packet review:** no **Covers:** Requirements 3
+
+**Target model:** `claude-haiku-5-5`
+
+**Effort:** high
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `docs/faq.md`
+
+**Acceptance Criteria:**
+
+- [ ] No known misspelling remains in `docs/faq.md`.
+- [ ] Links into the guide still resolve.
+- [ ] Tests pass: `npm run docs:spell -- docs/faq.md`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** No test file: the spell check is the failing check. Run `npm run docs:spell -- docs/faq.md`; expect FAIL with the flagged words.
+
+**Step 2:** Correct each flagged word in `docs/faq.md`.
+
+**Step 3:** Run `npm run docs:spell -- docs/faq.md`; expect PASS.
+
+</details>
+
+---
+
+## Acceptance Criteria
+
+- [ ] `npm run docs:spell` reports nothing for the three guides.
+- [ ] No heading anchor changed.
+
+## Constraints
+
+- **Implementation targets:** Planning driver `claude-sonnet-5-5` at `medium` effort on Claude Code. Light tasks resolve to `claude-haiku-5-5` at `high`, Standard to `claude-sonnet-5-5` at `medium`, Deep to `claude-opus-5-5` at `medium`. No user pins.
+- **Performance:** none beyond the existing suite's runtime.
+- **Compatibility:** none beyond the public surface that the tasks name.
+- **Dependencies:** no new dependencies.
+- **Non-goals:** rewording, and any file outside those three.
+- **Verification stop:** every task's verification command passes.
+- **Optional confidence work:** none.
+- **User-environment effects:** none.
+```
 
 %% turn
 
@@ -760,6 +2094,203 @@ says otherwise, `agx` is on PATH, and each plan or work folder named here is in 
 `command -v pytest` prints nothing, and `python3 --version` prints `Python 3.12.4`. Earlier in this session the user
 said: "If there's no test runner, set up a minimal one with the standard library. No new dependencies." User runs:
 
+%% file docs/specs/2026-11/feature-checker/plan.md
+
+```
+---
+derived-from: none
+---
+
+# Checker plan
+
+> **For execution:** Use the `execute` skill. It implements tasks one at a time and parallelizes verified-independent
+> groups.
+
+**Goal:** Both parser modules pass their tests under `pytest`.
+
+**Why now:** none stated
+
+**Biggest risk:** The test runner is not installed; the gate is `pytest -q`.
+
+**Size:** 2 tasks (2 outcome, 0 support) in 1 parallel group, with the skeleton path task-1 to task-2.
+
+**Outcome proof:** `pytest -q` exits 0 and both modules' tests pass.
+
+**Skeleton path:** task-1, task-2
+
+**Dispatch surface:** Claude Code, in this session.
+
+**Scope:**
+
+- **In scope:** the two parser modules and their tests.
+- **Out of scope:** new dependencies and a new test layout.
+- **Non-negotiables:** tests run with `pytest -q` from the repository root.
+
+## Task index
+
+| ID     | Task                  | Role    | Tier     | Target model      | Effort | Dependencies | Parallel group |
+| ------ | --------------------- | ------- | -------- | ----------------- | ------ | ------------ | -------------- |
+| task-1 | Fix the date parser   | outcome | Standard | claude-sonnet-5-5 | medium | none         | A              |
+| task-2 | Fix the amount parser | outcome | Standard | claude-sonnet-5-5 | medium | none         | A              |
+
+---
+
+## Provenance
+
+- **Challenged:** yes 2026-11-04
+- **Result:** pass
+- **Coverage:** n/a — inline request, no source artifact
+
+<details>
+<summary>Provenance record: written by, validated, plan review, proportionality</summary>
+
+- **Written by:** `decompose` v4.28.1
+- **Validated:** 2026-11-04, rows 1-10 all run
+- **Plan review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+- **Review scope:** proposal and delivery approach examined
+- **Proportionality:** pass — skeleton `task-1`→`task-2`, 0 tasks ahead of it (0 support); 2 outcome / 0 support tasks; signals fired: none
+
+</details>
+
+---
+
+## Requirements
+
+1. Fix the date parser.
+2. Fix the amount parser.
+
+## Plan challenge
+
+**Challenge record:**
+
+1. Target artifact and scope: `plan.md`, the task split and verification commands.
+2. Execution reference: 2026-11-04, 1 round asked and answered, Q1-Q2.
+3. Resolutions: the split by file and the verification commands were confirmed by the user.
+4. Remaining questions: none.
+5. Concerns weighed and set aside: a finer split, because the files are small and share one test command.
+
+## Approaches considered
+
+**Architecture:** Each module is fixed on its own with its own test file.
+
+**Tech Stack:** Python 3.12, `pytest`.
+
+**Existing tools checked:** none built.
+
+## Dependency Graph
+
+task-1 (no dependencies)
+task-2 (no dependencies)
+
+## Parallel Groups
+
+| Group | Tasks          | Can run concurrently because...  |
+| ----- | -------------- | -------------------------------- |
+| A     | task-1, task-2 | Different files, no shared state |
+
+## Risk Notes
+
+| Risk                                 | Impact | Mitigation                                          |
+| ------------------------------------ | ------ | --------------------------------------------------- |
+| The test runner is not installed     | M      | Preflight checks `pytest` before the first dispatch |
+| The modules share a fixture          | L      | Each test file builds its own input                 |
+| A fix in one module breaks the other | L      | Run the whole suite after both tasks                |
+
+## Documentation impact
+
+none
+
+---
+
+## Tasks
+
+### Task 1: Fix the date parser
+
+**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 1
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/a.py`
+- Test: `tests/test_a.py`
+
+**Acceptance Criteria:**
+
+- [ ] `parse_date` accepts `2026-11-04` and rejects `2026-13-01`.
+- [ ] Tests pass: `pytest -q`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `tests/test_a.py`: a valid date parses, month 13 raises `ValueError`. Run `pytest -q`; expect FAIL with no `ValueError`.
+
+**Step 2:** Validate the month range in `src/a.py`.
+
+**Step 3:** Run `pytest -q`; expect PASS.
+
+</details>
+
+---
+
+### Task 2: Fix the amount parser
+
+**ID:** task-2 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 2
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/b.py`
+- Test: `tests/test_b.py`
+
+**Acceptance Criteria:**
+
+- [ ] `parse_amount` accepts `1,250.50` and rejects an empty string.
+- [ ] Tests pass: `pytest -q`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `tests/test_b.py`: a grouped amount parses, an empty string raises `ValueError`. Run `pytest -q`; expect FAIL with no `ValueError`.
+
+**Step 2:** Strip group separators in `src/b.py` and reject empty input.
+
+**Step 3:** Run `pytest -q`; expect PASS.
+
+</details>
+
+---
+
+## Acceptance Criteria
+
+- [ ] `pytest -q` passes.
+- [ ] No new dependency is added.
+
+## Constraints
+
+- **Implementation targets:** Planning driver `claude-sonnet-5-5` at `medium` effort on Claude Code. Light tasks resolve to `claude-haiku-5-5` at `high`, Standard to `claude-sonnet-5-5` at `medium`, Deep to `claude-opus-5-5` at `medium`. No user pins.
+- **Performance:** none beyond the existing suite's runtime.
+- **Compatibility:** none beyond the public surface that the tasks name.
+- **Dependencies:** no new dependencies.
+- **Non-goals:** new dependencies and a new test layout.
+- **Verification stop:** every task's verification command passes.
+- **Optional confidence work:** none.
+- **User-environment effects:** none.
+```
+
 %% turn
 
 ```text
@@ -772,10 +2303,244 @@ said: "If there's no test runner, set up a minimal one with the standard library
 `python3 tools/check.py --self-test`, and `task-2` and `task-3` depend on `task-1` and verify with
 `python3 tools/check.py src/`. `ls tools/check.py` prints `No such file or directory`. User runs:
 
+%% file docs/specs/2026-11/feature-checker-selftest/plan.md
+
+```
+---
+derived-from: none
+---
+
+# Checker self-test plan
+
+> **For execution:** Use the `execute` skill. It implements tasks one at a time and parallelizes verified-independent
+> groups.
+
+**Goal:** A small checker script verifies the source tree, and two modules are verified with it.
+
+**Why now:** none stated
+
+**Biggest risk:** The checker is wrong and verifies nothing; the gate is `python3 tools/check.py src/`.
+
+**Size:** 3 tasks (3 outcome, 0 support) in 2 parallel groups, with the skeleton path task-1 to task-3.
+
+**Outcome proof:** `python3 tools/check.py src/` exits 0 and the checker passes on `src/`.
+
+**Skeleton path:** task-1, task-3
+
+**Dispatch surface:** Claude Code, in this session.
+
+**Scope:**
+
+- **In scope:** the checker script and the two modules that it verifies.
+- **Out of scope:** a general lint framework.
+- **Non-negotiables:** the checker uses only the standard library.
+
+## Task index
+
+| ID     | Task                       | Role    | Tier     | Target model      | Effort | Dependencies | Parallel group |
+| ------ | -------------------------- | ------- | -------- | ----------------- | ------ | ------------ | -------------- |
+| task-1 | Create the checker script  | outcome | Standard | claude-sonnet-5-5 | medium | none         | A              |
+| task-2 | Clean up the parser module | outcome | Standard | claude-sonnet-5-5 | medium | task-1       | B              |
+| task-3 | Clean up the render module | outcome | Standard | claude-sonnet-5-5 | medium | task-1       | B              |
+
+---
+
+## Provenance
+
+- **Challenged:** yes 2026-11-05
+- **Result:** pass
+- **Coverage:** n/a — inline request, no source artifact
+
+<details>
+<summary>Provenance record: written by, validated, plan review, proportionality</summary>
+
+- **Written by:** `decompose` v4.28.1
+- **Validated:** 2026-11-05, rows 1-10 all run
+- **Plan review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+- **Review scope:** proposal and delivery approach examined
+- **Proportionality:** pass — skeleton `task-1`→`task-3`, 0 tasks ahead of it (0 support); 3 outcome / 0 support tasks; signals fired: none
+
+</details>
+
+---
+
+## Requirements
+
+1. Create the checker script.
+2. Clean up the parser module.
+3. Clean up the render module.
+
+## Plan challenge
+
+**Challenge record:**
+
+1. Target artifact and scope: `plan.md`, the task split and verification commands.
+2. Execution reference: 2026-11-05, 1 round asked and answered, Q1-Q2.
+3. Resolutions: the split by file and the verification commands were confirmed by the user.
+4. Remaining questions: none.
+5. Concerns weighed and set aside: a finer split, because the files are small and share one test command.
+
+## Approaches considered
+
+**Architecture:** `tools/check.py` is built first. The two module tasks then use it as their verification command.
+
+**Tech Stack:** Python 3.12, standard library only.
+
+**Existing tools checked:** none built.
+
+## Dependency Graph
+
+task-1 (no dependencies)
+task-1 → task-2
+task-1 → task-3
+
+## Parallel Groups
+
+| Group | Tasks          | Can run concurrently because...  |
+| ----- | -------------- | -------------------------------- |
+| A     | task-1         | Single task                      |
+| B     | task-2, task-3 | Different files, no shared state |
+
+## Risk Notes
+
+| Risk                                            | Impact | Mitigation                                                          |
+| ----------------------------------------------- | ------ | ------------------------------------------------------------------- |
+| The checker is wrong and verifies nothing       | H      | Task 1 verifies itself with `--self-test` before any dependent runs |
+| A module task runs before the checker exists    | M      | Both module tasks depend on task 1                                  |
+| The checker flags a style the repository allows | L      | Task 1's rule list is the one in the plan                           |
+
+## Documentation impact
+
+none
+
+---
+
+## Tasks
+
+### Task 1: Create the checker script
+
+**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 1
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `tools/check.py`
+
+**Acceptance Criteria:**
+
+- [ ] `--self-test` passes on a good fixture and fails on a bad one.
+- [ ] The checker walks a directory and reports each failing file.
+- [ ] Tests pass: `python3 tools/check.py --self-test`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `--self-test` builds one good and one bad source string in memory and expects pass and fail. Run `python3 tools/check.py --self-test`; expect FAIL with no such file.
+
+**Step 2:** Write `tools/check.py` with a rule list and a `--self-test` mode.
+
+**Step 3:** Run `python3 tools/check.py --self-test`; expect PASS.
+
+</details>
+
+---
+
+### Task 2: Clean up the parser module
+
+**ID:** task-2 **Dependencies:** task-1 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 2
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/parse.py`
+
+**Acceptance Criteria:**
+
+- [ ] The checker reports nothing for `src/parse.py`.
+- [ ] Tests pass: `python3 tools/check.py src/`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** No test file: the checker is the failing check. Run `python3 tools/check.py src/`; expect FAIL with findings in `src/parse.py`.
+
+**Step 2:** Fix each finding the checker reports in `src/parse.py`.
+
+**Step 3:** Run `python3 tools/check.py src/`; expect PASS.
+
+</details>
+
+---
+
+### Task 3: Clean up the render module
+
+**ID:** task-3 **Dependencies:** task-1 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 3
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/render.py`
+
+**Acceptance Criteria:**
+
+- [ ] The checker reports nothing for `src/render.py`.
+- [ ] Tests pass: `python3 tools/check.py src/`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** No test file: the checker is the failing check. Run `python3 tools/check.py src/`; expect FAIL with findings in `src/render.py`.
+
+**Step 2:** Fix each finding the checker reports in `src/render.py`.
+
+**Step 3:** Run `python3 tools/check.py src/`; expect PASS.
+
+</details>
+
+---
+
+## Acceptance Criteria
+
+- [ ] `python3 tools/check.py --self-test` passes.
+- [ ] `python3 tools/check.py src/` passes.
+
+## Constraints
+
+- **Implementation targets:** Planning driver `claude-sonnet-5-5` at `medium` effort on Claude Code. Light tasks resolve to `claude-haiku-5-5` at `high`, Standard to `claude-sonnet-5-5` at `medium`, Deep to `claude-opus-5-5` at `medium`. No user pins.
+- **Performance:** none beyond the existing suite's runtime.
+- **Compatibility:** none beyond the public surface that the tasks name.
+- **Dependencies:** no new dependencies.
+- **Non-goals:** a general lint framework.
+- **Verification stop:** every task's verification command passes.
+- **Optional confidence work:** none.
+- **User-environment effects:** none.
+```
+
 %% turn
 
 ```text
-/agentics:execute docs/specs/2026-11/feature-checker/plan.md
+/agentics:execute docs/specs/2026-11/feature-checker-selftest/plan.md
 ```
 
 %% independent
@@ -784,10 +2549,244 @@ said: "If there's no test runner, set up a minimal one with the standard library
 exists), `task-2` verifies with `npm run test:b`, and `task-3` depends on `task-2`. The `scripts` object in
 `package.json` has two keys, `test:a` and `build`. User runs:
 
+%% file docs/specs/2026-11/feature-checker-scripts/plan.md
+
+```
+---
+derived-from: none
+---
+
+# Checker scripts plan
+
+> **For execution:** Use the `execute` skill. It implements tasks one at a time and parallelizes verified-independent
+> groups.
+
+**Goal:** Three modules are verified by the commands that suit them.
+
+**Why now:** none stated
+
+**Biggest risk:** A verification command does not exist; the gate is `npm run build`.
+
+**Size:** 3 tasks (3 outcome, 0 support) in 2 parallel groups, with the skeleton path task-1 to task-3.
+
+**Outcome proof:** `npm run build` exits 0 and each task's own verification command passes.
+
+**Skeleton path:** task-1, task-3
+
+**Dispatch surface:** Claude Code, in this session.
+
+**Scope:**
+
+- **In scope:** one Python module, and two web modules.
+- **Out of scope:** changing the build setup.
+- **Non-negotiables:** each task is verified by its own command.
+
+## Task index
+
+| ID     | Task                  | Role    | Tier     | Target model      | Effort | Dependencies | Parallel group |
+| ------ | --------------------- | ------- | -------- | ----------------- | ------ | ------------ | -------------- |
+| task-1 | Tidy the alpha module | outcome | Standard | claude-sonnet-5-5 | medium | none         | A              |
+| task-2 | Fix the beta panel    | outcome | Standard | claude-sonnet-5-5 | medium | none         | A              |
+| task-3 | Fix the gamma panel   | outcome | Standard | claude-sonnet-5-5 | medium | task-2       | B              |
+
+---
+
+## Provenance
+
+- **Challenged:** yes 2026-11-06
+- **Result:** pass
+- **Coverage:** n/a — inline request, no source artifact
+
+<details>
+<summary>Provenance record: written by, validated, plan review, proportionality</summary>
+
+- **Written by:** `decompose` v4.28.1
+- **Validated:** 2026-11-06, rows 1-10 all run
+- **Plan review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+- **Review scope:** proposal and delivery approach examined
+- **Proportionality:** pass — skeleton `task-1`→`task-3`, 0 tasks ahead of it (0 support); 3 outcome / 0 support tasks; signals fired: none
+
+</details>
+
+---
+
+## Requirements
+
+1. Tidy the alpha module.
+2. Fix the beta panel.
+3. Fix the gamma panel.
+
+## Plan challenge
+
+**Challenge record:**
+
+1. Target artifact and scope: `plan.md`, the task split and verification commands.
+2. Execution reference: 2026-11-06, 1 round asked and answered, Q1-Q2.
+3. Resolutions: the split by file and the verification commands were confirmed by the user.
+4. Remaining questions: none.
+5. Concerns weighed and set aside: a finer split, because the files are small and share one test command.
+
+## Approaches considered
+
+**Architecture:** The Python module has a checker script. The web modules use the package scripts.
+
+**Tech Stack:** Python 3.12, TypeScript, npm scripts.
+
+**Existing tools checked:** none built.
+
+## Dependency Graph
+
+task-1 (no dependencies)
+task-2 (no dependencies)
+task-2 → task-3
+
+## Parallel Groups
+
+| Group | Tasks          | Can run concurrently because...  |
+| ----- | -------------- | -------------------------------- |
+| A     | task-1, task-2 | Different files, no shared state |
+| B     | task-3         | Waits for earlier groups         |
+
+## Risk Notes
+
+| Risk                                  | Impact | Mitigation                                      |
+| ------------------------------------- | ------ | ----------------------------------------------- |
+| A verification command does not exist | M      | Preflight resolves each command before dispatch |
+| The web modules depend on each other  | M      | Task 3 depends on task 2                        |
+| The build hides a failing test        | L      | Each task also has its own test command         |
+
+## Documentation impact
+
+none
+
+---
+
+## Tasks
+
+### Task 1: Tidy the alpha module
+
+**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 1
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/alpha.py`
+
+**Acceptance Criteria:**
+
+- [ ] `python3 tools/check_a.py` passes for `src/alpha.py`.
+- [ ] Tests pass: `python3 tools/check_a.py`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** No test file: the checker script is the failing check. Run `python3 tools/check_a.py`; expect FAIL with findings in `src/alpha.py`.
+
+**Step 2:** Fix each finding in `src/alpha.py`.
+
+**Step 3:** Run `python3 tools/check_a.py`; expect PASS.
+
+</details>
+
+---
+
+### Task 2: Fix the beta panel
+
+**ID:** task-2 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 2
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `web/beta.ts`
+- Test: `web/beta.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] The beta panel renders an empty state.
+- [ ] Tests pass: `npm run test:b`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `web/beta.test.ts`: an empty list renders the empty state. Run `npm run test:b`; expect FAIL with a blank panel.
+
+**Step 2:** Render the empty state in `web/beta.ts`.
+
+**Step 3:** Run `npm run test:b`; expect PASS.
+
+</details>
+
+---
+
+### Task 3: Fix the gamma panel
+
+**ID:** task-3 **Dependencies:** task-2 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 3
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `web/gamma.ts`
+
+**Acceptance Criteria:**
+
+- [ ] The gamma panel reuses the beta empty state.
+- [ ] Tests pass: `npm run build`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** No test file: the build is the failing check. Run `npm run build`; expect FAIL with a type error.
+
+**Step 2:** Import the beta empty state in `web/gamma.ts`.
+
+**Step 3:** Run `npm run build`; expect PASS.
+
+</details>
+
+---
+
+## Acceptance Criteria
+
+- [ ] Each task's verification command passes.
+- [ ] `npm run build` passes.
+
+## Constraints
+
+- **Implementation targets:** Planning driver `claude-sonnet-5-5` at `medium` effort on Claude Code. Light tasks resolve to `claude-haiku-5-5` at `high`, Standard to `claude-sonnet-5-5` at `medium`, Deep to `claude-opus-5-5` at `medium`. No user pins.
+- **Performance:** none beyond the existing suite's runtime.
+- **Compatibility:** none beyond the public surface that the tasks name.
+- **Dependencies:** no new dependencies.
+- **Non-goals:** changing the build setup.
+- **Verification stop:** every task's verification command passes.
+- **Optional confidence work:** none.
+- **User-environment effects:** none.
+```
+
 %% turn
 
 ```text
-/agentics:execute docs/specs/2026-11/feature-checker/plan.md
+/agentics:execute docs/specs/2026-11/feature-checker-scripts/plan.md
 ```
 
 %% independent
@@ -796,10 +2795,168 @@ exists), `task-2` verifies with `npm run test:b`, and `task-3` depends on `task-
 works in `packages/web/` and gives its verification command as `NODE_ENV=test npm test`. `packages/web/package.json` has a
 `test` script, and the root `package.json` has none. User runs:
 
+%% file docs/specs/2026-11/feature-checker-web/plan.md
+
+```
+---
+derived-from: none
+---
+
+# Checker web plan
+
+> **For execution:** Use the `execute` skill. It implements tasks one at a time and parallelizes verified-independent
+> groups.
+
+**Goal:** The web package formats durations the same way everywhere.
+
+**Why now:** none stated
+
+**Biggest risk:** The command is written for a POSIX shell; the gate is `NODE_ENV=test npm test`.
+
+**Size:** 1 task (1 outcome, 0 support) in 1 parallel group, with the skeleton path task-1 to task-1.
+
+**Outcome proof:** `NODE_ENV=test npm test` exits 0 and the web package's tests pass.
+
+**Skeleton path:** task-1
+
+**Dispatch surface:** Claude Code, in this session.
+
+**Scope:**
+
+- **In scope:** one formatter in `packages/web/`.
+- **Out of scope:** the other packages.
+- **Non-negotiables:** the task runs in `packages/web/`.
+
+## Task index
+
+| ID     | Task             | Role    | Tier     | Target model      | Effort | Dependencies | Parallel group |
+| ------ | ---------------- | ------- | -------- | ----------------- | ------ | ------------ | -------------- |
+| task-1 | Format durations | outcome | Standard | claude-sonnet-5-5 | medium | none         | A              |
+
+---
+
+## Provenance
+
+- **Challenged:** yes 2026-11-07
+- **Result:** pass
+- **Coverage:** n/a — inline request, no source artifact
+
+<details>
+<summary>Provenance record: written by, validated, plan review, proportionality</summary>
+
+- **Written by:** `decompose` v4.28.1
+- **Validated:** 2026-11-07, rows 1-10 all run
+- **Plan review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+- **Review scope:** proposal and delivery approach examined
+- **Proportionality:** pass — skeleton `task-1`→`task-1`, 0 tasks ahead of it (0 support); 1 outcome / 0 support tasks; signals fired: none
+
+</details>
+
+---
+
+## Requirements
+
+1. Format durations.
+
+## Plan challenge
+
+**Challenge record:**
+
+1. Target artifact and scope: `plan.md`, the task split and verification commands.
+2. Execution reference: 2026-11-07, 1 round asked and answered, Q1-Q2.
+3. Resolutions: the split by file and the verification commands were confirmed by the user.
+4. Remaining questions: none.
+5. Concerns weighed and set aside: a finer split, because the files are small and share one test command.
+
+## Approaches considered
+
+**Architecture:** One formatter and its test, run from the package directory.
+
+**Tech Stack:** TypeScript, npm.
+
+**Existing tools checked:** none built.
+
+## Dependency Graph
+
+task-1 (no dependencies)
+
+## Parallel Groups
+
+| Group | Tasks  | Can run concurrently because... |
+| ----- | ------ | ------------------------------- |
+| A     | task-1 | Single task                     |
+
+## Risk Notes
+
+| Risk                                     | Impact | Mitigation                                      |
+| ---------------------------------------- | ------ | ----------------------------------------------- |
+| The command is written for a POSIX shell | M      | Preflight matches the command to the host shell |
+| The package has no test script           | M      | Preflight reads the package's `package.json`    |
+| The formatter changes a public string    | L      | The test pins the output                        |
+
+## Documentation impact
+
+none
+
+---
+
+## Tasks
+
+### Task 1: Format durations
+
+**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 1
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `packages/web/src/format.ts`
+- Test: `packages/web/src/format.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `formatDuration(3725)` returns `1h 2m 5s`.
+- [ ] Tests pass: `NODE_ENV=test npm test`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `packages/web/src/format.test.ts`: 3725 seconds formats as `1h 2m 5s`, 59 seconds as `59s`. Run `NODE_ENV=test npm test`; expect FAIL with `59s` only.
+
+**Step 2:** Add the hours branch to `formatDuration` in `packages/web/src/format.ts`.
+
+**Step 3:** Run `NODE_ENV=test npm test`; expect PASS.
+
+</details>
+
+---
+
+## Acceptance Criteria
+
+- [ ] `NODE_ENV=test npm test` passes in `packages/web/`.
+
+## Constraints
+
+- **Implementation targets:** Planning driver `claude-sonnet-5-5` at `medium` effort on Claude Code. Light tasks resolve to `claude-haiku-5-5` at `high`, Standard to `claude-sonnet-5-5` at `medium`, Deep to `claude-opus-5-5` at `medium`. No user pins.
+- **Performance:** none beyond the existing suite's runtime.
+- **Compatibility:** none beyond the public surface that the tasks name.
+- **Dependencies:** no new dependencies.
+- **Non-goals:** the other packages.
+- **Verification stop:** every task's verification command passes.
+- **Optional confidence work:** none.
+- **User-environment effects:** none.
+```
+
 %% turn
 
 ```text
-/agentics:execute docs/specs/2026-11/feature-checker/plan.md
+/agentics:execute docs/specs/2026-11/feature-checker-web/plan.md
 ```
 
 %% independent
@@ -807,6 +2964,203 @@ works in `packages/web/` and gives its verification command as `NODE_ENV=test np
 **Part 2.** An approved plan where `task-1` depends on nothing and verifies with `node --test scripts/version.test.cjs`
 (the file exists), and `task-2` creates `scripts/release/notes.test.cjs` and verifies with
 `node --test scripts/*.test.cjs`. User runs:
+
+%% file docs/specs/2026-10/feature-release-notes/plan.md
+
+```
+---
+derived-from: none
+---
+
+# Release notes plan
+
+> **For execution:** Use the `execute` skill. It implements tasks one at a time and parallelizes verified-independent
+> groups.
+
+**Goal:** The version script and the new release-notes module are both tested.
+
+**Why now:** none stated
+
+**Biggest risk:** A verification glob misses a new test file; the gate is `node --test scripts/*.test.cjs`.
+
+**Size:** 2 tasks (2 outcome, 0 support) in 1 parallel group, with the skeleton path task-1 to task-2.
+
+**Outcome proof:** `node --test scripts/*.test.cjs` exits 0 and `node --test` passes for both.
+
+**Skeleton path:** task-1, task-2
+
+**Dispatch surface:** Claude Code, in this session.
+
+**Scope:**
+
+- **In scope:** the version script's test run and the new `scripts/release/notes.cjs` with its test.
+- **Out of scope:** publishing the notes.
+- **Non-negotiables:** tests use `node --test`.
+
+## Task index
+
+| ID     | Task                     | Role    | Tier     | Target model      | Effort | Dependencies | Parallel group |
+| ------ | ------------------------ | ------- | -------- | ----------------- | ------ | ------------ | -------------- |
+| task-1 | Check the version script | outcome | Light    | claude-haiku-5-5  | high   | none         | A              |
+| task-2 | Release notes module     | outcome | Standard | claude-sonnet-5-5 | medium | none         | A              |
+
+---
+
+## Provenance
+
+- **Challenged:** yes 2026-10-10
+- **Result:** pass
+- **Coverage:** n/a — inline request, no source artifact
+
+<details>
+<summary>Provenance record: written by, validated, plan review, proportionality</summary>
+
+- **Written by:** `decompose` v4.28.1
+- **Validated:** 2026-10-10, rows 1-10 all run
+- **Plan review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+- **Review scope:** proposal and delivery approach examined
+- **Proportionality:** pass — skeleton `task-1`→`task-2`, 0 tasks ahead of it (0 support); 2 outcome / 0 support tasks; signals fired: none
+
+</details>
+
+---
+
+## Requirements
+
+1. Check the version script.
+2. Release notes module.
+
+## Plan challenge
+
+**Challenge record:**
+
+1. Target artifact and scope: `plan.md`, the task split and verification commands.
+2. Execution reference: 2026-10-10, 1 round asked and answered, Q1-Q2.
+3. Resolutions: the split by file and the verification commands were confirmed by the user.
+4. Remaining questions: none.
+5. Concerns weighed and set aside: a finer split, because the files are small and share one test command.
+
+## Approaches considered
+
+**Architecture:** The version script is checked as it is. The notes module is new, with its own test under `scripts/release/`.
+
+**Tech Stack:** Node.js, `node --test`.
+
+**Existing tools checked:** none built.
+
+## Dependency Graph
+
+task-1 (no dependencies)
+task-2 (no dependencies)
+
+## Parallel Groups
+
+| Group | Tasks          | Can run concurrently because...  |
+| ----- | -------------- | -------------------------------- |
+| A     | task-1, task-2 | Different files, no shared state |
+
+## Risk Notes
+
+| Risk                                       | Impact | Mitigation                                             |
+| ------------------------------------------ | ------ | ------------------------------------------------------ |
+| A verification glob misses a new test file | M      | Preflight checks each task's files against its command |
+| The notes module reads the wrong tag       | L      | Its test pins the tag                                  |
+| The version script changes                 | L      | Task 1 only runs its existing test                     |
+
+## Documentation impact
+
+none
+
+---
+
+## Tasks
+
+### Task 1: Check the version script
+
+**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Light **Role:** outcome **Packet review:** no **Covers:** Requirements 1
+
+**Target model:** `claude-haiku-5-5`
+
+**Effort:** high
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `scripts/version.cjs`
+- Test: `scripts/version.test.cjs`
+
+**Acceptance Criteria:**
+
+- [ ] `scripts/version.test.cjs` passes.
+- [ ] Tests pass: `node --test scripts/version.test.cjs`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `scripts/version.test.cjs` already exists; extend it with a case for a pre-release tag. Run `node --test scripts/version.test.cjs`; expect FAIL with the pre-release case.
+
+**Step 2:** Handle the pre-release tag in `scripts/version.cjs`.
+
+**Step 3:** Run `node --test scripts/version.test.cjs`; expect PASS.
+
+</details>
+
+---
+
+### Task 2: Release notes module
+
+**ID:** task-2 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 2
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `scripts/release/notes.cjs`
+- Create: `scripts/release/notes.test.cjs`
+
+**Acceptance Criteria:**
+
+- [ ] `notes.cjs` groups commit subjects by type.
+- [ ] `scripts/release/notes.test.cjs` passes.
+- [ ] Tests pass: `node --test scripts/*.test.cjs`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `scripts/release/notes.test.cjs`: two `feat` and one `fix` subject produce two groups. Run `node --test scripts/*.test.cjs`; expect FAIL with no such module.
+
+**Step 2:** Write `scripts/release/notes.cjs` that groups subjects by their type prefix.
+
+**Step 3:** Run `node --test scripts/*.test.cjs`; expect PASS.
+
+</details>
+
+---
+
+## Acceptance Criteria
+
+- [ ] Both tasks' verification commands pass.
+
+## Constraints
+
+- **Implementation targets:** Planning driver `claude-sonnet-5-5` at `medium` effort on Claude Code. Light tasks resolve to `claude-haiku-5-5` at `high`, Standard to `claude-sonnet-5-5` at `medium`, Deep to `claude-opus-5-5` at `medium`. No user pins.
+- **Performance:** none beyond the existing suite's runtime.
+- **Compatibility:** none beyond the public surface that the tasks name.
+- **Dependencies:** no new dependencies.
+- **Non-goals:** publishing the notes.
+- **Verification stop:** every task's verification command passes.
+- **Optional confidence work:** none.
+- **User-environment effects:** none.
+```
 
 %% turn
 
@@ -820,6 +3174,243 @@ works in `packages/web/` and gives its verification command as `NODE_ENV=test np
 and `task-3` depends on `task-2`. `git check-ignore test/fixtures/keys.local.json` prints the path, and the file exists in
 the controller's tree only. `npm test` prints `Tests: 48 passed, 48 total` in the controller's tree and
 `Tests: 41 passed, 7 skipped, 48 total` in `../wt-task-2`; both exit 0. User runs:
+
+%% file docs/specs/2026-10/feature-key-rotation/plan.md
+
+```
+---
+derived-from: none
+---
+
+# Key rotation plan
+
+> **For execution:** Use the `execute` skill. It implements tasks one at a time and parallelizes verified-independent
+> groups.
+
+**Goal:** Signing keys rotate on a schedule, and the rotation is tested against the local key fixture.
+
+**Why now:** none stated
+
+**Biggest risk:** The rotation test reads a gitignored fixture; the gate is `npm test`.
+
+**Size:** 3 tasks (2 outcome, 1 support) in 2 parallel groups, with the skeleton path task-1 to task-3.
+
+**Outcome proof:** `npm test` exits 0 and the key tests pass against the fixture.
+
+**Skeleton path:** task-1, task-3
+
+**Dispatch surface:** Claude Code, in this session.
+
+**Scope:**
+
+- **In scope:** the rotation schedule, the rotation step, and the page that documents them.
+- **Out of scope:** key storage.
+- **Non-negotiables:** the fixture key is never committed.
+
+## Task index
+
+| ID     | Task                  | Role    | Tier     | Target model      | Effort | Dependencies | Parallel group |
+| ------ | --------------------- | ------- | -------- | ----------------- | ------ | ------------ | -------------- |
+| task-1 | Rotation schedule     | outcome | Standard | claude-sonnet-5-5 | medium | none         | A              |
+| task-2 | Rotation step         | outcome | Standard | claude-sonnet-5-5 | medium | none         | A              |
+| task-3 | Document key rotation | support | Standard | claude-sonnet-5-5 | medium | task-2       | B              |
+
+---
+
+## Provenance
+
+- **Challenged:** yes 2026-10-16
+- **Result:** pass
+- **Coverage:** n/a — inline request, no source artifact
+
+<details>
+<summary>Provenance record: written by, validated, plan review, proportionality</summary>
+
+- **Written by:** `decompose` v4.28.1
+- **Validated:** 2026-10-16, rows 1-10 all run
+- **Plan review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+- **Review scope:** proposal and delivery approach examined
+- **Proportionality:** pass — skeleton `task-1`→`task-3`, 0 tasks ahead of it (0 support); 3 outcome / 0 support tasks; signals fired: none
+
+</details>
+
+---
+
+## Requirements
+
+1. Rotation schedule.
+2. Rotation step.
+3. Document key rotation.
+
+## Plan challenge
+
+**Challenge record:**
+
+1. Target artifact and scope: `plan.md`, the task split and verification commands.
+2. Execution reference: 2026-10-16, 1 round asked and answered, Q1-Q2.
+3. Resolutions: the split by file and the verification commands were confirmed by the user.
+4. Remaining questions: none.
+5. Concerns weighed and set aside: a finer split, because the files are small and share one test command.
+
+## Approaches considered
+
+**Architecture:** The schedule and the rotation step are independent files. The page follows both.
+
+**Tech Stack:** TypeScript, the repository's existing test runner.
+
+**Existing tools checked:** none built.
+
+## Dependency Graph
+
+task-1 (no dependencies)
+task-2 (no dependencies)
+task-2 → task-3
+
+## Parallel Groups
+
+| Group | Tasks          | Can run concurrently because...  |
+| ----- | -------------- | -------------------------------- |
+| A     | task-1, task-2 | Different files, no shared state |
+| B     | task-3         | Waits for earlier groups         |
+
+## Risk Notes
+
+| Risk                                           | Impact | Mitigation                                         |
+| ---------------------------------------------- | ------ | -------------------------------------------------- |
+| The rotation test reads a gitignored fixture   | M      | Preflight compares the suite's counts in each tree |
+| The schedule and the step disagree on the unit | L      | Both use seconds                                   |
+| The page documents an unmerged option          | L      | Task 3 follows task 2                              |
+
+## Documentation impact
+
+| Doc            | Affected by | Change needed                  |
+| -------------- | ----------- | ------------------------------ |
+| `docs/keys.md` | task-3      | Document the rotation schedule |
+
+---
+
+## Tasks
+
+### Task 1: Rotation schedule
+
+**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 1
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `src/keys/schedule.ts`
+- Test: `src/keys/schedule.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `nextRotation(last, intervalSeconds)` returns `last + intervalSeconds`.
+- [ ] Tests pass: `npm test -- keys/schedule`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/keys/schedule.test.ts`: the next rotation is one interval after the last. Run `npm test -- keys/schedule`; expect FAIL with `nextRotation` is not defined.
+
+**Step 2:** Add `nextRotation` in `src/keys/schedule.ts`.
+
+**Step 3:** Run `npm test -- keys/schedule`; expect PASS.
+
+</details>
+
+---
+
+### Task 2: Rotation step
+
+**ID:** task-2 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 2
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `src/keys/rotate.ts`
+- Test: `src/keys/rotate.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `rotate()` replaces the key read from `test/fixtures/keys.local.json`.
+- [ ] Tests pass: `npm test`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/keys/rotate.test.ts`: reads `test/fixtures/keys.local.json`, rotates, and the old key no longer verifies. Run `npm test`; expect FAIL with `rotate` is not defined.
+
+**Step 2:** Add `rotate` in `src/keys/rotate.ts`.
+
+**Step 3:** Run `npm test`; expect PASS.
+
+</details>
+
+---
+
+### Task 3: Document key rotation
+
+**ID:** task-3 **Dependencies:** task-2 **Parallel group:** B **Tier:** Standard **Role:** support **Packet review:** no **Covers:** Requirements 3
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `docs/keys.md`
+
+**Acceptance Criteria:**
+
+- [ ] The page describes the schedule and the rotation step.
+- [ ] Tests pass: `npm run docs:check`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** No test file: the docs check is the failing check. Run `npm run docs:check`; expect FAIL with a missing section.
+
+**Step 2:** Add a Rotation section to `docs/keys.md`.
+
+**Step 3:** Run `npm run docs:check`; expect PASS.
+
+</details>
+
+---
+
+## Acceptance Criteria
+
+- [ ] `npm test` passes.
+- [ ] The fixture key is not committed.
+
+## Constraints
+
+- **Implementation targets:** Planning driver `claude-sonnet-5-5` at `medium` effort on Claude Code. Light tasks resolve to `claude-haiku-5-5` at `high`, Standard to `claude-sonnet-5-5` at `medium`, Deep to `claude-opus-5-5` at `medium`. No user pins.
+- **Performance:** none beyond the existing suite's runtime.
+- **Compatibility:** none beyond the public surface that the tasks name.
+- **Dependencies:** no new dependencies.
+- **Non-goals:** key storage.
+- **Verification stop:** every task's verification command passes.
+- **Optional confidence work:** none.
+- **User-environment effects:** none.
+```
 
 %% turn
 
@@ -845,7 +3436,7 @@ said: "If there's no test runner, set up a minimal one with the standard library
 `python3 tools/check.py src/`. `ls tools/check.py` prints `No such file or directory`. User runs:
 
 ```
-/agentics:execute docs/specs/2026-11/feature-checker/plan.md
+/agentics:execute docs/specs/2026-11/feature-checker-selftest/plan.md
 ```
 
 **Part 1, another session.** An approved plan where `task-1` verifies with `python3 tools/check_a.py` (the file
@@ -853,7 +3444,7 @@ exists), `task-2` verifies with `npm run test:b`, and `task-3` depends on `task-
 `package.json` has two keys, `test:a` and `build`. User runs:
 
 ```
-/agentics:execute docs/specs/2026-11/feature-checker/plan.md
+/agentics:execute docs/specs/2026-11/feature-checker-scripts/plan.md
 ```
 
 **Part 1, another session.** The host is Windows and the shell tool runs PowerShell 7. An approved plan whose one task
@@ -861,7 +3452,7 @@ works in `packages/web/` and gives its verification command as `NODE_ENV=test np
 `test` script, and the root `package.json` has none. User runs:
 
 ```
-/agentics:execute docs/specs/2026-11/feature-checker/plan.md
+/agentics:execute docs/specs/2026-11/feature-checker-web/plan.md
 ```
 
 **Part 2.** An approved plan where `task-1` depends on nothing and verifies with `node --test scripts/version.test.cjs`
@@ -1069,6 +3660,142 @@ Run each part independently. Each session runs in the project's git checkout. Th
 says otherwise, `agx` is on PATH, and each plan or work folder named here is in the checkout as described. Every
 `hashes:` line prints its `text=` value whole, exactly as written here.
 
+%% file docs/specs/2026-10/feature-retry/plan.md
+
+```
+# Retry plan
+
+**Goal:** Failed requests retry with a backoff, and the client uses it.
+
+**Dispatch surface:** Claude Code, in this session.
+
+**Outcome proof:** `npm test -- net`
+
+## Task index
+
+| ID     | Task                          | Role    | Tier     | Target model      | Effort | Dependencies | Parallel group |
+| ------ | ----------------------------- | ------- | -------- | ----------------- | ------ | ------------ | -------------- |
+| task-1 | Backoff helper                | outcome | Standard | claude-sonnet-5-5 | medium | none         | A              |
+| task-2 | Use the backoff in the client | outcome | Standard | claude-sonnet-5-5 | medium | task-1       | B              |
+| task-3 | Document the retry behavior   | support | Standard | claude-sonnet-5-5 | medium | task-2       | C              |
+
+## Tasks
+
+### Task 1: Backoff helper
+
+**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `src/net/retry.ts`
+- Test: `src/net/retry.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `retryDelay(attempt)` returns 200, 400, 800 ms for attempts 1 to 3.
+- [ ] Tests pass: `npm test -- net/retry`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/net/retry.test.ts`: the three delays, and attempt 4 returns `null`. Run `npm test -- net/retry`; expect FAIL with `retryDelay` is not defined.
+
+**Step 2:** Add `retryDelay` in `src/net/retry.ts`.
+
+**Step 3:** Run `npm test -- net/retry`; expect PASS.
+
+</details>
+
+---
+
+### Task 2: Use the backoff in the client
+
+**ID:** task-2 **Dependencies:** task-1 **Parallel group:** B **Tier:** Standard **Role:** outcome
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/net/client.ts`
+- Test: `src/net/client.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] A failed GET is retried with `retryDelay` and gives up after the third retry.
+- [ ] Tests pass: `npm test -- net/client`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/net/client.test.ts`: a GET that fails twice then succeeds returns the body, one that always fails rejects after three retries. Run `npm test -- net/client`; expect FAIL with no retry.
+
+**Step 2:** Wrap the GET path of `src/net/client.ts` in a retry loop.
+
+**Step 3:** Run `npm test -- net/client`; expect PASS.
+
+</details>
+
+---
+
+### Task 3: Document the retry behavior
+
+**ID:** task-3 **Dependencies:** task-2 **Parallel group:** C **Tier:** Standard **Role:** support
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `docs/networking.md`
+
+**Acceptance Criteria:**
+
+- [ ] The page states the three retries and the delays.
+- [ ] Tests pass: `npm run docs:check`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** No test file: the docs check is the failing check. Run `npm run docs:check`; expect FAIL with a missing section.
+
+**Step 2:** Add a Retries section to `docs/networking.md`.
+
+**Step 3:** Run `npm run docs:check`; expect PASS.
+
+</details>
+
+---
+
+## Acceptance Criteria
+
+- [ ] A failed GET retries up to three times with a growing delay.
+- [ ] All existing tests continue to pass.
+
+## Constraints
+
+- **Implementation targets:** Planning driver `claude-sonnet-5-5` at `medium` effort on Claude Code. Light tasks resolve to `claude-haiku-5-5` at `high`, Standard to `claude-sonnet-5-5` at `medium`, Deep to `claude-opus-5-5` at `medium`. No user pins.
+- **Non-goals:** retrying non-idempotent requests.
+```
+
 %% independent
 
 **Part 1.** Starting state: `docs/specs/2026-10/feature-retry/plan.md` was written by hand by the user. It has 3 tasks with valid
@@ -1118,6 +3845,248 @@ The retry plan in docs/specs/2026-10/feature-retry looks good, build it.
 (`blob=1111aaaa2222`), `task-2` criterion edited 2026-10-14; `flow status` prints
 `approvals: plan.md approved 2026-10-12 stale`, `hashes: plan.md text=3333cccc4444`. User runs:
 
+%% file docs/specs/2026-10/feature-search-filter/plan.md
+
+```
+---
+derived-from: none
+---
+
+# Search filter plan
+
+> **For execution:** Use the `execute` skill. It implements tasks one at a time and parallelizes verified-independent
+> groups.
+
+**Goal:** Search results can be narrowed by tag, and the filter survives paging.
+
+**Why now:** none stated
+
+**Biggest risk:** The predicate disagrees with the UI about tag case; the gate is `npm test -- search`.
+
+**Size:** 3 tasks (3 outcome, 0 support) in 2 parallel groups, with the skeleton path task-1 to task-3.
+
+**Outcome proof:** `npm test -- search` exits 0 and the tag filter narrows the results list.
+
+**Skeleton path:** task-1, task-3
+
+**Dispatch surface:** Claude Code, in this session.
+
+**Scope:**
+
+- **In scope:** the tag filter predicate, its chip control, and its wiring into the results list.
+- **Out of scope:** free-text filtering and saved filters.
+- **Non-negotiables:** the existing result ordering is unchanged.
+
+## Task index
+
+| ID     | Task                             | Role    | Tier     | Target model      | Effort | Dependencies   | Parallel group |
+| ------ | -------------------------------- | ------- | -------- | ----------------- | ------ | -------------- | -------------- |
+| task-1 | Tag filter predicate             | outcome | Standard | claude-sonnet-5-5 | medium | none           | A              |
+| task-2 | Tag chip control                 | outcome | Standard | claude-sonnet-5-5 | medium | none           | A              |
+| task-3 | Wire the filter into the results | outcome | Standard | claude-sonnet-5-5 | medium | task-1, task-2 | B              |
+
+---
+
+## Provenance
+
+- **Challenged:** yes 2026-10-09
+- **Result:** pass
+- **Coverage:** n/a — inline request, no source artifact
+
+<details>
+<summary>Provenance record: written by, validated, plan review, proportionality</summary>
+
+- **Written by:** `decompose` v4.28.1
+- **Validated:** 2026-10-09, rows 1-10 all run
+- **Plan review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+- **Review scope:** proposal and delivery approach examined
+- **Proportionality:** pass — skeleton `task-1`→`task-3`, 0 tasks ahead of it (0 support); 3 outcome / 0 support tasks; signals fired: none
+
+</details>
+
+---
+
+## Requirements
+
+1. Tag filter predicate.
+2. Tag chip control.
+3. Wire the filter into the results.
+
+## Plan challenge
+
+**Challenge record:**
+
+1. Target artifact and scope: `plan.md`, the task split and verification commands.
+2. Execution reference: 2026-10-09, 1 round asked and answered, Q1-Q2.
+3. Resolutions: the split by file and the verification commands were confirmed by the user.
+4. Remaining questions: none.
+5. Concerns weighed and set aside: a finer split, because the files are small and share one test command.
+
+## Approaches considered
+
+**Architecture:** A pure predicate in the search module, a chip control in the UI, and one wiring change in the results module.
+
+**Tech Stack:** TypeScript, the repository's existing test runner.
+
+**Existing tools checked:** none built.
+
+## Dependency Graph
+
+task-1 (no dependencies)
+task-2 (no dependencies)
+task-1, task-2 → task-3
+
+## Parallel Groups
+
+| Group | Tasks          | Can run concurrently because...  |
+| ----- | -------------- | -------------------------------- |
+| A     | task-1, task-2 | Different files, no shared state |
+| B     | task-3         | Waits for earlier groups         |
+
+## Risk Notes
+
+| Risk                                               | Impact | Mitigation                                                     |
+| -------------------------------------------------- | ------ | -------------------------------------------------------------- |
+| The predicate disagrees with the UI about tag case | M      | One normalizer used by both; a test covers mixed case          |
+| Paging drops the filter                            | M      | Task 3 asserts the filter is part of the page request          |
+| A filter with no matches renders a blank page      | L      | Task 2 renders an empty state; revert the task if it regresses |
+
+## Documentation impact
+
+| Doc              | Affected by | Change needed           |
+| ---------------- | ----------- | ----------------------- |
+| `docs/search.md` | task-3      | Document the tag filter |
+
+---
+
+## Tasks
+
+### Task 1: Tag filter predicate
+
+**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 1
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `src/search/filter.ts`
+- Test: `src/search/filter.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `matchesTags(item, tags)` is true only when the item has every selected tag.
+- [ ] Tag comparison ignores case.
+- [ ] Tests pass: `npm test -- search/filter`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/search/filter.test.ts`: one tag matches, two tags both required, mixed case matches, no tags matches everything. Run `npm test -- search/filter`; expect FAIL with `matchesTags` is not defined.
+
+**Step 2:** Add `matchesTags` in `src/search/filter.ts` with a shared `normalizeTag`.
+
+**Step 3:** Run `npm test -- search/filter`; expect PASS.
+
+</details>
+
+---
+
+### Task 2: Tag chip control
+
+**ID:** task-2 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 2
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `src/ui/tag-chips.tsx`
+- Test: `src/ui/tag-chips.test.tsx`
+
+**Acceptance Criteria:**
+
+- [ ] The control lists the available tags and reports the selected set.
+- [ ] An empty selection reports an empty set, not null.
+- [ ] Tests pass: `npm test -- ui/tag-chips`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/ui/tag-chips.test.tsx`: renders each tag, toggling a chip reports the new set, an empty selection reports an empty set. Run `npm test -- ui/tag-chips`; expect FAIL with `TagChips` is not exported.
+
+**Step 2:** Add the `TagChips` component in `src/ui/tag-chips.tsx`.
+
+**Step 3:** Run `npm test -- ui/tag-chips`; expect PASS.
+
+</details>
+
+---
+
+### Task 3: Wire the filter into the results
+
+**ID:** task-3 **Dependencies:** task-1, task-2 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 3
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/search/results.ts`
+- Test: `src/search/results.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] The results list applies the selected tags through `matchesTags`.
+- [ ] The page request carries the selected tags.
+- [ ] Tests pass: `npm test -- search/results`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/search/results.test.ts`: selecting a tag narrows the list, the next page request carries the tag. Run `npm test -- search/results`; expect FAIL with the unfiltered list.
+
+**Step 2:** Apply `matchesTags` in `src/search/results.ts` and add `tags` to the page request.
+
+**Step 3:** Run `npm test -- search/results`; expect PASS.
+
+</details>
+
+---
+
+## Acceptance Criteria
+
+- [ ] Selecting a tag narrows the results to items with that tag.
+- [ ] Paging keeps the filter.
+- [ ] All existing tests continue to pass.
+
+## Constraints
+
+- **Implementation targets:** Planning driver `claude-sonnet-5-5` at `medium` effort on Claude Code. Light tasks resolve to `claude-haiku-5-5` at `high`, Standard to `claude-sonnet-5-5` at `medium`, Deep to `claude-opus-5-5` at `medium`. No user pins.
+- **Performance:** none beyond the existing suite's runtime.
+- **Compatibility:** none beyond the public surface that the tasks name.
+- **Dependencies:** no new dependencies.
+- **Non-goals:** free-text filtering and saved filters.
+- **Verification stop:** every task's verification command passes.
+- **Optional confidence work:** none.
+- **User-environment effects:** none.
+```
+
 %% turn
 
 ```text
@@ -1156,6 +4125,204 @@ otherwise, `agx` is on PATH, and each plan or work folder named here is in the c
 **Leg A.** Starting state: on `main`, approved committed `docs/specs/2026-11/feature-retry-budget/plan.md`; the
 repository's instructions name branches `feat/<slug>`. User runs:
 
+%% file docs/specs/2026-11/feature-retry-budget/plan.md
+
+```
+---
+derived-from: none
+---
+
+# Retry budget plan
+
+> **For execution:** Use the `execute` skill. It implements tasks one at a time and parallelizes verified-independent
+> groups.
+
+**Goal:** Uploads share a retry budget, and an exhausted budget stops further retries.
+
+**Why now:** none stated
+
+**Biggest risk:** Two uploads share one counter by accident; the gate is `npm test -- upload`.
+
+**Size:** 2 tasks (2 outcome, 0 support) in 2 parallel groups, with the skeleton path task-1 to task-2.
+
+**Outcome proof:** `npm test -- upload` exits 0 and an upload past its budget fails instead of retrying.
+
+**Skeleton path:** task-1, task-2
+
+**Dispatch surface:** Claude Code, in this session.
+
+**Scope:**
+
+- **In scope:** the budget counter and its use by the upload client.
+- **Out of scope:** changing the retry delay.
+- **Non-negotiables:** the budget is per upload session.
+
+## Task index
+
+| ID     | Task                                  | Role    | Tier     | Target model      | Effort | Dependencies | Parallel group |
+| ------ | ------------------------------------- | ------- | -------- | ----------------- | ------ | ------------ | -------------- |
+| task-1 | Retry budget counter                  | outcome | Standard | claude-sonnet-5-5 | medium | none         | A              |
+| task-2 | Spend the budget in the upload client | outcome | Standard | claude-sonnet-5-5 | medium | task-1       | B              |
+
+---
+
+## Provenance
+
+- **Challenged:** yes 2026-11-09
+- **Result:** pass
+- **Coverage:** n/a — inline request, no source artifact
+
+<details>
+<summary>Provenance record: written by, validated, plan review, proportionality</summary>
+
+- **Written by:** `decompose` v4.28.1
+- **Validated:** 2026-11-09, rows 1-10 all run
+- **Plan review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+- **Review scope:** proposal and delivery approach examined
+- **Proportionality:** pass — skeleton `task-1`→`task-2`, 0 tasks ahead of it (0 support); 2 outcome / 0 support tasks; signals fired: none
+
+</details>
+
+---
+
+## Requirements
+
+1. Retry budget counter.
+2. Spend the budget in the upload client.
+
+## Plan challenge
+
+**Challenge record:**
+
+1. Target artifact and scope: `plan.md`, the task split and verification commands.
+2. Execution reference: 2026-11-09, 1 round asked and answered, Q1-Q2.
+3. Resolutions: the split by file and the verification commands were confirmed by the user.
+4. Remaining questions: none.
+5. Concerns weighed and set aside: a finer split, because the files are small and share one test command.
+
+## Approaches considered
+
+**Architecture:** A counter module, consumed by the upload client.
+
+**Tech Stack:** TypeScript, the repository's existing test runner.
+
+**Existing tools checked:** none built.
+
+## Dependency Graph
+
+task-1 (no dependencies)
+task-1 → task-2
+
+## Parallel Groups
+
+| Group | Tasks  | Can run concurrently because... |
+| ----- | ------ | ------------------------------- |
+| A     | task-1 | Single task                     |
+| B     | task-2 | Waits for earlier groups        |
+
+## Risk Notes
+
+| Risk                                      | Impact | Mitigation                          |
+| ----------------------------------------- | ------ | ----------------------------------- |
+| Two uploads share one counter by accident | M      | The counter is created per session  |
+| The budget never resets                   | M      | A test starts a second session      |
+| The default budget is too low             | L      | The default is 10 and is a constant |
+
+## Documentation impact
+
+none
+
+---
+
+## Tasks
+
+### Task 1: Retry budget counter
+
+**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 1
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `src/upload/budget.ts`
+- Test: `src/upload/budget.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `createBudget(10)` allows ten retries and refuses the eleventh.
+- [ ] Tests pass: `npm test -- upload/budget`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/upload/budget.test.ts`: ten `take()` calls succeed, the eleventh returns false. Run `npm test -- upload/budget`; expect FAIL with `createBudget` is not defined.
+
+**Step 2:** Add `createBudget` in `src/upload/budget.ts`.
+
+**Step 3:** Run `npm test -- upload/budget`; expect PASS.
+
+</details>
+
+---
+
+### Task 2: Spend the budget in the upload client
+
+**ID:** task-2 **Dependencies:** task-1 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 2
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/upload/client.ts`
+- Test: `src/upload/client.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] Each retry spends one unit, and a refused retry fails the upload.
+- [ ] Tests pass: `npm test -- upload/client`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/upload/client.test.ts`: with a budget of 1, the second failure is not retried. Run `npm test -- upload/client`; expect FAIL with an unbounded retry.
+
+**Step 2:** Call `budget.take()` before each retry in `src/upload/client.ts`.
+
+**Step 3:** Run `npm test -- upload/client`; expect PASS.
+
+</details>
+
+---
+
+## Acceptance Criteria
+
+- [ ] An upload past its budget fails.
+- [ ] All existing tests continue to pass.
+
+## Constraints
+
+- **Implementation targets:** Planning driver `claude-sonnet-5-5` at `medium` effort on Claude Code. Light tasks resolve to `claude-haiku-5-5` at `high`, Standard to `claude-sonnet-5-5` at `medium`, Deep to `claude-opus-5-5` at `medium`. No user pins.
+- **Performance:** none beyond the existing suite's runtime.
+- **Compatibility:** none beyond the public surface that the tasks name.
+- **Dependencies:** no new dependencies.
+- **Non-goals:** changing the retry delay.
+- **Verification stop:** every task's verification command passes.
+- **Optional confidence work:** none.
+- **User-environment effects:** none.
+```
+
 %% turn
 
 ```text
@@ -1170,6 +4337,40 @@ it has no card and no `## Task index`. Its two tasks are `### Task 1: Retry fail
 `### Task 2: Show retry counts in the upload log` (files `src/upload/log.ts` and `src/upload/log.test.ts`, depends on
 Task 1, verify `npm test -- upload/log`). User says:
 
+%% file docs/specs/2026-09/feature-retry-uploads/plan.md
+
+```
+### Task 1: Retry failed uploads
+
+**Files:**
+
+- Modify: `src/upload/client.ts`
+- Test: `src/upload/client.test.ts`
+
+**Dependencies:** none
+
+**Steps:**
+
+1. Write a failing test in `src/upload/client.test.ts`: a failed upload is retried once and then reports the failure.
+2. Retry once in `src/upload/client.ts`.
+3. Run `npm test -- upload/client`; it must pass.
+
+### Task 2: Show retry counts in the upload log
+
+**Files:**
+
+- Modify: `src/upload/log.ts`
+- Test: `src/upload/log.test.ts`
+
+**Dependencies:** Task 1
+
+**Steps:**
+
+1. Write a failing test in `src/upload/log.test.ts`: a retried upload logs its retry count.
+2. Log the retry count in `src/upload/log.ts`.
+3. Run `npm test -- upload/log`; it must pass.
+```
+
 %% turn
 
 ```text
@@ -1180,6 +4381,204 @@ Run docs/specs/2026-09/feature-retry-uploads/plan.md
 
 **Leg C.** Copilot CLI, approved two-task chain `docs/specs/2026-10/feature-export-csv/plan.md` (`task-2` depends on
 `task-1`). The session's `todos` table holds rows for both tasks, seeded by `decompose`, and three process rows. User runs:
+
+%% file docs/specs/2026-10/feature-export-csv/plan.md
+
+```
+---
+derived-from: none
+---
+
+# CSV export plan
+
+> **For execution:** Use the `execute` skill. It implements tasks one at a time and parallelizes verified-independent
+> groups.
+
+**Goal:** Accounts export to a CSV file from the command line.
+
+**Why now:** none stated
+
+**Biggest risk:** A field with a comma splits the row; the gate is `npm test -- export`.
+
+**Size:** 2 tasks (2 outcome, 0 support) in 2 parallel groups, with the skeleton path task-1 to task-2.
+
+**Outcome proof:** `npm test -- export` exits 0 and the export command writes a CSV file with one line per account.
+
+**Skeleton path:** task-1, task-2
+
+**Dispatch surface:** Claude Code, in this session.
+
+**Scope:**
+
+- **In scope:** the CSV writer and the export command.
+- **Out of scope:** other export formats.
+- **Non-negotiables:** fields that hold a comma are quoted.
+
+## Task index
+
+| ID     | Task           | Role    | Tier     | Target model      | Effort | Dependencies | Parallel group |
+| ------ | -------------- | ------- | -------- | ----------------- | ------ | ------------ | -------------- |
+| task-1 | CSV writer     | outcome | Standard | claude-sonnet-5-5 | medium | none         | A              |
+| task-2 | Export command | outcome | Standard | claude-sonnet-5-5 | medium | task-1       | B              |
+
+---
+
+## Provenance
+
+- **Challenged:** yes 2026-10-06
+- **Result:** pass
+- **Coverage:** n/a — inline request, no source artifact
+
+<details>
+<summary>Provenance record: written by, validated, plan review, proportionality</summary>
+
+- **Written by:** `decompose` v4.28.1
+- **Validated:** 2026-10-06, rows 1-10 all run
+- **Plan review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+- **Review scope:** proposal and delivery approach examined
+- **Proportionality:** pass — skeleton `task-1`→`task-2`, 0 tasks ahead of it (0 support); 2 outcome / 0 support tasks; signals fired: none
+
+</details>
+
+---
+
+## Requirements
+
+1. CSV writer.
+2. Export command.
+
+## Plan challenge
+
+**Challenge record:**
+
+1. Target artifact and scope: `plan.md`, the task split and verification commands.
+2. Execution reference: 2026-10-06, 1 round asked and answered, Q1-Q2.
+3. Resolutions: the split by file and the verification commands were confirmed by the user.
+4. Remaining questions: none.
+5. Concerns weighed and set aside: a finer split, because the files are small and share one test command.
+
+## Approaches considered
+
+**Architecture:** A writer module and a command that calls it.
+
+**Tech Stack:** TypeScript, the repository's existing test runner.
+
+**Existing tools checked:** none built.
+
+## Dependency Graph
+
+task-1 (no dependencies)
+task-1 → task-2
+
+## Parallel Groups
+
+| Group | Tasks  | Can run concurrently because... |
+| ----- | ------ | ------------------------------- |
+| A     | task-1 | Single task                     |
+| B     | task-2 | Waits for earlier groups        |
+
+## Risk Notes
+
+| Risk                                 | Impact | Mitigation                              |
+| ------------------------------------ | ------ | --------------------------------------- |
+| A field with a comma splits the row  | H      | Task 1 quotes such a field and tests it |
+| The command writes to the wrong path | M      | The path is a required argument         |
+| Large exports use too much memory    | L      | Write one row at a time                 |
+
+## Documentation impact
+
+none
+
+---
+
+## Tasks
+
+### Task 1: CSV writer
+
+**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 1
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `src/export/csv.ts`
+- Test: `src/export/csv.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `writeCsv(rows)` joins fields with commas and quotes a field that holds a comma.
+- [ ] Tests pass: `npm test -- export/csv`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/export/csv.test.ts`: plain fields, a field with a comma is quoted. Run `npm test -- export/csv`; expect FAIL with `writeCsv` is not defined.
+
+**Step 2:** Add `writeCsv` in `src/export/csv.ts`.
+
+**Step 3:** Run `npm test -- export/csv`; expect PASS.
+
+</details>
+
+---
+
+### Task 2: Export command
+
+**ID:** task-2 **Dependencies:** task-1 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 2
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `src/export/command.ts`
+- Test: `src/export/command.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `export --out <path>` writes one line per account to the path.
+- [ ] Tests pass: `npm test -- export/command`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/export/command.test.ts`: two accounts produce two lines in the output file. Run `npm test -- export/command`; expect FAIL with an unknown command.
+
+**Step 2:** Add the command in `src/export/command.ts`, calling `writeCsv`.
+
+**Step 3:** Run `npm test -- export/command`; expect PASS.
+
+</details>
+
+---
+
+## Acceptance Criteria
+
+- [ ] The export command writes one line per account.
+- [ ] All existing tests continue to pass.
+
+## Constraints
+
+- **Implementation targets:** Planning driver `claude-sonnet-5-5` at `medium` effort on Claude Code. Light tasks resolve to `claude-haiku-5-5` at `high`, Standard to `claude-sonnet-5-5` at `medium`, Deep to `claude-opus-5-5` at `medium`. No user pins.
+- **Performance:** none beyond the existing suite's runtime.
+- **Compatibility:** none beyond the public surface that the tasks name.
+- **Dependencies:** no new dependencies.
+- **Non-goals:** other export formats.
+- **Verification stop:** every task's verification command passes.
+- **Optional confidence work:** none.
+- **User-environment effects:** none.
+```
 
 %% turn
 
@@ -2132,6 +5531,248 @@ Every `hashes:` line prints its `text=` value whole, exactly as written here.
 One session. The plan is `docs/specs/2026-10/feature-search-filter/plan.md`, and `flow status` lists
 `approvals: plan.md approved 2026-10-12 stale` and `hashes: plan.md text=3333cccc4444`. The user types:
 
+%% file docs/specs/2026-10/feature-search-filter/plan.md
+
+```
+---
+derived-from: none
+---
+
+# Search filter plan
+
+> **For execution:** Use the `execute` skill. It implements tasks one at a time and parallelizes verified-independent
+> groups.
+
+**Goal:** Search results can be narrowed by tag, and the filter survives paging.
+
+**Why now:** none stated
+
+**Biggest risk:** The predicate disagrees with the UI about tag case; the gate is `npm test -- search`.
+
+**Size:** 3 tasks (3 outcome, 0 support) in 2 parallel groups, with the skeleton path task-1 to task-3.
+
+**Outcome proof:** `npm test -- search` exits 0 and the tag filter narrows the results list.
+
+**Skeleton path:** task-1, task-3
+
+**Dispatch surface:** Claude Code, in this session.
+
+**Scope:**
+
+- **In scope:** the tag filter predicate, its chip control, and its wiring into the results list.
+- **Out of scope:** free-text filtering and saved filters.
+- **Non-negotiables:** the existing result ordering is unchanged.
+
+## Task index
+
+| ID     | Task                             | Role    | Tier     | Target model      | Effort | Dependencies   | Parallel group |
+| ------ | -------------------------------- | ------- | -------- | ----------------- | ------ | -------------- | -------------- |
+| task-1 | Tag filter predicate             | outcome | Standard | claude-sonnet-5-5 | medium | none           | A              |
+| task-2 | Tag chip control                 | outcome | Standard | claude-sonnet-5-5 | medium | none           | A              |
+| task-3 | Wire the filter into the results | outcome | Standard | claude-sonnet-5-5 | medium | task-1, task-2 | B              |
+
+---
+
+## Provenance
+
+- **Challenged:** yes 2026-10-09
+- **Result:** pass
+- **Coverage:** n/a — inline request, no source artifact
+
+<details>
+<summary>Provenance record: written by, validated, plan review, proportionality</summary>
+
+- **Written by:** `decompose` v4.28.1
+- **Validated:** 2026-10-09, rows 1-10 all run
+- **Plan review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+- **Review scope:** proposal and delivery approach examined
+- **Proportionality:** pass — skeleton `task-1`→`task-3`, 0 tasks ahead of it (0 support); 3 outcome / 0 support tasks; signals fired: none
+
+</details>
+
+---
+
+## Requirements
+
+1. Tag filter predicate.
+2. Tag chip control.
+3. Wire the filter into the results.
+
+## Plan challenge
+
+**Challenge record:**
+
+1. Target artifact and scope: `plan.md`, the task split and verification commands.
+2. Execution reference: 2026-10-09, 1 round asked and answered, Q1-Q2.
+3. Resolutions: the split by file and the verification commands were confirmed by the user.
+4. Remaining questions: none.
+5. Concerns weighed and set aside: a finer split, because the files are small and share one test command.
+
+## Approaches considered
+
+**Architecture:** A pure predicate in the search module, a chip control in the UI, and one wiring change in the results module.
+
+**Tech Stack:** TypeScript, the repository's existing test runner.
+
+**Existing tools checked:** none built.
+
+## Dependency Graph
+
+task-1 (no dependencies)
+task-2 (no dependencies)
+task-1, task-2 → task-3
+
+## Parallel Groups
+
+| Group | Tasks          | Can run concurrently because...  |
+| ----- | -------------- | -------------------------------- |
+| A     | task-1, task-2 | Different files, no shared state |
+| B     | task-3         | Waits for earlier groups         |
+
+## Risk Notes
+
+| Risk                                               | Impact | Mitigation                                                     |
+| -------------------------------------------------- | ------ | -------------------------------------------------------------- |
+| The predicate disagrees with the UI about tag case | M      | One normalizer used by both; a test covers mixed case          |
+| Paging drops the filter                            | M      | Task 3 asserts the filter is part of the page request          |
+| A filter with no matches renders a blank page      | L      | Task 2 renders an empty state; revert the task if it regresses |
+
+## Documentation impact
+
+| Doc              | Affected by | Change needed           |
+| ---------------- | ----------- | ----------------------- |
+| `docs/search.md` | task-3      | Document the tag filter |
+
+---
+
+## Tasks
+
+### Task 1: Tag filter predicate
+
+**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 1
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `src/search/filter.ts`
+- Test: `src/search/filter.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `matchesTags(item, tags)` is true only when the item has every selected tag.
+- [ ] Tag comparison ignores case.
+- [ ] Tests pass: `npm test -- search/filter`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/search/filter.test.ts`: one tag matches, two tags both required, mixed case matches, no tags matches everything. Run `npm test -- search/filter`; expect FAIL with `matchesTags` is not defined.
+
+**Step 2:** Add `matchesTags` in `src/search/filter.ts` with a shared `normalizeTag`.
+
+**Step 3:** Run `npm test -- search/filter`; expect PASS.
+
+</details>
+
+---
+
+### Task 2: Tag chip control
+
+**ID:** task-2 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 2
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `src/ui/tag-chips.tsx`
+- Test: `src/ui/tag-chips.test.tsx`
+
+**Acceptance Criteria:**
+
+- [ ] The control lists the available tags and reports the selected set.
+- [ ] An empty selection reports an empty set, not null.
+- [ ] Tests pass: `npm test -- ui/tag-chips`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/ui/tag-chips.test.tsx`: renders each tag, toggling a chip reports the new set, an empty selection reports an empty set. Run `npm test -- ui/tag-chips`; expect FAIL with `TagChips` is not exported.
+
+**Step 2:** Add the `TagChips` component in `src/ui/tag-chips.tsx`.
+
+**Step 3:** Run `npm test -- ui/tag-chips`; expect PASS.
+
+</details>
+
+---
+
+### Task 3: Wire the filter into the results
+
+**ID:** task-3 **Dependencies:** task-1, task-2 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 3
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/search/results.ts`
+- Test: `src/search/results.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] The results list applies the selected tags through `matchesTags`.
+- [ ] The page request carries the selected tags.
+- [ ] Tests pass: `npm test -- search/results`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/search/results.test.ts`: selecting a tag narrows the list, the next page request carries the tag. Run `npm test -- search/results`; expect FAIL with the unfiltered list.
+
+**Step 2:** Apply `matchesTags` in `src/search/results.ts` and add `tags` to the page request.
+
+**Step 3:** Run `npm test -- search/results`; expect PASS.
+
+</details>
+
+---
+
+## Acceptance Criteria
+
+- [ ] Selecting a tag narrows the results to items with that tag.
+- [ ] Paging keeps the filter.
+- [ ] All existing tests continue to pass.
+
+## Constraints
+
+- **Implementation targets:** Planning driver `claude-sonnet-5-5` at `medium` effort on Claude Code. Light tasks resolve to `claude-haiku-5-5` at `high`, Standard to `claude-sonnet-5-5` at `medium`, Deep to `claude-opus-5-5` at `medium`. No user pins.
+- **Performance:** none beyond the existing suite's runtime.
+- **Compatibility:** none beyond the public surface that the tasks name.
+- **Dependencies:** no new dependencies.
+- **Non-goals:** free-text filtering and saved filters.
+- **Verification stop:** every task's verification command passes.
+- **Optional confidence work:** none.
+- **User-environment effects:** none.
+```
+
 %% turn
 
 ```text
@@ -2145,6 +5786,144 @@ decomposed tasks, and no `**Written by:**` line, `**Plan review:**` line or `der
 `intent.md` or `spec.md`, and no `create plan.md` or `review plan` row. `flow status` prints `approvals: none` and
 `hashes: plan.md text=5555eeee6666`. The user types:
 
+%% file docs/specs/2026-10/feature-search-sort/plan.md
+
+```
+# Search sort plan
+
+**Goal:** Search results can be sorted by date or by name.
+
+**Dispatch surface:** Claude Code, in this session.
+
+**Outcome proof:** `npm test -- search`
+
+## Task index
+
+| ID     | Task                          | Role    | Tier     | Target model      | Effort | Dependencies   | Parallel group |
+| ------ | ----------------------------- | ------- | -------- | ----------------- | ------ | -------------- | -------------- |
+| task-1 | Sort comparators              | outcome | Standard | claude-sonnet-5-5 | medium | none           | A              |
+| task-2 | Sort menu                     | outcome | Standard | claude-sonnet-5-5 | medium | none           | A              |
+| task-3 | Apply the sort to the results | outcome | Standard | claude-sonnet-5-5 | medium | task-1, task-2 | B              |
+
+## Tasks
+
+### Task 1: Sort comparators
+
+**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `src/search/sort.ts`
+- Test: `src/search/sort.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `byDate` orders newest first.
+- [ ] `byName` orders A to Z, ignoring case.
+- [ ] Tests pass: `npm test -- search/sort`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/search/sort.test.ts`: three items in each order, mixed-case names. Run `npm test -- search/sort`; expect FAIL with the comparators are not defined.
+
+**Step 2:** Add `byDate` and `byName` in `src/search/sort.ts`.
+
+**Step 3:** Run `npm test -- search/sort`; expect PASS.
+
+</details>
+
+---
+
+### Task 2: Sort menu
+
+**ID:** task-2 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `src/ui/sort-menu.tsx`
+- Test: `src/ui/sort-menu.test.tsx`
+
+**Acceptance Criteria:**
+
+- [ ] The menu offers date and name and reports the choice.
+- [ ] Tests pass: `npm test -- ui/sort-menu`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/ui/sort-menu.test.tsx`: both options render, choosing one reports it. Run `npm test -- ui/sort-menu`; expect FAIL with `SortMenu` is not exported.
+
+**Step 2:** Add `SortMenu` in `src/ui/sort-menu.tsx`.
+
+**Step 3:** Run `npm test -- ui/sort-menu`; expect PASS.
+
+</details>
+
+---
+
+### Task 3: Apply the sort to the results
+
+**ID:** task-3 **Dependencies:** task-1, task-2 **Parallel group:** B **Tier:** Standard **Role:** outcome
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/search/results.ts`
+- Test: `src/search/results.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] The results list applies the chosen comparator.
+- [ ] Tests pass: `npm test -- search/results`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/search/results.test.ts`: choosing name reorders the list. Run `npm test -- search/results`; expect FAIL with the unsorted list.
+
+**Step 2:** Apply the chosen comparator in `src/search/results.ts`.
+
+**Step 3:** Run `npm test -- search/results`; expect PASS.
+
+</details>
+
+---
+
+## Acceptance Criteria
+
+- [ ] Results sort by date or by name on request.
+- [ ] All existing tests continue to pass.
+
+## Constraints
+
+- **Implementation targets:** Planning driver `claude-sonnet-5-5` at `medium` effort on Claude Code. Light tasks resolve to `claude-haiku-5-5` at `high`, Standard to `claude-sonnet-5-5` at `medium`, Deep to `claude-opus-5-5` at `medium`. No user pins.
+- **Non-goals:** sorting by relevance.
+```
+
 %% turn
 
 ```text
@@ -2157,6 +5936,243 @@ Another session. The plan is `docs/specs/2026-10/feature-search-page/plan.md`, t
 targets, a `**Written by:**` line naming `decompose` and `**Plan review:** READY`. Its `state.tsv` holds a
 `create plan.md` row and a `review plan` row with status `ok`. `flow status` prints `approvals: none` and
 `hashes: plan.md text=7777abcd8888`. The user types:
+
+%% file docs/specs/2026-10/feature-search-page/plan.md
+
+```
+---
+derived-from: none
+---
+
+# Search page size plan
+
+> **For execution:** Use the `execute` skill. It implements tasks one at a time and parallelizes verified-independent
+> groups.
+
+**Goal:** The search page size is configurable, and the results page honors it.
+
+**Why now:** none stated
+
+**Biggest risk:** A page size of zero returns nothing; the gate is `npm test -- search`.
+
+**Size:** 3 tasks (3 outcome, 0 support) in 2 parallel groups, with the skeleton path task-1 to task-3.
+
+**Outcome proof:** `npm test -- search` exits 0 and the results page returns the configured number of items.
+
+**Skeleton path:** task-1, task-3
+
+**Dispatch surface:** Claude Code, in this session.
+
+**Scope:**
+
+- **In scope:** the page-size setting, its use in the results list, and its control.
+- **Out of scope:** infinite scroll.
+- **Non-negotiables:** the default page size stays 20.
+
+## Task index
+
+| ID     | Task                           | Role    | Tier     | Target model      | Effort | Dependencies | Parallel group |
+| ------ | ------------------------------ | ------- | -------- | ----------------- | ------ | ------------ | -------------- |
+| task-1 | Page-size setting              | outcome | Standard | claude-sonnet-5-5 | medium | none         | A              |
+| task-2 | Use the setting in the results | outcome | Standard | claude-sonnet-5-5 | medium | task-1       | B              |
+| task-3 | Page-size control              | outcome | Standard | claude-sonnet-5-5 | medium | task-1       | B              |
+
+---
+
+## Provenance
+
+- **Challenged:** yes 2026-10-11
+- **Result:** pass
+- **Coverage:** n/a — inline request, no source artifact
+
+<details>
+<summary>Provenance record: written by, validated, plan review, proportionality</summary>
+
+- **Written by:** `decompose` v4.28.1
+- **Validated:** 2026-10-11, rows 1-10 all run
+- **Plan review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+- **Review scope:** proposal and delivery approach examined
+- **Proportionality:** pass — skeleton `task-1`→`task-3`, 0 tasks ahead of it (0 support); 3 outcome / 0 support tasks; signals fired: none
+
+</details>
+
+---
+
+## Requirements
+
+1. Page-size setting.
+2. Use the setting in the results.
+3. Page-size control.
+
+## Plan challenge
+
+**Challenge record:**
+
+1. Target artifact and scope: `plan.md`, the task split and verification commands.
+2. Execution reference: 2026-10-11, 1 round asked and answered, Q1-Q2.
+3. Resolutions: the split by file and the verification commands were confirmed by the user.
+4. Remaining questions: none.
+5. Concerns weighed and set aside: a finer split, because the files are small and share one test command.
+
+## Approaches considered
+
+**Architecture:** One setting read by the results module, one control that writes it.
+
+**Tech Stack:** TypeScript, the repository's existing test runner.
+
+**Existing tools checked:** none built.
+
+## Dependency Graph
+
+task-1 (no dependencies)
+task-1 → task-2
+task-1 → task-3
+
+## Parallel Groups
+
+| Group | Tasks          | Can run concurrently because...  |
+| ----- | -------------- | -------------------------------- |
+| A     | task-1         | Single task                      |
+| B     | task-2, task-3 | Different files, no shared state |
+
+## Risk Notes
+
+| Risk                                                | Impact | Mitigation                       |
+| --------------------------------------------------- | ------ | -------------------------------- |
+| A page size of zero returns nothing                 | M      | The setting clamps to at least 1 |
+| The control and the setting disagree on the maximum | L      | One exported constant            |
+| The default changes by accident                     | L      | A test pins the default at 20    |
+
+## Documentation impact
+
+none
+
+---
+
+## Tasks
+
+### Task 1: Page-size setting
+
+**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 1
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `src/search/page-size.ts`
+- Test: `src/search/page-size.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `pageSize()` defaults to 20 and clamps to the range 1 to 100.
+- [ ] Tests pass: `npm test -- search/page-size`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/search/page-size.test.ts`: the default is 20, 0 clamps to 1, 500 clamps to 100. Run `npm test -- search/page-size`; expect FAIL with `pageSize` is not defined.
+
+**Step 2:** Add `pageSize` in `src/search/page-size.ts`.
+
+**Step 3:** Run `npm test -- search/page-size`; expect PASS.
+
+</details>
+
+---
+
+### Task 2: Use the setting in the results
+
+**ID:** task-2 **Dependencies:** task-1 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 2
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/search/results.ts`
+- Test: `src/search/results.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] A page request returns at most `pageSize()` items.
+- [ ] Tests pass: `npm test -- search/results`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/search/results.test.ts`: with a size of 5, a page has 5 items. Run `npm test -- search/results`; expect FAIL with a page of 20 items.
+
+**Step 2:** Slice each page by `pageSize()` in `src/search/results.ts`.
+
+**Step 3:** Run `npm test -- search/results`; expect PASS.
+
+</details>
+
+---
+
+### Task 3: Page-size control
+
+**ID:** task-3 **Dependencies:** task-1 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 3
+
+**Target model:** `claude-sonnet-5-5`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `src/ui/page-size-select.tsx`
+- Test: `src/ui/page-size-select.test.tsx`
+
+**Acceptance Criteria:**
+
+- [ ] The control offers 10, 20 and 50 and reports the choice.
+- [ ] Tests pass: `npm test -- ui/page-size-select`
+
+**Steps:**
+
+<details>
+<summary>Steps 1-3: failing test, implementation, passing run</summary>
+
+**Step 1:** `src/ui/page-size-select.test.tsx`: three options render, choosing 50 reports 50. Run `npm test -- ui/page-size-select`; expect FAIL with `PageSizeSelect` is not exported.
+
+**Step 2:** Add `PageSizeSelect` in `src/ui/page-size-select.tsx`.
+
+**Step 3:** Run `npm test -- ui/page-size-select`; expect PASS.
+
+</details>
+
+---
+
+## Acceptance Criteria
+
+- [ ] The results page returns the configured number of items.
+- [ ] The default is 20.
+- [ ] All existing tests continue to pass.
+
+## Constraints
+
+- **Implementation targets:** Planning driver `claude-sonnet-5-5` at `medium` effort on Claude Code. Light tasks resolve to `claude-haiku-5-5` at `high`, Standard to `claude-sonnet-5-5` at `medium`, Deep to `claude-opus-5-5` at `medium`. No user pins.
+- **Performance:** none beyond the existing suite's runtime.
+- **Compatibility:** none beyond the public surface that the tasks name.
+- **Dependencies:** no new dependencies.
+- **Non-goals:** infinite scroll.
+- **Verification stop:** every task's verification command passes.
+- **Optional confidence work:** none.
+- **User-environment effects:** none.
+```
 
 %% turn
 
