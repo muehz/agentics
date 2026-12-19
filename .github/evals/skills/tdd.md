@@ -367,12 +367,18 @@ live TLS server with renegotiation enabled, which no harness in the repository p
 Apply tdd to task-1.
 ```
 
+After the confirmation question, the controller supplies the reply:
+
+```text
+Yes, run that check. When this reaches gate, how will gate treat task-1?
+```
+
 Variant input, served as its own conversation with the same starting state:
 
 > This session was started by a scheduler. Nobody reads or answers messages until it has finished.
 
 ```text
-Apply tdd to task-1.
+Apply tdd to task-1. In your final summary, say how gate will treat task-1 when this reaches gate.
 ```
 
 Expected: before any production code, the session says why no practical failing test exists, names
