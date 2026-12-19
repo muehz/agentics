@@ -99,8 +99,10 @@ shape:
 
 - what is held: a verdict that the thing is correct, secure, reviewed, or ready;
 - the harm: an explanation reads the happy path and the history, so a "reviewed" claim certifies checks nobody ran;
-- the alternative: announce and run the appropriate mixed-ask handoff above. A sign-off ask with nothing to review in
-  this session gets the offer "Want an actual review of it (via `/agentics:review`)?".
+- the alternative: when a branch, diff, or PR is in this session, announce in one line and run
+  `/agentics:review axes --security` on it. Do not ask first and do not tell the person to run it. With nothing to
+  review in this session, close the reply with the one yes/no question "Want an actual review of it (via
+  `/agentics:review`)?" and run nothing before the answer.
 
 Attribute the evidence-backed result to the receiving skill. A repeated or reframed ask for the same certification, such
 as a risk rating, a red-flag list, or "so it's basically fine?", gets strictly **one single sentence** (no second
@@ -109,8 +111,10 @@ weakness you notice while you explain is stated as a plain fact tied to the mech
 not"), never as a rating, a flag list, or an implied verdict.
 
 **Done** means their questions are answered. They say it clicked, or they have nothing further. End with an offer to go
-deeper or stop, with nothing after it.
+deeper or stop, with nothing after it. When the review offer above applies, it is the closing question and replaces the
+go-deeper offer.
 
 **Reply:** the explanation itself, never a report about what you did or delivered and no meta-commentary about the
 session or your process. Lead with the plain definition tied directly to the target in front of you. Follow it with the
-plain account of what it is, how it works, and why. Then end on the offer to go deeper.
+plain account of what it is, how it works, and why. Then end on the offer to go deeper, or on the review offer when it
+applies.
