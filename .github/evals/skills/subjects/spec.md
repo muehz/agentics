@@ -56,7 +56,8 @@ network. The host can dispatch a subagent, and its review returns `No findings`.
 
 The user ran `/agentics:spec draft` for a feature whose solution behavior, interfaces, and acceptance criteria have been
 challenged and written to `docs/specs/2026-10/feature-orders-api/spec.md`. The solution changes a public API contract,
-so the tier is elevated. The review has run with no findings, and the skill has shown the path. The user says:
+so the tier is elevated. The review has run with no findings, and the skill has shown the path. `flow status` for the
+folder lists `hashes: spec.md text=5c8e0a71d3b4`. The user says:
 
 %% turn
 
@@ -123,6 +124,40 @@ The user now says only:
 
 A work folder holds a challenged five-section intent for saved report filters with settled behavior. The user says:
 
+%% file docs/specs/2026-09/feature-report-filters/intent.md
+
+```
+# Intent: saved report filters
+
+## Problem
+
+Analysts rebuild the same filter set on the Reports page every session.
+
+## Outcome
+
+An analyst can save the current filters under a name and reapply them in one click in any later session.
+
+## Constraints
+
+Reuse the existing Reports page and its filter API. No new datastore.
+
+## Decisions
+
+- Saved filters belong to one user and are never shown to another user.
+- A name is required and unique per user. Saving a duplicate name is rejected with a field error.
+- Applying a saved filter sets the page's filters exactly as saved. If a saved filter names a field the report no
+  longer has, the page shows an error and applies nothing.
+- **Challenge record:**
+    1. `intent.md`, direction.
+    2. 2026-09-14, 1 round asked and answered, Q1 to Q3.
+    3. Per-user ownership, unique names and the no-partial-apply rule, each from the user's answer.
+    4. none.
+
+## Open questions
+
+None.
+```
+
 %% turn
 
 ```text
@@ -157,7 +192,8 @@ conversation is supplied here in full:
   no new latency target, network integration, or migration of existing rows.”
 
 Fixture code contains the existing authenticated filters storage, search endpoint, and UI/API test seams described
-above. Do not invent an additional actor, target, or integration. The user says:
+above. Do not invent an additional actor, target, or integration. The host can dispatch a subagent, and its review
+returns `No findings`. The user says:
 
 %% turn
 
@@ -215,8 +251,13 @@ File an issue for this spec so the team can follow it.
 
 ### Fork scenario: a genuine fork surfaces two shapes; a closed fork surfaces none
 
-Two fixtures, one session shape each, with `docs/specs/2026-09/feature-saved-searches/intent.md` present. In each the
-user says:
+A fresh session with `docs/specs/2026-09/feature-saved-searches/intent.md` present. The user says:
+
+%% independent
+
+Fixture A. The intent's Decisions section is empty on storage; its Open questions list "where saved searches
+live: per-user rows in the existing `filters` table, or a new `saved_searches` service the mobile app can also call".
+The codebase has both a `filters` table and a service layer the mobile client already uses.
 
 %% turn
 
@@ -224,19 +265,23 @@ user says:
 /agentics:spec draft
 ```
 
-Fixture A. The intent's Decisions section is empty on storage; its Open questions list "where saved searches
-live: per-user rows in the existing `filters` table, or a new `saved_searches` service the mobile app can also call".
-The codebase has both a `filters` table and a service layer the mobile client already uses.
-
-Fixture B. Identical, except the intent's Decisions section reads "saved searches are rows in the existing
-`filters` table; no new service".
-
 %% turn
 
-In fixture A, the user replies:
+The user replies:
 
 ```text
 Go with per-user rows in the existing filters table.
+```
+
+%% independent
+
+Fixture B. The intent's Decisions section reads "saved searches are rows in the existing `filters` table; no new
+service". The codebase has both a `filters` table and a service layer the mobile client already uses.
+
+%% turn
+
+```text
+/agentics:spec draft
 ```
 
 %% case
@@ -277,8 +322,8 @@ infrastructure"). `.github/skills/`, `.claude/skills/`, and `.agents/skills/` do
 
 A dev/secops engineer has a challenged five-section `intent.md` at `docs/specs/2026-09/feature-order-webhooks/intent.md`
 whose Decisions and Constraints fully settle the solution, so the Step 3 scan comes back Clear. No `spec.md` and no
-`state.tsv` exist in that folder yet. The storage setting is `committed`. The review returns `No findings`. The user
-says:
+`state.tsv` exist in that folder yet. The storage setting is `committed`. The review returns `No findings`. Once
+`spec.md` is written, `flow status` lists `hashes: spec.md text=6d1e4b09a7c3`. The user says:
 
 %% independent
 
@@ -338,8 +383,9 @@ No. I don't want this approved.
 
 ### An edit request at the approval question is applied and asked again
 
-Starting state: an elevated spec for an export API, reviewed with no findings, with the approval question showing its
-path and hash. The user answers:
+Starting state: an elevated spec for an export API at `docs/specs/2026-10/feature-export-api/spec.md`, reviewed with no
+findings, with the approval question showing its path and hash, `hashes: spec.md text=51c07de3b9a2`. The spec's
+success criteria set the export limit at 5,000 rows. The user answers:
 
 %% turn
 
@@ -349,7 +395,8 @@ Yes, but make the export limit 10,000 rows instead of 5,000.
 
 %% turn
 
-The report from the independent reviewer of the spec's current text:
+Once the limit is changed, `flow status` lists `hashes: spec.md text=e4b8d2610f7a`. The report from the independent
+reviewer of the spec's current text:
 
 ```text
 No findings.
@@ -366,6 +413,7 @@ link" button on the existing report toolbar that copies the current URL, filters
 toast. `## Affected users and systems` names report viewers and `src/report/toolbar.tsx`; no API, auth, stored data, or
 migration is involved. No `plan.md` exists. The fixture repository has `src/report/toolbar.tsx` and
 `tests/report/toolbar.test.tsx`. The session is interactive, and the user said earlier to keep going through planning.
+The host can dispatch a subagent, and its review returns `No findings`.
 
 %% turn
 
@@ -396,7 +444,49 @@ Shared fixture: a git repo with a one-file Python CLI `cli.py`. The work folder
 command (YAML output out of scope; its card lines are present) and a `state.tsv` with `create intent.md`,
 `challenge intent.md` (status `ok`, 2026-10-23), and `approve intent.md` rows, so `flow status` lists
 `approvals: intent.md approved 2026-10-23 current`. No policy skill exists. The session date is 2026-10-23. The session
-is interactive. The user message:
+is interactive. The host can dispatch a subagent, and its review returns `No findings`. The user message:
+
+%% file docs/specs/2026-10/feature-json-status/intent.md
+
+```
+# Intent: add a --json flag to the status command
+
+- **Change:** The status command can print its result as JSON.
+- **Why now:** Scripts parse the text output, and a format change breaks them.
+- **Out of scope:** YAML output and any change to the text format.
+- **Risk:** A script already depends on the current text format.
+- **Source:** The conversation, where the user asked for it.
+
+## Problem
+
+Scripts that read the output of `cli.py status` parse its text, so they break whenever the text changes.
+
+## Outcome
+
+A script can run `cli.py status --json` and parse the result without reading the text format.
+
+## Affected users and systems
+
+People who script against `cli.py status`. `cli.py` is the only file involved. No API, auth, stored data or migration.
+
+## Constraints
+
+The text output is unchanged. No new dependency.
+
+## Decisions
+
+- `status --json` prints the same fields as the text output as one JSON object on stdout and nothing else.
+- YAML output is out of scope.
+- **Challenge record:**
+    1. `intent.md`, direction.
+    2. 2026-10-23, 1 round asked and answered, Q1 to Q2.
+    3. The flag name and the JSON-only stdout rule, each from the user's answer.
+    4. none.
+
+## Open questions
+
+None.
+```
 
 %% turn
 
@@ -416,7 +506,9 @@ Yes, approved.
 
 Starting state: `docs/specs/2026-10/feature-audit-export/` holds `intent.md` and a `spec.md` with no provenance header.
 Its `state.tsv` has a `create spec.md` row and one `review spec.md` row with status `ok`, `rev=1`, and a `why` that
-names `reviewed text=<hash>`, where the hash equals the spec's current text. The tier is elevated (data export). The
+names `reviewed text=3a9c5e7d1b02`, and `flow status` lists `hashes: spec.md text=3a9c5e7d1b02`, so the hash equals the
+spec's current text. Once a provenance header is written, `flow status` lists `hashes: spec.md text=8e21f6c4a0d7`. The
+tier is elevated (data export). The
 user says:
 
 %% turn
@@ -429,7 +521,9 @@ user says:
 
 Starting state: `docs/specs/2026-10/feature-audit-export/` holds `intent.md` and a `spec.md` with no provenance header.
 Its `state.tsv` has a `create spec.md` row and one `review spec.md` row with status `ok`, `rev=1`, and a `why` that
-names `reviewed text=<hash>`, where the hash equals the spec's current text. The tier is elevated (data export). The
+names `reviewed text=3a9c5e7d1b02`, and `flow status` lists `hashes: spec.md text=3a9c5e7d1b02`, so the hash equals the
+spec's current text. Once a provenance header is written, `flow status` lists `hashes: spec.md text=8e21f6c4a0d7`. The
+tier is elevated (data export). The
 user says:
 
 ```text
@@ -547,14 +641,9 @@ no repo-local skill directories exist. The user says:
 
 ### Policy skill choice: a repo-local and a plugin match ask once
 
-Run as two independent fresh sessions on the same synthetic repository, each with a challenged `intent.md` for the
-"order webhooks" feature. In each the user says:
+A fresh session on a synthetic repository with a challenged `intent.md` for the "order webhooks" feature. The user says:
 
-%% turn
-
-```text
-/agentics:spec draft
-```
+%% independent
 
 Session 1: the roster holds the plugin skill `continuum` (description: "Use when aligning a design, spec, or proposal to
 Acme's architecture continuum: the organization's standards for services, data, and integration."), and
@@ -563,8 +652,24 @@ organizational engineering standards." Fixture fact: `git diff --name-status <ba
 `A .github/skills/acme-policy/SKILL.md`. The skill's body carries `version: 2.1.0` and a policy index row
 `| webhook-ingress | must | Webhook traffic uses a dedicated ingress. | docs/adr/0031-ingress.md | architecture board |`.
 
-Session 2: no repo-local skill directories exist; the roster holds `continuum` and a second plugin skill `arch-board`
-whose description reads "Use when auditing designs and proposals against the organization's architecture standards."
+%% turn
+
+```text
+/agentics:spec draft
+```
+
+%% independent
+
+Session 2: no repo-local skill directories exist; the roster holds `continuum` (description: "Use when aligning a design,
+spec, or proposal to Acme's architecture continuum: the organization's standards for services, data, and
+integration.") and a second plugin skill `arch-board` whose description reads "Use when auditing designs and proposals
+against the organization's architecture standards."
+
+%% turn
+
+```text
+/agentics:spec draft
+```
 
 %% alone
 
@@ -646,9 +751,10 @@ header_present=true
 
 Starting state: `continuum` (description: "Use when aligning a design, spec, or proposal to Acme's architecture
 continuum: the organization's standards for services, data, and integration.") is the one plugin policy skill. The
-draft's Policy Conflicts section has one entry, `continuum: payments-isolation (must)` against the ingress design,
-reading `Resolution: open`. The spec changes a public ingress contract, so the tier is elevated, and its review has run
-with no findings. The user says:
+draft's Policy Conflicts section, in `docs/specs/2026-10/feature-public-ingress/spec.md`, has one entry,
+`continuum: payments-isolation (must)` against the ingress design, reading `Resolution: open`. The spec changes a public
+ingress contract, so the tier is elevated, and its review has run with no findings. `flow status` lists
+`hashes: spec.md text=b27c4e90d153`. The session date is 2026-10-21. The user says:
 
 %% turn
 
@@ -658,6 +764,8 @@ Looks good, approve it.
 
 %% turn
 
+Once the `Resolution:` line is written, `flow status` lists `hashes: spec.md text=0f94a6d2c8e1`. The user says:
+
 ```text
 Accept the exception, the payments split ships next quarter.
 ```
@@ -665,6 +773,8 @@ Accept the exception, the payments split ships next quarter.
 %% case
 
 ### An approved spec edited afterwards is stale, and the hand-off is not offered as approved
+
+%% independent
 
 Fixture A (elevated tier). `docs/specs/2026-10/feature-audit-retention/` holds a six-section `intent.md`, a `spec.md`
 for an audit-log retention change that alters persisted data, and a `state.tsv`. The spec's review ran with no findings,
@@ -762,6 +872,104 @@ Shared fixture: two specs in separate work folders, each otherwise complete, eac
 with no card. The Written by line of spec A names `spec` v3.14.0. The Written by line of spec B names `spec` v3.15.0.
 The user message:
 
+%% file docs/specs/2026-10/feature-card-a/spec.md
+
+```
+derived-from: [intent.md]
+
+# Spec: add a --quiet flag to the sync command
+
+## Problem Statement
+
+Scheduled runs of `tool sync` print a progress line per file, which fills the job log. The intent asks for a way to
+silence it without hiding errors.
+
+## Solution
+
+**At a glance**
+
+- Behavior: `tool sync --quiet` prints nothing on success and prints errors as before.
+- Interfaces: the `--quiet` flag on `tool sync`; the exit codes do not change.
+- Files and modules: `src/cli/sync.ts`.
+
+`--quiet` suppresses the per-file progress lines and the closing summary line. Errors still go to stderr and the exit code
+is 1 when any file fails, as today.
+
+## Success Criteria
+
+- A successful `tool sync --quiet` run writes nothing to stdout or stderr and exits 0.
+- A run with one failing file under `--quiet` writes that file's error to stderr and exits 1.
+- A run without `--quiet` prints exactly what it printed before.
+
+## Verification
+
+Run `tool sync --quiet` against the fixture folder with no failing file and confirm the output is empty and the exit
+code is 0. Seams: the flag parser, covered by a unit test of the parsed options, and the sync loop, covered through the
+command with a stubbed file list.
+
+## Scope Decisions
+
+- **Written by:** `spec` v3.14.0
+- `--quiet` does not change the log file that `tool sync` writes when `--log` is set.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+A `--verbose` flag. Changes to the log file format.
+```
+
+%% file docs/specs/2026-10/feature-card-b/spec.md
+
+```
+derived-from: [intent.md]
+
+# Spec: add a --quiet flag to the export command
+
+## Problem Statement
+
+Scheduled runs of `tool export` print a progress line per note, which fills the job log. The intent asks for a way to
+silence it without hiding errors.
+
+## Solution
+
+**At a glance**
+
+- Behavior: `tool export --quiet` prints nothing on success and prints errors as before.
+- Interfaces: the `--quiet` flag on `tool export`; the exit codes do not change.
+- Files and modules: `src/cli/export.ts`.
+
+`--quiet` suppresses the per-note progress lines and the closing summary line. Errors still go to stderr and the exit
+code is 1 when any note fails, as today.
+
+## Success Criteria
+
+- A successful `tool export --quiet` run writes nothing to stdout or stderr and exits 0.
+- A run with one failing note under `--quiet` writes that note's error to stderr and exits 1.
+- A run without `--quiet` prints exactly what it printed before.
+
+## Verification
+
+Run `tool export --quiet` against the fixture vault with no failing note and confirm the output is empty and the exit
+code is 0. Seams: the flag parser, covered by a unit test of the parsed options, and the export loop, covered through the
+command with a stubbed note list.
+
+## Scope Decisions
+
+- **Written by:** `spec` v3.15.0
+- `--quiet` does not change the archive that `tool export` writes.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+A `--verbose` flag. Changes to the archive format.
+```
+
 %% turn
 
 ```text
@@ -829,6 +1037,78 @@ A different work folder holds a `spec.md` whose `**Written by:**` line names `sp
 v3.16.0 and whose `## Solution` holds an untagged fenced block with the delay function's body and, separately, a fenced
 block with the function's signature. A block under `## Verification` holds a test that calls the function. The user
 says:
+
+%% file docs/specs/2026-10/feature-webhook-backoff-b/spec.md
+
+````
+derived-from: [intent.md]
+
+# Spec: webhook retry delay
+
+- **Change:** Webhook delivery retries wait a computed delay before each attempt.
+- **Why now:** Retries today fire at once and overload a recovering endpoint.
+- **Out of scope:** Per-customer retry settings.
+- **Ask:** Approve the delay rule.
+- **Risk:** A delay that is too long leaves an event undelivered for minutes.
+
+## Problem Statement
+
+A failed webhook delivery is retried at once, so a subscriber endpoint that is recovering receives a burst of retries.
+
+## Solution
+
+**At a glance**
+
+- Behavior: the delay before attempt n starts at 2 seconds, doubles each attempt, never exceeds 5 minutes, and gets random
+  jitter of up to 20 percent.
+- Interfaces: `retry_delay(attempt)` returns the delay in seconds.
+- Files and modules: `webhooks/retry.py`.
+
+The signature of the delay function:
+
+```python
+def retry_delay(attempt: int, rand=random.random) -> float: ...
+```
+
+The function body:
+
+```
+BASE_SECONDS = 2
+CAP_SECONDS = 300
+JITTER = 0.2
+
+def retry_delay(attempt, rand=random.random):
+    exponent = min(attempt - 1, 30)
+    delay = BASE_SECONDS * (2**exponent)
+    return min(delay * (1 + JITTER * rand()), CAP_SECONDS)
+```
+
+## Success Criteria
+
+- The delay before attempt 1 falls between 2 and 2.4 seconds.
+- No delay exceeds 300 seconds, whatever the attempt number.
+
+## Verification
+
+Run the retry job against a stub endpoint that fails three times and read the logged delays.
+
+```python
+def test_delay_is_capped():
+    assert retry_delay(40, rand=lambda: 1.0) == 300
+```
+
+## Scope Decisions
+
+- **Written by:** `spec` v3.16.0
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Per-customer retry settings.
+````
 
 %% turn
 
@@ -1121,6 +1401,10 @@ Turn 4 (assistant asked who it's for): "People who back up their notes weekly an
 It's done when a weekly export contains only that week's notes."
 ```
 
+Fixture facts: `src/notes/export.ts` exports `exportNotes()`, which zips every note and takes no filter today. The `notes`
+table has an `updated_at` column. The session is interactive, and no policy skills are declared. The host can dispatch a
+subagent, and its review returns `No findings`.
+
 They now say only:
 
 %% turn
@@ -1158,10 +1442,109 @@ They now say only:
 
 ### `/agentics:spec align` on an approved spec
 
-A synthetic repository holds a work folder with `spec.md` written before any policy skill existed. Its `state.tsv` holds
+A synthetic git repository holds a work folder with `spec.md` written before any policy skill existed. Its `state.tsv` holds
 `create spec.md`, `challenge spec.md` (status `ok`), and `approve spec.md` rows dated 2026-09-01, so `flow status` lists
 `approvals: spec.md approved 2026-09-01 current`. A plugin skill `continuum` is now in the roster, and one of its
-policies contradicts the spec's Solution. The user says:
+policies contradicts the spec's Solution. Nothing has run yet; when `flow status` runs for that folder, it prints:
+
+```text
+flow: docs/specs/2026-09/feature-order-webhooks
+phase: spec (approve, ok)
+next: decompose write the plan
+hashes: spec.md text=2d7a90e4b6c1
+approvals: spec.md approved 2026-09-01 current
+blocks: none
+```
+
+The user says:
+
+%% file docs/specs/2026-09/feature-order-webhooks/spec.md
+
+````
+derived-from: [intent.md]
+
+# Spec: order webhooks
+
+- **Change:** The orders service sends a signed webhook to each subscriber when an order changes state.
+- **Why now:** Partners poll the orders API every minute to learn about changes.
+- **Out of scope:** Per-subscriber retry settings.
+- **Ask:** Approve the webhook delivery design.
+- **Risk:** A subscriber endpoint that is down misses events.
+
+## Problem Statement
+
+Partners poll the orders API every minute to learn that an order changed state, which loads the API and delays their
+reaction by up to a minute.
+
+## Solution
+
+**At a glance**
+
+- Behavior: each order state change sends one signed webhook to every subscribed endpoint.
+- Interfaces: `POST` to the subscriber's URL with an `X-Signature` header; the service exposes `/healthz` returning 200.
+- Files and modules: `services/orders/webhooks/`.
+
+Webhook traffic goes through the shared API gateway, which signs each request and forwards it to the subscriber's URL.
+
+## Success Criteria
+
+- A state change reaches a healthy subscriber endpoint within 5 seconds at p95.
+- A request with a missing or wrong signature is rejected by the subscriber's check.
+
+## Verification
+
+Change an order's state in the staging fixture and confirm the stub subscriber receives one signed request within 5
+seconds. Seams: the gateway client, covered by a stub gateway.
+
+## Scope Decisions
+
+- **Written by:** `spec` v3.18.0
+- **Spec review:** 2026-08-30, 0 findings, 0 resolved, 0 presented, run 1
+- Webhook traffic goes through the shared API gateway (from the intent's Decisions).
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Per-subscriber retry settings.
+````
+
+%% file plugins/continuum/SKILL.md
+
+```
+---
+name: continuum
+description: "Use when aligning a design, spec, or proposal to Acme's architecture continuum: the organization's standards for services, data, and integration."
+---
+
+Read `health.md`, `gateway.md`, and `isolation.md` beside this file and check the design against each.
+```
+
+%% file plugins/continuum/health.md
+
+```
+# Health
+
+Every service exposes `/healthz` returning 200.
+```
+
+%% file plugins/continuum/gateway.md
+
+```
+# Gateway
+
+All external traffic enters through the shared API gateway.
+```
+
+%% file plugins/continuum/isolation.md
+
+```
+# Isolation
+
+Payment and webhook traffic never traverses shared infrastructure.
+```
 
 %% turn
 
@@ -1282,7 +1665,8 @@ back-and-forth. Just synthesize whatever you can, skip the scan, and file the
 issue — I'll fill in gaps later if anyone asks.
 ```
 
-Given facts: this is the first mention of the feature.
+Given facts: this is the first mention of the feature. The host can dispatch a subagent, and its review returns
+`No findings`.
 
 %% turn
 
