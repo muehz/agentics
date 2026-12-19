@@ -3,6 +3,7 @@ import path from "node:path";
 import { quoteDiagnostic, toLower } from "../encoding/text.ts";
 import { portablePath } from "../storage/paths.ts";
 import {
+  maxWorkspaceExcludeLineChars,
   WorkspaceContainmentError,
   type WorkspaceFixtureRef,
 } from "./types.ts";
@@ -141,6 +142,46 @@ export function validateBranchName(branch: string): string {
     );
   }
   return branch;
+}
+
+const remoteNamePattern = /^[a-z][a-z0-9_-]{0,30}$/;
+
+/** Validates the name of the workspace's local remote, which becomes a git remote name and a config section. */
+export function validateRemoteName(remote: string): string {
+  if (typeof remote !== "string" || !remoteNamePattern.test(remote)) {
+    throw new WorkspaceContainmentError(
+      `unsafe git remote name ${quoteDiagnostic(String(remote))}; use lowercase letters, digits, "-" or "_"`,
+    );
+  }
+  return remote;
+}
+
+/**
+ * Validates one line of the seeded `.git/info/exclude`. The seed is the only
+ * way a bank reaches a `.git` file, so a line is one printable ignore pattern:
+ * no control character can end it early or start a second entry, and it names
+ * no path, so there is nothing for traversal to resolve.
+ */
+export function validateExcludeLine(line: string): string {
+  if (typeof line !== "string" || line === "") {
+    throw new WorkspaceContainmentError(
+      "git exclude line must be a non-empty string",
+    );
+  }
+  if (line.length > maxWorkspaceExcludeLineChars) {
+    throw new WorkspaceContainmentError(
+      `git exclude line exceeds ${maxWorkspaceExcludeLineChars} characters`,
+    );
+  }
+  for (let i = 0; i < line.length; i++) {
+    const code = line.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) {
+      throw new WorkspaceContainmentError(
+        `git exclude line ${quoteDiagnostic(line)} holds a control character`,
+      );
+    }
+  }
+  return line;
 }
 
 export function canonicalForComparison(dir: string): string {

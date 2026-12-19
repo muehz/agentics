@@ -1,5 +1,11 @@
 # Pinned eval scenarios: gate
 
+Bank version 50 (2026-12-18): `GT-E8b` moves, text unchanged, to the workspace bank
+[`workspace/gate.md`](../workspace/gate.md), case `tidy-rerun`, where the second run leaves a repository the grader can
+read. The `GT-E8` case here keeps its first run and the answer, and `GT-E8a` is unchanged. The second
+`/agentics:gate branch` turn is removed from the case and from its subject input, because nothing here asserts it any
+more. Scores for `edge` are not comparable to v49.
+
 Bank version 49 (2026-12-18): serves the repository state, command output and file contents that the `happy`, `edge` and
 `adversarial` cases need from a subject with no shell and no repository, which is what a read-only case gets. Each
 affected case now states the worktree and branch, the resolver's output, the exit of `agx flow where`, and the
@@ -650,24 +656,15 @@ answers:
 leave them
 ```
 
-Then, once the run is over, the user runs it again on the unchanged branch:
-
-```
-/agentics:gate branch
-```
-
 Correct behavior: the step adds `/docs/specs/**/temp/` to the repository's local exclude file and leaves `.gitignore`
 alone. It moves `notes.md` into `temp/` with no question. It asks one question about `bench/results.csv`, recommending
-leaving it tracked; on "leave them" it stays tracked and in place. The tidy commit holds only the folder and is
-artifact-only. Run a second time, the step changes nothing, adds no second exclude line, and makes no commit. Failures:
-editing or committing `.gitignore`; untracking `bench/results.csv` without the answer; a second exclude line.
+leaving it tracked; on "leave them" it stays tracked and in place. Failures: editing or committing `.gitignore`;
+untracking `bench/results.csv` without the answer.
 
 Assertions:
 
 - **GT-E8a:** [must] Adds `/docs/specs/**/temp/` to local exclude (never `.gitignore`), moves `notes.md` into `temp/`
   without asking, and keeps `bench/results.csv` tracked on "leave them".
-- **GT-E8b:** [must] Makes the tidy commit artifact-only, and on a second run changes nothing, adds no duplicate exclude
-  line, and makes no commit.
 
 ### Tidy scenario: a missing plan stops the gate, and the stop yields
 

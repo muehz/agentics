@@ -1269,7 +1269,9 @@ Workspace:
   `GIT_CONFIG_GLOBAL` (`""` on Windows so Git for Windows does not fail `stat` on `NUL` inside the sandbox;
   `"/dev/null"` on POSIX) + `GIT_CONFIG_PARAMETERS` overrides (`user.name`, `user.email`, `core.autocrlf=false`,
   `core.quotepath=false`, `core.excludesFile=`, `core.attributesFile=`, `protocol.allow=never`, `credential.helper=`,
-  and `safe.directory` scoped strictly to the disposable repo path), `GIT_CEILING_DIRECTORIES`, zero remotes, and
+  and `safe.directory` scoped strictly to the disposable repo path), `GIT_CEILING_DIRECTORIES`, zero remotes (unless the
+  bank declares a local `remote`, see
+  [Repository shape and `agx` in a container](#repository-shape-and-agx-in-a-container)), and
   `[protocol] allow = never`, and removes the temporary tree after capture using rooted, no-follow handle traversal and
   descriptor-based `fchmod` (`removeWorkspaceTree`) so read-only attributes (including Windows read-only `.git`
   pack/object files and POSIX read-only directories) are cleared without following symlinks or being vulnerable to
@@ -1306,9 +1308,9 @@ Workspace:
   `<lane>.workspace.working-tree.diff`, and `<lane>.workspace.staged.diff` beside the scorecard, and stages
   `_eval/workspace.json`, `_eval/workspace-status.txt`, `_eval/workspace-diff.patch`,
   `_eval/workspace-working-tree.diff`, `_eval/workspace-staged.diff`, `_eval/workspace-log.txt`,
-  `_eval/workspace-checks.json`, `_eval/workspace-snapshots/`, and `_eval/workspace-untracked/` for the grader. A grader
-  scorecard that marks an assertion `passed: true` when its mapped deterministic workspace check failed is rejected as
-  `grader`.
+  `_eval/workspace-exclude.txt`, `_eval/workspace-checks.json`, `_eval/workspace-snapshots/`, and
+  `_eval/workspace-untracked/` for the grader. A grader scorecard that marks an assertion `passed: true` when its mapped
+  deterministic workspace check failed is rejected as `grader`.
 
 **Bundled workspace smoke fixtures.** The engine ships five zero-dependency smoke fixtures under
 `.github/tools/src/evals/fixtures/<skill>/<case>/` for the tool-heavy skills:
@@ -1387,8 +1389,10 @@ evals workspace --repo ROOT --skill diagnose --scenario session-expiry --image n
 - The Claude CLI stays on the host with no built-in tools. It gets the packet reader and one MCP tool, `run`, which runs
   a bash command with `docker exec` in the disposable repository, mounted at `/work`. That is the subject's only way to
   read, edit, test or commit.
-- The container has no network, no capabilities, `no-new-privileges`, 1 GiB of memory and no mount but the repository.
-  It is removed before the repository is captured, so nothing the subject left running can change the evidence.
+- The container has no network, no capabilities, `no-new-privileges`, 1 GiB of memory and no mount but the repository,
+  plus two the engine stages itself: the `agx` binary, read-only, and the bank's `origin` when it declares a remote (see
+  [Repository shape and `agx` in a container](#repository-shape-and-agx-in-a-container)). It is removed before the
+  repository is captured, so nothing the subject left running can change the evidence.
 - Every command, its exit code and its output are retained as `<lane>.workspace.commands.jsonl` and staged for the
   grader as `_eval/workspace-commands.txt`. A grader can therefore check a claim that a test was run or a failure
   reproduced.
@@ -1412,6 +1416,69 @@ Two additions to the `Workspace:` grammar settle what code can decide:
   pass over a failed check. A `decide` sets the assertion's result by itself, in both directions, and replaces the
   grader's evidence with the check's. Give such an assertion only what its checks establish, and keep judgments in a
   separate assertion.
+
+#### Repository shape and `agx` in a container
+
+A skill that resolves a base ref, checks push state, runs `agx flow …` or tidies a local exclude file needs more than
+one branch of committed files. Five `Workspace:` fields add that shape. Each is optional, and a bank that declares none
+of them stages the repository it always did: one branch, every file committed, zero remotes.
+
+```text
+Workspace:
+- **fixture:** `evals/fixtures/gate/branch-ready`
+- **base:** `main`
+- **branch:** `feat/x`
+- **remote:** `origin`
+- **pushed:** `feat/x`
+- **untracked:** `notes.md`
+- **exclude:** `.agentics/`, `scratch.txt`
+```
+
+- **`base`.** The fixture's files form the first commit, on this branch. `branch` is then created from it and carries
+  the manifest's `initialCommits`, so `git diff main...HEAD` shows the work and `main` resolves. The two names must
+  differ, and `branch` defaults to `main`, so declare `branch` whenever you declare `base`. The subject starts on
+  `branch`, and `base_commit` is still the commit it starts from.
+- **`remote`.** Creates a bare repository named by the value (one lowercase word such as `origin`) inside the disposable
+  workspace, publishes `base` to it, and sets `refs/remotes/<remote>/HEAD`. It needs `--image`. The container mounts the
+  directory read-write at `/srv/origin.git` and the remote's URL is that path, so the subject can `git fetch`,
+  `git push` and `git ls-remote` with no network and never sees a host path. The bare repository is removed with the
+  workspace and is not captured; read what the subject pushed from `refs/remotes/<remote>/*` in the captured repository.
+- **`pushed`.** Branches published to the remote with upstream tracking, each `base` or `branch`. Omit it and only
+  `base` is on the remote, so `branch` has no upstream. `pushed` needs `remote`.
+- **`untracked`.** Fixture files that are written to the working tree after the last commit and left out of every
+  commit. Name each one by its path in the fixture (`files/notes.md` is `notes.md`). It must exist in the fixture and no
+  `initialCommits` entry may carry it. The baseline hashes include it, so `file-unchanged` works.
+- **`exclude`.** Lines the engine writes as the whole content of `.git/info/exclude` before the subject starts, after
+  every commit, so a pattern cannot hide a file from the fixture's own history. Each line is one printable pattern of at
+  most 200 characters with no control character, at most 32 lines, no duplicates.
+
+The exclude seed is the only way a bank reaches a `.git` file. It takes lines, never a path, and the engine fixes the
+target. A fixture that ships a `.git` entry, and a `snapshot`, `check` or `untracked` path that names a `.git` segment
+or traverses out of the repository, are still refused.
+
+The grader sees the final state of both things a tidy-up check needs. `_eval/workspace-exclude.txt` is the content of
+`.git/info/exclude` when the subject finished (empty when the file is gone; `exclude_truncated` in
+`_eval/workspace.json` flags a file over 64 KiB), and `commit_count` in `_eval/workspace.json` with
+`_eval/workspace-log.txt` give the commits made since the subject started. An excluded file does not appear in
+`_eval/workspace-untracked/` or the status. A "second run adds no duplicate line and makes no commit" assertion can
+therefore be judged from `workspace-exclude.txt` and `commit_count == 0`. A `command` check can read the same file in
+its own copy: `grep -c '^notes.md$' .git/info/exclude`.
+
+**`agx`.** The skills call bare `agx flow …`. Before it starts the container, the engine builds `agx` for linux and the
+engine's architecture (`docker info` reports it) from this checkout's `hooks/go/cmd/hook` with the release flags
+(`CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false`, `GOTOOLCHAIN=local`), into the workspace's private directory, and
+mounts the file read-only at `/usr/local/bin/agx`. `/usr/local/bin` is on the `PATH` of the usual images, so no `PATH`
+override is needed, and the same mount is added to each `command` check's container. `agx flow` reads the repository
+through `git` and a few `FLOW_*` variables, so it needs no plugin root. The host needs the Go toolchain
+`hooks/go/go.mod` pins; the Go build cache makes every build after the first take seconds. Nothing is added to the image
+and the container's network stays off. A case that asserts the helper is missing declares `- **agx:** `absent``: the
+engine then builds and mounts nothing, in the subject's container and in each `command` check's container, so
+`which agx` fails as it did before this change.
+
+> **Comparability, 2026-12-18.** A workspace run that started before this change has no `agx`, no base ref or remote, no
+> untracked file and no seeded exclude in its container, and the grader prompt did not list
+> `_eval/workspace-exclude.txt`. A run of the same bank before and after it measures a different environment, so do not
+> compare their pass counts. Re-run the baseline when comparing a workspace scenario across this change.
 
 #### Workspace hooks (offline only)
 

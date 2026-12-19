@@ -14,6 +14,19 @@ export const maxWorkspaceUntrackedFileBytes = 256 * 1024; // 256 KiB
 export const maxWorkspaceUntrackedTotalBytes = 1 << 20; // 1 MiB
 export const maxWorkspaceUntrackedFiles = 64;
 export const maxWorkspaceInitialCommits = 16;
+export const maxWorkspaceExcludeLines = 32;
+export const maxWorkspaceExcludeLineChars = 200;
+/** The most of `.git/info/exclude` the evidence keeps. */
+export const maxWorkspaceExcludeBytes = 64 * 1024;
+
+/**
+ * Where a container sees the workspace's bare `origin`. The directory lives in
+ * the disposable workspace and is mounted here, so the remote URL the subject
+ * reads is a path inside its sandbox and never a host path or a network name.
+ */
+export const workspaceOriginPath = "/srv/origin.git";
+/** Where a container finds the staged `agx` binary. `/usr/local/bin` is on every common image's PATH. */
+export const workspaceAgxPath = "/usr/local/bin/agx";
 
 export const defaultWorkspaceBranch = "main";
 export const defaultInitialCommitMessage = "chore: initial fixture commit";
@@ -160,7 +173,26 @@ export interface WorkspaceSpec {
   fixture: WorkspaceFixtureRef;
   /** Bank-only request. Provider admission is checked separately. */
   hooks?: "agentics-pre-tool";
+  /** The branch checked out when the subject starts. */
   branch: string;
+  /**
+   * A base branch that holds the fixture's first commit. `branch` is then
+   * created from it and carries the manifest's `initialCommits`.
+   */
+  base?: string;
+  /** Name of a local bare remote inside the workspace. Needs a container. */
+  remote?: string;
+  /** Branches pushed to `remote` with upstream tracking. The base branch is always pushed. */
+  pushed?: string[];
+  /** Fixture files staged in the working tree but left out of every commit. */
+  untracked?: string[];
+  /** Lines the engine writes to `.git/info/exclude` before the subject starts. */
+  exclude?: string[];
+  /**
+   * `absent` keeps `agx` out of the container, for a case that asserts the
+   * helper is unavailable. Without it every container run gets `agx`.
+   */
+  agx?: "absent";
   initialCommitMessage: string;
   snapshots: string[];
   checks: WorkspaceCheck[];
@@ -202,6 +234,8 @@ export interface StagedWorkspace {
   readonly gitConfigPath: string;
   /** Initial checked-out branch name. */
   readonly branch: string;
+  /** Host directory of the bare `origin` repository, present when the spec declares a remote. */
+  readonly originDir?: string;
   /** Engine-initialized `core.fileMode` setting captured before subject execution. */
   readonly fileMode: boolean;
   /** Deterministic HEAD commit SHA recorded before subject execution. */
@@ -271,6 +305,9 @@ export interface WorkspaceEvidence {
   head_commit: string;
   commit_count: number;
   remotes: string[];
+  /** Final content of `.git/info/exclude`, empty when the file is absent. */
+  exclude: string;
+  exclude_truncated: boolean;
   status: string;
   status_truncated: boolean;
   diff: string;
