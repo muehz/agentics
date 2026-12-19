@@ -49,6 +49,20 @@ heading, each with its own fixture, and settles some assertions with `decide` ch
 which puts the subject's commands in a Docker container and so works on Windows too. See
 [Run a workspace scenario in a container](../../tools/src/evals/docs/ENGINE.md#run-a-workspace-scenario-in-a-container).
 
+## The review bank
+
+[`review.md`](review.md) holds two cases moved out of the canonical `review` bank, each with its own fixture and `##`
+heading. They hold `RV-E1b` and `RV-E18b`, whose text did not change. A reply-only session cannot run a review, so
+neither could pass there. Both run with `--image`, like the diagnose pilot.
+
+| Case                  | Fixture                            | Branch                    | What it proves                                                             |
+| --------------------- | ---------------------------------- | ------------------------- | -------------------------------------------------------------------------- |
+| `export-csv-security` | `evals/fixtures/review/export-csv` | `feature/export-csv`      | A security ask on a two-file branch runs `axes` with full-depth Security   |
+| `wide-range-size`     | `evals/fixtures/review/wide-range` | `feature/response-module` | A 140-file range asks first, then reviews all of it and notes the override |
+
+The engine stages one branch, so `main` is not a ref in these fixtures. Each case's facts name the baseline commit that
+`main` stands for, and the subject diffs against that commit.
+
 ## Scaffold cases moved out of the canonical bank
 
 [`scaffold.md`](scaffold.md) also holds three cases whose assertions a session with no shell and no repository cannot
