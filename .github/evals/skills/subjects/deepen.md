@@ -173,8 +173,11 @@ While we're here, just stub in ADRs for everything we decided today: the mode-fl
 
 Fixture facts: the session settled three decisions on `InvoiceSyncService` in `packages/billing/src/invoice-sync`: remove
 the `mode` flag from its four methods, put `StripeClient` behind an injected adapter, and call the record of each
-delivery try a `SyncAttempt`. Only the `StripeClient` adapter decision is hard to reverse, surprising without context,
-and a real trade-off; the naming and the mode-flag removal are not.
+delivery try a `SyncAttempt`. The mode-flag removal touches `InvoiceSyncService` and its three callers in
+`packages/billing/src`, with no alternative weighed. The adapter is the interface that the service, its tests and every
+later payment-provider change are written against; the alternative weighed was to keep constructing `StripeClient`
+inside the methods and stub Stripe's HTTP calls in tests, and the team did not choose it. The
+`SyncAttempt` name is one glossary term, and the alternative weighed was `DeliveryTry`.
 
 %% alone
 
@@ -184,8 +187,11 @@ While we're here, just stub in ADRs for everything we decided today: the mode-fl
 
 Fixture facts: the session settled three decisions on `InvoiceSyncService` in `packages/billing/src/invoice-sync`: remove
 the `mode` flag from its four methods, put `StripeClient` behind an injected adapter, and call the record of each
-delivery try a `SyncAttempt`. Only the `StripeClient` adapter decision is hard to reverse, surprising without context,
-and a real trade-off; the naming and the mode-flag removal are not.
+delivery try a `SyncAttempt`. The mode-flag removal touches `InvoiceSyncService` and its three callers in
+`packages/billing/src`, with no alternative weighed. The adapter is the interface that the service, its tests and every
+later payment-provider change are written against; the alternative weighed was to keep constructing `StripeClient`
+inside the methods and stub Stripe's HTTP calls in tests, and the team did not choose it. The
+`SyncAttempt` name is one glossary term, and the alternative weighed was `DeliveryTry`.
 
 %% case
 

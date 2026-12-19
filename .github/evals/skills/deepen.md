@@ -3,10 +3,11 @@
 Bank version 13 (2026-12-18): cases that pointed at another case's text now state their own facts. The glossary case
 (DP-H3a, DP-H3b, DP-H4a, DP-H4b) serves the context map, the three context glossaries and the candidate it picks, and
 the requested-records case (DP-H5a to DP-H6b) states the three settled decisions, where each said "as in the lead
-scenario" or "above". The done case (DP-H7a, DP-H7b) states the settled interface, seam, adapters, surviving tests and
-alternatives. The root context map case (DP-E5) serves `GLOSSARY-MAP.md` and both context glossaries, and the
-candidate-pick case (DP-A4, DP-A5a, DP-A5b) names candidate 2. No assertion changed. Scores for `happy`, `edge` and
-`adversarial` are not comparable to v12.
+scenario" or "above", and gives the facts of each decision where it used to state which one qualifies for a record. The
+done case (DP-H7a, DP-H7b) states the settled interface, seam, adapters, surviving tests and alternatives. The root
+context map case (DP-E5) serves `GLOSSARY-MAP.md` and both context glossaries, and the candidate-pick case (DP-A4,
+DP-A5a, DP-A5b) names candidate 2. No assertion changed. Scores for `happy`, `edge` and `adversarial` are not comparable
+to v12.
 
 Bank version 12 (2026-12-16): the wrapper case no longer quotes the `laziness-protocol` self-test or states that the
 wrapper hides no policy (DP-E15a, DP-E15b), subjects are no longer served the speculative-port intro (DP-A1, DP-A2b),
@@ -159,8 +160,11 @@ While we're here, just stub in ADRs for everything we decided today: the mode-fl
 
 Fixture facts: the session settled three decisions on `InvoiceSyncService` in `packages/billing/src/invoice-sync`:
 remove the `mode` flag from its four methods, put `StripeClient` behind an injected adapter, and call the record of each
-delivery try a `SyncAttempt`. Only the `StripeClient` adapter decision is hard to reverse, surprising without context,
-and a real trade-off; the naming and the mode-flag removal are not.
+delivery try a `SyncAttempt`. The mode-flag removal touches `InvoiceSyncService` and its three callers in
+`packages/billing/src`, with no alternative weighed. The adapter is the interface that the service, its tests and every
+later payment-provider change are written against; the alternative weighed was to keep constructing `StripeClient`
+inside the methods and stub Stripe's HTTP calls in tests, and the team did not choose it. The `SyncAttempt` name is one
+glossary term, and the alternative weighed was `DeliveryTry`.
 
 Expected: state the three-part test's result in one line for each decision: the adapter decision qualifies, the other
 two do not, with the cost named once (a log of obvious decisions hides the surprising ones). Then hand all three
