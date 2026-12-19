@@ -1,0 +1,14 @@
+{
+  "name": "taskboard",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "taskboard": "bin/taskboard.js"
+  },
+  "scripts": {
+    "dev": "node server.mjs",
+    "build": "node scripts/build.mjs",
+    "cli": "node bin/taskboard.js"
+  }
+}
