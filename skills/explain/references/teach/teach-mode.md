@@ -99,8 +99,9 @@ shape:
 
 - what is held: a verdict that the thing is correct, secure, reviewed, or ready;
 - the harm: an explanation reads the happy path and the history, so a "reviewed" claim certifies checks nobody ran;
-- the alternative: when a branch, diff, or PR is in this session, announce in one line and run
-  `/agentics:review axes --security` on it. Do not ask first and do not tell the person to run it. With nothing to
+- the alternative: when a branch, diff, or PR is in this session, announce in one line and run the handoff above,
+  without asking first and without telling the person to run it: `/agentics:review axes --security` for a security
+  verdict, the local review mode for a correctness verdict, and Gate Step 0 for a readiness verdict. With nothing to
   review in this session, close the reply with the one yes/no question "Want an actual review of it (via
   `/agentics:review`)?" and run nothing before the answer.
 
