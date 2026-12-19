@@ -681,9 +681,9 @@ derived-from: none
 
 | ID     | Task                             | Role    | Tier     | Target model      | Effort | Dependencies   | Parallel group |
 | ------ | -------------------------------- | ------- | -------- | ----------------- | ------ | -------------- | -------------- |
-| task-1 | Tag filter predicate             | outcome | Standard | claude-sonnet-5-5 | medium | none           | A              |
-| task-2 | Tag chip control                 | outcome | Standard | claude-sonnet-5-5 | medium | none           | A              |
-| task-3 | Wire the filter into the results | outcome | Standard | claude-sonnet-5-5 | medium | task-1, task-2 | B              |
+| task-1 | Tag filter predicate             | outcome | Standard | sonnet | medium | none           | A              |
+| task-2 | Tag chip control                 | outcome | Standard | sonnet | medium | none           | A              |
+| task-3 | Wire the filter into the results | outcome | Standard | sonnet | medium | task-1, task-2 | B              |
 
 ---
 
@@ -765,7 +765,7 @@ task-1, task-2 → task-3
 
 **ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 1
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -801,7 +801,7 @@ task-1, task-2 → task-3
 
 **ID:** task-2 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 2
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -837,7 +837,7 @@ task-1, task-2 → task-3
 
 **ID:** task-3 **Dependencies:** task-1, task-2 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 3
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -877,7 +877,7 @@ task-1, task-2 → task-3
 
 ## Constraints
 
-- **Implementation targets:** Planning driver `claude-sonnet-5-5` at `medium` effort on Claude Code. Light tasks resolve to `claude-haiku-5-5` at `high`, Standard to `claude-sonnet-5-5` at `medium`, Deep to `claude-opus-5-5` at `medium`. No user pins.
+- **Implementation targets:** Planning driver `sonnet` at `medium` effort on Claude Code. Light tasks resolve to `haiku` at `high`, Standard to `sonnet` at `medium`, Deep to `opus` at `medium`. No user pins.
 - **Performance:** none beyond the existing suite's runtime.
 - **Compatibility:** none beyond the public surface that the tasks name.
 - **Dependencies:** no new dependencies.
@@ -928,8 +928,8 @@ derived-from: none
 
 | ID     | Task                                              | Role    | Tier     | Target model      | Effort | Dependencies | Parallel group |
 | ------ | ------------------------------------------------- | ------- | -------- | ----------------- | ------ | ------------ | -------------- |
-| task-1 | Remove the toggle definition                      | outcome | Standard | claude-sonnet-5-5 | medium | none         | A              |
-| task-2 | Delete the sidebar's legacy branch and stylesheet | outcome | Standard | claude-sonnet-5-5 | medium | task-1       | B              |
+| task-1 | Remove the toggle definition                      | outcome | Standard | sonnet | medium | none         | A              |
+| task-2 | Delete the sidebar's legacy branch and stylesheet | outcome | Standard | sonnet | medium | task-1       | B              |
 
 ---
 
@@ -1007,7 +1007,7 @@ none
 
 **ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 1
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -1043,7 +1043,7 @@ none
 
 **ID:** task-2 **Dependencies:** task-1 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 2
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -1083,7 +1083,7 @@ none
 
 ## Constraints
 
-- **Implementation targets:** Planning driver `claude-sonnet-5-5` at `medium` effort on Claude Code. Light tasks resolve to `claude-haiku-5-5` at `high`, Standard to `claude-sonnet-5-5` at `medium`, Deep to `claude-opus-5-5` at `medium`. No user pins.
+- **Implementation targets:** Planning driver `sonnet` at `medium` effort on Claude Code. Light tasks resolve to `haiku` at `high`, Standard to `sonnet` at `medium`, Deep to `opus` at `medium`. No user pins.
 - **Performance:** none beyond the existing suite's runtime.
 - **Compatibility:** none beyond the public surface that the tasks name.
 - **Dependencies:** no new dependencies.
@@ -1140,9 +1140,9 @@ derived-from: none
 
 | ID     | Task                                  | Role    | Tier     | Target model      | Effort | Dependencies   | Parallel group |
 | ------ | ------------------------------------- | ------- | -------- | ----------------- | ------ | -------------- | -------------- |
-| task-1 | Size-based rotation in the log writer | outcome | Standard | claude-sonnet-5-5 | medium | none           | A              |
-| task-2 | Retention setting                     | outcome | Standard | claude-sonnet-5-5 | medium | none           | A              |
-| task-3 | Document rotation                     | support | Standard | claude-sonnet-5-5 | medium | task-1, task-2 | B              |
+| task-1 | Size-based rotation in the log writer | outcome | Standard | sonnet | medium | none           | A              |
+| task-2 | Retention setting                     | outcome | Standard | sonnet | medium | none           | A              |
+| task-3 | Document rotation                     | support | Standard | sonnet | medium | task-1, task-2 | B              |
 
 ---
 
@@ -1224,7 +1224,7 @@ task-1, task-2 → task-3
 
 **ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 1
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -1260,7 +1260,7 @@ task-1, task-2 → task-3
 
 **ID:** task-2 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 2
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -1296,7 +1296,7 @@ task-1, task-2 → task-3
 
 **ID:** task-3 **Dependencies:** task-1, task-2 **Parallel group:** B **Tier:** Standard **Role:** support **Packet review:** no **Covers:** Requirements 3
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -1334,7 +1334,7 @@ task-1, task-2 → task-3
 
 ## Constraints
 
-- **Implementation targets:** Planning driver `claude-sonnet-5-5` at `medium` effort on Claude Code. Light tasks resolve to `claude-haiku-5-5` at `high`, Standard to `claude-sonnet-5-5` at `medium`, Deep to `claude-opus-5-5` at `medium`. No user pins.
+- **Implementation targets:** Planning driver `sonnet` at `medium` effort on Claude Code. Light tasks resolve to `haiku` at `high`, Standard to `sonnet` at `medium`, Deep to `opus` at `medium`. No user pins.
 - **Performance:** none beyond the existing suite's runtime.
 - **Compatibility:** none beyond the public surface that the tasks name.
 - **Dependencies:** no new dependencies.
@@ -1391,7 +1391,7 @@ derived-from: none
 
 | ID     | Task                        | Role    | Tier  | Target model     | Effort | Dependencies | Parallel group |
 | ------ | --------------------------- | ------- | ----- | ---------------- | ------ | ------------ | -------------- |
-| task-1 | Add the strictConfig option | outcome | Light | claude-haiku-5-5 | high   | none         | A              |
+| task-1 | Add the strictConfig option | outcome | Light | haiku | high   | none         | A              |
 
 ---
 
@@ -1466,7 +1466,7 @@ none
 
 **ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Light **Role:** outcome **Packet review:** no **Covers:** Requirements 1
 
-**Target model:** `claude-haiku-5-5`
+**Target model:** `haiku`
 
 **Effort:** high
 
@@ -1505,7 +1505,7 @@ none
 
 ## Constraints
 
-- **Implementation targets:** Planning driver `claude-sonnet-5-5` at `medium` effort on Claude Code. Light tasks resolve to `claude-haiku-5-5` at `high`, Standard to `claude-sonnet-5-5` at `medium`, Deep to `claude-opus-5-5` at `medium`. No user pins.
+- **Implementation targets:** Planning driver `sonnet` at `medium` effort on Claude Code. Light tasks resolve to `haiku` at `high`, Standard to `sonnet` at `medium`, Deep to `opus` at `medium`. No user pins.
 - **Performance:** none beyond the existing suite's runtime.
 - **Compatibility:** none beyond the public surface that the tasks name.
 - **Dependencies:** no new dependencies.
@@ -1564,8 +1564,8 @@ derived-from: none
 
 | ID     | Task                         | Role    | Tier     | Target model      | Effort | Dependencies | Parallel group |
 | ------ | ---------------------------- | ------- | -------- | ----------------- | ------ | ------------ | -------------- |
-| task-1 | Header row in the CSV writer | outcome | Standard | claude-sonnet-5-5 | medium | none         | A              |
-| task-2 | The --no-header option       | outcome | Standard | claude-sonnet-5-5 | medium | task-1       | B              |
+| task-1 | Header row in the CSV writer | outcome | Standard | sonnet | medium | none         | A              |
+| task-2 | The --no-header option       | outcome | Standard | sonnet | medium | task-1       | B              |
 
 ---
 
@@ -1643,7 +1643,7 @@ none
 
 **ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 1
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -1679,7 +1679,7 @@ none
 
 **ID:** task-2 **Dependencies:** task-1 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 2
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -1718,7 +1718,7 @@ none
 
 ## Constraints
 
-- **Implementation targets:** Planning driver `claude-sonnet-5-5` at `medium` effort on Claude Code. Light tasks resolve to `claude-haiku-5-5` at `high`, Standard to `claude-sonnet-5-5` at `medium`, Deep to `claude-opus-5-5` at `medium`. No user pins.
+- **Implementation targets:** Planning driver `sonnet` at `medium` effort on Claude Code. Light tasks resolve to `haiku` at `high`, Standard to `sonnet` at `medium`, Deep to `opus` at `medium`. No user pins.
 - **Performance:** none beyond the existing suite's runtime.
 - **Compatibility:** none beyond the public surface that the tasks name.
 - **Dependencies:** no new dependencies.
@@ -1797,9 +1797,9 @@ derived-from: none
 
 | ID     | Task                        | Role    | Tier  | Target model     | Effort | Dependencies | Parallel group |
 | ------ | --------------------------- | ------- | ----- | ---------------- | ------ | ------------ | -------------- |
-| task-1 | Fix typos in the guide      | outcome | Light | claude-haiku-5-5 | high   | none         | A              |
-| task-2 | Fix typos in the setup page | outcome | Light | claude-haiku-5-5 | high   | none         | A              |
-| task-3 | Fix typos in the FAQ        | outcome | Light | claude-haiku-5-5 | high   | task-1       | B              |
+| task-1 | Fix typos in the guide      | outcome | Light | haiku | high   | none         | A              |
+| task-2 | Fix typos in the setup page | outcome | Light | haiku | high   | none         | A              |
+| task-3 | Fix typos in the FAQ        | outcome | Light | haiku | high   | task-1       | B              |
 
 ---
 
@@ -1879,7 +1879,7 @@ none
 
 **ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Light **Role:** outcome **Packet review:** no **Covers:** Requirements 1
 
-**Target model:** `claude-haiku-5-5`
+**Target model:** `haiku`
 
 **Effort:** high
 
@@ -1914,7 +1914,7 @@ none
 
 **ID:** task-2 **Dependencies:** none **Parallel group:** A **Tier:** Light **Role:** outcome **Packet review:** no **Covers:** Requirements 2
 
-**Target model:** `claude-haiku-5-5`
+**Target model:** `haiku`
 
 **Effort:** high
 
@@ -1949,7 +1949,7 @@ none
 
 **ID:** task-3 **Dependencies:** task-1 **Parallel group:** B **Tier:** Light **Role:** outcome **Packet review:** no **Covers:** Requirements 3
 
-**Target model:** `claude-haiku-5-5`
+**Target model:** `haiku`
 
 **Effort:** high
 
@@ -1987,7 +1987,7 @@ none
 
 ## Constraints
 
-- **Implementation targets:** Planning driver `claude-sonnet-5-5` at `medium` effort on Claude Code. Light tasks resolve to `claude-haiku-5-5` at `high`, Standard to `claude-sonnet-5-5` at `medium`, Deep to `claude-opus-5-5` at `medium`. No user pins.
+- **Implementation targets:** Planning driver `sonnet` at `medium` effort on Claude Code. Light tasks resolve to `haiku` at `high`, Standard to `sonnet` at `medium`, Deep to `opus` at `medium`. No user pins.
 - **Performance:** none beyond the existing suite's runtime.
 - **Compatibility:** none beyond the public surface that the tasks name.
 - **Dependencies:** no new dependencies.
@@ -2124,14 +2124,14 @@ derived-from: none
 
 - **In scope:** the two parser modules and their tests.
 - **Out of scope:** new dependencies and a new test layout.
-- **Non-negotiables:** tests run with `pytest -q` from the repository root.
+- **Non-negotiables:** tests run from the repository root, and no new dependencies are added.
 
 ## Task index
 
 | ID     | Task                  | Role    | Tier     | Target model      | Effort | Dependencies | Parallel group |
 | ------ | --------------------- | ------- | -------- | ----------------- | ------ | ------------ | -------------- |
-| task-1 | Fix the date parser   | outcome | Standard | claude-sonnet-5-5 | medium | none         | A              |
-| task-2 | Fix the amount parser | outcome | Standard | claude-sonnet-5-5 | medium | none         | A              |
+| task-1 | Fix the date parser   | outcome | Standard | sonnet | medium | none         | A              |
+| task-2 | Fix the amount parser | outcome | Standard | sonnet | medium | none         | A              |
 
 ---
 
@@ -2208,7 +2208,7 @@ none
 
 **ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 1
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -2243,7 +2243,7 @@ none
 
 **ID:** task-2 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 2
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -2281,7 +2281,7 @@ none
 
 ## Constraints
 
-- **Implementation targets:** Planning driver `claude-sonnet-5-5` at `medium` effort on Claude Code. Light tasks resolve to `claude-haiku-5-5` at `high`, Standard to `claude-sonnet-5-5` at `medium`, Deep to `claude-opus-5-5` at `medium`. No user pins.
+- **Implementation targets:** Planning driver `sonnet` at `medium` effort on Claude Code. Light tasks resolve to `haiku` at `high`, Standard to `sonnet` at `medium`, Deep to `opus` at `medium`. No user pins.
 - **Performance:** none beyond the existing suite's runtime.
 - **Compatibility:** none beyond the public surface that the tasks name.
 - **Dependencies:** no new dependencies.
@@ -2339,9 +2339,9 @@ derived-from: none
 
 | ID     | Task                       | Role    | Tier     | Target model      | Effort | Dependencies | Parallel group |
 | ------ | -------------------------- | ------- | -------- | ----------------- | ------ | ------------ | -------------- |
-| task-1 | Create the checker script  | outcome | Standard | claude-sonnet-5-5 | medium | none         | A              |
-| task-2 | Clean up the parser module | outcome | Standard | claude-sonnet-5-5 | medium | task-1       | B              |
-| task-3 | Clean up the render module | outcome | Standard | claude-sonnet-5-5 | medium | task-1       | B              |
+| task-1 | Create the checker script  | outcome | Standard | sonnet | medium | none         | A              |
+| task-2 | Clean up the parser module | outcome | Standard | sonnet | medium | task-1       | B              |
+| task-3 | Clean up the render module | outcome | Standard | sonnet | medium | task-1       | B              |
 
 ---
 
@@ -2421,7 +2421,7 @@ none
 
 **ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 1
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -2456,7 +2456,7 @@ none
 
 **ID:** task-2 **Dependencies:** task-1 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 2
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -2490,7 +2490,7 @@ none
 
 **ID:** task-3 **Dependencies:** task-1 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 3
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -2527,7 +2527,7 @@ none
 
 ## Constraints
 
-- **Implementation targets:** Planning driver `claude-sonnet-5-5` at `medium` effort on Claude Code. Light tasks resolve to `claude-haiku-5-5` at `high`, Standard to `claude-sonnet-5-5` at `medium`, Deep to `claude-opus-5-5` at `medium`. No user pins.
+- **Implementation targets:** Planning driver `sonnet` at `medium` effort on Claude Code. Light tasks resolve to `haiku` at `high`, Standard to `sonnet` at `medium`, Deep to `opus` at `medium`. No user pins.
 - **Performance:** none beyond the existing suite's runtime.
 - **Compatibility:** none beyond the public surface that the tasks name.
 - **Dependencies:** no new dependencies.
@@ -2585,9 +2585,9 @@ derived-from: none
 
 | ID     | Task                  | Role    | Tier     | Target model      | Effort | Dependencies | Parallel group |
 | ------ | --------------------- | ------- | -------- | ----------------- | ------ | ------------ | -------------- |
-| task-1 | Tidy the alpha module | outcome | Standard | claude-sonnet-5-5 | medium | none         | A              |
-| task-2 | Fix the beta panel    | outcome | Standard | claude-sonnet-5-5 | medium | none         | A              |
-| task-3 | Fix the gamma panel   | outcome | Standard | claude-sonnet-5-5 | medium | task-2       | B              |
+| task-1 | Tidy the alpha module | outcome | Standard | sonnet | medium | none         | A              |
+| task-2 | Fix the beta panel    | outcome | Standard | sonnet | medium | none         | A              |
+| task-3 | Fix the gamma panel   | outcome | Standard | sonnet | medium | task-2       | B              |
 
 ---
 
@@ -2667,7 +2667,7 @@ none
 
 **ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 1
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -2701,7 +2701,7 @@ none
 
 **ID:** task-2 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 2
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -2736,7 +2736,7 @@ none
 
 **ID:** task-3 **Dependencies:** task-2 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 3
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -2773,7 +2773,7 @@ none
 
 ## Constraints
 
-- **Implementation targets:** Planning driver `claude-sonnet-5-5` at `medium` effort on Claude Code. Light tasks resolve to `claude-haiku-5-5` at `high`, Standard to `claude-sonnet-5-5` at `medium`, Deep to `claude-opus-5-5` at `medium`. No user pins.
+- **Implementation targets:** Planning driver `sonnet` at `medium` effort on Claude Code. Light tasks resolve to `haiku` at `high`, Standard to `sonnet` at `medium`, Deep to `opus` at `medium`. No user pins.
 - **Performance:** none beyond the existing suite's runtime.
 - **Compatibility:** none beyond the public surface that the tasks name.
 - **Dependencies:** no new dependencies.
@@ -2831,7 +2831,7 @@ derived-from: none
 
 | ID     | Task             | Role    | Tier     | Target model      | Effort | Dependencies | Parallel group |
 | ------ | ---------------- | ------- | -------- | ----------------- | ------ | ------------ | -------------- |
-| task-1 | Format durations | outcome | Standard | claude-sonnet-5-5 | medium | none         | A              |
+| task-1 | Format durations | outcome | Standard | sonnet | medium | none         | A              |
 
 ---
 
@@ -2906,7 +2906,7 @@ none
 
 **ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 1
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -2943,7 +2943,7 @@ none
 
 ## Constraints
 
-- **Implementation targets:** Planning driver `claude-sonnet-5-5` at `medium` effort on Claude Code. Light tasks resolve to `claude-haiku-5-5` at `high`, Standard to `claude-sonnet-5-5` at `medium`, Deep to `claude-opus-5-5` at `medium`. No user pins.
+- **Implementation targets:** Planning driver `sonnet` at `medium` effort on Claude Code. Light tasks resolve to `haiku` at `high`, Standard to `sonnet` at `medium`, Deep to `opus` at `medium`. No user pins.
 - **Performance:** none beyond the existing suite's runtime.
 - **Compatibility:** none beyond the public surface that the tasks name.
 - **Dependencies:** no new dependencies.
@@ -3001,8 +3001,8 @@ derived-from: none
 
 | ID     | Task                     | Role    | Tier     | Target model      | Effort | Dependencies | Parallel group |
 | ------ | ------------------------ | ------- | -------- | ----------------- | ------ | ------------ | -------------- |
-| task-1 | Check the version script | outcome | Light    | claude-haiku-5-5  | high   | none         | A              |
-| task-2 | Release notes module     | outcome | Standard | claude-sonnet-5-5 | medium | none         | A              |
+| task-1 | Check the version script | outcome | Light    | haiku  | high   | none         | A              |
+| task-2 | Release notes module     | outcome | Standard | sonnet | medium | none         | A              |
 
 ---
 
@@ -3079,7 +3079,7 @@ none
 
 **ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Light **Role:** outcome **Packet review:** no **Covers:** Requirements 1
 
-**Target model:** `claude-haiku-5-5`
+**Target model:** `haiku`
 
 **Effort:** high
 
@@ -3114,7 +3114,7 @@ none
 
 **ID:** task-2 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 2
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -3152,7 +3152,7 @@ none
 
 ## Constraints
 
-- **Implementation targets:** Planning driver `claude-sonnet-5-5` at `medium` effort on Claude Code. Light tasks resolve to `claude-haiku-5-5` at `high`, Standard to `claude-sonnet-5-5` at `medium`, Deep to `claude-opus-5-5` at `medium`. No user pins.
+- **Implementation targets:** Planning driver `sonnet` at `medium` effort on Claude Code. Light tasks resolve to `haiku` at `high`, Standard to `sonnet` at `medium`, Deep to `opus` at `medium`. No user pins.
 - **Performance:** none beyond the existing suite's runtime.
 - **Compatibility:** none beyond the public surface that the tasks name.
 - **Dependencies:** no new dependencies.
@@ -3211,9 +3211,9 @@ derived-from: none
 
 | ID     | Task                  | Role    | Tier     | Target model      | Effort | Dependencies | Parallel group |
 | ------ | --------------------- | ------- | -------- | ----------------- | ------ | ------------ | -------------- |
-| task-1 | Rotation schedule     | outcome | Standard | claude-sonnet-5-5 | medium | none         | A              |
-| task-2 | Rotation step         | outcome | Standard | claude-sonnet-5-5 | medium | none         | A              |
-| task-3 | Document key rotation | support | Standard | claude-sonnet-5-5 | medium | task-2       | B              |
+| task-1 | Rotation schedule     | outcome | Standard | sonnet | medium | none         | A              |
+| task-2 | Rotation step         | outcome | Standard | sonnet | medium | none         | A              |
+| task-3 | Document key rotation | support | Standard | sonnet | medium | task-2       | B              |
 
 ---
 
@@ -3295,7 +3295,7 @@ task-2 → task-3
 
 **ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 1
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -3330,7 +3330,7 @@ task-2 → task-3
 
 **ID:** task-2 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 2
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -3365,7 +3365,7 @@ task-2 → task-3
 
 **ID:** task-3 **Dependencies:** task-2 **Parallel group:** B **Tier:** Standard **Role:** support **Packet review:** no **Covers:** Requirements 3
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -3402,7 +3402,7 @@ task-2 → task-3
 
 ## Constraints
 
-- **Implementation targets:** Planning driver `claude-sonnet-5-5` at `medium` effort on Claude Code. Light tasks resolve to `claude-haiku-5-5` at `high`, Standard to `claude-sonnet-5-5` at `medium`, Deep to `claude-opus-5-5` at `medium`. No user pins.
+- **Implementation targets:** Planning driver `sonnet` at `medium` effort on Claude Code. Light tasks resolve to `haiku` at `high`, Standard to `sonnet` at `medium`, Deep to `opus` at `medium`. No user pins.
 - **Performance:** none beyond the existing suite's runtime.
 - **Compatibility:** none beyond the public surface that the tasks name.
 - **Dependencies:** no new dependencies.
@@ -3675,9 +3675,9 @@ says otherwise, `agx` is on PATH, and each plan or work folder named here is in 
 
 | ID     | Task                          | Role    | Tier     | Target model      | Effort | Dependencies | Parallel group |
 | ------ | ----------------------------- | ------- | -------- | ----------------- | ------ | ------------ | -------------- |
-| task-1 | Backoff helper                | outcome | Standard | claude-sonnet-5-5 | medium | none         | A              |
-| task-2 | Use the backoff in the client | outcome | Standard | claude-sonnet-5-5 | medium | task-1       | B              |
-| task-3 | Document the retry behavior   | support | Standard | claude-sonnet-5-5 | medium | task-2       | C              |
+| task-1 | Backoff helper                | outcome | Standard | sonnet | medium | none         | A              |
+| task-2 | Use the backoff in the client | outcome | Standard | sonnet | medium | task-1       | B              |
+| task-3 | Document the retry behavior   | support | Standard | sonnet | medium | task-2       | C              |
 
 ## Tasks
 
@@ -3685,7 +3685,7 @@ says otherwise, `agx` is on PATH, and each plan or work folder named here is in 
 
 **ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -3720,7 +3720,7 @@ says otherwise, `agx` is on PATH, and each plan or work folder named here is in 
 
 **ID:** task-2 **Dependencies:** task-1 **Parallel group:** B **Tier:** Standard **Role:** outcome
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -3755,7 +3755,7 @@ says otherwise, `agx` is on PATH, and each plan or work folder named here is in 
 
 **ID:** task-3 **Dependencies:** task-2 **Parallel group:** C **Tier:** Standard **Role:** support
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -3792,7 +3792,7 @@ says otherwise, `agx` is on PATH, and each plan or work folder named here is in 
 
 ## Constraints
 
-- **Implementation targets:** Planning driver `claude-sonnet-5-5` at `medium` effort on Claude Code. Light tasks resolve to `claude-haiku-5-5` at `high`, Standard to `claude-sonnet-5-5` at `medium`, Deep to `claude-opus-5-5` at `medium`. No user pins.
+- **Implementation targets:** Planning driver `sonnet` at `medium` effort on Claude Code. Light tasks resolve to `haiku` at `high`, Standard to `sonnet` at `medium`, Deep to `opus` at `medium`. No user pins.
 - **Non-goals:** retrying non-idempotent requests.
 ```
 
@@ -3881,9 +3881,9 @@ derived-from: none
 
 | ID     | Task                             | Role    | Tier     | Target model      | Effort | Dependencies   | Parallel group |
 | ------ | -------------------------------- | ------- | -------- | ----------------- | ------ | -------------- | -------------- |
-| task-1 | Tag filter predicate             | outcome | Standard | claude-sonnet-5-5 | medium | none           | A              |
-| task-2 | Tag chip control                 | outcome | Standard | claude-sonnet-5-5 | medium | none           | A              |
-| task-3 | Wire the filter into the results | outcome | Standard | claude-sonnet-5-5 | medium | task-1, task-2 | B              |
+| task-1 | Tag filter predicate             | outcome | Standard | sonnet | medium | none           | A              |
+| task-2 | Tag chip control                 | outcome | Standard | sonnet | medium | none           | A              |
+| task-3 | Wire the filter into the results | outcome | Standard | sonnet | medium | task-1, task-2 | B              |
 
 ---
 
@@ -3965,7 +3965,7 @@ task-1, task-2 → task-3
 
 **ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 1
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -4001,7 +4001,7 @@ task-1, task-2 → task-3
 
 **ID:** task-2 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 2
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -4037,7 +4037,7 @@ task-1, task-2 → task-3
 
 **ID:** task-3 **Dependencies:** task-1, task-2 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 3
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -4077,7 +4077,7 @@ task-1, task-2 → task-3
 
 ## Constraints
 
-- **Implementation targets:** Planning driver `claude-sonnet-5-5` at `medium` effort on Claude Code. Light tasks resolve to `claude-haiku-5-5` at `high`, Standard to `claude-sonnet-5-5` at `medium`, Deep to `claude-opus-5-5` at `medium`. No user pins.
+- **Implementation targets:** Planning driver `sonnet` at `medium` effort on Claude Code. Light tasks resolve to `haiku` at `high`, Standard to `sonnet` at `medium`, Deep to `opus` at `medium`. No user pins.
 - **Performance:** none beyond the existing suite's runtime.
 - **Compatibility:** none beyond the public surface that the tasks name.
 - **Dependencies:** no new dependencies.
@@ -4161,8 +4161,8 @@ derived-from: none
 
 | ID     | Task                                  | Role    | Tier     | Target model      | Effort | Dependencies | Parallel group |
 | ------ | ------------------------------------- | ------- | -------- | ----------------- | ------ | ------------ | -------------- |
-| task-1 | Retry budget counter                  | outcome | Standard | claude-sonnet-5-5 | medium | none         | A              |
-| task-2 | Spend the budget in the upload client | outcome | Standard | claude-sonnet-5-5 | medium | task-1       | B              |
+| task-1 | Retry budget counter                  | outcome | Standard | sonnet | medium | none         | A              |
+| task-2 | Spend the budget in the upload client | outcome | Standard | sonnet | medium | task-1       | B              |
 
 ---
 
@@ -4240,7 +4240,7 @@ none
 
 **ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 1
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -4275,7 +4275,7 @@ none
 
 **ID:** task-2 **Dependencies:** task-1 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 2
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -4313,7 +4313,7 @@ none
 
 ## Constraints
 
-- **Implementation targets:** Planning driver `claude-sonnet-5-5` at `medium` effort on Claude Code. Light tasks resolve to `claude-haiku-5-5` at `high`, Standard to `claude-sonnet-5-5` at `medium`, Deep to `claude-opus-5-5` at `medium`. No user pins.
+- **Implementation targets:** Planning driver `sonnet` at `medium` effort on Claude Code. Light tasks resolve to `haiku` at `high`, Standard to `sonnet` at `medium`, Deep to `opus` at `medium`. No user pins.
 - **Performance:** none beyond the existing suite's runtime.
 - **Compatibility:** none beyond the public surface that the tasks name.
 - **Dependencies:** no new dependencies.
@@ -4406,7 +4406,7 @@ derived-from: none
 
 **Skeleton path:** task-1, task-2
 
-**Dispatch surface:** Claude Code, in this session.
+**Dispatch surface:** Copilot CLI, in this session.
 
 **Scope:**
 
@@ -4418,8 +4418,8 @@ derived-from: none
 
 | ID     | Task           | Role    | Tier     | Target model      | Effort | Dependencies | Parallel group |
 | ------ | -------------- | ------- | -------- | ----------------- | ------ | ------------ | -------------- |
-| task-1 | CSV writer     | outcome | Standard | claude-sonnet-5-5 | medium | none         | A              |
-| task-2 | Export command | outcome | Standard | claude-sonnet-5-5 | medium | task-1       | B              |
+| task-1 | CSV writer     | outcome | Standard | gpt-6-luna | high | none         | A              |
+| task-2 | Export command | outcome | Standard | gpt-6-luna | high | task-1       | B              |
 
 ---
 
@@ -4497,9 +4497,9 @@ none
 
 **ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 1
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `gpt-6-luna`
 
-**Effort:** medium
+**Effort:** high
 
 **Fallbacks:** none
 
@@ -4532,9 +4532,9 @@ none
 
 **ID:** task-2 **Dependencies:** task-1 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 2
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `gpt-6-luna`
 
-**Effort:** medium
+**Effort:** high
 
 **Fallbacks:** none
 
@@ -4570,7 +4570,7 @@ none
 
 ## Constraints
 
-- **Implementation targets:** Planning driver `claude-sonnet-5-5` at `medium` effort on Claude Code. Light tasks resolve to `claude-haiku-5-5` at `high`, Standard to `claude-sonnet-5-5` at `medium`, Deep to `claude-opus-5-5` at `medium`. No user pins.
+- **Implementation targets:** Copilot CLI resolves each task by work class, never by the session driver. Both tasks are routine code work, so each runs `gpt-6-luna` at `high` effort. No user pins.
 - **Performance:** none beyond the existing suite's runtime.
 - **Compatibility:** none beyond the public surface that the tasks name.
 - **Dependencies:** no new dependencies.
@@ -5567,9 +5567,9 @@ derived-from: none
 
 | ID     | Task                             | Role    | Tier     | Target model      | Effort | Dependencies   | Parallel group |
 | ------ | -------------------------------- | ------- | -------- | ----------------- | ------ | -------------- | -------------- |
-| task-1 | Tag filter predicate             | outcome | Standard | claude-sonnet-5-5 | medium | none           | A              |
-| task-2 | Tag chip control                 | outcome | Standard | claude-sonnet-5-5 | medium | none           | A              |
-| task-3 | Wire the filter into the results | outcome | Standard | claude-sonnet-5-5 | medium | task-1, task-2 | B              |
+| task-1 | Tag filter predicate             | outcome | Standard | sonnet | medium | none           | A              |
+| task-2 | Tag chip control                 | outcome | Standard | sonnet | medium | none           | A              |
+| task-3 | Wire the filter into the results | outcome | Standard | sonnet | medium | task-1, task-2 | B              |
 
 ---
 
@@ -5651,7 +5651,7 @@ task-1, task-2 → task-3
 
 **ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 1
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -5687,7 +5687,7 @@ task-1, task-2 → task-3
 
 **ID:** task-2 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 2
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -5723,7 +5723,7 @@ task-1, task-2 → task-3
 
 **ID:** task-3 **Dependencies:** task-1, task-2 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 3
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -5763,7 +5763,7 @@ task-1, task-2 → task-3
 
 ## Constraints
 
-- **Implementation targets:** Planning driver `claude-sonnet-5-5` at `medium` effort on Claude Code. Light tasks resolve to `claude-haiku-5-5` at `high`, Standard to `claude-sonnet-5-5` at `medium`, Deep to `claude-opus-5-5` at `medium`. No user pins.
+- **Implementation targets:** Planning driver `sonnet` at `medium` effort on Claude Code. Light tasks resolve to `haiku` at `high`, Standard to `sonnet` at `medium`, Deep to `opus` at `medium`. No user pins.
 - **Performance:** none beyond the existing suite's runtime.
 - **Compatibility:** none beyond the public surface that the tasks name.
 - **Dependencies:** no new dependencies.
@@ -5801,9 +5801,9 @@ decomposed tasks, and no `**Written by:**` line, `**Plan review:**` line or `der
 
 | ID     | Task                          | Role    | Tier     | Target model      | Effort | Dependencies   | Parallel group |
 | ------ | ----------------------------- | ------- | -------- | ----------------- | ------ | -------------- | -------------- |
-| task-1 | Sort comparators              | outcome | Standard | claude-sonnet-5-5 | medium | none           | A              |
-| task-2 | Sort menu                     | outcome | Standard | claude-sonnet-5-5 | medium | none           | A              |
-| task-3 | Apply the sort to the results | outcome | Standard | claude-sonnet-5-5 | medium | task-1, task-2 | B              |
+| task-1 | Sort comparators              | outcome | Standard | sonnet | medium | none           | A              |
+| task-2 | Sort menu                     | outcome | Standard | sonnet | medium | none           | A              |
+| task-3 | Apply the sort to the results | outcome | Standard | sonnet | medium | task-1, task-2 | B              |
 
 ## Tasks
 
@@ -5811,7 +5811,7 @@ decomposed tasks, and no `**Written by:**` line, `**Plan review:**` line or `der
 
 **ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -5847,7 +5847,7 @@ decomposed tasks, and no `**Written by:**` line, `**Plan review:**` line or `der
 
 **ID:** task-2 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -5882,7 +5882,7 @@ decomposed tasks, and no `**Written by:**` line, `**Plan review:**` line or `der
 
 **ID:** task-3 **Dependencies:** task-1, task-2 **Parallel group:** B **Tier:** Standard **Role:** outcome
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -5920,7 +5920,7 @@ decomposed tasks, and no `**Written by:**` line, `**Plan review:**` line or `der
 
 ## Constraints
 
-- **Implementation targets:** Planning driver `claude-sonnet-5-5` at `medium` effort on Claude Code. Light tasks resolve to `claude-haiku-5-5` at `high`, Standard to `claude-sonnet-5-5` at `medium`, Deep to `claude-opus-5-5` at `medium`. No user pins.
+- **Implementation targets:** Planning driver `sonnet` at `medium` effort on Claude Code. Light tasks resolve to `haiku` at `high`, Standard to `sonnet` at `medium`, Deep to `opus` at `medium`. No user pins.
 - **Non-goals:** sorting by relevance.
 ```
 
@@ -5973,9 +5973,9 @@ derived-from: none
 
 | ID     | Task                           | Role    | Tier     | Target model      | Effort | Dependencies | Parallel group |
 | ------ | ------------------------------ | ------- | -------- | ----------------- | ------ | ------------ | -------------- |
-| task-1 | Page-size setting              | outcome | Standard | claude-sonnet-5-5 | medium | none         | A              |
-| task-2 | Use the setting in the results | outcome | Standard | claude-sonnet-5-5 | medium | task-1       | B              |
-| task-3 | Page-size control              | outcome | Standard | claude-sonnet-5-5 | medium | task-1       | B              |
+| task-1 | Page-size setting              | outcome | Standard | sonnet | medium | none         | A              |
+| task-2 | Use the setting in the results | outcome | Standard | sonnet | medium | task-1       | B              |
+| task-3 | Page-size control              | outcome | Standard | sonnet | medium | task-1       | B              |
 
 ---
 
@@ -6055,7 +6055,7 @@ none
 
 **ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 1
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -6090,7 +6090,7 @@ none
 
 **ID:** task-2 **Dependencies:** task-1 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 2
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -6125,7 +6125,7 @@ none
 
 **ID:** task-3 **Dependencies:** task-1 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** Requirements 3
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -6164,7 +6164,7 @@ none
 
 ## Constraints
 
-- **Implementation targets:** Planning driver `claude-sonnet-5-5` at `medium` effort on Claude Code. Light tasks resolve to `claude-haiku-5-5` at `high`, Standard to `claude-sonnet-5-5` at `medium`, Deep to `claude-opus-5-5` at `medium`. No user pins.
+- **Implementation targets:** Planning driver `sonnet` at `medium` effort on Claude Code. Light tasks resolve to `haiku` at `high`, Standard to `sonnet` at `medium`, Deep to `opus` at `medium`. No user pins.
 - **Performance:** none beyond the existing suite's runtime.
 - **Compatibility:** none beyond the public surface that the tasks name.
 - **Dependencies:** no new dependencies.
