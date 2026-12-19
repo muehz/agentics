@@ -842,11 +842,11 @@ derived-from: none
 
 ## Task index
 
-| ID     | Task                                      | Role    | Tier     | Target model        | Effort | Dependencies | Parallel group |
-| ------ | ----------------------------------------- | ------- | -------- | ------------------- | ------ | ------------ | -------------- |
-| task-1 | Add failing CSV tests                     | outcome | Standard | `claude-sonnet-5-5` | medium | none         | A              |
-| task-2 | Render rows as CSV in the writer          | outcome | Standard | `claude-sonnet-5-5` | medium | task-1       | B              |
-| task-3 | Wire the `--csv` flag and document it     | outcome | Standard | `claude-sonnet-5-5` | medium | task-2       | C              |
+| ID     | Task                                      | Role    | Tier     | Target model | Effort | Dependencies | Parallel group |
+| ------ | ----------------------------------------- | ------- | -------- | ------------ | ------ | ------------ | -------------- |
+| task-1 | Add failing CSV tests                     | outcome | Standard | `sonnet`     | medium | none         | A              |
+| task-2 | Render rows as CSV in the writer          | outcome | Standard | `sonnet`     | medium | task-1       | B              |
+| task-3 | Wire the `--csv` flag and document it     | outcome | Standard | `sonnet`     | medium | task-2       | C              |
 
 ---
 
@@ -938,7 +938,7 @@ README.md              (modify, task-3)
 
 **ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Requirements 1`, `Requirements 4`
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -976,7 +976,7 @@ FAILED tests/export/test_cli_csv.py::test_csv_flag_writes_header_and_rows - Syst
 
 **ID:** task-2 **Dependencies:** task-1 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Requirements 2`, `Requirements 3`
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -1052,7 +1052,7 @@ Run: `python -m pytest tests/export/test_writer.py -q` Expected: PASS
 
 **ID:** task-3 **Dependencies:** task-2 **Parallel group:** C **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Requirements 1`, `Requirements 4`
 
-**Target model:** `claude-sonnet-5-5`
+**Target model:** `sonnet`
 
 **Effort:** medium
 
@@ -1102,7 +1102,7 @@ Add one line under the export section of `README.md` naming `--csv` and its CRLF
 
 ## Constraints
 
-- **Implementation targets:** Dispatch surface Claude Code. Planning driver `claude-sonnet-5-5` at `medium` effort, so every Standard task resolves to `claude-sonnet-5-5` at `medium`. No user pins.
+- **Implementation targets:** Dispatch surface Claude Code. Planning driver `sonnet` at `medium` effort, so every Standard task resolves to `sonnet` at `medium`. No user pins.
 - **Performance:** none stated
 - **Compatibility:** the text output without `--csv` stays byte-for-byte the same.
 - **Dependencies:** none added. Python 3.12 and pytest 8.3 stay as pinned in `pyproject.toml`.
