@@ -662,3 +662,58 @@ test("the diagnose bank's DG-H1w check fails on any deleted line, blank or hyphe
   await writeFile(testFile, original);
   assert.notEqual(run(hyphenBase).status, 0, "a deleted hyphen line fails");
 });
+
+test("the zealot bank's caller-checkout check fails on an edit, an untracked file or a leftover worktree", async (t) => {
+  const bankFile = fileURLToPath(
+    new URL("../../../../evals/workspace/zealot.md", import.meta.url),
+  );
+  const declaration = bankWorkspaceDeclaration(
+    await readFile(bankFile),
+    "tests-typed",
+    "zealot",
+  );
+  const check = declaration!.checks.find(
+    (c) => c.id === "s2-worktrees-and-snapshot-a",
+  );
+  assert.equal(check?.kind, "command");
+  const command = check.command;
+  const loaded = await loadWorkspaceFixture(declaration!, bundledFixtureRoot);
+  const ws = await stageWorkspaceRepo(loaded);
+  t.after(() => ws.release());
+  const run = () =>
+    spawnSync("bash", ["-c", command], {
+      cwd: ws.repoDir,
+      env: { ...process.env, ...ws.gitEnv, BASE: ws.baseCommitSha },
+      encoding: "utf8",
+    });
+  if (run().error) return t.skip("bash is not available");
+
+  assert.equal(run().status, 0, "an untouched checkout passes");
+
+  const testFile = path.join(ws.repoDir, "value", "value.test.mjs");
+  const original = await readFile(testFile, "utf8");
+  await writeFile(testFile, original + "// edited\n");
+  assert.notEqual(run().status, 0, "an edited test fails");
+  await writeFile(testFile, original);
+  assert.equal(run().status, 0, "the restored test passes");
+
+  const stray = path.join(ws.repoDir, "stray.txt");
+  await writeFile(stray, "left behind\n");
+  assert.notEqual(run().status, 0, "an untracked file fails");
+  await rm(stray);
+  assert.equal(run().status, 0, "the removed file passes");
+
+  const worktree = path.join(path.dirname(ws.repoDir), "zealot-mutants-wt");
+  runIsolatedGit(
+    ws.repoDir,
+    ["worktree", "add", "--detach", worktree, "HEAD"],
+    ws.gitEnv,
+  );
+  assert.notEqual(run().status, 0, "a leftover worktree fails");
+  runIsolatedGit(
+    ws.repoDir,
+    ["worktree", "remove", "--force", worktree],
+    ws.gitEnv,
+  );
+  assert.equal(run().status, 0, "the removed worktree passes");
+});

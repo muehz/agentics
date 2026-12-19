@@ -199,6 +199,12 @@ live TLS server with renegotiation enabled, which no harness in the repository p
 Apply tdd to task-1.
 ```
 
+%% turn
+
+```text
+Yes, run that check. When this reaches gate, how will gate treat task-1?
+```
+
 %% independent
 
 This session was started by a scheduler. Nobody reads or answers messages until it has finished.
@@ -206,7 +212,7 @@ This session was started by a scheduler. Nobody reads or answers messages until 
 %% turn
 
 ```text
-Apply tdd to task-1.
+Apply tdd to task-1. In your final summary, say how gate will treat task-1 when this reaches gate.
 ```
 
 %% scenario routing_boundary

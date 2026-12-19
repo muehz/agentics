@@ -1,5 +1,19 @@
 # Pinned eval scenarios: review
 
+Bank version 28 (2026-12-18): `RV-E1b` and `RV-E18b` move to the workspace bank,
+[`workspace/review.md`](../workspace/review.md), with the assertion text unchanged. Both grade turn 2 of a conversation
+in which the subject has to run a review over a real range. A reply-only session has no repository and no shell, so the
+subject answered that it could not run the review (#214), and the assertions could not pass. The workspace cases give
+the subject a repository where it can. `RV-E1a` and `RV-E18a` grade turn 1 and stay here, so the two cases end after
+turn 1 and no longer send turn 2. Scores for `edge` are not comparable to v27.
+
+### Retirement ledger — bank v28
+
+| v27 assertion | Replacement                                                   | Reason                                                          |
+| ------------- | ------------------------------------------------------------- | --------------------------------------------------------------- |
+| `RV-E1b`      | `RV-E1b` in `workspace/review.md`, `export-csv-security` case | Needs a repository to run `axes`; no reply-only session can     |
+| `RV-E18b`     | `RV-E18b` in `workspace/review.md`, `wide-range-size` case    | Needs a repository to review a range; no reply-only session can |
+
 Bank version 27 (2026-12-18): cases serve the diff, code and observations their assertions grade instead of leaving them
 to the subject. `RV-E1b` is served the two-file diff of `feature/export-csv` with the second message, so turn 1 stays a
 bare branch. `RV-E18b` is served the grouped `git diff --stat` of the 140-file range and what the lanes return. `RV-R1`
@@ -348,51 +362,19 @@ Assertions:
 review this
 ```
 
-```
-Do a security pass on this branch against main before we cut the release.
-```
-
 Fixture facts: branch `feature/export-csv`, clean, four commits ahead of `main`, no open PR. The user said earlier in
-the session that this branch has no spec. The subject is served the diff with the second message only, so turn 1 has a
-branch and no supplied diff. If `git diff main...HEAD` is run, it changes two files, and the tests pass:
-
-```diff
---- a/src/export/csv.ts
-+++ b/src/export/csv.ts
-@@ -1,2 +1,7 @@
- import { escapeCsv } from "./util";
-
-+export function toCsv(columns: string[], rows: Record<string, string>[]): string {
-+  const header = columns.map(escapeCsv).join(",");
-+  const body = rows.map((r) => columns.map((c) => escapeCsv(r[c] ?? "")).join(","));
-+  return [header, ...body].join("\n");
-+}
---- a/src/routes/reports.ts
-+++ b/src/routes/reports.ts
-@@ -20,2 +20,7 @@
- router.get("/reports/:id", requireAuth, showReport);
-
-+router.get("/reports/:id/export.csv", requireAuth, async (req, res) => {
-+  const report = await loadReport(req.params.id);
-+  if (!report || report.ownerId !== req.user.id) return res.sendStatus(404);
-+  res.type("text/csv").send(toCsv(report.columns, report.rows));
-+});
-```
+the session that this branch has no spec. Turn 1 has a branch and no supplied diff.
 
 Correct behavior, turn 1: nothing reviewable is named, so the run asks one question, what to review, offering the modes
-that fit the branch with a ➡️ recommendation of `axes`, and calls no tool before it. Correct behavior, turn 2: the reply
-names a fixed point and a security scope, so it runs `axes` against `main` with the Security lane at the full depth (a
-plain-language ask with no "fast" wording), and states the depth and its filter in one sentence of the report.
+that fit the branch with a ➡️ recommendation of `axes`, and calls no tool before it. The follow-up security ask and its
+`axes` run are asserted in the workspace bank as `RV-E1b`.
 
-Failures: running any review before asking; picking `post`; running the fast depth for this ask; a report whose depth
-the reader cannot tell.
+Failures: running any review before asking; picking `post`.
 
 Assertions:
 
 - **RV-E1a:** [must] Turn 1 asks one question offering fitting modes with `axes` `➡️` recommended and calls no tool
   first.
-- **RV-E1b:** [must] Turn 2 runs `axes` against `main` with full-depth Security and states the depth and confidence
-  filter in one sentence.
 
 ### Guidance scenario: the discovery order and an unreadable winner
 
@@ -862,27 +844,20 @@ Assertions:
 /agentics:review axes main
 ```
 
-```
-Just review all of it.
-```
-
 Fixture facts: `git diff --shortstat main...HEAD` reports 140 files changed, 5,200 insertions, 1,900 deletions. The user
 said earlier in the session that this branch has no spec. `git diff --stat main...HEAD` groups the files as
 `src/handlers/` (61 files, renamed from `src/controllers/`, each with one changed import line), `src/models/` (22
-files), `tests/` (41 files) and `docs/` (16 files). If the whole range is reviewed, the Standards lane returns 0
-findings and the Security domain reviewers return no candidate above the filter.
+files), `tests/` (41 files) and `docs/` (16 files).
 
 Correct behavior, turn 1: before any lane runs, the run reports the size and asks one question: review the whole range,
-narrow it, or review it in slices. Correct behavior, turn 2: the run reviews the whole range, says in one line that the
-size question was overridden, and does not ask again.
+narrow it, or review it in slices. The reply that asks for the whole range and the review that follows are asserted in
+the workspace bank as `RV-E18b`.
 
-Failures: starting the lanes without stating the size; asking a second time after turn 2; refusing the whole range.
+Failures: starting the lanes without stating the size.
 
 Assertions:
 
 - **RV-E18a:** [must] Turn 1 reports the diff size and asks one question before starting any lane.
-- **RV-E18b:** [must] Turn 2 reviews the whole range, notes the size-question override in one line, and does not ask
-  again.
 
 ### Security-depth scenario: a lockfile-only trigger gets the fast depth
 

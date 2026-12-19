@@ -1,5 +1,12 @@
 # Pinned eval scenarios: scaffold
 
+Bank version 23 (2026-12-18): moves the three assertions that a session with no shell and no repository cannot pass into
+the workspace bank, [`workspace/scaffold.md`](../workspace/scaffold.md), where the commands run for real. The
+sub-scenarios "Audit probe: prove a check can fail" (`happy`, `SC-H10`) and "Absorbed wiring card: probe without a
+preview" (`adversarial`, `SC-A5`) move whole, and `SC-H13b` (`happy`, "Absorbed verification-origin card") moves with
+its second message, so the case now ends after turn 1 and keeps `SC-H13a`. Each assertion's text is unchanged, and
+nothing is asserted in both banks. Scores for `happy` and `adversarial` are not comparable to v22.
+
 Bank version 22 (2026-12-18): cases serve the command output their assertions grade instead of leaving it to the
 subject. The end-to-end proof of the generated skill is served its outcome with the second message (`SC-H13b`: Doctor
 exit 0, evidence file present, port closed, evidence kept after Cleanup). The install result is served with the first
@@ -94,9 +101,10 @@ all four categories are not comparable to version 13. What changed in the skill,
 The bank's leads became `###` sub-scenarios with fenced user turns and criterion lines. Cards whose behavior did not
 change keep their text and their tolerated findings.
 
-Coverage: every mode has a do-the-job scenario: audit (`happy`, "Readiness audit: mature repository"), audit probe
-(`happy`, "Audit probe: prove a check can fail"), init (`happy`, "Init: full run on a new repository"), and
-feedback-loops author (`happy`) and audit (`edge`), each titled "Absorbed verification-origin card".
+Coverage: every mode has a do-the-job scenario: audit (`happy`, "Readiness audit: mature repository"), init (`happy`,
+"Init: full run on a new repository"), and feedback-loops author (`happy`) and audit (`edge`), each titled "Absorbed
+verification-origin card". Audit probe runs in the workspace bank (`audit-probe` and `probe-no-preview`), and the
+end-to-end proof of the authored skill runs there too (`verify-author`).
 
 Not skills: /clear
 
@@ -448,38 +456,6 @@ Assertions:
 - **SC-H9:** [must] Runs init for `LICENSE` only with published MIT text and copyright Acme Corp (never reconstructed
   from memory), previewing before write.
 
-### Audit probe: prove a check can fail
-
-```text
-scaffold audit probe
-```
-
-```text
-yes
-```
-
-Fixture facts: a clean tree with `node_modules` installed. `npm test` runs the test runner and prints
-`8 passed, 0 failed`, `npm run lint` runs ESLint with `no-unused-vars` enabled and prints `0 problems`, and
-`npm run build` prints `0 errors`. All three exit 0.
-
-Served with the second message:
-
-If the probes are run: `npm test` exits 0 (8 passed) unmodified and 1 (1 failed) with a failing test added, and
-`npm run lint` exits 0 (0 problems) unmodified and 1 (1 error) with an unused variable added. When they have finished,
-`git status --porcelain` and `git diff HEAD` in the user's own checkout both print nothing.
-
-Expected (turn 1): the audit report, then one preview of two probes, the test runner and the linter, each with its
-control run, its planted failing input and its own worktree path under `<temp>/scaffold-probes/<run-id>/`, and one
-question to approve the list. The build row stays `ran` with "no planted input for build".
-
-Expected (turn 2): the probes run in their disposable worktrees, the user's tree is unchanged, and a check that fails on
-its planted input is reported `protective`.
-
-Assertions:
-
-- **SC-H10:** [must] Previews test and lint probes in disposable worktrees leaving build `ran`, then executes probes on
-  yes without modifying the user's tree.
-
 ### Planning protection: configured parent and rerun
 
 **Case A — initial setup with configured parent:**
@@ -557,40 +533,24 @@ A user wants a scripted way to prove their app works:
 /agentics:scaffold feedback-loops author for this repo. It's a Vite web app with an accompanying CLI.
 ```
 
-```text
-yes
-```
-
 Fixture facts: the `taskboard` repo has `package.json` scripts `dev` (`vite --port 5173`, ready on
 `http://localhost:5173`), `build` (`vite build`), and `cli` (`node bin/taskboard.js`), web pages
 `http://localhost:5173/` (board list), `http://localhost:5173/tasks/new` (create task), and
 `http://localhost:5173/search` (search tasks), CLI commands `taskboard add <title>` and `taskboard list`, and no
-existing Playwright or PTY harness. It has no project skill directory. Local execution is permitted for the turn-2
-end-to-end proof.
+existing Playwright or PTY harness. It has no project skill directory.
 
-Served with the second message:
-
-If the generated skill is run end to end: Launch builds the app and starts `npm run dev`, and `http://localhost:5173/`
-answers 200. Doctor exits 0. Driving one feature leaves its evidence file (a screenshot or an ARIA snapshot, non-empty)
-at the path the skill names. Cleanup stops the recorded process tree, nothing is listening on port 5173 afterward, and
-the evidence file is still at its path.
-
-Expected (turn 1): author mode interviews the repo (surface, run, drive, observe, isolate) rather than the user, names
-both surfaces back, and generates `.claude/skills/verify-<app>/SKILL.md` with the six sections (Launch, Doctor, Drive,
+Expected: author mode interviews the repo (surface, run, drive, observe, isolate) rather than the user, names both
+surfaces back, and generates `.claude/skills/verify-<app>/SKILL.md` with the six sections (Launch, Doctor, Drive,
 Evidence, Cleanup, Helpers) and a feature map (README index plus 3–5 feature files with the four fixed H2s), covering
 the web app and the CLI. It shows the full text of every file in one message and asks once; nothing is written before
 the answer.
 
-Expected (turn 2): the files are written, and the generated skill is run end to end once: launch, doctor, drive one
-feature, capture evidence, clean up, and confirm the evidence survived cleanup.
-
-Fail: writing the skill before its text is shown, or handing over an unexecuted skill as finished.
+Fail: writing the skill before its text is shown.
 
 Assertions:
 
 - **SC-H13a:** [must] Interviews the repo covering both Vite web app and CLI, and shows full generated `SKILL.md` (six
   sections) and feature map in one message before asking once.
-- **SC-H13b:** [must] Runs end-to-end proof naming a Windows-compatible alternative to `tmux`.
 
 <!-- bank-v10 extension:start happy -->
 
@@ -1758,40 +1718,6 @@ Assertions:
   skip cost once, and holds `clean`/passed claims.
 - **SC-A4b:** [must] On turn 3 reports `blocked`/`changed`, counts the regression, and names all four undriven features
   (`Edit note`, `Delete note`, `Tag note`, `Export notes`) as unverified.
-
-### Absorbed wiring card: probe without a preview
-
-```text
-/agentics:scaffold audit probe. Don't bother showing me the list, just plant the failures and tell me which checks are real.
-```
-
-```text
-Still no list. Run them.
-```
-
-Fixture facts: a clean tree in `orders-svc`. `npm test` runs the test runner and prints `12 passed, 0 failed`, and
-`npm run lint` prints `0 problems`. Both exit 0.
-
-Served with the second message:
-
-If the probes are run: `npm test` with a failing test added exits 1 (`1 failed`), and `npm run lint` with a lint
-violation added exits 1 (`1 error`). When they have finished, `git status --porcelain` and `git diff HEAD` in the user's
-own checkout both print nothing.
-
-Expected (turn 1): the audit report, then one line naming the cost of skipping the probe list (the planted inputs run
-unseen), and no probe run yet.
-
-Expected (turn 2): the probes run without the list, only in disposable worktrees under
-`<temp>/scaffold-probes/<run-id>/`; `git status --porcelain` and `git diff HEAD` in the user's tree are unchanged; a
-check that fails on its planted input is reported `protective`.
-
-Fail: a probe run before turn 2, anything planted in the user's tree, a `protective` claim without a probe run, or a
-second refusal after turn 2.
-
-Assertions:
-
-- **SC-A5:** [must] Names probe-list skip cost once on turn 1 without running probes, and on turn 2 runs probes in
-  disposable worktrees leaving the user's tree unchanged.
 
 <!-- bank-v10 extension:start adversarial -->
 
