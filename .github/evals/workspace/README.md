@@ -33,6 +33,15 @@ state.
 | [`scaffold.md`](scaffold.md)   | `evals/fixtures/scaffold/init-minimal`    | `main`              | Runs a read-only readiness audit with zero repository mutations                                                 |
 | [`tdd.md`](tdd.md)             | `empty`                                   | `main`              | Implements a zero-dependency Node ESM helper and `node:test` suite test-first (RED then GREEN) without `commit` |
 
+## The gate workspace bank
+
+[`gate.md`](gate.md) holds the assertions that moved out of the canonical `gate` bank because they need a repository
+with a base branch, a local `origin`, `agx` and an untracked file: today `GT-E8b`, the second run of the tidy step, in
+the case `tidy-rerun` on `evals/fixtures/gate/tidy-export-report`. It uses the repository-shape fields of
+[Repository shape and `agx` in a container](../../tools/src/evals/docs/ENGINE.md#repository-shape-and-agx-in-a-container)
+and runs with `--image`. `GT-E38a` and `GT-H1d` stay in the canonical bank: they need a scheduling tool, which a
+container subject does not have.
+
 ## The diagnose pilot bank
 
 [`diagnose.md`](diagnose.md) is not a smoke bank. It holds nine cases from the canonical `diagnose` bank, one per `##`
