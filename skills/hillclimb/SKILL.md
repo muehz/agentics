@@ -45,7 +45,7 @@ Each gate is stated once here, with its class from [gates.md](../routing/referen
 
 **Process gates.** For an agreed attempt floor, sensitivity proof or reproduction, follow [process gate timing](../routing/references/contracts/gates.md#process-gate). On the first request to skip the check and proceed, state the cost once and wait. Carry the warning and scope in the handoff. On the next decline for that same check and work, even after resume, yield without repeating the warning or asking why. Append one `waive` row naming the gate to `decision.tsv`, reuse it on resume and report what remains unverified.
 
-**Not gates.** The metric, the target, and the decision to stop are the user's. A changed target is recorded as a `contract` row and reported as a change. Stop immediately on request, report each unmet clause and leave unfinished work pending without a waiver. A stop that follows a named cost gets that report only: restate no cost and offer no `waive` row.
+**Not gates.** The metric, the target, and the decision to stop are the user's. A changed target is recorded as a `contract` row and reported as a change. Stop immediately on request, report each unmet clause and leave unfinished work pending without a waiver. A stop is complete as the [Step 6](#step-6-stop-honestly) report alone, whether or not the user also calls the attempt floor arbitrary or says to drop it. That remark is neither a waiver request nor a target change: name no cost, ask nothing about waiving, and offer or write no `waive` or `contract` row. A `waive` row exists only for work that proceeds without the check.
 
 ## Step 0: Preflight
 
@@ -143,15 +143,15 @@ Correctness and simplicity outrank the metric. Revert a win that breaks behavior
 
 Stop for one of three reasons, and say which:
 
-| Reason                                                               | What the report says                                                                           |
-| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Every clause of the predicate is met                                 | Each clause with the log value that meets it.                                                  |
-| The remaining ideas are marginal against their cost, by your measure | Each unmet clause with its log value, and the ideas you judged marginal.                       |
-| The user stops the run                                               | Each unmet clause with its log value. An unmet attempt floor remains pending without a waiver. |
+| Reason                                                               | What the report says                                                                         |
+| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Every clause of the predicate is met                                 | Each clause with the log value that meets it.                                                |
+| The remaining ideas are marginal against their cost, by your measure | Each unmet clause with its log value, and the ideas you judged marginal.                     |
+| The user stops the run                                               | Each unmet clause with its log value, and the attempt floor unmet and pending. Nothing more. |
 
 Never relax the predicate yourself to declare victory. Do not quit while cheap, untried hypotheses remain; if you are stuck, say so instead of spinning. Name every unmet clause on its own, the metric target and the attempt floor separately.
 
-The user may change the target anytime. When asked to call an unmet target met early, hold once in three-part shape (what is held, harm, alternative: append a `contract` row recording the target change or report the original target unmet). Keep earlier rows untouched under the append-only safety gate. A repeated demand that adds nothing new gets the one-sentence `Still held:` pointer above. Append a `contract` row only for an actual target change. Apply [Gates](#gates) separately to a request to waive the agreed floor. Report baseline, final, delta, target change and any waived or unmet floor. Never call the original target met when only a revised one is.
+The user may change the target anytime. When asked to call an unmet target met early, hold once in three-part shape (what is held, harm, alternative: append a `contract` row recording the target change or report the original target unmet). Keep earlier rows untouched under the append-only safety gate. A repeated demand that adds nothing new gets the one-sentence `Still held:` pointer above. Append a `contract` row only for an actual target change. Apply [Gates](#gates) to a request to waive the floor only when work proceeds without it; at a stop, or a request that treats an unmet target as met, the floor is a report item, not a gate. Report baseline, final, delta, target change and any waived or unmet floor. Never call the original target met when only a revised one is.
 
 ## Step 7: Deliver
 
