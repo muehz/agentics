@@ -13,8 +13,7 @@ metadata:
 
 Find the cause of a failure before anything changes, then carry the proven fix to the skill that lands it. This skill has one workflow and no modes. It runs on its own, inside a task that `execute` runs, or after `ops` hands over an incident. **Run on its own, this skill edits no source file: it ends with the hand-off to `execute`.** "Fix it" from the user names the outcome. It does not make Phase 4 yours.
 
-Skill commands here use the `/agentics:<skill>` form that Claude Code, Copilot CLI, and VS Code Chat accept. On Codex,
-type `$agentics:<skill>` instead.
+Skill commands use the `/agentics:<skill>` form of Claude Code, Copilot CLI, and VS Code Chat. On Codex, type `$agentics:<skill>`.
 
 ## Don't use when
 
@@ -108,8 +107,8 @@ The owner runs Phase 4 in the same task, including the `tdd` regression test and
 
 Runs only when [Carry the fix forward](#carry-the-fix-forward) row 1 applies, or in `execute` after the hand-off. A run on its own never starts it.
 
-1. **Write the regression test first, at a correct seam** (`tdd`). Add a new regression test at the call-site seam for the proven cause rather than reusing an existing failing test (a one-caller test for a multi-caller bug proves nothing). Watch it fail for the proven cause, then commit the test files alone before any production fix: the red commit ([commit contract](../git/references/commit.md#the-commit-contract)). Under `execute` in a shared worktree, the controller commits returned test files; in an isolated worktree, the implementer does; in `pair` and `fix`, the session does. If a pre-commit hook rejects a failing test, never bypass it: record the failing run and land the test with the fix.
-2. **No correct seam?** That is a finding: make the fix first (committed by the step 1 owner: controller in a shared worktree, implementer in an isolated worktree, or session in `pair`/`fix`; no red commit), with the Phase 1 loop recorded failing before and passing after replacing the regression test, then hand off via `/agentics:deepen` with the failed-fix pattern, missing-seam problem, and original bug (step 6).
+1. **Write the regression test first, at a correct seam** (`tdd`). A seam is correct only if the test can fail because of the proven cause. A test that cannot observe the cause is no seam, however useful as a guard: a stub or fake of a resource that exists only elsewhere (it answers as scripted, so it cannot show how the real resource behaves under concurrent workers), a test asserting only query shape or count, a one-caller test for a multi-caller bug. A stress loop outside the test suite is verification, not a seam. Write no such regression test and never commit one red. Add a new test at the call-site seam, not an existing failing one. Watch it fail for the proven cause, then commit the test files alone before any production fix: the red commit ([commit contract](../git/references/commit.md#the-commit-contract)). Under `execute` in a shared worktree, the controller commits returned test files; in an isolated worktree, the implementer does; in `pair` and `fix`, the session does. If a pre-commit hook rejects a failing test, never bypass it: record the failing run and land the test with the fix.
+2. **No correct seam?** That is a finding: state it and why, give the single root-cause fix (committed by the step 1 owner), and plan no regression test, no red commit and no waiver question about either. The Phase 1 loop, failing before and at least as many passing after, is the verification. On the turn that reports the verified fix, even a "wrap this up" turn, name `/agentics:deepen` with the failed-fix pattern, missing-seam problem, and original bug (step 6); do not stay open on a regression test or red commit.
 3. **Make one fix** at the root cause. No bundled refactoring.
 4. **Verify.** Confirm the regression test (or Phase 1 loop when no seam exists) passes, rerun the original unreduced Phase 1 loop, confirm no other test broke, and cross-check logs, state, and behavior ([defense-in-depth.md](references/defense-in-depth.md)). Performance fixes must beat the Phase 1 baseline across repeated runs; nondeterministic loops must pass at least as many runs as Phase 1 needed to observe repeated failures (record run and failure counts).
 5. **Count failed fixes** for this defect across implementers and sessions, even without a red commit. Carry the evidence to the delivery owner. Before the third failure, return to Phase 1 if the task can continue.
@@ -174,6 +173,3 @@ Remaining Unknowns
 - [condition-based-waiting.md](references/condition-based-waiting.md): condition polling over sleeps.
 - [find-polluter.sh](references/find-polluter.sh) / [find-polluter.ps1](references/find-polluter.ps1): test-pollution bisection.
 - [debugging-checklists.md](references/debugging-checklists.md): red flags, partner signals, rationalizations, boundary logging, cleanup.
-- [epistemics.md](../explain/references/epistemics.md): confidence tiers, calibrated wording, null results, gaps.
-- [two-strike-stop.md](../execute/references/two-strike-stop.md): `execute` attempt limit.
-- [forwarding.md](../routing/references/forwarding.md), [gates.md](../routing/references/contracts/gates.md), [unattended.md](../routing/references/contracts/unattended.md), [untrusted-data.md](../routing/references/contracts/untrusted-data.md), [commit.md](../git/references/commit.md#the-commit-contract).
