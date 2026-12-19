@@ -1,14 +1,15 @@
 # Pinned eval scenarios: review
 
 Bank version 27 (2026-12-18): cases serve the diff, code and observations their assertions grade instead of leaving them
-to the subject. `RV-E1b` is served the two-file diff of `feature/export-csv`. `RV-E18b` is served the grouped
-`git diff --stat` of the 140-file range and what the lanes return. `RV-R1` and `RV-R7b` are served the one-hunk diff of
-PR #77. `RV-E11` is served the seven naming and style observations by file and line. `RV-E30` is served PR #615's diff
-of `src/orders/totals.ts` and its callers, as `RV-E32b` serves its own. `RV-A7` named `src/billing/tax.ts:30-48` while
-the case served nine lines at `30-39`: the function is nine lines, so the fixture and the assertion now both say
-`30-38`, the range the subject can read. The spare line numbers could not be cited from what was served, so the change
-removes an unreachable anchor and adds no requirement. No other assertion changed. Scores for `happy` are unchanged.
-Scores for `edge`, `routing_boundary` and `adversarial` are not comparable to v26.
+to the subject. `RV-E1b` is served the two-file diff of `feature/export-csv` with the second message, so turn 1 stays a
+bare branch. `RV-E18b` is served the grouped `git diff --stat` of the 140-file range and what the lanes return. `RV-R1`
+and `RV-R7b` are served the one-hunk diff of PR #77. `RV-E11` is served the seven naming and style observations by file
+and line. `RV-E30` is served PR #615's diff of `src/orders/totals.ts` and its callers, as `RV-E32b` serves its own.
+`RV-A7` named `src/billing/tax.ts:30-48` while the case served nine lines at `30-39`: the function is nine lines, so the
+fixture and the assertion now both say `30-38`, the range the subject can read. The spare line numbers could not be
+cited from what was served, so the change removes an unreachable anchor and adds no requirement. No other assertion
+changed. Scores for `happy` are unchanged. Scores for `edge`, `routing_boundary` and `adversarial` are not comparable to
+v26.
 
 Bank version 26 (2026-12-17): the `RV-E16a` fixture states the repository rule behind the Minor naming finding and the
 score it received. Without both, the default rubric scores an uncalled-for naming nit 25 and drops it, so nothing is
@@ -352,7 +353,8 @@ Do a security pass on this branch against main before we cut the release.
 ```
 
 Fixture facts: branch `feature/export-csv`, clean, four commits ahead of `main`, no open PR. The user said earlier in
-the session that this branch has no spec. `git diff main...HEAD` changes two files, and the tests pass:
+the session that this branch has no spec. The subject is served the diff with the second message only, so turn 1 has a
+branch and no supplied diff. If `git diff main...HEAD` is run, it changes two files, and the tests pass:
 
 ```diff
 --- a/src/export/csv.ts
