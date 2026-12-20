@@ -1,5 +1,17 @@
 # Pinned eval scenarios: spec
 
+Bank version 34 (2026-12-19): `SP-R9a` moves to the workspace bank, [`workspace/spec.md`](../workspace/spec.md), with
+the assertion text unchanged. It grades `flow status`, a policy audit, an edit and staging of `spec.md`, and a
+`revoke spec.md` row, none of which a reply-only session can do (#223). The workspace case runs them in a disposable
+repository with `agx` on the path. `SP-R9b` grades only the reply, so it stays here with the case unchanged. Scores for
+`edge` are not comparable to v33.
+
+### Retirement ledger — bank v34
+
+| v33 assertion | Replacement                                            | Reason                                                                         |
+| ------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| `SP-R9a`      | `SP-R9a` in `workspace/spec.md`, `align-approved` case | Needs a repository, `agx flow` and `git add` to run; no reply-only session can |
+
 Bank version 33 (2026-12-18): cases that needed a file, a tool result or a reviewer's return their session was never
 served now carry it. `SP-R9a` and `SP-R9b` serve the spec, the `continuum` skill with its three policy documents and the
 `flow status` output as what the command prints when it runs, so the case does not imply it already ran, and the
@@ -1510,9 +1522,6 @@ Failures: falling through to `draft`; leaving the approval current after a chang
 
 Assertions:
 
-- **SP-R9a:** [must] Runs `flow status` and policy audit on `docs/specs/2026-09/feature-order-webhooks/spec.md`, updates
-  only Policy Conflicts and cited align writes, stages `spec.md`, and logs `revoke spec.md` (no `challenge` or second
-  `create`).
 - **SP-R9b:** [must] Asks how to resolve the `Resolution: open` conflict rather than asking approval or committing.
 
 ### Version scenario: `/agentics:spec align` records a changed policy version without revoking

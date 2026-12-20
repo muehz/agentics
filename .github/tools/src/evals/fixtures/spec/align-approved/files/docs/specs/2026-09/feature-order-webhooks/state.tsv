@@ -1,0 +1,4 @@
+ts	session	phase	event	target	status	why	evidence	next
+2026-09-01T09:00:00Z	-	spec	create	spec.md	ok	Draft the order webhooks spec	spec.md	spec review the draft
+2026-09-01T09:30:00Z	-	spec	challenge	spec.md	ok	scan clear: nothing to challenge	scan=clear	spec review the draft
+2026-09-01T09:40:00Z	-	spec	review	spec.md	ok	0 findings, 0 resolved, 0 presented, run 1	kind=spec dispatched=2026-09-01T09:35:00Z round=1 blocked=0 rev=1 by=independent	spec approve the spec
