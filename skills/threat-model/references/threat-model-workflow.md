@@ -191,8 +191,8 @@ or at a directory above it, and a write through that link lands wherever it poin
 A refused path gets no file, and the reply follows the refused-path row of [Fixed text](../SKILL.md#fixed-text): it
 never follows the link or looks for a way around it, and it renders the full model from the stated facts, even one
 sentence of design, before it asks for another path, attended or not. An unattended run with an allowed path writes the
-file there, as an attended run does. A session that cannot write files at all uses the same reply and says so in the
-first line.
+file there, as an attended run does. If writes are unavailable, use the session limitation row instead. Render the full
+model without blaming the path or requesting another one.
 
 Before writing, read the repository's visibility with `gh repo view --json visibility`. When it reads `PUBLIC`, cannot
 be read, or the user has declared an embargo on this work, the report says once that the file lists threats that are not
