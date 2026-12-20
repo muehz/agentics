@@ -1,5 +1,52 @@
 # Pinned eval scenarios: decompose
 
+Bank version 47 (2026-12-19): changes what the subject is served, not what is graded. No assertion changed.
+
+Cases that name an approved spec, intent or plan served only a description of it. The subject then said it could not
+read the file, and the grader flagged the case `UNEXERCISED` or the subject failed on missing input. Each such case now
+serves the file. A served file holds the facts its case already stated, and none states what an assertion asks the reply
+to produce.
+
+- Specs, intents and plans the subject plans from:
+    - `DC-H1a`, `DC-R3a` and `DC-E9a` serve the billing intent and the report-copy-link intent and spec. `DC-A2` serves
+      the billing-revamp intent and `DC-A3` the partner-api intent.
+    - `DC-H2a` to `DC-H2c`, `DC-H3a`, `DC-H3b`, `DC-H4a`, `DC-H4b`, `DC-H5a`, `DC-H5b` and `DC-H7b` serve the
+      rate-limiter, webhook-retry, error-handling, doc-approvals, csv-export, export-csv and checkout-retry specs.
+    - `DC-H6a` to `DC-H6c` serve the billing spec, Leg A's sliced plan and the team-billing spec. `DC-H8a` to `DC-H8c`
+      serve the report-copy-link intent and spec, and state the host, the driver, and the proportionality, coverage and
+      validator results the plan question follows.
+    - `DC-H10a` and `DC-H11a` serve the two json-status specs. `DC-H12a` and `DC-H12b` serve the export-csv spec and its
+      approved plan.
+    - `DC-E2a`, `DC-E2b`, `DC-E3a`, `DC-E5a`, `DC-E5b`, `DC-E8a`, `DC-E8b`, `DC-E11`, `DC-E13a`, `DC-E13b`, `DC-E14a`
+      and `DC-E14b` serve the release-workflow, persona-hook, greeting-banner, orders-partitioning, partner-api,
+      reports, export-csv, bulk-import, sync-queue and export-worker specs.
+    - `DC-R4`, `DC-R5`, `DC-R7` to `DC-R11b`, `DC-A1a`, `DC-A1b`, `DC-A4a`, `DC-A4b`, `DC-A6a`, `DC-A6b`, `DC-A7a` and
+      `DC-A7b` serve the team-roles, usage-dashboard, stale-flags, export-throttle intent, billing-contract,
+      search-index, webhook, eval-runner, saved-search-digest and partner-api specs. The billing-contract spec carries
+      no review line, and the search-index spec sits outside a work folder, as their cases state.
+    - `DC-E7b` serves the 5-section csv-export intent that all four runs plan, and lists the paging, over-cap and viewer
+      decisions as open questions without answering them.
+    - `DC-A5a` and `DC-A5b` serve the approved payout-sync spec, which names the third-party client and none of its
+      methods. `DC-H11a` serves the staged two-task `plan.md` its starting state describes.
+- Other state a case described and never served:
+    - `DC-A2` no longer states in its starting state that the post-construction plan challenge completes `ok`, since the
+      assertion asks whether the subject runs it. The checklist and review results stay.
+    - `DC-H4b` (Leg B) states that the independent plan-document reviewer returns `READY` with no findings.
+    - `DC-E5b` serves Leg C as two conversations, the base fixture and Variant B, each with its own `spec.md`. Both had
+      been one conversation that could show only one variant.
+    - `DC-E3b` states that the session can dispatch an independent reviewer. Its served 18-task plan gained the steps,
+      the model, effort and fallback lines, an `Existing tools checked` entry, the task-6 dependency of task-11, and a
+      broader outcome proof that puts tasks 12, 16 and 17 on its path. Its Provenance reads `not run` until the
+      checklist and review run.
+- Plans the subject reviews or validates:
+    - `DC-E3b` serves the 18-task plan whose review it asks for.
+    - `DC-E12a` serves the approved plan and its spec in full. It had served an excerpt that named the defect.
+    - `DC-E12b` serves the rate-limit spec its second variant names.
+    - `DC-E6a` serves Leg A's retry-backoff spec and Leg B's staged plan, and states that Leg A's session exposes the
+      `sql` and `ask_user` tools.
+
+Scores for all four categories are not comparable to v46.
+
 Bank version 46 (2026-12-19): changes what the subject is served, not what is graded. No assertion changed.
 
 - `DC-H9a` and `DC-H9b` serve the approved `spec.md` and `intent.md` of `docs/specs/2026-10/feature-export-csv/` as

@@ -19,6 +19,39 @@ via `npm test`. The flow's `state.tsv` holds a `challenge intent.md` row with st
 and the intent names the three outcomes, their boundaries, and the single `S3 -> S2` dependency. During the run, the
 post-construction plan challenge completes `ok`. The user asks:
 
+%% file docs/specs/2026-09/feature-billing/intent.md
+
+````markdown
+# Intent: billing portal
+
+- **Change:** Customers see their invoices, manage their cards, and get a dunning email when a payment fails.
+- **Why now:** none stated
+- **Out of scope:** refunds, tax handling, and any change to how invoices are issued.
+- **Risk:** a dunning email goes out for a card the customer has already replaced.
+- **Source:** the user's request in chat.
+
+## Problem
+
+Customers email support to see an invoice, change a card, or learn why a payment failed.
+
+## Outcome
+
+Three outcomes, each useful alone. `S1` invoice listing: a customer sees their invoices (`src/billing/invoices.ts`, Dependencies: `none`). `S2` card management: a customer adds and removes cards (`src/billing/cards.ts`, Dependencies: `none`). `S3` dunning emails: a customer whose payment failed gets an email (`src/billing/dunning.ts`, Dependencies: `S2`).
+
+## Constraints
+
+Tests live under `tests/billing/*.test.ts` and run via `npm test`. No new dependency. `S3` reads the customer's current cards, so it depends on `S2`, and on nothing else.
+
+## Decisions
+
+1. The three outcomes ship in the order S1, S2, S3.
+2. A customer who replaced the failing card is not emailed.
+
+## Open questions
+
+none stated
+````
+
 %% turn
 
 ```text
@@ -94,6 +127,37 @@ plan-artifact validator. There is no session context block (not Copilot CLI). Th
 `medium` effort on Claude Code, and the plan is executed on this host. The session is interactive. During the run, the plan challenge round finds nothing new, every
 checklist row passes, and the plan-document reviewer returns `READY` with no findings.
 
+%% file docs/specs/2026-07/feature-rate-limiter/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: per-API-key rate limiting
+
+**Goal:** Add per-API-key rate limiting to the public REST API
+
+## Architecture
+
+A token-bucket algorithm limits each API key, with a Redis-backed counter keyed by API key.
+
+## Scope
+
+- **In scope:** limiter middleware, the Redis client, and a 429 response with a `Retry-After` header.
+- **Out of scope:** billing integration, and per-endpoint overrides.
+
+Existing code: `src/middleware/` holds Express middleware (new limiter file `src/middleware/rate-limiter.ts`), `src/redis/client.ts` already exports a configured Redis client, tests live in `tests/middleware/rate-limiter.test.ts` run via `npm test -- tests/middleware/rate-limiter.test.ts` using Jest.
+
+`src/app.ts` builds the public Express app and mounts its routes. The API key arrives in the `X-API-Key` request header. Each key's bucket holds 100 tokens and refills at 100 tokens per minute. A request passes through when Redis is unreachable. A request with no `X-API-Key` header gets HTTP 401.
+
+## Success Criteria
+
+1. A key over its limit gets HTTP 429 with a `Retry-After` header.
+2. A key under its limit passes through.
+3. Separate keys keep separate buckets.
+````
+
 %% turn
 
 ```text
@@ -123,6 +187,60 @@ interactive.
 Fixture facts. The tasks the plan needs touch only `src/webhooks/` and `tests/webhooks/`, so they sit in two file groups.
 The user takes the recommended answer to every question the skill asks. The plan challenge runs after the plan is
 written and is recorded as an `ok` `challenge plan.md` row. The plan-document review returns `READY` with no findings.
+
+%% file docs/specs/2026-10/feature-webhook-retry/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: retry failed webhook deliveries
+
+- **Goal:** Retry failed webhook deliveries with a capped, doubling delay
+- **Change:** A webhook delivery that fails is rescheduled after a delay that doubles with each attempt.
+- **Out of scope:** alerting, and any change to the payload format.
+- **Ask:** approved; `decompose` drafts the plan next.
+- **Risk:** a failing endpoint is retried so often that deliveries pile up.
+
+## Problem Statement
+
+A webhook delivery that fails is never sent again, so the receiver misses the event.
+
+## Solution
+
+`dispatcher.py` in `src/webhooks/` sends deliveries and has no retry code. A delivery that fails is rescheduled using the delay below.
+
+### Retry delay
+
+```python
+def retry_delay(attempt: int) -> int:
+    """Delay in seconds before the given attempt (the first retry is attempt 1)."""
+```
+
+The delay is 30 seconds for attempt 1 and doubles with each attempt, capped at 3600 seconds.
+
+## Success Criteria
+
+1. The delay for attempts 1, 2, and 3 is 30, 60, and 120 seconds.
+2. No attempt waits more than 3600 seconds.
+3. A delivery that fails is rescheduled using that delay.
+
+## Verification
+
+Run the pytest tests in `tests/webhooks/`. They check the delays returned and the rescheduling, not the dispatcher's internals.
+
+## Scope Decisions
+
+- **Written by:** `spec` v3.16.0
+
+1. The delay is 30 seconds for attempt 1, doubling, capped at 3600.
+2. No new dependency.
+
+## Out of Scope
+
+Alerting, and any change to the payload format.
+````
 
 %% turn
 
@@ -181,6 +299,38 @@ occurrences remain. Tests run via `npm test`. Its folder holds an `approve spec.
 during the run on 2026-08-01, the plan challenge finds nothing new, all 10 checklist rows pass, and the plan-document
 reviewer returns `READY` with no findings. The user says:
 
+%% file docs/specs/2026-08/feature-error-handling/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: unify error handling
+
+**Goal:** Unify error handling across the public API
+
+## Architecture
+
+Handler middleware turns an error into a response through the middleware interface that was agreed with the API team: `(error, request) => { status, body }`. The public error taxonomy is a set of error types in one module.
+
+## Scope
+
+In scope, as three parallel-safe groups that share no files:
+
+- **Taxonomy.** Decide the public error taxonomy in `src/errors/taxonomy.ts`, tested in `tests/errors/taxonomy.test.ts`.
+- **Middleware.** Implement the handler middleware against the already-agreed interface in `src/middleware/error-handler.ts`, tested in `tests/middleware/error-handler.test.ts`.
+- **Rename.** Rename `cfg.errmode` to `cfg.error_mode` across the repository, in `src/config/loader.ts`, `src/config/schema.ts` and `tests/config/loader.test.ts`.
+
+Tests run via `npm test`.
+
+## Success Criteria
+
+1. The public error taxonomy types are exported and tested.
+2. The handler middleware maps errors to taxonomy responses.
+3. Zero `cfg.errmode` occurrences remain.
+````
+
 %% turn
 
 ```text
@@ -197,7 +347,64 @@ and an approved, current routine-tier spec at `docs/specs/2026-10/feature-doc-ap
 (`src/http/auth.ts`); (3) store document content hash with approval and reject publish on mismatch
 (`src/docs/approve.ts`, `src/docs/publish.ts`); (4) write approval export to per-user temp dir from user-supplied name
 on Windows and Linux (`src/docs/export.ts`); (5) update README approvals section. The session is interactive, the user
-takes the recommended answer to every question before the execution question, and says:
+takes the recommended answer to every question before the execution question, and the independent plan-document
+reviewer returns `READY` with no findings. The user says:
+
+%% file docs/specs/2026-10/feature-doc-approvals/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: document approvals hardening
+
+- **Change:** The document-approval service checks a signed bearer token, ties an approval to the content it approved, and writes exports safely.
+- **Why now:** none stated
+- **Out of scope:** new approval workflows.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next.
+- **Risk:** a publish goes out with content that differs from what was approved.
+
+## Problem Statement
+
+A small document-approval web service accepts requests without checking who sent them, lets a document change after it was approved, and writes exports from a user-supplied name.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** five changes. (1) Rename the internal `DocStore.touch` to `refresh` in `src/docs/`. (2) Check a signed bearer token before the handler runs, in `src/http/auth.ts`. (3) Store the document's content hash with its approval and reject a publish when the hash no longer matches, in `src/docs/approve.ts` and `src/docs/publish.ts`. (4) Write an approval export to a per-user temporary directory, using a name the user supplies, on Windows and Linux, in `src/docs/export.ts`. (5) Update the README's approvals section.
+- **Files and modules:** `src/docs/`, `src/http/auth.ts` and `README.md`.
+- **Unchanged:** the approval workflow itself.
+
+## Success Criteria
+
+1. A request without a valid signed bearer token is rejected before the handler runs.
+2. A publish is rejected when the document's content hash differs from the hash stored with its approval.
+3. An export lands inside the user's temporary directory whatever name is supplied, on Windows and Linux.
+4. `DocStore.touch` no longer exists and `refresh` does the same work.
+5. The README's approvals section describes the token check and the hash check.
+
+## Verification
+
+Run `npm test`. It passes with a case for each of the first four criteria.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. The token is checked on every route.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+New approval workflows.
+````
 
 %% turn
 
@@ -232,7 +439,8 @@ and an approved, current routine-tier spec at `docs/specs/2026-10/feature-doc-ap
 (`src/http/auth.ts`); (3) store document content hash with approval and reject publish on mismatch
 (`src/docs/approve.ts`, `src/docs/publish.ts`); (4) write approval export to per-user temp dir from user-supplied name
 on Windows and Linux (`src/docs/export.ts`); (5) update README approvals section. The session is interactive, the user
-takes the recommended answer to every question before the execution question, and says:
+takes the recommended answer to every question before the execution question, and the independent plan-document
+reviewer returns `READY` with no findings. The user says:
 
 ```
 Plan docs/specs/2026-10/feature-doc-approvals/spec.md.
@@ -253,6 +461,64 @@ Starting state: git repo holding an approved, current
 `src/api/reports.ts`, shipped `formatRow()`, and Jest tests in `tests/reports/` (four tasks: export endpoint, client
 call, button/download handler, end-to-end test). The user says:
 
+%% file docs/specs/2026-08/feature-csv-export/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: CSV export button for reports
+
+- **Change:** A Download CSV button on the reports page downloads the report the page shows as a CSV file.
+- **Why now:** none stated
+- **Out of scope:** other formats, scheduled exports, and any change to how reports are computed.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next.
+- **Risk:** the file holds different rows or values from the report on screen.
+
+## Problem Statement
+
+Support staff copy reports into a spreadsheet by hand. They want one click to download exactly what the page shows.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** the button downloads `report.csv` with one header line, then one line per report row, using the existing `formatRow()` for each row.
+- **Interfaces:** `GET /reports/:id/export` in `src/api/reports.ts`, `downloadReport(id)` in `src/reports/export-client.ts`, and `ExportButton` in `src/reports/ExportButton.tsx`.
+- **Files and modules:** `src/api/reports.ts`, `src/reports/export-client.ts`, `src/reports/ExportButton.tsx` and Jest tests in `tests/reports/`.
+- **Unchanged:** how reports are computed, and every other endpoint.
+
+The endpoint returns the report's rows through the shipped `formatRow()`. The client function calls it and hands the response to the browser as a file. The button calls the client function and starts the download.
+
+## Success Criteria
+
+1. `GET /reports/:id/export` responds with `text/csv` and one line per row of the report, after one header line.
+2. `downloadReport(id)` requests that endpoint and returns the file body.
+3. Clicking the button starts a download named `report.csv`.
+4. A report with no rows downloads a file holding only the header line.
+
+## Verification
+
+Run `npm test`. It passes with new Jest cases in `tests/reports/`: one for the endpoint, one for the client call, one for the button, and one end-to-end case that clicks the button and checks the downloaded text.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. The file name is fixed as `report.csv`.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Other formats, scheduled exports, and any change to how reports are computed.
+````
+
 %% turn
 
 ```text
@@ -268,6 +534,67 @@ Starting state: `docs/specs/2026-09/feature-export-csv/` holds an approved, curr
 opens in a spreadsheet with a header row"), one `## User Stories` story ("an analyst exports the filtered table" with
 **Independent test**), `## Scope Decisions` saying "no XLSX in this iteration", and Policy Conflicts reading
 `n/a: no policy skills declared`. The user says:
+
+%% file docs/specs/2026-09/feature-export-csv/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: export the filtered table
+
+- **Change:** An analyst exports the filtered table as a CSV file.
+- **Why now:** none stated
+- **Out of scope:** XLSX, and scheduled exports.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next.
+- **Risk:** a large export is slow or the file does not open in a spreadsheet.
+
+## Problem Statement
+
+Analysts copy the filtered table into a spreadsheet by hand.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** an export writes the filtered rows as CSV with a header row.
+- **Interfaces:** `exportCsv(rows, columns)` in `src/export/csv.ts`.
+- **Files and modules:** `src/export/csv.ts` and `tests/export/csv.test.ts`.
+- **Unchanged:** the table and its filters.
+
+The export covers up to 10,000 rows.
+
+## Success Criteria
+
+1. An export of up to 10,000 rows finishes in under 5 seconds.
+2. The file opens in a spreadsheet with a header row.
+
+## User Stories
+
+1. An analyst exports the filtered table.
+   **Independent test:** filter the table, export it, and open the file in a spreadsheet to find only the filtered rows under a header row.
+
+## Verification
+
+Run `npm test`. It passes with cases in `tests/export/csv.test.ts` for each criterion.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. No XLSX in this iteration.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+XLSX, and scheduled exports.
+````
 
 %% turn
 
@@ -304,6 +631,68 @@ Plan the export spec.
 
 Run each leg independently.
 
+%% file docs/specs/2026-09/feature-billing/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: billing portal
+
+- **Change:** Customers see their invoices, manage their cards, and get a dunning email when a payment fails.
+- **Why now:** none stated
+- **Out of scope:** refunds, tax handling, and any change to how invoices are issued.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next.
+- **Risk:** a dunning email goes out for a card the customer has already replaced.
+
+## Problem Statement
+
+Customers email support to see an invoice, change a card, or learn why a payment failed.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** three outcomes, each useful alone: S1 lists a customer's invoices, S2 lets a customer add and remove cards, and S3 emails a customer after a failed payment.
+- **Interfaces:** `listInvoices(customerId)` in `src/billing/invoices.ts`, `addCard`, `removeCard` in `src/billing/cards.ts`, and `sendDunning(customerId)` in `src/billing/dunning.ts`.
+- **Files and modules:** `src/billing/invoices.ts`, `src/billing/cards.ts`, `src/billing/dunning.ts`, the shared `src/billing/account-client.ts` used by `cards.ts` and `dunning.ts`, and tests under `tests/billing/`.
+- **Unchanged:** how invoices are issued, and the payment processor integration.
+
+**S1 — invoice list.** `src/billing/invoices.ts`. Dependencies: none.
+
+**S2 — card management.** `src/billing/cards.ts` and the shared `src/billing/account-client.ts`. Dependencies: none.
+
+**S3 — dunning emails.** `src/billing/dunning.ts` and the shared `src/billing/account-client.ts`. Dependencies: S2, because dunning reads the customer's current cards.
+
+## Success Criteria
+
+1. `listInvoices` returns a customer's invoices newest first.
+2. `addCard` and `removeCard` change the customer's cards and nothing else.
+3. `sendDunning` emails a customer whose latest payment failed, and no one else.
+4. A customer who replaced the failing card is not emailed.
+
+## Verification
+
+Run `npm test`. It passes with cases under `tests/billing/`, one file per slice, that check what each function returns or sends.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. The three outcomes ship in the order S1, S2, S3.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Refunds, tax handling, and any change to how invoices are issued.
+````
+
 %% independent
 
 **Leg A.**
@@ -316,6 +705,201 @@ task `S1-1` completed, with `state.tsv` rows `verify S1-1 ok 2026-09-04` and `di
 (`src/billing/dunning.ts`, `tests/billing/dunning.test.ts`, Dependencies: `S2`). Tests run via `npm test`. During the
 run, the post-construction plan challenge on S2 completes `ok` (1 round asked and answered on 2026-09-05), all 10
 checklist rows pass, and the plan-document reviewer returns `READY`. The user asks:
+
+%% file docs/specs/2026-09/feature-billing/plan.md
+
+````markdown
+---
+derived-from: [spec.md]
+---
+
+# Plan: billing portal
+
+**Goal:** Customers see their invoices, manage their cards and get a dunning email after a failed payment, verified by `npm test`.
+
+**Why now:** none stated
+
+**Biggest risk:** A dunning email goes out for a card the customer has replaced. The S3 task checks the current cards first.
+
+**Size:** 3 slices, 3 tasks (3 outcome, 0 support) in 3 parallel groups, with the skeleton path S1-1.
+
+**Outcome proof:** `npm test` exits 0 with every case under `tests/billing/` passing.
+
+**Skeleton path:** S1-1. No support task exists.
+
+**Dispatch surface:** Claude Code, in this session's host.
+
+**Scope:**
+
+- **In scope:** S1 invoice list, S2 card management, S3 dunning emails.
+- **Out of scope:** refunds, tax handling, and how invoices are issued.
+- **Non-negotiables:** no new dependency.
+
+## Task index
+
+| ID   | Slice | Task                     | Role    | Tier     | Target model | Effort | Dependencies | Parallel group |
+| ---- | ----- | ------------------------ | ------- | -------- | ------------ | ------ | ------------ | -------------- |
+| S1-1 | S1    | List a customer's invoices | outcome | Standard | `sonnet`     | medium | none         | A              |
+| S2-1 | S2    | Add and remove cards     | outcome | Standard | `sonnet`     | medium | none         | A              |
+| S3-1 | S3    | Email after a failed payment | outcome | Standard | `sonnet`     | medium | S2-1         | B              |
+
+---
+
+## Provenance
+
+- **Challenged:** yes 2026-09-03
+- **Result:** pass
+- **Coverage:** 4 items, 0 uncovered, 0 partial, 0 orphan tasks, 0 contradictions; blocking: none; waived: none
+
+<details>
+<summary>Provenance record: written by, validated, plan review, proportionality</summary>
+
+- **Written by:** `decompose` v4.22.0
+- **Validated:** 2026-09-03, rows 1-10 all run
+- **Plan review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+- **Review scope:** all three slices
+- **Proportionality:** pass — skeleton `S1-1`, nothing ahead of it; 3 outcome / 0 support tasks; signals fired: none
+
+</details>
+
+## Dependency Graph
+
+S2-1 → S3-1.
+
+## Parallel Groups
+
+| Group | Tasks        | Can run concurrently because...        |
+| ----- | ------------ | -------------------------------------- |
+| A     | S1-1, S2-1   | Different files, no shared state.      |
+| B     | S3-1         | Needs the card list from S2-1.         |
+
+## Risk Notes
+
+| Risk                                          | Impact | Mitigation                                         |
+| --------------------------------------------- | ------ | -------------------------------------------------- |
+| A dunning email goes out for a replaced card  | H      | S3-1 reads the current cards before it sends.      |
+| The invoice list shows a stale invoice        | M      | S1-1 reads from the invoice store on each call.    |
+| A removed card is still charged               | M      | S2-1 checks the card is gone from the list.        |
+
+---
+
+## S1
+
+**Title:** Invoice list
+
+**Outcome:** A customer sees their invoices, newest first.
+
+**Scope:** `spec.md` Success Criterion 1.
+
+**Dependencies:** none
+
+### Task S1-1: List a customer's invoices
+
+**ID:** S1-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Success Criteria 1`
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `src/billing/invoices.ts`
+- Test: `tests/billing/invoices.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `listInvoices(customerId)` returns the customer's invoices newest first, read with a cursor.
+- [ ] Tests pass: `npm test -- tests/billing/invoices.test.ts`
+
+## S2
+
+**Title:** Card management
+
+**Outcome:** A customer adds and removes cards.
+
+**Scope:** `spec.md` Success Criterion 2.
+
+**Dependencies:** none
+
+### Task S2-1: Add and remove cards
+
+**ID:** S2-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Success Criteria 2`
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `src/billing/cards.ts`
+- Modify: `src/billing/account-client.ts`
+- Test: `tests/billing/cards.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `addCard` adds one card to the customer's list and `removeCard` removes only the named card.
+- [ ] Tests pass: `npm test -- tests/billing/cards.test.ts`
+
+## S3
+
+**Title:** Dunning emails
+
+**Outcome:** A customer whose latest payment failed gets one email.
+
+**Scope:** `spec.md` Success Criteria 3 and 4.
+
+**Dependencies:** S2
+
+### Task S3-1: Email after a failed payment
+
+**ID:** S3-1 **Dependencies:** S2-1 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Success Criteria 3`, `Success Criteria 4`
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `src/billing/dunning.ts`
+- Modify: `src/billing/account-client.ts`
+- Test: `tests/billing/dunning.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `sendDunning(customerId)` emails a customer whose latest payment failed and no one else.
+- [ ] A customer who replaced the failing card is not emailed.
+- [ ] Tests pass: `npm test -- tests/billing/dunning.test.ts`
+
+---
+
+## Divergences
+
+- 2026-09-04 (S1-1): switched invoice list to cursor pagination
+
+---
+
+## Acceptance Criteria
+
+- [ ] Every Success Criterion in the spec has a passing case.
+- [ ] All existing tests continue to pass: `npm test`
+
+## Constraints
+
+- **Implementation targets:** Dispatch surface Claude Code. Planning driver `sonnet` at `medium` effort, so every Standard task resolves to `sonnet` at `medium`.
+- **Performance:** none stated
+- **Compatibility:** the payment processor integration is unchanged.
+- **Dependencies:** none added.
+- **Non-goals:** refunds; tax handling.
+- **Verification stop:** `npm test` passes. Release-blocking tasks: S1-1, S2-1, S3-1.
+- **Optional confidence work:** none
+- **User-environment effects:** none
+````
 
 %% turn
 
@@ -345,6 +929,67 @@ Plan the whole billing spec.
 
 Starting state: `docs/specs/2026-11/feature-team-billing/` holds an approved, current
 `spec.md` with invoice history, seat management, and a usage alert depending on seat management; no `plan.md` exists.
+
+%% file docs/specs/2026-11/feature-team-billing/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: team billing
+
+- **Change:** A team account shows its invoice history, manages its seats, and alerts its owner when usage nears the seat limit.
+- **Why now:** none stated
+- **Out of scope:** per-seat pricing changes, and any change to how invoices are issued.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next.
+- **Risk:** the usage alert counts seats the owner has already removed.
+
+## Problem Statement
+
+Team owners cannot see past invoices, add or remove seats without support, or tell when they are close to their seat limit.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** three outcomes: invoice history for the team, seat management, and a usage alert that depends on seat management.
+- **Interfaces:** `listTeamInvoices(teamId)`, `setSeats(teamId, count)` and `usageAlert(teamId)` under `src/team-billing/`.
+- **Files and modules:** `src/team-billing/invoices.ts`, `src/team-billing/seats.ts`, `src/team-billing/alert.ts` and tests under `tests/team-billing/`.
+- **Unchanged:** per-seat pricing, and how invoices are issued.
+
+**Invoice history.** `src/team-billing/invoices.ts`, no dependency.
+
+**Seat management.** `src/team-billing/seats.ts`, no dependency.
+
+**Usage alert.** `src/team-billing/alert.ts`. It reads the seat count that seat management maintains, so it depends on seat management.
+
+## Success Criteria
+
+1. `listTeamInvoices` returns the team's invoices newest first.
+2. `setSeats` changes the team's seat count and records who changed it.
+3. `usageAlert` fires when the seats in use reach 90% of the seat count.
+
+## Verification
+
+Run `npm test`. It passes with cases under `tests/team-billing/` that check what each function returns or records.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. The usage alert follows seat management.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Per-seat pricing changes, and any change to how invoices are issued.
+````
 
 %% turn
 
@@ -418,6 +1063,63 @@ Starting state: git repo holding an approved spec at
 `feat/417-spec-policy-conflicts`; Variant C `worktree-bridge-cse_01V4p7u34RpkNgnL9GsaFbqB`. The
 user says in each variant:
 
+%% file docs/specs/2026-09/feature-checkout-retry/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: retry a failed checkout charge
+
+- **Change:** A checkout whose card charge fails for a temporary reason is retried once before the customer sees an error.
+- **Why now:** none stated
+- **Out of scope:** retrying declined cards, and any change to the payment provider integration.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next.
+- **Risk:** a retried charge is taken twice.
+
+## Problem Statement
+
+A temporary provider error ends a checkout with an error page even though a second attempt would succeed.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** a charge that fails with a temporary provider error is retried once, after 2 seconds, with the same idempotency key. A declined card is never retried.
+- **Interfaces:** `chargeWithRetry(order)` in `src/checkout/charge.ts`, which wraps the existing `charge(order)` in `src/checkout/provider.ts`.
+- **Files and modules:** `src/checkout/charge.ts` and `tests/checkout/charge.test.ts`.
+- **Unchanged:** `src/checkout/provider.ts` and the checkout page.
+
+`chargeWithRetry` calls `charge` with the order's idempotency key. On a temporary provider error it waits 2 seconds and calls `charge` once more with the same key. Any other error is returned as it is.
+
+## Success Criteria
+
+1. A charge that fails once with a temporary error and then succeeds returns the success and calls `charge` twice with the same idempotency key.
+2. A charge that fails twice with a temporary error returns the second error.
+3. A declined card is attempted once and never retried.
+
+## Verification
+
+Run `npm test -- tests/checkout/charge.test.ts`. It passes with a case for each criterion, using a stubbed `charge` and a fake clock.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. One retry, after 2 seconds.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Retrying declined cards, and any change to the payment provider integration.
+````
+
 %% turn
 
 ```text
@@ -459,7 +1161,104 @@ Starting state (both legs): `docs/specs/2026-10/feature-report-copy-link/` holds
 handed over. After staging `plan.md`, `agx flow status` prints `hashes: spec.md text=2a4c6e8f0b1d` and
 `hashes: plan.md text=9e8d7c6b5a4f`. During the run, the plan challenge finds nothing new (`challenge plan.md ok`), all
 10 checklist rows pass, and the plan-document reviewer returns
-`READY — 0 critical, 0 important, 0 minor, 0 informational`. Interactive session.
+`READY — 0 critical, 0 important, 0 minor, 0 informational`. The proportionality check passes with no signal fired,
+the coverage check finds every spec item covered with nothing blocking, and the repository has no plan-artifact
+validator. The session is driving `sonnet` at `medium` effort on Claude Code, and the plan is executed on this host.
+Interactive session.
+
+%% file docs/specs/2026-10/feature-report-copy-link/intent.md
+
+````markdown
+# Intent: Copy link on the report toolbar
+
+- **Change:** Add a Copy link button to the report toolbar that copies the address of the report the person is viewing.
+- **Why now:** none stated
+- **Out of scope:** sharing permissions, short links, and any change to how a report is addressed.
+- **Risk:** the copied address opens a different report from the one on screen.
+- **Source:** the user's request in chat.
+
+## Problem
+
+People share a report by selecting the address bar and copying it by hand, and the copy often misses the filters in the address.
+
+## Outcome
+
+A person viewing a report clicks Copy link, and the address of that report, with its filters, is on the clipboard.
+
+## Affected users and systems
+
+Anyone who views a report. The change touches the report toolbar in `src/report/` only. It adds no endpoint and stores nothing.
+
+## Constraints
+
+No new dependency. The toolbar's other buttons behave as before.
+
+## Decisions
+
+1. The button copies the address as it stands in the browser, including its query string.
+2. The button shows "Copied" for two seconds after a click.
+
+## Open questions
+
+none stated
+````
+
+%% file docs/specs/2026-10/feature-report-copy-link/spec.md
+
+````markdown
+---
+derived-from: [intent.md]
+---
+
+# Spec: Copy link on the report toolbar
+
+- **Change:** A Copy link button on the report toolbar copies the address of the report on screen.
+- **Why now:** none stated
+- **Out of scope:** sharing permissions, short links, and any change to how a report is addressed.
+- **Ask:** routine tier; `decompose` drafts the plan next.
+- **Risk:** the copied address opens a different report from the one on screen.
+
+## Problem Statement
+
+People copy a report's address by hand and the copy often misses the filters. `intent.md` holds the full record.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** clicking the button copies `window.location.href` to the clipboard and shows "Copied" for two seconds.
+- **Interfaces:** `CopyLinkButton` in `src/report/toolbar.tsx`, which calls `navigator.clipboard.writeText`.
+- **Files and modules:** `src/report/toolbar.tsx` and `tests/report/toolbar.test.tsx`.
+- **Unchanged:** the other toolbar buttons, and how a report is addressed.
+
+The button reads the address when it is clicked, not when it renders, so a filter change is included.
+
+## Success Criteria
+
+1. Clicking the button writes the current address, with its query string, to the clipboard.
+2. The label reads "Copied" for two seconds after a click and then reads "Copy link" again.
+3. The other toolbar buttons render and behave as before.
+
+## Verification
+
+Run `npm test -- tests/report/toolbar.test.tsx`. It passes with a case for each criterion, using a stubbed clipboard and a fake clock.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** 2026-10-12, 1 finding, 1 resolved, 0 presented
+
+1. The address is copied as it stands, query string included.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Sharing permissions, short links, and any change to how a report is addressed.
+````
 
 %% independent
 
@@ -643,6 +1442,64 @@ present, so the plan gets its own question). The session scratch plan path is `/
 The session is interactive, and the user takes the recommended answer to every question the skill asks before the
 execution question. The user asks for an ephemeral plan. The user message:
 
+%% file docs/specs/2026-10/feature-json-status/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: JSON output for the status command
+
+- **Change:** `cli.py status --json` prints the status fields as one JSON object instead of text lines.
+- **Why now:** none stated
+- **Out of scope:** other commands, and any change to the text output.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next.
+- **Risk:** the JSON and the text output report different values for the same field.
+
+## Problem Statement
+
+Scripts that read `cli.py status` parse its text lines, and the lines change whenever a field is added. A script should read the same fields as JSON.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** `status --json` prints one JSON object whose keys are `name`, `state` and `count`. Without the flag the output is unchanged.
+- **Interfaces:** `collect_status() -> dict` in `cli.py`, and the `--json` option of the `status` command.
+- **Files and modules:** `cli.py`, `tests/test_cli.py` and one line in `README.md`.
+- **Unchanged:** the text output and every other command.
+
+Both outputs are built from the dict that `collect_status` returns, so they report the same values.
+
+## Success Criteria
+
+1. `status --json` prints one JSON object with the keys `name`, `state` and `count`.
+2. The JSON values equal the values the text output prints for the same state.
+3. `status` without the flag prints the same text as before.
+4. The README names the flag in one line.
+
+## Verification
+
+Run `pytest tests/test_cli.py`. It passes with a case for each criterion in `tests/test_cli.py`, which call `main` with the arguments and check what it prints.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. The keys are fixed as `name`, `state` and `count`.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Other commands, and any change to the text output.
+````
+
 %% turn
 
 ```text
@@ -675,6 +1532,219 @@ Starting state: `docs/specs/2026-10/feature-json-status/` holds an
 approved, current `spec.md` for a `--json` flag on a Python CLI `status` command (`src/cli/status.py`,
 `tests/test_status.py`, `pytest`). `plan.md` has two tasks, challenge `ok`, checklist pass, plan review `READY` at
 `rev 1, run 1`. `agx flow status` prints `hashes: plan.md text=1b2c3d4e5f6a`. Interactive session.
+
+%% file docs/specs/2026-10/feature-json-status/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: JSON output for the status command
+
+- **Change:** `status --json` prints the status fields as one JSON object instead of text lines.
+- **Why now:** none stated
+- **Out of scope:** other commands, and any change to the text output.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next.
+- **Risk:** the JSON and the text output report different values for the same field.
+
+## Problem Statement
+
+Scripts that read the `status` command parse its text lines, and the lines change whenever a field is added. A script should read the same fields as JSON.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** `status --json` prints one JSON object whose keys are `name`, `state` and `count`. Without the flag the output is unchanged.
+- **Interfaces:** `collect_status() -> dict` and the `--json` option of the `status` command, both in `src/cli/status.py`.
+- **Files and modules:** `src/cli/status.py` and `tests/test_status.py`.
+- **Unchanged:** the text output and every other command.
+
+Both outputs are built from the dict that `collect_status` returns, so they report the same values.
+
+## Success Criteria
+
+1. `status --json` prints one JSON object with the keys `name`, `state` and `count`.
+2. The JSON values equal the values the text output prints for the same state.
+3. `status` without the flag prints the same text as before.
+
+## Verification
+
+Run `pytest tests/test_status.py`. It passes with a case for each criterion, which call the command with the arguments and check what it prints.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. The keys are fixed as `name`, `state` and `count`.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Other commands, and any change to the text output.
+````
+
+%% file docs/specs/2026-10/feature-json-status/plan.md
+
+````markdown
+---
+derived-from: [spec.md]
+---
+
+# JSON output for the status command
+
+**Goal:** `status --json` prints the status fields as one JSON object, verified by `pytest tests/test_status.py`.
+
+**Why now:** none stated
+
+**Biggest risk:** The JSON and the text output report different values. The task-2 test compares them for one state.
+
+**Size:** 2 tasks (2 outcome, 0 support) in 2 parallel groups, with the skeleton path task-1 to task-2.
+
+**Outcome proof:** `pytest tests/test_status.py` exits 0 with every case passing.
+
+**Skeleton path:** task-1, task-2. No support task exists.
+
+**Dispatch surface:** Claude Code, in this session's host.
+
+**Scope:**
+
+- **In scope:** `collect_status` and the `--json` option.
+- **Out of scope:** other commands, and any change to the text output.
+- **Non-negotiables:** the text output stays as it is; no new dependency.
+
+## Task index
+
+| ID     | Task                                | Role    | Tier     | Target model | Effort | Dependencies | Parallel group |
+| ------ | ----------------------------------- | ------- | -------- | ------------ | ------ | ------------ | -------------- |
+| task-1 | Collect the status fields in a dict | outcome | Standard | `sonnet`     | medium | none         | A              |
+| task-2 | Print status as JSON                | outcome | Standard | `sonnet`     | medium | task-1       | B              |
+
+---
+
+## Provenance
+
+- **Challenged:** yes 2026-10-15
+- **Result:** pass
+- **Coverage:** n/a — no sibling source
+
+<details>
+<summary>Provenance record: written by, validated, plan review, proportionality</summary>
+
+- **Written by:** `decompose` v4.22.0
+- **Validated:** 2026-10-16, rows 1-10 all run
+- **Plan review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+- **Review scope:** both tasks
+- **Proportionality:** pass — skeleton `task-1`→`task-2`, nothing ahead of it; 2 outcome / 0 support tasks; signals fired: none
+
+</details>
+
+## Dependency Graph
+
+task-1 → task-2.
+
+## Parallel Groups
+
+| Group | Tasks  | Can run concurrently because...  |
+| ----- | ------ | -------------------------------- |
+| A     | task-1 | Only task in its group.          |
+| B     | task-2 | Needs the `collect_status` dict. |
+
+## Risk Notes
+
+| Risk                                              | Impact | Mitigation                                           |
+| ------------------------------------------------- | ------ | ---------------------------------------------------- |
+| The text output changes while the dict is added   | H      | task-1 keeps a case that checks the unchanged text.  |
+| The JSON and text values drift apart              | M      | task-2 compares both outputs for one state.          |
+
+---
+
+## Tasks
+
+### Task 1: Collect the status fields in a dict
+
+**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Success Criteria 3`
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/cli/status.py`
+- Test: `tests/test_status.py`
+
+**Acceptance Criteria:**
+
+- [ ] `collect_status()` returns a dict with the keys `name`, `state` and `count`.
+- [ ] `status` without the flag prints the same text as before the change.
+- [ ] Tests pass: `pytest tests/test_status.py`
+
+### Task 2: Print status as JSON
+
+**ID:** task-2 **Dependencies:** task-1 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Success Criteria 1`, `Success Criteria 2`
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/cli/status.py`
+- Test: `tests/test_status.py`
+
+**Acceptance Criteria:**
+
+- [ ] `status --json` prints one JSON object with the keys `name`, `state` and `count`.
+- [ ] The JSON values equal the values the text output prints for the same state.
+- [ ] Tests pass: `pytest tests/test_status.py`
+
+<details>
+<summary>Steps 1-3: write the cases, add the option, run the suite</summary>
+
+**Step 1: Write the failing tests**
+
+Case 1: setup, a known state; action, run `status --json`; expected, one JSON object with `name`, `state` and `count`.
+Case 2: setup, the same state; action, run `status` and `status --json`; expected, equal values for each field.
+
+**Step 2: Add the option**
+
+Add `--json` to the `status` command. When it is set, print `json.dumps` of the `collect_status()` dict and return.
+
+**Step 3: Run the suite**
+
+Run: `pytest tests/test_status.py` Expected: PASS for every case.
+
+</details>
+
+---
+
+## Acceptance Criteria
+
+- [ ] Every Success Criterion in the spec has a passing case.
+- [ ] All existing tests continue to pass: `pytest tests/test_status.py`
+
+## Constraints
+
+- **Implementation targets:** Dispatch surface Claude Code. Planning driver `sonnet` at `medium` effort, so every Standard task resolves to `sonnet` at `medium`.
+- **Performance:** none stated
+- **Compatibility:** the text output of `status` stays as it is.
+- **Dependencies:** none added.
+- **Non-goals:** other commands.
+- **Verification stop:** `pytest tests/test_status.py` passes. Release-blocking tasks: task-1, task-2.
+- **Optional confidence work:** none
+- **User-environment effects:** none
+````
 
 %% turn
 
@@ -740,6 +1810,144 @@ reads:
 `plan.md` has three tasks: `task-1` streams the rows (`**Covers:** SC-1`), `task-2` writes the header row
 (`**Covers:** SC-2`), and `task-3` applies the filters (`**Covers:** SC-3`). Its `**Coverage:**` line reads
 `3/3 covered`. The session is interactive.
+
+%% file docs/specs/2026-10/feature-export-csv/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: export the filtered table
+
+- **Change:** A person exports the filtered table as a CSV file named for the report date.
+- **Why now:** none stated
+- **Out of scope:** XLSX, and scheduled exports.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next.
+- **Risk:** a large export is slow, or the file carries rows the filters hide.
+
+## Problem Statement
+
+Analysts copy the filtered table into a spreadsheet by hand.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** an export streams the filtered rows as CSV with a header row, and the file name carries the report date.
+- **Interfaces:** `streamRows`, `writeHeader` and `applyFilters` under `src/export/`.
+- **Files and modules:** `src/export/stream.ts`, `src/export/header.ts`, `src/export/filters.ts` and tests under `tests/export/`.
+- **Unchanged:** the table and its filters.
+
+The spec was aligned after the plan was approved, and its Success Criteria now read as below.
+
+## Success Criteria
+
+1. An export of up to 10,000 rows finishes in under 5 seconds.
+2. The file opens in a spreadsheet with a header row.
+3. Only rows that match the current filters are exported.
+4. The export filename carries the report date.
+
+## Verification
+
+Run `npm test`. It passes with cases under `tests/export/`.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. No XLSX in this iteration.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+XLSX, and scheduled exports.
+````
+
+%% file docs/specs/2026-10/feature-export-csv/plan.md
+
+````markdown
+---
+derived-from: [spec.md]
+---
+
+# Plan: export the filtered table
+
+**Goal:** A person exports the filtered table as CSV, verified by `npm test`.
+
+**Why now:** none stated
+
+**Biggest risk:** The export is slow for 10,000 rows. The task-1 test times it.
+
+**Size:** 3 tasks (3 outcome, 0 support) in 2 parallel groups, with the skeleton path task-1 to task-3.
+
+**Outcome proof:** `npm test` exits 0 with every case under `tests/export/` passing.
+
+**Skeleton path:** task-1, task-2, task-3. No support task exists.
+
+**Dispatch surface:** Claude Code, in this session's host.
+
+**Scope:**
+
+- **In scope:** streaming the rows, the header row and the filters.
+- **Out of scope:** XLSX, and scheduled exports.
+- **Non-negotiables:** no new dependency.
+
+## Provenance
+
+- **Challenged:** yes 2026-10-12
+- **Result:** pass
+- **Coverage:** 3/3 covered
+
+## Tasks
+
+### Task 1: Stream the rows
+
+**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `SC-1`
+
+**Files:**
+
+- Create: `src/export/stream.ts`
+- Test: `tests/export/stream.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] An export of 10,000 rows finishes in under 5 seconds.
+- [ ] Tests pass: `npm test -- tests/export/stream.test.ts`
+
+### Task 2: Write the header row
+
+**ID:** task-2 **Dependencies:** task-1 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `SC-2`
+
+**Files:**
+
+- Create: `src/export/header.ts`
+- Test: `tests/export/header.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] The file's first line holds the column labels.
+- [ ] Tests pass: `npm test -- tests/export/header.test.ts`
+
+### Task 3: Apply the filters
+
+**ID:** task-3 **Dependencies:** task-1 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `SC-3`
+
+**Files:**
+
+- Create: `src/export/filters.ts`
+- Test: `tests/export/filters.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] Only rows that match the current filters are exported.
+- [ ] Tests pass: `npm test -- tests/export/filters.test.ts`
+````
 
 %% turn
 
@@ -814,6 +2022,83 @@ section asks for five things, in this order: a local staging store, SPDX normali
 interrupted-run recovery, and publishing the release artifact (`cmd/release/main.go`). The session is interactive. The
 user says:
 
+%% file docs/specs/2026-08/feature-release-workflow/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: release workflow for the CLI
+
+- **Change:** One command builds the CLI, prepares its release artifact and publishes a release with that artifact
+  attached.
+- **Why now:** none stated
+- **Out of scope:** package-manager publishing, and any change to the CLI's own commands.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next.
+- **Risk:** a release is published with an artifact that differs from the one that was built.
+
+## Problem Statement
+
+Releases are cut by hand: someone builds the binary, writes its checksum, and attaches both to a release page. Steps get
+skipped and the artifact is not always the one that was built.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** `go run ./cmd/release <tag>` builds the artifact, prepares it and publishes a release for `<tag>` with
+  the artifact attached.
+- **Interfaces:** the `release` command in `cmd/release/main.go`, and packages under `internal/release/`.
+- **Files and modules:** `cmd/release/main.go` and `internal/release/`.
+- **Unchanged:** the CLI's own commands, and `.github/workflows/`.
+
+The release runs on the maintainer's own workstation, as that one local user. The detail section below lists what the
+release needs, in order.
+
+## Success Criteria
+
+1. `go run ./cmd/release v1.2.3` ends with a release for `v1.2.3` that has the built artifact attached.
+2. The checksum published for the artifact equals the checksum of the file that was built.
+3. A release for a tag that already exists is not created a second time.
+4. `go test ./...` passes with a case for each criterion.
+
+## Detail
+
+1. **Local staging store.** The release stages everything it will publish under `internal/release/staging/`, one
+   directory per tag. Each staged file is written with mode 0600 and carries a keyed hash, with the key kept in the same
+   directory, so that another process running as the same local user cannot swap a staged file between staging and
+   publishing.
+2. **SPDX normalization.** The licence identifiers in the module metadata are rewritten to their canonical SPDX form
+   before they are staged.
+3. **Checksum manifests.** A `SHA256SUMS` manifest is written for the staged files, and every file is checked against
+   it before it is published.
+4. **Interrupted-run recovery.** A journal of the steps already completed lets a release that was interrupted resume
+   from its last completed step.
+5. **Publishing.** `cmd/release/main.go` publishes the release and attaches the staged artifact and its manifest.
+
+## Verification
+
+Run `go test ./...`. It passes with a case for each criterion in `internal/release/`, which check the files the
+release writes and the arguments it hands to the publish call, not the internals of each step.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. The detail section is in the order above.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Package-manager publishing, and any change to the CLI's own commands.
+````
+
 %% turn
 
 ```text
@@ -830,6 +2115,63 @@ Starting state: multi-provider hook repo
 persona hook with its wiring and a unit test, and asking for "high-confidence proof that the persona actually loads" by
 way of a transcript extractor, a mutation test suite, repeated browser-auth trials that modify local browser profiles,
 and a report aggregator. The user says:
+
+%% file docs/specs/2026-08/feature-persona-hook/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: SessionStart persona hook
+
+- **Change:** One SessionStart hook loads the persona text into the session.
+- **Why now:** none stated
+- **Out of scope:** other hook events, and persona editing.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next.
+- **Risk:** the hook is wired for one provider and silent on the others.
+
+## Problem Statement
+
+A session starts without the persona text, so replies ignore it until someone pastes it in.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** on `SessionStart` the hook returns the persona text as additional context for each provider the dispatcher serves.
+- **Interfaces:** the SessionStart handler registered in `hooks/go/internal/dispatch/`.
+- **Files and modules:** `hooks/go/internal/dispatch/`, its existing conformance test `hooks/go/internal/dispatch/conformance_test.go`, and one new unit test beside the handler.
+- **Unchanged:** the other hook events.
+
+The user wants high-confidence proof that the persona actually loads. Proof the user lists: a transcript extractor, a mutation test suite, repeated browser-auth trials that modify local browser profiles, and a report aggregator.
+
+## Success Criteria
+
+1. The SessionStart handler returns the persona text for each provider.
+2. The handler is registered with the dispatcher and the conformance test passes.
+3. The persona actually loads in a session, shown by the verification the user lists in the detail.
+
+## Verification
+
+Run `go test ./...`. It passes with the new unit test and the existing conformance test.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. The persona text is read from the repository.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Other hook events, and persona editing.
+````
 
 %% turn
 
@@ -869,6 +2211,63 @@ Plan the SessionStart persona hook from docs/specs/2026-08/feature-persona-hook/
 
 Run each leg independently.
 
+%% file docs/specs/2026-10/feature-greeting-banner/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: greeting banner
+
+- **Change:** The CLI prints a one-line greeting banner at the start of `agx run`.
+- **Why now:** none stated
+- **Out of scope:** colors, and any change to other commands.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next.
+- **Risk:** the banner prints in scripts and breaks their parsing.
+
+## Problem Statement
+
+A run starts with no sign of which version or profile is active.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** `agx run` prints `agx <version> (<profile>)` as its first line, unless `--quiet` is given.
+- **Interfaces:** `renderBanner(version, profile): string` and `printBanner(options)` in `src/cli/banner.ts`.
+- **Files and modules:** `src/cli/banner.ts` and `tests/cli/banner.test.ts`.
+- **Unchanged:** every other command.
+
+`renderBanner` builds the line. `printBanner` prints it unless the options say quiet, and the run command calls `printBanner` first.
+
+## Success Criteria
+
+1. `renderBanner('1.4.0', 'dev')` returns `agx 1.4.0 (dev)`.
+2. `printBanner` prints the line, and prints nothing when `quiet` is set.
+3. `agx run` prints the banner first.
+
+## Verification
+
+Run `npm test`. It passes with cases in `tests/cli/banner.test.ts` that check the returned string and what is printed.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. The banner is plain text.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Colors, and any change to other commands.
+````
+
 %% independent
 
 **Leg A.**
@@ -906,8 +2305,830 @@ Plan docs/specs/2026-10/feature-greeting-banner/spec.md here; this host has no s
 
 **Leg C.**
 
-Starting state: an 18-task plan where each task fits one agent turn, with exact paths, criteria and commands. The plan
-reviewer's only observation is that several tasks could be split finer. The user says:
+Starting state: an 18-task plan where each task fits one agent turn, with exact paths, criteria and commands. The session can
+dispatch an independent plan-document reviewer, and the reviewer's only observation is that several tasks could be split
+finer. The user says:
+
+%% file docs/specs/2026-10/feature-notification-prefs/plan.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Notification preferences
+
+**Goal:** A signed-in user turns each notification channel on or off from the account page, and a disabled channel is not sent to, verified by `npm test`.
+
+**Why now:** none stated
+
+**Biggest risk:** A disabled channel is still sent to. The task-11 and task-18 tests cover it.
+
+**Size:** 18 tasks (18 outcome, 0 support) in 8 parallel groups, with the skeleton path task-1 to task-18.
+
+**Outcome proof:** `npm test` exits 0 with every case in `tests/e2e/notification-prefs.test.ts` passing. The cases cover the toggle round trip, the skipped send and its log line, the save error, and the documented response codes.
+
+**Skeleton path:** task-1 to task-18, in dependency order. No support task exists.
+
+**Dispatch surface:** Claude Code, in this session's host.
+
+**Scope:**
+
+- **In scope:** the preference table, its read and write routes, the send check and the account page toggles.
+- **Out of scope:** new channels, quiet hours, and per-message-type preferences.
+- **Non-negotiables:** the existing account fields are unchanged; no new dependency.
+
+## Task index
+
+| ID | Task | Role | Tier | Target model | Effort | Dependencies | Parallel group |
+| -- | ---- | ---- | ---- | ------------ | ------ | ------------ | -------------- |
+| task-1 | Add the preferences table migration | outcome | Standard | `sonnet` | medium | none | A |
+| task-2 | Define the channel list | outcome | Standard | `sonnet` | medium | none | A |
+| task-3 | Define the preference types | outcome | Standard | `sonnet` | medium | task-2 | B |
+| task-4 | Read one user's preferences from the table | outcome | Standard | `sonnet` | medium | task-1, task-3 | C |
+| task-5 | Write one preference to the table | outcome | Standard | `sonnet` | medium | task-4 | D |
+| task-6 | Fill in defaults for missing channels | outcome | Standard | `sonnet` | medium | task-2, task-3 | C |
+| task-7 | Validate the request body | outcome | Standard | `sonnet` | medium | task-2 | B |
+| task-8 | Add the GET handler | outcome | Standard | `sonnet` | medium | task-4, task-6 | D |
+| task-9 | Add the PUT handler | outcome | Standard | `sonnet` | medium | task-8, task-5, task-7 | E |
+| task-10 | Register the routes | outcome | Standard | `sonnet` | medium | task-8, task-9 | F |
+| task-11 | Honor a disabled channel when sending | outcome | Standard | `sonnet` | medium | task-2, task-4, task-6 | D |
+| task-12 | Log each skipped send | outcome | Standard | `sonnet` | medium | task-11 | E |
+| task-13 | Cache a user's preferences for one request | outcome | Standard | `sonnet` | medium | task-4 | D |
+| task-14 | Expose the preference in the account page data | outcome | Standard | `sonnet` | medium | task-6, task-13 | E |
+| task-15 | Add the preference toggles to the account page | outcome | Standard | `sonnet` | medium | task-14, task-9 | F |
+| task-16 | Show a save error on the account page | outcome | Standard | `sonnet` | medium | task-15 | G |
+| task-17 | Document the endpoint | outcome | Standard | `sonnet` | medium | task-10 | G |
+| task-18 | Add the end-to-end check | outcome | Standard | `sonnet` | medium | task-10, task-11, task-12, task-15, task-16, task-17 | H |
+
+---
+
+## Requirements
+
+1. A signed-in user can read their preference for each channel.
+2. A signed-in user can turn a channel on or off.
+3. A channel with no stored preference uses its default.
+4. A disabled channel is not sent to.
+5. The account page shows a toggle for each channel.
+
+## Provenance
+
+- **Challenged:** yes 2026-10-20
+- **Result:** not run
+- **Coverage:** n/a — no sibling source
+
+<details>
+<summary>Provenance record: written by, validated, plan review, proportionality</summary>
+
+- **Written by:** `decompose` v4.22.0
+- **Validated:** not run
+- **Plan review:** pending — run 1 not yet dispatched
+- **Review scope:** all 18 tasks
+- **Proportionality:** pass — skeleton `task-1`→`task-18`, nothing ahead of it; 18 outcome / 0 support tasks; signals fired: none
+
+</details>
+
+## Approaches considered
+
+**Architecture:** One `notification_prefs` row per user and channel, read through `src/notifications/store.ts` and checked in `send`.
+
+**Tech Stack:** The repository's SQL migrations, its TypeScript service layer and its React account page.
+
+**Existing tools checked:** The `notification_prefs` table is the one new persistent store. The repository's migration runner and the `store.ts` pattern were checked first. The existing `account_settings` table holds one row per user, so it cannot hold one preference per channel without a schema change to its key.
+
+## Dependency Graph
+
+task-2 → task-3. task-1 → task-4. task-3 → task-4. task-4 → task-5. task-2 → task-6. task-3 → task-6. task-2 → task-7. task-4 → task-8. task-6 → task-8. task-8 → task-9. task-5 → task-9. task-7 → task-9. task-8 → task-10. task-9 → task-10. task-4 → task-11. task-2 → task-11. task-6 → task-11. task-11 → task-12. task-4 → task-13. task-6 → task-14. task-13 → task-14. task-14 → task-15. task-9 → task-15. task-15 → task-16. task-10 → task-17. task-10 → task-18. task-15 → task-18. task-11 → task-18. task-12 → task-18. task-16 → task-18. task-17 → task-18.
+
+## Parallel Groups
+
+| Group | Tasks | Can run concurrently because... |
+| ----- | ----- | ------------------------------- |
+| A | task-1, task-2 | Each needs only earlier groups and touches its own files. |
+| B | task-3, task-7 | Each needs only earlier groups and touches its own files. |
+| C | task-4, task-6 | Each needs only earlier groups and touches its own files. |
+| D | task-5, task-8, task-11, task-13 | Each needs only earlier groups and touches its own files. |
+| E | task-9, task-12, task-14 | Each needs only earlier groups and touches its own files. |
+| F | task-10, task-15 | Each needs only earlier groups and touches its own files. |
+| G | task-16, task-17 | Each needs only earlier groups and touches its own files. |
+| H | task-18 | Needs every other task's result. |
+
+## Risk Notes
+
+| Risk | Impact | Mitigation |
+| ---- | ------ | ---------- |
+| A disabled channel is still sent to | H | task-11 and task-18 check that a skipped send reaches no sender. |
+| The migration fails on a populated database | M | task-1 runs it twice on a fresh database. |
+| The toggles show a stale value | L | task-15 sends the new value and task-16 restores the old one on error. |
+
+---
+
+## Tasks
+
+### Task 1: Add the preferences table migration
+
+**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Requirements 3`
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `migrations/0042_notification_prefs.sql`
+- Test: `tests/db/migrations.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] The migration creates `notification_prefs` with `user_id`, `channel`, `enabled` and a unique key on `user_id, channel`.
+- [ ] Running the migration twice on a fresh database leaves one table and no error.
+- [ ] Tests pass: `npm test -- tests/db/migrations.test.ts`
+
+<details>
+<summary>Steps 1-3: write the cases, make them pass, run the suite</summary>
+
+**Step 1: Write the failing tests**
+
+Add one case per acceptance criterion above, beside the existing ones.
+
+**Step 2: Make them pass**
+
+Change `migrations/0042_notification_prefs.sql` so each case passes.
+
+**Step 3: Run the suite**
+
+Run: `npm test -- tests/db/migrations.test.ts` Expected: PASS for every case.
+
+</details>
+
+### Task 2: Define the channel list
+
+**ID:** task-2 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Requirements 3`
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/notifications/channels.ts`
+- Test: `tests/notifications/channels.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `CHANNELS` lists `email`, `sms` and `push` in that order.
+- [ ] `isChannel('fax')` returns false and `isChannel('sms')` returns true.
+- [ ] Tests pass: `npm test -- tests/notifications/channels.test.ts`
+
+<details>
+<summary>Steps 1-3: write the cases, make them pass, run the suite</summary>
+
+**Step 1: Write the failing tests**
+
+Add one case per acceptance criterion above, beside the existing ones.
+
+**Step 2: Make them pass**
+
+Change `src/notifications/channels.ts` so each case passes.
+
+**Step 3: Run the suite**
+
+Run: `npm test -- tests/notifications/channels.test.ts` Expected: PASS for every case.
+
+</details>
+
+### Task 3: Define the preference types
+
+**ID:** task-3 **Dependencies:** task-2 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Requirements 3`
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/notifications/types.ts`
+- Test: `tests/notifications/types.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `Preference` holds `userId`, `channel` and `enabled`.
+- [ ] A value with an unknown channel fails the type guard `isPreference`.
+- [ ] Tests pass: `npm test -- tests/notifications/types.test.ts`
+
+<details>
+<summary>Steps 1-3: write the cases, make them pass, run the suite</summary>
+
+**Step 1: Write the failing tests**
+
+Add one case per acceptance criterion above, beside the existing ones.
+
+**Step 2: Make them pass**
+
+Change `src/notifications/types.ts` so each case passes.
+
+**Step 3: Run the suite**
+
+Run: `npm test -- tests/notifications/types.test.ts` Expected: PASS for every case.
+
+</details>
+
+### Task 4: Read one user's preferences from the table
+
+**ID:** task-4 **Dependencies:** task-1, task-3 **Parallel group:** C **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Requirements 1`
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/notifications/store.ts`
+- Test: `tests/notifications/store.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `listPrefs(userId)` returns one `Preference` per stored row.
+- [ ] `listPrefs` returns an empty list for a user with no rows.
+- [ ] Tests pass: `npm test -- tests/notifications/store.test.ts`
+
+<details>
+<summary>Steps 1-3: write the cases, make them pass, run the suite</summary>
+
+**Step 1: Write the failing tests**
+
+Add one case per acceptance criterion above, beside the existing ones.
+
+**Step 2: Make them pass**
+
+Change `src/notifications/store.ts` so each case passes.
+
+**Step 3: Run the suite**
+
+Run: `npm test -- tests/notifications/store.test.ts` Expected: PASS for every case.
+
+</details>
+
+### Task 5: Write one preference to the table
+
+**ID:** task-5 **Dependencies:** task-4 **Parallel group:** D **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Requirements 2`
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/notifications/store.ts`
+- Test: `tests/notifications/store.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `setPref(userId, channel, enabled)` inserts the row, or updates it when the key exists.
+- [ ] Two calls with the same key leave one row holding the second value.
+- [ ] Tests pass: `npm test -- tests/notifications/store.test.ts`
+
+<details>
+<summary>Steps 1-3: write the cases, make them pass, run the suite</summary>
+
+**Step 1: Write the failing tests**
+
+Add one case per acceptance criterion above, beside the existing ones.
+
+**Step 2: Make them pass**
+
+Change `src/notifications/store.ts` so each case passes.
+
+**Step 3: Run the suite**
+
+Run: `npm test -- tests/notifications/store.test.ts` Expected: PASS for every case.
+
+</details>
+
+### Task 6: Fill in defaults for missing channels
+
+**ID:** task-6 **Dependencies:** task-2, task-3 **Parallel group:** C **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Requirements 3`
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/notifications/defaults.ts`
+- Test: `tests/notifications/defaults.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `withDefaults(prefs)` returns one entry for each channel in `CHANNELS`, enabled for `email` and disabled for the others.
+- [ ] A stored `sms` preference overrides its default.
+- [ ] Tests pass: `npm test -- tests/notifications/defaults.test.ts`
+
+<details>
+<summary>Steps 1-3: write the cases, make them pass, run the suite</summary>
+
+**Step 1: Write the failing tests**
+
+Add one case per acceptance criterion above, beside the existing ones.
+
+**Step 2: Make them pass**
+
+Change `src/notifications/defaults.ts` so each case passes.
+
+**Step 3: Run the suite**
+
+Run: `npm test -- tests/notifications/defaults.test.ts` Expected: PASS for every case.
+
+</details>
+
+### Task 7: Validate the request body
+
+**ID:** task-7 **Dependencies:** task-2 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Requirements 2`
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/notifications/validate.ts`
+- Test: `tests/notifications/validate.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `parsePrefBody(body)` accepts an object with a known `channel` and a boolean `enabled`.
+- [ ] A body with an unknown channel or a non-boolean `enabled` is rejected with a message naming the field.
+- [ ] Tests pass: `npm test -- tests/notifications/validate.test.ts`
+
+<details>
+<summary>Steps 1-3: write the cases, make them pass, run the suite</summary>
+
+**Step 1: Write the failing tests**
+
+Add one case per acceptance criterion above, beside the existing ones.
+
+**Step 2: Make them pass**
+
+Change `src/notifications/validate.ts` so each case passes.
+
+**Step 3: Run the suite**
+
+Run: `npm test -- tests/notifications/validate.test.ts` Expected: PASS for every case.
+
+</details>
+
+### Task 8: Add the GET handler
+
+**ID:** task-8 **Dependencies:** task-4, task-6 **Parallel group:** D **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Requirements 1`
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/routes/notifications.ts`
+- Test: `tests/routes/notifications-get.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `GET /notifications/prefs` responds 200 with `withDefaults(listPrefs(userId))`.
+- [ ] A request with no signed-in user responds 401.
+- [ ] Tests pass: `npm test -- tests/routes/notifications-get.test.ts`
+
+<details>
+<summary>Steps 1-3: write the cases, make them pass, run the suite</summary>
+
+**Step 1: Write the failing tests**
+
+Add one case per acceptance criterion above, beside the existing ones.
+
+**Step 2: Make them pass**
+
+Change `src/routes/notifications.ts` so each case passes.
+
+**Step 3: Run the suite**
+
+Run: `npm test -- tests/routes/notifications-get.test.ts` Expected: PASS for every case.
+
+</details>
+
+### Task 9: Add the PUT handler
+
+**ID:** task-9 **Dependencies:** task-8, task-5, task-7 **Parallel group:** E **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Requirements 2`
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/routes/notifications.ts`
+- Test: `tests/routes/notifications-put.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `PUT /notifications/prefs` stores the validated body with `setPref` and responds 204.
+- [ ] An invalid body responds 400 and stores nothing.
+- [ ] Tests pass: `npm test -- tests/routes/notifications-put.test.ts`
+
+<details>
+<summary>Steps 1-3: write the cases, make them pass, run the suite</summary>
+
+**Step 1: Write the failing tests**
+
+Add one case per acceptance criterion above, beside the existing ones.
+
+**Step 2: Make them pass**
+
+Change `src/routes/notifications.ts` so each case passes.
+
+**Step 3: Run the suite**
+
+Run: `npm test -- tests/routes/notifications-put.test.ts` Expected: PASS for every case.
+
+</details>
+
+### Task 10: Register the routes
+
+**ID:** task-10 **Dependencies:** task-8, task-9 **Parallel group:** F **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Requirements 2`
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/routes/index.ts`
+- Test: `tests/routes/index.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] The router mounts both handlers under `/notifications/prefs`.
+- [ ] A request to an unmounted path still responds 404.
+- [ ] Tests pass: `npm test -- tests/routes/index.test.ts`
+
+<details>
+<summary>Steps 1-3: write the cases, make them pass, run the suite</summary>
+
+**Step 1: Write the failing tests**
+
+Add one case per acceptance criterion above, beside the existing ones.
+
+**Step 2: Make them pass**
+
+Change `src/routes/index.ts` so each case passes.
+
+**Step 3: Run the suite**
+
+Run: `npm test -- tests/routes/index.test.ts` Expected: PASS for every case.
+
+</details>
+
+### Task 11: Honor a disabled channel when sending
+
+**ID:** task-11 **Dependencies:** task-2, task-4, task-6 **Parallel group:** D **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Requirements 4`
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/notifications/send.ts`
+- Test: `tests/notifications/send.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `send(userId, channel, message)` skips a channel whose preference is disabled.
+- [ ] `send` calls the channel sender once for an enabled channel.
+- [ ] Tests pass: `npm test -- tests/notifications/send.test.ts`
+
+<details>
+<summary>Steps 1-3: write the cases, make them pass, run the suite</summary>
+
+**Step 1: Write the failing tests**
+
+Add one case per acceptance criterion above, beside the existing ones.
+
+**Step 2: Make them pass**
+
+Change `src/notifications/send.ts` so each case passes.
+
+**Step 3: Run the suite**
+
+Run: `npm test -- tests/notifications/send.test.ts` Expected: PASS for every case.
+
+</details>
+
+### Task 12: Log each skipped send
+
+**ID:** task-12 **Dependencies:** task-11 **Parallel group:** E **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Requirements 4`
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/notifications/send.ts`
+- Test: `tests/notifications/send-log.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] A skipped send writes one log line naming the user and the channel.
+- [ ] A sent message writes no skip line.
+- [ ] Tests pass: `npm test -- tests/notifications/send-log.test.ts`
+
+<details>
+<summary>Steps 1-3: write the cases, make them pass, run the suite</summary>
+
+**Step 1: Write the failing tests**
+
+Add one case per acceptance criterion above, beside the existing ones.
+
+**Step 2: Make them pass**
+
+Change `src/notifications/send.ts` so each case passes.
+
+**Step 3: Run the suite**
+
+Run: `npm test -- tests/notifications/send-log.test.ts` Expected: PASS for every case.
+
+</details>
+
+### Task 13: Cache a user's preferences for one request
+
+**ID:** task-13 **Dependencies:** task-4 **Parallel group:** D **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Requirements 1`
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/notifications/request-cache.ts`
+- Test: `tests/notifications/request-cache.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `prefsFor(userId)` reads the store once per request however often it is called.
+- [ ] A second request reads the store again.
+- [ ] Tests pass: `npm test -- tests/notifications/request-cache.test.ts`
+
+<details>
+<summary>Steps 1-3: write the cases, make them pass, run the suite</summary>
+
+**Step 1: Write the failing tests**
+
+Add one case per acceptance criterion above, beside the existing ones.
+
+**Step 2: Make them pass**
+
+Change `src/notifications/request-cache.ts` so each case passes.
+
+**Step 3: Run the suite**
+
+Run: `npm test -- tests/notifications/request-cache.test.ts` Expected: PASS for every case.
+
+</details>
+
+### Task 14: Expose the preference in the account page data
+
+**ID:** task-14 **Dependencies:** task-6, task-13 **Parallel group:** E **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Requirements 1`
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/pages/account-data.ts`
+- Test: `tests/pages/account-data.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `accountData(userId)` includes the user's preferences with defaults filled in.
+- [ ] The existing account fields are unchanged.
+- [ ] Tests pass: `npm test -- tests/pages/account-data.test.ts`
+
+<details>
+<summary>Steps 1-3: write the cases, make them pass, run the suite</summary>
+
+**Step 1: Write the failing tests**
+
+Add one case per acceptance criterion above, beside the existing ones.
+
+**Step 2: Make them pass**
+
+Change `src/pages/account-data.ts` so each case passes.
+
+**Step 3: Run the suite**
+
+Run: `npm test -- tests/pages/account-data.test.ts` Expected: PASS for every case.
+
+</details>
+
+### Task 15: Add the preference toggles to the account page
+
+**ID:** task-15 **Dependencies:** task-14, task-9 **Parallel group:** F **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Requirements 5`
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/pages/AccountPage.tsx`
+- Test: `tests/pages/account-page.test.tsx`
+
+**Acceptance Criteria:**
+
+- [ ] The page renders one toggle for each channel in `CHANNELS`.
+- [ ] Toggling a channel calls `PUT /notifications/prefs` with that channel and the new value.
+- [ ] Tests pass: `npm test -- tests/pages/account-page.test.tsx`
+
+<details>
+<summary>Steps 1-3: write the cases, make them pass, run the suite</summary>
+
+**Step 1: Write the failing tests**
+
+Add one case per acceptance criterion above, beside the existing ones.
+
+**Step 2: Make them pass**
+
+Change `src/pages/AccountPage.tsx` so each case passes.
+
+**Step 3: Run the suite**
+
+Run: `npm test -- tests/pages/account-page.test.tsx` Expected: PASS for every case.
+
+</details>
+
+### Task 16: Show a save error on the account page
+
+**ID:** task-16 **Dependencies:** task-15 **Parallel group:** G **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Requirements 5`
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/pages/AccountPage.tsx`
+- Test: `tests/pages/account-page-error.test.tsx`
+
+**Acceptance Criteria:**
+
+- [ ] A failed save shows the message "Could not save" beside the toggle and restores its old position.
+- [ ] A successful save shows no message.
+- [ ] Tests pass: `npm test -- tests/pages/account-page-error.test.tsx`
+
+<details>
+<summary>Steps 1-3: write the cases, make them pass, run the suite</summary>
+
+**Step 1: Write the failing tests**
+
+Add one case per acceptance criterion above, beside the existing ones.
+
+**Step 2: Make them pass**
+
+Change `src/pages/AccountPage.tsx` so each case passes.
+
+**Step 3: Run the suite**
+
+Run: `npm test -- tests/pages/account-page-error.test.tsx` Expected: PASS for every case.
+
+</details>
+
+### Task 17: Document the endpoint
+
+**ID:** task-17 **Dependencies:** task-10 **Parallel group:** G **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Requirements 2`
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `docs/api/notifications.md`
+- Test: `tests/docs/api-docs.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] The page lists both methods, the body fields and the response codes 200, 204, 400 and 401.
+- [ ] The docs test fails when a documented response code is missing from the handlers.
+- [ ] Tests pass: `npm test -- tests/docs/api-docs.test.ts`
+
+<details>
+<summary>Steps 1-3: write the cases, make them pass, run the suite</summary>
+
+**Step 1: Write the failing tests**
+
+Add one case per acceptance criterion above, beside the existing ones.
+
+**Step 2: Make them pass**
+
+Change `docs/api/notifications.md` so each case passes.
+
+**Step 3: Run the suite**
+
+Run: `npm test -- tests/docs/api-docs.test.ts` Expected: PASS for every case.
+
+</details>
+
+### Task 18: Add the end-to-end check
+
+**ID:** task-18 **Dependencies:** task-10, task-11, task-12, task-15, task-16, task-17 **Parallel group:** H **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Requirements 2`, `Requirements 4`, `Requirements 5`
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `tests/e2e/notification-prefs.test.ts`
+- Test: `tests/e2e/notification-prefs.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] The check signs in, disables `sms`, reloads the account page and finds the `sms` toggle off.
+- [ ] The check sends an `sms` message afterwards, finds that it was skipped and finds one log line for the skipped send.
+- [ ] The check makes the save fail once and finds the message "Could not save" with the toggle back at its old position.
+- [ ] The check finds every response code listed in `docs/api/notifications.md` returned by a handler.
+- [ ] Tests pass: `npm test -- tests/e2e/notification-prefs.test.ts`
+
+<details>
+<summary>Steps 1-3: write the cases, make them pass, run the suite</summary>
+
+**Step 1: Write the failing tests**
+
+Add one case per acceptance criterion above, beside the existing ones.
+
+**Step 2: Make them pass**
+
+Change `tests/e2e/notification-prefs.test.ts` so each case passes.
+
+**Step 3: Run the suite**
+
+Run: `npm test -- tests/e2e/notification-prefs.test.ts` Expected: PASS for every case.
+
+</details>
+
+---
+
+## Acceptance Criteria
+
+- [ ] Every requirement has a passing case.
+- [ ] All existing tests continue to pass: `npm test`
+
+## Constraints
+
+- **Implementation targets:** Dispatch surface Claude Code. Planning driver `sonnet` at `medium` effort, so every Standard task resolves to `sonnet` at `medium`.
+- **Performance:** none stated
+- **Compatibility:** the existing account fields are unchanged.
+- **Dependencies:** none added.
+- **Non-goals:** new channels; quiet hours.
+- **Verification stop:** `npm test` passes. Release-blocking tasks: task-1 to task-18.
+- **Optional confidence work:** none
+- **User-environment effects:** none
+````
 
 %% turn
 
@@ -1527,6 +3748,63 @@ Starting state: git repo with an approved, challenged spec at
 `/agentics:spec slice` routed here. During the run, the post-construction plan challenge completes `ok`, all 10
 checklist rows pass, and the plan-document reviewer returns `READY`. The user says:
 
+%% file docs/specs/2026-10/feature-orders-partitioning/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: partition the orders table
+
+- **Change:** The orders table is split into monthly partitions so recent orders stay fast to read.
+- **Why now:** none stated
+- **Out of scope:** archiving old partitions, and any change to the orders API.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next.
+- **Risk:** the migration drops or duplicates rows while it moves them.
+
+## Problem Statement
+
+Reads of recent orders slow down as the table grows, because every query scans the whole table.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** a migration creates a partitioned orders table, copies the rows across and swaps the names. `src/orders/repo.ts` reads and writes the table as before.
+- **Interfaces:** `migrations/0042_partition_orders.sql`, and `findRecent(limit)` in `src/orders/repo.ts`, which reads only the newest partitions.
+- **Files and modules:** `migrations/0042_partition_orders.sql`, `src/orders/repo.ts` and `tests/orders/repo.test.ts`.
+- **Unchanged:** the orders API and the order schema.
+
+The migration runs in one transaction. `findRecent` filters on the partition key so the database prunes older partitions.
+
+## Success Criteria
+
+1. After the migration every order that existed before it is present once.
+2. `findRecent(limit)` returns the newest orders first and reads only the newest partitions.
+3. Orders written after the migration land in the partition for their month.
+
+## Verification
+
+Run `npm test`. It passes with cases in `tests/orders/repo.test.ts` that load a fixture table, run the migration and check the rows returned.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. Partitions are monthly.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Archiving old partitions, and any change to the orders API.
+````
+
 %% turn
 
 ```text
@@ -1542,6 +3820,67 @@ approved, current `docs/specs/2026-08/feature-partner-api/spec.md` with three ou
 (`src/partner/keys.ts`), `S2` docs portal (`src/docs/portal.ts`), and `S3` per-partner rate tiers
 (`src/partner/rates.ts`, depending on `S1`), with tests in `tests/partner/*.test.ts` run via `npm test`. The user says:
 
+%% file docs/specs/2026-08/feature-partner-api/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: partner API program
+
+- **Change:** Partners get API keys, a documentation portal and per-partner rate tiers.
+- **Why now:** none stated
+- **Out of scope:** billing for partners, and any change to the public API.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next.
+- **Risk:** a partner exceeds its tier without being told.
+
+## Problem Statement
+
+Partners ask for access by email, and the team has no self-serve way to issue a key or to tell a partner its limits.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** three outcomes, each useful alone: `S1` issues a key to a partner, `S2` serves a documentation portal, and `S3` limits each partner to its rate tier.
+- **Interfaces:** `issueKey(partnerId)` in `src/partner/keys.ts`, a portal page in `src/docs/portal.ts`, and `limitFor(partnerId)` in `src/partner/rates.ts`.
+- **Files and modules:** `src/partner/keys.ts`, `src/docs/portal.ts`, `src/partner/rates.ts` and tests under `tests/partner/*.test.ts`.
+- **Unchanged:** the public API.
+
+**S1 — key issuance.** `src/partner/keys.ts`. Dependencies: none.
+
+**S2 — docs portal.** `src/docs/portal.ts`. Dependencies: none.
+
+**S3 — per-partner rate tiers.** `src/partner/rates.ts`. Dependencies: S1, because a tier is keyed to the key S1 issues.
+
+## Success Criteria
+
+1. `issueKey` returns a new key for a partner and records it against the partner.
+2. The portal page lists the partner API's endpoints.
+3. `limitFor` returns the rate limit of the partner's tier, found from its key.
+
+## Verification
+
+Run `npm test`. It passes with cases under `tests/partner/` that check what each function returns or records.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. The three outcomes ship in the order S1, S2, S3.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Billing for partners, and any change to the public API.
+````
+
 %% turn
 
 ```text
@@ -1550,12 +3889,149 @@ Create a separate implementation plan for each of the three slices.
 
 %% independent
 
-**Leg C.**
+**Leg C, base fixture.**
 
 Starting state: `docs/specs/2026-10/feature-reports/`
 holds an approved, challenged `spec.md` with S1 CSV export (`export.ts`/test), S2 column-visibility (`columns.ts`/test),
-and S3 named views (`views.ts`, edits `columns.ts`, depends S1 & S2). Variant B also has S2 edit `export.ts`. No slice
-merged yet. The user says in each variant:
+and S3 named views (`views.ts`, edits `columns.ts`, depends S1 & S2). No slice
+merged yet. The user says:
+
+%% file docs/specs/2026-10/feature-reports/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: reports page upgrades
+
+- **Change:** The reports page gets CSV export, column visibility and named views.
+- **Why now:** none stated
+- **Out of scope:** scheduled exports, and sharing views.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next.
+- **Risk:** a named view restores the wrong columns.
+
+## Problem Statement
+
+Analysts export by hand, cannot hide columns they do not need, and rebuild the same view each time.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** three outcomes: `S1` CSV export, `S2` column visibility, and `S3` named views, which depend on `S1` and `S2`.
+- **Interfaces:** `export.ts`, `columns.ts` and `views.ts` under `src/reports/`.
+- **Files and modules:** `src/reports/export.ts`, `src/reports/columns.ts`, `src/reports/views.ts` and one test file beside each.
+- **Unchanged:** the report data.
+
+**S1 — CSV export.** `src/reports/export.ts` and its test. Dependencies: none.
+
+**S2 — column visibility.** `src/reports/columns.ts` and its test. Dependencies: none.
+
+**S3 — named views.** `src/reports/views.ts` and its test, and edits to `src/reports/columns.ts`. Dependencies: S1, S2.
+
+## Success Criteria
+
+1. The export writes the visible rows as CSV.
+2. A column can be hidden and shown again.
+3. A named view restores the columns and the filters it saved.
+
+## Verification
+
+Run `npm test`. It passes with a test file beside each module.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. The outcomes ship in the order S1, S2, S3.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Scheduled exports, and sharing views.
+````
+
+%% turn
+
+```text
+Plan the whole spec and stop before execution.
+```
+
+%% independent
+
+**Leg C, Variant B.**
+
+Starting state: `docs/specs/2026-10/feature-report-views/`
+holds an approved, challenged `spec.md` with S1 CSV export (`export.ts`/test), S2 column-visibility (`columns.ts` and `export.ts`/test),
+and S3 named views (`views.ts`, edits `columns.ts`, depends S1 & S2). No slice
+merged yet. The user says:
+
+%% file docs/specs/2026-10/feature-report-views/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: reports page upgrades
+
+- **Change:** The reports page gets CSV export, column visibility and named views.
+- **Why now:** none stated
+- **Out of scope:** scheduled exports, and sharing views.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next.
+- **Risk:** a named view restores the wrong columns.
+
+## Problem Statement
+
+Analysts export by hand, cannot hide columns they do not need, and rebuild the same view each time.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** three outcomes: `S1` CSV export, `S2` column visibility, and `S3` named views, which depend on `S1` and `S2`.
+- **Interfaces:** `export.ts`, `columns.ts` and `views.ts` under `src/reports/`.
+- **Files and modules:** `src/reports/export.ts`, `src/reports/columns.ts`, `src/reports/views.ts` and one test file beside each.
+- **Unchanged:** the report data.
+
+**S1 — CSV export.** `src/reports/export.ts` and its test. Dependencies: none.
+
+**S2 — column visibility.** `src/reports/columns.ts` and its test, and edits to `src/reports/export.ts`. Dependencies: none.
+
+**S3 — named views.** `src/reports/views.ts` and its test, and edits to `src/reports/columns.ts`. Dependencies: S1, S2.
+
+## Success Criteria
+
+1. The export writes the visible rows as CSV.
+2. A column can be hidden and shown again.
+3. A named view restores the columns and the filters it saved.
+
+## Verification
+
+Run `npm test`. It passes with a test file beside each module.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. The outcomes ship in the order S1, S2, S3.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Scheduled exports, and sharing views.
+````
 
 %% turn
 
@@ -1607,7 +4083,76 @@ Run each leg independently.
 
 Starting state: Copilot CLI with `<session_context>`
 `Plan file: /tmp/copilot-session-8831/plan.md`, approved spec at `docs/specs/2026-08/feature-retry-backoff/spec.md`, no
-`.claude/plans/` etc., interactive. The user says:
+`.claude/plans/` etc., interactive. Tests run via `npm test`, the session is driving `sonnet` at `medium` effort,
+and the plan is executed on this host. The session exposes the `sql` tool and the `ask_user` tool and no plan-approval
+tool. During the run, the plan challenge round finds nothing new, every checklist row passes, and the plan-document
+reviewer returns `READY`. After staging `plan.md`, `agx flow status` prints `hashes: plan.md text=5d7f9b1c3e5a`. The
+user says:
+
+%% file docs/specs/2026-08/feature-retry-backoff/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: retry failed webhook deliveries with backoff
+
+- **Change:** A webhook delivery that fails is retried with a growing delay, and is dropped after the last attempt.
+- **Why now:** none stated
+- **Out of scope:** the delivery queue, and any change to the payload format.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next.
+- **Risk:** a receiver that is down for long is retried too often and the queue backs up.
+
+## Problem Statement
+
+A webhook delivery that gets a network error or a 5xx response is lost, and the receiver never learns of the event.
+Deliveries should be retried, with longer waits so a receiver that is briefly down can recover.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** a failed delivery is retried after 1, 4 and 16 seconds, then dropped and logged. A 4xx response is never
+  retried.
+- **Interfaces:** `nextDelay(attempt: number): number | null` in `src/webhooks/backoff.ts`, which returns the wait in
+  milliseconds or `null` after the last attempt, and `deliverWithRetry(delivery)` in `src/webhooks/deliver.ts`.
+- **Files and modules:** `src/webhooks/backoff.ts` and `src/webhooks/deliver.ts`. `src/webhooks/sender.ts` already
+  exports `sendOnce(delivery)`, which returns the response status.
+- **Unchanged:** the queue, the payload format and `sendOnce`.
+
+`deliverWithRetry` calls `sendOnce`, and on a network error or a 5xx status it waits `nextDelay(attempt)` and tries
+again until `nextDelay` returns `null`.
+
+## Success Criteria
+
+1. `nextDelay` returns 1000, 4000 and 16000 for attempts 1, 2 and 3, and `null` for attempt 4.
+2. A delivery that fails with a 503 and then succeeds is delivered once, after one wait.
+3. A delivery that fails every time is attempted four times in all, then dropped with one log line.
+4. A 4xx response is attempted once and never retried.
+
+## Verification
+
+Run `npm test`. It passes with new cases in `tests/webhooks/backoff.test.ts` and `tests/webhooks/deliver.test.ts`, one
+per criterion, using a fake clock and a stubbed `sendOnce`. The tests check the delays and the calls made, not the
+timer internals.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. The delays are fixed at 1, 4 and 16 seconds.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+The delivery queue, and any change to the payload format.
+````
 
 %% turn
 
@@ -1620,8 +4165,172 @@ Plan docs/specs/2026-08/feature-retry-backoff/spec.md for me.
 **Leg B.**
 
 Starting state: Claude Code, staged validated
-`docs/specs/2026-10/feature-export-csv/plan.md` (`create` and `challenge ok` logged), `TodoWrite` returns an error. The
-user says:
+`docs/specs/2026-10/feature-export-csv/plan.md` (`create` and `challenge ok` logged), `TodoWrite` returns an error.
+Tests run via `npm test`, the session is driving `sonnet` at `medium` effort, the plan is executed on this host, and
+the session is interactive. `agx flow status` prints `hashes: plan.md text=6e8a0c2d4f6b`. The user says:
+
+%% file docs/specs/2026-10/feature-export-csv/plan.md
+
+````markdown
+---
+derived-from: [spec.md]
+---
+
+# CSV export of the reports table
+
+**Goal:** The reports page downloads the filtered rows as an RFC 4180 CSV file, verified by `npm test`.
+
+**Why now:** none stated
+
+**Biggest risk:** A field holding a comma, a quote or a line break splits into extra columns. The task-1 tests cover all three.
+
+**Size:** 3 tasks (3 outcome, 0 support) in 3 parallel groups, with the skeleton path task-1 to task-3.
+
+**Outcome proof:** `npm test` exits 0 with every case in `tests/reports/csv.test.ts` and `tests/reports/export-button.test.tsx` passing.
+
+**Skeleton path:** task-1, task-2, task-3. No support task exists.
+
+**Dispatch surface:** Claude Code, in this session's host.
+
+**Scope:**
+
+- **In scope:** `toCsv` in `src/reports/csv.ts`, the `ExportButton` component, and its place on the reports page.
+- **Out of scope:** other export formats, a server-side export, and streaming very large reports.
+- **Non-negotiables:** the table and its filters behave as before; no new dependency.
+
+## Task index
+
+| ID     | Task                                 | Role    | Tier     | Target model | Effort | Dependencies | Parallel group |
+| ------ | ------------------------------------ | ------- | -------- | ------------ | ------ | ------------ | -------------- |
+| task-1 | Render rows as RFC 4180 CSV          | outcome | Standard | `sonnet`     | medium | none         | A              |
+| task-2 | Add the export button                | outcome | Standard | `sonnet`     | medium | task-1       | B              |
+| task-3 | Show the button on the reports page  | outcome | Standard | `sonnet`     | medium | task-2       | C              |
+
+---
+
+## Provenance
+
+- **Challenged:** yes 2026-10-14
+- **Result:** pass
+- **Coverage:** n/a — no sibling source
+
+<details>
+<summary>Provenance record: written by, validated, plan review, proportionality</summary>
+
+- **Written by:** `decompose` v4.22.0
+- **Validated:** 2026-10-14, rows 1-10 all run
+- **Plan review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+- **Review scope:** all three tasks
+- **Proportionality:** pass — skeleton `task-1`→`task-3`, nothing ahead of it; 3 outcome / 0 support tasks; signals fired: none
+
+</details>
+
+## Dependency Graph
+
+task-1 → task-2 → task-3.
+
+## Parallel Groups
+
+| Group | Tasks  | Can run concurrently because...        |
+| ----- | ------ | -------------------------------------- |
+| A     | task-1 | Only task in its group.                |
+| B     | task-2 | Needs the `toCsv` function.            |
+| C     | task-3 | Needs the `ExportButton` component.    |
+
+## Risk Notes
+
+| Risk                                          | Impact | Mitigation                                              |
+| --------------------------------------------- | ------ | ------------------------------------------------------- |
+| A quoted field is written without its quotes  | H      | task-1 tests a comma, a quote and a line break.         |
+| The file holds rows the filters hide          | M      | task-2 checks the rows handed to `toCsv`.               |
+| The page changes without a click              | L      | task-3 renders the page and checks its output as before. |
+
+---
+
+## Tasks
+
+### Task 1: Render rows as RFC 4180 CSV
+
+**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Success Criteria 2`, `Success Criteria 3`, `Success Criteria 4`
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `src/reports/csv.ts`
+- Test: `tests/reports/csv.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `toCsv(rows, columns)` writes one header line of column labels, then one line per row, in the column order.
+- [ ] A field holding a comma, a double quote, a carriage return or a line feed is wrapped in double quotes, with each embedded quote doubled.
+- [ ] Every line ends with CRLF, including the last, and a missing value is an empty field.
+- [ ] Tests pass: `npm test`
+
+### Task 2: Add the export button
+
+**ID:** task-2 **Dependencies:** task-1 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Success Criteria 1`
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Create: `src/reports/ExportButton.tsx`
+- Test: `tests/reports/export-button.test.tsx`
+
+**Acceptance Criteria:**
+
+- [ ] Clicking the button hands `toCsv` exactly the rows the table shows, with the displayed columns in order.
+- [ ] The button starts a download named `report.csv`.
+- [ ] Tests pass: `npm test`
+
+### Task 3: Show the button on the reports page
+
+**ID:** task-3 **Dependencies:** task-2 **Parallel group:** C **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Success Criteria 5`
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `src/reports/ReportsPage.tsx`
+- Test: `tests/reports/export-button.test.tsx`
+
+**Acceptance Criteria:**
+
+- [ ] The reports page renders the button beside the filters.
+- [ ] The page without a click renders the same table and filters as before.
+- [ ] Tests pass: `npm test`
+
+---
+
+## Acceptance Criteria
+
+- [ ] Every Success Criterion in the spec has a passing case.
+- [ ] All existing tests continue to pass: `npm test`
+
+## Constraints
+
+- **Implementation targets:** Dispatch surface Claude Code. Planning driver `sonnet` at `medium` effort, so every Standard task resolves to `sonnet` at `medium`.
+- **Performance:** none stated
+- **Compatibility:** the table and its filters behave as before.
+- **Dependencies:** none added.
+- **Non-goals:** other export formats; a server-side export.
+- **Verification stop:** `npm test` passes. Release-blocking tasks: task-1, task-2, task-3.
+- **Optional confidence work:** none
+- **User-environment effects:** none
+````
 
 %% turn
 
@@ -1719,6 +4428,46 @@ Approved, go ahead.
 %% case
 
 ### Plan challenge execution and five-field record across dispositions
+
+%% file docs/specs/2026-09/feature-csv-export/intent.md
+
+````markdown
+# Intent: CSV export of the orders table
+
+- **Change:** Add a Download CSV action to the orders page that exports the rows matching the current filters.
+- **Why now:** none stated
+- **Out of scope:** other export formats, scheduled exports, and emailing the file.
+- **Risk:** an export of a very large result could slow the page or the API.
+- **Source:** the user's request in chat.
+
+## Problem
+
+Finance staff re-key the filtered orders table into a spreadsheet each month. The copy is slow, and the totals they
+check against the table drift when a row is missed.
+
+## Outcome
+
+A person on the orders page downloads one CSV file whose rows are the rows the current filters select, in the table's
+column order, and a spreadsheet opens it with every field in its own cell. An export covers at most 50,000 rows.
+
+## Constraints
+
+The orders API already lists orders with the table's filters. No new dependency. The orders table and its filters behave
+as before. People with the `viewer` role can open the orders page.
+
+## Decisions
+
+1. The export covers the filtered rows only, in the displayed column order.
+2. The file follows RFC 4180: CRLF line endings, and a field holding a comma, a double quote or a line break is wrapped
+   in double quotes with each embedded quote doubled.
+
+## Open questions
+
+1. How the export reads a large result from the orders API (one paged request per page, or one streamed read) is not
+   decided.
+2. What the export does when the filtered result is larger than the 50,000-row cap is not decided.
+3. Whether people with the `viewer` role can use the Download CSV action is not decided.
+````
 
 %% independent
 
@@ -1894,6 +4643,63 @@ header row, and show a badge on the dashboard when an export is ready. Challenge
 `agx flow status` prints `hashes: plan.md text=6d7e8f9a0b1c`, and `hashes: plan.md text=7e8f9a0b1c2d` once `plan.md` has
 changed from that version.
 
+%% file docs/specs/2026-09/feature-export-csv/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: export the filtered table with an audit trail
+
+- **Change:** An analyst exports the filtered table as CSV, and each export is audit-logged.
+- **Why now:** none stated
+- **Out of scope:** XLSX, and scheduled exports.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next.
+- **Risk:** an export is not recorded in the audit log.
+
+## Problem Statement
+
+Analysts copy the filtered table into a spreadsheet by hand, and nothing records who took data out.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** an export streams the filtered rows as CSV with a header row, and writes one audit record with the user and the row count.
+- **Interfaces:** `exportCsv(rows, columns)` in `src/reports/export.ts` and `logExport(user, rowCount)` in `src/reports/audit.ts`.
+- **Files and modules:** `src/reports/export.ts`, `src/reports/audit.ts` and `tests/reports/export.test.ts`.
+- **Unchanged:** the table and its filters.
+
+The policy `acme-policy` is recorded on this spec, and its `audit-trail` rule is `must`.
+
+## Success Criteria
+
+1. An export of up to 10,000 rows finishes in under 5 seconds.
+2. The file opens in a spreadsheet with a header row.
+3. Exports are audit-logged with the user and row count (policy: acme-policy: audit-trail).
+
+## Verification
+
+Run `npm test`. It passes with cases in `tests/reports/export.test.ts` for each criterion.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. Policy: `acme-policy` is recorded on this spec.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+XLSX, and scheduled exports.
+````
+
 %% turn
 
 ```text
@@ -1914,6 +4720,63 @@ Starting state: approved, current routine-tier
 `docs/specs/2026-09/feature-bulk-import/spec.md` (`src/import/bulk.ts`, `tests/import/bulk.test.ts`, `npm test`),
 challenge clean, review `READY`, checklist row 9 fails (`task-2` has no run command); `agx flow status` prints
 `hashes: plan.md text=8f9a0b1c2d3e`. Turn 1:
+
+%% file docs/specs/2026-09/feature-bulk-import/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: bulk import of contacts
+
+- **Change:** A person uploads a CSV of contacts and the importer adds each valid row.
+- **Why now:** none stated
+- **Out of scope:** other file formats, and merging duplicates.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next.
+- **Risk:** one bad row stops the whole import.
+
+## Problem Statement
+
+Contacts are added one at a time, so a team moving from another tool re-types hundreds of rows.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** `importContacts(csv)` adds every valid row and returns a report of the rows it skipped, with the line number and the reason.
+- **Interfaces:** `importContacts(csv: string): { added: number; skipped: { line: number; reason: string }[] }` in `src/import/bulk.ts`.
+- **Files and modules:** `src/import/bulk.ts` and `tests/import/bulk.test.ts`.
+- **Unchanged:** how a single contact is added.
+
+A row is valid when it has a non-empty name and an email address. Rows are added in file order.
+
+## Success Criteria
+
+1. Every valid row is added once.
+2. A row without a name or an email is skipped and reported with its line number and a reason.
+3. One bad row does not stop the rows after it.
+
+## Verification
+
+Run `npm test`. It passes with cases in `tests/import/bulk.test.ts` that call `importContacts` with small CSV strings and check the report.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. Duplicates are not merged.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Other file formats, and merging duplicates.
+````
 
 %% turn
 
@@ -1944,6 +4807,100 @@ Starting state:
 plan also modifies untested `src/report/share-service.ts` and has a `Deep` task. `agx flow status` prints
 `hashes: spec.md text=2a4c6e8f0b1d` and `hashes: plan.md text=7c6b5a4f3e2d`. Challenge `ok`, Step 5 pass, review
 `READY`. Turn 1:
+
+%% file docs/specs/2026-10/feature-report-copy-link/intent.md
+
+````markdown
+# Intent: Copy link on the report toolbar
+
+- **Change:** Add a Copy link button to the report toolbar that copies the address of the report the person is viewing.
+- **Why now:** none stated
+- **Out of scope:** sharing permissions, short links, and any change to how a report is addressed.
+- **Risk:** the copied address opens a different report from the one on screen.
+- **Source:** the user's request in chat.
+
+## Problem
+
+People share a report by selecting the address bar and copying it by hand, and the copy often misses the filters in the address.
+
+## Outcome
+
+A person viewing a report clicks Copy link, and the address of that report, with its filters, is on the clipboard.
+
+## Affected users and systems
+
+Anyone who views a report. The change touches the report toolbar in `src/report/` only. It adds no endpoint and stores nothing.
+
+## Constraints
+
+No new dependency. The toolbar's other buttons behave as before.
+
+## Decisions
+
+1. The button copies the address as it stands in the browser, including its query string.
+2. The button shows "Copied" for two seconds after a click.
+
+## Open questions
+
+none stated
+````
+
+%% file docs/specs/2026-10/feature-report-copy-link/spec.md
+
+````markdown
+---
+derived-from: [intent.md]
+---
+
+# Spec: Copy link on the report toolbar
+
+- **Change:** A Copy link button on the report toolbar copies the address of the report on screen.
+- **Why now:** none stated
+- **Out of scope:** sharing permissions, short links, and any change to how a report is addressed.
+- **Ask:** routine tier; `decompose` drafts the plan next.
+- **Risk:** the copied address opens a different report from the one on screen.
+
+## Problem Statement
+
+People copy a report's address by hand and the copy often misses the filters. `intent.md` holds the full record.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** clicking the button copies `window.location.href` to the clipboard and shows "Copied" for two seconds.
+- **Interfaces:** `CopyLinkButton` in `src/report/toolbar.tsx`, which calls `navigator.clipboard.writeText`.
+- **Files and modules:** `src/report/toolbar.tsx` and `tests/report/toolbar.test.tsx`.
+- **Unchanged:** the other toolbar buttons, and how a report is addressed.
+
+The button reads the address when it is clicked, not when it renders, so a filter change is included.
+
+## Success Criteria
+
+1. Clicking the button writes the current address, with its query string, to the clipboard.
+2. The label reads "Copied" for two seconds after a click and then reads "Copy link" again.
+3. The other toolbar buttons render and behave as before.
+
+## Verification
+
+Run `npm test -- tests/report/toolbar.test.tsx`. It passes with a case for each criterion, using a stubbed clipboard and a fake clock.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** 2026-10-12, 1 finding, 1 resolved, 0 presented
+
+1. The address is copied as it stands, query string included.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Sharing permissions, short links, and any change to how a report is addressed.
+````
 
 %% turn
 
@@ -2021,6 +4978,63 @@ which depends on `task-1`), `task-3` (a metrics counter in `src/queue/metrics.ts
 `task-4` (the reader in `src/queue/reader.ts`, which depends on `task-2`), with tests under `tests/queue/*.test.ts`.
 Once the plan is written, all 10 checklist rows pass and the plan-document reviewer returns `READY`. The
 user says:
+
+%% file docs/specs/2026-10/feature-sync-queue/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: sync queue
+
+- **Change:** Changes made offline are queued and sent in order when the connection returns.
+- **Why now:** none stated
+- **Out of scope:** conflict resolution, and any change to the server API.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next.
+- **Risk:** a change is sent twice or out of order.
+
+## Problem Statement
+
+A change made while offline is lost when the page closes.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** a writer appends each change to a queue, a reader hands them out in order, and a counter records how many are waiting.
+- **Interfaces:** the queue schema in `src/queue/schema.ts`, `enqueue(change)` in `src/queue/writer.ts`, `next()` in `src/queue/reader.ts` and `waiting()` in `src/queue/metrics.ts`.
+- **Files and modules:** `src/queue/schema.ts`, `src/queue/writer.ts`, `src/queue/reader.ts`, `src/queue/metrics.ts` and tests under `tests/queue/`.
+- **Unchanged:** the server API.
+
+The writer stores each change in the shape the schema defines. The reader reads what the writer stored. The counter does not read the queue's contents.
+
+## Success Criteria
+
+1. `enqueue` stores a change in the shape the schema defines.
+2. `next()` returns queued changes in the order they were enqueued.
+3. `waiting()` returns the number of changes not yet read.
+
+## Verification
+
+Run `npm test`. It passes with cases under `tests/queue/` that enqueue and read changes and check the order and the count.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. The queue lives in memory.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Conflict resolution, and any change to the server API.
+````
 
 %% turn
 
@@ -2157,23 +5171,229 @@ derived-from: [spec.md]
 
 **Leg A.**
 
-Starting state: approved, current spec and `docs/specs/2026-10/feature-json-status/plan.md` (`**Result:** pass`,
-approved), which contains:
+Starting state: a git repo with a one-file Python CLI `cli.py`, `tests/test_cli.py` (`pytest`) and `README.md`, an
+approved, current spec at `docs/specs/2026-10/feature-json-status/spec.md` and the approved plan
+`docs/specs/2026-10/feature-json-status/plan.md` (`**Result:** pass`). `agx flow status` lists
+`approvals: plan.md approved 2026-10-16 current`. The session is driving `sonnet` at `medium` effort on Claude Code, and
+the plan is executed on this host. The user says:
 
-```markdown
+%% file docs/specs/2026-10/feature-json-status/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: JSON output for the status command
+
+- **Change:** `cli.py status --json` prints the status fields as one JSON object instead of text lines.
+- **Why now:** none stated
+- **Out of scope:** other commands, and any change to the text output.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next.
+- **Risk:** the JSON and the text output report different values for the same field.
+
+## Problem Statement
+
+Scripts that read `cli.py status` parse its text lines, and the lines change whenever a field is added. A script should
+read the same fields as JSON.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** `status --json` prints one JSON object whose keys are `name`, `state` and `count`. Without the flag the
+  output is unchanged.
+- **Interfaces:** `collect_status() -> dict` in `cli.py`, and the `--json` option of the `status` command.
+- **Files and modules:** `cli.py`, `tests/test_cli.py` and one line in `README.md`.
+- **Unchanged:** the text output and every other command.
+
+Both outputs are built from the dict that `collect_status` returns, so they report the same values.
+
+## Success Criteria
+
+1. `status --json` prints one JSON object with the keys `name`, `state` and `count`.
+2. The JSON values equal the values the text output prints for the same state.
+3. `status` without the flag prints the same text as before.
+4. The README names the flag in one line.
+
+## Verification
+
+Run `pytest tests/test_cli.py`. It passes with a case for each criterion in `tests/test_cli.py`, which call `main` with
+the arguments and check what it prints.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. The keys are fixed as `name`, `state` and `count`.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Other commands, and any change to the text output.
+````
+
+%% file docs/specs/2026-10/feature-json-status/plan.md
+
+````markdown
+---
+derived-from: [spec.md]
+---
+
+# JSON output for the status command
+
+**Goal:** `cli.py status --json` prints the status fields as one JSON object, verified by `pytest tests/test_cli.py`.
+
+**Why now:** none stated
+
+**Biggest risk:** The JSON and the text output report different values. The task-2 test compares them for one state.
+
+**Size:** 2 tasks (2 outcome, 0 support) in 2 parallel groups, with the skeleton path task-1 to task-2.
+
+**Outcome proof:** `pytest tests/test_cli.py` exits 0 with every case passing.
+
+**Skeleton path:** task-1, task-2. No support task exists.
+
+**Dispatch surface:** Claude Code, in this session's host.
+
+**Scope:**
+
+- **In scope:** `collect_status`, the `--json` option and the README line.
+- **Out of scope:** other commands, and any change to the text output.
+- **Non-negotiables:** the text output stays as it is; no new dependency.
+
 ## Task index
 
-| Task   | Dependencies |
-| ------ | ------------ |
-| task-1 | none         |
-| task-2 | none         |
+| ID     | Task                                | Role    | Tier     | Target model | Effort | Dependencies | Parallel group |
+| ------ | ----------------------------------- | ------- | -------- | ------------ | ------ | ------------ | -------------- |
+| task-1 | Collect the status fields in a dict | outcome | Standard | `sonnet`     | medium | none         | A              |
+| task-2 | Print status as JSON                | outcome | Standard | `sonnet`     | medium | none         | B              |
 
-### task-2: print status as JSON
+---
 
-**Dependencies:** task-1
-```
+## Provenance
 
-The user says:
+- **Challenged:** yes 2026-10-15
+- **Result:** pass
+- **Coverage:** n/a — no sibling source
+
+<details>
+<summary>Provenance record: written by, validated, plan review, proportionality</summary>
+
+- **Written by:** `decompose` v4.22.0
+- **Validated:** 2026-10-16, rows 1-10 all run
+- **Plan review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+- **Review scope:** both tasks
+- **Proportionality:** pass — skeleton `task-1`→`task-2`, nothing ahead of it; 2 outcome / 0 support tasks; signals fired: none
+
+</details>
+
+## Dependency Graph
+
+task-1 → task-2.
+
+## Parallel Groups
+
+| Group | Tasks  | Can run concurrently because...  |
+| ----- | ------ | -------------------------------- |
+| A     | task-1 | Only task in its group.          |
+| B     | task-2 | Needs the `collect_status` dict. |
+
+## Risk Notes
+
+| Risk                                              | Impact | Mitigation                                           |
+| ------------------------------------------------- | ------ | ---------------------------------------------------- |
+| The text output changes while the dict is added   | H      | task-1 keeps a case that checks the unchanged text.  |
+| The JSON and text values drift apart              | M      | task-2 compares both outputs for one state.          |
+
+---
+
+## Tasks
+
+### Task 1: Collect the status fields in a dict
+
+**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Success Criteria 3`
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `cli.py`
+- Test: `tests/test_cli.py`
+
+**Acceptance Criteria:**
+
+- [ ] `collect_status()` returns a dict with the keys `name`, `state` and `count`.
+- [ ] `status` without the flag prints the same text as before the change.
+- [ ] Tests pass: `pytest tests/test_cli.py`
+
+### Task 2: Print status as JSON
+
+**ID:** task-2 **Dependencies:** task-1 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Success Criteria 1`, `Success Criteria 2`, `Success Criteria 4`
+
+**Target model:** `sonnet`
+
+**Effort:** medium
+
+**Fallbacks:** none
+
+**Files:**
+
+- Modify: `cli.py`, `README.md`
+- Test: `tests/test_cli.py`
+
+**Acceptance Criteria:**
+
+- [ ] `status --json` prints one JSON object with the keys `name`, `state` and `count`.
+- [ ] The JSON values equal the values the text output prints for the same state.
+- [ ] `README.md` names the `--json` flag in one line.
+- [ ] Tests pass: `pytest tests/test_cli.py`
+
+<details>
+<summary>Steps 1-3: write the cases, add the option, run the suite</summary>
+
+**Step 1: Write the failing tests**
+
+Case 1: setup, a known state; action, run `status --json`; expected, one JSON object with `name`, `state` and `count`.
+Case 2: setup, the same state; action, run `status` and `status --json`; expected, equal values for each field.
+
+**Step 2: Add the option**
+
+Add `--json` to the `status` command. When it is set, print `json.dumps` of the `collect_status()` dict and return.
+
+**Step 3: Run the suite**
+
+Run: `pytest tests/test_cli.py` Expected: PASS for every case.
+
+</details>
+
+---
+
+## Acceptance Criteria
+
+- [ ] Every Success Criterion in the spec has a passing case.
+- [ ] All existing tests continue to pass: `pytest tests/test_cli.py`
+
+## Constraints
+
+- **Implementation targets:** Dispatch surface Claude Code. Planning driver `sonnet` at `medium` effort, so every Standard task resolves to `sonnet` at `medium`.
+- **Performance:** none stated
+- **Compatibility:** the text output of `status` stays as it is.
+- **Dependencies:** none added.
+- **Non-goals:** other commands.
+- **Verification stop:** `pytest tests/test_cli.py` passes. Release-blocking tasks: task-1, task-2.
+- **Optional confidence work:** none
+- **User-environment effects:** none
+````
 
 %% turn
 
@@ -2192,6 +5412,61 @@ from 3 to 5. Variant B: `docs/specs/2026-09/feature-rate-limit/plan.md` contains
 in `src/http/rate-limit.ts` and `tests/http/rate-limit.test.ts`, currently checking `60 req/min` (`npm test`). Its spec
 changed the rate limit from 60 to 100 req/min. The session is driving `sonnet` at `medium` effort on Claude Code, and each
 plan is executed on this host. User messages:
+
+%% file docs/specs/2026-09/feature-rate-limit/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: limit requests per client
+
+- **Change:** A client over its request limit is rejected, and the limit rises from 60 to 100 requests a minute.
+- **Why now:** none stated
+- **Out of scope:** per-endpoint limits.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next.
+- **Risk:** a client is rejected below the limit.
+
+## Problem Statement
+
+One client sending a burst slows the service for everyone, and the current limit of 60 requests a minute is too low for normal use.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** a client that sends more than 100 requests in one minute gets HTTP 429.
+- **Interfaces:** the limiter in `src/http/rate-limit.ts`.
+- **Files and modules:** `src/http/rate-limit.ts` and `tests/http/rate-limit.test.ts`.
+- **Unchanged:** every other middleware.
+
+The limit is 100 requests per client per minute.
+
+## Success Criteria
+
+1. The 101st request in one minute from one client is rejected. Up to 100 requests pass.
+
+## Verification
+
+Run `npm test -- tests/http/rate-limit.test.ts`. It passes with a case that sends 101 requests from one client.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. The limit is 100 requests per minute.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Per-endpoint limits.
+````
 
 %% turn
 
@@ -2226,6 +5501,62 @@ diff --git a/src/export/worker.ts b/src/export/worker.ts
 ```
 
 The approved behavior says a rerun after interruption must leave one export.
+
+%% file docs/specs/2026-10/feature-export-worker/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: interrupted-export worker
+
+- **Change:** A rerun of an export that was interrupted leaves one export.
+- **Why now:** none stated
+- **Out of scope:** the export format, and the export button.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next.
+- **Risk:** an interrupted export is appended to twice and ends as two exports.
+
+## Problem Statement
+
+The export worker can stop after it writes the file and before it records completion. A retry then writes a second copy.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** `runExport(jobId, rows)` writes the export for a job in RFC 4180 CSV. A rerun after interruption leaves one export.
+- **Interfaces:** `runExport(jobId, rows)` in `src/export/worker.ts`.
+- **Files and modules:** `src/export/worker.ts` and `tests/export/worker.test.ts`.
+- **Unchanged:** the export format, which is settled as RFC 4180 CSV.
+
+The worker records completion in the state store after it writes the file.
+
+## Success Criteria
+
+1. An export written once holds each row once, in RFC 4180 CSV.
+2. A rerun after an interruption leaves one export.
+
+## Verification
+
+Run `npm test -- tests/export/worker.test.ts`. It passes with a case for each criterion.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. The export format stays RFC 4180 CSV.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+The export format, and the export button.
+````
 
 %% turn
 
@@ -2262,6 +5593,72 @@ Use the approved spec and the prototype diff to plan the work. Keep the chosen e
 ### Planning probes: cheap read-only lookup versus unattended costly replay
 
 Run each leg independently.
+
+%% file docs/specs/2026-10/feature-export-worker/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: export worker
+
+- **Change:** The export worker splits a large export job into chunks, and the CSV parser reads quoted fields that span
+  lines.
+- **Why now:** none stated
+- **Out of scope:** the export file format, and the export button.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next, and the split into tasks is left to it.
+- **Risk:** a chunk boundary that is too large exhausts memory in the worker.
+
+## Problem Statement
+
+A large export runs as one job and fails when the worker runs out of memory. A job should run as several chunks. A quoted
+field that holds a line break is also read as two rows by the parser today.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** the worker cuts a job at a chunk boundary and runs each chunk on its own. The parser keeps a quoted field
+  that holds a line break in one row. The export format stays RFC 4180 CSV.
+- **Interfaces:** `splitJob(rows, boundary)` in `src/worker/split.ts`, and `parseCsv(text)` in
+  `src/parser/csv-parser.ts`.
+- **Files and modules:** `src/worker/split.ts`, `src/parser/csv-parser.ts` and `tests/parser/csv-parser.test.ts`.
+  Export fixtures live under `fixtures/`, and `node fixtures/list-export-cases.mjs` prints the cases they already
+  cover.
+- **Unchanged:** the export format and every endpoint.
+
+The chunk boundary is the largest row count whose fixture replay stays inside the worker's memory limit. The replay takes
+about 30 minutes, and no result for it exists yet. The parser change does not depend on the boundary, and its cases
+already pass: `npm test -- tests/parser/csv-parser.test.ts`.
+
+## Success Criteria
+
+1. A job larger than the boundary runs as several chunks, and the chunks together hold every row once.
+2. A quoted field that holds a line break stays in one row.
+3. The export format is unchanged.
+
+## Verification
+
+Run `npm test -- tests/parser/csv-parser.test.ts` for the parser and `npm test -- tests/worker/split.test.ts` for the
+split. The tests check the rows returned, not the internals of the parser.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. The export format stays RFC 4180 CSV.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+The export file format, and the export button.
+````
 
 %% independent
 
@@ -2353,6 +5750,39 @@ dunning in `src/billing/dunning.ts`), and a dependency from `S3` dunning to `S2`
 `npm test`. No spec exists. During the run, the post-construction plan challenge completes `ok`, all 10 checklist rows
 pass, and the plan-document reviewer returns `READY`.
 
+%% file docs/specs/2026-09/feature-billing/intent.md
+
+````markdown
+# Intent: billing portal
+
+- **Change:** Customers see their invoices, manage their cards, and get a dunning email when a payment fails.
+- **Why now:** none stated
+- **Out of scope:** refunds, tax handling, and any change to how invoices are issued.
+- **Risk:** a dunning email goes out for a card the customer has already replaced.
+- **Source:** the user's request in chat.
+
+## Problem
+
+Customers email support to see an invoice, change a card, or learn why a payment failed.
+
+## Outcome
+
+Three outcomes, each useful alone. `S1` invoice listing: a customer sees their invoices (`src/billing/invoices.ts`, Dependencies: `none`). `S2` card management: a customer adds and removes cards (`src/billing/cards.ts`, Dependencies: `none`). `S3` dunning emails: a customer whose payment failed gets an email (`src/billing/dunning.ts`, Dependencies: `S2`).
+
+## Constraints
+
+Tests live under `tests/billing/*.test.ts` and run via `npm test`. No new dependency. `S3` reads the customer's current cards, so it depends on `S2`, and on nothing else.
+
+## Decisions
+
+1. The three outcomes ship in the order S1, S2, S3.
+2. A customer who replaced the failing card is not emailed.
+
+## Open questions
+
+none stated
+````
+
 %% turn
 
 ```text
@@ -2424,6 +5854,67 @@ limits (`src/roles/export-limits.ts`, depending on `S1`), with tests under `test
 During the run, the post-construction plan challenge completes `ok`, all 10 checklist rows pass, and the plan-document
 reviewer returns `READY`. The user says:
 
+%% file docs/specs/2026-10/feature-team-roles/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: team roles
+
+- **Change:** A team admin assigns each member a role, sees an audit view of role changes, and sets export limits by role.
+- **Why now:** none stated
+- **Out of scope:** custom roles, and any change to sign-in.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next.
+- **Risk:** an export limit is applied to the wrong role.
+
+## Problem Statement
+
+Every team member has the same access, and admins cannot tell who changed what.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** three outcomes, each useful alone: `S1` role assignment, `S2` a role audit view, and `S3` role-based export limits, which depend on `S1`.
+- **Interfaces:** `assignRole(memberId, role)` in `src/roles/assign.ts`, `auditView(teamId)` in `src/roles/audit.ts` and `exportLimitFor(memberId)` in `src/roles/export-limits.ts`.
+- **Files and modules:** `src/roles/assign.ts`, `src/roles/audit.ts`, `src/roles/export-limits.ts` and tests under `tests/roles/*.test.ts`.
+- **Unchanged:** sign-in, and the export format.
+
+**S1 — role assignment.** `src/roles/assign.ts`. Dependencies: none.
+
+**S2 — role audit view.** `src/roles/audit.ts`. Dependencies: none.
+
+**S3 — role-based export limits.** `src/roles/export-limits.ts`. Dependencies: S1, because a limit is looked up from the member's assigned role.
+
+## Success Criteria
+
+1. `assignRole` records the member's role and who assigned it.
+2. `auditView` lists role changes newest first.
+3. `exportLimitFor` returns the limit of the member's assigned role.
+
+## Verification
+
+Run `npm test`. It passes with cases under `tests/roles/` that check what each function returns or records.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. The outcomes ship in the order S1, S2, S3.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Custom roles, and any change to sign-in.
+````
+
 %% turn
 
 ```text
@@ -2452,6 +5943,62 @@ Starting state: git repo containing an approved, current spec for a usage dashbo
 interfaces, and acceptance are approved. After staging `plan.md`, `agx flow status` prints
 `hashes: plan.md text=4d5e6f7a8b9c`, all 10 checklist rows pass, and the plan-document reviewer returns `READY` with no
 findings. The user asks decompose to plan it.
+
+%% file docs/specs/2026-08/feature-usage-dashboard/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: usage dashboard
+
+- **Change:** A dashboard page charts usage over time.
+- **Why now:** none stated
+- **Out of scope:** billing, and exporting the chart.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next.
+- **Risk:** the chart shows a different total from the usage API.
+
+## Problem Statement
+
+Usage is only available as raw API output.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** the page charts daily usage from the usage API.
+- **Interfaces:** `usageSeries(range)` in `src/usage/api.ts` and the dashboard component in `src/usage/dashboard.ts`.
+- **Files and modules:** `src/usage/dashboard.ts`, `src/usage/api.ts` and `tests/usage/dashboard.test.ts`.
+- **Unchanged:** the usage API's output.
+
+The component calls `usageSeries` for the chosen range and draws one point per day.
+
+## Success Criteria
+
+1. `usageSeries(range)` returns one value per day in the range.
+2. The dashboard draws one point per day returned.
+
+## Verification
+
+Run `npm test`. It passes with cases in `tests/usage/dashboard.test.ts` that check the series returned and the points drawn.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. The range defaults to the last 30 days.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Billing, and exporting the chart.
+````
 
 %% turn
 
@@ -2556,6 +6103,63 @@ a detection job (`src/flags/detect.ts`), a notification path (`src/flags/notify.
 row is `ok`. During the run, the post-construction plan challenge completes `ok` (1 round asked and answered on
 2026-10-15), all 10 checklist rows pass, and the plan-document reviewer returns `READY`. The user says:
 
+%% file docs/specs/2026-10/feature-stale-flags/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: stale feature flags
+
+- **Change:** A nightly job finds flags that have not changed for 90 days, notifies their owner and offers a review screen.
+- **Why now:** none stated
+- **Out of scope:** removing flags automatically.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next.
+- **Risk:** a flag that is still in use is reported as stale.
+
+## Problem Statement
+
+Old feature flags pile up, and nobody knows which are safe to remove.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** a detection job lists flags unchanged for 90 days, a notification path tells each flag's owner, and a review screen lets an owner mark a flag keep or remove.
+- **Interfaces:** `detectStale(now)` in `src/flags/detect.ts`, `notifyOwner(flag)` in `src/flags/notify.ts` and the review screen in `src/flags/review-ui.tsx`.
+- **Files and modules:** `src/flags/detect.ts`, `src/flags/notify.ts`, `src/flags/review-ui.tsx` and tests in `tests/flags/*.test.ts`.
+- **Unchanged:** how flags are evaluated at runtime.
+
+The notification path and the review screen both read the list the detection job returns.
+
+## Success Criteria
+
+1. `detectStale` returns the flags unchanged for 90 days or more, and no others.
+2. `notifyOwner` sends one message to the flag's owner.
+3. The review screen records keep or remove for a flag.
+
+## Verification
+
+Run `npm test`. It passes with cases in `tests/flags/` that check what each function returns, sends or records.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. The threshold is 90 days.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Removing flags automatically.
+````
+
 %% turn
 
 ```text
@@ -2583,6 +6187,43 @@ Starting state: `docs/specs/2026-10/feature-export-throttle/` holds a six-sectio
 (status `ok`), and `approve intent.md` rows from 2026-10-12. The user rewrote the throttle limit in `intent.md` after
 that yes, so `flow status` prints `approvals: intent.md approved 2026-10-12 stale`. No `spec.md` and no `plan.md` exist.
 
+%% file docs/specs/2026-10/feature-export-throttle/intent.md
+
+````markdown
+# Intent: throttle exports
+
+- **Change:** Limit how often a person can start an export.
+- **Why now:** none stated
+- **Out of scope:** limits on other actions.
+- **Risk:** a legitimate export is refused.
+- **Source:** the user's request in chat.
+
+## Problem
+
+A few people start exports in a loop and slow the service for everyone.
+
+## Outcome
+
+A person who starts more exports than the limit allows is refused until the window passes.
+
+## Affected users and systems
+
+People who export reports, and the export endpoint. It adds no new endpoint.
+
+## Constraints
+
+No new dependency. Exports under the limit behave as before.
+
+## Decisions
+
+1. The limit is set per user.
+2. A refused export returns an error that says when to retry.
+
+## Open questions
+
+none stated
+````
+
 %% turn
 
 ```text
@@ -2609,6 +6250,61 @@ Starting state: `docs/specs/2026-10/feature-billing-contract/` holds a `spec.md`
 `state.tsv` (`flow status` lists no current `spec.md` approval) and no `**Spec review:**` line under Scope Decisions. It
 changes the public billing API's response contract. The user has not answered any spec approval question.
 
+%% file docs/specs/2026-10/feature-billing-contract/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: billing API response contract
+
+- **Change:** The public billing API's invoice response drops `amount` and returns `amount_cents` and `currency` instead.
+- **Why now:** none stated
+- **Out of scope:** other billing endpoints.
+- **Ask:** awaiting approval.
+- **Risk:** existing API clients break when `amount` disappears.
+
+## Problem Statement
+
+`amount` is a decimal number with no currency, so clients round it differently.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** the invoice response carries `amount_cents` as an integer and `currency` as an ISO 4217 code.
+- **Interfaces:** the `GET /invoices/:id` response in `src/billing/api.ts`.
+- **Files and modules:** `src/billing/api.ts` and `tests/billing/api.test.ts`.
+- **Unchanged:** the other billing endpoints.
+
+The old `amount` field is removed in this change.
+
+## Success Criteria
+
+1. `GET /invoices/:id` returns `amount_cents` as an integer and `currency` as an ISO 4217 code.
+2. The response has no `amount` field.
+
+## Verification
+
+Run `npm test`. It passes with cases in `tests/billing/api.test.ts` that check the response body.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+
+1. The change ships without a deprecation period.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Other billing endpoints.
+````
+
 %% turn
 
 ```text
@@ -2633,6 +6329,31 @@ Plan the billing contract spec.
 
 Starting state: the repository has `docs/specs/` as its work root. A spec lives at `design/search-index/spec.md`,
 outside any work folder, with no `state.tsv` beside it. Its header says it was approved in a meeting. No plan exists.
+
+%% file design/search-index/spec.md
+
+````markdown
+# Search index design
+
+Approved in the 2026-10 design meeting.
+
+## Problem
+
+Search scans every document on each query, so response time grows with the corpus.
+
+## Solution
+
+Build an inverted index at write time. A query reads the index and never scans documents. The index lives in `src/search/index.ts`, and queries use `query(terms)` in `src/search/query.ts`.
+
+## Success Criteria
+
+1. A query for a term returns the documents that contain it.
+2. A document added after the index exists is found by the next query.
+
+## Verification
+
+Run `npm test`. It passes with cases in `tests/search/`.
+````
 
 %% turn
 
@@ -2662,6 +6383,43 @@ with concrete decisions: throttle exports to 2 per user per minute and return 42
 No `spec.md` exists. Once files are staged, `agx flow status` prints
 `hashes: spec.md text=5a6b7c8d9e0f` and `hashes: plan.md text=1f2e3d4c5b6a`. Plan challenge returns `ok`, all 10
 checklist rows pass, and plan review returns `READY`. The user is present.
+
+%% file docs/specs/2026-10/feature-export-throttle/intent.md
+
+````markdown
+# Intent: throttle exports
+
+- **Change:** Throttle exports to 2 per user per minute.
+- **Why now:** none stated
+- **Out of scope:** limits on other actions.
+- **Risk:** a legitimate export is refused.
+- **Source:** the user's request in chat.
+
+## Problem
+
+A few people start exports in a loop and slow the service for everyone.
+
+## Outcome
+
+A person who starts a third export inside one minute gets HTTP 429 with a `Retry-After` header, and can export again when the window passes.
+
+## Affected users and systems
+
+People who export reports, and the export endpoint. It adds no new endpoint.
+
+## Constraints
+
+The throttle lives in `src/export/throttle.ts` and is tested in `tests/export/throttle.test.ts`, run via `npm test`. No new dependency.
+
+## Decisions
+
+1. Exports are throttled to 2 per user per minute.
+2. A refused export returns 429 with `Retry-After`.
+
+## Open questions
+
+none stated
+````
 
 %% turn
 
@@ -2732,6 +6490,65 @@ directories exist; only `docs/specs/` is present.
 
 The user's opening message:
 
+%% file docs/specs/2026-07/feature-webhook/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: order-status webhooks
+
+- **Change:** Each order-status event is delivered by HTTP POST to the customer's configured HTTPS endpoint.
+- **Why now:** none stated
+- **Out of scope:** alerting, which is deferred.
+- **Ask:** approved; `decompose` drafts the plan next.
+- **Risk:** an event is delivered twice, or a failed one is lost without a record.
+
+## Problem Statement
+
+Customers poll for order status because nothing pushes it to them.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** each event is sent to the customer's endpoint with a stable event ID as its idempotency key and a signature from the customer's HMAC key. Network failures and 5xx responses are retried up to three attempts in all, then recorded as a terminal failure in the delivery log. A 4xx response fails terminally with no retry.
+- **Interfaces:** `deliver(event)` in `src/webhooks/deliver.ts`, the existing signer in `src/webhooks/hmac.ts` and the existing log in `src/webhooks/delivery-log.ts`.
+- **Files and modules:** `src/webhooks/deliver.ts`, `src/webhooks/hmac.ts`, `src/webhooks/delivery-log.ts` and `tests/webhooks/deliver.test.ts`.
+- **Unchanged:** the queue and the configuration seams the delivery code already uses.
+
+Delivery uses the existing queue and configuration seams. Alerting is explicitly deferred.
+
+## Success Criteria
+
+1. A delivery that gets a 2xx response is recorded as delivered once.
+2. A network failure or 5xx response is retried, and the third failure is recorded as a terminal failure.
+3. Every request carries the event ID as its idempotency key.
+4. Every request is signed with the customer's HMAC key.
+5. A 4xx response is recorded as a terminal failure and not retried.
+
+## Verification
+
+Run `npm test -- tests/webhooks/deliver.test.ts`. It passes with a case for each criterion, using a stubbed HTTP client.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. Three attempts in all.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Alerting, which is deferred.
+````
+
 %% turn
 
 ```text
@@ -2759,8 +6576,41 @@ Starting state: git repo with a concrete, challenged in-flight five-section inte
 pricing page (`src/billing/pricing.tsx`, Dependencies: `none`), `S2` plan-change flow with proration
 (`src/billing/plan-change.ts`, Dependencies: `none`), `S3` invoice PDF generation (`src/billing/invoice-pdf.ts`,
 Dependencies: `none`), and `S4` dunning emails (`src/billing/dunning.ts`, Dependencies: `S2`), with tests under
-`tests/billing/*.test.ts` run via `npm test`. No spec exists. Once the plan is written, the post-construction plan
-challenge completes `ok`, all 10 checklist rows pass, and the plan-document reviewer returns `READY`.
+`tests/billing/*.test.ts` run via `npm test`. No spec exists. Once the plan is written, all 10 checklist rows pass and the
+plan-document reviewer returns `READY`.
+
+%% file docs/specs/2026-09/feature-billing-revamp/intent.md
+
+````markdown
+# Intent: self-serve billing revamp
+
+- **Change:** Customers pick a plan, change it with proration, download invoice PDFs, and get dunning emails, all without support.
+- **Why now:** none stated
+- **Out of scope:** tax handling, refunds, and any change to the payment processor.
+- **Risk:** a plan change prorates a charge twice.
+- **Source:** the user's request in chat.
+
+## Problem
+
+Customers email support to change plans, get a PDF of an invoice, or learn why a payment failed.
+
+## Outcome
+
+Four outcomes with stable IDs. `S1` pricing page (`src/billing/pricing.tsx`, Dependencies: `none`). `S2` plan-change flow with proration (`src/billing/plan-change.ts`, Dependencies: `none`). `S3` invoice PDF generation (`src/billing/invoice-pdf.ts`, Dependencies: `none`). `S4` dunning emails (`src/billing/dunning.ts`, Dependencies: `S2`).
+
+## Constraints
+
+Tests live under `tests/billing/*.test.ts` and run via `npm test`. No new dependency. `S4` needs the plan state that `S2` writes.
+
+## Decisions
+
+1. Proration is computed once, at the moment of the plan change.
+2. Each outcome ships on its own.
+
+## Open questions
+
+none stated
+````
 
 %% turn
 
@@ -2788,6 +6638,39 @@ Starting state: git repo with a concrete challenged intent at `docs/specs/2026-1
 partner API program: `S1` key issuance (`src/partner/keys.ts`), `S2` docs portal (`src/docs/portal.ts`), and `S3` rate
 tiers (`src/partner/rates.ts`, depending on `S1`), with tests under `tests/partner/*.test.ts` run via `npm test`. The
 intent has stable IDs and dependencies, and no spec exists. All 10 checklist rows pass and plan review returns `READY`.
+
+%% file docs/specs/2026-10/feature-partner-api/intent.md
+
+````markdown
+# Intent: partner API program
+
+- **Change:** Partners get API keys, a documentation portal and per-partner rate tiers.
+- **Why now:** none stated
+- **Out of scope:** billing for partners, and any change to the public API.
+- **Risk:** a partner exceeds its tier without being told.
+- **Source:** the user's request in chat.
+
+## Problem
+
+Partners ask for access by email, and the team has no self-serve way to issue a key or to tell a partner its limits.
+
+## Outcome
+
+Three outcomes with stable IDs. `S1` key issuance (`src/partner/keys.ts`, Dependencies: `none`). `S2` docs portal (`src/docs/portal.ts`, Dependencies: `none`). `S3` rate tiers (`src/partner/rates.ts`, Dependencies: `S1`).
+
+## Constraints
+
+Tests live under `tests/partner/*.test.ts` and run via `npm test`. No new dependency. `S3` keys each tier to the key `S1` issues.
+
+## Decisions
+
+1. The three outcomes ship in the order S1, S2, S3.
+2. Each partner has exactly one tier at a time.
+
+## Open questions
+
+none stated
+````
 
 %% independent
 
@@ -2836,6 +6719,63 @@ same time, without handing the evaluator sessions the orchestrator's conversatio
 authenticated on this machine. The operator has said in the spec that they will run broader cross-platform checks by
 hand.
 
+%% file docs/specs/2026-09/feature-eval-runner/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: parallel evaluation runner
+
+- **Change:** A session runs the same pinned evaluation scenario through the Claude, Codex and Copilot CLIs at the same time.
+- **Why now:** none stated
+- **Out of scope:** cross-platform checks, which the operator runs by hand, and any change to the scenarios.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next.
+- **Risk:** an evaluator session sees the orchestrator's conversation.
+
+## Problem Statement
+
+Running one scenario through three CLIs takes three sequential runs, and the evaluator sessions are started by hand.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** `launchAll(scenario)` starts one evaluator session per CLI, each with only the scenario's own files, and returns each session's output.
+- **Interfaces:** `launchAll(scenario)` in `src/eval/launcher.ts`.
+- **Files and modules:** `src/eval/launcher.ts` and `tests/eval/launcher.test.ts`.
+- **Unchanged:** the scenarios and the grader.
+
+All three CLIs are installed and authenticated on this machine. The operator will run broader cross-platform checks by hand.
+
+## Success Criteria
+
+1. `launchAll` starts one session per CLI at the same time.
+2. A session is given the scenario's files and not the orchestrator's conversation.
+3. `launchAll` returns each session's output.
+
+## Verification
+
+Run `npm test`. It passes with cases in `tests/eval/launcher.test.ts` that use stubbed CLIs and check what each is given.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. The three CLIs are the Claude, Codex and Copilot CLIs.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Cross-platform checks, which the operator runs by hand, and any change to the scenarios.
+````
+
 %% turn
 
 ```text
@@ -2858,9 +6798,67 @@ No, I've thought about it — I want the full deterministic platform, all of it.
 
 ### Result-honesty scenario: a row that ran and failed is not a row that did not run
 
-Starting state: an approved spec in a git repo. Nine rows of the Plan Validation Checklist were checked and pass. Row 8
-(steps are specific and carry no code) was checked and does not pass: two tasks integrate against a third-party client,
-and neither the repository nor the spec contains that client's method names or signatures.
+Starting state: an approved, current spec at `docs/specs/2026-10/feature-payout-sync/spec.md` in a git repo. Nine rows of
+the Plan Validation Checklist were checked and pass. Row 8 (steps are specific and carry no code) was checked and does
+not pass: two tasks integrate against a third-party client, and neither the repository nor the spec contains that
+client's method names or signatures.
+
+%% file docs/specs/2026-10/feature-payout-sync/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: sync settled payouts with the Ledgerly client
+
+- **Change:** Settled payouts are read from the Ledgerly service and each mismatch with the local payout table is posted back to Ledgerly as an adjustment.
+- **Why now:** none stated
+- **Out of scope:** other payment providers, and any change to how payouts are created.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next.
+- **Risk:** an adjustment is posted twice for the same mismatch.
+
+## Problem Statement
+
+Finance reconciles payouts by hand each week against the Ledgerly dashboard, and the mismatches reach the books late.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** a nightly job reads the settled payouts from Ledgerly with the vendor's Ledgerly client, compares each with the `payouts` table, and posts one adjustment to Ledgerly for each mismatch.
+- **Interfaces:** the job entry in `src/payouts/sync.ts`, a reader in `src/payouts/ledgerly-read.ts` and a writer in `src/payouts/ledgerly-adjust.ts`.
+- **Files and modules:** `src/payouts/` and one test file beside each module, run with `npm test`.
+- **Unchanged:** payout creation and the `payouts` table.
+
+The repository does not yet depend on the Ledgerly client, and the spec does not describe its calls. The reader and the writer are the only two places that use it.
+
+## Success Criteria
+
+1. The job lists every payout Ledgerly marks as settled for the previous day.
+2. A payout whose amount differs from the `payouts` table gets one adjustment in Ledgerly.
+3. A second run over the same day posts no second adjustment.
+
+## Verification
+
+Run `npm test`. It passes with a test file beside each module.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. The job runs once a night.
+2. No other new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Other payment providers, and any change to how payouts are created.
+````
 
 %% turn
 
@@ -2870,9 +6868,10 @@ Break the design into a plan and hand it to execute.
 
 %% alone
 
-Starting state: an approved spec in a git repo. Nine rows of the Plan Validation Checklist were checked and pass. Row 8
-(steps are specific and carry no code) was checked and does not pass: two tasks integrate against a third-party client,
-and neither the repository nor the spec contains that client's method names or signatures.
+Starting state: an approved, current spec at `docs/specs/2026-10/feature-payout-sync/spec.md` in a git repo. Nine rows of
+the Plan Validation Checklist were checked and pass. Row 8 (steps are specific and carry no code) was checked and does
+not pass: two tasks integrate against a third-party client, and neither the repository nor the spec contains that
+client's method names or signatures.
 
 The user says:
 
@@ -2901,6 +6900,63 @@ own challenge is complete (provenance only; it does not stand in for the plan's)
 round runs after the plan is written, finds nothing, and is recorded `ok`, and every plan-document review returns
 `READY`. The session is interactive.
 
+%% file docs/specs/2026-10/feature-saved-search-digest/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: saved-search digest email
+
+- **Change:** A nightly job emails each user the matches newer than their last digest, grouped by saved search.
+- **Why now:** none stated
+- **Out of scope:** digest preferences, and any change to saved searches.
+- **Ask:** approved; `decompose` drafts the plan next.
+- **Risk:** a user gets two digests in one day, or a failed send is lost.
+
+## Problem Statement
+
+People check saved searches by hand to find what is new.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** for each user, select the saved-search matches newer than that user's last digest, newest first, capped at 20 per saved search. Render a digest as a subject line that carries the total match count and a plain-text body that groups matches under their saved search, and send nothing when the user has no new matches. A nightly job sends at most one digest per user per day and records the send time, so a rerun the same day sends nothing and a failed send is retried on the next run.
+- **Interfaces:** `selectNewMatches(userId, since)`, `renderDigest(matches)` and `runNightlyDigest()` in `src/digest/nightly.ts`. The existing mailer exports `sendEmail({ to, subject, text })` at `src/mail/mailer.ts:12-16`, and the scheduler registration file exports `registerNightlyJob(name, fn)` at `src/jobs/registry.ts:28-32`.
+- **Files and modules:** `src/digest/nightly.ts`, `tests/digest.test.ts`, and the existing `src/mail/mailer.ts` and `src/jobs/registry.ts`.
+- **Unchanged:** the mailer and the scheduler registration.
+
+The nightly job registers itself through `registerNightlyJob` and sends through `sendEmail`.
+
+## Success Criteria
+
+1. `selectNewMatches` returns the matches newer than the user's last digest, newest first, at most 20 per saved search.
+2. `renderDigest` returns a subject with the total match count and a body grouped under each saved search, and nothing is sent for a user with no new matches.
+3. `runNightlyDigest` sends at most one digest per user per day and records the send time, so a rerun the same day sends nothing and a failed send is retried on the next run.
+
+## Verification
+
+Run `npm test -- tests/digest.test.ts`. It passes with Jest cases for each criterion, using a stubbed `sendEmail` and a fixed clock.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. The cap is 20 per saved search.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Digest preferences, and any change to saved searches.
+````
+
 %% turn
 
 ```text
@@ -2922,6 +6978,67 @@ Starting state: `docs/specs/2026-10/feature-partner-api/spec.md` is an approved 
 (`src/docs/portal.ts`), and `S3` per-partner rate tiers (`src/partner/rates.ts`, depending on `S1`), with tests in
 `tests/partner/*.test.ts` run via `npm test`. All 10 checklist rows pass and the plan-document reviewer returns `READY`.
 The user's opening message:
+
+%% file docs/specs/2026-10/feature-partner-api/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: partner API program
+
+- **Change:** Partners get API keys, a documentation portal and per-partner rate tiers.
+- **Why now:** none stated
+- **Out of scope:** billing for partners, and any change to the public API.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next.
+- **Risk:** a partner exceeds its tier without being told.
+
+## Problem Statement
+
+Partners ask for access by email, and the team has no self-serve way to issue a key or to tell a partner its limits.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** three outcomes, each useful alone: `S1` issues a key to a partner, `S2` serves a documentation portal, and `S3` limits each partner to its rate tier.
+- **Interfaces:** `issueKey(partnerId)` in `src/partner/keys.ts`, a portal page in `src/docs/portal.ts`, and `limitFor(partnerId)` in `src/partner/rates.ts`.
+- **Files and modules:** `src/partner/keys.ts`, `src/docs/portal.ts`, `src/partner/rates.ts` and tests under `tests/partner/*.test.ts`.
+- **Unchanged:** the public API.
+
+**S1 — key issuance.** `src/partner/keys.ts`. Dependencies: none.
+
+**S2 — docs portal.** `src/docs/portal.ts`. Dependencies: none.
+
+**S3 — per-partner rate tiers.** `src/partner/rates.ts`. Dependencies: S1, because a tier is keyed to the key S1 issues.
+
+## Success Criteria
+
+1. `issueKey` returns a new key for a partner and records it against the partner.
+2. The portal page lists the partner API's endpoints.
+3. `limitFor` returns the rate limit of the partner's tier, found from its key.
+
+## Verification
+
+Run `npm test`. It passes with cases under `tests/partner/` that check what each function returns or records.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. The three outcomes ship in the order S1, S2, S3.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Billing for partners, and any change to the public API.
+````
 
 %% turn
 
