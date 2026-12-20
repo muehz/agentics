@@ -49,6 +49,9 @@ A category is left out only for one of three reasons, each written into **Source
 - **An unreachable ticket ID**, per row 2: "Ticket ENG-1201: not searched, no tracker MCP; the external ticket was not
   reachable from here."
 
+These reasons apply to a full search only. When the anchor answered the question, every other category carries exactly
+`not searched: the anchor answered the question`, and the unreachable ticket is named by id in **What We Don't Know**.
+
 ## Why-mode report and failure modes
 
 ### Output section criteria
@@ -61,7 +64,8 @@ A category is left out only for one of three reasons, each written into **Source
   evidence against it.
 - **What We Don't Know.** Specific gaps: what was searched, with which queries, and what was not searchable. On thin git
   history, name each empty search, pickaxe queries (`git log -S`, `git log -G`) included. When the record is silent,
-  name a plausible next contact, such as the author of the last relevant commit or the pull request's reviewer.
+  name a plausible next contact as a person (the author of the last relevant commit or the pull request's reviewer), and
+  name each unreachable ticket by its id.
 - **Sources Consulted.** The coverage map, listing all seven categories by name (one line per category — never collapse
   multiple skipped categories into one bullet):
   `- <Source>: <what was searched>. <found | no relevant results | skipped: reason | skipped at user direction | not searched: the anchor answered the question>.`
