@@ -31,8 +31,8 @@ Skill commands here use the `/agentics:<skill>` form; on Codex, type `$agentics:
 
 - Show each command with every value resolved, marked "not run here", and each file as its full text.
 - Treat facts the conversation states as observed. Mark what it does not state `assumed, pending confirmation` and write on: a file or path you cannot read is an assumption, never an open question.
-- Finish the step's whole deliverable, then do the next step in the same reply. Invoking a skill means writing its command with the carried input and starting its first step. Never reply with only steps or "I can't...", and never send the user to paste a file or switch sessions.
-- Still ask the question the step requires (the approval, the runtime-change yes) in that reply.
+- Show the complete proposed deliverable. Continue only through steps whose prerequisites are met.
+- Ask required runtime-change questions. If review, staging or the current artifact hash is missing, explain the hold and leave approval and downstream work pending. Do not ask for approval yet.
 
 ## Don't use when
 
