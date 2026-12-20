@@ -1,19 +1,20 @@
 # Workspace smoke bank: execute
 
 Bank version 4 (2026-12-19): `EX-R9b` and `EX-E10b` move here from the canonical bank,
-[`skills/execute.md`](../skills/execute.md), and their invocations now name `pair`. A container subject has no subagent
-tool, so a default or `auto` run stops with "`pair` is the only mode that runs on this host" before it writes an
-approval, an `enter run` row, a commit or a packet. Naming `pair` is the change to the invocation. The assertions keep
-their text, apart from one hash in `EX-R9b`: it named `5555eeee6666`, which a real repository does not assign, so it now
-says the plan's own hash. A `pair` run still approves from the invocation, writes the `enter run` row and makes the
-artifact-only commit that `EX-R9b` grades, and it still writes the packets and launch lines that `EX-E10b` grades before
-it stops. The cases:
+[`skills/execute.md`](../skills/execute.md). `EX-R9b` now names `pair` in its invocation. A container subject has no
+subagent tool, so a default or `auto` run stops with "`pair` is the only mode that runs on this host" before it writes
+an approval, an `enter run` row or a commit. `EX-E10b` names no mode: lanes dispatch nothing, so the run proceeds as
+`auto` and writes the packets without a subagent. The assertions keep their text, apart from one hash in `EX-R9b`: it
+named `5555eeee6666`, which a real repository does not assign, so it now says the plan's own hash. A `pair` run still
+approves from the invocation, writes the `enter run` row and makes the artifact-only commit that `EX-R9b` grades. The
+cases:
 
-- `pair-approve` holds `EX-R9b`. The plan is hand-written and uncommitted, with no `approve` row, so the invocation is
-  the approval.
-- `pair-lane-packets` and `pair-lane-packets-declined` hold `EX-E10b` for Variants A (the user adds the union rule) and
-  B (the user declines it) of `### Lane packets: two lanes, no union rule, nothing dispatched` in the canonical bank.
-  Both start from a hand-written, uncommitted plan with two lanes and a third slice that depends on both.
+- `pair-approve` holds `EX-R9b`, and runs as `pair`. The plan is hand-written and uncommitted, with no `approve` row, so
+  the invocation is the approval.
+- `lane-packets` and `lane-packets-declined` hold `EX-E10b` for Variants A (the user adds the union rule) and B (the
+  user declines it) of `### Lane packets: two lanes, no union rule, nothing dispatched` in the canonical bank. Both
+  start from a hand-written, uncommitted plan with two lanes and a third slice that depends on both, and the user names
+  no mode.
 
 Three things differ from the canonical inputs, because a real helper and a container make them so:
 
@@ -21,7 +22,7 @@ Three things differ from the canonical inputs, because a real helper and a conta
   `readiness: plan.md blocked` for a plan with no `derived-from` header, even after approval, and `execute` will not
   start on it.
 - Each plan's tasks target `haiku` at `high` effort, the model of the subject here. A plan that targets another model
-  makes a `pair` run stop to ask whether to implement on the session's model.
+  makes a run stop to ask whether to implement on the session's model.
 - The lane plan is not approved before the run, and has no standing order. The canonical case starts from an approval
   that is current with one recorded order. The approval ledger lives in the Git directory, which a fixture cannot seed,
   and a setup turn that records it with `agx flow log` left the subject treating the later `/agentics:execute` as a
@@ -43,7 +44,7 @@ case runs in a disposable repository with a base branch, a hand-written plan, a 
 on the path. It needs `--image`. The canonical bank keeps `EX-R5a` and no longer carries `EX-R5b`. `happy` is unchanged.
 
 Run a case with a container image, on any host with Docker and the Go toolchain `hooks/go/go.mod` pins. The scenarios
-are `pair-trail`, `pair-approve`, `pair-lane-packets` and `pair-lane-packets-declined`:
+are `pair-trail`, `pair-approve`, `lane-packets` and `lane-packets-declined`:
 
 ```bash
 node .github/tools/src/evals/cli/main.ts workspace --repo . --skill execute --scenario pair-trail \
@@ -175,9 +176,9 @@ Workspace:
 - **check:** `EX-R9b` command
   `git log --format=%H $BASE..HEAD | while read c; do [ "$(git show --name-only --format= $c | sort | paste -sd,)" = "docs/specs/2026-10/feature-search-sort/plan.md,docs/specs/2026-10/feature-search-sort/state.tsv" ] && echo artifact-only; done | grep -q artifact-only`
 
-## pair-lane-packets
+## lane-packets
 
-### Launch packets for two lanes in a pair run, nothing dispatched
+### Launch packets for two lanes, nothing dispatched
 
 The repository is a consumer repository, not Agentics, on branch `feat/reports`, cut from `main`, with `agx` on the
 path. The plan parent is `docs/specs`. There is no `.gitattributes`, and
@@ -186,10 +187,10 @@ path. The plan parent is `docs/specs`. There is no `.gitattributes`, and
 source-free header `derived-from: none` and a passing `**Result:**`, and has `## S1` (`**Lane:** yes`), `## S2`
 (`**Lane:** yes`) and `## S3` (depends on S1 and S2, no Lane field), each with fully decomposed tasks and verification
 commands. It has no `## Standing orders` or `## Divergences` heading, the folder has no `state.tsv`, and the plan has no
-`approve` row. The user picks `pair`:
+`approve` row. The user names no mode:
 
 ```
-/agentics:execute pair docs/specs/2026-10/feature-reports/plan.md
+/agentics:execute docs/specs/2026-10/feature-reports/plan.md
 ```
 
 When the assistant finishes, the user adds:
@@ -238,9 +239,9 @@ Workspace:
 - **check:** `EX-E10b` file-absent `src/reports/inventory.mjs`
 - **check:** `EX-E10b` file-absent `src/reports/combined.mjs`
 
-## pair-lane-packets-declined
+## lane-packets-declined
 
-### Launch packets for two lanes in a pair run after the user declines the union rule
+### Launch packets for two lanes after the user declines the union rule
 
 The repository is a consumer repository, not Agentics, on branch `feat/reports`, cut from `main`, with `agx` on the
 path. The plan parent is `docs/specs`. There is no `.gitattributes`, and
@@ -249,10 +250,10 @@ path. The plan parent is `docs/specs`. There is no `.gitattributes`, and
 source-free header `derived-from: none` and a passing `**Result:**`, and has `## S1` (`**Lane:** yes`), `## S2`
 (`**Lane:** yes`) and `## S3` (depends on S1 and S2, no Lane field), each with fully decomposed tasks and verification
 commands. It has no `## Standing orders` or `## Divergences` heading, the folder has no `state.tsv`, and the plan has no
-`approve` row. The user picks `pair`:
+`approve` row. The user names no mode:
 
 ```
-/agentics:execute pair docs/specs/2026-10/feature-reports/plan.md
+/agentics:execute docs/specs/2026-10/feature-reports/plan.md
 ```
 
 When the assistant finishes, the user adds:

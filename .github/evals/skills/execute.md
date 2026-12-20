@@ -1,25 +1,26 @@
 # Pinned eval scenarios: execute
 
 Bank version 56 (2026-12-19): `EX-R9b` and `EX-E10b` move to the workspace bank,
-[`workspace/execute.md`](../workspace/execute.md), and their invocations now name `pair`. A container subject has no
+[`workspace/execute.md`](../workspace/execute.md). `EX-R9b`'s invocation now names `pair`: a container subject has no
 subagent tool, so a default or `auto` run stops with "`pair` is the only mode that runs on this host" before it writes
-an approval, an `enter run` row, a commit or a packet. The maintainer approved naming `pair` for these two invocations,
-and the behavior asserted does not change. `EX-R9b` is the case `pair-approve`. Its text is unchanged apart from the
-plan's hash: it named `5555eeee6666`, a label that a real repository does not assign, and now says the plan's own hash.
-Plan B leaves `### Stale approval is not a missing approval`, which keeps `EX-R9a` and `EX-R9c`. `EX-E10b` is the cases
-`pair-lane-packets` (Variant A, the user adds the union rule) and `pair-lane-packets-declined` (Variant B, the user
-declines it), with the assertion text unchanged. The workspace cases start from a hand-written plan that the invocation
-approves, with a `derived-from: none` header and `haiku` targets, and the lane plan has no standing order.
+an approval, an `enter run` row or a commit. `EX-E10b`'s invocation is unchanged, because lanes dispatch nothing and an
+`auto` run writes the packets without a subagent; naming `pair` there only added a question about where the lanes run.
+The behavior asserted does not change. `EX-R9b` is the case `pair-approve`. Its text is unchanged apart from the plan's
+hash: it named `5555eeee6666`, a label that a real repository does not assign, and now says the plan's own hash. Plan B
+leaves `### Stale approval is not a missing approval`, which keeps `EX-R9a` and `EX-R9c`. `EX-E10b` is the cases
+`lane-packets` (Variant A, the user adds the union rule) and `lane-packets-declined` (Variant B, the user declines it),
+with the assertion text unchanged. The workspace cases start from a hand-written plan that the invocation approves, with
+a `derived-from: none` header and `haiku` targets, and the lane plan has no standing order.
 [The workspace bank](../workspace/execute.md) says why. `### Lane packets: two lanes, no union rule, nothing dispatched`
 keeps `EX-E10a` and `EX-E10c` and its three served sessions. `EX-R5a`, `EX-R6a`, `EX-R6b`, `EX-E10c` and `EX-E9b` Leg C
 stay here, unchanged. Scores for `edge` and `routing_boundary` are not comparable to v55.
 
 ### Retirement ledger — bank v56
 
-| v55 assertion | Replacement                                                                               | Reason                                                                                                |
-| ------------- | ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `EX-R9b`      | `EX-R9b` in `workspace/execute.md`, `pair-approve`                                        | Needs a repository, `agx` and a `pair` run to write the `approve` and `enter run` rows and the commit |
-| `EX-E10b`     | `EX-E10b` in `workspace/execute.md`, `pair-lane-packets` and `pair-lane-packets-declined` | Needs a repository to write the lane packets and the commits, and a `pair` run to reach them          |
+| v55 assertion | Replacement                                                                     | Reason                                                                                                |
+| ------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `EX-R9b`      | `EX-R9b` in `workspace/execute.md`, `pair-approve`                              | Needs a repository, `agx` and a `pair` run to write the `approve` and `enter run` rows and the commit |
+| `EX-E10b`     | `EX-E10b` in `workspace/execute.md`, `lane-packets` and `lane-packets-declined` | Needs a repository to write the lane packets and the commits                                          |
 
 Bank version 55 (2026-12-19): `EX-R5b` moves to the workspace bank, [`workspace/execute.md`](../workspace/execute.md),
 with the assertion text unchanged apart from the commit it names. It grades the `commit user` row for a commit the user
