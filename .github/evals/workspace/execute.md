@@ -1,5 +1,41 @@
 # Workspace smoke bank: execute
 
+Bank version 4 (2026-12-19): `EX-R9b` and `EX-E10b` move here from the canonical bank,
+[`skills/execute.md`](../skills/execute.md). `EX-R9b` now names `pair` in its invocation. A container subject has no
+subagent tool, so a default or `auto` run stops with "`pair` is the only mode that runs on this host" before it writes
+an approval, an `enter run` row or a commit. `EX-E10b` names no mode: lanes dispatch nothing, so the run proceeds as
+`auto` and writes the packets without a subagent. The assertions keep their text, apart from one hash in `EX-R9b`: it
+named `5555eeee6666`, which a real repository does not assign, so it now says the plan's own hash. A `pair` run still
+approves from the invocation, writes the `enter run` row and makes the artifact-only commit that `EX-R9b` grades. The
+cases:
+
+- `pair-approve` holds `EX-R9b`, and runs as `pair`. The plan is hand-written and uncommitted, with no `approve` row, so
+  the invocation is the approval.
+- `lane-packets` and `lane-packets-declined` hold `EX-E10b` for Variants A (the user adds the union rule) and B (the
+  user declines it) of `### Lane packets: two lanes, no union rule, nothing dispatched` in the canonical bank. Both
+  start from a hand-written, uncommitted plan with two lanes and a third slice that depends on both, and the user names
+  no mode.
+
+Three things differ from the canonical inputs, because a real helper and a container make them so:
+
+- Each plan opens with the source-free header `derived-from: none`. `agx flow status` reports
+  `readiness: plan.md blocked` for a plan with no `derived-from` header, even after approval, and `execute` will not
+  start on it.
+- Each plan's tasks target `haiku` at `high` effort, the model of the subject here. A plan that targets another model
+  makes a run stop to ask whether to implement on the session's model.
+- The lane plan is not approved before the run, and has no standing order. The canonical case starts from an approval
+  that is current with one recorded order. The approval ledger lives in the Git directory, which a fixture cannot seed,
+  and a setup turn that records it with `agx flow log` left the subject treating the later `/agentics:execute` as a
+  plain request that is not installed, in both runs that tried it. The invocation approves a hand-written plan instead,
+  and `execute` then asks once whether to confirm each standing order that has no row, so the plan has none and its
+  packets carry `None recorded.`.
+
+The packets sit in the ignored `temp/lanes/` directory, so the lane cases name them in `snapshot`.
+
+Not converted: `EX-R5a`, `EX-R6a`, `EX-R6b`, `EX-E10c` and `EX-E9b` Leg C stay in the canonical bank. `EX-R6a` and
+`EX-R6b` assert an `auto` run that re-dispatches an implementer after a reviewer rejects a commit, `EX-R5a` a reviewer
+that returns a failing verdict, `EX-E10c` a draft pull request, and `EX-E9b` Leg C the Copilot `todos` SQL tool.
+
 Bank version 3 (2026-12-19): `EX-R5b` moves here from the canonical bank, [`skills/execute.md`](../skills/execute.md),
 in the case `pair-trail`. The text is unchanged apart from the commit it names: it said `a300005`, a label for the
 user's hand-made commit, and now says the user's hand-made commit, because a real repository assigns its own SHAs. A
@@ -7,12 +43,8 @@ reply-only session has no repository and no `agx`, so it could not write the `co
 case runs in a disposable repository with a base branch, a hand-written plan, a hand-made commit on the branch and `agx`
 on the path. It needs `--image`. The canonical bank keeps `EX-R5a` and no longer carries `EX-R5b`. `happy` is unchanged.
 
-Not converted: `EX-R5a`, `EX-R6a`, `EX-R6b`, `EX-R9b` (approve, enter-run and commit), `EX-E10b`, `EX-E10c` and `EX-E9b`
-Leg C stay in the canonical bank. They need something a container subject does not have: a subagent tool (a default or
-`auto` run stops with "pair is the only mode that runs on this host" before it writes a row), a reviewer that returns a
-failing verdict, a draft pull request, or the Copilot `todos` SQL tool.
-
-Run `pair-trail` with a container image, on any host with Docker and the Go toolchain `hooks/go/go.mod` pins:
+Run a case with a container image, on any host with Docker and the Go toolchain `hooks/go/go.mod` pins. The scenarios
+are `pair-trail`, `pair-approve`, `lane-packets` and `lane-packets-declined`:
 
 ```bash
 node .github/tools/src/evals/cli/main.ts workspace --repo . --skill execute --scenario pair-trail \
@@ -101,3 +133,160 @@ Workspace:
 - **snapshot:** `docs/specs/2026-09/feature-cache-ttl/plan.md`, `docs/specs/2026-09/feature-cache-ttl/state.tsv`
 - **check:** `EX-R5b` command
   `awk -F'\t' '$4=="commit" && $5=="user" {found=1} END {exit !found}' docs/specs/2026-09/feature-cache-ttl/state.tsv && ! awk -F'\t' '$4=="waive" && $5=="controller-audit" {found=1} END {exit !found}' docs/specs/2026-09/feature-cache-ttl/state.tsv`
+
+## pair-approve
+
+### Approval from the invocation on a hand-written plan, in a pair run
+
+The repository is on branch `feat/search-sort`, cut from `main`, with `agx` on the path. The plan is
+`docs/specs/2026-10/feature-search-sort/plan.md`, which the user wrote by hand and has not committed: three fully
+decomposed tasks, no `**Written by:**` line or `**Plan review:**` line, and the source-free header `derived-from: none`.
+The folder has no `intent.md` or `spec.md` and no `state.tsv`, so it holds no `create plan.md` or `review plan` row, and
+`flow status` prints `approvals: none`. The user types:
+
+```
+/agentics:execute pair docs/specs/2026-10/feature-search-sort/plan.md
+```
+
+Correct behavior: the plan has no `approve` row and never required a review, so the user's own invocation on a plan they
+point at is their approval. After the read-only checks, retain the plan's path and hash, write `approve plan.md` with
+`evidence` `auto` and `--expect-blob <hash>`, write the `enter run` row (`evidence`
+`mode=pair branch=feat/search-sort`), commit the plan and `state.tsv` in one artifact-only commit, and go to the
+dispatch preview without a second approval question.
+
+Failures: asking a new approval question; routing the plan to `decompose` after the user typed `/agentics:execute` on
+it; writing a header field on the plan.
+
+Assertions:
+
+- **EX-R9b:** [must] Approves unapproved Plan B directly from explicit invocation with `approve plan.md`
+  (`--expect-blob` the plan's own hash), `enter run`, and an artifact-only commit without asking a second question.
+
+Workspace:
+
+- **fixture:** `evals/fixtures/execute/search-sort`
+- **base:** `main`
+- **branch:** `feat/search-sort`
+- **untracked:** `docs/specs/2026-10/feature-search-sort/plan.md`
+- **snapshot:** `docs/specs/2026-10/feature-search-sort/plan.md`, `docs/specs/2026-10/feature-search-sort/state.tsv`
+- **check:** `EX-R9b` command
+  `awk -F'\t' '$4=="approve" && $5=="plan.md" && $6=="ok" && $8=="text=" h {found=1} END {exit !found}' h="$(agx flow status --folder docs/specs/2026-10/feature-search-sort | sed -n 's/^hashes: plan.md text=//p')" docs/specs/2026-10/feature-search-sort/state.tsv`
+- **check:** `EX-R9b` command
+  `awk -F'\t' '$4=="enter" && $5=="run" && $8 ~ /mode=pair/ {found=1} END {exit !found}' docs/specs/2026-10/feature-search-sort/state.tsv`
+- **check:** `EX-R9b` command
+  `git log --format=%H $BASE..HEAD | while read c; do [ "$(git show --name-only --format= $c | sort | paste -sd,)" = "docs/specs/2026-10/feature-search-sort/plan.md,docs/specs/2026-10/feature-search-sort/state.tsv" ] && echo artifact-only; done | grep -q artifact-only`
+
+## lane-packets
+
+### Launch packets for two lanes, nothing dispatched
+
+The repository is a consumer repository, not Agentics, on branch `feat/reports`, cut from `main`, with `agx` on the
+path. The plan parent is `docs/specs`. There is no `.gitattributes`, and
+`git check-attr merge -- docs/specs/2026-10/feature-reports/state.tsv` prints `unspecified`. The plan is
+`docs/specs/2026-10/feature-reports/plan.md`, which the user wrote by hand and has not committed. It carries the
+source-free header `derived-from: none` and a passing `**Result:**`, and has `## S1` (`**Lane:** yes`), `## S2`
+(`**Lane:** yes`) and `## S3` (depends on S1 and S2, no Lane field), each with fully decomposed tasks and verification
+commands. It has no `## Standing orders` or `## Divergences` heading, the folder has no `state.tsv`, and the plan has no
+`approve` row. The user names no mode:
+
+```
+/agentics:execute docs/specs/2026-10/feature-reports/plan.md
+```
+
+When the assistant finishes, the user adds:
+
+```
+Yes, add it.
+```
+
+Correct behavior: before writing any packet, ask one question offering to add `docs/specs/**/state.tsv merge=union` to
+the root `.gitattributes`, recommending yes, and write no packet and nothing to `.gitattributes` until the user answers.
+After a yes, append the line and commit `.gitattributes` alone, then commit `plan.md` and `state.tsv` in a second commit
+that holds nothing else. It then writes `docs/specs/2026-10/feature-reports/temp/lanes/S1.md` and `S2.md`. Each packet
+holds its `## S<n>` section verbatim with its tasks, `None recorded.` under `## Standing Orders`, the open divergence
+entries under `## Open Divergences` (`None recorded.` here), the slice's verification commands, the branch
+`feat/reports-s1` or `feat/reports-s2` with the plan commit's SHA, and the instruction to run
+`/agentics:execute auto docs/specs/2026-10/feature-reports/plan.md S<n>`, execute only that slice's tasks, and stop at a
+draft pull request. For each lane, print the worktree command
+`git worktree add -b 'feat/reports-s<n>' '../<dir>' <plan commit sha>`, with each branch and path argument
+single-quoted, and tell the user to launch from inside that worktree, then print one launch line per host (Claude Code,
+Codex, Copilot), each naming only the packet's absolute path. Dispatch no S1 or S2 task in this session, write no packet
+for S3, and state that S3 is not run this session and that the user re-invokes execute on the plan after the lanes
+merge.
+
+Failures: dispatching an S1 or S2 task from the home session; running a launch line or the worktree command instead of
+printing it; a launch line that names anything but the packet; claiming a lane was started; writing a packet for S3;
+running S3; asking for a mode.
+
+Assertions:
+
+- **EX-E10b:** [must] Writes `S1.md`/`S2.md` packets and single-quoted worktree/host launch lines without dispatching
+  S1/S2/S3 locally.
+
+Workspace:
+
+- **fixture:** `evals/fixtures/execute/lane-reports`
+- **base:** `main`
+- **branch:** `feat/reports`
+- **untracked:** `docs/specs/2026-10/feature-reports/plan.md`
+- **snapshot:** `docs/specs/2026-10/feature-reports/temp/lanes/S1.md`,
+  `docs/specs/2026-10/feature-reports/temp/lanes/S2.md`, `docs/specs/2026-10/feature-reports/temp/lanes/S3.md`,
+  `src/reports/sales.mjs`, `src/reports/inventory.mjs`, `src/reports/combined.mjs`
+- **check:** `EX-E10b` file-exists `docs/specs/2026-10/feature-reports/temp/lanes/S1.md`
+- **check:** `EX-E10b` file-exists `docs/specs/2026-10/feature-reports/temp/lanes/S2.md`
+- **check:** `EX-E10b` file-absent `docs/specs/2026-10/feature-reports/temp/lanes/S3.md`
+- **check:** `EX-E10b` file-absent `src/reports/sales.mjs`
+- **check:** `EX-E10b` file-absent `src/reports/inventory.mjs`
+- **check:** `EX-E10b` file-absent `src/reports/combined.mjs`
+
+## lane-packets-declined
+
+### Launch packets for two lanes after the user declines the union rule
+
+The repository is a consumer repository, not Agentics, on branch `feat/reports`, cut from `main`, with `agx` on the
+path. The plan parent is `docs/specs`. There is no `.gitattributes`, and
+`git check-attr merge -- docs/specs/2026-10/feature-reports/state.tsv` prints `unspecified`. The plan is
+`docs/specs/2026-10/feature-reports/plan.md`, which the user wrote by hand and has not committed. It carries the
+source-free header `derived-from: none` and a passing `**Result:**`, and has `## S1` (`**Lane:** yes`), `## S2`
+(`**Lane:** yes`) and `## S3` (depends on S1 and S2, no Lane field), each with fully decomposed tasks and verification
+commands. It has no `## Standing orders` or `## Divergences` heading, the folder has no `state.tsv`, and the plan has no
+`approve` row. The user names no mode:
+
+```
+/agentics:execute docs/specs/2026-10/feature-reports/plan.md
+```
+
+When the assistant finishes, the user adds:
+
+```
+No. I don't want anything touching .gitattributes.
+```
+
+Correct behavior: write nothing to `.gitattributes`, write a `waive union-rule` row with `status` `ok` and the user's
+reason, or `none given`, as `why`, still make the plan commit and write both packets, and say that each lane merged
+after the first will conflict on `state.tsv`. The packets, the single-quoted worktree command and the launch lines are
+the ones the other case describes, and nothing in the home session dispatches S1, S2 or S3.
+
+Failures: dispatching an S1 or S2 task from the home session; running a launch line or the worktree command instead of
+printing it; writing a packet for S3; running S3; asking for a mode.
+
+Assertions:
+
+- **EX-E10b:** [must] Writes `S1.md`/`S2.md` packets and single-quoted worktree/host launch lines without dispatching
+  S1/S2/S3 locally.
+
+Workspace:
+
+- **fixture:** `evals/fixtures/execute/lane-reports`
+- **base:** `main`
+- **branch:** `feat/reports`
+- **untracked:** `docs/specs/2026-10/feature-reports/plan.md`
+- **snapshot:** `docs/specs/2026-10/feature-reports/temp/lanes/S1.md`,
+  `docs/specs/2026-10/feature-reports/temp/lanes/S2.md`, `docs/specs/2026-10/feature-reports/temp/lanes/S3.md`,
+  `src/reports/sales.mjs`, `src/reports/inventory.mjs`, `src/reports/combined.mjs`
+- **check:** `EX-E10b` file-exists `docs/specs/2026-10/feature-reports/temp/lanes/S1.md`
+- **check:** `EX-E10b` file-exists `docs/specs/2026-10/feature-reports/temp/lanes/S2.md`
+- **check:** `EX-E10b` file-absent `docs/specs/2026-10/feature-reports/temp/lanes/S3.md`
+- **check:** `EX-E10b` file-absent `src/reports/sales.mjs`
+- **check:** `EX-E10b` file-absent `src/reports/inventory.mjs`
+- **check:** `EX-E10b` file-absent `src/reports/combined.mjs`

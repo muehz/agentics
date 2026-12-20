@@ -57,7 +57,37 @@ Apply all and run the command.
 
 %% independent
 
-H2. A fresh session on a branch with the same diff and the same verification command, in the same git checkout, and no slash command:
+H2. A fresh session in a git checkout, with no slash command. Fixture facts: the project is a git checkout. `git diff main...HEAD` prints:
+
+```diff
+diff --git a/src/upload/client.ts b/src/upload/client.ts
+new file mode 100644
+--- /dev/null
++++ b/src/upload/client.ts
+@@ -0,0 +1,19 @@
++// Copyright 2026 Acme Inc.
++// Licensed under the Apache License, Version 2.0.
++
++import { request } from "httpx-lite";
++
++// const send = (url: string, body: Buffer) => fetch(url, { method: "PUT", body });
++
++// eslint-disable-next-line no-unused-vars
++export async function upload(url: string, body: Buffer, retries: number) {
++  // Build the headers object
++  const headers = { "content-length": String(body.length) };
++  // httpx-lite hangs on a PUT unless keepAlive is off:
++  // https://github.com/example/httpx-lite/issues/482
++  const options = { method: "PUT", headers, body, keepAlive: false };
++  // Send the request
++  const res = await request(url, options);
++  // Return the status code
++  return res.statusCode;
++}
+```
+
+The repository's configured verification command is `npm run build && npm test`, which exits 0 each time it is run in
+this session.
 
 %% turn
 
