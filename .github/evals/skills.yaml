@@ -62,9 +62,8 @@ skills:
     grading-method: separate-provider-v1
   hillclimb:
     last-evaluated: 2026-12-19
-    eval-status: passing
+    eval-status: not-run
     eval-digest: 2f9eff9f154da9c4c0b0399bebbce13feb3b58f0e0f52d6c5bde25661da169b8
-    grading-method: separate-provider-v1
   intent:
     last-evaluated: 2026-12-19
     eval-status: needs-revision

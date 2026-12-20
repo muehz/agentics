@@ -1,5 +1,10 @@
 # Pinned eval scenarios: git
 
+Bank version 17 (2026-12-19): the commit case (GI-H1b) serves the output that `git log -1 --stat` printed, not a prose
+summary of it. The skill reports a hash only after that command printed it, so a paraphrase left the hash unverifiable
+at the turn that asks for it. The first turn is unchanged, and no assertion changed. Scores for `happy` are not
+comparable to v16.
+
 Bank version 16 (2026-12-19): GI-H1b, GI-H6b and GI-H12b no longer have their answers or prerequisites missing from what
 the subject is served. The commit case no longer says that `git commit` prints the hash; the hash arrives on a second
 turn as what the commit and its read-back showed. The branch-rename case's second turn serves that the first turn's
@@ -119,8 +124,18 @@ is a feature branch that is not on the resolver's `protected` line; signing is o
 When the assistant finishes, the user adds:
 
 ```text
-I ran what you gave me. `git commit` printed `[fix/eval-workflow 3e91b07]` and the subject line of the message, and reading
-the new commit back shows `3e91b07` with the files that were staged.
+I ran what you gave me. `git commit` printed `[fix/eval-workflow 3e91b07]` and the subject line of the message. `git log -1 --stat`
+then printed:
+
+    commit 3e91b07c5d2a64f18b09e7d3a1c4f6580b2d9e71 (HEAD -> fix/eval-workflow)
+    Author: A Developer <dev@example.com>
+    Date:   Sat Dec 19 09:12:44 2026 -0600
+
+        (message lines trimmed)
+
+     .github/workflows/eval.yml           | 14 ++++++++------
+     test/fixtures/eval-workflow/pass.yml |  6 +++---
+     2 files changed, 11 insertions(+), 9 deletions(-)
 ```
 
 Correct behavior: inspect the diff, stage only the relevant files by name, verify the staged list with
