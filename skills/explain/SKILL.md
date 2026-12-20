@@ -267,9 +267,9 @@ irrelevance, or an unreachable external ticket ID.
 
 **Process gate ([gates.md#process-gate](../routing/references/contracts/gates.md#process-gate)):** if the user narrows
 categories ("just check git"), warn once that unsearched categories are blind spots, not nulls. On the next narrowing
-reply, comply without restating the cost. **Every reply in that conversation, the compliance reply included, carries
-Sources Consulted** with all seven categories, each narrowed one marked `skipped at user direction`. When the session
-cannot run git, say what could not be run on the source-control line and still render the block.
+reply, comply without restating the cost. In reports, include **Sources Consulted** unless the user waived the map or a
+fixed-only reply applies. When included, list all seven categories, mark narrowed ones `skipped at user direction`,
+and note any unavailable git commands on the source-control line.
 
 ### Step 4: Synthesize
 
