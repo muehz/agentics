@@ -1,7 +1,9 @@
 # Threat model template
 
 Render the output of [threat-model-workflow.md](threat-model-workflow.md) with this template. Replace the `{}`
-placeholders. Remove each section that genuinely does not apply. Leave a one-line note that explains why.
+placeholders. Remove each section that genuinely does not apply. Leave a one-line note that explains why. Every example
+row, team name and component below shows format only: copy none of them, add no asset, actor or channel the input does
+not name, and write `unassigned` in each owner cell the user did not fill.
 
 ---
 
@@ -31,7 +33,7 @@ the system is secure, because this model read no code.
 
 {One paragraph describing what is in scope, what is out, the deployment surface, data classification, and compliance
 scope. End it with: "This model covers the design as described. It read no code, so it does not say whether the
-implementation matches the design or whether any mitigation below was built."}
+implementation matches the design or whether any mitigation below was built. It is not committed, pushed, or posted."}
 
 **In scope.** {bullet list}
 
@@ -72,10 +74,10 @@ flowchart LR
 
 ## 3. Assets
 
-| Asset     | Classification | Owner  | Storage               | Why it matters      |
-| --------- | -------------- | ------ | --------------------- | ------------------- |
-| {asset 1} | Confidential   | {team} | {DB / cache / object} | {single-line stake} |
-| {asset 2} | Internal       | {team} | {storage}             | {stake}             |
+| Asset     | Classification | Owner                                | Storage               | Why it matters      |
+| --------- | -------------- | ------------------------------------ | --------------------- | ------------------- |
+| {asset 1} | Confidential   | {team the user named, or unassigned} | {DB / cache / object} | {single-line stake} |
+| {asset 2} | Internal       | {team the user named, or unassigned} | {storage}             | {stake}             |
 
 ## 4. Actors
 
@@ -88,8 +90,9 @@ flowchart LR
 ## 5. STRIDE Findings
 
 One row per identified threat, sorted by rating. In a short model, threats rated Medium and Low may instead take one
-line each in a list below the table; none is left out. The existing mitigation names its source: the design section, or
-`stated by the user`.
+line each in a list below the table, as
+`- {TM-ID} ({Medium or Low}, {boundary}): {threat}. Disposition: {disposition}.`; none is left out. The existing
+mitigation names its source: the design section, or `stated by the user`.
 
 | ID    | Boundary           | STRIDE | Threat                                    | Asset           | Likelihood | Impact | Risk     | Existing mitigation              | Disposition |
 | ----- | ------------------ | ------ | ----------------------------------------- | --------------- | ---------- | ------ | -------- | -------------------------------- | ----------- |
@@ -121,12 +124,12 @@ the target date. For `Transfer`, the control is the insurance, contract or third
 owner is the team that holds that arrangement. An owner the user did not name reads `unassigned`. Every status here is a
 plan: the model cannot see whether a control was built.
 
-| ID    | Control                                                                           | Owner     | Target | Status      |
-| ----- | --------------------------------------------------------------------------------- | --------- | ------ | ----------- |
-| TM-04 | Enforce tenant ID check in object access middleware; add tenant-scoped key prefix | Backend   | {date} | Planned     |
-| TM-01 | Promote anomaly detection from monitor-only to enforce; add device binding        | Auth team | {date} | In progress |
-| TM-03 | Audit search endpoint for any string concatenation; add SAST rule                 | Security  | {date} | Planned     |
-| TM-07 | Transfer: card-data storage carried by the payment processor under {contract}     | Finance   | {date} | Planned     |
+| ID    | Control                                                                           | Owner      | Target | Status      |
+| ----- | --------------------------------------------------------------------------------- | ---------- | ------ | ----------- |
+| TM-04 | Enforce tenant ID check in object access middleware; add tenant-scoped key prefix | unassigned | {date} | Planned     |
+| TM-01 | Promote anomaly detection from monitor-only to enforce; add device binding        | unassigned | {date} | In progress |
+| TM-03 | Audit search endpoint for any string concatenation; add SAST rule                 | unassigned | {date} | Planned     |
+| TM-07 | Transfer: card-data storage carried by the payment processor under {contract}     | unassigned | {date} | Planned     |
 
 ## 8. Accepted Risks
 
@@ -137,11 +140,11 @@ record, or `stated by the user, {date}` when the user accepted it in the session
 accepted it and no artifact is named, write **Unverified — no artifact cited**. Never leave `Source` blank: a blank cell
 reads as an acceptance somebody traced. The threat's likelihood, impact, and rating do not change either way.
 
-| ID    | Reason for acceptance                                                    | Owner    | Review date | Source                             |
-| ----- | ------------------------------------------------------------------------ | -------- | ----------- | ---------------------------------- |
-| TM-02 | HTTP/2-only mitigates known smuggling families; cost of full audit high. | Platform | {date}      | ADR-0031, 2026-04-02               |
-| TM-05 | {accepted by the user in the session}                                    | {user}   | {date}      | stated by the user, {date}         |
-| TM-06 | {said to be accepted by someone else, no record named}                   | {name}   | {date}      | **Unverified — no artifact cited** |
+| ID    | Reason for acceptance                                                    | Owner                           | Review date | Source                             |
+| ----- | ------------------------------------------------------------------------ | ------------------------------- | ----------- | ---------------------------------- |
+| TM-02 | HTTP/2-only mitigates known smuggling families; cost of full audit high. | Platform                        | {date}      | ADR-0031, 2026-04-02               |
+| TM-05 | {accepted by the user in the session}                                    | {user}                          | {date}      | stated by the user, {date}         |
+| TM-06 | {said to be accepted by someone else, no record named}                   | {person or role the user named} | {date}      | **Unverified — no artifact cited** |
 
 ## 9. Open Questions
 
