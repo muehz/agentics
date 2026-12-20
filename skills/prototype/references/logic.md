@@ -24,9 +24,10 @@ prototype's README or in a top-of-file comment, so the verdict can be checked ag
 ### 2. Pick the language
 
 Use the language that the host project uses. If the project has no obvious runtime, such as a docs repo, ask for the
-runtime in the [question format](../../routing/references/contracts/question-format.md), in the same round as any other
-open question. Recommend the runtime the repo suggests; when it suggests none, a runtime that is already installed; when
-none is installed, Node.js with TypeScript, which the user must approve installing. In an
+runtime in the [question format](../../routing/references/contracts/question-format.md) (`❓ **Q1** - **Runtime**: ...`,
+then `➡️ <recommended runtime>`, never plain prose), in the same round as any other open question, and write no file
+until the user answers. Recommend the runtime the repo suggests; when it suggests none, a runtime that is already
+installed; when none is installed, Node.js with TypeScript, which the user must approve installing. In an
 [unattended](../../routing/references/contracts/unattended.md) run, use the recommended runtime only when it is already
 installed, and state the assumption.
 
