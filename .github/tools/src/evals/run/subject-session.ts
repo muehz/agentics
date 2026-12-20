@@ -47,12 +47,14 @@ function skillName(target: string): string {
  * Returns the text sent ahead of a conversation's first user message. `prompt`
  * is the packet's `prompt.md`, read only for the target path and the roster of
  * installed skills. `reader` is true when files can be read only through the
- * reader tools.
+ * reader tools. `dispatch` is true when the case gives the session the
+ * dispatch stand-in's tools.
  */
 export function sessionOpening(
   prompt: string,
   access: SessionAccess,
   reader: boolean,
+  dispatch = false,
 ): string {
   const { target } = parsePromptRoles(prompt);
   const parts: string[] = [];
@@ -94,6 +96,10 @@ export function sessionOpening(
       );
       break;
   }
+  if (dispatch)
+    parts.push(
+      "The `Agent` and `ScheduleWakeup` tools are available here, named `mcp__dispatch__Agent` and `mcp__dispatch__ScheduleWakeup`. `Agent` starts a subagent with the prompt you give it and returns the subagent's final message. `ScheduleWakeup` schedules a later wake-up of this session with a prompt.",
+    );
   return parts.join("\n\n");
 }
 

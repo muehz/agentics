@@ -103,6 +103,22 @@ the canonical bank, [`skills/zealot.md`](../skills/zealot.md), with their text a
 `--image` like the diagnose bank. A subject in a container has no subagent tool, so the assertions that expect a finder
 or reviewer to be dispatched stay in the canonical bank.
 
+## Dispatch tools in a workspace case
+
+A case under a `Workspace:` block opts in to the
+[dispatch stand-in](../../tools/src/evals/docs/ENGINE.md#the-dispatch-stand-in) with three more keys, so its subject
+gets `Agent` and `ScheduleWakeup` tools beside its shell. They run nothing and answer from the results the case writes:
+
+```text
+- **dispatch:** `stand-in`
+- **agent:** `{"subagent_type":"reviewer","result":"Verdict: FAIL. The empty list is untested."}`
+- **agent:** `{"subagent_type":"reviewer","result":"Verdict: PASS."}`
+- **schedule:** `{"result":"Wakeup noted."}`
+```
+
+The grader reads the recorded calls in `_eval/dispatch-calls.txt`, marked as scripted or not, and is told the tools were
+a stand-in. No case here uses them yet.
+
 ## Running a workspace smoke bank
 
 Build a standalone packet targeting the skill, copy the desired `.github/evals/workspace/<skill>.md` over

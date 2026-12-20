@@ -408,6 +408,7 @@ export async function loadWorkspaceFixture(
       ...(spec.untracked !== undefined && { untracked: [...spec.untracked] }),
       ...(spec.exclude !== undefined && { exclude: [...spec.exclude] }),
       ...(spec.agx !== undefined && { agx: spec.agx }),
+      ...(spec.dispatch !== undefined && { dispatch: spec.dispatch }),
       initialCommitMessage,
       snapshots: mergedSnapshots,
       checks: mergedChecks,

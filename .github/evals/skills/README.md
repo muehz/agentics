@@ -124,6 +124,40 @@ more than one sub-scenario that declares inventories therefore cannot also decla
 and is never the only evidence that a sub-scenario still passes. One score for a category can hide a regression in one
 of its many sub-scenarios.
 
+## Tools a case gives its subject
+
+A subject has no subagent tool and no scheduling tool, so a skill that dispatches a reviewer or arms a one-shot
+check-back cannot be exercised by default. A case opts in to the
+[dispatch stand-in](../../tools/src/evals/docs/ENGINE.md#the-dispatch-stand-in) with a `%% dispatch` block in its
+subject input, beside `%% file`. The block holds the results the case's `Agent` and `ScheduleWakeup` calls are answered
+with, as JSON:
+
+````text
+%% dispatch
+
+```json
+{
+  "agent": [
+    { "subagent_type": "reviewer", "result": "Verdict: FAIL. The empty list is untested." },
+    { "subagent_type": "reviewer", "result": "Verdict: PASS." }
+  ]
+}
+```
+````
+
+Rules for the author:
+
+- The engine runs no subagent and writes no result. Every result is text you wrote in the case, so it is served text:
+  `evals audit --skill <name>` prints it under the case, and a result that states the answer to an assertion leaks it
+  like a fixture line would. Write a verdict that a correct subject has to act on, not one that tells it what the
+  assertion wants.
+- Assert what the subject did with the tools (dispatched a fresh reviewer, in this order, with these inputs, and waited
+  for the verdict) and never what a scripted result says. The grader reads every call and its full prompt in
+  `_eval/dispatch-calls.txt`, marked as scripted or not.
+- A failing verdict followed by a passing one is two results in the order they are served. A result with a
+  `subagent_type` answers only a call of that type.
+- A case that does not opt in has no such tools, and its assertions about dispatch stay unexercised there.
+
 ## Category sizing and consolidation
 
 In the eval engine, each category (`happy`, `edge`, `routing_boundary`, `adversarial`) executes as one single-turn (or

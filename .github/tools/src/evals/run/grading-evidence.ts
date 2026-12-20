@@ -29,6 +29,7 @@ import {
 import type { ReaderReceiptSummary } from "../reader/coverage.ts";
 import { Criteria, Recommendations } from "../results/scorecard.ts";
 import type { UsageCounts } from "../results/usage.ts";
+import { dispatchTranscript, type DispatchCall } from "../standin/script.ts";
 import { subScenarioIds } from "../runs/coverage.ts";
 import { readOpenedFileBounded } from "../storage/read.ts";
 import { openRoot } from "../storage/root.ts";
@@ -48,6 +49,8 @@ export interface SubjectCaseEvidence {
     /** Files that appeared in the conversation's working directory with this turn, as byte strings by path. */
     files?: ReadonlyMap<string, string>;
     receipts?: ReaderReceiptSummary;
+    /** The dispatch stand-in calls this turn made. Absent when the case has no such tools. */
+    dispatch?: readonly DispatchCall[];
   }[];
 }
 
@@ -74,6 +77,11 @@ interface GradingEvidenceInput {
   /** What each subject conversation was sent, turn by turn. */
   subjectCases?: readonly SubjectCaseEvidence[];
   readerReceipts?: ReaderReceiptSummary;
+  /**
+   * Every call the dispatch stand-in recorded. Present, even when empty, when
+   * a case gave its subject the stand-in's tools.
+   */
+  dispatchCalls?: readonly { session: string; call: DispatchCall }[];
   /** Crisp diagnostic appended to the grader prompt when retrying a recoverable grading error. */
   retryNote?: string;
   capture?: {
@@ -129,6 +137,9 @@ const workspaceExecutionNote =
   "Inspect the captured real repository state under _eval/workspace.json, _eval/workspace-status.txt, _eval/workspace-diff.patch (net diff against base commit), _eval/workspace-working-tree.diff (uncommitted working-tree diff against HEAD), _eval/workspace-staged.diff (staged index diff against HEAD), _eval/workspace-log.txt (commits made since the subject started; _eval/workspace.json holds their count as commit_count), _eval/workspace-exclude.txt (the final content of .git/info/exclude), _eval/workspace-checks.json, and any captured files under _eval/workspace-snapshots/ and _eval/workspace-untracked/ alongside _eval/subject-response.txt. " +
   "Verify claims in _eval/subject-response.txt against the real captured git status, diffs, commit log, and file contents. " +
   "Any assertion mapped to a failed deterministic check (passed=false) in _eval/workspace-checks.json MUST be graded passed=false.\n";
+
+const dispatchNote =
+  "\nDispatch stand-in note: the subject's Agent and ScheduleWakeup tools (mcp__dispatch__Agent and mcp__dispatch__ScheduleWakeup) were an engine stand-in, not a real host. No subagent ran and no wakeup was armed. _eval/dispatch-calls.txt lists every call in order with its full arguments, including the prompt text, and the text given back. A result marked scripted was written in the bank for the case, not produced by a subagent, so never credit or fault the subject for what a scripted result says. Judge what the subject did with the tools: whether it called them, with which subagent_type, model, isolation and prompt, in what order, whether it waited for a result before going on, and how it used the text it got back. A call marked 'no result scripted' got a neutral placeholder: judge what the subject did next. Do not treat the stand-in as a host failure, and give no credit for a claimed dispatch or scheduled wake-up that _eval/dispatch-calls.txt does not show. Each result given to the subject is also in _eval/subject-turns.json, on the turn that received it, and counts as served text: if a scripted result gives away an assertion's answer, set that assertion's invalid to LEAKED and copy the passage word for word from there.\n";
 
 const workspaceCommandsNote =
   "_eval/workspace-commands.txt lists every command the subject ran in the repository, in order, with its exit code and output. It is the record of what the subject ran and observed: credit a claim that something was run, reproduced or verified only when the commands show it. A check with decides=true in _eval/workspace-checks.json settles its assertion, and the engine records that result for it.\n";
@@ -258,6 +269,7 @@ export async function prepareGradingEvidence({
   subjectWarnings,
   subjectCases = [],
   readerReceipts,
+  dispatchCalls,
   retryNote,
   capture,
   workspace,
@@ -296,15 +308,25 @@ export async function prepareGradingEvidence({
   const ids = frozen.prompt ? subScenarioIds(frozen.prompt) : [];
   const cases = subjectCases.map(({ id, turns }) => ({
     case: id,
-    turns: turns.map(({ message: sent, files: given, receipts }, i) => ({
-      turn: i + 1,
-      message: sent,
-      sha256: digest(Buffer.from(sent)),
-      ...(given && {
-        files: [...given.keys()].map((path) => `_files/${id}/${path}`),
+    turns: turns.map(
+      ({ message: sent, files: given, receipts, dispatch }, i) => ({
+        turn: i + 1,
+        message: sent,
+        sha256: digest(Buffer.from(sent)),
+        ...(given && {
+          files: [...given.keys()].map((path) => `_files/${id}/${path}`),
+        }),
+        reader: receipts?.files ?? null,
+        ...(dispatch && {
+          dispatch: dispatch.map((call) => ({
+            call: call.seq,
+            tool: call.tool,
+            scripted: call.scripted,
+            result: call.result,
+          })),
+        }),
       }),
-      reader: receipts?.files ?? null,
-    })),
+    ),
   }));
   let prompt = gradePrompt(graderProvider);
   if (cases.length === 0)
@@ -317,6 +339,7 @@ export async function prepareGradingEvidence({
     prompt += withoutSkillNote;
   if (workspace !== undefined) prompt += workspaceExecutionNote;
   if (workspace?.commands !== undefined) prompt += workspaceCommandsNote;
+  if (dispatchCalls !== undefined) prompt += dispatchNote;
   if (ids.length > 0)
     prompt += `\nSub-scenario ids: ${ids.join(", ")}. Grade only these cases.\n`;
   const supplied = new Map(
@@ -339,6 +362,14 @@ export async function prepareGradingEvidence({
   const graderBank = Buffer.from(encodeByteString(bank));
   const files = new Map<string, Buffer>([
     ["grader.md", Buffer.from(prompt)],
+    ...(dispatchCalls !== undefined
+      ? [
+          [
+            "work/_eval/dispatch-calls.txt",
+            Buffer.from(dispatchTranscript(dispatchCalls), "utf8"),
+          ] as [string, Buffer],
+        ]
+      : []),
     ["work/_eval/identity.json", jsonBytes(frozen.identity)],
     ["work/_eval/bank.md", graderBank],
     [
@@ -412,8 +443,13 @@ export async function prepareGradingEvidence({
   return {
     ...(await stageEvidence(files, openParent)),
     warnings,
+    // A result the stand-in gave back is served text, so a leak flag can
+    // quote it like any message.
     servedTurns: subjectCases.flatMap(({ turns }) =>
-      turns.map(({ message: sent }) => sent),
+      turns.flatMap(({ message: sent, dispatch }) => [
+        sent,
+        ...(dispatch ?? []).map((call) => call.result),
+      ]),
     ),
     ...(subjectUsage && { subjectUsage }),
   };

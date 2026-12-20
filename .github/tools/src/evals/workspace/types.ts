@@ -1,6 +1,7 @@
 /**
  * Types, bounds, and errors for real disposable temp-repo workspace execution.
  */
+import type { DispatchScript } from "../standin/script.ts";
 
 export const maxWorkspaceFileBytes = 1 << 20; // 1 MiB per file
 export const maxWorkspaceTotalBytes = 8 << 20; // 8 MiB total staged fixture
@@ -193,6 +194,12 @@ export interface WorkspaceSpec {
    * helper is unavailable. Without it every container run gets `agx`.
    */
   agx?: "absent";
+  /**
+   * Opts the subject into the dispatch stand-in: `Agent` and `ScheduleWakeup`
+   * tools that run nothing and answer from these results. Absent: the subject
+   * has neither tool.
+   */
+  dispatch?: DispatchScript;
   initialCommitMessage: string;
   snapshots: string[];
   checks: WorkspaceCheck[];

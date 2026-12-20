@@ -2,6 +2,11 @@ import { scanBank } from "../bank/structure.ts";
 import { decodeByteString } from "../encoding/byte-string.ts";
 import { parseStrict } from "../encoding/json-read.ts";
 import { quoteDiagnostic, toLower, trimSpace } from "../encoding/text.ts";
+import {
+  checkDispatchScript,
+  parseDispatchEntry,
+  type DispatchScript,
+} from "../standin/script.ts";
 import { scenarioBankAssertions } from "../evidence/validate.ts";
 import {
   validateBranchName,
@@ -396,6 +401,8 @@ export function bankWorkspaceDeclaration(
   const untracked: string[] = [];
   const exclude: string[] = [];
   let agx: "absent" | undefined;
+  const dispatch: DispatchScript = { agent: [], schedule: [] };
+  let dispatchDeclared = false;
 
   for (const [i, entry] of entries.entries()) {
     const match = workspaceItemPattern.exec(entry);
@@ -403,7 +410,7 @@ export function bankWorkspaceDeclaration(
       failure(
         i + 1,
         new Error(
-          "want - **<key>:** <value> (fixture, hooks, branch, base, remote, pushed, untracked, exclude, agx, snapshot, check, decide)",
+          "want - **<key>:** <value> (fixture, hooks, branch, base, remote, pushed, untracked, exclude, agx, dispatch, agent, schedule, snapshot, check, decide)",
         ),
       );
     }
@@ -450,6 +457,35 @@ export function bankWorkspaceDeclaration(
               "unsupported agx declaration; the only value is absent",
             );
           agx = "absent";
+          break;
+        }
+        case "dispatch": {
+          if (dispatchDeclared)
+            throw new Error("duplicate dispatch declaration");
+          if (parseSingleBacktick(value, "dispatch") !== "stand-in")
+            throw new Error(
+              "unsupported dispatch declaration; the only value is stand-in",
+            );
+          dispatchDeclared = true;
+          break;
+        }
+        case "agent":
+        case "schedule": {
+          // One backticked JSON object per entry, served in declaration order.
+          let parsed: unknown;
+          try {
+            parsed = JSON.parse(parseSingleBacktick(value, key));
+          } catch (cause) {
+            if (cause instanceof SyntaxError)
+              throw new Error(`${key} result is not valid JSON`, { cause });
+            throw cause;
+          }
+          dispatch[key].push(
+            parseDispatchEntry(
+              parsed,
+              key === "agent" ? "Agent" : "ScheduleWakeup",
+            ),
+          );
           break;
         }
         case "remote": {
@@ -560,7 +596,7 @@ export function bankWorkspaceDeclaration(
         }
         default:
           throw new Error(
-            `unknown workspace field ${quoteDiagnostic(key)}; allowed fields are fixture, hooks, branch, base, remote, pushed, untracked, exclude, agx, commit-message, max-diff-bytes, snapshot, check, decide`,
+            `unknown workspace field ${quoteDiagnostic(key)}; allowed fields are fixture, hooks, branch, base, remote, pushed, untracked, exclude, agx, dispatch, agent, schedule, commit-message, max-diff-bytes, snapshot, check, decide`,
           );
       }
     } catch (cause) {
@@ -575,6 +611,23 @@ export function bankWorkspaceDeclaration(
         'missing required "- **fixture:** `evals/fixtures/<skill>/<case>`" (or `empty`)',
       ),
     );
+  }
+
+  if (
+    !dispatchDeclared &&
+    (dispatch.agent.length > 0 || dispatch.schedule.length > 0)
+  ) {
+    failure(
+      1,
+      new Error(
+        "agent and schedule results need - **dispatch:** `stand-in`, which gives the subject the tools",
+      ),
+    );
+  }
+  try {
+    checkDispatchScript(dispatch);
+  } catch (cause) {
+    failure(1, cause);
   }
 
   if (pushed.length > 0 && remote === undefined) {
@@ -604,6 +657,7 @@ export function bankWorkspaceDeclaration(
     ...(untracked.length > 0 && { untracked }),
     ...(exclude.length > 0 && { exclude }),
     ...(agx !== undefined && { agx }),
+    ...(dispatchDeclared && { dispatch }),
     initialCommitMessage,
     snapshots,
     checks,

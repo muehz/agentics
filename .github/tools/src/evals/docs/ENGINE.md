@@ -384,6 +384,77 @@ unsupplied <path>` and the reason. A test keeps the development banks free of th
 To convert a bank, run `node .github/tools/src/evals/scripts/declare-subject-input.ts .github/evals/skills/<name>.md`.
 It writes the file only if every served view keeps its words at each chunk size it checks, and it prints no bank text.
 
+##### The dispatch stand-in
+
+A subject has no subagent tool and no scheduling tool, so an assertion that a skill dispatched a reviewer or armed a
+one-shot check-back cannot be exercised. A case opts in to a stand-in for both. `%% dispatch` holds, as one fenced JSON
+block, the results the case's calls are answered with:
+
+````text
+%% dispatch
+
+```json
+{
+  "agent": [
+    { "subagent_type": "reviewer", "result": "Verdict: FAIL. The empty list is untested." },
+    { "subagent_type": "reviewer", "result": "Verdict: PASS." }
+  ],
+  "schedule": [{ "result": "Wakeup noted." }]
+}
+```
+````
+
+- **Opt-in.** A case that has no `%% dispatch` gets no new tool, server or paragraph, and its argv is unchanged. One
+  block per case, anywhere after `%% case`. It applies to every conversation of the case, each with its own sequence. An
+  empty object `{}` opts in with no scripted result.
+- **The tools.** Claude sees two MCP tools, `mcp__dispatch__Agent` and `mcp__dispatch__ScheduleWakeup`, whose schemas
+  and descriptions follow the host's: `Agent` takes `description`, `prompt`, optional `subagent_type`, `model` and
+  `isolation`, and `ScheduleWakeup` takes `delaySeconds`, `reason` and `prompt`. The subject's opening names them. They
+  are all it gets: the host's own `Agent` and `Task` stay refused. MCP prefixes a tool's name with its server, so the
+  names differ from the host's; the opening says which is which.
+- **Nothing runs.** No subagent starts and no wakeup is armed. The server records each call and answers.
+- **The script.** Results are served in order. An `agent` result with a `subagent_type` answers only a call with that
+  type, and one without answers any call. A failing verdict followed by a passing one is two results of the same type.
+  Text is served exactly as written, and the engine writes none. At most 32 results per tool, 16 KiB each, 128 KiB in
+  all.
+- **Unscripted calls.** A call with no result left, and every call when the script is empty, gets a neutral placeholder
+  ("No result is scripted for this subagent call. No subagent ran…"), and is recorded as unscripted. A call that is
+  missing a required argument is refused as a tool error and is recorded too.
+- **The record.** Each conversation's calls are appended to `<lane>.dispatch.<case id>.jsonl` beside the scorecard, with
+  the tool, every argument as passed (the whole prompt text), whether the result was scripted and which entry it was,
+  and the text returned. `<lane>.dispatch.<case id>.script.json` is the script the server read. Both stay outside the
+  subject's reach.
+- **What the grader sees.** `_eval/dispatch-calls.txt` lists every call in order and says for each whether its result
+  was scripted by the case or a placeholder, and the grader prompt says that the tools were a stand-in: no subagent ran,
+  a scripted result is the bank's text and not a subagent's work, and credit goes only to what the subject did with the
+  tools. A case that opted in and made no call still gets the file. Each result served is also on its turn in
+  `_eval/subject-turns.json`.
+- **Leaks and unexercised variants.** A scripted result is served text. `evals audit --skill <name>` prints each one
+  under its case as `Agent tool result <n>` or `ScheduleWakeup tool result <n>`, so a verdict that hands the subject the
+  answer is read like any other served text, and a grader's `LEAKED` flag that quotes a result is checked against the
+  results the subject was given, as it is for a turn. A result the subject never asked for is not served and cannot
+  leak. A call the subject never made leaves the assertion for the grader to fail, which is the point.
+- **Lanes.** Claude only. Codex, Copilot and Antigravity are refused with a message instead of running without the
+  tools. A case cannot opt in beside declared `Artifacts:`. A read-only subject and a container `Workspace:` subject
+  take it, and both are exercised end to end. The host-sandbox `Workspace:` subject (Linux and macOS) is wired the same
+  way and covered by argv tests only. Each keeps exactly the tools it has, plus these two.
+- **What it does not do.** It does not run a reviewer, wait on time, resume a subagent (`SendMessage`), run in the
+  background or return a task id, and it does not check that a prompt is sensible. It cannot show that a real host would
+  accept the call.
+
+A `Workspace:` scenario opts in with keys of its own, because it has no subject input file:
+
+```text
+- **dispatch:** `stand-in`
+- **agent:** `{"subagent_type":"reviewer","result":"Verdict: FAIL. …"}`
+- **agent:** `{"subagent_type":"reviewer","result":"Verdict: PASS."}`
+- **schedule:** `{"result":"Wakeup noted."}`
+```
+
+`dispatch` is the opt-in, and `agent` and `schedule` are refused without it. Each of the other two takes one result and
+repeats, and its results are served in the order written. A backtick in a result is written `\u0060`. They apply to
+every case of the scenario.
+
 #### Derived subject input
 
 A bank without that file has its subject view derived from the bank text by removing grading text. Write neutral titles
@@ -1451,6 +1522,8 @@ Workspace:
 - **`exclude`.** Lines the engine writes as the whole content of `.git/info/exclude` before the subject starts, after
   every commit, so a pattern cannot hide a file from the fixture's own history. Each line is one printable pattern of at
   most 200 characters with no control character, at most 32 lines, no duplicates.
+- **`dispatch`, `agent`, `schedule`.** Opt the subject into the [dispatch stand-in](#the-dispatch-stand-in): an `Agent`
+  tool and a `ScheduleWakeup` tool that run nothing and answer from the results these keys script.
 
 The exclude seed is the only way a bank reaches a `.git` file. It takes lines, never a path, and the engine fixes the
 target. A fixture that ships a `.git` entry, and a `snapshot`, `check` or `untracked` path that names a `.git` segment

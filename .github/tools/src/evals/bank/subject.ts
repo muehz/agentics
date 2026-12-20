@@ -1,3 +1,4 @@
+import type { DispatchScript } from "../standin/script.ts";
 import { trimLeftSpaces, trimSpace } from "../encoding/text.ts";
 import { FenceState } from "../fence/state.ts";
 import { parseAssertionItem, scanBank, type BankLine } from "./structure.ts";
@@ -28,6 +29,8 @@ interface ScenarioCase {
   turns: ScenarioTurn[];
   /** Declared files by the 0-based index of the message they arrive with. Absent when there are none. */
   files?: readonly ReadonlyMap<string, string>[];
+  /** Results the dispatch stand-in serves this conversation. Absent when the case has no such tools. */
+  dispatch?: DispatchScript;
 }
 
 /** One scenario unit (either a `###` sub-scenario or the category body when no `###` exists). */

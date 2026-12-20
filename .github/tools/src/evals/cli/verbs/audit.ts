@@ -1,6 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { servedSessions } from "../../bank/sessions.ts";
+import type { DispatchScript } from "../../standin/script.ts";
 import {
   parseSubjectInput,
   subjectInputPath,
@@ -124,7 +125,7 @@ export async function run(argv: string[], io: Io): Promise<number> {
       return fail(message(cause), 1);
     }
     if (groups === null) continue;
-    for (const { id, messages, files } of groups.flatMap(
+    for (const { id, messages, files, dispatch } of groups.flatMap(
       (group) => group.sessions,
     )) {
       for (const [turn, text] of messages.entries()) {
@@ -148,6 +149,18 @@ export async function run(argv: string[], io: Io): Promise<number> {
             ),
           );
       }
+      // The subject is served these as tool results, so they are read like
+      // any other text it is shown.
+      for (const block of dispatchBlocks(dispatch)) {
+        io.stdout.write(
+          encodeByteString(
+            terminalText(
+              `===== ${[name, ...sessionLabel(id)].join(", ")}, ${block.title}\n${block.text.replace(/\s+$/, "")}\n\n`,
+            ),
+          ),
+        );
+        printed++;
+      }
     }
   }
   if (printed === 0)
@@ -158,6 +171,23 @@ export async function run(argv: string[], io: Io): Promise<number> {
       1,
     );
   return 0;
+}
+
+/** The results a case scripts for the dispatch stand-in, one block each, in the order they are served. */
+function dispatchBlocks(
+  script: DispatchScript | undefined,
+): { title: string; text: string }[] {
+  if (script === undefined) return [];
+  return [
+    ...script.agent.map((entry, index) => ({
+      title: `Agent tool result ${index + 1}${entry.subagentType === undefined ? "" : ` for subagent_type ${entry.subagentType}`}`,
+      text: entry.result,
+    })),
+    ...script.schedule.map((entry, index) => ({
+      title: `ScheduleWakeup tool result ${index + 1}`,
+      text: entry.result,
+    })),
+  ];
 }
 
 function sessionLabel(id: string): string[] {
