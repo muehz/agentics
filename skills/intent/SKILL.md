@@ -23,7 +23,7 @@ Skill commands here use the `/agentics:<skill>` form; on Codex, type `$agentics:
 1. **A user's change** after a declined or inconclusive diagnosis: unless the user's instruction already states the effect, the reply is the one runtime-change yes/no question ([Step 0](#step-0-preflight)) and no direction question. On a no, say the change is not captured and stays on hold, write nothing, and send nothing to `diagnose`.
 2. **Model-loaded, and a Don't-use row matches:** forward that row's skill with the user's input verbatim, and add nothing of your own (no starter question, no remark about staying here).
 3. **A musing** ("could we...?", "what would it take...?") with no ask to work it toward implementation, under any invocation: answer it directly, offer to capture it in one line, ask no direction question.
-4. **A deferred or declined approval** on an artifact that has not changed: report it and stop. End with no approval choices.
+4. **A deferred or declined approval** on an unchanged artifact: take a new explicit approval or revision request to Step 4. Otherwise report the prior decision and stop without asking again.
 5. **The user declines the chain entry:** [waive it](#when-the-chain-is-required).
 6. Otherwise: [Step 1](#step-1-gather-the-direction), then the interview or the brief.
 
