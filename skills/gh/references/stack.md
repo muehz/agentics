@@ -84,13 +84,15 @@ For work that has no branches or PRs yet. When the PRs already exist, use the
     The read-only readiness check always runs. A new stack has no pull requests yet, so the check has nothing to read
     here. Branches that already have open PRs go through the adoption workflow, whose step 2 holds the check. Then one
     of three cases applies:
-    - **The request names the stack, the order is unambiguous, and the check finds nothing outstanding.** State the
-      order and the cascade cost in one line and proceed with no question.
+    - **The request names the stack, the order is unambiguous, and the check finds nothing outstanding.** Naming the
+      stack means asking for a stack, stacked PRs, or `gh stack`. Listing ordered layers, or asking to get them ready
+      for review, does not. State the order and the cascade cost in one line and proceed with no question.
     - **The check finds something outstanding, or the order is ambiguous.** Ask, as one ❓ question, whether to settle
       first, stack knowingly, or stop. Give a ➡️ recommendation. Create no branch, commit, or PR before the answer.
-    - **The request does not name the stack.** Offer it as one ❓ question with the order, cascade cost, and post-answer
-      command preview (`gh stack init <bottom>`, `gh stack add <layer>…`, `gh stack submit --auto`, no `--open`). Wait
-      for the answer the same way.
+    - **The request does not name the stack.** The whole reply is one ❓ question with the order, the cascade cost in
+      one sentence, and the post-answer command preview (`gh stack init <bottom>`, `gh stack add <layer>…`,
+      `gh stack submit --auto`, no `--open`). It holds no runbook, branch, commit, or push step beyond that preview.
+      Wait for the answer the same way; a later yes runs the preview.
 
 3. **Create the base.** Save the approved layer names to scratch with the file-write tool. In the init call, read the
    bottom name from its record as `$bottom_branch`. Require a nonempty name that does not start with `-` and verify it
@@ -154,7 +156,8 @@ tool. Retarget, then **link**.
    bottom to top. Step 3 settles an order that the request leaves ambiguous.
 2. **Check readiness, read-only.** This check always runs. Inspect **every** PR that the stack adopts, top included, not
    only the lower ones: `gh pr view <n> --json state,mergeable,reviewDecision,statusCheckRollup`, plus unresolved review
-   threads. Read the unresolved review threads with
+   threads. Show both commands for every PR even when the context already states the result. Read the unresolved review
+   threads with
    `gh api graphql -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100){nodes{isResolved path}}}}}' -F o="$owner" -F r="$repo" -F n="$number"`
    and count the nodes whose `isResolved` is `false`. The topmost adopted PR carries review state and failing checks of
    its own. A skipped top PR hides the signal that the step 3 disclosure must carry. A branch with no PR has no review

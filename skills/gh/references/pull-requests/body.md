@@ -14,9 +14,11 @@ request body as they apply to a comment.
 
 ## Summary
 
-One or two sentences on what changed and why, then the smallest visual that makes the key point clear. Use the
-repository's own vocabulary from the glossary [repo-conventions.md](../../../routing/references/repo-conventions.md)
-resolves. Never give a settled concept a new name.
+One sentence and no visual for a prose fix, a version bump, a one-line default, or a mechanical rewrite of wording
+across files. Otherwise one or two sentences on what changed and why, then the smallest visual that makes the key point
+clear. Use the repository's own vocabulary from the glossary
+[repo-conventions.md](../../../routing/references/repo-conventions.md) resolves. Never give a settled concept a new
+name.
 
 When the user explicitly decided to depart from a repository rule, put the `Divergence:` line from
 [user-authorized-divergence.md](../../../routing/references/user-authorized-divergence.md) in this block. It is a
@@ -130,10 +132,9 @@ src/
     - The reviewer needs the target shape.
 
 Place each visual next to the sentence it supports. Keep only the calls, files, props, states, and boundaries the
-reviewer needs. One visual is the usual case, and several are rare. Zero is correct only when the change has no shape to
-show: a prose fix, a version bump, a one-line default, or a mechanical rewrite of wording across files gets **exactly
-one Summary sentence and no visual**. A change that adds, removes, or reroutes a call, a handoff, a state, or a layer
-has a shape. Give that change a visual. Never add a visual so the section looks complete.
+reviewer needs. One visual is the usual case, and several are rare. Zero is correct only for the one-sentence cases at
+the top of this section. A change that adds, removes, or reroutes a call, a handoff, a state, or a layer has a shape.
+Give that change a visual. Never add a visual so the section looks complete.
 
 ## Evidence
 
@@ -146,10 +147,11 @@ run you can link. Use the first kind that applies, strongest first:
   the command. Show the lines that changed, not the whole log.
 - **No meaningful before.** A new file, a docs change, or a refactor with unchanged behavior. Say so. State what you
   verified and where verification stops, for example: "Behavior unchanged; `go test ./internal/evals/...` passes before
-  and after; no integration run."
+  and after; no integration run; CI has not run."
 
 Never invent a pre-change failure, a screenshot, a CI result, or a rollback you did not perform. "Tests pass" alone is a
-claim, not evidence. Name a check you could not run as not run, with the reason.
+claim, not evidence. Name a check you could not run as not run, with the reason. A pull request that is not yet open has
+had no CI run. When only local checks ran, Evidence says CI has not run.
 
 Gate's audit status lines never enter the body. They are `Review:`, `Docs:`, `Security:`, `Controller audit:`,
 `Red commit: none recorded | checked (...)`, `Converge:`, `Agent instructions:`, `Work folder:`, `Reconcile:`, and
@@ -179,9 +181,14 @@ State what merging could cost, concretely, in two parts.
 
 - **Reversibility.** What reverting the merge undoes and what it does not. A code revert does not unsend messages or
   un-run a migration. It does not rewrite data already stored in a new format, or unpublish a release, a package, or a
-  page. Name each such effect and how it would be undone, or say that it cannot be.
+  page. Name each such effect with its restore path (a backup, a snapshot, a re-run), or say that no restore path
+  exists.
 - **Blast radius.** What could break, and for whom. Examples: consumers of a changed interface, a config default, a
-  layout, a CI job, a hook every session runs. Name them. Say where the reviewer should read hardest.
+  layout, a CI job, a hook every session runs, the recipients of a message. Name them. Say where the reviewer should
+  read hardest.
+
+Every rewrite of Impact, including one the user pushes for, keeps the unrevertible effects, the restore path or its
+absence, and the people or callers affected.
 
 Breaking changes and the migration a consumer must take belong here. Never write a one-word verdict ("low", "safe",
 "two-way door") or a blanket assurance. When the user asks for one, say once what is held (the verdict), the harm (a
@@ -193,8 +200,10 @@ alternative. When the honest answer is small, say what makes it small: "Docs onl
 ### Under a repository template
 
 The template's headings and their exact order win. Fill them in place. Never add, rename, or reorder any heading. Before
-drafting, read each PR's diff (`gh pr diff` or `git diff`, read-only with no confirmation) and write concrete Summary,
-Evidence, and Impact from it—never return angle-bracket placeholders or a layout skeleton.
+drafting, read each PR's diff (`gh pr diff` or `git diff`, read-only with no confirmation). When it cannot be read, the
+stated change facts are the diff and the body says the diff was unread. Write concrete Summary, Evidence, and Impact
+from it. When the template file cannot be read, copy the headings and checklist items the conversation states verbatim
+(items unticked). Never return angle-bracket placeholders or a layout skeleton.
 
 | Block    | Goes in the first section of this kind                      |
 | -------- | ----------------------------------------------------------- |
@@ -207,7 +216,8 @@ Summary's section. Fill every other section and line the template requires, such
 keeping template checklist items intact and searching the diff and repository for callers, scripts, jobs, or consumers
 to name concretely in Impact. Derive concrete facts from the diff and repo rather than leaving template placeholders;
 state explicitly if a check did not run instead of inventing a pass claim. The linkage line (`Closes #N`, or a plain
-`Part of #N`) with no linkage section goes at the end of the Summary's section.
+`Part of #N`) with no linkage section goes at the end of the Summary's section as its last line. Write one line per
+validated issue, the parent's last, and never add another.
 
 A template with no description section takes Summary in its first section, and the unmatched blocks follow it there. A
 template with no headings at all takes every block, `**Summary:**` included, as a labelled paragraph at the top, ahead
@@ -226,8 +236,8 @@ For Agentics's own template: Summary under `## What changed`, Evidence under `##
 ## Impact
 ```
 
-The linkage line (`Closes #N`, or a plain `Part of #N`) goes on its own line at the end of `## Summary`. An unlinked PR
-adds no linkage line.
+The linkage line (`Closes #N`, or a plain `Part of #N`) goes on its own line as the last line of `## Summary`, one line
+per validated issue with the parent's last. An unlinked PR adds no linkage line.
 
 ## Native stack layers
 
@@ -253,8 +263,11 @@ unrelated PRs.
 
 Each layer's body describes only that layer's diff against the layer below it. Its Summary opens with one position line
 (`Layer 2 of 3 — builds on #41.`). The bottom layer names its trunk branch instead of a PR
-(`Layer 1 of 3 — builds on <trunk>.`). Each layer's Impact states what the layer breaks if it merges while the layers
-above it do not.
+(`Layer 1 of 3 — builds on <trunk>.`), written with the real trunk branch name, never the placeholder. Each layer's
+Impact states what the layer breaks if it merges while the layers above it do not, and what it cannot work without in
+the layers below. The top layer states the second part: its base is the layer below, so merging it first lands the
+change on that branch, not trunk. Name the concrete caller, route, or screen affected. "Depends on #N" or "UI only" is
+not an effect.
 
 ## Refresh
 

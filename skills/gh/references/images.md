@@ -27,12 +27,18 @@ directory. When the target is another repository, write them out and pass it to 
 
 `gh pr create` and `gh pr edit` take no `--attach`. A request that asks for screenshots in a pull request, or a request
 to open a draft pull request for a UI change when before and after screenshots have already been captured in the
-session, covers attaching them under Verification: state the upload plan above once in the same reply and run it in this
-order. Create the draft pull request with an `[open: screenshots]` marker under Verification, upload the files with
-method 1 or the browser upload of method 3, then edit the body to replace the marker with the actual markdown image
-links (leaving zero unresolved placeholders once uploaded). When neither upload method can run, write the body with an
-`[open: screenshots]` marker under Verification and tell the user to drop the files into the description in the browser.
-Never report an image as attached until the body shows its URL.
+session, covers attaching them under Verification. Plan once, then run, with no second confirmation:
+
+1. State the upload plan above in one paragraph.
+2. Show the method 1 commands for each file: the branch creation, then one Contents API upload per file.
+3. Write the resulting `https://{host}/{owner}/{repo}/raw/{branch}/{path}` image links into Verification and create the
+   draft pull request with that body. Upload first, so the delivered body holds no placeholder. For an existing pull
+   request, upload and then edit its body to add the links.
+
+When the commands cannot run in this reply, still show them and the body with the links they will produce, and say the
+links resolve once the uploads succeed. When neither upload method can run, write the body with an `[open: screenshots]`
+marker under Verification and tell the user to drop the files into the description in the browser. Never report an image
+as attached until the body shows its URL and the upload read-back succeeded.
 
 ## Methods (ranked by reliability)
 
