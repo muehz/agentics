@@ -91,7 +91,8 @@ core logic pure and returning results, and use a **private internal seam**):
     }
     ```
 
-3. **Small interface.** Fewer methods = fewer tests needed. Fewer params = simpler test setup.
+3. **Private internal seam.** Put the seam that tests use inside the module, as a private injected adapter, never in the
+   public interface. A small interface helps too (fewer methods and params, simpler test setup) but is not this item.
 
 ## Relationships
 

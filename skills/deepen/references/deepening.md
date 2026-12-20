@@ -32,7 +32,10 @@ second production adapter exists today."_
 ### 4. True external (Mock)
 
 Third-party services (Stripe, Twilio, and others) you don't control. The deepened module takes the external dependency
-through a private injected seam. Tests provide a mock adapter. The mock never makes that seam a public port.
+through a private injected seam. Tests provide a mock adapter. The mock never makes that seam a public port. A
+third-party client constructed inside a method (a `StripeClient`) is this category. So is the seam where a third party's
+payloads or signatures enter, even if the module never calls the service. Label that seam `true-external` and name the
+mock adapter or signed fixture that stands in for it.
 
 ## Seam discipline
 

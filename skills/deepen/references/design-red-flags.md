@@ -1,9 +1,10 @@
 # Design red flags
 
 Screen every design candidate against these red flags before synthesis. Do so in the grilling loop, an interface-design
-comparison, or a write-time sketch. A red flag is a reason to revise or reject the shape, not an automatic veto. Name
-the flag. Make the revision or rejection explicit. Vocabulary per [language.md](language.md): **module**, **interface**,
-**seam**, and **depth**.
+comparison, or a write-time sketch. Give every design a verdict on all four flags below (hit with the reason, or clear),
+one line per flag. A design with a flag unscreened is not screened. A red flag is a reason to revise or reject the
+shape, not an automatic veto. Name the flag. Make the revision or rejection explicit. Vocabulary per
+[language.md](language.md): **module**, **interface**, **seam**, and **depth**.
 
 ## Shallow module
 
