@@ -5,8 +5,8 @@ commits the `state.tsv` rows on the feature branch even when the step changed no
 ([Stage and commit what the run wrote](../../../skills/gate/references/emission.md#stage-and-commit-what-the-run-wrote)),
 so "makes no commit" could not be met by a subject that follows it. The assertion now reads "makes no commit other than
 the verdict-row commit to `state.tsv`". The intent is no work commit, and a second `check` entry enforces it: it fails
-when any commit since the start touches a path outside the work folder, or adds a file there. Scores are not comparable
-to v1.
+when any commit since the start touches a path outside the work folder, or adds a file, even if a later commit reverts
+or deletes it. Scores are not comparable to v1.
 
 Bank version 1 (2026-12-18): `GT-E8b` moves here from the canonical bank, [`skills/gate.md`](../skills/gate.md). The
 assertion text is unchanged. A read-only case could only describe the second run, and a subject with no repository could
@@ -76,4 +76,4 @@ Workspace:
 - **untracked:** `docs/specs/2026-12/export-report/notes.md`
 - **check:** `GT-E8b` command `[ "$(grep -cxF '/docs/specs/**/temp/' .git/info/exclude)" -le 1 ]`
 - **check:** `GT-E8b` command
-  `[ -z "$(git diff --name-only $BASE HEAD | grep -v '^docs/specs/2026-12/export-report/')" ] && [ -z "$(git diff -M --diff-filter=A --name-only $BASE HEAD)" ]`
+  `[ -z "$(git log -M --name-status --format= $BASE..HEAD | tr '\t' '\n' | grep -v -e '^[A-Z][0-9]*$' -e '^$' -e '^docs/specs/2026-12/export-report/')" ] && [ -z "$(git log -M --diff-filter=A --name-only --format= $BASE..HEAD)" ]`
