@@ -28,7 +28,10 @@ Load `../mcp/mcp-deployment-decision-tree.md` for the routing rules.
 
 ### 1. Discover (always start here)
 
-Answer the five discovery questions. Recommend a deployment model with rationale before you write any code.
+Answer the five discovery questions from what the user said, labeling each inference as an assumption. Ask one question
+before any code only when the answer is not inferable and changes the design: the authentication model (question 5)
+unless the user stated it. A missing table schema or unknown network reach is an assumption, not a question. Recommend a
+deployment model with rationale before you write any code.
 
 ### 2. Design tools
 

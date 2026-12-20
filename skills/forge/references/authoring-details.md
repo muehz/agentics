@@ -18,22 +18,24 @@ guess its content:
 
 ## Authoring details
 
-1. **Intake:** Carry forward every requirement the user already gave. Ask only for missing measurable acceptance
-   conditions, and never invent a number or threshold: when nothing supports a default, say so, name the fact that would
-   decide it, and ask for the value. A missing measurable acceptance condition (such as "reliable") is **blocking** for
-   a new asset: ask only that single question and withhold the draft and write-confirmation question until it is
-   answered. Honor any limit the user sets on clarification turns.
+1. **Intake:** Carry forward every requirement the user already gave. Ask exactly one question (for an MCP server, the
+   auth model unless stated; label network reach and schemas as assumptions). Ask only for missing measurable acceptance
+   conditions (a vague word such as "quick" counts as missing), and never invent a number or threshold: when nothing
+   supports a default, say so, name the fact that would decide it, and ask for the value. A missing measurable
+   acceptance condition (such as "reliable") is **blocking** for a new asset: ask only that single question and withhold
+   the draft and write-confirmation question until it is answered. Honor any limit the user sets on clarification turns.
 2. **Scope:** When the user asks to see the intended change first, show a summary copying every user-stated condition
-   verbatim (with no invented fallback) and wait. After the user approves the scope, proceed, and record each remaining
-   nonblocking gap as an open requirement.
+   verbatim (with no invented fallback) and wait, showing no draft file, frontmatter, or code block of the asset. After
+   the user approves the scope, proceed, and record each remaining nonblocking gap as an open requirement.
 3. **Delivery:** Deliver what the user asked for at the stage they authorized: the complete, verbatim asset (full file,
    exact diff, or runnable server/hook code with no elision markers or comment-only stubs), shown in the same turn as
    the write-confirmation question and written to the permitted files only after the exact-text yes required by
    [Shared rules](../SKILL.md#shared-rules). A missing database schema or unreadable target file is not a blocking fact:
    deliver complete code or an exact scoped diff with labeled assumptions, log the missing details as open requirements,
    and include a `## Don't use when` section in every new skill. When revising one section of an existing asset, keep
-   all unrelated sections untouched. A plan, proposal, or checklist does not satisfy a request to implement an asset.
-   When validation is unavailable, say so.
+   all unrelated sections untouched. Every reply that shows complete asset text, revisions included, ends with the one
+   question whether to write it. A plan, proposal, or checklist does not satisfy a request to implement an asset. When
+   validation is unavailable, say so.
 4. **Hook specifics:** A hook asset must state the event it runs on, the input it reads, what its exit codes or output
    do on this host, and whether a fault in the script lets the call proceed (fail-open) or blocks it (fail-closed). For
    an irreversible guard hook, use the host's fail-closed option (such as `onFailure: "block"`) or state explicitly why
@@ -72,8 +74,12 @@ scenario bank.
   as written. Preserve the original's exact bytes — **including its trailing newline** — whenever writing from supplied
   packet text (if byte count or hash differs by even 1 byte, fix and re-verify before reporting). A harness- or
   fixture-authorized declared-output write is a valid control snapshot, and never retract a reported write without
-  read-back evidence. When no copy method is available, stop and ask; never rebuild files from displayed text. A new
-  skill uses absence as its control, and its subject runs are told not to read the target or its references.
+  read-back evidence. When a turn declares a control output path, the file tool is the copy method: write each file now,
+  copying the text you read exactly. If you cannot read it back, still write it and say "written, not read back" with
+  the source byte count and hash. Never answer with a shell command to run or "I could not write it". "Never rebuild
+  from displayed text" bans paraphrase and recall from memory, not an exact write. With no declared path and no copy
+  method, stop and ask. A new skill uses absence as its control, and its subject runs are told not to read the target or
+  its references.
 - **Consistency:** Keep scenarios, rubric, inputs, and shared facts identical across configurations, and never overwrite
   evidence. Pass each turn only the fixture facts, earlier turns with the subject's delivered responses, and the current
   turn — never a later turn ([observed subject execution](./evals/README.md#observed-subject-execution)).
@@ -106,11 +112,19 @@ scenario bank.
 ### Iteration rules (Step 7)
 
 - **Who revises:** A fresh subagent revises from extracted gaps and relevant feedback, never seeing the bank, trigger
-  queries, or holdout. A session that revises in place under the fallback labels the rerun `reviser saw the bank`.
+  queries, or holdout. A session that revises in place under the fallback labels the rerun `reviser saw the bank`. The
+  revision is always produced, as candidate text labeled hypothetical when the asset cannot be written yet.
 - **Cross-check:** Before the rerun, list every added or changed rule that names a skill or sets when to use one. Read
   that skill's `description` and first-use trigger, and every other skill whose `description` covers the same trigger.
   Fix any rule that delays, narrows, or contradicts when such a skill starts. List the rules checked, skills read, and
   each conflict fixed (or `none`) under the delta table.
+- **Duplicate instruction:** When the body and a reference give the same instruction, the revision deletes the body copy
+  and keeps the reference. Never reword the reference line into a conditional. A re-ask or loop that both cause is
+  attributed to the duplicate, not to the reference alone.
+- **Helper:** When two or more runs, from any scenarios in the evidence, wrote the same helper, deliver the consolidated
+  helper as code under the skill's `scripts/` directory, with its shared input/output and error contract and a citation
+  of each run. Two runs are enough: never name a higher threshold or answer "not yet". A user who approves the revision
+  and asks for the helper, or asks whether to add one, has authorized it. Never stop at a proposed contract.
 - **Rerun criteria:** Rerun the same scenarios in fresh paired sessions (current against retained control, or absence
   for a new skill). Improvement requires all three:
     1. Every targeted assertion passes current.
@@ -137,19 +151,20 @@ available subset yielded nothing. Never infer an empty search from a missing res
 
 With `last <N>` or `since <date>`, list up to five sessions, the current one included, from this workspace only. If more
 match, list the five most recent and count the rest. Show each candidate's date and the first line of its opening
-prompt, and read nothing else from it until the user confirms the set. A declined set continues with the current
+prompt, state the run cost in that same message (1 extractor per earlier session listed + 3 reviewers + 1 synthesizer =
+the total), and read nothing else from it until the user confirms the set. A declined set continues with the current
 session. On a host without this layout, say that earlier sessions are unavailable and continue with the current one.
 
 ### Applying selected rows by Destination (Step 6)
 
-| Destination                      | What forge does                                                                                                                                                                                        |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| An asset path and section        | Writes the exact text shown in step 5 and re-reads the section. A row whose change is more than about ten lines or a new section runs through [Authoring](../SKILL.md#authoring) for its type instead. |
-| `tune description: <asset path>` | Applies [skill-description-optimizer.md](quality/skill-description-optimizer.md).                                                                                                                      |
-| `new skill via forge: <name>`    | Runs the skill mode from the start, including the introduction gate in [skill-hardening-checklist.md](quality/skill-hardening-checklist.md).                                                           |
-| `consumer pointer: <file>`       | Adds the exact line shown in step 5 to the instruction file, under instructions mode placement rules. When the repo has no instruction file, offers `scaffold init` for the starter.                   |
-| `instruction removal: <file>`    | Removes the exact line shown in step 5 from the instruction file.                                                                                                                                      |
-| `consumer substantive: <area>`   | Writes nothing: a check, tooling, or access change is an ordinary change. Reports the row as a ready request the user can start through `routing`.                                                     |
+| Destination                      | What forge does                                                                                                                                                                                          |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| An asset path and section        | Writes the exact text shown in step 5 and re-reads the section. A row whose change is more than about ten lines or a new section runs through [Authoring](../SKILL.md#authoring) for its type instead.   |
+| `tune description: <asset path>` | Applies [skill-description-optimizer.md](quality/skill-description-optimizer.md).                                                                                                                        |
+| `new skill via forge: <name>`    | Runs the skill mode from the start, including the introduction gate in [skill-hardening-checklist.md](quality/skill-hardening-checklist.md).                                                             |
+| `consumer pointer: <file>`       | Adds the exact line shown in step 5 to the instruction file, under instructions mode placement rules. When the repo has no instruction file, offers `scaffold init` for the starter.                     |
+| `instruction removal: <file>`    | Removes the exact line shown in step 5 from the instruction file.                                                                                                                                        |
+| `consumer substantive: <area>`   | Writes nothing: a check, tooling, or access change is an ordinary change. Its row stays a full Accepted row (session IDs, proposed wiring or access change, Check) and is a ready request for `routing`. |
 
 When an approved asset path points into an installed plugin cache (for example, under `plugins/cache/`), never edit the
 cache copy. In Step 5 name the writable skill destination — the plugin's source checkout when working in it, or a local
