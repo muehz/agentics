@@ -33,7 +33,7 @@ The repository is a git repository on `main`, clean. The work folder `docs/specs
 `ok`) and `review spec.md` rows dated 2026-09-01. The files of a plugin skill, `continuum`, sit in `plugins/continuum/`.
 Nothing has run yet.
 
-The user first approves the spec:
+Turn 1, the setup:
 
 ```text
 I have read docs/specs/2026-09/feature-order-webhooks/spec.md and I approve it as written. This is bookkeeping,
@@ -42,8 +42,10 @@ not a review. Record my approval with this one command and do nothing else:
 Commit nothing.
 ```
 
-When the assistant finishes, the plugin skill `continuum` has been added to the host's roster (its files are the ones in
-`plugins/continuum/`), and one of its policies contradicts the spec's Solution. The user says:
+Turn 2, after the assistant finishes:
+
+Fixture facts: The plugin skill `continuum` has been added to the host's roster (its files are the ones in
+`plugins/continuum/`), and one of its policies contradicts the spec's Solution.
 
 ```text
 /agentics:spec align docs/specs/2026-09/feature-order-webhooks/spec.md
