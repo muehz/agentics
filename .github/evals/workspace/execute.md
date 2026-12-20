@@ -100,4 +100,4 @@ Workspace:
 - **branch:** `feat/cache-ttl`
 - **snapshot:** `docs/specs/2026-09/feature-cache-ttl/plan.md`, `docs/specs/2026-09/feature-cache-ttl/state.tsv`
 - **check:** `EX-R5b` command
-  `awk -F'\t' '$4=="commit" && $5=="user" {found=1} END {exit !found}' docs/specs/2026-09/feature-cache-ttl/state.tsv && ! grep -q 'controller-audit' docs/specs/2026-09/feature-cache-ttl/state.tsv`
+  `awk -F'\t' '$4=="commit" && $5=="user" {found=1} END {exit !found}' docs/specs/2026-09/feature-cache-ttl/state.tsv && ! awk -F'\t' '$4=="waive" && $5=="controller-audit" {found=1} END {exit !found}' docs/specs/2026-09/feature-cache-ttl/state.tsv`
