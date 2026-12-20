@@ -19,9 +19,9 @@ run left behind (`_eval/workspace-exclude.txt`, `commit_count` in `_eval/workspa
 The `check` entries on `GT-E8b` only refuse a grader's pass over a repeated exclude line, a commit outside the work
 folder or a committed new file. The grader judges the rest.
 
-Not converted: `GT-E38a` and `GT-H1d` need a scheduling tool that a container subject does not have, and a pushed branch
-with a draft pull request, which no container has. They stay in the canonical bank as reply-only cases whose assertions
-grade what the reply states.
+Not converted: `GT-E38a` and `GT-H1d` need `gh` for the body refresh and the pull request, and a pushed branch with a
+draft pull request, which no container has. They stay in the canonical bank as reply-only cases that opt into the
+dispatch stand-in, and their assertions grade the `ScheduleWakeup` call after the user confirms the pushes landed.
 
 Run it with a container image, on any host with Docker and the Go toolchain `hooks/go/go.mod` pins:
 
