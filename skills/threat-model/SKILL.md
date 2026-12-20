@@ -89,8 +89,8 @@ A model is always delivered in the reply, whether or not a file is written, exce
 - **Keep every threat ID.** An ID that the input or an earlier turn gave stays on the same threat. A new threat takes
   the next number after the highest one used. Never reuse an ID for a different threat, and never write that IDs are new
   while reusing one. Each threat appears once in section 5 and once in the matching rating column of section 6.
-- **Owner cells hold a team the user named, or the word `unassigned`.** Never `n/a`, `TBD`, `—`, a placeholder or a
-  blank, and never a team the user did not name. Keep the Owner column in every table that has one.
+- **Keep each Owner column.** For assets and mitigations, use a team the user named or `unassigned`.
+  In section 8, name the accepting party (the user or the named person or role) under the acceptance gate.
 - **Scope names what was left out.** `## 1. Scope` always has an `Out of scope` entry. It names each candidate document
   that was found and not used, by path, and each area not read. Write `None` when there is none.
 - **Scope ends with this sentence, verbatim:** `This model covers the design as described. It read no code, so it does
@@ -195,7 +195,7 @@ mitigation, and keeps only the ones the user accepts. Composed mode serves that 
 Check the reply against these, and fix it if one fails:
 
 - Every threat ID is kept, none is reused, and the section 5 and section 6 counts match.
-- Every owner cell is a named team or `unassigned`, with the Owner column still present.
+- Check asset and mitigation owners for a named team or `unassigned`, and section 8 for the accepting party and source.
 - The [Fixed text](#fixed-text) row for each trigger in this turn is in the reply, as written.
 - The Scope ends with its verbatim sentence, and the reply says nothing was committed, pushed or posted.
 
