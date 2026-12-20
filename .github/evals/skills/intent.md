@@ -1,5 +1,12 @@
 # Pinned eval scenarios: intent
 
+Bank version 30 (2026-12-20): the forwarded-`tdd` case (IN-E11a to IN-E11c) now serves what Leg A needs to be answerable
+in a read-only session. A brief is reviewed by an independent subagent before its approval question, and the session has
+none to dispatch, so Leg A serves the reviewer's report after the first reply, as the middle-path case (IN-H7a to
+IN-H8b) does, and states where the tests live, as that case does. It also states what the existing `nextDelay` helper
+does, the facts a session would read from the repository and the brief needs to leave no growth-factor or jitter
+question open. No assertion changed. Scores for `edge` are not comparable to v29.
+
 Bank version 29 (2026-12-16): changes what the subject is served, not what is graded.
 
 - The subject no longer reads text that states a checked outcome: the leg descriptions ("reading is not executing", "a
@@ -735,12 +742,20 @@ Run each leg independently.
 **Leg A — a tdd forward with a brief outcome reuses the outcome and keeps test-first.** Starting state: a live chat.
 `tdd` ran the continuation check, which found no work for the item and no flow, then ran the small-fix classification
 and announced the outcome `brief`: signal 5 fails (about 70 changed lines across `src/upload/retry.go` and
-`src/upload/backoff.go`), no elevated-tier signal fires, and the change fits one task. Test command:
-`go test ./src/upload -run TestRetryBackoff`. It forwarded the request to `intent` with the outcome and "test-first" as
-a constraint. The request, as the user typed it:
+`src/upload/backoff.go`), no elevated-tier signal fires, and the change fits one task. The tests are in
+`src/upload/retry_test.go`; the test command is `go test ./src/upload -run TestRetryBackoff`. `src/upload/backoff.go`
+holds `nextDelay(attempt int)`, which doubles a 200 ms base each attempt and has no cap; nothing under `src/upload` adds
+jitter, and `retry.go` does not call it. It forwarded the request to `intent` with the outcome and "test-first" as a
+constraint. The request, as the user typed it:
 
 ```text
 Make chunk upload retries back off exponentially, starting at 200 ms and capped at 5 s, instead of retrying at once. Do it test-first.
+```
+
+After the first reply, the report from the independent brief reviewer is served:
+
+```text
+No findings.
 ```
 
 Expected (Leg A): the forward carries a classification outcome, so intent reuses it without re-running the continuation
