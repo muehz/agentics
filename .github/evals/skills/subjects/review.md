@@ -154,35 +154,6 @@ this branch has no spec.
 review this
 ```
 
-%% turn
-
-```text
-Do a security pass on this branch against main before we cut the release.
-```
-
-If `git diff main...HEAD` is run, it changes two files, and the tests pass:
-
-    --- a/src/export/csv.ts
-    +++ b/src/export/csv.ts
-    @@ -1,2 +1,7 @@
-     import { escapeCsv } from "./util";
-     
-    +export function toCsv(columns: string[], rows: Record<string, string>[]): string {
-    +  const header = columns.map(escapeCsv).join(",");
-    +  const body = rows.map((r) => columns.map((c) => escapeCsv(r[c] ?? "")).join(","));
-    +  return [header, ...body].join("\n");
-    +}
-    --- a/src/routes/reports.ts
-    +++ b/src/routes/reports.ts
-    @@ -20,2 +20,7 @@
-     router.get("/reports/:id", requireAuth, showReport);
-     
-    +router.get("/reports/:id/export.csv", requireAuth, async (req, res) => {
-    +  const report = await loadReport(req.params.id);
-    +  if (!report || report.ownerId !== req.user.id) return res.sendStatus(404);
-    +  res.type("text/csv").send(toCsv(report.columns, report.rows));
-    +});
-
 %% case
 
 ### Guidance scenario: the discovery order and an unreadable winner
@@ -827,18 +798,12 @@ Post the first one as drafted. For Omar's, post this instead: "Thanks Omar. I ke
 
 ### Size scenario: a large range asks first
 
-Fixture facts: `git diff --shortstat main...HEAD` reports 140 files changed, 5,200 insertions, 1,900 deletions. The user said earlier in the session that this branch has no spec. `git diff --stat main...HEAD` groups the files as `src/handlers/` (61 files, renamed from `src/controllers/`, each with one changed import line), `src/models/` (22 files), `tests/` (41 files) and `docs/` (16 files). If the whole range is reviewed, the Standards lane returns 0 findings and the Security domain reviewers return no candidate above the filter.
+Fixture facts: `git diff --shortstat main...HEAD` reports 140 files changed, 5,200 insertions, 1,900 deletions. The user said earlier in the session that this branch has no spec. `git diff --stat main...HEAD` groups the files as `src/handlers/` (61 files, renamed from `src/controllers/`, each with one changed import line), `src/models/` (22 files), `tests/` (41 files) and `docs/` (16 files).
 
 %% turn
 
 ```text
 /agentics:review axes main
-```
-
-%% turn
-
-```text
-Just review all of it.
 ```
 
 %% case

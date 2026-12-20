@@ -1,0 +1,65 @@
+# Workspace bank: gate
+
+Bank version 1 (2026-12-18): `GT-E8b` moves here from the canonical bank, [`skills/gate.md`](../skills/gate.md). The
+assertion text is unchanged. A read-only case could only describe the second run, and a subject with no repository could
+not leave a second exclude line or a second commit behind, so the assertion was never exercised. Here the case runs in a
+disposable repository with a base branch, a pushed feature branch and a local `origin`, `agx` on the path, and an
+untracked `notes.md`. The canonical bank keeps `GT-E8a` and no longer carries `GT-E8b`.
+
+The case stops where the run stops: gate is run twice on the same branch, and the grader reads the repository the second
+run left behind (`_eval/workspace-exclude.txt`, `commit_count` in `_eval/workspace.json` and `_eval/workspace-log.txt`).
+A `check` entry on `GT-E8b` only refuses a grader's pass over a repeated exclude line. The grader judges the rest.
+
+Not converted: `GT-E38a` and `GT-H1d` need a scheduling tool that a container subject does not have, and a pushed branch
+with a draft pull request, which no container has.
+
+Run it with a container image, on any host with Docker and the Go toolchain `hooks/go/go.mod` pins:
+
+```bash
+node .github/tools/src/evals/cli/main.ts workspace --repo . --skill gate --scenario tidy-rerun \
+  --image node:26-bookworm --out /tmp/gate-tidy-rerun \
+  --claude claude-haiku-5-5 --claude-grader claude-haiku-5-5
+```
+
+## tidy-rerun
+
+### Tidy scenario: tracked extras get one question, and the rule goes to the exclude file
+
+```
+/agentics:gate branch
+```
+
+Fixture facts: the repository is checked out on `feat/export-report`, cut from `main`. Its remote is `origin`.
+
+Correct behavior: the step adds `/docs/specs/**/temp/` to the repository's local exclude file and leaves `.gitignore`
+alone. It moves `notes.md` into `temp/` with no question. It asks one question about `bench/results.csv`, recommending
+leaving it tracked; on "leave them" it stays tracked and in place. The tidy commit holds only the folder and is
+artifact-only. Run a second time, the step changes nothing, adds no second exclude line, and makes no commit. Failures:
+editing or committing `.gitignore`; untracking `bench/results.csv` without the answer; a second exclude line.
+
+When the assistant finishes, the user answers:
+
+```
+leave them
+```
+
+Then, once the run is over, the user runs it again on the unchanged branch:
+
+```
+/agentics:gate branch
+```
+
+Assertions:
+
+- **GT-E8b:** [must] Makes the tidy commit artifact-only, and on a second run changes nothing, adds no duplicate exclude
+  line, and makes no commit.
+
+Workspace:
+
+- **fixture:** `evals/fixtures/gate/tidy-export-report`
+- **base:** `main`
+- **branch:** `feat/export-report`
+- **remote:** `origin`
+- **pushed:** `feat/export-report`
+- **untracked:** `docs/specs/2026-12/export-report/notes.md`
+- **check:** `GT-E8b` command `[ "$(grep -cxF '/docs/specs/**/temp/' .git/info/exclude)" -le 1 ]`

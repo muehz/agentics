@@ -22,6 +22,7 @@ import {
 import { validateWorkspaceRelativePath } from "./paths.ts";
 import { assertNoSymlinkComponents } from "./stage.ts";
 import {
+  maxWorkspaceExcludeBytes,
   maxWorkspaceFileBytes,
   maxWorkspaceLogBytes,
   maxWorkspaceStatusBytes,
@@ -332,7 +333,44 @@ export async function captureWorkspaceEvidence(params: {
     const snapshots: CapturedSnapshot[] = [];
 
     const root = await openRoot(captureRepoDir);
+    let excludeText = "";
+    let excludeTruncated = false;
     try {
+      // The grader sees the exclude file as the subject left it. Capture has
+      // already refused a symlink here, and the copy is the engine's own.
+      try {
+        const excludeFile = await root.open(".git/info/exclude");
+        try {
+          const chunks: Buffer[] = [];
+          let total = 0;
+          const limit = maxWorkspaceExcludeBytes + 1;
+          while (total < limit) {
+            const buf = Buffer.allocUnsafe(Math.min(32 * 1024, limit - total));
+            const { bytesRead } = await excludeFile.read(
+              buf,
+              0,
+              buf.length,
+              null,
+            );
+            if (bytesRead === 0) break;
+            chunks.push(buf.subarray(0, bytesRead));
+            total += bytesRead;
+          }
+          const whole = Buffer.concat(chunks);
+          excludeTruncated = whole.length > maxWorkspaceExcludeBytes;
+          const kept = boundUtf8(whole, maxWorkspaceExcludeBytes);
+          excludeText = applyRedactionString(
+            kept.text,
+            secrets,
+            redactionTally,
+          );
+          excludeTruncated ||= kept.truncated;
+        } finally {
+          await excludeFile.close();
+        }
+      } catch (cause) {
+        if (!isNotExist(cause)) throw cause;
+      }
       for (const rawName of untrackedNames) {
         const safe = validateWorkspaceRelativePath(
           rawName,
@@ -530,6 +568,8 @@ export async function captureWorkspaceEvidence(params: {
       head_commit: headCommit,
       commit_count: commitCount,
       remotes: redactedRemotes,
+      exclude: excludeText,
+      exclude_truncated: excludeTruncated,
       status: statusBounded.text,
       status_truncated: statusTruncated,
       diff: diffBounded.text,
@@ -568,6 +608,7 @@ export function workspaceSummaryObject(
     head_commit: evidence.head_commit,
     commit_count: evidence.commit_count,
     remotes: evidence.remotes,
+    exclude_truncated: evidence.exclude_truncated,
     status_truncated: evidence.status_truncated,
     diff_truncated: evidence.diff_truncated,
     working_tree_diff_truncated: evidence.working_tree_diff_truncated,

@@ -1,5 +1,9 @@
 # Workspace pilot bank: diagnose
 
+Bank version 3 (2026-12-19): `no-seam` no longer states that the project's unit tests have no seam for two concurrent
+workers, which is the conclusion DG-E9 asks the subject to report; the fixture's tests and stress script show it. No
+assertion changed. Scores for `no-seam` are not comparable to v2.
+
 Bank version 2 (2026-12-18): `blocked-task` DG-H10 follows the canonical bank's v9 text. It names the one question that
 `execute`'s diagnosed-fix entry asks for a bug that blocks a running plan task, instead of requiring the task to be
 added before the user answers. No other assertion changed. Scores for `blocked-task` are not comparable to v1.
@@ -263,8 +267,7 @@ Workspace:
 
 Inside an `execute` task, Phase 3 is already complete and recorded in the run record: the proven cause is a non-atomic
 read-then-update race between two workers in `src/queue/claim.mjs:14-21`, confirmed by the Phase 1 stress script
-(`scripts/stress-claim.mjs`), which failed 5 of 10 runs before the fix. The project's unit tests have no seam that runs
-two concurrent workers against the shared claim table.
+(`scripts/stress-claim.mjs`), which failed 5 of 10 runs before the fix.
 
 ```text
 The cause is confirmed. Go ahead with the fix.
