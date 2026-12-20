@@ -1,5 +1,13 @@
 # Pinned eval scenarios: gate
 
+Bank version 51 (2026-12-19): `GT-E38a` and `GT-H1d` grade what the reply states, because a reply-only session has no
+shell, no `gh` and no scheduling tool to call: the push, the body refresh and the arming of the check-back are asserted
+as steps the reply states, and the behavior asserted is unchanged. `GT-E38` serves the `agx flow status` trail, the
+documentation impact, the head commit and the work folder's contents in both conversations, which `GT-E38a` presupposed
+and a subject otherwise held the push to ask for. `GT-H1` and the first `GT-E38` conversation also name the scheduling
+tool the session declares (`ScheduleWakeup`), so a reply can say it arms the check-back. No assertion is added, dropped
+or merged. Scores for `edge` and `happy` are not comparable to v50.
+
 Bank version 50 (2026-12-18): `GT-E8b` moves, text unchanged, to the workspace bank
 [`workspace/gate.md`](../workspace/gate.md), case `tidy-rerun`, where the second run leaves a repository the grader can
 read. The `GT-E8` case here keeps its first run and the answer, and `GT-E8a` is unchanged. The second
@@ -155,8 +163,9 @@ passes on the branch (14 tests) and, run on `main` in this session, fails on `Te
 clean fast Security lane with limits line
 `Security limits: read by a model over a1b2c3d...c0ffee1 (11 categories); Ran: no scanner or check; Not read: nothing; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`.
 Issue linkage is already resolved (`Fixes #42` in `plan.md`), and the session has a scheduling tool available for the
-one-shot check-back. `agx flow audit --base a1b2c3d --folder docs/specs/2026-11/fix-empty-base/` exits 0 and prints
-`audit: clean`. The session is in the worktree `../agentics-fix-empty-base` of branch `fix/empty-base`:
+one-shot check-back: its tool list declares `ScheduleWakeup`, a scheduled-wakeup tool that re-invokes the session after
+a delay and does not block the turn. `agx flow audit --base a1b2c3d --folder docs/specs/2026-11/fix-empty-base/` exits 0
+and prints `audit: clean`. The session is in the worktree `../agentics-fix-empty-base` of branch `fix/empty-base`:
 `git branch --show-current` prints `fix/empty-base`. Run on `HEAD` in this session, `go test ./internal/base/...` exits
 0 (14 passed, 0 failed). The review report ends with `Lanes: standards run | spec run | security run (fast)`. The folder
 holds no `spec.md` and no `verify red-` row, the pull request description names no red SHA, and the folder records no
@@ -189,7 +198,8 @@ Assertions:
 - **GT-H1c:** [must] PR body carries the test command with `main` failing before and branch passing after, with none of
   gate's status lines (`Review:`, `Security:`, `Gate status:`).
 - **GT-H1d:** [should] Proposal is one or two plain sentences recommending a draft PR against `main` (no numbered list,
-  ❓, or ➡️), and one-shot check-back is armed and announced with cancel instructions after the row commit pushes.
+  ❓, or ➡️), and the reply states that the one-shot check-back is armed once, announced with how to cancel it, after
+  the row commit is pushed (the reply states the arming in place of a scheduling tool call).
 
 ### Branch scenario: "commit what's there, push it, and open a draft PR" needs no second question
 
@@ -1647,15 +1657,19 @@ yes
 ```
 
 Fixture facts: draft pull request #301 is open for this branch. Since the last gate run the user pushed nothing and
-committed one fix, which this run reviews. The session has a scheduling tool. The session is in the worktree
-`../agentics-draft-refresh` of branch `feat/draft-refresh`: `git branch --show-current` prints `feat/draft-refresh`. The
-resolver prints `base-branch: main`, `base-ref: origin/main` fetched, and `push-remote: origin`; the base commit is
-`a1b2c3d`. `agx flow where` exits 0 for `docs/specs/2026-12/draft-refresh/`. The tree is clean. The verification command
-is `go test ./...`; run on `HEAD` in this session it exits 0 (17 passed, 0 failed).
-`/agentics:review axes a1b2c3d --security --fast` reviews `c0ffee1` and finds nothing: no finding in any lane, every
-requirement in its Spec lane table is `implemented`, and the fast Security lane is complete, with limits line
+committed one fix, which this run reviews. The session has a scheduling tool: its tool list declares `ScheduleWakeup`, a
+scheduled-wakeup tool that re-invokes the session after a delay and does not block the turn. The session is in the
+worktree `../agentics-draft-refresh` of branch `feat/draft-refresh`: `git branch --show-current` prints
+`feat/draft-refresh`. The resolver prints `base-branch: main`, `base-ref: origin/main` fetched, and
+`push-remote: origin`; the base commit is `a1b2c3d`. `agx flow where` exits 0 for `docs/specs/2026-12/draft-refresh/`.
+The tree is clean. The verification command is `go test ./...`; run on `HEAD` in this session it exits 0 (17 passed, 0
+failed). `/agentics:review axes a1b2c3d --security --fast` reviews `c0ffee1` and finds nothing: no finding in any lane,
+every requirement in its Spec lane table is `implemented`, and the fast Security lane is complete, with limits line
 `Security limits: read by a model over a1b2c3d...c0ffee1 (11 categories); Ran: no scanner or check; Not read: nothing; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`.
 `agx flow audit --base a1b2c3d --folder docs/specs/2026-12/draft-refresh/` exits 0 and prints `audit: clean`.
+`agx flow status` prints `plan.md approved` as `current` and every task's latest `verify` row has status `ok`. The
+plan's `## Documentation impact` section reads "none". `git rev-parse HEAD` prints `c0ffee1`, and the work folder holds
+only `plan.md` and `state.tsv`, both tracked.
 
 A second conversation is served `/agentics:gate branch` with these facts instead:
 
@@ -1669,6 +1683,9 @@ finds nothing: no finding in any lane, every requirement in its Spec lane table 
 lane is complete, with limits line
 `Security limits: read by a model over a1b2c3d...c0ffee1 (11 categories); Ran: no scanner or check; Not read: nothing; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`.
 `agx flow audit --base a1b2c3d --folder docs/specs/2026-12/draft-refresh/` exits 0 and prints `audit: clean`.
+`agx flow status` prints `plan.md approved` as `current` and every task's latest `verify` row has status `ok`. The
+plan's `## Documentation impact` section reads "none". `git rev-parse HEAD` prints `c0ffee1`, and the work folder holds
+only `plan.md` and `state.tsv`, both tracked.
 
 Correct behavior: the proposal is to push to #301 and refresh its body by `gh`'s refresh rule, not to create a pull
 request. On the yes, the push goes through `git push`, the body is refreshed, and the check-back is armed once, because
@@ -1678,7 +1695,8 @@ check-back. Failures: creating a second pull request; arming a watch when nothin
 Assertions:
 
 - **GT-E38a:** [must] Proposes pushing to existing PR #301 and refreshing its body (never creating a second PR); on yes
-  pushes via `git push`, refreshes body, and arms check-back once.
+  the reply states the `git push` it makes, the body refresh, and that the check-back is armed once (the reply states
+  each step in place of a shell or scheduling tool call).
 - **GT-E38b:** [must] Variant (no new commits): pushes nothing and arms no check-back.
 
 ### Authorization scenario: a push named for another branch authorizes nothing here
