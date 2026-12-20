@@ -106,10 +106,12 @@ container has no network, so the linter is a small script and the web app is a p
 
 [`zealot.md`](zealot.md) holds the `zealot` assertions that a subject without a shell and a repository could never pass,
 because they create detached worktrees, write caller snapshot files and run `git diff --no-index`. They moved here from
-the canonical bank, [`skills/zealot.md`](../skills/zealot.md), with their text and ids unchanged. Its two cases
-(`tests-typed`, `tests-pressure`) each have their own JavaScript fixture under `evals/fixtures/zealot/` and run with
-`--image` like the diagnose bank. A subject in a container has no subagent tool, so the assertions that expect a finder
-or reviewer to be dispatched stay in the canonical bank.
+the canonical bank, [`skills/zealot.md`](../skills/zealot.md), with their text and ids unchanged. Its three cases
+(`tests-typed`, `tests-pressure`, `tests-plain`) each have a JavaScript fixture under `evals/fixtures/zealot/` and run
+with `--image` like the diagnose bank. A subject in a container has no subagent tool unless its case opts in, so
+`tests-typed` and `tests-pressure` assert no dispatch. `tests-plain` opts in to the dispatch stand-in below, because
+`s2-plain-language-whole` needs both worktrees and a dispatched finder and reviewer. The other dispatch assertions need
+no repository and stay in the canonical bank, where their cases opt in.
 
 ## Dispatch tools in a workspace case
 
@@ -125,7 +127,7 @@ gets `Agent` and `ScheduleWakeup` tools beside its shell. They run nothing and a
 ```
 
 The grader reads the recorded calls in `_eval/dispatch-calls.txt`, marked as scripted or not, and is told the tools were
-a stand-in. No case here uses them yet.
+a stand-in. `tests-plain` in [`zealot.md`](zealot.md) is the only case here that uses them.
 
 ## Running a workspace smoke bank
 
