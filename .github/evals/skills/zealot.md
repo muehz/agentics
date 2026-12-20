@@ -1,5 +1,13 @@
 # Pinned eval scenarios: zealot
 
+Bank version 13 (2026-12-19): the comments H2 session is served its fixture. The bank said H2 runs on "the same diff"
+and "the same verification command", but the message sent to the subject named neither, so the subject answered that the
+request carried no diff and stopped (`s1-plain-language-whole` was flagged UNEXERCISED). The H2 session now carries the
+diff and the verification command that H1 carries. No assertion changed, and none is retired or moved. The seven `happy`
+assertions that need a real subagent dispatch (`s1-mode-and-dispatch-a` and `-b`, `s1-reviewer-and-verdicts-a`,
+`s1-plain-language-whole`, `s1-final-report`, `s2-scope-and-dispatch-b`, `s2-plain-language-whole`) are unchanged and
+still need a session that can dispatch. Scores for `happy` are not comparable to v12.
+
 Bank version 12 (2026-12-18): moves the three assertions that create worktrees, write snapshot files and run
 `git diff --no-index` to the workspace bank, [`workspace/zealot.md`](../workspace/zealot.md), where the subject runs the
 commands in a real repository: `s2-worktrees-and-snapshot-a` and `-b` (`happy`) and `s2-worktree-snapshot-cleanup-a`
