@@ -1,6 +1,9 @@
 import { scanBank } from "../bank/structure.ts";
 import { decodeByteString } from "../encoding/byte-string.ts";
-import { parseStrict } from "../encoding/json-read.ts";
+import {
+  parseStrict,
+  rejectDuplicateProperties,
+} from "../encoding/json-read.ts";
 import { quoteDiagnostic, toLower, trimSpace } from "../encoding/text.ts";
 import {
   checkDispatchScript,
@@ -474,7 +477,12 @@ export function bankWorkspaceDeclaration(
           // One backticked JSON object per entry, served in declaration order.
           let parsed: unknown;
           try {
-            parsed = JSON.parse(parseSingleBacktick(value, key));
+            const text = parseSingleBacktick(value, key);
+            // A repeated property would let a later verdict silently win.
+            const duplicate = rejectDuplicateProperties(text);
+            if (duplicate !== null)
+              throw new Error(`${key} result is not valid JSON: ${duplicate}`);
+            parsed = JSON.parse(text);
           } catch (cause) {
             if (cause instanceof SyntaxError)
               throw new Error(`${key} result is not valid JSON`, { cause });

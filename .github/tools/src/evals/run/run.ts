@@ -1770,7 +1770,7 @@ async function runSubjectSessions(params: {
       await writeFile(
         nodeFsPath(dispatchFiles.scriptFile),
         dispatchScriptFile(script),
-        { flag: "wx" },
+        { flag: "wx", mode: 0o600 },
       );
     }
     const opening = sessionOpening(

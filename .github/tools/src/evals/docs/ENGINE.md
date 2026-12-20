@@ -430,9 +430,10 @@ block, the results the case's calls are answered with:
   tools. A case that opted in and made no call still gets the file. Each result served is also on its turn in
   `_eval/subject-turns.json`.
 - **Leaks and unexercised variants.** A scripted result is served text. `evals audit --skill <name>` prints each one
-  under its case as `Agent tool result <n>` or `ScheduleWakeup tool result <n>`, so a verdict that hands the subject the
-  answer is read like any other served text, and a grader's `LEAKED` flag that quotes a result is checked against the
-  results the subject was given, as it is for a turn. A result the subject never asked for is not served and cannot
+  under its case as `Agent tool result <n>` or `ScheduleWakeup tool result <n>`, and prints a `Workspace:` scenario's
+  results from `.github/evals/workspace/<name>.md` under `<scenario>, workspace`, so a verdict that hands the subject
+  the answer is read like any other served text, and a grader's `LEAKED` flag that quotes a result is checked against
+  the results the subject was given, as it is for a turn. A result the subject never asked for is not served and cannot
   leak. A call the subject never made leaves the assertion for the grader to fail, which is the point.
 - **Lanes.** Claude only. Codex, Copilot and Antigravity are refused with a message instead of running without the
   tools. A case cannot opt in beside declared `Artifacts:`. A read-only subject and a container `Workspace:` subject

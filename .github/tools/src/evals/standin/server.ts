@@ -264,7 +264,8 @@ function main(): void {
     try {
       earlier = readFileSync(log, "utf8");
     } catch {
-      writeFileSync(log, "");
+      // Calls hold whole prompts, so the log is for this account alone.
+      writeFileSync(log, "", { mode: 0o600 });
     }
     standIn = new DispatchStandIn(
       parseDispatchJson(readFileSync(script, "utf8")),

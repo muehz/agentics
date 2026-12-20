@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -151,6 +157,16 @@ test("with no script at all every call is placeholder and recorded", async () =>
     [false, false],
   );
 });
+
+test(
+  "the log is created readable by its owner alone, because it holds whole prompts",
+  { skip: process.platform === "win32" },
+  async () => {
+    const paths = workspace({});
+    await drive(paths, [call("Agent", { description: "d", prompt: "p" })]);
+    assert.equal(statSync(paths.log).mode & 0o077, 0);
+  },
+);
 
 test("the log holds every argument of each call, including the whole prompt", async () => {
   const paths = workspace({ schedule: [{ result: "Wakeup armed." }] });

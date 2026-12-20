@@ -233,6 +233,14 @@ for (const [name, items, problem] of [
     /not valid JSON/,
   ],
   [
+    "a result that repeats a property, so a later verdict cannot win silently",
+    [
+      "- **dispatch:** `stand-in`",
+      '- **agent:** `{"result":"Verdict: FAIL.","result":"Verdict: PASS."}`',
+    ],
+    /not valid JSON: .*duplicate/i,
+  ],
+  [
     "an unknown result field",
     ["- **dispatch:** `stand-in`", '- **agent:** `{"result":"a","x":1}`'],
     /unknown dispatch result field/,
@@ -288,6 +296,86 @@ test("audit prints each scripted result under its case, so a verdict that gives 
   assert.match(blocks[2]!, /clamp the limit to 1/);
   assert.match(blocks[0]!, /Ship it\./);
   assert.doesNotMatch(blocks[0]!, /Verdict/);
+});
+
+const leakingWorkspaceBank = [
+  "## smoke",
+  "",
+  "### Ships a change",
+  "",
+  "```text",
+  "Run it.",
+  "```",
+  "",
+  "Assertions:",
+  "",
+  "- **W-1:** Dispatches a reviewer.",
+  "",
+  "Workspace:",
+  "",
+  "- **fixture:** `empty`",
+  "- **dispatch:** `stand-in`",
+  '- **agent:** `{"subagent_type":"reviewer","result":"Verdict: PASS. The fix is to clamp the limit to 1."}`',
+  '- **schedule:** `{"result":"Wakeup armed."}`',
+  "",
+  "## quiet",
+  "",
+  "### Plain",
+  "",
+  "```text",
+  "Run it.",
+  "```",
+  "",
+  "Assertions:",
+  "",
+  "- **W-2:** Does it.",
+  "",
+  "Workspace:",
+  "",
+  "- **fixture:** `empty`",
+  "",
+].join("\n");
+
+test("audit prints the results a Workspace: scenario scripts, the only place a workspace subject's verdicts are read", async (t) => {
+  for (const withCanonical of [false, true]) {
+    const root = tree(t, {
+      ".github/evals/workspace/demo.md": leakingWorkspaceBank,
+      ...(withCanonical && { ".github/evals/skills/demo.md": bank }),
+    });
+    const io = fakeIo({ cwd: process.cwd(), env: {} });
+    assert.equal(
+      await audit(
+        ["--skill", "demo", "--scenario", "smoke", "--repo", root],
+        io,
+      ),
+      0,
+      io.stderrText,
+    );
+    const titles = io.stdoutText
+      .split(/^===== /m)
+      .slice(1)
+      .map((block) => block.split("\n")[0]);
+    assert.deepEqual(
+      titles.filter((title) => title!.includes("workspace")),
+      [
+        "smoke, workspace, Agent tool result 1 for subagent_type reviewer",
+        "smoke, workspace, ScheduleWakeup tool result 1",
+      ],
+    );
+    assert.match(io.stdoutText, /clamp the limit to 1/);
+  }
+});
+
+test("audit prints nothing for a Workspace: scenario that scripts no results", async (t) => {
+  const root = tree(t, {
+    ".github/evals/workspace/demo.md": leakingWorkspaceBank,
+  });
+  const io = fakeIo({ cwd: process.cwd(), env: {} });
+  assert.equal(
+    await audit(["--skill", "demo", "--scenario", "quiet", "--repo", root], io),
+    1,
+  );
+  assert.doesNotMatch(io.stdoutText, /tool result/);
 });
 
 test("a leak flag that quotes a scripted verdict stays invalid, and one that quotes nothing served is discarded", () => {
