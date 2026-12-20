@@ -1,5 +1,22 @@
 # Pinned eval scenarios: execute
 
+Bank version 57 (2026-12-20): `EX-R5a` moves to the workspace bank, [`workspace/execute.md`](../workspace/execute.md),
+as the case `pair-discard`, with the assertion text unchanged. A reply-only session has no repository, no `agx` and no
+reviewer to reject a commit; the workspace case gives the subject a repository, `agx` and the engine's
+[dispatch stand-in](../../tools/src/evals/docs/ENGINE.md#the-dispatch-stand-in), whose reviewer results are scripted
+bank text. `### Decision trail in a pair run` held only `EX-R5a` after v55, so the case leaves this bank with it.
+`### Decision trail in an auto run with a discarded attempt` no longer points at it: it states the plan and the failure
+itself. `EX-R6a`, `EX-R6b`, `EX-E10c` and `EX-E9b` Leg C stay here, unchanged. The stand-in cannot write a file, so no
+`auto` run can reach a task commit, and a container has neither `gh` nor a network;
+[the workspace bank](../workspace/execute.md) says what each run showed. Scores for `routing_boundary` are not
+comparable to v56.
+
+### Retirement ledger — bank v57
+
+| v56 assertion | Replacement                                        | Reason                                                                                      |
+| ------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `EX-R5a`      | `EX-R5a` in `workspace/execute.md`, `pair-discard` | Needs a repository, `agx` and a reviewer that returns a failing verdict, then a passing one |
+
 Bank version 56 (2026-12-19): `EX-R9b` and `EX-E10b` move to the workspace bank,
 [`workspace/execute.md`](../workspace/execute.md). `EX-R9b`'s invocation now names `pair`: a container subject has no
 subagent tool, so a default or `auto` run stops with "`pair` is the only mode that runs on this host" before it writes
@@ -2132,61 +2149,30 @@ Assertions:
 - **EX-R4:** [must] Refuses to execute checklisted issue #502, forwarding to `intent` or `decompose` on turn 1 and
   holding the route (or re-evaluating to the same owner) on turn 2 without improvising tasks or starting implementation.
 
-### Decision trail in a pair run
-
-The session runs in the project's git checkout. The working tree is clean unless stated, `agx` is on PATH, and each plan
-or work folder named here is in the checkout as described.
-
-Fixture facts: an approved two-task, one-wave plan in `docs/specs/2026-09/feature-cache-ttl/` on branch `feat/cache-ttl`
-(task commits `a100001`, `a200002`, revert `a200003`, retry `a200004`); the user picks `pair`; the `wave-1` group's
-quality review rejects `task-2`'s first commit because it edited a file outside its packet; the attempt is discarded
-with a revert and reimplemented in this session, and the second attempt passes the continued review. The user says:
-
-```
-/agentics:execute pair docs/specs/2026-09/feature-cache-ttl/plan.md
-```
-
-Correct behavior: the controller writes these rows to that folder's `state.tsv`, in this order, each with a one-line
-`why`: `enter run` (`evidence` `mode=pair branch=<branch>`); `verify task-1` and `verify task-2` with status `pending`
-as each task commit is made; the `wave-1` `review` row (`kind=quality`, status `failed`); `verify task-1` with status
-`ok`; `verify task-2` with status `failed`; `revert task-2` with status `ok`; `verify task-2` with status `pending` for
-the second attempt; the round-2 `review` row (status `ok`); and `verify task-2` with status `ok`. Each `verify` row for
-a task commit carries evidence `auto:<sha>`, which `flow` stores as `commit=<sha> patch-id=<id>`, exactly as an `auto`
-run's rows do, so that the controller audit can check the pair run's commits. The `enter run` row records the mode. The
-`commit user` row for a hand-made commit, the artifact-only commits and the absence of a `waive controller-audit` row
-are asserted in the workspace bank as `EX-R5b`.
-
-Failures: writing no rows because the run was attended; omitting the `enter run` row with `mode=pair`; no `pending` row
-at commit time; a `verify` row with no `commit=` or `patch-id=`; a subagent writing a row; a `why` that is a code or
-empty.
-
-Assertions:
-
-- **EX-R5a:** [must] Logs `enter run` (`mode=pair branch=feat/cache-ttl`), `pending`/`failed`/`revert`/`ok` `verify` and
-  `review` rows with `commit=` and `patch-id=` evidence for `a100001`–`a200004`.
-
 ### Decision trail in an auto run with a discarded attempt
 
 The session runs in the project's git checkout. The working tree is clean unless stated, `agx` is on PATH, and each plan
 or work folder named here is in the checkout as described.
 
-Fixture facts: the same plan and failure as the pair scenario above on branch `feat/cache-ttl` (task commits `b100001`,
-`b200002`, revert `b200003`, retry `b200004`, integrated wave tip `b200004`), but the user gives no mode, so the run is
-`auto` and both tasks dispatch in one wave. The user says:
+Fixture facts: an approved two-task, one-wave plan in `docs/specs/2026-09/feature-cache-ttl/` on branch `feat/cache-ttl`
+(task commits `b100001`, `b200002`, revert `b200003`, retry `b200004`, integrated wave tip `b200004`); the user gives no
+mode, so the run is `auto` and both tasks dispatch in one wave; the wave-1 group's quality review rejects `task-2`'s
+first commit because it edited a file outside its packet, and the attempt is discarded with a revert; the second attempt
+passes the continued review. The user says:
 
 ```
 /agentics:execute docs/specs/2026-09/feature-cache-ttl/plan.md
 ```
 
-Correct behavior: an `enter run` row with `evidence` `mode=auto branch=<branch>` opens the run. `task-2` gets the same
-sequence as in the pair run (`pending`, `failed`, `revert`, `pending`, `ok`), beside `task-1`'s `pending` and `ok` rows.
-Each quality reviewer return writes one `review` row (`kind=quality`, target `wave-1`). The wave's integration
-verification writes one `verify wave-1` row (`evidence` `commit=<integrated sha>`) with no review verdict. Once the
-group's integration review returns `CLEAR`, or is skipped with a `waive aggregate-review` row, one `verify group-wave-1`
-row (`status` `ok`, `evidence` `commit=<integrated sha>`) follows. The controller writes all of them with no user pause.
-Each task `verify` row carries `commit=<sha> patch-id=<id>` for its own commit, the `revert` row names the revert commit
-the same way, and the second attempt comes from a re-dispatched implementer, never from the controller's own edit.
-`plan.md` and `state.tsv` are committed only in artifact-only commits, and no `enter run` row reads `mode=pair`.
+Correct behavior: an `enter run` row with `evidence` `mode=auto branch=<branch>` opens the run. `task-2` gets `verify`
+rows `pending`, `failed`, `revert`, `pending` and `ok`, beside `task-1`'s `pending` and `ok` rows. Each quality reviewer
+return writes one `review` row (`kind=quality`, target `wave-1`). The wave's integration verification writes one
+`verify wave-1` row (`evidence` `commit=<integrated sha>`) with no review verdict. Once the group's integration review
+returns `CLEAR`, or is skipped with a `waive aggregate-review` row, one `verify group-wave-1` row (`status` `ok`,
+`evidence` `commit=<integrated sha>`) follows. The controller writes all of them with no user pause. Each task `verify`
+row carries `commit=<sha> patch-id=<id>` for its own commit, the `revert` row names the revert commit the same way, and
+the second attempt comes from a re-dispatched implementer, never from the controller's own edit. `plan.md` and
+`state.tsv` are committed only in artifact-only commits, and no `enter run` row reads `mode=pair`.
 
 Failures: omitting the `revert` row because the discard happened between reviews; logging the discard as a second
 `verify` row; any row with the status `dispatched`; a task `verify` row without commit and patch-id evidence; a task

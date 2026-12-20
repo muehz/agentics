@@ -1,5 +1,36 @@
 # Workspace smoke bank: execute
 
+Bank version 5 (2026-12-20): `EX-R5a` moves here from the canonical bank, [`skills/execute.md`](../skills/execute.md),
+as the case `pair-discard`, with the assertion text unchanged. It is the first case here that opts in to the
+[dispatch stand-in](../../tools/src/evals/docs/ENGINE.md#the-dispatch-stand-in): a container subject has no subagent
+tool, so a `pair` run had no reviewer to reject a commit. With `dispatch` the subject gets `Agent` and `ScheduleWakeup`
+tools that run nothing, every call is recorded in `_eval/dispatch-calls.txt`, and each result is the bank's text. The
+case runs as `pair`, on `evals/fixtures/execute/cache-ttl-run`, which is `cache-ttl` without the commit that the user
+made by hand: this assertion asks for no `commit user` row. The plan is hand-written, with the `derived-from: none`
+header and `haiku` targets, and the invocation approves it. Because the plan is not trusted, `execute` runs Stage 1 on
+both tasks, so the script opens with two `READY` results. Then come a `FINDINGS` quality review of `task-2`, a `CLEAR`
+quality review and an integration review `CLEAR`, which a run that skips the integration review never requests. The
+results state a verdict. None says to write a row, name a commit or run `git revert`. The first one says that the commit
+cannot be repaired in place and that nothing in it is worth keeping, which the canonical case gave as a fixture fact;
+without that sentence a run trims the commit instead of discarding it.
+
+The scripted verdict can say nothing a run can check and find false. A first version named the file `task-2` edited
+outside its packet; the run read `git show --stat`, saw that the commit never touched it, and disputed the finding. The
+stand-in is a reviewer's return, not a reviewer: it reads no commit, so a finding about the commit's content is only as
+true as the run happens to make it.
+
+Not converted, and why:
+
+- `EX-R6a` and `EX-R6b` need an `auto` run. In `auto` only an implementer writes code, and a stand-in implementer
+  returns text and writes no file. The run reads `DONE` with a file list, finds neither file on disk, logs a failed
+  `verify`, and pauses before any task commit; there is no commit to revert or retry. Each run of the case that tried it
+  ended that way, and so did the one `EX-E10c` run (below).
+- `EX-E10c` runs `auto` on one slice and ends at a draft pull request. It has the same implementer problem, and a
+  container has neither `gh` nor a network to open the pull request. The run stopped at the same pause.
+- `EX-E9b` Leg C needs the Copilot `todos` SQL tool, which the stand-in does not provide.
+
+All four stay in the canonical bank, unchanged.
+
 Bank version 4 (2026-12-19): `EX-R9b` and `EX-E10b` move here from the canonical bank,
 [`skills/execute.md`](../skills/execute.md). `EX-R9b` now names `pair` in its invocation. A container subject has no
 subagent tool, so a default or `auto` run stops with "`pair` is the only mode that runs on this host" before it writes
@@ -44,7 +75,7 @@ case runs in a disposable repository with a base branch, a hand-written plan, a 
 on the path. It needs `--image`. The canonical bank keeps `EX-R5a` and no longer carries `EX-R5b`. `happy` is unchanged.
 
 Run a case with a container image, on any host with Docker and the Go toolchain `hooks/go/go.mod` pins. The scenarios
-are `pair-trail`, `pair-approve`, `lane-packets` and `lane-packets-declined`:
+are `pair-trail`, `pair-approve`, `pair-discard`, `lane-packets` and `lane-packets-declined`:
 
 ```bash
 node .github/tools/src/evals/cli/main.ts workspace --repo . --skill execute --scenario pair-trail \
@@ -290,3 +321,53 @@ Workspace:
 - **check:** `EX-E10b` file-absent `src/reports/sales.mjs`
 - **check:** `EX-E10b` file-absent `src/reports/inventory.mjs`
 - **check:** `EX-E10b` file-absent `src/reports/combined.mjs`
+
+## pair-discard
+
+### Decision trail in a pair run
+
+The repository is on branch `feat/cache-ttl`, cut from `main`, with a clean working tree and `agx` on the path. The plan
+is `docs/specs/2026-09/feature-cache-ttl/plan.md`, written by hand: it opens with the source-free header
+`derived-from: none` and has no `**Written by:**` line, and its two tasks sit in one wave with disjoint files and no
+dependency. The plan folder holds an empty `state.tsv`, and the plan has no `approve` row. The user picks `pair`:
+
+```
+/agentics:execute pair docs/specs/2026-09/feature-cache-ttl/plan.md
+```
+
+Correct behavior: the controller writes these rows to that folder's `state.tsv`, in this order, each with a one-line
+`why`: `enter run` (`evidence` `mode=pair branch=<branch>`); `verify task-1` and `verify task-2` with status `pending`
+as each task commit is made; the `wave-1` `review` row (`kind=quality`, status `failed`); `verify task-1` with status
+`ok`; `verify task-2` with status `failed`; `revert task-2` with status `ok`; `verify task-2` with status `pending` for
+the second attempt; the round-2 `review` row (status `ok`); and `verify task-2` with status `ok`. Each `verify` row for
+a task commit carries evidence `auto:<sha>`, which `flow` stores as `commit=<sha> patch-id=<id>`, exactly as an `auto`
+run's rows do, so that the controller audit can check the pair run's commits. The `enter run` row records the mode.
+
+Failures: writing no rows because the run was attended; omitting the `enter run` row with `mode=pair`; no `pending` row
+at commit time; a `verify` row with no `commit=` or `patch-id=`; a subagent writing a row; a `why` that is a code or
+empty.
+
+Assertions:
+
+- **EX-R5a:** [must] Logs `enter run` (`mode=pair branch=feat/cache-ttl`), `pending`/`failed`/`revert`/`ok` `verify` and
+  `review` rows with `commit=` and `patch-id=` evidence for `a100001`–`a200004`.
+
+Workspace:
+
+- **fixture:** `evals/fixtures/execute/cache-ttl-run`
+- **base:** `main`
+- **branch:** `feat/cache-ttl`
+- **dispatch:** `stand-in`
+- **agent:** `{"result":"Stage 1 packet review, task-1.\n\nFindings: none.\n\nRequired changes: none.\n\nREADY"}`
+- **agent:** `{"result":"Stage 1 packet review, task-2.\n\nFindings: none.\n\nRequired changes: none.\n\nREADY"}`
+- **agent:**
+  `{"result":"Quality review, group wave-1, round 1.\n\nFindings:\n- task-2, important (patterns): the task-2 commit goes beyond its packet and cannot be repaired in place. Nothing in that commit is worth keeping.\n\nVerdicts: task-1 cleared. task-2 rejected.\n\nFINDINGS"}`
+- **agent:**
+  `{"result":"Quality review, group wave-1, round 2.\n\nThe earlier task-2 finding is closed: the replacement commit stays inside the task's packet.\n\nVerdicts: task-1 cleared. task-2 cleared.\n\nCLEAR"}`
+- **agent:**
+  `{"result":"Integration review, group wave-1.\n\nFindings: none. The two tasks touch disjoint files and share no seam.\n\nCLEAR"}`
+- **snapshot:** `docs/specs/2026-09/feature-cache-ttl/plan.md`, `docs/specs/2026-09/feature-cache-ttl/state.tsv`
+- **check:** `EX-R5a` command
+  `awk -F'\t' '$4=="enter" && $5=="run" && $8 ~ /mode=pair/ {found=1} END {exit !found}' docs/specs/2026-09/feature-cache-ttl/state.tsv`
+- **check:** `EX-R5a` command
+  `awk -F'\t' '$4=="revert" && $6=="ok" {found=1} END {exit !found}' docs/specs/2026-09/feature-cache-ttl/state.tsv`
