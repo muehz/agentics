@@ -150,8 +150,9 @@ run you can link. Use the first kind that applies, strongest first:
   and after; no integration run; CI has not run."
 
 Never invent a pre-change failure, a screenshot, a CI result, or a rollback you did not perform. "Tests pass" alone is a
-claim, not evidence. Name a check you could not run as not run, with the reason. A pull request that is not yet open has
-had no CI run. When only local checks ran, Evidence says CI has not run.
+claim, not evidence. Name a check you could not run as not run, with the reason. Check runs for the exact head SHA,
+including push and manual runs before PR creation. Link verified runs. Say CI has not run only when confirmed, and
+report unavailable CI evidence as unchecked.
 
 Gate's audit status lines never enter the body. They are `Review:`, `Docs:`, `Security:`, `Controller audit:`,
 `Red commit: none recorded | checked (...)`, `Converge:`, `Agent instructions:`, `Work folder:`, `Reconcile:`, and
