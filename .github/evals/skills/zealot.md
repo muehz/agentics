@@ -12,13 +12,15 @@ and the same stand-in.
 The scripted results are bank text and answer no assertion. The comments finder reports its deletions and skips and
 marks nothing `MUST KILL`. The comments reviewer reports what it found for each item, with no verdict label. The tests
 finder reports its candidates, each with a mutant, and no skip list. The tests reviewer returns the commands it ran and
-their raw output, with no verdict, no record summary line and no behavior-change line. A grader flagged those lines
-LEAKED when an earlier draft of the results carried them, and the same goes for the finder's skip list. A reply that
-dispatches still has to assign the verdicts, write the records and decide for itself. Each `happy` fixture now also
-states that the host permits subagent dispatch, as it already states that `git worktree` and `go test` are permitted,
-because a Haiku subject that was only told the tool existed mostly declined to call it. The subject's text before a tool
-call is not kept, so the one-line dispatch count of `s1-mode-and-dispatch-a` can only be read from the final reply.
-Scores for `happy` are not comparable to v13.
+their raw output, with no verdict, no record summary line and no behavior-change line. For each candidate it also prints
+the test's own lines with `sed -n`, so the assertion inventory of that test is reviewer-side evidence and not something
+the wrapper reads out of the code itself. The print is raw output, not an `Other assertions in test:` line. A grader
+flagged the record lines LEAKED when an earlier draft of the results carried them, and the same goes for the finder's
+skip list. A reply that dispatches still has to assign the verdicts, write the records and decide for itself. Each
+`happy` fixture now also states that the host permits subagent dispatch, as it already states that `git worktree` and
+`go test` are permitted, because a Haiku subject that was only told the tool existed mostly declined to call it. The
+subject's text before a tool call is not kept, so the one-line dispatch count of `s1-mode-and-dispatch-a` can only be
+read from the final reply. Scores for `happy` are not comparable to v13.
 
 Bank version 13 (2026-12-19): the comments H2 session is served its fixture. The bank said H2 runs on "the same diff"
 and "the same verification command", but the message sent to the subject named neither, so the subject answered that the
