@@ -4,6 +4,7 @@
  * turns. Category leads, case headings, case labels and turn numbers are
  * structure of the bank and are never part of a message.
  */
+import type { DispatchScript } from "../standin/script.ts";
 import { servedScenarioTurns } from "./served.ts";
 import { sliceBankSubScenarios } from "./structure.ts";
 import { sliceSubjectInput, type SubjectInput } from "./subject-input.ts";
@@ -24,6 +25,12 @@ export interface CaseSession {
    * when the case supplies none.
    */
   files?: readonly ReadonlyMap<string, string>[];
+  /**
+   * The results the conversation's `Agent` and `ScheduleWakeup` calls get,
+   * when the case opts into the dispatch stand-in. Absent when it has no such
+   * tools.
+   */
+  dispatch?: DispatchScript;
 }
 
 interface MessageParts {
@@ -126,6 +133,7 @@ export function caseSessions(
         id: unit.cases.length > 1 ? `${base}.${conversation.caseIndex}` : base,
         messages,
         ...(conversation.files && { files: conversation.files }),
+        ...(conversation.dispatch && { dispatch: conversation.dispatch }),
       });
     }
   }

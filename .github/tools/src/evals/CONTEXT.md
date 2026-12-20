@@ -36,6 +36,10 @@ did.
 calls) is the sole valid grading method for evaluated stamps and model-scored scorecards; `not-run` stamps omit
 `grading-method`, and observation or scoreless scorecards are exempt from `grading`.
 
+**Dispatch stand-in**: The pair of `Agent` and `ScheduleWakeup` MCP tools a case can give its subject. They run no
+subagent and arm no wakeup, record each call with its full arguments, and answer from the results the case scripts. It
+is unrelated to the `dispatch` verb, which sends provider runs out.
+
 **Digest**: A 64-character SHA-256 hash of input paths and content. [V2](docs/ENGINE.md#content-digest-contract)
 includes a skill's `SKILL.md`, all its `references/`, its bank and the guidance its packet selects within the depth
 limit, including linked scripts, templates and shared files.

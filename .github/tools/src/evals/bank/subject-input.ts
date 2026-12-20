@@ -24,7 +24,11 @@
  *   turn onward when it is declared after a `%% turn`.
  * - `%% unsupplied <path>` states why the current case supplies no file at a
  *   path its assertions name. Nothing is served.
+ * - `%% dispatch` opts the current case into the dispatch stand-in and holds,
+ *   as one fenced JSON block, the results the case's `Agent` and
+ *   `ScheduleWakeup` calls are answered with. At most one per case.
  */
+import { parseDispatchJson, type DispatchScript } from "../standin/script.ts";
 import { portablePath } from "../storage/paths.ts";
 import { scanBank } from "./structure.ts";
 import type { ParsedScenarioTurns } from "./subject.ts";
@@ -57,6 +61,8 @@ export interface SubjectInputCase {
   files?: SubjectInputFile[];
   /** Why the case supplies no file at a path, by path. */
   unsupplied?: Map<string, string>;
+  /** Results the dispatch stand-in serves this case's subject. Absent: the case has no such tools. */
+  dispatch?: DispatchScript;
 }
 
 export interface SubjectInputScenario {
@@ -77,9 +83,10 @@ export function subjectInputPath(bankPath: string): string {
 }
 
 const directive =
-  /^%% (scenario .+|lead|case|turn|independent|alone|file .+|unsupplied .+)$/;
+  /^%% (scenario .+|lead|case|turn|independent|alone|dispatch|file .+|unsupplied .+)$/;
 
 type Target =
+  | { kind: "dispatch"; unit: SubjectInputCase }
   | { kind: "file"; path: string; files: SubjectInputFile[] }
   | { kind: "unsupplied"; unit: SubjectInputCase; path: string }
   | { kind: "lead"; scenario: SubjectInputScenario }
@@ -132,6 +139,17 @@ export function parseSubjectInput(text: string): SubjectInput {
       return;
     }
     switch (target.kind) {
+      case "dispatch": {
+        const json =
+          fencedContent(content) ??
+          fail(start, "%% dispatch takes one fenced block holding JSON");
+        try {
+          target.unit.dispatch = parseDispatchJson(json);
+        } catch (cause) {
+          fail(start, (cause as Error).message);
+        }
+        break;
+      }
       case "file":
         target.files.push({
           path: target.path,
@@ -246,6 +264,13 @@ export function parseSubjectInput(text: string): SubjectInput {
       target = { kind: "case", unit };
     } else if (unit === null) {
       fail(start, `%% ${name} before any %% case`);
+    } else if (name === "dispatch") {
+      if (unit.dispatch !== undefined)
+        fail(start, "a case can have one %% dispatch");
+      // A placeholder claims the case, so a second block fails here, and the
+      // flush that reads the block replaces it.
+      unit.dispatch = { agent: [], schedule: [] };
+      target = { kind: "dispatch", unit };
     } else if (name.startsWith("file ")) {
       if (unit.alone !== "") fail(start, "%% file must come before %% alone");
       const path = declarePath(name.slice("file ".length).trim());
@@ -289,6 +314,22 @@ export function parseSubjectInput(text: string): SubjectInput {
   return scenarios;
 }
 
+function dispatchJson(script: DispatchScript): object {
+  return {
+    ...(script.agent.length > 0 && {
+      agent: script.agent.map((entry) => ({
+        ...(entry.subagentType !== undefined && {
+          subagent_type: entry.subagentType,
+        }),
+        result: entry.result,
+      })),
+    }),
+    ...(script.schedule.length > 0 && {
+      schedule: script.schedule.map((entry) => ({ result: entry.result })),
+    }),
+  };
+}
+
 /** Serializes declared subject input in the form {@link parseSubjectInput} reads. */
 export function formatSubjectInput(input: SubjectInput): string {
   const blocks: string[] = [];
@@ -318,6 +359,12 @@ export function formatSubjectInput(input: SubjectInput): string {
     for (const unit of scenario.cases) {
       add("case", unit.heading, unit.setup);
       addFiles(unit.files);
+      if (unit.dispatch !== undefined) {
+        const json = JSON.stringify(dispatchJson(unit.dispatch), null, 2);
+        let fence = "```";
+        while (json.includes(fence)) fence += "`";
+        blocks.push(`%% dispatch\n\n${fence}json\n${json}\n${fence}`);
+      }
       for (const [path, reason] of unit.unsupplied ?? [])
         add(`unsupplied ${path}`, reason);
       const [first, ...rest] = unit.conversations;
@@ -440,6 +487,7 @@ export function declaredScenarioTurns(
         label: null,
         sharedSetup: conversation.setup,
         ...(files && { files }),
+        ...(unit.dispatch !== undefined && { dispatch: unit.dispatch }),
         turns: conversation.turns.map((text, turn) => ({
           turnIndex: turn + 1,
           fixtureBefore: "",

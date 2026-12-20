@@ -49,11 +49,21 @@ const claudeReaderTools = [
   "mcp__packet__list_packet_files",
   "mcp__packet__read_packet_file",
 ];
+/** The dispatch stand-in's tools as Claude names them in `--allowedTools`. */
+const claudeDispatchTools = [
+  "mcp__dispatch__Agent",
+  "mcp__dispatch__ScheduleWakeup",
+];
 /** The reader tools as Copilot names them (spike pass 2, Copilot 1.0.109). */
 const copilotReaderTools = [
   "packet-list_packet_files",
   "packet-read_packet_file",
 ];
+
+/** Why a lane other than Claude cannot run the dispatch stand-in. */
+function dispatchLaneError(lane: string): string {
+  return `the dispatch stand-in is wired for a claude subject only; ${lane} is not supported`;
+}
 
 /** Environment opt-in that permits Windows Codex `Workspace:` execution despite `:root` read access. */
 export const windowsCodexWorkspaceOptInEnv =
@@ -531,6 +541,7 @@ function claudeWorkspaceArgv(
     "Grep(./**)",
     "Bash",
     ...(reader ? claudeReaderTools : []),
+    ...(request.dispatch ? claudeDispatchTools : []),
     "--settings",
     claudeWorkspaceSettings(request, stagedRoot),
   ];
@@ -570,6 +581,8 @@ export function readerMcpConfig(
     throw new Error(
       `${request.lane} cannot run a workspace container; --image needs a claude subject`,
     );
+  if (request.dispatch !== undefined && request.lane !== "claude")
+    throw new Error(dispatchLaneError(request.lane));
   if (request.lane === "agy") {
     return JSON.stringify({
       mcpServers: {
@@ -587,6 +600,18 @@ export function readerMcpConfig(
   return JSON.stringify({
     mcpServers: {
       packet: request.lane === "claude" ? server : { type: "local", ...server },
+      ...(request.dispatch !== undefined && {
+        dispatch: {
+          command: process.execPath,
+          args: [
+            request.dispatch.script,
+            "--script",
+            request.dispatch.scriptFile,
+            "--log",
+            request.dispatch.log,
+          ],
+        },
+      }),
       ...(shell !== undefined && {
         // Claude Code reserves the server name "workspace" and drops it.
         repo: {
@@ -719,6 +744,7 @@ function claudeReaderArgv(
       "--allowedTools",
       ...claudeReaderTools,
       ...(request.workspaceShell ? ["mcp__repo__run"] : []),
+      ...(request.dispatch ? claudeDispatchTools : []),
     );
   if (request.jsonSchema) args.push("--json-schema", request.jsonSchema);
   return args;
@@ -741,6 +767,16 @@ export function buildArgv(
   const reader = request.reader;
   if (reader && stagedRoot === undefined)
     throw new Error("a reader request's argv needs the staged packet root");
+  if (request.dispatch !== undefined) {
+    if (request.lane !== "claude")
+      throw new Error(dispatchLaneError(request.lane));
+    if (!reader)
+      throw new Error("the dispatch stand-in needs the packet reader");
+    if (request.artifactWrites.length > 0)
+      throw new Error(
+        "the dispatch stand-in cannot be combined with declared artifact writes",
+      );
+  }
   const effort =
     request.effort !== undefined ? validateEffort(request.effort) : undefined;
   switch (request.lane) {

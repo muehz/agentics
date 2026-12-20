@@ -93,6 +93,20 @@ export interface ProviderRequest {
     /** Absolute path the server appends one JSON line per command to. */
     log: string;
   };
+  /**
+   * Gives a Claude reader session the dispatch stand-in: two MCP tools shaped
+   * like the host's `Agent` and `ScheduleWakeup`, which run nothing and
+   * answer from the case's script. Works beside `workspaceExecution` or
+   * `workspaceShell`, and alone on a read-only subject.
+   */
+  dispatch?: {
+    /** Absolute path of the stand-in server's entry point. */
+    script: string;
+    /** Absolute path of the script file the server reads. */
+    scriptFile: string;
+    /** Absolute path the server appends one JSON line per call to. */
+    log: string;
+  };
   /** Only an admitted disposable subject carries a fresh turn capability.
    * A declaration alone requests hooks but does not establish qualification. */
   workspaceHooks?: true | HookCapability;

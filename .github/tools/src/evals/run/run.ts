@@ -1,5 +1,5 @@
 import { closeSync, realpathSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -158,6 +158,13 @@ import {
   captureWorkspaceEvidence,
   persistWorkspaceEvidence,
 } from "../workspace/capture.ts";
+import {
+  dispatchScriptFile,
+  parseDispatchLog,
+  type DispatchCall,
+  type DispatchScript,
+} from "../standin/script.ts";
+import { standInServerScript } from "../standin/server-path.ts";
 import { checkLeakFlags, type ServedText } from "./leak-check.ts";
 import {
   applyDecidedAssertions,
@@ -1127,6 +1134,9 @@ async function attempt(
             stdout,
             stderr,
             ...(stagedWorkspace !== undefined && { stagedWorkspace }),
+            ...(workspaceFixture?.spec.dispatch !== undefined && {
+              workspaceDispatch: workspaceFixture.spec.dispatch,
+            }),
             ...(container !== undefined && { container }),
             hooks,
             ...(captureWorkspace !== undefined && { captureWorkspace }),
@@ -1483,6 +1493,8 @@ const maxInventoryGraderRetries = 2;
 const maxTotalGraderAttempts = 3;
 
 interface SubjectOutcome {
+  /** Every call the dispatch stand-in recorded, by conversation, when a case opted in. */
+  dispatchCalls?: { session: string; call: DispatchCall }[];
   resolvedModel?: string;
   readerReceipts?: ReaderReceiptSummary;
   subjectResponse: Buffer;
@@ -1579,6 +1591,8 @@ async function runSubjectSessions(params: {
   stdout: OutputHandle;
   stderr: OutputHandle;
   stagedWorkspace?: StagedWorkspace;
+  /** The dispatch results a `Workspace:` scenario scripts, for each of its conversations. */
+  workspaceDispatch?: DispatchScript;
   /** The running container, when the subject's commands run in one. */
   container?: WorkspaceContainer;
   hooks?: SubjectHooks;
@@ -1608,6 +1622,7 @@ async function runSubjectSessions(params: {
     stdout,
     stderr,
     stagedWorkspace,
+    workspaceDispatch,
     container,
     hooks,
     captureWorkspace,
@@ -1711,7 +1726,8 @@ async function runSubjectSessions(params: {
         : declaredWrites.length > 0
           ? { kind: "artifacts", paths: declaredWrites }
           : { kind: "read-only" };
-  const opening = sessionOpening(promptText, access, withReader);
+  const dispatchCalls: { session: string; call: DispatchCall }[] = [];
+  let dispatchOptedIn = false;
   // The grading rubric is itself a file under skills/ in a packet.
   const hidden = hiddenSubjectPaths(parsePromptRoles(promptText));
 
@@ -1727,6 +1743,43 @@ async function runSubjectSessions(params: {
 
   for (const [sessionIndex, session] of sessions.entries()) {
     onPhase("subject preparation");
+    const script = session.dispatch ?? workspaceDispatch;
+    // The stand-in's script and log sit beside the lane's other evidence, out
+    // of the subject's reach, and each conversation has its own.
+    const dispatchFiles =
+      script === undefined
+        ? undefined
+        : {
+            scriptFile: join(
+              directory,
+              `${selection.name}.dispatch.${session.id}.script.json`,
+            ),
+            log: join(
+              directory,
+              `${selection.name}.dispatch.${session.id}.jsonl`,
+            ),
+          };
+    if (script !== undefined && dispatchFiles !== undefined) {
+      if (selection.name !== "claude")
+        throw new Error(
+          `the dispatch stand-in is wired for a claude subject only; ${selection.name} is not supported`,
+        );
+      if (!withReader)
+        throw new Error("the dispatch stand-in needs the packet reader");
+      dispatchOptedIn = true;
+      await writeFile(
+        nodeFsPath(dispatchFiles.scriptFile),
+        dispatchScriptFile(script),
+        { flag: "wx", mode: 0o600 },
+      );
+    }
+    const opening = sessionOpening(
+      promptText,
+      access,
+      withReader,
+      script !== undefined,
+    );
+    let seenCalls = 0;
     const budget = sessionBudget(sessionIndex);
     const remaining = budget.remainingMs();
     if (hooks && sessionIndex > 0)
@@ -1852,6 +1905,13 @@ async function runSubjectSessions(params: {
                 release: async () => {},
               }),
               ...workspaceInvokeFields,
+              ...(dispatchFiles !== undefined && {
+                dispatch: {
+                  script: standInServerScript,
+                  scriptFile: dispatchFiles.scriptFile,
+                  log: dispatchFiles.log,
+                },
+              }),
               stdout: outputs.stdout,
               stderr: outputs.stderr,
             },
@@ -1883,10 +1943,28 @@ async function runSubjectSessions(params: {
           turnReceipts = checked.turn;
           receipts = checked.conversation;
         }
+        // The calls this turn made are the log's new lines.
+        let turnCalls: DispatchCall[] | undefined;
+        if (dispatchFiles !== undefined) {
+          let logged: DispatchCall[];
+          try {
+            logged = parseDispatchLog(
+              await readFile(nodeFsPath(dispatchFiles.log), "utf8"),
+            );
+          } catch (cause) {
+            // The stand-in creates the log when it starts.
+            throw wrap("dispatch stand-in never started", cause);
+          }
+          turnCalls = logged.slice(seenCalls);
+          seenCalls = logged.length;
+          for (const call of turnCalls)
+            dispatchCalls.push({ session: session.id, call });
+        }
         turns.push({
           message: sent,
           ...(supplied?.size && { files: supplied }),
           ...(turnReceipts !== undefined && { receipts: turnReceipts }),
+          ...(turnCalls !== undefined && { dispatch: turnCalls }),
         });
 
         onPhase("subject evidence");
@@ -1946,6 +2024,7 @@ async function runSubjectSessions(params: {
     readerReceipts: withReader
       ? mergeReaderReceipts(conversationReceipts)
       : undefined,
+    ...(dispatchOptedIn && { dispatchCalls }),
     subjectResponse: Buffer.from(encodeByteString(transcript.join("\n\n"))),
     subjectCalls,
     subjectWarnings,
@@ -2008,6 +2087,7 @@ async function gradeWithRetries(params: {
       subjectCalls,
       subjectCases,
       readerReceipts,
+      dispatchCalls: standInCalls,
     },
     capture,
     workspace,
@@ -2045,6 +2125,7 @@ async function gradeWithRetries(params: {
       subjectWarnings,
       subjectCases,
       ...(readerReceipts && { readerReceipts }),
+      ...(standInCalls !== undefined && { dispatchCalls: standInCalls }),
       ...(retryNote !== undefined && { retryNote }),
       ...(capture && { capture: { directory, stage: capture } }),
       ...(workspace && { workspace }),

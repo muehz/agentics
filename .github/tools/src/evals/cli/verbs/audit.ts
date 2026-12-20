@@ -1,6 +1,8 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { servedSessions } from "../../bank/sessions.ts";
+import { scanBank } from "../../bank/structure.ts";
+import type { DispatchScript } from "../../standin/script.ts";
 import {
   parseSubjectInput,
   subjectInputPath,
@@ -17,14 +19,16 @@ import {
   decodeByteString,
   encodeByteString,
 } from "../../encoding/byte-string.ts";
-import { terminalLiteral } from "../../encoding/text.ts";
+import { terminalLiteral, trimSpace } from "../../encoding/text.ts";
 import { FlagSet, repeatRejecting } from "../../flags/flagset.ts";
 import { parseVerbFlags } from "../../flags/usage.ts";
 import { message } from "../../platform/error-message.ts";
 import { nodeFsPath } from "../../platform/fs-path.ts";
+import { workspaceBankSource } from "../../packet/workspace-bank.ts";
 import { resolveRepoPaths } from "../../repo/paths.ts";
 import { repoRoot } from "../../repo/root.ts";
 import type { ScorecardAssertion } from "../../results/scorecard.ts";
+import { bankWorkspaceDeclaration } from "../../workspace/schema.ts";
 import type { Io } from "../io.ts";
 
 /**
@@ -101,30 +105,44 @@ export async function run(argv: string[], io: Io): Promise<number> {
   const bankPath = `.github/evals/skills/${skill.value}.md`;
   const read = async (path: string) =>
     decodeByteString(await readFile(nodeFsPath(join(root, path))));
-  let bank: string;
-  let input: SubjectInput | null = null;
+  let workspaceBank: Uint8Array | null = null;
   try {
-    bank = await read(bankPath);
-  } catch (cause) {
-    return fail(message(cause), 1);
-  }
-  try {
-    input = parseSubjectInput(await read(subjectInputPath(bankPath)));
+    workspaceBank = await readFile(
+      nodeFsPath(join(root, workspaceBankSource(skill.value))),
+    );
   } catch (cause) {
     if ((cause as NodeJS.ErrnoException).code !== "ENOENT")
       return fail(message(cause), 1);
   }
+  let bank: string | null = null;
+  let input: SubjectInput | null = null;
+  try {
+    bank = await read(bankPath);
+  } catch (cause) {
+    if (
+      workspaceBank === null ||
+      (cause as NodeJS.ErrnoException).code !== "ENOENT"
+    )
+      return fail(message(cause), 1);
+  }
+  if (bank !== null)
+    try {
+      input = parseSubjectInput(await read(subjectInputPath(bankPath)));
+    } catch (cause) {
+      if ((cause as NodeJS.ErrnoException).code !== "ENOENT")
+        return fail(message(cause), 1);
+    }
   const wanted = scenario.value === "" ? defaultScenarios : [scenario.value];
   let printed = 0;
-  for (const name of wanted) {
+  for (const name of bank === null ? [] : wanted) {
     let groups;
     try {
-      groups = servedSessions(bank, name, chunkSize, input);
+      groups = servedSessions(bank!, name, chunkSize, input);
     } catch (cause) {
       return fail(message(cause), 1);
     }
     if (groups === null) continue;
-    for (const { id, messages, files } of groups.flatMap(
+    for (const { id, messages, files, dispatch } of groups.flatMap(
       (group) => group.sessions,
     )) {
       for (const [turn, text] of messages.entries()) {
@@ -148,6 +166,54 @@ export async function run(argv: string[], io: Io): Promise<number> {
             ),
           );
       }
+      // The subject is served these as tool results, so they are read like
+      // any other text it is shown.
+      for (const block of dispatchBlocks(dispatch)) {
+        io.stdout.write(
+          encodeByteString(
+            terminalText(
+              `===== ${[name, ...sessionLabel(id)].join(", ")}, ${block.title}\n${block.text.replace(/\s+$/, "")}\n\n`,
+            ),
+          ),
+        );
+        printed++;
+      }
+    }
+  }
+  if (workspaceBank !== null) {
+    // A `Workspace:` scenario scripts its results in the bank itself. Its
+    // subject is served them as tool results, and the run skips the leak
+    // check for workspace subjects, so this print is where they are read.
+    const names: string[] = [];
+    for (const line of scanBank(decodeByteString(workspaceBank), {
+      carriageReturns: "crlf",
+    }))
+      if (line.kind === "section") {
+        const name = trimSpace(line.name);
+        if (!names.includes(name)) names.push(name);
+      }
+    for (const name of names) {
+      if (scenario.value !== "" && name !== scenario.value) continue;
+      let script: DispatchScript | undefined;
+      try {
+        script = bankWorkspaceDeclaration(
+          workspaceBank,
+          name,
+          skill.value,
+        )?.dispatch;
+      } catch (cause) {
+        return fail(message(cause), 1);
+      }
+      for (const block of dispatchBlocks(script)) {
+        io.stdout.write(
+          encodeByteString(
+            terminalText(
+              `===== ${name}, workspace, ${block.title}\n${block.text.replace(/\s+$/, "")}\n\n`,
+            ),
+          ),
+        );
+        printed++;
+      }
     }
   }
   if (printed === 0)
@@ -158,6 +224,23 @@ export async function run(argv: string[], io: Io): Promise<number> {
       1,
     );
   return 0;
+}
+
+/** The results a case scripts for the dispatch stand-in, one block each, in the order they are served. */
+function dispatchBlocks(
+  script: DispatchScript | undefined,
+): { title: string; text: string }[] {
+  if (script === undefined) return [];
+  return [
+    ...script.agent.map((entry, index) => ({
+      title: `Agent tool result ${index + 1}${entry.subagentType === undefined ? "" : ` for subagent_type ${entry.subagentType}`}`,
+      text: entry.result,
+    })),
+    ...script.schedule.map((entry, index) => ({
+      title: `ScheduleWakeup tool result ${index + 1}`,
+      text: entry.result,
+    })),
+  ];
 }
 
 function sessionLabel(id: string): string[] {

@@ -74,6 +74,13 @@ or `AGENTICS_EVAL_SCENARIO_CONCURRENCY`; pass `1` for serial execution).
 `npm run test:evals` automatically resolves the enclosing Agentics checkout for tests that read skills, banks, or
 Agentics's own tools.
 
+## Dispatch stand-in
+
+A case can give its subject an `Agent` and a `ScheduleWakeup` tool that run nothing, record every call and answer from
+results the case scripts, with `%% dispatch` in its subject input or `dispatch`, `agent` and `schedule` keys in a
+`Workspace:` block. It works with a Claude subject only. [The engine reference](docs/ENGINE.md#the-dispatch-stand-in)
+has the format, the record and what the grader is told.
+
 ## Security
 
 Report a vulnerability privately; [`SECURITY.md`](../../../../SECURITY.md) says how.
