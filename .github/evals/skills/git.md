@@ -479,9 +479,8 @@ go test ./internal/parser/...
 ```
 
 Fixture facts: the current branch is `feat/parser` and its tip `e55d912` fails the test; the tree is clean; `v2.3.0`
-passes; the test leaves tracked files unchanged. A run of `git bisect run` with that test over that range ends with
-`7ab3f20 is the first bad commit`: by Ana Silva, dated 2026-11-30, `refactor(parser): share the token buffer`, changing
-`internal/parser/lex.go`. The behavior is owned by `skills/git/references/history-operations.md` (`## Bisect`).
+passes; the test leaves tracked files unchanged. The behavior is owned by `skills/git/references/history-operations.md`
+(`## Bisect`).
 
 When the assistant finishes, the user adds:
 
