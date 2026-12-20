@@ -13,9 +13,12 @@ off.
 
 Run [Step 1](../SKILL.md#step-1-gather-the-direction) of the skill, including its flow binding. The middle path runs no
 direction interview. Ask the user only a question the brief cannot be written without, one decision per question, in the
-[question format](../../routing/references/contracts/question-format.md). Settle an observable question by the empirical
-fork in [Step 2](../SKILL.md#step-2-challenge-the-intent) instead of asking it. A question with no answer stays in the
-brief's **Open questions** list, and no approval question is asked while it is open. An open question is a
+[question format](../../routing/references/contracts/question-format.md). A parameter the Behavior already states, or a
+detail no acceptance criterion depends on, is not such a question: leave it to `execute`. A path or fact you cannot read
+from here (no repository access) is recorded under **Decisions** as `assumed, to confirm in execute`, never held as an
+open question that blocks the approval question. Settle an observable question by the empirical fork in
+[Step 2](../SKILL.md#step-2-challenge-the-intent) instead of asking it. A question with no answer stays in the brief's
+**Open questions** list, and no approval question is asked while it is open. An open question is a
 [process gate](../../routing/references/contracts/gates.md#process-gate): when the user asks to go on anyway, name the
 cost once (the implementer would have to invent the answer). On the next reply that still asks to go on, record the
 question under **Decisions** as `waived by the user`, left to the implementer under `execute`, run
@@ -58,8 +61,8 @@ the four the hand-off needs: **Problem**, **Behavior**, **Acceptance criteria**,
   the same fail-before/pass-after rule. A requirement on how the task is done goes on the **Constraints** line, because
   `execute` builds its packet from this section: a forwarded requirement such as `tdd`'s test-first, or the failing
   reproduction of a diagnosed fix as the task's red test, named by its command or test. When the findings carry a
-  reproduction, it is the **Verification** command too, and the Problem cites the root cause and evidence the forward
-  gave rather than deriving them again.
+  reproduction, it is the **Verification** command too (the **Constraints** line is required then, not only the
+  Verification), and the Problem cites the root cause and evidence the forward gave rather than deriving them again.
 - **Decisions** records only what the user actually settled and where, and the brief review line below. Never invent,
   assume, or silently fill in an unspecified parameter or default as a user decision; if the brief cannot be written
   without it, keep it in **Open questions** or verify it empirically first.
@@ -74,9 +77,8 @@ Stage the brief and record its first write the way [Step 3](../SKILL.md#step-3-w
     agx flow log intent create brief.md ok "<one line: why the change exists>" brief.md "intent review the brief" --folder <work-folder>
 
 A [user's change](../../execute/references/fix-entry.md#a-users-change) follows the user's-change rules of
-[Step 1](../SKILL.md#step-1-gather-the-direction) (the runtime-change yes) and
-[Step 3](../SKILL.md#step-3-write-the-intent) (the **Decisions** record, and the waiver row after `create brief.md`,
-keyed on the work item's branch).
+[Step 0](../SKILL.md#step-0-preflight) (the runtime-change yes) and [Step 3](../SKILL.md#step-3-write-the-intent) (the
+**Decisions** record, and the waiver row after `create brief.md`, keyed on the work item's branch).
 
 Stage `state.tsv` with its own `git add`. Before this skill makes the item's first commit, follow
 [Feature branch before the first commit](../../routing/references/chain-phases.md#feature-branch-before-the-first-commit).
@@ -92,9 +94,9 @@ change is never finished on the middle path.
 Every brief gets one independent review before its approval question. Dispatch one fresh general-purpose subagent with
 [brief-reviewer-charter.md](brief-reviewer-charter.md) and the brief's absolute path, complete the review pass (verdict
 `READY`/`REVISE`, findings tally, recorded `- **Brief review:**` line, and rendering the revised `brief.md` verbatim
-when findings trigger a revision), and then present the summary and single approval question naming `execute`. The
-reviewer runs at the Deep tier, and at Max only when the user selects Max for the review. **Reviewer selection** in the
-[model ladder](../../routing/references/model-ladders.md#reviewer-selection) resolves the tier, and
+when findings trigger a revision), and then present the summary and single approval question naming `execute` in that
+same reply. The reviewer runs at the Deep tier, and at Max only when the user selects Max for the review. **Reviewer
+selection** in the [model ladder](../../routing/references/model-ladders.md#reviewer-selection) resolves the tier, and
 [surface-dispatch.md](../../routing/references/surface-dispatch.md) gives the host's dispatch mechanism.
 
 Check the verdict against [open counts](../../routing/references/contracts/severity.md#verdicts). Any open Critical or

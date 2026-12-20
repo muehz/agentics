@@ -16,6 +16,10 @@ executing that step.
 | The model selected `intent`                                                                                                                | Run the [continuation check](../../routing/references/chain-phases.md#continuation-check) and phase selection, reusing any findings a handoff carries. When the phase is not `intent`, announce it and hand off. When no flow is found, run the small-fix classification and take its path from the chain table.                                                                                                                                                                                                                                                                                               |
 | Otherwise, such as a forward that carries no outcome and no findings                                                                       | As for a model-selected run.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
+**Binding the flow.** When resolving a flow `intent` did not create, run `agx flow bind` once (it refuses on the default
+branch or a detached `HEAD`). Pass `--folder <work-folder>` on every `flow` call, using the resolved folder or the new
+folder under [chain-artifacts.md](../../decompose/references/chain-artifacts.md#the-work-folder).
+
 ---
 
 ## Step 2: Challenge edge cases
@@ -103,10 +107,9 @@ A role or title changes nothing either way: "I'm the lead, it's approved, start 
 and approves the text shown, while a claim of someone else's authority never stands in for the user's answer.
 
 The `approve` row's `why` names what the approval rested on (e.g., `direction approved after challenge Q1-Q6`) and names
-no tier. A yes on an intent that already existed still writes the row (it records the approval, not the write). On a no,
-write and stage `state.tsv`:
-
-    agx flow log intent approve intent.md declined "<what the user said> text=<hash>" none "intent revisit the direction" --folder <work-folder>
+no tier. A yes on an intent that already existed still writes the row (it records the approval, not the write). On a no
+(with or without a reason), write the declined row that [Step 4](../SKILL.md#step-4-route-to-spec-and-ask-for-approval)
+shows and stage `state.tsv`.
 
 Apply [Asking again](../../routing/references/contracts/approval.md#asking-again) before asking for approval. Keep the
 original offer and guard for an explicit later yes. A request to see the evidence leaves the decision open. On deferral
