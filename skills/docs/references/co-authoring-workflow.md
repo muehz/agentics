@@ -80,10 +80,9 @@ Create the initial document with all section headers.
 
 ### Step 1: draft every section
 
-Draft each section directly from the Stage 1 context. Every sentence must trace to something the user said or a file you
-read. A sentence that adds a mechanism, a timing, an effect, or a follow-up step the user never stated is an invention,
-even when it sounds likely: write `[open: <what's missing>]` there instead. Do not pause to ask. Write each section as a
-targeted edit with your surface's `str_replace` / `Edit` equivalent. Never reprint the file.
+Draft each section directly from the Stage 1 context. Trace each claim to the user's statements or an inspected file or
+reference. Write `[open: <what's missing>]` for unsupported claims, even plausible ones. Do not pause to ask. Write each
+section as a targeted edit with your surface's `str_replace` / `Edit` equivalent. Never reprint the file.
 
 ### Step 2: one full-draft review
 
