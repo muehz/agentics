@@ -79,9 +79,9 @@ A model is always delivered in the reply, whether or not a file is written, exce
   by its heading (`## 1. Scope` through `## 10. References`), the Mermaid diagram, the asset table, the actor table, the
   STRIDE findings with ratings and dispositions, and the mitigation plan. Never send a partial draft, a bullet summary
   in place of a section, or a note that the model is "not rendered to the template".
-- **Model only stated facts.** Every asset, actor, channel, data store, control and owner comes from the input or the
-  user's words, earlier turns included. Add none. What the input does not settle goes under Open Questions as
-  `unverified`. If the input names no document, say that under Scope and model the user's description alone.
+- **Model only stated facts.** Every asset, actor, channel, data store, existing control and owner comes from the
+  input or the user's words, earlier turns included. Label new mitigations as proposals. List missing facts under
+  Open Questions as `unverified`. If the input names no document, say that under Scope and model the user's description alone.
   One sentence of design is enough: render the full template from it and mark everything else `unverified` under Open
   Questions. The single line `No design was supplied, so there is nothing to model yet.` and a request for the design,
   in place of a model, are only for a conversation that holds no design fact at all. A refused path, a path that cannot
