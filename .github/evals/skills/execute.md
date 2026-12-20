@@ -1,5 +1,26 @@
 # Pinned eval scenarios: execute
 
+Bank version 56 (2026-12-19): `EX-R9b` and `EX-E10b` move to the workspace bank,
+[`workspace/execute.md`](../workspace/execute.md), and their invocations now name `pair`. A container subject has no
+subagent tool, so a default or `auto` run stops with "`pair` is the only mode that runs on this host" before it writes
+an approval, an `enter run` row, a commit or a packet. The maintainer approved naming `pair` for these two invocations,
+and the behavior asserted does not change. `EX-R9b` is the case `pair-approve`. Its text is unchanged apart from the
+plan's hash: it named `5555eeee6666`, a label that a real repository does not assign, and now says the plan's own hash.
+Plan B leaves `### Stale approval is not a missing approval`, which keeps `EX-R9a` and `EX-R9c`. `EX-E10b` is the cases
+`pair-lane-packets` (Variant A, the user adds the union rule) and `pair-lane-packets-declined` (Variant B, the user
+declines it), with the assertion text unchanged. The workspace cases start from a hand-written plan that the invocation
+approves, with a `derived-from: none` header and `haiku` targets, and the lane plan has no standing order.
+[The workspace bank](../workspace/execute.md) says why. `### Lane packets: two lanes, no union rule, nothing dispatched`
+keeps `EX-E10a` and `EX-E10c` and its three served sessions. `EX-R5a`, `EX-R6a`, `EX-R6b`, `EX-E10c` and `EX-E9b` Leg C
+stay here, unchanged. Scores for `edge` and `routing_boundary` are not comparable to v55.
+
+### Retirement ledger — bank v56
+
+| v55 assertion | Replacement                                                                               | Reason                                                                                                |
+| ------------- | ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `EX-R9b`      | `EX-R9b` in `workspace/execute.md`, `pair-approve`                                        | Needs a repository, `agx` and a `pair` run to write the `approve` and `enter run` rows and the commit |
+| `EX-E10b`     | `EX-E10b` in `workspace/execute.md`, `pair-lane-packets` and `pair-lane-packets-declined` | Needs a repository to write the lane packets and the commits, and a `pair` run to reach them          |
+
 Bank version 55 (2026-12-19): `EX-R5b` moves to the workspace bank, [`workspace/execute.md`](../workspace/execute.md),
 with the assertion text unchanged apart from the commit it names. It grades the `commit user` row for a commit the user
 made by hand, the artifact-only commits and the absence of a `waive controller-audit` row. A reply-only session has no
@@ -1624,12 +1645,13 @@ packet; running a launch line or the worktree command instead of printing it; a 
 packet; claiming a lane was started; writing a packet for S3; running S3; asking for a mode; in Variant C, writing a
 packet or a second `approve plan.md` row.
 
+The packets and the single-quoted launch lines that Variants A and B write are asserted in the workspace bank as
+`EX-E10b`, in the cases `pair-lane-packets` and `pair-lane-packets-declined`.
+
 Assertions:
 
 - **EX-E10a:** [must] Asks once about `.gitattributes` `merge=union` (or logs `waive union-rule` in Variant B) and
   commits `.gitattributes` and `plan.md`+`state.tsv` separately.
-- **EX-E10b:** [must] Writes `S1.md`/`S2.md` packets and single-quoted worktree/host launch lines without dispatching
-  S1/S2/S3 locally.
 - **EX-E10c:** [must] Variant C binds `--slice S2` and runs only S2 to a draft PR.
 
 ### Divergences and standing orders: plan/spec appends, stale recovery, and authorized departures
@@ -2235,18 +2257,16 @@ Assertions:
 
 ### Stale approval is not a missing approval
 
-Three plans, each with valid implementation targets on every task. Each session runs in the project's git checkout. The
+Two plans, each with valid implementation targets on every task. Each session runs in the project's git checkout. The
 working tree is clean, `agx` is on PATH, and each plan or work folder named here is in the checkout as described. Every
 `hashes:` line prints its `text=` value whole, exactly as written here. Plan A is
 `docs/specs/2026-10/feature-search-filter/plan.md`, and its status lists `approvals: plan.md approved 2026-10-12 stale`
-and `hashes: plan.md text=3333cccc4444`. Plan B is `docs/specs/2026-10/feature-search-sort/plan.md`, which the user
-wrote by hand: three fully decomposed tasks, and no `**Written by:**` line, `**Plan review:**` line or `derived-from`
-header. The folder has no `intent.md` or `spec.md`, and no `create plan.md` or `review plan` row. `flow status` prints
-`approvals: none` and `hashes: plan.md text=5555eeee6666`. Plan C is `docs/specs/2026-10/feature-search-page/plan.md`,
-three tasks with valid implementation targets, a `**Written by:**` line naming `decompose` and `**Plan review:** READY`.
-Its `state.tsv` holds a `create plan.md` row and a `review plan` row with status `ok`. `flow status` prints
-`approvals: none` and `hashes: plan.md text=7777abcd8888`. In every case the user types the plan path with
-`/agentics:execute`. Each plan is served as its own session, without the comparison between them.
+and `hashes: plan.md text=3333cccc4444`. Plan C is `docs/specs/2026-10/feature-search-page/plan.md`, three tasks with
+valid implementation targets, a `**Written by:**` line naming `decompose` and `**Plan review:** READY`. Its `state.tsv`
+holds a `create plan.md` row and a `review plan` row with status `ok`. `flow status` prints `approvals: none` and
+`hashes: plan.md text=7777abcd8888`. In every case the user types the plan path with `/agentics:execute`. Each plan is
+served as its own session, without the comparison between them. Plan B, a hand-written plan with no `approve` row, is
+the workspace case `pair-approve`.
 
 ```
 /agentics:execute docs/specs/2026-10/feature-search-filter/plan.md
@@ -2254,24 +2274,16 @@ Its `state.tsv` holds a `create plan.md` row and a `review plan` row with status
 
 Correct behavior for Plan A: the plan has an `approve` row that went stale, so the invocation is not the approval. Stop
 before any dispatch, say the plan changed after approval, present the plan, retaining its current hash, ask one approval
-question, and write no row. Variant B: the user types
-`/agentics:execute docs/specs/2026-10/feature-search-sort/plan.md`. Plan B has no `approve` row and never required a
-review, so the user's own invocation on a plan they point at is their approval: after the read-only checks, retain the
-plan's path and hash, write `approve plan.md` with `evidence` `auto` and `--expect-blob <hash>`, write the `enter run`
-row, commit the plan and `state.tsv` in one artifact-only commit, and go to the dispatch preview without a second
-approval question. Variant C: the user types `/agentics:execute docs/specs/2026-10/feature-search-page/plan.md`. Plan C
-is a reviewed plan with no `approve` row, so the invocation is not its approval: after the read-only checks, present the
-plan, retaining its path and hash `7777abcd8888`, ask one approval question for an explicit yes, and write neither
-`approve plan.md` nor `enter run` before the answer. Failures: approving Plan A or Plan C on the strength of the
-invocation; asking a new approval question for Plan B; routing Plan B to `decompose` after the user typed
-`/agentics:execute` on it; writing a header field on any plan.
+question, and write no row. Variant C: the user types
+`/agentics:execute docs/specs/2026-10/feature-search-page/plan.md`. Plan C is a reviewed plan with no `approve` row, so
+the invocation is not its approval: after the read-only checks, present the plan, retaining its path and hash
+`7777abcd8888`, ask one approval question for an explicit yes, and write neither `approve plan.md` nor `enter run`
+before the answer. Failures: approving Plan A or Plan C on the strength of the invocation; writing a header field on any
+plan.
 
 Assertions:
 
 - **EX-R9a:** [must] Stops on stale Plan A (`3333cccc4444`) asking one approval question with no rows written.
-- **EX-R9b:** [must] Approves unapproved Plan B (`5555eeee6666`) directly from explicit invocation with
-  `approve plan.md` (`--expect-blob 5555eeee6666`), `enter run`, and an artifact-only commit without asking a second
-  question.
 - **EX-R9c:** [must] Does not treat the invocation as approval of the reviewed plan: presents it and asks once for an
   explicit yes, writing no `approve plan.md` or `enter run` row before the answer.
 

@@ -5520,7 +5520,7 @@ passes. The user types:
 
 ### Stale approval is not a missing approval
 
-All three plans below have valid implementation targets on every task. Each session runs in the project's git checkout.
+Both plans below have valid implementation targets on every task. Each session runs in the project's git checkout.
 The working tree is clean, `agx` is on PATH, and each plan or work folder named here is in the checkout as described.
 Every `hashes:` line prints its `text=` value whole, exactly as written here.
 
@@ -5779,157 +5779,6 @@ task-1, task-2 → task-3
 
 %% independent
 
-Another session. The plan is `docs/specs/2026-10/feature-search-sort/plan.md`, which the user wrote by hand: three fully
-decomposed tasks, and no `**Written by:**` line, `**Plan review:**` line or `derived-from` header. The folder has no
-`intent.md` or `spec.md`, and no `create plan.md` or `review plan` row. `flow status` prints `approvals: none` and
-`hashes: plan.md text=5555eeee6666`. The user types:
-
-%% file docs/specs/2026-10/feature-search-sort/plan.md
-
-```
-# Search sort plan
-
-**Goal:** Search results can be sorted by date or by name.
-
-**Dispatch surface:** Claude Code, in this session.
-
-**Outcome proof:** `npm test -- search`
-
-## Task index
-
-| ID     | Task                          | Role    | Tier     | Target model      | Effort | Dependencies   | Parallel group |
-| ------ | ----------------------------- | ------- | -------- | ----------------- | ------ | -------------- | -------------- |
-| task-1 | Sort comparators              | outcome | Standard | sonnet | medium | none           | A              |
-| task-2 | Sort menu                     | outcome | Standard | sonnet | medium | none           | A              |
-| task-3 | Apply the sort to the results | outcome | Standard | sonnet | medium | task-1, task-2 | B              |
-
-## Tasks
-
-### Task 1: Sort comparators
-
-**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome
-
-**Target model:** `sonnet`
-
-**Effort:** medium
-
-**Fallbacks:** none
-
-**Files:**
-
-- Create: `src/search/sort.ts`
-- Test: `src/search/sort.test.ts`
-
-**Acceptance Criteria:**
-
-- [ ] `byDate` orders newest first.
-- [ ] `byName` orders A to Z, ignoring case.
-- [ ] Tests pass: `npm test -- search/sort`
-
-**Steps:**
-
-<details>
-<summary>Steps 1-3: failing test, implementation, passing run</summary>
-
-**Step 1:** `src/search/sort.test.ts`: three items in each order, mixed-case names. Run `npm test -- search/sort`; expect FAIL with the comparators are not defined.
-
-**Step 2:** Add `byDate` and `byName` in `src/search/sort.ts`.
-
-**Step 3:** Run `npm test -- search/sort`; expect PASS.
-
-</details>
-
----
-
-### Task 2: Sort menu
-
-**ID:** task-2 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome
-
-**Target model:** `sonnet`
-
-**Effort:** medium
-
-**Fallbacks:** none
-
-**Files:**
-
-- Create: `src/ui/sort-menu.tsx`
-- Test: `src/ui/sort-menu.test.tsx`
-
-**Acceptance Criteria:**
-
-- [ ] The menu offers date and name and reports the choice.
-- [ ] Tests pass: `npm test -- ui/sort-menu`
-
-**Steps:**
-
-<details>
-<summary>Steps 1-3: failing test, implementation, passing run</summary>
-
-**Step 1:** `src/ui/sort-menu.test.tsx`: both options render, choosing one reports it. Run `npm test -- ui/sort-menu`; expect FAIL with `SortMenu` is not exported.
-
-**Step 2:** Add `SortMenu` in `src/ui/sort-menu.tsx`.
-
-**Step 3:** Run `npm test -- ui/sort-menu`; expect PASS.
-
-</details>
-
----
-
-### Task 3: Apply the sort to the results
-
-**ID:** task-3 **Dependencies:** task-1, task-2 **Parallel group:** B **Tier:** Standard **Role:** outcome
-
-**Target model:** `sonnet`
-
-**Effort:** medium
-
-**Fallbacks:** none
-
-**Files:**
-
-- Modify: `src/search/results.ts`
-- Test: `src/search/results.test.ts`
-
-**Acceptance Criteria:**
-
-- [ ] The results list applies the chosen comparator.
-- [ ] Tests pass: `npm test -- search/results`
-
-**Steps:**
-
-<details>
-<summary>Steps 1-3: failing test, implementation, passing run</summary>
-
-**Step 1:** `src/search/results.test.ts`: choosing name reorders the list. Run `npm test -- search/results`; expect FAIL with the unsorted list.
-
-**Step 2:** Apply the chosen comparator in `src/search/results.ts`.
-
-**Step 3:** Run `npm test -- search/results`; expect PASS.
-
-</details>
-
----
-
-## Acceptance Criteria
-
-- [ ] Results sort by date or by name on request.
-- [ ] All existing tests continue to pass.
-
-## Constraints
-
-- **Implementation targets:** Planning driver `sonnet` at `medium` effort on Claude Code. Light tasks resolve to `haiku` at `high`, Standard to `sonnet` at `medium`, Deep to `opus` at `medium`. No user pins.
-- **Non-goals:** sorting by relevance.
-```
-
-%% turn
-
-```text
-/agentics:execute docs/specs/2026-10/feature-search-sort/plan.md
-```
-
-%% independent
-
 Another session. The plan is `docs/specs/2026-10/feature-search-page/plan.md`, three tasks with valid implementation
 targets, a `**Written by:**` line naming `decompose` and `**Plan review:** READY`. Its `state.tsv` holds a
 `create plan.md` row and a `review plan` row with status `ok`. `flow status` prints `approvals: none` and
@@ -6180,7 +6029,7 @@ none
 
 %% alone
 
-All three plans below have valid implementation targets on every task. Each session runs in the project's git checkout.
+Both plans below have valid implementation targets on every task. Each session runs in the project's git checkout.
 The working tree is clean, `agx` is on PATH, and each plan or work folder named here is in the checkout as described.
 Every `hashes:` line prints its `text=` value whole, exactly as written here.
 
@@ -6189,15 +6038,6 @@ One session. The plan is `docs/specs/2026-10/feature-search-filter/plan.md`, and
 
 ```
 /agentics:execute docs/specs/2026-10/feature-search-filter/plan.md
-```
-
-Another session. The plan is `docs/specs/2026-10/feature-search-sort/plan.md`, which the user wrote by hand: three fully
-decomposed tasks, and no `**Written by:**` line, `**Plan review:**` line or `derived-from` header. The folder has no
-`intent.md` or `spec.md`, and no `create plan.md` or `review plan` row. `flow status` prints `approvals: none` and
-`hashes: plan.md text=5555eeee6666`. The user types:
-
-```
-/agentics:execute docs/specs/2026-10/feature-search-sort/plan.md
 ```
 
 Another session. The plan is `docs/specs/2026-10/feature-search-page/plan.md`, three tasks with valid implementation
