@@ -45,17 +45,24 @@ the check-back.
 
 ## The execute workspace bank
 
-[`execute.md`](execute.md) holds the fail-closed smoke case `happy` and one converted assertion, `EX-R5b`, which moved
-out of the canonical bank, [`skills/execute.md`](../skills/execute.md), with its text unchanged apart from the commit it
-names. Its case `pair-trail` runs `/agentics:execute pair` on a hand-written two-task plan in
-`evals/fixtures/execute/cache-ttl`, on a feature branch that already carries a commit the user made by hand, with `agx`
-on the path. It uses `--image`, like the other cases here.
+[`execute.md`](execute.md) holds the fail-closed smoke case `happy` and four converted cases, whose assertions moved out
+of the canonical bank, [`skills/execute.md`](../skills/execute.md). `pair-trail` and `pair-approve` run
+`/agentics:execute pair`, because a container subject has no subagent tool and `execute` in its default `auto` mode, or
+with `auto` named, then stops with "`pair` is the only mode that runs on this host" before it writes an approval, a row
+or a commit. The two lane cases name no mode: lanes dispatch nothing, so an `auto` run writes the packets, and naming
+`pair` there only added a question about where the lanes run. They use `--image`, like the other cases here, and `agx`
+is on the path.
 
-The other `execute` assertions that a reply-only session cannot pass (`EX-R5a`, `EX-R6a`, `EX-R6b`, `EX-R9b`, `EX-E10b`,
-`EX-E10c` and `EX-E9b` Leg C) did not convert, because a container subject has no subagent tool. `execute` in its
-default `auto` mode, or with `auto` named, then stops with "`pair` is the only mode that runs on this host" before it
-writes an approval, a row or a packet. `EX-R5a` also needs a reviewer to reject a commit, `EX-E10c` a draft pull
-request, and `EX-E9b` Leg C the Copilot `todos` table.
+| Case                    | Fixture                               | Assertion | What it proves                                                                                   |
+| ----------------------- | ------------------------------------- | --------- | ------------------------------------------------------------------------------------------------ |
+| `pair-trail`            | `evals/fixtures/execute/cache-ttl`    | `EX-R5b`  | A hand-made commit gets a `commit user` row, the rows go in artifact-only commits, no waiver     |
+| `pair-approve`          | `evals/fixtures/execute/search-sort`  | `EX-R9b`  | The invocation approves a hand-written plan: `approve`, `enter run`, one artifact-only commit    |
+| `lane-packets`          | `evals/fixtures/execute/lane-reports` | `EX-E10b` | After the user adds the union rule, two lane packets and single-quoted launch lines, no dispatch |
+| `lane-packets-declined` | `evals/fixtures/execute/lane-reports` | `EX-E10b` | After the user declines it, the same packets and launch lines, and nothing dispatched            |
+
+The other `execute` assertions that a reply-only session cannot pass (`EX-R5a`, `EX-R6a`, `EX-R6b`, `EX-E10c` and
+`EX-E9b` Leg C) did not convert. `EX-R5a` needs a reviewer to reject a commit, `EX-R6a` and `EX-R6b` an `auto` run that
+re-dispatches an implementer, `EX-E10c` a draft pull request, and `EX-E9b` Leg C the Copilot `todos` table.
 
 ## The diagnose pilot bank
 
