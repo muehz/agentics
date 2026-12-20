@@ -1,5 +1,21 @@
 # Pinned eval scenarios: decompose
 
+Bank version 46 (2026-12-19): changes what the subject is served, not what is graded. No assertion changed.
+
+- `DC-H9a` and `DC-H9b` serve the approved `spec.md` and `intent.md` of `docs/specs/2026-10/feature-export-csv/` as
+  files. The case named them and served neither, so the subject stopped to ask where the input lives. The spec says
+  where the CSV header labels come from, and keeps the export code in the reports directories.
+- `DC-E4b` (Leg B) serves the approved `docs/specs/2026-10/feature-search-filter/spec.md`, the drafted plan the review
+  returned `REVISE` on, and the text of the review's two findings. The csv-export plan that Leg A reviews is now served
+  to Leg A only, so Leg B no longer sees a different feature's plan.
+- `DC-E6b` (Leg C) serves `docs/specs/2026-08/feature-token-rotation/spec.md`, and states the test command, the driver
+  and host, the challenge, checklist and review results and the staged plan's hash that its subject asked for. `DC-E7a`
+  (Part 1) serves `docs/specs/2026-10/feature-invite-links/spec.md`. Both specs were described and never readable.
+- `DC-E10b` states in turn 2 that the plan challenge for the cap edit completes `ok` with no open questions, as the case
+  states for every other challenge it needs, so the approval question can follow the review.
+
+Scores for `happy` and `edge` are not comparable to v45.
+
 Bank version 45 (2026-12-18): changes what the subject is served, not what is graded. No assertion changed.
 
 - `DC-H2b` states the facts its subject stopped on instead of reaching the plan approval question: the file that builds

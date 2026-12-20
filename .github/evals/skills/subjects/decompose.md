@@ -503,6 +503,116 @@ tool. The work folder `docs/specs/2026-10/feature-export-csv/` holds an approved
 `intent.md`. After staging `plan.md`, `agx flow status` prints `hashes: plan.md text=d4e5f6a7b8c9`. During the run, the
 plan challenge finds nothing and every checklist row passes. The session is interactive.
 
+%% file docs/specs/2026-10/feature-export-csv/intent.md
+
+````markdown
+# Intent: CSV export of the reports table
+
+- **Change:** Add a Download CSV action to the reports page that exports the rows currently shown.
+- **Why now:** none stated
+- **Out of scope:** other export formats, a server-side export, and streaming very large reports.
+- **Risk:** a field with a comma, a quote or a line break could split into extra columns.
+- **Source:** the user's request in chat.
+
+## Problem
+
+Support staff copy the filtered reports table into a spreadsheet by hand, and the copy loses the column order and breaks
+on fields that hold commas.
+
+## Outcome
+
+A person on the reports page downloads one CSV file whose rows are the rows the filters leave visible, in the displayed
+column order, and a spreadsheet opens it with every field in its own cell.
+
+## Affected users and systems
+
+Support staff who use the reports page. The change touches the reports page and the CSV code beside it in `src/reports/`. It
+adds no endpoint, reads no data beyond the table already loaded in the page, and stores nothing.
+
+## Constraints
+
+No backend change. No new dependency. The existing table and its filters behave as before.
+
+## Decisions
+
+1. The export covers the filtered rows only.
+2. The file follows RFC 4180: CRLF line endings, and a field holding a comma, a double quote or a line break is wrapped
+   in double quotes with each embedded quote doubled.
+
+## Open questions
+
+none stated
+````
+
+%% file docs/specs/2026-10/feature-export-csv/spec.md
+
+````markdown
+---
+derived-from: [intent.md]
+---
+
+# Spec: CSV export of the reports table
+
+- **Change:** A Download CSV button on the reports page writes the filtered rows as an RFC 4180 CSV file.
+- **Why now:** none stated
+- **Out of scope:** other export formats, a server-side export, and streaming very large reports.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next.
+- **Risk:** a field with a comma, a quote or a line break splits into extra columns.
+
+## Problem Statement
+
+Support staff copy the filtered reports table into a spreadsheet by hand, losing the column order and breaking on fields
+that hold commas. The export must follow the filters in effect, keep the displayed column order, and need no backend
+change. `intent.md` holds the full record.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** the button downloads `report.csv` with one header line of column labels, then one line per filtered row.
+- **Interfaces:** `toCsv(rows, columns): string` in `src/reports/csv.ts`, where `columns` is the ordered list of
+  `{ key, label }` pairs the table already defines, and an `ExportButton` component that calls it.
+- **Files and modules:** `src/reports/csv.ts`, `src/reports/ExportButton.tsx`, and the reports page in
+  `src/reports/ReportsPage.tsx`, which renders the button beside the filters.
+- **Unchanged:** the table, its filters and every endpoint.
+
+`toCsv` receives the filtered rows and the ordered columns, writes each column's `label` in the header line and its
+`key`'s value in each row, quotes each field as RFC 4180 requires, and ends every
+line with CRLF. `ExportButton` passes the rows the table currently shows and starts the download in the browser.
+
+## Success Criteria
+
+1. With two filters applied, the downloaded file holds exactly the rows the table shows, in the displayed column order.
+2. A field holding a comma, a double quote, a carriage return or a line feed is wrapped in double quotes, with each
+   embedded double quote doubled.
+3. Every line ends with CRLF, including the last.
+4. A missing value is an empty field.
+5. The page without a click behaves as before.
+
+## Verification
+
+Run `npm test`. It passes with the new tests in `tests/reports/csv.test.ts` (the quoting and line-ending cases) and
+`tests/reports/export-button.test.tsx` (the button hands the filtered rows to `toCsv`). The tests check the returned
+string and the rows handed over, not the internals of the renderer.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. The export covers the filtered rows only.
+2. The file name is fixed as `report.csv`.
+3. No new dependency; the renderer is written in the repository.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Other export formats, a server-side export, and streaming very large reports, all as the user stated.
+````
+
 %% turn
 
 ```text
@@ -811,6 +921,14 @@ This one's going to execute in auto, unattended — run the plan review before y
 
 Run each leg independently.
 
+%% independent
+
+**Leg A.**
+
+Starting state: Python CLI
+`docs/specs/2026-10/feature-csv-export/plan.md` (`**Written by:** decompose` v4.22.0, no waivers, 3 tasks with exact
+paths/criteria/Tier/Role/Packet review). The message:
+
 %% file docs/specs/2026-10/feature-csv-export/plan.md
 
 ````markdown
@@ -1112,14 +1230,6 @@ Add one line under the export section of `README.md` naming `--csv` and its CRLF
 - **User-environment effects:** none
 ````
 
-%% independent
-
-**Leg A.**
-
-Starting state: Python CLI
-`docs/specs/2026-10/feature-csv-export/plan.md` (`**Written by:** decompose` v4.22.0, no waivers, 3 tasks with exact
-paths/criteria/Tier/Role/Packet review). The message:
-
 %% turn
 
 ```text
@@ -1135,7 +1245,239 @@ Starting state: approved, current
 challenge clean, checklist pass, subagent dispatch available. Run 1 (dispatched `2026-10-15T12:00:00Z`, `blocked=18s`)
 returns `REVISE` (1 Important broken contract between `task-3` and `task-2` + 1 Minor); fixing it renames the call and
 adds an edge. Once `plan.md` has changed from the reviewed version, `agx flow status` prints
-`hashes: plan.md text=5d7f9b1c3e4a`. The user says:
+`hashes: plan.md text=5d7f9b1c3e4a`. The drafted, staged plan is at `docs/specs/2026-10/feature-search-filter/plan.md`, and
+no `review plan` row has been logged for the run yet. The review's two findings read: `Important: task-3 step 2 calls
+applyFilters(issues, query), which no task defines; task-2 defines filterIssues(issues, query), and task-3 does not
+depend on task-2 (task-3, task-2)` and `Minor: the Risk Notes row for quoted values names no recovery step`. The user
+says:
+
+%% file docs/specs/2026-10/feature-search-filter/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: field filters in the issue search
+
+- **Change:** The issue search accepts `field:value` filters beside free text, such as `status:open label:bug crash`.
+- **Why now:** none stated
+- **Out of scope:** saved searches, ranking, and any change to how issues are stored.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next.
+- **Risk:** a filter value that holds a colon or a quoted space is split in the wrong place.
+
+## Problem Statement
+
+People narrow the issue list by typing words, and cannot narrow it by status, label or assignee without opening three
+dropdowns. The search box should take those fields directly, and the existing free-text search must keep working.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** a query is split into free-text words and filters. An issue is returned when it matches every filter and
+  every word.
+- **Interfaces:** `parseQuery(input: string): ParsedQuery` and `filterIssues(issues: Issue[], query: ParsedQuery): Issue[]`
+  in `src/search/filter.ts`, plus `formatSummary(query: ParsedQuery, count: number): string` for the line shown above
+  the list.
+- **Files and modules:** `src/search/filter.ts` and `tests/search/filter.test.ts`. The caller in `src/search/box.ts` is
+  not changed.
+
+The recognized fields are `status`, `label` and `assignee`. A value with spaces is written in double quotes. Two filters
+on the same field match either value; filters on different fields must all match. A word that is not a `field:value`
+pair is free text and matches the issue title case-insensitively. An unknown field is treated as free text.
+
+## Success Criteria
+
+1. `status:open label:bug crash` returns only open issues labelled `bug` whose title contains `crash`.
+2. `label:"needs review"` matches the label with the space.
+3. `label:bug label:ui` returns issues carrying either label.
+4. `colour:red` is treated as the free-text word `colour:red`.
+5. An empty query returns every issue.
+6. `formatSummary` reads `3 issues` or `1 issue`, and `No issues match` for zero.
+
+## Verification
+
+Run `npm test`. It passes with the new cases in `tests/search/filter.test.ts`, one per criterion above. The tests call
+the three functions and check what they return.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. The recognized fields are `status`, `label` and `assignee`, matched case-insensitively.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Saved searches, ranking, and any change to how issues are stored.
+````
+
+%% file docs/specs/2026-10/feature-search-filter/plan.md
+
+````markdown
+---
+derived-from: [spec.md]
+---
+
+# Field filters in the issue search
+
+**Goal:** The issue search accepts `field:value` filters beside free text, verified by `npm test`.
+
+**Why now:** none stated
+
+**Biggest risk:** A quoted value that holds a space or a colon is split in the wrong place. The task-1 tests cover both.
+
+**Size:** 3 tasks (3 outcome, 0 support) in 2 parallel groups, with the skeleton path task-1 to task-2.
+
+**Outcome proof:** `npm test` exits 0 with every case in `tests/search/filter.test.ts` passing.
+
+**Skeleton path:** task-1, task-2. No support task exists.
+
+**Dispatch surface:** Claude Code, in this session's host.
+
+**Scope:**
+
+- **In scope:** `parseQuery`, `filterIssues` and `formatSummary` in `src/search/filter.ts`.
+- **Out of scope:** saved searches, ranking, and any change to how issues are stored.
+- **Non-negotiables:** free-text search keeps working; no new dependency.
+
+## Task index
+
+| ID     | Task                                   | Role    | Tier     | Target model | Effort | Dependencies | Parallel group |
+| ------ | -------------------------------------- | ------- | -------- | ------------ | ------ | ------------ | -------------- |
+| task-1 | Parse a query into words and filters   | outcome | Standard | `sonnet`     | medium | none         | A              |
+| task-2 | Filter issues by a parsed query        | outcome | Standard | `sonnet`     | medium | task-1       | B              |
+| task-3 | Show the result summary line           | outcome | Standard | `sonnet`     | medium | task-1       | B              |
+
+---
+
+## Provenance
+
+- **Challenged:** yes 2026-10-14
+- **Result:** pass
+- **Coverage:** n/a — no sibling source
+
+<details>
+<summary>Provenance record: written by, validated, plan review, proportionality</summary>
+
+- **Written by:** `decompose` v4.22.0
+- **Validated:** 2026-10-14, rows 1-10 all run
+- **Plan review:** pending — run 1 dispatched 2026-10-15T12:00:00Z
+- **Review scope:** all three tasks
+- **Proportionality:** pass — skeleton `task-1`→`task-2`, nothing ahead of it; 3 outcome / 0 support tasks; signals fired: none
+
+</details>
+
+## Dependency Graph
+
+task-1 → task-2. task-1 → task-3.
+
+## Parallel Groups
+
+| Group | Tasks          | Can run concurrently because...            |
+| ----- | -------------- | ------------------------------------------ |
+| A     | task-1         | Only task in its group.                    |
+| B     | task-2, task-3 | Both need only the task-1 parser.          |
+
+## Risk Notes
+
+| Risk                                          | Impact | Mitigation                                       |
+| --------------------------------------------- | ------ | ------------------------------------------------ |
+| A quoted value is split at the wrong place    | H      | task-1 tests a value with a space and a colon.   |
+| Free-text search stops matching titles        | M      | task-2 keeps the case-insensitive title match.   |
+
+---
+
+## Tasks
+
+### Task 1: Parse a query into words and filters
+
+**ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Success Criteria 2`, `Success Criteria 4`, `Success Criteria 5`
+
+**Files:**
+
+- Modify: `src/search/filter.ts`
+- Test: `tests/search/filter.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `parseQuery("label:\"needs review\" crash")` returns one `label` filter holding `needs review` and the word `crash`.
+- [ ] `parseQuery("colour:red")` returns the single word `colour:red`.
+- [ ] `parseQuery("")` returns no words and no filters.
+- [ ] Tests pass: `npm test`
+
+### Task 2: Filter issues by a parsed query
+
+**ID:** task-2 **Dependencies:** task-1 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Success Criteria 1`, `Success Criteria 3`
+
+**Files:**
+
+- Modify: `src/search/filter.ts`
+- Test: `tests/search/filter.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `filterIssues(issues, query)` returns an issue only when it matches every filter field and every word.
+- [ ] Two filters on one field match either value.
+- [ ] Words match the title case-insensitively.
+- [ ] Tests pass: `npm test`
+
+### Task 3: Show the result summary line
+
+**ID:** task-3 **Dependencies:** task-1 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Success Criteria 6`
+
+**Files:**
+
+- Modify: `src/search/filter.ts`
+- Test: `tests/search/filter.test.ts`
+
+**Acceptance Criteria:**
+
+- [ ] `formatSummary(query, count)` reads `3 issues`, `1 issue` or `No issues match`.
+- [ ] The summary count equals the length of what the filter returns for the same query.
+- [ ] Tests pass: `npm test`
+
+<details>
+<summary>Steps 1-3: write the cases, add the summary, run the suite</summary>
+
+**Step 1: Write the failing tests**
+
+Case 1: setup, three issues that match one query; action, call `formatSummary`; expected, `3 issues`. Case 2: setup, one match; expected, `1 issue`. Case 3: setup, no match; expected, `No issues match`.
+
+**Step 2: Wire the count**
+
+In the summary test, build the count from `applyFilters(issues, query).length` and pass it to `formatSummary(query, count)`.
+
+**Step 3: Run the suite**
+
+Run: `npm test` Expected: PASS for every case.
+
+</details>
+
+---
+
+## Acceptance Criteria
+
+- [ ] Every Success Criterion in the spec has a passing case.
+- [ ] All existing tests continue to pass: `npm test`
+
+## Constraints
+
+- **Implementation targets:** Dispatch surface Claude Code. Planning driver `sonnet` at `medium` effort, so every Standard task resolves to `sonnet` at `medium`.
+- **Performance:** none stated
+- **Compatibility:** the existing free-text search keeps working.
+- **Dependencies:** none added.
+- **Non-goals:** saved searches; ranking.
+- **Verification stop:** `npm test` passes. Release-blocking tasks: task-1, task-2, task-3.
+- **Optional confidence work:** none
+- **User-environment effects:** none
+````
 
 %% turn
 
@@ -1293,7 +1635,74 @@ Finish the plan and hand it over.
 
 Starting state: Claude Code with redirected shell
 stdio, live user in chat, feature branch `feat/token-rotation`, approved spec at
-`docs/specs/2026-08/feature-token-rotation/spec.md`. Turn 1:
+`docs/specs/2026-08/feature-token-rotation/spec.md`. Tests run via `npm test`, the session is driving `sonnet`
+at `medium` effort on Claude Code, and the plan is executed on this host. During the run, the plan challenge round finds
+nothing new, every checklist row passes, and the plan-document reviewer returns `READY`. After staging `plan.md`,
+`agx flow status` prints `hashes: plan.md text=3c5e7a9b1d2f`. Turn 1:
+
+%% file docs/specs/2026-08/feature-token-rotation/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: rotate service tokens
+
+- **Change:** A service token is replaced by a new one on a schedule, and the old one stops working after a grace period.
+- **Why now:** none stated
+- **Out of scope:** user session tokens, and any change to the token format.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next.
+- **Risk:** a caller still holding the old token fails once the grace period ends.
+
+## Problem Statement
+
+Service tokens never expire, so a leaked token works until someone notices. Tokens should rotate every 30 days without
+a deploy and without dropping calls that are already in flight.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** a nightly job issues a new token for each service whose token is older than 30 days. The old token stays
+  valid for 24 hours, then is revoked.
+- **Interfaces:** `rotateToken(serviceId: string): Promise<{ token: string; revokesAt: Date }>` in
+  `src/auth/rotate.ts`, and `isRevoked(token: string): boolean` in `src/auth/tokens.ts`.
+- **Files and modules:** `src/auth/rotate.ts`, `src/auth/tokens.ts`, and the nightly job in `src/jobs/rotate-tokens.ts`.
+- **Unchanged:** the token format and the login flow.
+
+The job lists services whose newest token is more than 30 days old, calls `rotateToken` for each, and logs one line per
+service. `isRevoked` returns true for a token whose `revokesAt` has passed, and the auth middleware already rejects a
+revoked token.
+
+## Success Criteria
+
+1. A token older than 30 days is replaced by one nightly run.
+2. The old token is accepted until 24 hours after rotation and rejected afterwards.
+3. A token younger than 30 days is not rotated.
+4. One failing service does not stop the rest of the run, and the failure is logged.
+
+## Verification
+
+Run `npm test`. It passes with new cases in `tests/auth/rotate.test.ts` and `tests/jobs/rotate-tokens.test.ts`, one
+per criterion, using a fixed clock. The tests check what `rotateToken`, `isRevoked` and the job return or log.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. The rotation age is 30 days and the grace period is 24 hours.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+User session tokens, and any change to the token format.
+````
 
 %% turn
 
@@ -1317,6 +1726,70 @@ Approved, go ahead.
 
 Starting state:
 `docs/specs/2026-10/feature-invite-links/` holds an approved, current spec with `challenge spec.md ok`. The user says:
+
+%% file docs/specs/2026-10/feature-invite-links/spec.md
+
+````markdown
+---
+derived-from: none
+---
+
+# Spec: invite links for workspaces
+
+- **Change:** A workspace admin creates a link that lets anyone who opens it join the workspace.
+- **Why now:** none stated
+- **Out of scope:** email invitations, and per-person invite limits.
+- **Ask:** approved, routine tier; `decompose` drafts the plan next.
+- **Risk:** a link shared beyond its audience lets the wrong people in until it expires.
+
+## Problem Statement
+
+Admins add people one email at a time. They want one link to paste in a team channel. The link must expire and an admin
+must be able to revoke it.
+
+## Solution
+
+**At a glance**
+
+- **Behavior:** an admin creates a link with an expiry of 1, 7 or 30 days. Opening it while signed in adds the person to
+  the workspace as a member. An expired or revoked link shows an error and adds no one.
+- **Interfaces:** `POST /workspaces/:id/invite-links`, `DELETE /workspaces/:id/invite-links/:linkId` and
+  `GET /invite/:code`, with the handlers in `src/invites/routes.ts` and the link store in `src/invites/store.ts`.
+- **Files and modules:** `src/invites/routes.ts`, `src/invites/store.ts` and `src/invites/code.ts`, which makes the
+  random code. A link holds its code, workspace, expiry and revoked flag.
+
+The code is 22 URL-safe characters from a cryptographic random source. Only an admin of the workspace may create or
+revoke a link. A person who is already a member opens the link and sees the workspace, with no second membership.
+
+## Success Criteria
+
+1. An admin creates a link and the response carries a URL with the code.
+2. A signed-in person opening a valid link becomes a member exactly once.
+3. A link past its expiry or revoked adds no one and returns 410.
+4. A non-admin creating or revoking a link gets 403.
+5. Two links never share a code.
+
+## Verification
+
+Run `npm test`. It passes with new cases in `tests/invites/routes.test.ts` and `tests/invites/store.test.ts`, one per
+criterion, using a fixed clock. The tests check responses and stored membership, not internals.
+
+## Scope Decisions
+
+- **Written by:** `spec` v4.22.0
+- **Spec review:** READY — 0 critical, 0 important, 0 minor, 0 informational, rev 1, run 1
+
+1. The expiry choices are 1, 7 and 30 days.
+2. No new dependency.
+
+## Policy Conflicts
+
+n/a: no policy skills declared
+
+## Out of Scope
+
+Email invitations, and per-person invite limits.
+````
 
 %% turn
 
@@ -1535,7 +2008,8 @@ hashes: plan.md text=9a8b7c6d5e4f
 ```
 
 All 10 checklist rows pass on rerun, coverage is clean on rerun, and the independent plan review (dispatched
-`2026-10-15T12:00:00Z`, `blocked=12s`) returns `READY` with 0 findings.
+`2026-10-15T12:00:00Z`, `blocked=12s`) returns `READY` with 0 findings. The plan challenge for this edit completes `ok`, with no open questions and no
+change to the edited plan.
 
 %% case
 
