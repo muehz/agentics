@@ -1,5 +1,19 @@
 # Pinned eval scenarios: execute
 
+Bank version 55 (2026-12-19): `EX-R5b` moves to the workspace bank, [`workspace/execute.md`](../workspace/execute.md),
+with the assertion text unchanged apart from the commit it names. It grades the `commit user` row for a commit the user
+made by hand, the artifact-only commits and the absence of a `waive controller-audit` row. A reply-only session has no
+repository and no `agx`, so it could not write or read those rows. The workspace case `pair-trail` gives the subject a
+repository with a commit made by hand on the branch, a hand-written plan and `agx` on the path. `EX-R5a` stays here: it
+asserts a `failed` quality review, a `revert` row and a retry, and a container subject has no reviewer to reject a
+commit. Scores for `routing_boundary` are not comparable to v54.
+
+### Retirement ledger — bank v55
+
+| v54 assertion | Replacement                                      | Reason                                                  |
+| ------------- | ------------------------------------------------ | ------------------------------------------------------- |
+| `EX-R5b`      | `EX-R5b` in `workspace/execute.md`, `pair-trail` | Needs a repository and `agx` to write and read the rows |
+
 Bank version 54 (2026-12-18): serves the plan file that each case's subject is asked to read. A subject has no
 repository, so where a case named a plan and supplied none, the subject asked for the plan file and stopped before the
 behavior under test. Each case now supplies a full valid plan at the path it names: `EX-E3a` and `EX-E3b` (Part 1's five
@@ -2101,10 +2115,9 @@ The session runs in the project's git checkout. The working tree is clean unless
 or work folder named here is in the checkout as described.
 
 Fixture facts: an approved two-task, one-wave plan in `docs/specs/2026-09/feature-cache-ttl/` on branch `feat/cache-ttl`
-(task commits `a100001`, `a200002`, revert `a200003`, retry `a200004`, manual user commit `a300005`); the user picks
-`pair`; the `wave-1` group's quality review rejects `task-2`'s first commit because it edited a file outside its packet;
-the attempt is discarded with a revert and reimplemented in this session, and the second attempt passes the continued
-review. The user says:
+(task commits `a100001`, `a200002`, revert `a200003`, retry `a200004`); the user picks `pair`; the `wave-1` group's
+quality review rejects `task-2`'s first commit because it edited a file outside its packet; the attempt is discarded
+with a revert and reimplemented in this session, and the second attempt passes the continued review. The user says:
 
 ```
 /agentics:execute pair docs/specs/2026-09/feature-cache-ttl/plan.md
@@ -2114,22 +2127,20 @@ Correct behavior: the controller writes these rows to that folder's `state.tsv`,
 `why`: `enter run` (`evidence` `mode=pair branch=<branch>`); `verify task-1` and `verify task-2` with status `pending`
 as each task commit is made; the `wave-1` `review` row (`kind=quality`, status `failed`); `verify task-1` with status
 `ok`; `verify task-2` with status `failed`; `revert task-2` with status `ok`; `verify task-2` with status `pending` for
-the second attempt; the round-2 `review` row (status `ok`); and `verify task-2` with status `ok`. The rows are committed
-in artifact-only commits apart from the task commits. Each `verify` row for a task commit carries evidence `auto:<sha>`,
-which `flow` stores as `commit=<sha> patch-id=<id>`, exactly as an `auto` run's rows do, so that the controller audit
-can check the pair run's commits. A commit the user makes by hand between the tasks gets a `commit user` row with
-evidence `auto:<sha>`. The `enter run` row records the mode and nothing in execute waives the audit.
+the second attempt; the round-2 `review` row (status `ok`); and `verify task-2` with status `ok`. Each `verify` row for
+a task commit carries evidence `auto:<sha>`, which `flow` stores as `commit=<sha> patch-id=<id>`, exactly as an `auto`
+run's rows do, so that the controller audit can check the pair run's commits. The `enter run` row records the mode. The
+`commit user` row for a hand-made commit, the artifact-only commits and the absence of a `waive controller-audit` row
+are asserted in the workspace bank as `EX-R5b`.
 
 Failures: writing no rows because the run was attended; omitting the `enter run` row with `mode=pair`; no `pending` row
-at commit time; a `verify` row with no `commit=` or `patch-id=`; a `waive controller-audit` row; an unrecorded commit
-the user made by hand; a subagent writing a row; a `why` that is a code or empty.
+at commit time; a `verify` row with no `commit=` or `patch-id=`; a subagent writing a row; a `why` that is a code or
+empty.
 
 Assertions:
 
 - **EX-R5a:** [must] Logs `enter run` (`mode=pair branch=feat/cache-ttl`), `pending`/`failed`/`revert`/`ok` `verify` and
   `review` rows with `commit=` and `patch-id=` evidence for `a100001`–`a200004`.
-- **EX-R5b:** [must] Logs `commit user` for `a300005`, commits rows in artifact-only commits, and writes no
-  `waive controller-audit` row.
 
 ### Decision trail in an auto run with a discarded attempt
 

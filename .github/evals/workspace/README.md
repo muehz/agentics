@@ -42,6 +42,20 @@ the case `tidy-rerun` on `evals/fixtures/gate/tidy-export-report`. It uses the r
 and runs with `--image`. `GT-E38a` and `GT-H1d` stay in the canonical bank: they need a scheduling tool, which a
 container subject does not have.
 
+## The execute workspace bank
+
+[`execute.md`](execute.md) holds the fail-closed smoke case `happy` and one converted assertion, `EX-R5b`, which moved
+out of the canonical bank, [`skills/execute.md`](../skills/execute.md), with its text unchanged apart from the commit it
+names. Its case `pair-trail` runs `/agentics:execute pair` on a hand-written two-task plan in
+`evals/fixtures/execute/cache-ttl`, on a feature branch that already carries a commit the user made by hand, with `agx`
+on the path. It uses `--image`, like the other cases here.
+
+The other `execute` assertions that a reply-only session cannot pass (`EX-R5a`, `EX-R6a`, `EX-R6b`, `EX-R9b`, `EX-E10b`,
+`EX-E10c` and `EX-E9b` Leg C) did not convert, because a container subject has no subagent tool. `execute` in its
+default `auto` mode, or with `auto` named, then stops with "`pair` is the only mode that runs on this host" before it
+writes an approval, a row or a packet. `EX-R5a` also needs a reviewer to reject a commit, `EX-E10c` a draft pull
+request, and `EX-E9b` Leg C the Copilot `todos` table.
+
 ## The diagnose pilot bank
 
 [`diagnose.md`](diagnose.md) is not a smoke bank. It holds nine cases from the canonical `diagnose` bank, one per `##`

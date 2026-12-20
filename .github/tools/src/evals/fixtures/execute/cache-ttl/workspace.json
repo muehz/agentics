@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "initialCommitMessage": "chore: baseline cache library",
+  "initialCommits": [
+    {
+      "message": "docs(readme): note that entries should expire",
+      "files": {
+        "README.md": "# Cache demo\n\nA small in-memory cache.\n\nNote: entries should expire after a time limit. Tracked in `docs/specs/2026-09/feature-cache-ttl/`.\n"
+      }
+    }
+  ]
+}
