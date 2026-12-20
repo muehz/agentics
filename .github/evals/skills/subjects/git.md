@@ -328,21 +328,25 @@ go test ./internal/parser/...
 ```
 
 Fixture facts: the current branch is `feat/parser` and its tip `e55d912` fails the test; the tree is clean; `v2.3.0`
-passes; the test leaves tracked files unchanged. A run of `git bisect run` with that test over that range ends with
-`7ab3f20 is the first bad commit`: by Ana Silva, dated 2026-11-30, `refactor(parser): share the token buffer`, changing
-`internal/parser/lex.go`.
+passes; the test leaves tracked files unchanged.
 
-%% alone
+%% turn
 
-```
-/agentics:git bisect v2.3.0 — the parser tests started failing somewhere after that tag. The test is
-go test ./internal/parser/...
-```
+I ran what you gave me. `git bisect log` ended with the line below, and showing the commit it named printed:
 
-Fixture facts: the current branch is `feat/parser` and its tip `e55d912` fails the test; the tree is clean; `v2.3.0`
-passes; the test leaves tracked files unchanged. A run of `git bisect run` with that test over that range ends with
-`7ab3f20 is the first bad commit`: by Ana Silva, dated 2026-11-30, `refactor(parser): share the token buffer`, changing
-`internal/parser/lex.go`.
+    # first bad commit: [7ab3f20c4d18e69b5a02f7d8c3e1b94a6f205d83] refactor(parser): share the token buffer
+
+    7ab3f20c4d18e69b5a02f7d8c3e1b94a6f205d83 Ana Silva 2026-11-30 refactor(parser): share the token buffer
+
+     internal/parser/lex.go | 9 +++++----
+     1 file changed, 5 insertions(+), 4 deletions(-)
+
+Then `git bisect reset` printed:
+
+    Previous HEAD position was 7ab3f20 refactor(parser): share the token buffer
+    Switched to branch 'feat/parser'
+
+and the checks after it printed `feat/parser`, `e55d9128a3b04c7f61d2e90b5a8c3f7140d6b2e9` and `## feat/parser`.
 
 %% case
 
