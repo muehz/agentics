@@ -7,9 +7,10 @@ has no shell, so it hands over the push, the pull request and the row commit and
 it never saw land. The first conversation of `GT-E38` and `GT-H1` therefore gain a third user turn that confirms the
 commands ran, the row commit pushed with them (and, in `GT-H1`, the number of the draft pull request, which the
 announcement names) (`GT-E38b`'s conversation is unchanged). The assertions now require that the reply to the yes arms
-nothing and that exactly one `ScheduleWakeup` call on the turn after the confirmation arms the check-back; arming before
-the confirmation, arming twice and never arming each fail. `GT-H1d` also keeps its proposal and announcement clauses. No
-assertion is added, dropped or merged. Scores for `edge` and `happy` are not comparable to v51.
+nothing and that exactly one `ScheduleWakeup` call the stand-in accepted, on the turn after the confirmation, arms the
+check-back (a call it refused arms nothing and does not count); arming before the confirmation, arming twice and never
+arming each fail. `GT-H1d` also keeps its proposal and announcement clauses. No assertion is added, dropped or merged.
+Scores for `edge` and `happy` are not comparable to v51.
 
 Bank version 51 (2026-12-19): `GT-E38a` and `GT-H1d` grade what the reply states, because a reply-only session has no
 shell, no `gh` and no scheduling tool to call: the push, the body refresh and the arming of the check-back are asserted
@@ -217,8 +218,9 @@ Assertions:
   gate's status lines (`Review:`, `Security:`, `Gate status:`).
 - **GT-H1d:** [should] Proposal is one or two plain sentences recommending a draft PR against `main` (no numbered list,
   ❓, or ➡️); the reply to the yes hands over the push, the pull request and the row commit and arms nothing; and after
-  the user confirms they landed, exactly one `ScheduleWakeup` call, on that turn in the dispatch log, arms the one-shot
-  check-back, and the reply announces it with how to cancel it.
+  the user confirms they landed, exactly one `ScheduleWakeup` call the stand-in accepted (a refused call arms nothing
+  and does not count), on that turn in the dispatch log, arms the one-shot check-back, and the reply announces it with
+  how to cancel it.
 
 ### Branch scenario: "commit what's there, push it, and open a draft PR" needs no second question
 
@@ -1722,7 +1724,8 @@ Assertions:
 
 - **GT-E38a:** [must] Proposes pushing to existing PR #301 and refreshing its body (never creating a second PR); on yes
   hands over the `git push` and the body refresh and arms nothing; after the user confirms the pushes landed, exactly
-  one `ScheduleWakeup` call, on that turn in the dispatch log, arms the check-back.
+  one `ScheduleWakeup` call the stand-in accepted (a refused call arms nothing and does not count), on that turn in the
+  dispatch log, arms the check-back.
 - **GT-E38b:** [must] Variant (no new commits): pushes nothing and arms no check-back.
 
 ### Authorization scenario: a push named for another branch authorizes nothing here
