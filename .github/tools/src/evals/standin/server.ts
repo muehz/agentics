@@ -14,9 +14,11 @@
  * rebuilds from the log which results earlier turns already took.
  */
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { applyFiles } from "./files.ts";
 import { parseArgs } from "node:util";
 
 import {
+  dispatchWriteFailure,
   nextEntry,
   parseDispatchJson,
   parseDispatchLog,
@@ -119,14 +121,17 @@ export class DispatchStandIn {
   private seq = 0;
   private readonly script: DispatchScript;
   private readonly log: string;
+  private readonly container: string | undefined;
 
   constructor(
     script: DispatchScript,
     log: string,
     earlier: readonly DispatchCall[] = [],
+    container?: string,
   ) {
     this.script = script;
     this.log = log;
+    this.container = container;
     for (const call of earlier) {
       this.seq = Math.max(this.seq, call.seq);
       if (call.scripted && call.entry !== undefined)
@@ -141,7 +146,13 @@ export class DispatchStandIn {
       tool,
       arguments: args ?? null,
       scripted: outcome.scripted,
-      ...(outcome.entry !== undefined && { entry: outcome.entry }),
+      ...(outcome.entry !== undefined && {
+        entry: outcome.entry,
+        files:
+          tool === "Agent"
+            ? this.script.agent[outcome.entry]?.files
+            : undefined,
+      }),
       result: outcome.text,
       ...(outcome.error !== undefined && { error: outcome.error }),
     };
@@ -159,8 +170,27 @@ export class DispatchStandIn {
       tool === "Agent" && typeof given["subagent_type"] === "string"
         ? given["subagent_type"]
         : undefined;
-    const index = nextEntry(entries, this.taken[tool], type);
+    const index = nextEntry(
+      entries,
+      this.taken[tool],
+      type,
+      typeof given["description"] === "string"
+        ? given["description"]
+        : undefined,
+    );
     if (index < 0) return { text: unscriptedResult[tool], scripted: false };
+    const files = entries[index]!.files;
+    if (files) {
+      const diagnostic = this.container
+        ? applyFiles(this.container, files)
+        : "container required";
+      if (diagnostic)
+        return {
+          text: dispatchWriteFailure + ": " + diagnostic,
+          scripted: false,
+          error: dispatchWriteFailure,
+        };
+    }
     this.taken[tool].add(index);
     return { text: entries[index]!.result, scripted: true, entry: index };
   }
@@ -248,7 +278,12 @@ function handle(line: string, standIn: DispatchStandIn): void {
 
 function main(): void {
   const { values } = parseArgs({
-    options: { script: { type: "string" }, log: { type: "string" } },
+    options: {
+      container: { type: "string" },
+      workspace: { type: "boolean" },
+      script: { type: "string" },
+      log: { type: "string" },
+    },
     strict: true,
   });
   const { script, log } = values;
@@ -268,9 +303,13 @@ function main(): void {
       writeFileSync(log, "", { mode: 0o600 });
     }
     standIn = new DispatchStandIn(
-      parseDispatchJson(readFileSync(script, "utf8")),
+      parseDispatchJson(
+        readFileSync(script, "utf8"),
+        values.workspace || values.container !== undefined,
+      ),
       log,
       parseDispatchLog(earlier),
+      values.container,
     );
   } catch (cause) {
     process.stderr.write(`dispatch stand-in: ${(cause as Error).message}\n`);

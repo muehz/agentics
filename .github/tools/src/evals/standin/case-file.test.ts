@@ -409,3 +409,36 @@ test("a leak flag that quotes a scripted verdict stays invalid, and one that quo
   assert.equal(dropped.card.assertions[0]!.invalid, undefined);
   assert.equal(dropped.warnings.length, 1);
 });
+
+test("workspace Agent files survive bank parsing and are reported by audit", async (t) => {
+  const files = [
+    { path: "src/cache/clock.mjs", content: "export const clock = 42;" },
+  ];
+  const source = leakingWorkspaceBank.replace(
+    '"subagent_type":"reviewer"',
+    '"description_prefix":"Implement","files":' + JSON.stringify(files),
+  );
+  const spec = bankWorkspaceDeclaration(
+    workspaceBank([
+      "- **dispatch:** `stand-in`",
+      "- **agent:** `" +
+        JSON.stringify({
+          result: "done",
+          description_prefix: "Implement",
+          files,
+        }) +
+        "`",
+    ]),
+    "smoke",
+  );
+  assert.deepEqual(spec!.dispatch!.agent[0]!.files, files);
+  const root = tree(t, { ".github/evals/workspace/demo.md": source });
+  const io = fakeIo({ cwd: process.cwd(), env: {} });
+  assert.equal(
+    await audit(["--skill", "demo", "--scenario", "smoke", "--repo", root], io),
+    0,
+    io.stderrText,
+  );
+  assert.match(io.stdoutText, /src\/cache\/clock.mjs/);
+  assert.match(io.stdoutText, /export const clock = 42/);
+});
