@@ -26,6 +26,22 @@ test("the container program preflights the batch, refuses links and checks old c
       encoding: "utf8",
     });
   mkdirSync(join(dir, "src"));
+  assert.match(
+    apply([{ path: "missing/file", content: "" }]).stderr,
+    /missing\/file: ENOENT/,
+  );
+  const longPath = "src/" + "x".repeat(220);
+  const created = apply([{ path: longPath, content: "old" }]);
+  assert.equal(created.status, 0, created.stderr);
+  const replaced = apply([
+    {
+      path: longPath,
+      content: "new",
+      beforeSha256: createHash("sha256").update("old").digest("hex"),
+    },
+  ]);
+  assert.equal(replaced.status, 0, replaced.stderr);
+  assert.equal(readFileSync(join(dir, longPath), "utf8"), "new");
   symlinkSync(join(dir, "src"), join(dir, "linked"), "junction");
   const file = { path: "src/one", content: "literal $HOME\n" };
   const target = join(dir, file.path);
@@ -41,7 +57,7 @@ test("the container program preflights the batch, refuses links and checks old c
   assert.equal(existsSync(join(dir, "src/new")), false);
   assert.match(
     apply([{ ...file, beforeSha256: "0".repeat(64) }]).stderr,
-    /does not match beforeSha256/,
+    /src\/one.*does not match beforeSha256/,
   );
   assert.equal(readFileSync(target, "utf8"), "old");
   const run = apply([

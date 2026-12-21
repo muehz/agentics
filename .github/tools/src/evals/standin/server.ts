@@ -180,9 +180,16 @@ export class DispatchStandIn {
     );
     if (index < 0) return { text: unscriptedResult[tool], scripted: false };
     const files = entries[index]!.files;
-    if (files && (!this.container || !applyFiles(this.container, files))) {
-      const error = dispatchWriteFailure;
-      return { text: error, scripted: false, error };
+    if (files) {
+      const diagnostic = this.container
+        ? applyFiles(this.container, files)
+        : "container required";
+      if (diagnostic)
+        return {
+          text: dispatchWriteFailure + ": " + diagnostic,
+          scripted: false,
+          error: dispatchWriteFailure,
+        };
     }
     this.taken[tool].add(index);
     return { text: entries[index]!.result, scripted: true, entry: index };
@@ -273,6 +280,7 @@ function main(): void {
   const { values } = parseArgs({
     options: {
       container: { type: "string" },
+      workspace: { type: "boolean" },
       script: { type: "string" },
       log: { type: "string" },
     },
@@ -297,7 +305,7 @@ function main(): void {
     standIn = new DispatchStandIn(
       parseDispatchJson(
         readFileSync(script, "utf8"),
-        values.container !== undefined,
+        values.workspace || values.container !== undefined,
       ),
       log,
       parseDispatchLog(earlier),

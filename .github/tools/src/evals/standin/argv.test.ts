@@ -166,6 +166,16 @@ test("the stand-in is refused without the packet reader", () => {
   assert.throws(() => buildArgv(bare, "linux"), /packet reader/);
 });
 
+test("native workspace dispatch enables prefix matching without a container", () => {
+  const config = JSON.parse(
+    readerMcpConfig(
+      request("claude", { workspace: true, dispatch: true }),
+      "/s",
+    ),
+  ) as { mcpServers: { dispatch: { args: string[] } } };
+  assert.deepEqual(config.mcpServers.dispatch.args.slice(5), ["--workspace"]);
+});
+
 test("only the workspace shell supplies the dispatch container", () => {
   const config = JSON.parse(
     readerMcpConfig(request("claude", { shell: true, dispatch: true }), "/s"),

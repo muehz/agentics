@@ -50,6 +50,7 @@ async function drive(
   paths: { script: string; log: string },
   requests: object[],
   container?: string,
+  native = false,
 ): Promise<Reply[]> {
   const child = spawn(
     process.execPath,
@@ -59,6 +60,7 @@ async function drive(
       paths.script,
       "--log",
       paths.log,
+      ...(native ? ["--workspace"] : []),
       ...(container ? ["--container", container] : []),
     ],
     { stdio: ["pipe", "pipe", "pipe"] },
@@ -103,6 +105,37 @@ test("it offers only the Agent and ScheduleWakeup tools, shaped like the host's"
       ["Agent", ["description", "prompt"]],
       ["ScheduleWakeup", ["delaySeconds", "reason", "prompt"]],
     ],
+  );
+});
+
+test("native workspace matches descriptions without a container", async () => {
+  const paths = workspace({
+    agent: [{ description_prefix: "Rev", result: "matched" }],
+  });
+  const replies = await drive(paths, [agent("go")], undefined, true);
+  assert.equal(replies.length, 1);
+  assert.equal(text(replies[0]!), "matched");
+});
+
+test("native workspace prefix matching does not enable file writes", async () => {
+  const paths = workspace({
+    agent: [
+      {
+        description_prefix: "review",
+        result: "done",
+        files: [{ path: "out", content: "data" }],
+      },
+    ],
+  });
+  const [reply] = await drive(paths, [agent("go")], undefined, true);
+  assert.equal(reply?.result?.isError, true);
+  assert.equal(
+    text(reply!),
+    "dispatch file application failed: container required",
+  );
+  assert.equal(
+    parseDispatchLog(readFileSync(paths.log, "utf8"))[0]?.scripted,
+    false,
   );
 });
 
@@ -357,13 +390,18 @@ test(
       );
       assert.equal(text(review!), "reviewed");
       assert.equal(collision?.result?.isError, true);
-      assert.match(text(collision!), /dispatch file application failed/);
+      assert.match(
+        text(collision!),
+        /dispatch file application failed.*src\/cache\/clock\.mjs.*file already exists/,
+      );
       const calls = parseDispatchLog(readFileSync(paths.log, "utf8"));
       assert.deepEqual(
         calls.map((c) => c.files),
         [undefined, files, undefined, undefined],
       );
       assert.equal(calls[3]?.scripted, false);
+      assert.equal(calls[3]?.error, "dispatch file application failed");
+      assert.equal(calls[3]?.result, text(collision!));
     } finally {
       docker("stop", "-t", "1", id);
     }
