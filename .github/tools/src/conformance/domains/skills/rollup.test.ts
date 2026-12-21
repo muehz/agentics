@@ -724,6 +724,20 @@ test("a repeated status banner of one type is rejected", () => {
     );
 });
 
+test("only blank lines may sit between a blocked sync's anchor and its banner", () => {
+  const anchored = "<!-- agentics:triage:section:base-sync -->\n";
+  assert.deepEqual(
+    checkRollupBody(swap(blockedRollup(), anchored, `${anchored}\n`)),
+    [],
+  );
+  assert.deepEqual(
+    checkRollupBody(
+      swap(blockedRollup(), anchored, `${anchored}Triage stopped.\n\n`),
+    ),
+    ["the status banner must directly follow the heading"],
+  );
+});
+
 test("Pending Review rejects counts, missing pinned item, and leaking into Addressed findings", () => {
   const pendingLeaked = [
     "<!-- agentics:triage:rollup -->",

@@ -552,11 +552,14 @@ export function checkRollupBody(body: string): string[] {
 
   // The banner opens the comment: nothing but blank lines (and a blocked sync's anchor) sits between it and the heading.
   if (headingAt >= 0) {
-    let first = headingAt + 1;
-    while (first < lines.length && (lines[first] ?? "").trim() === "")
-      first += 1;
-    const allowed = cautionAt >= 0 ? [bannerAt, baseSyncAt] : [bannerAt];
-    if (!allowed.includes(first))
+    const nextNonBlank = (from: number): number => {
+      let at = from;
+      while (at < lines.length && (lines[at] ?? "").trim() === "") at += 1;
+      return at;
+    };
+    let first = nextNonBlank(headingAt + 1);
+    if (cautionAt >= 0 && first === baseSyncAt) first = nextNonBlank(first + 1);
+    if (first !== bannerAt)
       msgs.push("the status banner must directly follow the heading");
   }
 
