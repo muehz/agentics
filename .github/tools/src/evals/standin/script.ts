@@ -20,8 +20,61 @@ const maxDispatchResultBytes = 16 * 1024;
 const maxDispatchScriptBytes = 128 * 1024;
 const maxSubagentTypeChars = 80;
 
+/** A scripted container file. An absent digest requires a new file. */
+export interface DispatchFile {
+  path: string;
+  content: string;
+  beforeSha256?: string;
+}
+
+function parseFiles(value: unknown): DispatchFile[] {
+  if (!Array.isArray(value) || !value.length || value.length > 16)
+    throw new Error("files must contain 1 to 16 writes");
+  const seen = new Set<string>();
+  return value.map((file) => {
+    if (
+      !isRecord(file) ||
+      Object.keys(file).some(
+        (k) => !["path", "content", "beforeSha256"].includes(k),
+      )
+    )
+      throw new Error("invalid dispatch file fields");
+    const { path, content, beforeSha256 } = file;
+    if (
+      typeof path !== "string" ||
+      path.length > 240 ||
+      !path
+        .split("/")
+        .every(
+          (p) => /^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/.test(p) && !p.endsWith("."),
+        )
+    )
+      throw new Error("invalid dispatch file path");
+    if (seen.has(path.toLowerCase()))
+      throw new Error("duplicate dispatch file path");
+    seen.add(path.toLowerCase());
+    if (
+      typeof content !== "string" ||
+      Buffer.byteLength(content) > maxDispatchResultBytes ||
+      content.includes("\0")
+    )
+      throw new Error("invalid dispatch file content");
+    if (beforeSha256 === undefined) return { path, content };
+    if (
+      typeof beforeSha256 !== "string" ||
+      !/^[a-f0-9]{64}$/.test(beforeSha256)
+    )
+      throw new Error("invalid beforeSha256");
+    return { path, content, beforeSha256 };
+  });
+}
+
 /** One scripted result. */
 export interface DispatchEntry {
+  /** Optional case-insensitive prefix of the workspace Agent description. */
+  descriptionPrefix?: string;
+  /** Files supplied by the case, never authored by the subject. */
+  files?: DispatchFile[];
   /** The `subagent_type` this result answers. Absent: any call, in order. Only for `Agent`. */
   subagentType?: string;
   /** The text the subject is given back, exactly as written in the case. */
@@ -48,18 +101,24 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /**
  * Parses one scripted result, an object with a `result` string and, for an
- * `Agent` result, an optional `subagent_type`. Throws on anything else, so a
+ * `Agent` result, an optional `subagent_type` and workspace files. Throws on anything else, so a
  * typo cannot silently change what a subject is served.
  */
 export function parseDispatchEntry(
   value: unknown,
   tool: DispatchTool,
+  workspace = false,
 ): DispatchEntry {
   if (!isRecord(value)) throw new Error("a dispatch result is an object");
   for (const key of Object.keys(value))
-    if (key !== "result" && key !== "subagent_type")
+    if (
+      key !== "result" &&
+      key !== "subagent_type" &&
+      key !== "files" &&
+      key !== "description_prefix"
+    )
       throw new Error(
-        `unknown dispatch result field ${quoteDiagnostic(key)}; allowed fields are subagent_type and result`,
+        `unknown dispatch result field ${quoteDiagnostic(key)}; allowed fields are subagent_type and result, plus files and description_prefix for workspace Agent results`,
       );
   const { result, subagent_type: type } = value;
   if (typeof result !== "string" || trimSpace(result) === "")
@@ -68,7 +127,36 @@ export function parseDispatchEntry(
     throw new Error(
       `a dispatch result is over ${maxDispatchResultBytes} bytes`,
     );
-  if (type === undefined) return { result };
+  if (value["files"] !== undefined && (!workspace || tool !== "Agent"))
+    throw new Error("files require a workspace Agent result");
+  const prefix = value["description_prefix"];
+  if (
+    prefix !== undefined &&
+    (!workspace ||
+      tool !== "Agent" ||
+      typeof prefix !== "string" ||
+      !prefix.trim() ||
+      prefix.length > 80 ||
+      /[\p{Cc}\p{Cf}]/u.test(prefix))
+  )
+    throw new Error(
+      "description_prefix requires a workspace Agent and a printable prefix of up to 80 characters",
+    );
+  if (
+    value["files"] !== undefined &&
+    type === undefined &&
+    prefix === undefined
+  )
+    throw new Error("files require subagent_type or description_prefix");
+  const base = {
+    result,
+    ...(prefix !== undefined && { descriptionPrefix: prefix }),
+  };
+  const entry =
+    value["files"] === undefined
+      ? base
+      : { ...base, files: parseFiles(value["files"]) };
+  if (type === undefined) return entry;
   if (tool !== "Agent")
     throw new Error("subagent_type belongs to an agent result only");
   if (
@@ -81,13 +169,17 @@ export function parseDispatchEntry(
     throw new Error(
       `subagent_type must be a printable name of at most ${maxSubagentTypeChars} characters`,
     );
-  return { subagentType: type, result };
+  return { subagentType: type, ...entry };
 }
 
 function totalBytes(script: DispatchScript): number {
   return [...script.agent, ...script.schedule].reduce(
     (sum, entry) =>
-      sum + Buffer.byteLength(entry.result) + (entry.subagentType?.length ?? 0),
+      sum +
+      (entry.files ? Buffer.byteLength(JSON.stringify(entry.files)) : 0) +
+      Buffer.byteLength(entry.result) +
+      Buffer.byteLength(entry.descriptionPrefix ?? "") +
+      (entry.subagentType?.length ?? 0),
     0,
   );
 }
@@ -111,7 +203,10 @@ export function checkDispatchScript(script: DispatchScript): DispatchScript {
  * `schedule` list, or both, each holding results in the order they are served.
  * An empty script is valid. It records every call and answers none.
  */
-export function parseDispatchJson(text: string): DispatchScript {
+export function parseDispatchJson(
+  text: string,
+  workspace = false,
+): DispatchScript {
   let value: unknown;
   try {
     const duplicate = rejectDuplicateProperties(text);
@@ -135,7 +230,7 @@ export function parseDispatchJson(text: string): DispatchScript {
       throw new Error(`dispatch ${key} is a list of results`);
     return list.map((entry, index) => {
       try {
-        return parseDispatchEntry(entry, tool);
+        return parseDispatchEntry(entry, tool, workspace);
       } catch (cause) {
         throw new Error(
           `dispatch ${key} result ${index + 1}: ${(cause as Error).message}`,
@@ -158,6 +253,8 @@ export function dispatchScriptFile(script: DispatchScript): string {
         subagent_type: entry.subagentType,
       }),
       result: entry.result,
+      files: entry.files,
+      description_prefix: entry.descriptionPrefix,
     })),
     schedule: script.schedule.map((entry) => ({ result: entry.result })),
   });
@@ -168,16 +265,26 @@ export function nextEntry(
   entries: readonly DispatchEntry[],
   taken: ReadonlySet<number>,
   subagentType: string | undefined,
+  description = "",
 ): number {
   return entries.findIndex(
     (entry, index) =>
       !taken.has(index) &&
+      (!entry.descriptionPrefix ||
+        description
+          .toLowerCase()
+          .startsWith(entry.descriptionPrefix.toLowerCase())) &&
       (entry.subagentType === undefined || entry.subagentType === subagentType),
   );
 }
 
+/** A failed workspace write invalidates the run even if the subject retries. */
+export const dispatchWriteFailure = "dispatch file application failed";
+
 /** One recorded call, as the stand-in appends it to its log. */
 export interface DispatchCall {
+  /** Files supplied by the case, never authored by the subject. */
+  files?: DispatchFile[];
   seq: number;
   tool: DispatchTool;
   /** Every argument the subject passed, unchanged, including the prompt text. */
@@ -234,7 +341,7 @@ export function dispatchTranscript(
           : call.error !== undefined
             ? `call refused by the stand-in: ${call.error}`
             : "no result scripted: neutral placeholder";
-        return `=== ${where} (${how})\narguments: ${JSON.stringify(call.arguments, null, 2)}\nresult given to the subject:\n${call.result}\n`;
+        return `=== ${where} (${how})\narguments: ${JSON.stringify(call.arguments, null, 2)}\n${call.files ? `Files written by the stand-in from case data (not subject work): ${JSON.stringify(call.files)}\n` : ""}result given to the subject:\n${call.result}\n`;
       })
       .join("\n") + "\n"
   );

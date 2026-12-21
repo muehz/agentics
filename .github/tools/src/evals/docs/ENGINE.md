@@ -456,6 +456,22 @@ A `Workspace:` scenario opts in with keys of its own, because it has no subject 
 repeats, and its results are served in the order written. A backtick in a result is written `\u0060`. They apply to
 every case of the scenario.
 
+A container workspace with Node and `timeout` can supply files on a scripted Agent result. For example,
+
+```text
+- **agent:** `{"description_prefix":"Implement","result":"Added the clock.","files":[{"path":"src/cache/clock.mjs","content":"export const now = Date.now;\n"}]}`
+```
+
+File writes require a matching `subagent_type` or a case-insensitive `description_prefix` on the Agent call. If both are
+present, both must match. Unmatched entries stay available for later calls.
+
+The stand-in writes up to 16 UTF-8 files before returning that result. Paths are relative to the repository and require
+existing directories. Hidden paths and symlink parents are refused. To replace a regular file up to 1 MiB, include its
+current lowercase hex `beforeSha256` in the file object. Otherwise the path must be new. Each content string is limited
+to 16 KiB and the serialized files count toward the 128 KiB script limit. A write failure invalidates the run. The
+stand-in makes no commits and runs no tests. Audit and grading evidence identify the files as case data. Reply-only
+cases, native workspaces and ScheduleWakeup cannot supply files.
+
 #### Derived subject input
 
 A bank without that file has its subject view derived from the bank text by removing grading text. Write neutral titles

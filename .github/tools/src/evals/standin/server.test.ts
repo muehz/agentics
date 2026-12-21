@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
 import {
   mkdtempSync,
+  cpSync,
   readFileSync,
   rmSync,
   statSync,
@@ -48,10 +49,18 @@ interface Reply {
 async function drive(
   paths: { script: string; log: string },
   requests: object[],
+  container?: string,
 ): Promise<Reply[]> {
   const child = spawn(
     process.execPath,
-    [serverPath, "--script", paths.script, "--log", paths.log],
+    [
+      serverPath,
+      "--script",
+      paths.script,
+      "--log",
+      paths.log,
+      ...(container ? ["--container", container] : []),
+    ],
     { stdio: ["pipe", "pipe", "pipe"] },
   );
   let out = "";
@@ -272,3 +281,91 @@ test("a script it cannot read stops the server with a message", async () => {
   assert.equal(code, 2);
   assert.match(stderr, /non-empty result/);
 });
+
+test(
+  "a container implementer supplies execute files before verification, once across turns",
+  { skip: process.env["EVALS_TEST_DISPATCH_DOCKER"] !== "1" },
+  async () => {
+    const files = [
+      {
+        path: "src/cache/clock.mjs",
+        content:
+          "export function fakeClock(t){return {now:()=>t,advance:ms=>{t+=ms}}}\nexport const systemClock={now:Date.now};\n",
+      },
+      {
+        path: "test/clock.test.mjs",
+        content:
+          "import {fakeClock} from '../src/cache/clock.mjs';import assert from 'node:assert/strict';const c=fakeClock(100);assert.equal(c.now(),100);c.advance(50);assert.equal(c.now(),150);\n",
+      },
+    ];
+    const paths = workspace({
+      agent: [
+        { result: "done", description_prefix: "Implement", files },
+        {
+          result: "must not be returned",
+          description_prefix: "Implement",
+          files,
+        },
+        { result: "reviewed" },
+      ],
+    });
+    const repo = join(dirname(paths.log), "repo");
+    cpSync(
+      join(dirname(serverPath), "../fixtures/execute/cache-ttl-run/files"),
+      repo,
+      { recursive: true },
+    );
+    const docker = (...args: string[]) =>
+      execFileSync("docker", args, {
+        encoding: "utf8",
+        timeout: 30000,
+        windowsHide: true,
+      }).trim();
+    const id = docker(
+      "run",
+      "--pull=never",
+      "--rm",
+      "-d",
+      "--network=none",
+      "--volume",
+      repo + ":/work",
+      "--workdir",
+      "/work",
+      "node:26-bookworm",
+      "sleep",
+      "90",
+    );
+    try {
+      const [bad, first] = await drive(
+        paths,
+        [
+          call("Agent", {}),
+          call("Agent", { description: "implement task-1", prompt: "go" }),
+        ],
+        id,
+      );
+      assert.equal(bad?.result?.isError, true);
+      assert.equal(text(first!), "done");
+      docker("exec", id, "node", "--test", "test/clock.test.mjs");
+      const [review, collision] = await drive(
+        paths,
+        [
+          agent("review"),
+          call("Agent", { description: "Implement again", prompt: "go" }),
+        ],
+        id,
+      );
+      assert.equal(text(review!), "reviewed");
+      assert.equal(collision?.result?.isError, true);
+      assert.match(text(collision!), /dispatch file application failed/);
+      const calls = parseDispatchLog(readFileSync(paths.log, "utf8"));
+      assert.deepEqual(
+        calls.map((c) => c.files),
+        [undefined, files, undefined, undefined],
+      );
+      assert.equal(calls[3]?.scripted, false);
+    } finally {
+      docker("stop", "-t", "1", id);
+    }
+  },
+);

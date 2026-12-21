@@ -609,6 +609,7 @@ export function readerMcpConfig(
             request.dispatch.scriptFile,
             "--log",
             request.dispatch.log,
+            ...(shell ? ["--container", shell.container] : []),
           ],
         },
       }),

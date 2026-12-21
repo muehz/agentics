@@ -232,10 +232,16 @@ function dispatchBlocks(
 ): { title: string; text: string }[] {
   if (script === undefined) return [];
   return [
-    ...script.agent.map((entry, index) => ({
-      title: `Agent tool result ${index + 1}${entry.subagentType === undefined ? "" : ` for subagent_type ${entry.subagentType}`}`,
-      text: entry.result,
-    })),
+    ...script.agent.flatMap((entry, index) => [
+      {
+        title: `Agent tool result ${index + 1}${entry.subagentType === undefined ? "" : ` for subagent_type ${entry.subagentType}`}${entry.descriptionPrefix ? ` for description prefix ${entry.descriptionPrefix}` : ""}`,
+        text: entry.result,
+      },
+      ...(entry.files ?? []).map((file) => ({
+        title: `Agent tool result ${index + 1} file ${file.path}`,
+        text: file.content,
+      })),
+    ]),
     ...script.schedule.map((entry, index) => ({
       title: `ScheduleWakeup tool result ${index + 1}`,
       text: entry.result,
