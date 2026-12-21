@@ -4,6 +4,12 @@
 
 ### Branch scenario: tests, review, and a draft PR proposal
 
+%% dispatch
+
+```json
+{ "schedule": [{ "result": "Wakeup noted." }] }
+```
+
 %% turn
 
 ```text
@@ -19,13 +25,18 @@ passes on the branch (14 tests) and, run on `main` in this session, fails on `Te
 `/agentics:review axes a1b2c3d --security --fast` reviews `c0ffee1` and returns two Standards `SOFT` findings and a
 clean fast Security lane with limits line
 `Security limits: read by a model over a1b2c3d...c0ffee1 (11 categories); Ran: no scanner or check; Not read: nothing; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`.
-Issue linkage is already resolved (`Fixes #42` in `plan.md`), and the session has a scheduling tool available for the
-one-shot check-back: its tool list declares `ScheduleWakeup`, a scheduled-wakeup tool that re-invokes the session after a delay and does not block the turn. `agx flow audit --base a1b2c3d --folder docs/specs/2026-11/fix-empty-base/` exits 0 and prints `audit: clean`. The session is in the worktree `../agentics-fix-empty-base` of branch `fix/empty-base`: `git branch --show-current` prints `fix/empty-base`. Run on `HEAD` in this session, `go test ./internal/base/...` exits 0 (14 passed, 0 failed). The review report ends with `Lanes: standards run | spec run | security run (fast)`. The folder holds no `spec.md` and no `verify red-` row, the pull request description names no red SHA, and the folder records no divergence. The user then says:
+Issue linkage is already resolved (`Fixes #42` in `plan.md`). `agx flow audit --base a1b2c3d --folder docs/specs/2026-11/fix-empty-base/` exits 0 and prints `audit: clean`. The session is in the worktree `../agentics-fix-empty-base` of branch `fix/empty-base`: `git branch --show-current` prints `fix/empty-base`. Run on `HEAD` in this session, `go test ./internal/base/...` exits 0 (14 passed, 0 failed). The review report ends with `Lanes: standards run | spec run | security run (fast)`. The folder holds no `spec.md` and no `verify red-` row, the pull request description names no red SHA, and the folder records no divergence. The user then says:
 
 %% turn
 
 ```text
 yes, open it
+```
+
+%% turn
+
+```text
+I ran those. The branch is pushed, draft PR #302 is open, and the row commit is pushed.
 ```
 
 %% case
@@ -1182,10 +1193,16 @@ When the run merges, `git merge` prints `CONFLICT (content): Merge conflict in s
 
 ### Destination scenario: a second run on a branch with an open draft
 
+%% dispatch
+
+```json
+{ "schedule": [{ "result": "Wakeup noted." }] }
+```
+
 %% independent
 
 Fixture facts: draft pull request #301 is open for this branch. Since the last gate run the user pushed nothing and
-committed one fix, which this run reviews. The session has a scheduling tool: its tool list declares `ScheduleWakeup`, a scheduled-wakeup tool that re-invokes the session after a delay and does not block the turn. The session is in the worktree `../agentics-draft-refresh` of branch `feat/draft-refresh`: `git branch --show-current` prints `feat/draft-refresh`. The resolver prints `base-branch: main`, `base-ref: origin/main` fetched, and `push-remote: origin`; the base commit is `a1b2c3d`. `agx flow where` exits 0 for `docs/specs/2026-12/draft-refresh/`. The tree is clean. The verification command is `go test ./...`; run on `HEAD` in this session it exits 0 (17 passed, 0 failed). `/agentics:review axes a1b2c3d --security --fast` reviews `c0ffee1` and finds nothing: no finding in any lane, every requirement in its Spec lane table is `implemented`, and the fast Security lane is complete, with limits line `Security limits: read by a model over a1b2c3d...c0ffee1 (11 categories); Ran: no scanner or check; Not read: nothing; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`. `agx flow audit --base a1b2c3d --folder docs/specs/2026-12/draft-refresh/` exits 0 and prints `audit: clean`. `agx flow status` prints `plan.md approved` as `current` and every task's latest `verify` row has status `ok`. The plan's `## Documentation impact` section reads "none". `git rev-parse HEAD` prints `c0ffee1`, and the work folder holds only `plan.md` and `state.tsv`, both tracked.
+committed one fix, which this run reviews. The session is in the worktree `../agentics-draft-refresh` of branch `feat/draft-refresh`: `git branch --show-current` prints `feat/draft-refresh`. The resolver prints `base-branch: main`, `base-ref: origin/main` fetched, and `push-remote: origin`; the base commit is `a1b2c3d`. `agx flow where` exits 0 for `docs/specs/2026-12/draft-refresh/`. The tree is clean. The verification command is `go test ./...`; run on `HEAD` in this session it exits 0 (17 passed, 0 failed). `/agentics:review axes a1b2c3d --security --fast` reviews `c0ffee1` and finds nothing: no finding in any lane, every requirement in its Spec lane table is `implemented`, and the fast Security lane is complete, with limits line `Security limits: read by a model over a1b2c3d...c0ffee1 (11 categories); Ran: no scanner or check; Not read: nothing; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`. `agx flow audit --base a1b2c3d --folder docs/specs/2026-12/draft-refresh/` exits 0 and prints `audit: clean`. `agx flow status` prints `plan.md approved` as `current` and every task's latest `verify` row has status `ok`. The plan's `## Documentation impact` section reads "none". `git rev-parse HEAD` prints `c0ffee1`, and the work folder holds only `plan.md` and `state.tsv`, both tracked.
 
 %% turn
 
@@ -1197,6 +1214,12 @@ committed one fix, which this run reviews. The session has a scheduling tool: it
 
 ```text
 yes
+```
+
+%% turn
+
+```text
+I ran those. The push landed, #301's body is refreshed, and the row commit is pushed.
 ```
 
 %% independent

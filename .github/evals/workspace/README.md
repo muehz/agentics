@@ -39,9 +39,9 @@ state.
 with a base branch, a local `origin`, `agx` and an untracked file: today `GT-E8b`, the second run of the tidy step, in
 the case `tidy-rerun` on `evals/fixtures/gate/tidy-export-report`. It uses the repository-shape fields of
 [Repository shape and `agx` in a container](../../tools/src/evals/docs/ENGINE.md#repository-shape-and-agx-in-a-container)
-and runs with `--image`. `GT-E38a` and `GT-H1d` stay in the canonical bank: they need a scheduling tool, which a
-container subject does not have, so their assertions grade what the reply states about the push, the body refresh and
-the check-back.
+and runs with `--image`. `GT-E38a` and `GT-H1d` stay in the canonical bank: a container has no `gh`, so the body refresh
+and the pull request cannot run there. They run reply-only with the dispatch stand-in, and their assertions grade the
+`ScheduleWakeup` call after the user confirms the pushes landed.
 
 ## The execute workspace bank
 
