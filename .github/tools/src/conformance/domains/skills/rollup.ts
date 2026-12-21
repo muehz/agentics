@@ -73,8 +73,9 @@ const DISMISSED_PART_RE = /^([1-9][0-9]*) dismissed$/u;
 const TIP_TITLE_RE = /^> \*\*Nothing needs you\*\*(?: \u00b7 (.+))?$/u;
 const IMPORTANT_TITLE_RE =
   /^> \*\*([1-9][0-9]*) (needs|need) your decision \(@[^\s)]+\)\*\*(?: \u00b7 (.+))?$/u;
+// A blocked summary counts the files that need a manual merge, or says no file is to blame.
 const CAUTION_TITLE_RE =
-  /^> \*\*Base sync blocked \(@[^\s)]+\)\*\* \u00b7 .*[^\s].*$/u;
+  /^> \*\*Base sync blocked \(@[^\s)]+\)\*\* \u00b7 (?:1 file needs a manual merge|(?:[2-9]|[1-9][0-9]+) files need a manual merge|the merge could not be completed)$/u;
 const BANNER_META_RE =
   /^> <sub>Head `[0-9a-f]{7,40}`(?: \u00b7 Validation: .+)?<\/sub>$/u;
 const BLOCKED_META_RE =

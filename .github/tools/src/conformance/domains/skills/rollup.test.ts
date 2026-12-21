@@ -666,6 +666,36 @@ test("blocked base sync rejects other banners, drawers, a thin caution alert, an
   );
 });
 
+test("a blocked title states a file count or the non-file failure", () => {
+  const titled = (summary: string): string[] =>
+    checkRollupBody(
+      blockedRollup("", {
+        title: `> **Base sync blocked (@jdoe)** ${DOT} ${summary}`,
+      }),
+    );
+  for (const summary of [
+    "2 files need a manual merge",
+    "10 files need a manual merge",
+    "the merge could not be completed",
+  ])
+    assert.deepEqual(titled(summary), [], summary);
+  for (const summary of [
+    "all done",
+    "0 files need a manual merge",
+    "1 files need a manual merge",
+    "2 file needs a manual merge",
+    "1 file needs a manual merge, all done",
+    "the merge could not be completed, all done",
+  ])
+    assert.deepEqual(
+      titled(summary),
+      [
+        `blocked base sync caution alert must lead with \`> **Base sync blocked (@{PR_AUTHOR})** ${DOT} {BLOCK_SUMMARY}\``,
+      ],
+      summary,
+    );
+});
+
 test("Pending Review rejects counts, missing pinned item, and leaking into Addressed findings", () => {
   const pendingLeaked = [
     "<!-- agentics:triage:rollup -->",
