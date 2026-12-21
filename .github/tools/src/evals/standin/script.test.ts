@@ -143,3 +143,74 @@ test("the transcript marks scripted results and placeholders apart", () => {
   assert.match(text, /review the diff/);
   assert.match(dispatchTranscript([]), /made no Agent or ScheduleWakeup call/);
 });
+
+test("file scripts are workspace Agent only, bounded and round trip", () => {
+  const file = { path: "src/task.mjs", content: "// scripted" };
+  const script = (files: unknown, tool = "agent") =>
+    JSON.stringify({
+      [tool]: [{ result: "done", description_prefix: "Implement", files }],
+    });
+  const parsed = parseDispatchJson(script([file]), true);
+  assert.throws(
+    () =>
+      parseDispatchJson(
+        JSON.stringify({ agent: [{ result: "done", files: [file] }] }),
+        true,
+      ),
+    /files require subagent_type or description_prefix/,
+  );
+  assert.equal(
+    nextEntry(parsed.agent, new Set(), undefined, "Quality review"),
+    -1,
+  );
+  assert.equal(
+    nextEntry(parsed.agent, new Set(), undefined, "Implement task-1"),
+    0,
+  );
+  assert.deepEqual(
+    parseDispatchJson(dispatchScriptFile(parsed), true).agent[0]?.files,
+    [file],
+  );
+  assert.throws(
+    () => parseDispatchJson(script([file])),
+    /files require a workspace Agent/,
+  );
+  assert.throws(
+    () => parseDispatchJson(script([file], "schedule"), true),
+    /files require a workspace Agent/,
+  );
+  for (const path of [
+    "../outside",
+    "/absolute",
+    "a\\b",
+    ".git/config",
+    "src/../bad",
+    "C:/x",
+    "a//x",
+  ])
+    assert.throws(
+      () => parseDispatchJson(script([{ ...file, path }]), true),
+      /invalid dispatch file path/,
+    );
+  assert.throws(
+    () => parseDispatchJson(script([file, file]), true),
+    /duplicate dispatch file path/,
+  );
+  assert.throws(
+    () => parseDispatchJson(script([{ ...file, beforeSha256: "bad" }]), true),
+    /invalid beforeSha256/,
+  );
+  assert.throws(
+    () =>
+      parseDispatchJson(
+        script(
+          Array.from({ length: 9 }, (_, i) => ({
+            path: "a" + i,
+            content: "x".repeat(16384),
+          })),
+        ),
+        true,
+      ),
+    /dispatch results exceed/,
+  );
+});

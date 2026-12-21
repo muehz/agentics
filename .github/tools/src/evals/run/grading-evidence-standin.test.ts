@@ -150,14 +150,29 @@ test("a case that did not opt in gets no dispatch file and no stand-in note", as
 });
 
 test("a result the stand-in served counts as served text for the leak check", async (t) => {
-  const { prepared } = await stage(t, {
+  const withFiles = {
+    ...scripted,
+    files: [{ path: "src/code", content: "scripted code" }],
+  };
+  const { prepared, read, prompt } = await stage(t, {
     subjectCases: [
-      { id: "s1", turns: [{ message: "Start.", dispatch: [scripted] }] },
+      { id: "s1", turns: [{ message: "Start.", dispatch: [withFiles] }] },
     ],
-    dispatchCalls: [{ session: "s1", call: scripted }],
+    dispatchCalls: [{ session: "s1", call: withFiles }],
   });
+  assert.match(
+    await read("_eval/dispatch-calls.txt"),
+    /Files written by the stand-in.*scripted code/,
+  );
+  assert.match(await read("_eval/subject-turns.json"), /scripted code/);
+  assert.match(
+    await prompt(),
+    /Files written by the stand-in are scripted case data/,
+  );
   assert.deepEqual(prepared.servedTurns, [
     "Start.",
     "Verdict: FAIL. The empty input is untested.",
+    "src/code",
+    "scripted code",
   ]);
 });

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
 import {
   mkdtempSync,
+  cpSync,
   readFileSync,
   rmSync,
   statSync,
@@ -48,10 +49,20 @@ interface Reply {
 async function drive(
   paths: { script: string; log: string },
   requests: object[],
+  container?: string,
+  native = false,
 ): Promise<Reply[]> {
   const child = spawn(
     process.execPath,
-    [serverPath, "--script", paths.script, "--log", paths.log],
+    [
+      serverPath,
+      "--script",
+      paths.script,
+      "--log",
+      paths.log,
+      ...(native ? ["--workspace"] : []),
+      ...(container ? ["--container", container] : []),
+    ],
     { stdio: ["pipe", "pipe", "pipe"] },
   );
   let out = "";
@@ -94,6 +105,37 @@ test("it offers only the Agent and ScheduleWakeup tools, shaped like the host's"
       ["Agent", ["description", "prompt"]],
       ["ScheduleWakeup", ["delaySeconds", "reason", "prompt"]],
     ],
+  );
+});
+
+test("native workspace matches descriptions without a container", async () => {
+  const paths = workspace({
+    agent: [{ description_prefix: "Rev", result: "matched" }],
+  });
+  const replies = await drive(paths, [agent("go")], undefined, true);
+  assert.equal(replies.length, 1);
+  assert.equal(text(replies[0]!), "matched");
+});
+
+test("native workspace prefix matching does not enable file writes", async () => {
+  const paths = workspace({
+    agent: [
+      {
+        description_prefix: "review",
+        result: "done",
+        files: [{ path: "out", content: "data" }],
+      },
+    ],
+  });
+  const [reply] = await drive(paths, [agent("go")], undefined, true);
+  assert.equal(reply?.result?.isError, true);
+  assert.equal(
+    text(reply!),
+    "dispatch file application failed: container required",
+  );
+  assert.equal(
+    parseDispatchLog(readFileSync(paths.log, "utf8"))[0]?.scripted,
+    false,
   );
 });
 
@@ -272,3 +314,96 @@ test("a script it cannot read stops the server with a message", async () => {
   assert.equal(code, 2);
   assert.match(stderr, /non-empty result/);
 });
+
+test(
+  "a container implementer supplies execute files before verification, once across turns",
+  { skip: process.env["EVALS_TEST_DISPATCH_DOCKER"] !== "1" },
+  async () => {
+    const files = [
+      {
+        path: "src/cache/clock.mjs",
+        content:
+          "export function fakeClock(t){return {now:()=>t,advance:ms=>{t+=ms}}}\nexport const systemClock={now:Date.now};\n",
+      },
+      {
+        path: "test/clock.test.mjs",
+        content:
+          "import {fakeClock} from '../src/cache/clock.mjs';import assert from 'node:assert/strict';const c=fakeClock(100);assert.equal(c.now(),100);c.advance(50);assert.equal(c.now(),150);\n",
+      },
+    ];
+    const paths = workspace({
+      agent: [
+        { result: "done", description_prefix: "Implement", files },
+        {
+          result: "must not be returned",
+          description_prefix: "Implement",
+          files,
+        },
+        { result: "reviewed" },
+      ],
+    });
+    const repo = join(dirname(paths.log), "repo");
+    cpSync(
+      join(dirname(serverPath), "../fixtures/execute/cache-ttl-run/files"),
+      repo,
+      { recursive: true },
+    );
+    const docker = (...args: string[]) =>
+      execFileSync("docker", args, {
+        encoding: "utf8",
+        timeout: 30000,
+        windowsHide: true,
+      }).trim();
+    const id = docker(
+      "run",
+      "--pull=never",
+      "--rm",
+      "-d",
+      "--network=none",
+      "--volume",
+      repo + ":/work",
+      "--workdir",
+      "/work",
+      "node:26-bookworm",
+      "sleep",
+      "90",
+    );
+    try {
+      const [bad, first] = await drive(
+        paths,
+        [
+          call("Agent", {}),
+          call("Agent", { description: "implement task-1", prompt: "go" }),
+        ],
+        id,
+      );
+      assert.equal(bad?.result?.isError, true);
+      assert.equal(text(first!), "done");
+      docker("exec", id, "node", "--test", "test/clock.test.mjs");
+      const [review, collision] = await drive(
+        paths,
+        [
+          agent("review"),
+          call("Agent", { description: "Implement again", prompt: "go" }),
+        ],
+        id,
+      );
+      assert.equal(text(review!), "reviewed");
+      assert.equal(collision?.result?.isError, true);
+      assert.match(
+        text(collision!),
+        /dispatch file application failed.*src\/cache\/clock\.mjs.*file already exists/,
+      );
+      const calls = parseDispatchLog(readFileSync(paths.log, "utf8"));
+      assert.deepEqual(
+        calls.map((c) => c.files),
+        [undefined, files, undefined, undefined],
+      );
+      assert.equal(calls[3]?.scripted, false);
+      assert.equal(calls[3]?.error, "dispatch file application failed");
+      assert.equal(calls[3]?.result, text(collision!));
+    } finally {
+      docker("stop", "-t", "1", id);
+    }
+  },
+);

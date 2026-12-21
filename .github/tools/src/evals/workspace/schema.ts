@@ -492,6 +492,7 @@ export function bankWorkspaceDeclaration(
             parseDispatchEntry(
               parsed,
               key === "agent" ? "Agent" : "ScheduleWakeup",
+              true,
             ),
           );
           break;

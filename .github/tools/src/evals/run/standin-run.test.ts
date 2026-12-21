@@ -19,6 +19,7 @@ import { encodeVendorOutput } from "../compare/shims/vendor-output.ts";
 import { buildConfiguration } from "../packet/configuration.ts";
 import { minimal, put } from "../packet/testing/configuration.ts";
 import { cardBody, lane, live, managed } from "./run-harness.ts";
+import { parseDispatchLog } from "../standin/script.ts";
 import { within } from "./run.ts";
 
 const bankPath = ".github/evals/skills/docs.md";
@@ -157,7 +158,12 @@ function callStandIn(config: NonNullable<Call["config"]>, prompts: string[]) {
   execFileSync(process.execPath, server, { input: input + "\n" });
 }
 
-async function run(t: TestContext, dispatch: string, prompts: string[]) {
+async function run(
+  t: TestContext,
+  dispatch: string,
+  prompts: string[],
+  failedWrite = false,
+) {
   const { repo, options } = minimal(t);
   put(repo, bankPath, bank);
   put(repo, subjectPath, subjectInput(dispatch));
@@ -205,8 +211,29 @@ async function run(t: TestContext, dispatch: string, prompts: string[]) {
       ? (JSON.parse(readFileSync(path, "utf8")) as Call["config"])
       : undefined;
     subjects.push({ message, args: [...spec.args], config });
-    if (config?.mcpServers["dispatch"] !== undefined)
+    if (config?.mcpServers["dispatch"] !== undefined) {
+      const log = flag(config.mcpServers["dispatch"].args, "--log")!;
+      if (failedWrite)
+        writeFileSync(
+          log,
+          record({
+            seq: 1,
+            tool: "Agent",
+            arguments: { description: "review", prompt: "go" },
+            scripted: false,
+            result: "dispatch file application failed: stale file",
+            error: "dispatch file application failed",
+          }),
+        );
       callStandIn(config, prompts);
+      if (failedWrite)
+        assert.deepEqual(
+          parseDispatchLog(readFileSync(log, "utf8")).map(
+            (call) => call.scripted,
+          ),
+          [false, true],
+        );
+    }
     writeSync(req.stdout.fd, encodeVendorOutput(req.lane, "Done.", spec.args));
   });
   const packet = options.outputDir;
@@ -214,9 +241,20 @@ async function run(t: TestContext, dispatch: string, prompts: string[]) {
   const result = await within(live(), f.selection, packet, prompt, 0n, {
     ...transport.deps,
   });
-  assert.equal(result.err, null, result.err?.message ?? "");
+  if (failedWrite) {
+    assert.match(
+      result.err?.message ?? "",
+      /dispatch file application failed in container workspace/,
+    );
+    assert.equal(graders.length, 0);
+    assert.equal(existsSync(f.selection.scorecard!), false);
+  } else assert.equal(result.err, null, result.err?.message ?? "");
   return { subjects, graders, directory: dirname(f.selection.stdout!.path) };
 }
+
+test("a failed dispatch write prevents grading and scorecard publication even after a successful retry", async (t) => {
+  await run(t, script, ["retry"], true);
+});
 
 test("a case that opts in gets the stand-in's tools and server, and the case beside it gets neither", async (t) => {
   const { subjects } = await run(t, script, [

@@ -160,6 +160,7 @@ import {
 } from "../workspace/capture.ts";
 import {
   dispatchScriptFile,
+  dispatchWriteFailure,
   parseDispatchLog,
   type DispatchCall,
   type DispatchScript,
@@ -1744,6 +1745,8 @@ async function runSubjectSessions(params: {
   for (const [sessionIndex, session] of sessions.entries()) {
     onPhase("subject preparation");
     const script = session.dispatch ?? workspaceDispatch;
+    if (script?.agent.some((entry) => entry.files) && !container)
+      throw new Error("dispatch files require a container workspace");
     // The stand-in's script and log sit beside the lane's other evidence, out
     // of the subject's reach, and each conversation has its own.
     const dispatchFiles =
@@ -1956,6 +1959,10 @@ async function runSubjectSessions(params: {
             throw wrap("dispatch stand-in never started", cause);
           }
           turnCalls = logged.slice(seenCalls);
+          if (turnCalls.some((call) => call.error === dispatchWriteFailure))
+            throw new Error(
+              "dispatch file application failed in container workspace",
+            );
           seenCalls = logged.length;
           for (const call of turnCalls)
             dispatchCalls.push({ session: session.id, call });
