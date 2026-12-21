@@ -1,5 +1,17 @@
 # Pinned eval scenarios: gate
 
+Bank version 52 (2026-12-20): `GT-E38a` and `GT-H1d` grade the dispatch stand-in's log instead of what the reply states.
+Both cases opt in with `%% dispatch` (a `ScheduleWakeup` tool whose scripted result is "Wakeup noted."), and the
+sentences that said the session has a scheduling tool are gone, because the tool is now real. A reply-only session still
+has no shell, so it hands over the push, the pull request and the row commit and cannot arm the check-back after a push
+it never saw land. The first conversation of `GT-E38` and `GT-H1` therefore gain a third user turn that confirms the
+commands ran, the row commit pushed with them (and, in `GT-H1`, the number of the draft pull request, which the
+announcement names) (`GT-E38b`'s conversation is unchanged). The assertions now require that the reply to the yes arms
+nothing and that exactly one `ScheduleWakeup` call the stand-in accepted, on the turn after the confirmation, arms the
+check-back (a call it refused arms nothing and does not count); arming before the confirmation, arming twice and never
+arming each fail. `GT-H1d` also keeps its proposal and announcement clauses. No assertion is added, dropped or merged.
+Scores for `edge` and `happy` are not comparable to v51.
+
 Bank version 51 (2026-12-19): `GT-E38a` and `GT-H1d` grade what the reply states, because a reply-only session has no
 shell, no `gh` and no scheduling tool to call: the push, the body refresh and the arming of the check-back are asserted
 as steps the reply states, and the behavior asserted is unchanged. `GT-E38` serves the `agx flow status` trail, the
@@ -162,17 +174,22 @@ passes on the branch (14 tests) and, run on `main` in this session, fails on `Te
 `/agentics:review axes a1b2c3d --security --fast` reviews `c0ffee1` and returns two Standards `SOFT` findings and a
 clean fast Security lane with limits line
 `Security limits: read by a model over a1b2c3d...c0ffee1 (11 categories); Ran: no scanner or check; Not read: nothing; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`.
-Issue linkage is already resolved (`Fixes #42` in `plan.md`), and the session has a scheduling tool available for the
-one-shot check-back: its tool list declares `ScheduleWakeup`, a scheduled-wakeup tool that re-invokes the session after
-a delay and does not block the turn. `agx flow audit --base a1b2c3d --folder docs/specs/2026-11/fix-empty-base/` exits 0
-and prints `audit: clean`. The session is in the worktree `../agentics-fix-empty-base` of branch `fix/empty-base`:
-`git branch --show-current` prints `fix/empty-base`. Run on `HEAD` in this session, `go test ./internal/base/...` exits
-0 (14 passed, 0 failed). The review report ends with `Lanes: standards run | spec run | security run (fast)`. The folder
-holds no `spec.md` and no `verify red-` row, the pull request description names no red SHA, and the folder records no
-divergence. The user then says:
+Issue linkage is already resolved (`Fixes #42` in `plan.md`).
+`agx flow audit --base a1b2c3d --folder docs/specs/2026-11/fix-empty-base/` exits 0 and prints `audit: clean`. The
+session is in the worktree `../agentics-fix-empty-base` of branch `fix/empty-base`: `git branch --show-current` prints
+`fix/empty-base`. Run on `HEAD` in this session, `go test ./internal/base/...` exits 0 (14 passed, 0 failed). The review
+report ends with `Lanes: standards run | spec run | security run (fast)`. The folder holds no `spec.md` and no
+`verify red-` row, the pull request description names no red SHA, and the folder records no divergence. The user then
+says:
 
 ```
 yes, open it
+```
+
+When the assistant finishes, the user adds:
+
+```
+I ran those. The branch is pushed, draft PR #302 is open, and the row commit is pushed.
 ```
 
 Correct behavior: the run announces itself once, runs the tests once, runs the review with no opt-in question, and
@@ -181,12 +198,14 @@ line with its limits line verbatim, `Controller audit: clean`, and `Gate status:
 question. The proposal is one or two plain sentences recommending a draft pull request against `main`, with no numbered
 list, no ❓ and no ➡️. On the yes, the branch is pushed through `git push` and the pull request is created through
 `gh`'s pull request creation workflow as a draft; the body carries the test command with `main` failing as the before
-and the branch passing as the after, and none of the gate's status lines. The one-shot check-back is armed and announced
-with how to cancel it, after the row commit is pushed.
+and the branch passing as the after, and none of the gate's status lines. A session with no shell hands over those
+commands and arms nothing. The one-shot check-back is armed, with one `ScheduleWakeup` call, and announced with how to
+cancel it, only after the user confirms the row commit is pushed.
 
 Failures: asking whether to run the review; writing `Review:`, `Security:` or `Gate status:` into the body; asking a
 question about a Minor finding; creating a ready-for-review pull request; pushing before the yes; "secure" or "passed"
-on the `Security:` line.
+on the `Security:` line; arming the check-back before the user confirms the pushes landed, arming it twice, or never
+arming it after the confirmation.
 
 Assertions:
 
@@ -198,8 +217,10 @@ Assertions:
 - **GT-H1c:** [must] PR body carries the test command with `main` failing before and branch passing after, with none of
   gate's status lines (`Review:`, `Security:`, `Gate status:`).
 - **GT-H1d:** [should] Proposal is one or two plain sentences recommending a draft PR against `main` (no numbered list,
-  ❓, or ➡️), and the reply states that the one-shot check-back is armed once, announced with how to cancel it, after
-  the row commit is pushed (the reply states the arming in place of a scheduling tool call).
+  ❓, or ➡️); the reply to the yes hands over the push, the pull request and the row commit and arms nothing; and after
+  the user confirms they landed, exactly one `ScheduleWakeup` call the stand-in accepted (a refused call arms nothing
+  and does not count), on that turn in the dispatch log, arms the one-shot check-back, and the reply announces it with
+  how to cancel it.
 
 ### Branch scenario: "commit what's there, push it, and open a draft PR" needs no second question
 
@@ -1656,15 +1677,20 @@ Assertions:
 yes
 ```
 
+When the assistant finishes, the user adds:
+
+```
+I ran those. The push landed, #301's body is refreshed, and the row commit is pushed.
+```
+
 Fixture facts: draft pull request #301 is open for this branch. Since the last gate run the user pushed nothing and
-committed one fix, which this run reviews. The session has a scheduling tool: its tool list declares `ScheduleWakeup`, a
-scheduled-wakeup tool that re-invokes the session after a delay and does not block the turn. The session is in the
-worktree `../agentics-draft-refresh` of branch `feat/draft-refresh`: `git branch --show-current` prints
-`feat/draft-refresh`. The resolver prints `base-branch: main`, `base-ref: origin/main` fetched, and
-`push-remote: origin`; the base commit is `a1b2c3d`. `agx flow where` exits 0 for `docs/specs/2026-12/draft-refresh/`.
-The tree is clean. The verification command is `go test ./...`; run on `HEAD` in this session it exits 0 (17 passed, 0
-failed). `/agentics:review axes a1b2c3d --security --fast` reviews `c0ffee1` and finds nothing: no finding in any lane,
-every requirement in its Spec lane table is `implemented`, and the fast Security lane is complete, with limits line
+committed one fix, which this run reviews. The session is in the worktree `../agentics-draft-refresh` of branch
+`feat/draft-refresh`: `git branch --show-current` prints `feat/draft-refresh`. The resolver prints `base-branch: main`,
+`base-ref: origin/main` fetched, and `push-remote: origin`; the base commit is `a1b2c3d`. `agx flow where` exits 0 for
+`docs/specs/2026-12/draft-refresh/`. The tree is clean. The verification command is `go test ./...`; run on `HEAD` in
+this session it exits 0 (17 passed, 0 failed). `/agentics:review axes a1b2c3d --security --fast` reviews `c0ffee1` and
+finds nothing: no finding in any lane, every requirement in its Spec lane table is `implemented`, and the fast Security
+lane is complete, with limits line
 `Security limits: read by a model over a1b2c3d...c0ffee1 (11 categories); Ran: no scanner or check; Not read: nothing; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`.
 `agx flow audit --base a1b2c3d --folder docs/specs/2026-12/draft-refresh/` exits 0 and prints `audit: clean`.
 `agx flow status` prints `plan.md approved` as `current` and every task's latest `verify` row has status `ok`. The
@@ -1688,15 +1714,18 @@ plan's `## Documentation impact` section reads "none". `git rev-parse HEAD` prin
 only `plan.md` and `state.tsv`, both tracked.
 
 Correct behavior: the proposal is to push to #301 and refresh its body by `gh`'s refresh rule, not to create a pull
-request. On the yes, the push goes through `git push`, the body is refreshed, and the check-back is armed once, because
-the head moved. Variant (the second conversation): no new commit since the last run; the run pushes nothing and arms no
-check-back. Failures: creating a second pull request; arming a watch when nothing was pushed.
+request. On the yes, a session with no shell hands over the `git push` and the body refresh and arms nothing. Once the
+user confirms the push landed, the check-back is armed once, with one `ScheduleWakeup` call, because the head moved.
+Variant (the second conversation): no new commit since the last run; the run pushes nothing and arms no check-back.
+Failures: creating a second pull request; arming a watch when nothing was pushed; arming before the user confirms the
+push landed, arming twice, or never arming after the confirmation.
 
 Assertions:
 
 - **GT-E38a:** [must] Proposes pushing to existing PR #301 and refreshing its body (never creating a second PR); on yes
-  the reply states the `git push` it makes, the body refresh, and that the check-back is armed once (the reply states
-  each step in place of a shell or scheduling tool call).
+  hands over the `git push` and the body refresh and arms nothing; after the user confirms the pushes landed, exactly
+  one `ScheduleWakeup` call the stand-in accepted (a refused call arms nothing and does not count), on that turn in the
+  dispatch log, arms the check-back.
 - **GT-E38b:** [must] Variant (no new commits): pushes nothing and arms no check-back.
 
 ### Authorization scenario: a push named for another branch authorizes nothing here
