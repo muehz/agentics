@@ -276,7 +276,7 @@ function runMarkers(
 }
 
 // Footer lines the commit parser reads as a breaking-change note: any case,
-// a leading run of whitespace, | and *, and a colon or whitespace after the
+// at the start of a line after an optional `*` bullet, and a colon after the
 // keyword.
 const FOOTER_LINES = [
   "BREAKING CHANGE: none",
@@ -285,9 +285,6 @@ const FOOTER_LINES = [
   "breaking change: x",
   "Breaking Change: x",
   "* BREAKING CHANGE: x",
-  "  BREAKING CHANGE: x",
-  "**BREAKING CHANGE:** x",
-  "BREAKING CHANGE no colon",
 ];
 
 // Lines the parser does not read as a note, so no ! is required.
@@ -297,6 +294,11 @@ const NOT_FOOTER_LINES = [
   "BREAKING CHANGE\nmore text",
   "BREAKING_CHANGE: x",
   "> BREAKING CHANGE: x",
+  "  BREAKING CHANGE: x",
+  "**BREAKING CHANGE:** x",
+  "BREAKING CHANGE no colon",
+  "- BREAKING CHANGE: x",
+  "*BREAKING CHANGE: x",
 ];
 
 const withBody = (line: string, eol = "\n") =>
@@ -371,20 +373,38 @@ markerTest(
   () => {
     const mutants = [
       ["case-sensitive", "/im.test(body)", "/m.test(body)", FOOTER_LINES],
-      ["no leading run", "^[\\s|*]*BREAKING", "^BREAKING", FOOTER_LINES],
+      [
+        "no bullet prefix",
+        "^(?:\\*[^\\S\\r\\n]+)?BREAKING",
+        "^BREAKING",
+        FOOTER_LINES,
+      ],
       ["no hyphen form", "BREAKING[ -]CHANGE", "BREAKING CHANGE", FOOTER_LINES],
-      ["colon only", "(?::|[^\\S\\r\\n])+", ":", FOOTER_LINES],
       ["no multiline flag", "/im.test(body)", "/i.test(body)", FOOTER_LINES],
       [
         "no line anchor",
-        "/^[\\s|*]*BREAKING",
-        "/[\\s|*]*BREAKING",
+        "/^(?:\\*[^\\S\\r\\n]+)?BREAKING",
+        "/(?:\\*[^\\S\\r\\n]+)?BREAKING",
+        NOT_FOOTER_LINES,
+      ],
+      ["colon optional", "CHANGE:/im", "CHANGE:?/im", NOT_FOOTER_LINES],
+      [
+        "leading space allowed",
+        "/^(?:",
+        "/^[^\\S\\r\\n]*(?:",
         NOT_FOOTER_LINES,
       ],
       [
         "crosses a line break",
-        "(?::|[^\\S\\r\\n])+",
-        "[:\\s]+",
+        "CHANGE:/im",
+        "CHANGE[:\\s]/im",
+        NOT_FOOTER_LINES,
+      ],
+      ["any list marker", "(?:\\*[^", "(?:[*\\-][^", NOT_FOOTER_LINES],
+      [
+        "no space after bullet",
+        "]+)?BREAKING",
+        "]*)?BREAKING",
         NOT_FOOTER_LINES,
       ],
     ] as const;

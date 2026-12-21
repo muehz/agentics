@@ -217,9 +217,9 @@ jobs:
           const body = process.env.PR_BODY || "";
           const match = /^([a-z]+)(?:\(([^()\s]+)\))?(!)?: /u.exec(title);
           const breaking = Boolean(match && match[3]);
-          // The commit parser's note pattern: any case, an optional leading
-          // run of whitespace, | and *, then a colon or same-line whitespace.
-          const marker = /^[\s|*]*BREAKING[ -]CHANGE(?::|[^\S\r\n])+/im.test(body);
+          // The commit parser's note pattern: any case, at the start of a line
+          // after an optional `*` bullet, then a colon.
+          const marker = /^(?:\*[^\S\r\n]+)?BREAKING[ -]CHANGE:/im.test(body);
           if (marker && !breaking) {
             console.log(
               "::error::A BREAKING CHANGE footer needs a ! in the title, so a major release is visible in review. See CONTRIBUTING.md: Commit Message Convention.",

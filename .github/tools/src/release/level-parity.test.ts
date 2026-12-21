@@ -202,9 +202,6 @@ const FOOTER_BODIES = [
   "breaking change: x",
   "Breaking Change: x",
   "* BREAKING CHANGE: x",
-  "  BREAKING CHANGE: x",
-  "**BREAKING CHANGE:** x",
-  "BREAKING CHANGE no colon",
 ];
 
 // Lines the parser does not read as a note, so the analyzer says none.
@@ -214,6 +211,11 @@ const NOT_FOOTER_BODIES = [
   "BREAKING CHANGE\nmore text",
   "BREAKING_CHANGE: x",
   "> BREAKING CHANGE: x",
+  "  BREAKING CHANGE: x",
+  "**BREAKING CHANGE:** x",
+  "BREAKING CHANGE no colon",
+  "- BREAKING CHANGE: x",
+  "*BREAKING CHANGE: x",
 ];
 
 const FOOTER_TITLE = "docs: clarify intent";
@@ -274,12 +276,19 @@ test(
   async () => {
     const mutants = [
       ["case-sensitive", "/im.test(body)", "/m.test(body)"],
-      ["no leading run", "^[\\s|*]*BREAKING", "^BREAKING"],
+      ["no bullet prefix", "^(?:\\*[^\\S\\r\\n]+)?BREAKING", "^BREAKING"],
       ["no hyphen form", "BREAKING[ -]CHANGE", "BREAKING CHANGE"],
-      ["colon only", "(?::|[^\\S\\r\\n])+", ":"],
+      ["colon optional", "CHANGE:/im", "CHANGE:?/im"],
       ["no multiline flag", "/im.test(body)", "/i.test(body)"],
-      ["no line anchor", "/^[\\s|*]*BREAKING", "/[\\s|*]*BREAKING"],
-      ["crosses a line break", "(?::|[^\\S\\r\\n])+", "[:\\s]+"],
+      [
+        "no line anchor",
+        "/^(?:\\*[^\\S\\r\\n]+)?BREAKING",
+        "/(?:\\*[^\\S\\r\\n]+)?BREAKING",
+      ],
+      ["leading space allowed", "/^(?:", "/^[^\\S\\r\\n]*(?:"],
+      ["crosses a line break", "CHANGE:/im", "CHANGE[:\\s]/im"],
+      ["any list marker", "(?:\\*[^", "(?:[*\\-][^"],
+      ["no space after bullet", "]+)?BREAKING", "]*)?BREAKING"],
     ] as const;
     for (const [name, from, to] of mutants) {
       const mutated = script.replace(from, to);
