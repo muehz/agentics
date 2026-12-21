@@ -24,23 +24,21 @@ establish selectors, not successful model execution.
   tells the agent to leave `model` unset unless the user explicitly asks for a different model; that text does not
   change this ladder's tier binding. No per-model execution probe is claimed.
 - **Copilot CLI and VS Code:** The five role defaults (`gpt-6-luna`, `gemini-helium`, `gpt-6.2-sol`,
-  `claude-sonnet-5.6`, `claude-opus-5.6`) and backup-only entries (`gpt-6.1-terra`, `gemini-4-neon`, `claude-haiku-5.5`)
-  are Agentics policy at `high` effort; no per-model execution or effort probe is claimed. Copilot CLI 1.0.88 has no
-  `--long-context` flag (its controls are `--context <default|long_context>`, the persisted `contextTier` setting, the
-  `/model` picker, and per-subagent `subagents.agents.<name>.contextTier`), and accepted a one-shot
+  `claude-sonnet-5.6`, `claude-opus-5.6`) and backup-only entries (`gemini-4-neon`, `claude-haiku-5.5`) are Agentics
+  policy at `high` effort; no per-model execution or effort probe is claimed. Copilot CLI 1.0.88 has no `--long-context`
+  flag (its controls are `--context <default|long_context>`, the persisted `contextTier` setting, the `/model` picker,
+  and per-subagent `subagents.agents.<name>.contextTier`), and accepted a one-shot
   `copilot -p ... --model claude-haiku-5.5 --context long_context --reasoning-effort high` (flag acceptance only, not
   confirmation that the window grew or effort applied). The Claude CLI rejects dotted identifiers like
-  `claude-sonnet-5.6` with an API 404. Copilot CLI 1.0.98 `--help` lists no model catalog. The
-  [GitHub announcement](https://github.blog/changelog/2026-10-26-gpt-6-1-terra-in-github-copilot/) lists `gpt-6.1-terra`
-  with gradual rollout, and [OpenAI's model page](https://developers.openai.com/api/docs/models/gpt-6.1-terra) records
-  the identifier. GitHub's
-  [supported models list](https://docs.github.com/en/copilot/reference/ai-models/supported-models) did not yet list
-  `gpt-6.2-sol` (checked 2026-11-17), so dispatch support remains unverified; use the fallback chain if the host reports
-  it unavailable. A signature check of Copilot CLI 1.0.109 (2026-11-12; installed package files and `--help`; no model
-  was run) confirmed that `task` takes `model`, `reasoning_effort`, and `context_tier` (`default` or `long_context`),
-  omitting `model` applies `/subagents` preferences, `--reasoning-effort` (not `--effort`) is the CLI flag, and no
-  accepted value list or unified `task` schema is printed. VS Code shares Copilot's backend and selectors, and its
-  `runSubagent` and Copilot-harness model, effort, and context controls remain unverified.
+  `claude-sonnet-5.6` with an API 404. Copilot CLI 1.0.98 `--help` lists no model catalog. GitHub's
+  [supported models list](https://docs.github.com/en/copilot/reference/ai-models/supported-models) lists GPT-6.2 Sol,
+  Gemini Helium, Claude Sonnet 5.6, and Claude Opus 5.6 as generally available (checked 2026-12-21). Per-client support
+  for Helium was not confirmed; use the fallback chain if the host reports a model unavailable. A signature check of
+  Copilot CLI 1.0.109 (2026-11-12; installed package files and `--help`; no model was run) confirmed that `task` takes
+  `model`, `reasoning_effort`, and `context_tier` (`default` or `long_context`), omitting `model` applies `/subagents`
+  preferences, `--reasoning-effort` (not `--effort`) is the CLI flag, and no accepted value list or unified `task`
+  schema is printed. VS Code shares Copilot's backend and selectors, and its `runSubagent` and Copilot-harness model,
+  effort, and context controls remain unverified.
 - **Cursor:** `Claude Haiku 5.5` → `Grok 4.7` → `Claude Opus 5.6` is the current default order at `high` effort. No
   picker reading is recorded for these effort choices; bind effort only where the picker exposes it. No Cursor install
   was read in the 2026-11-12 signature check, so no dispatch tool is verified and no model was run.
