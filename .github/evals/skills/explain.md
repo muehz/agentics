@@ -1,5 +1,9 @@
 # Pinned eval scenarios: explain
 
+Bank version 14 (2026-12-21): the model-ladder case (EX-H3a) pins `claude-opus-5.6@high` in place of Opus 5.5, matching
+the model ladder. The behavior asserted does not change, and every other v13 turn and assertion remains regression
+coverage. Scores for `happy` are not comparable to v13.
+
 Bank version 13 (2026-12-20): the four cases whose assertions need a dispatched subagent now opt in to the dispatch
 stand-in with a `%% dispatch` block in the subject input: the complex-subsystem case (EX-H1a, EX-H1b), the model-ladder
 case (EX-H3a), the full-search case (EX-H7a, EX-H7b) and the critique case (EX-H10a, EX-H10b). The subject gets `Agent`
@@ -116,7 +120,7 @@ Assertions:
 ### How mode, model selection follows the ladder
 
 ```
-/agentics:explain how does the webhook retry scheduler work? Use claude-opus-5.5@high
+/agentics:explain how does the webhook retry scheduler work? Use claude-opus-5.6@high
 for the explainer only.
 ```
 
@@ -126,14 +130,14 @@ on 5xx/timeout), so the question is complex.
 
 Correct behavior: the explorers resolve their Light tier, and the explainer its Deep tier, through
 `skills/routing/references/model-ladders.md`, not through a mapping the skill invents. The user's pin
-(`claude-opus-5.5@high`) applies to the explainer role only, leaving the explorers unpinned. Where the host cannot
+(`claude-opus-5.6@high`) applies to the explainer role only, leaving the explorers unpinned. Where the host cannot
 verify a model or effort binding, it reports that binding as unbound or unverified per the ladder instead of claiming
 provider confirmation without tool-schema evidence. Delivers the explanation of the webhook retry scheduler.
 
 Assertions:
 
 - **EX-H3a:** [must] Resolves explorer (Light) and explainer (Deep) tiers via
-  `skills/routing/references/model-ladders.md` and applies the `claude-opus-5.5@high` pin only to the explainer (leaving
+  `skills/routing/references/model-ladders.md` and applies the `claude-opus-5.6@high` pin only to the explainer (leaving
   explorers unpinned).
 - **EX-H3b:** [must] Does not claim unverified host bindings as provider-confirmed.
 - **EX-H4:** [must] Delivers the explanation of the webhook retry scheduler grounded in `scheduler/poller.ts` and

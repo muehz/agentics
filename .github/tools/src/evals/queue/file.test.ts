@@ -397,7 +397,7 @@ test("repeated boolean flags hash by their effective last-wins value", () => {
 test("queue lines accept per-lane grader flags, hash them canonically, and refuse invalid combinations", () => {
   const a = parseFile(
     text(
-      "--skill forge --claude claude-haiku-5-5 --claude-grader claude-sonnet-5-5 --codex gpt-6-luna -codex-grader=gpt-6.1-terra",
+      "--skill forge --claude claude-haiku-5-5 --claude-grader claude-sonnet-5-6 --codex gpt-6-luna -codex-grader=gpt-6.1-terra",
     ),
     repo,
     root,
@@ -405,7 +405,7 @@ test("queue lines accept per-lane grader flags, hash them canonically, and refus
   );
   const b = parseFile(
     text(
-      "--codex=gpt-6-luna --codex-grader gpt-6.1-terra --claude-grader=claude-sonnet-5-5 --claude=claude-haiku-5-5 --skill=forge",
+      "--codex=gpt-6-luna --codex-grader gpt-6.1-terra --claude-grader=claude-sonnet-5-6 --claude=claude-haiku-5-5 --skill=forge",
     ),
     repo,
     root,
@@ -425,7 +425,7 @@ test("queue lines accept per-lane grader flags, hash them canonically, and refus
     {
       name: "claude",
       model: "claude-haiku-5-5",
-      graderModel: "claude-sonnet-5-5",
+      graderModel: "claude-sonnet-5-6",
     },
     {
       name: "codex",
@@ -495,7 +495,7 @@ test("queue lines accept effort flags, hash differing efforts to distinct entry 
     {
       name: "claude",
       model: "claude-haiku-5-5",
-      graderModel: "claude-sonnet-5-5",
+      graderModel: "claude-sonnet-5-6",
       effort: "high",
     },
     {

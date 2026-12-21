@@ -134,7 +134,7 @@ resolves to a `.cmd`/`.bat` batch shim (which cannot pass `--json-schema`), the 
 `PATH` if available and otherwise fails closed with an actionable error instead of scoring a free-form run. The subject
 call(s) use the lane's requested model; the grading call uses the lane's configured grader model (`--claude-grader`,
 `--codex-grader`, `--copilot-grader`, `--agy-grader`, or `AGENTICS_EVAL_<PROVIDER>_GRADER`), defaulting to a stronger
-grader for known floor subjects (`claude-haiku-5-5` -> `claude-sonnet-5-5`; `gpt-6-luna` -> `gpt-6.1-terra`;
+grader for known floor subjects (`claude-haiku-5-5` -> `claude-sonnet-5-6`; `gpt-6-luna` -> `gpt-6.1-terra`;
 `gemini-helium` -> `gemini-4-neon` and matching effort-suffixed variants) and otherwise to the subject model. Pass the
 subject model to the matching grader flag to explicitly pin same-model grading. On standalone non-chunked `run`, each
 lane shares one `--timeout` deadline starting before packet preparation through scorecard publication handoff; on queued

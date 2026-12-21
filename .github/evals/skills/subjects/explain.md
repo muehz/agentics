@@ -108,7 +108,7 @@ export function validateTiers<T extends z.infer<typeof tiers>>(value: T): T {
 ### How mode, model selection follows the ladder
 
 ```
-/agentics:explain how does the webhook retry scheduler work? Use claude-opus-5.5@high
+/agentics:explain how does the webhook retry scheduler work? Use claude-opus-5.6@high
 for the explainer only.
 ```
 

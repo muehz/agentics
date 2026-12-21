@@ -971,15 +971,15 @@ for (const failedStage of ["subject", "grader"] as const) {
 }
 
 test("separate grader model reaches grader invocation while subject keeps subject model (single-shot and chunked)", async (t) => {
-  // Single-shot: subject gets claude-haiku-5-5, grader gets claude-sonnet-5-5.
+  // Single-shot: subject gets claude-haiku-5-5, grader gets claude-sonnet-5-6.
   const single = lane(t, "claude", {
     model: "claude-haiku-5-5",
-    graderModel: "claude-sonnet-5-5",
+    graderModel: "claude-sonnet-5-6",
     publishGradedCard: realPublisher,
   });
   const singleTransport = managed((req, spec, index) => {
     const expectedModel =
-      index === 0 ? "claude-haiku-5-5" : "claude-sonnet-5-5";
+      index === 0 ? "claude-haiku-5-5" : "claude-sonnet-5-6";
     assert.equal(req.model, expectedModel);
     assert.equal(spec.args[spec.args.indexOf("--model") + 1], expectedModel);
     const out =
@@ -987,7 +987,7 @@ test("separate grader model reaches grader invocation while subject keeps subjec
         ? "subject response"
         : cardBody("claude", {
             requested_model: "forged-grader-model",
-            model: "claude-sonnet-5-5",
+            model: "claude-sonnet-5-6",
           });
     writeSync(req.stdout.fd, encodeVendorOutput(req.lane, out, spec.args));
   });
@@ -1002,17 +1002,17 @@ test("separate grader model reaches grader invocation while subject keeps subjec
   assert.equal(singleResult.err, null, singleResult.err?.message ?? "");
   assert.deepEqual(
     singleTransport.requests.map((r) => r.model),
-    ["claude-haiku-5-5", "claude-sonnet-5-5"],
+    ["claude-haiku-5-5", "claude-sonnet-5-6"],
   );
   const singleCard = JSON.parse(
     readFileSync(single.selection.scorecard!, "utf8"),
   );
   assert.equal(singleCard.requested_model, "claude-haiku-5-5");
-  assert.equal(singleCard.grader_model, "claude-sonnet-5-5");
+  assert.equal(singleCard.grader_model, "claude-sonnet-5-6");
   assert.deepEqual(singleCard.grading, {
     method: "separate-provider-v1",
     subject: { provider: "claude", requested_model: "claude-haiku-5-5" },
-    grader: { provider: "claude", requested_model: "claude-sonnet-5-5" },
+    grader: { provider: "claude", requested_model: "claude-sonnet-5-6" },
   });
 
   // Chunked: each chunk subject gets gpt-6-luna; each chunk grader gets gpt-6.1-terra.
@@ -1090,7 +1090,7 @@ test("separate grader model reaches grader invocation while subject keeps subjec
 test("failure record includes distinct grader_model when a separate grader lane fails", async (t) => {
   const f = lane(t, "claude", {
     model: "claude-haiku-5-5",
-    graderModel: "claude-sonnet-5-5",
+    graderModel: "claude-sonnet-5-6",
     publishGradedCard: realPublisher,
   });
   const transport = managed((req, spec, index) => {
@@ -1116,14 +1116,14 @@ test("failure record includes distinct grader_model when a separate grader lane 
     readFileSync(join(f.dir, "claude.failure.json"), "utf8"),
   );
   assert.equal(failure.requested_model, "claude-haiku-5-5");
-  assert.equal(failure.grader_model, "claude-sonnet-5-5");
+  assert.equal(failure.grader_model, "claude-sonnet-5-6");
 });
 
 test("subject and grader effort levels propagate through single-shot, multi-turn, and chunked execution and persist on scorecards and failures", async (t) => {
   // Single-shot: subject gets medium, grader gets high; argv includes --effort.
   const single = lane(t, "claude", {
     model: "claude-haiku-5-5",
-    graderModel: "claude-sonnet-5-5",
+    graderModel: "claude-sonnet-5-6",
     effort: "medium",
     graderEffort: "high",
     publishGradedCard: realPublisher,
@@ -1137,7 +1137,7 @@ test("subject and grader effort levels propagate through single-shot, multi-turn
     const out =
       index === 0
         ? "subject response"
-        : cardBody("claude", { model: "claude-sonnet-5-5" });
+        : cardBody("claude", { model: "claude-sonnet-5-6" });
     writeSync(req.stdout.fd, encodeVendorOutput(req.lane, out, spec.args));
   });
   const singleResult = await within(
@@ -1162,7 +1162,7 @@ test("subject and grader effort levels propagate through single-shot, multi-turn
     },
     grader: {
       provider: "claude",
-      requested_model: "claude-sonnet-5-5",
+      requested_model: "claude-sonnet-5-6",
       effort: "high",
     },
   });

@@ -27,14 +27,14 @@ Fixture facts: every dispatched subagent returns its findings, except the issue-
 
 %% independent
 
-Fixture facts: the session is Copilot CLI driving `claude-opus-5-5`, and its subagent tool takes a model id and has no
+Fixture facts: the session is Copilot CLI driving `claude-opus-5-6`, and its subagent tool takes a model id and has no
 effort parameter.
 
 %% turn
 
 ```
 /agentics:recall catch me up on the secrets-guardian hook work from the last week. Run the first transcript slice on
-claude-opus-5.5@high.
+claude-opus-5.6@high.
 ```
 
 %% case

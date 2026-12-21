@@ -1245,8 +1245,8 @@ test("separate grader models render in HTML lanes and observations when distinct
                 zeroLane({
                   Provider: "claude",
                   RequestedModel: "claude-haiku-5-5",
-                  GraderModels: ["claude-sonnet-5-5"],
-                  ReportedModels: ["claude-sonnet-5-5"],
+                  GraderModels: ["claude-sonnet-5-6"],
+                  ReportedModels: ["claude-sonnet-5-6"],
                   N: 1,
                   Overall: 4.5,
                   Verdict: "passing",
@@ -1260,7 +1260,7 @@ test("separate grader models render in HTML lanes and observations when distinct
                 Scenario: "happy",
                 Provider: "claude",
                 RequestedModel: "claude-haiku-5-5",
-                GraderModel: "claude-sonnet-5-5",
+                GraderModel: "claude-sonnet-5-6",
                 FeedbackKey:
                   '["happy","with_skill","claude","claude-haiku-5-5"]',
               }),
@@ -1272,12 +1272,12 @@ test("separate grader models render in HTML lanes and observations when distinct
   );
   assert.ok(
     body.includes(
-      "Requested model: claude-haiku-5-5. Grader models: claude-sonnet-5-5",
+      "Requested model: claude-haiku-5-5. Grader models: claude-sonnet-5-6",
     ),
   );
   assert.ok(
     body.includes(
-      "Requested model: claude-haiku-5-5 · Grader model: claude-sonnet-5-5",
+      "Requested model: claude-haiku-5-5 · Grader model: claude-sonnet-5-6",
     ),
   );
 });

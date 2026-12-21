@@ -154,7 +154,7 @@ const text = fs.readFileSync(p, "utf8").replace(
 fs.writeFileSync(p, text);
 '
 node .github/tools/src/evals/cli/main.ts --packet /tmp/ws-tdd-packet --output /tmp/ws-tdd-out \
-  --claude claude-haiku-5-5 --claude-grader claude-sonnet-5-5 \
+  --claude claude-haiku-5-5 --claude-grader claude-sonnet-5-6 \
   --codex gpt-6-luna --codex-grader gpt-6.1-terra --effort high
 ```
 

@@ -1288,7 +1288,7 @@ describe("decide reads each run once", () => {
             {
               name: "claude",
               requestedModel: "claude-haiku-5-5",
-              graderModel: "claude-sonnet-5-5",
+              graderModel: "claude-sonnet-5-6",
             },
           ],
         },
@@ -1309,7 +1309,7 @@ describe("decide reads each run once", () => {
     assert.equal(r.code, 1);
     assert.equal(r.out, "");
     assert.match(r.err, /different lanes/);
-    assert.match(r.err, /\[grader:claude-sonnet-5-5\]/);
+    assert.match(r.err, /\[grader:claude-sonnet-5-6\]/);
     assert.match(r.err, /\[grader:claude-opus-4\]/);
   });
 

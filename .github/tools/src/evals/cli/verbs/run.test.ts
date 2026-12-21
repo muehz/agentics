@@ -262,11 +262,11 @@ test(
           readFileSync(join(output, "claude.scorecard.json"), "utf8"),
         );
         assert.equal(card.requested_model, "claude-haiku-5-5");
-        assert.equal(card.grader_model, "claude-sonnet-5-5");
+        assert.equal(card.grader_model, "claude-sonnet-5-6");
         assert.deepEqual(card.grading, {
           method: "separate-provider-v1",
           subject: { provider: "claude", requested_model: "claude-haiku-5-5" },
-          grader: { provider: "claude", requested_model: "claude-sonnet-5-5" },
+          grader: { provider: "claude", requested_model: "claude-sonnet-5-6" },
         });
       },
     );
@@ -276,7 +276,7 @@ test(
     assert.ok(grader);
     for (const [call, expectedModel] of [
       [subject, "claude-haiku-5-5"],
-      [grader, "claude-sonnet-5-5"],
+      [grader, "claude-sonnet-5-6"],
     ] as const) {
       assert.equal(call.lane, "claude");
       assert.equal(call.asset, "skills/demo/SKILL.md");
@@ -1428,7 +1428,7 @@ test("evals run routes separate grader models to the grader stage while preservi
     async (req) => ({ stdout: inProcessAnswer(req) }),
     [
       "--claude-grader",
-      "claude-sonnet-5-5",
+      "claude-sonnet-5-6",
       "--codex-grader",
       "gpt-6.1-terra",
       "--copilot-grader",
@@ -1437,7 +1437,7 @@ test("evals run routes separate grader models to the grader stage while preservi
   );
   assert.equal(ran.code, 0, ran.got.stdoutText + ran.got.stderrText);
   const expectedGraders: Record<string, string> = {
-    claude: "claude-sonnet-5-5",
+    claude: "claude-sonnet-5-6",
     codex: "gpt-6.1-terra",
     copilot: "gpt-5.4",
   };
@@ -1491,7 +1491,7 @@ test("negative: evals run refuses unmatched, blank, or repeated grader flags bef
       "evals: --codex-grader requires --codex\n",
     ],
     [
-      ["--codex", "m", "--claude-grader", "claude-sonnet-5-5"],
+      ["--codex", "m", "--claude-grader", "claude-sonnet-5-6"],
       "evals: --claude-grader requires --claude\n",
     ],
     [

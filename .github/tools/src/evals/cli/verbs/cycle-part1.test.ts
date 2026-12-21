@@ -303,13 +303,13 @@ test(
     assert.match(got.stdoutText, /^cards: 4\/4 present$/m);
     assert.match(
       got.stdoutText,
-      /^claude\/claude-haiku-5-5: (passing|needs-revision)\n  grader: claude-sonnet-5-5$/m,
+      /^claude\/claude-haiku-5-5: (passing|needs-revision)\n  grader: claude-sonnet-5-6$/m,
     );
     assert.match(got.stdoutText, /^classification: /m);
     assert.doesNotMatch(got.stdoutText, /^out: /m);
     const cycle = JSON.parse(readFileSync(join(out, "cycle.json"), "utf8"));
     assert.match(JSON.stringify(cycle), /"requested_model":"claude-haiku-5-5"/);
-    assert.match(JSON.stringify(cycle), /"grader_model":"claude-sonnet-5-5"/);
+    assert.match(JSON.stringify(cycle), /"grader_model":"claude-sonnet-5-6"/);
     const attempts = attemptCalls(records, true, {
       expectedChunks: { edge: 2 },
     });
@@ -321,7 +321,7 @@ test(
       assert.ok(grader);
       for (const [call, expectedModel] of [
         [subject, "claude-haiku-5-5"],
-        [grader, "claude-sonnet-5-5"],
+        [grader, "claude-sonnet-5-6"],
       ] as const) {
         assert.equal(call.lane, "claude");
         assert.equal(call.asset, "skills/handoff/SKILL.md");

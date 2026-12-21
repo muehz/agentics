@@ -136,6 +136,7 @@ either role, including the same model for both. The engine does not infer model 
 
 | From       | Claude subject      | Claude default grader | Codex subject | Codex default grader | Note                                                                                              |
 | ---------- | ------------------- | --------------------- | ------------- | -------------------- | ------------------------------------------------------------------------------------------------- |
+| 2026-12-21 | `claude-haiku-5-5`  | `claude-sonnet-5-6`   | `gpt-6-luna`  | `gpt-6.1-terra`      | Claude Sonnet 5.6 replaces Sonnet 5.5 as the default grader; take a new baseline for deltas.      |
 | 2026-11-25 | `claude-haiku-5-5`  | `claude-sonnet-5-5`   | `gpt-6-luna`  | `gpt-6.1-terra`      | Floor subjects graded by stronger models by default; override with `--<provider>-grader` or env.  |
 | 2026-10-09 | `claude-haiku-5-5`  | `claude-haiku-5-5`    | `gpt-6-luna`  | `gpt-6-luna`         | Claude Haiku 5.5, the lowest Claude model still worth using. Not comparable with Sonnet stamps.   |
 | 2026-10-01 | `claude-sonnet-5-5` | `claude-sonnet-5-5`   | `gpt-6-luna`  | `gpt-6-luna`         | Claude Sonnet 5.5, through stamps dated 2026-10-08. Not comparable with stamps from a later lane. |
@@ -144,7 +145,7 @@ either role, including the same model for both. The engine does not infer model 
 From 2026-12-16 each case runs in [its own subject session](#two-stage-grading). Scorecards and stamps from runs before
 that change are not comparable with later ones on any lane: take a new baseline for a skill before reporting a delta.
 
-Pass the Claude lane's API identifier, with hyphens. The Claude CLI rejects `claude-sonnet-5.5` with an API 404.
+Pass the Claude lane's API identifier, with hyphens. The Claude CLI rejects `claude-sonnet-5.6` with an API 404.
 
 ### Choose a grader
 

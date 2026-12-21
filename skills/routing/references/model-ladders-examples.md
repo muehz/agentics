@@ -23,25 +23,23 @@ establish selectors, not successful model execution.
   inherits the parent effort, and no accepted value list is recorded for either parameter. The `spawn_agent` tool text
   tells the agent to leave `model` unset unless the user explicitly asks for a different model; that text does not
   change this ladder's tier binding. No per-model execution probe is claimed.
-- **Copilot CLI and VS Code:** The five role defaults (`gpt-6-luna`, `gpt-6.1-terra`, `gpt-6.2-sol`,
-  `claude-sonnet-5.5`, `claude-opus-5.5`) and backup-only entries (`gemini-helium`, `gemini-4-neon`, `claude-haiku-5.5`)
-  are Agentics policy at `high` effort; no per-model execution or effort probe is claimed. Copilot CLI 1.0.88 has no
-  `--long-context` flag (its controls are `--context <default|long_context>`, the persisted `contextTier` setting, the
-  `/model` picker, and per-subagent `subagents.agents.<name>.contextTier`), and accepted a one-shot
+- **Copilot CLI and VS Code:** The five role defaults (`gpt-6-luna`, `gemini-helium`, `gpt-6.2-sol`,
+  `claude-sonnet-5.6`, `claude-opus-5.6`) and backup-only entries (`gemini-4-neon`, `claude-haiku-5.5`) are Agentics
+  policy at `high` effort; no per-model execution or effort probe is claimed. Copilot CLI 1.0.88 has no `--long-context`
+  flag (its controls are `--context <default|long_context>`, the persisted `contextTier` setting, the `/model` picker,
+  and per-subagent `subagents.agents.<name>.contextTier`), and accepted a one-shot
   `copilot -p ... --model claude-haiku-5.5 --context long_context --reasoning-effort high` (flag acceptance only, not
   confirmation that the window grew or effort applied). The Claude CLI rejects dotted identifiers like
-  `claude-sonnet-5.5` with an API 404. Copilot CLI 1.0.98 `--help` lists no model catalog. The
-  [GitHub announcement](https://github.blog/changelog/2026-10-26-gpt-6-1-terra-in-github-copilot/) lists `gpt-6.1-terra`
-  with gradual rollout, and [OpenAI's model page](https://developers.openai.com/api/docs/models/gpt-6.1-terra) records
-  the identifier. GitHub's
-  [supported models list](https://docs.github.com/en/copilot/reference/ai-models/supported-models) did not yet list
-  `gpt-6.2-sol` (checked 2026-11-17), so dispatch support remains unverified; use the fallback chain if the host reports
-  it unavailable. A signature check of Copilot CLI 1.0.109 (2026-11-12; installed package files and `--help`; no model
-  was run) confirmed that `task` takes `model`, `reasoning_effort`, and `context_tier` (`default` or `long_context`),
-  omitting `model` applies `/subagents` preferences, `--reasoning-effort` (not `--effort`) is the CLI flag, and no
-  accepted value list or unified `task` schema is printed. VS Code shares Copilot's backend and selectors, and its
-  `runSubagent` and Copilot-harness model, effort, and context controls remain unverified.
-- **Cursor:** `Claude Haiku 5.5` → `Grok 4.7` → `Claude Opus 5.5` is the current default order at `high` effort. No
+  `claude-sonnet-5.6` with an API 404. Copilot CLI 1.0.98 `--help` lists no model catalog. GitHub's
+  [supported models list](https://docs.github.com/en/copilot/reference/ai-models/supported-models) lists GPT-6.2 Sol,
+  Gemini Helium, Claude Sonnet 5.6, and Claude Opus 5.6 as generally available (checked 2026-12-21). Per-client support
+  for Helium was not confirmed; use the fallback chain if the host reports a model unavailable. A signature check of
+  Copilot CLI 1.0.109 (2026-11-12; installed package files and `--help`; no model was run) confirmed that `task` takes
+  `model`, `reasoning_effort`, and `context_tier` (`default` or `long_context`), omitting `model` applies `/subagents`
+  preferences, `--reasoning-effort` (not `--effort`) is the CLI flag, and no accepted value list or unified `task`
+  schema is printed. VS Code shares Copilot's backend and selectors, and its `runSubagent` and Copilot-harness model,
+  effort, and context controls remain unverified.
+- **Cursor:** `Claude Haiku 5.5` → `Grok 4.7` → `Claude Opus 5.6` is the current default order at `high` effort. No
   picker reading is recorded for these effort choices; bind effort only where the picker exposes it. No Cursor install
   was read in the 2026-11-12 signature check, so no dispatch tool is verified and no model was run.
 - **Antigravity:** The Antigravity model catalog lists `gemini-helium`, `gemini-4-neon`, and `gemini-4-carbon` (checked
@@ -70,9 +68,9 @@ surface, as recorded above. If a provider check shows a default rung unavailable
 | Codex `gpt-6.1-terra`         | `gpt-6-luna`         | `gpt-6.1-terra`    | `gpt-6.2-sol`       | `gpt-6.2-astra`     |
 | Codex `gpt-6.2-sol`           | `gpt-6.1-terra`      | `gpt-6.2-sol`      | `gpt-6.2-astra`     | `gpt-6.2-astra` ⟂   |
 | Codex `gpt-6.2-astra`         | `gpt-6.2-sol`        | `gpt-6.2-astra`    | `gpt-6.2-astra` ⟂   | `gpt-6.2-astra` ⟂   |
-| Cursor `Claude Haiku 5.5`     | `Claude Haiku 5.5` ⟂ | `Claude Haiku 5.5` | `Grok 4.7`          | `Claude Opus 5.5`   |
-| Cursor `Grok 4.7`             | `Claude Haiku 5.5`   | `Grok 4.7`         | `Claude Opus 5.5`   | `Claude Opus 5.5` ⟂ |
-| Cursor `Claude Opus 5.5`      | `Grok 4.7`           | `Claude Opus 5.5`  | `Claude Opus 5.5` ⟂ | `Claude Opus 5.5` ⟂ |
+| Cursor `Claude Haiku 5.5`     | `Claude Haiku 5.5` ⟂ | `Claude Haiku 5.5` | `Grok 4.7`          | `Claude Opus 5.6`   |
+| Cursor `Grok 4.7`             | `Claude Haiku 5.5`   | `Grok 4.7`         | `Claude Opus 5.6`   | `Claude Opus 5.6` ⟂ |
+| Cursor `Claude Opus 5.6`      | `Grok 4.7`           | `Claude Opus 5.6`  | `Claude Opus 5.6` ⟂ | `Claude Opus 5.6` ⟂ |
 | Antigravity `gemini-helium`   | `gemini-helium` ⟂    | `gemini-helium`    | `gemini-4-neon`     | `gemini-4-carbon`   |
 | Antigravity `gemini-4-neon`   | `gemini-helium`      | `gemini-4-neon`    | `gemini-4-carbon`   | `gemini-4-carbon` ⟂ |
 | Antigravity `gemini-4-carbon` | `gemini-4-neon`      | `gemini-4-carbon`  | `gemini-4-carbon` ⟂ | `gemini-4-carbon` ⟂ |
@@ -85,7 +83,7 @@ Other boundary cases:
   **Reviewer selection**). A Claude Code `sonnet` driver authors on `sonnet` and dispatches the reviewer on `opus`. A
   `fable` driver at `medium` authors on `fable` at `medium` and advances the clamped reviewer to `fable` at `high` in a
   separate dispatch. A `fable` driver at `high` has no stronger effort, so it keeps the separate reviewer and discloses
-  the shared binding. On Copilot CLI and VS Code the spec and plan reviewers run on `claude-sonnet-5.5` whatever the
+  the shared binding. On Copilot CLI and VS Code the spec and plan reviewers run on `claude-sonnet-5.6` whatever the
   author's tier.
 - An unknown, unlisted, or `Auto` driver uses flat inheritance wherever the host guarantees it. Copilot CLI and VS Code
   use their fixed role defaults for every dispatch (see **Copilot role resolutions**). Report the driver as unknown;
@@ -95,13 +93,13 @@ Other boundary cases:
 - A user request for `high` effort on a model or host that does not expose `high` records requested `high` and actual
   `unknown`/unavailable. It then pauses that explicit dispatch, unless the user authorized a fallback. The request is
   never silently changed to `medium`.
-- A Copilot Deep code implementation or investigation runs on `gpt-6.1-terra`. Its review group's code-quality review
-  runs on `gpt-6.2-sol`; its per-task specification review runs on `claude-sonnet-5.5`. A skill-assigned Max review
-  label does not change those models. A user Max pin selects `claude-opus-5.5` instead.
+- A Copilot Deep code implementation or investigation runs on `gemini-helium`. Its review group's code-quality review
+  runs on `gpt-6.2-sol`; its per-task specification review runs on `claude-sonnet-5.6`. A skill-assigned Max review
+  label does not change those models. A user Max pin selects `claude-opus-5.6` instead.
 - A Copilot whole-PR review that mixes code and prose runs on `gpt-6.2-sol`. A security review or final code
   verification does too. If Sol is unavailable at every effort, try `gemini-4-neon` and report the substitution. If Neon
   is unavailable too, ask.
-- A Copilot Deep task that rewrites documentation runs on `claude-sonnet-5.5`. Its artifact review also runs on Sonnet
+- A Copilot Deep task that rewrites documentation runs on `claude-sonnet-5.6`. Its artifact review also runs on Sonnet
   in a separate dispatch. If Sonnet is unavailable at every effort, try `gemini-4-neon`, then ask.
 - Copilot Standard analysis runs on `gpt-6-luna` whether the driver is Sol, Opus, Haiku, or unknown/`Auto`.
 - A Copilot Light or Standard implementer dispatch runs on `gpt-6-luna`. If `gpt-6-luna` is unavailable at every effort,

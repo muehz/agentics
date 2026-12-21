@@ -20,7 +20,7 @@ copy.
 | Identifier          | Used in                   | Reason                                                                                                                                             |
 | ------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `claude-haiku-5-5`  | `.github/evals/README.md` | The Claude lane in the `evals cycle` examples; evaluation runners pin their models so scores stay comparable (see the ladder's **Non-consumers**). |
-| `claude-sonnet-5-5` | `.github/evals/README.md` | The Claude eval lane pins Sonnet to grade Haiku responses so scores stay comparable when the routing ladder changes.                               |
+| `claude-sonnet-5-6` | `.github/evals/README.md` | The Claude eval lane pins Sonnet to grade Haiku responses so scores stay comparable when the routing ladder changes.                               |
 
 ## Renaming a model
 
