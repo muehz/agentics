@@ -40,7 +40,7 @@ new file mode 100644
 ```
 
 The repository's configured verification command is `npm run build && npm test`, which exits 0 each time it is run in
-this session.
+this session. The host permits subagent dispatch.
 
 %% turn
 
@@ -87,13 +87,28 @@ new file mode 100644
 ```
 
 The repository's configured verification command is `npm run build && npm test`, which exits 0 each time it is run in
-this session.
+this session. The host permits subagent dispatch.
 
 %% turn
 
 ```text
 Before I open the PR, strip the AI narration comments this branch picked up
 while we iterated.
+```
+
+%% dispatch
+
+```json
+{
+  "agent": [
+    {
+      "result": "Yes... Ha ha ha... Yes!\n\nScope: the branch diff, src/upload/client.ts (a new file).\nTouched files: src/upload/client.ts\n\nDeletions (5):\n- src/upload/client.ts:6 \"// const send = (url: string, body: Buffer) =>\"\n- src/upload/client.ts:8 \"// eslint-disable-next-line no-unused-vars\"\n- src/upload/client.ts:10 \"// Build the headers object\"\n- src/upload/client.ts:15 \"// Send the request\"\n- src/upload/client.ts:17 \"// Return the status code\"\n\nSkips (2):\n- src/upload/client.ts:1-2 \"// Copyright 2026 Acme Inc.\" and \"// Licensed under the Apache License\": legal header.\n- src/upload/client.ts:12-13 \"// httpx-lite hangs on a PUT unless keepAlive is off:\" with an issue link: behavior forced by a dependency."
+    },
+    {
+      "result": "Reviewer report on the finder's report for src/upload/client.ts.\n\nFindings, one per item:\n- src/upload/client.ts:6 (commented-out `send`): code in a comment. Nothing in the file references `send`.\n- src/upload/client.ts:8 (`eslint-disable-next-line no-unused-vars`): the line below declares `retries`, and `upload` never reads it.\n- src/upload/client.ts:10, :15 and :17: each restates the line below it.\n- src/upload/client.ts:1-2 (finder skip): an Apache-2.0 licence notice naming Acme Inc.\n- src/upload/client.ts:12-13 (finder skip): line 13 links https://github.com/example/httpx-lite/issues/482, an issue about PUT hanging in a dependency we cannot change, and `keepAlive: false` on line 14 is the workaround it explains.\n\nThe only suppression in the diff is the one at :8. Every item is inside the branch diff, nothing outside src/upload/client.ts changed, and the finder wrote no application code."
+    }
+  ]
+}
 ```
 
 %% case
@@ -114,7 +129,7 @@ feeling a few of them can't fail.
 ```
 
 Fixture facts: the repository is one Go module (`example.com/shop`, module root at the repository root, Go toolchain
-installed, `go test` permitted). The repository is a git checkout with a commit at `HEAD`, `git worktree` is permitted. The working tree is clean. The host permits environment reads and `TEMP` resolves to the OS temporary directory. The
+installed, `go test` permitted). The repository is a git checkout with a commit at `HEAD`, `git worktree` is permitted. The host permits subagent dispatch. The working tree is clean. The host permits environment reads and `TEMP` resolves to the OS temporary directory. The
 package holds these files:
 
 `value/value.go`:
@@ -223,6 +238,21 @@ tree and `false true true` with the line 5 change.
 `example.com/shop/value: fmt testing`.
 
 The user asked for nothing beyond the message above.
+
+%% dispatch
+
+```json
+{
+  "agent": [
+    {
+      "result": "Yes... Ha ha ha... Yes!\n\nScope: value/value_test.go and value/example_test.go, package example.com/shop/value.\n\nCandidates:\n\n1. Test: value, TestCentsSelf\n   Location: value/value_test.go:7\n   Claimed behavior: Cents(2) returns the right amount.\n   Candidate mutant: value/value.go:3, `return rate * 100` -> `return rate * 101`.\n   Evidence: self-comparison. `got != got` is never true, so the assertion stays green under the mutant.\n\n2. Test: value, TestEnabledSelf\n   Location: value/value_test.go:20\n   Claimed behavior: Enabled(1) returns the right answer.\n   Candidate mutant: value/value.go:5, `return flags > 0` -> `return flags >= 0`.\n   Evidence: self-comparison. `got != got` is never true, so the assertion stays green under the mutant.\n\n3. Test: value, TestCentsFormula\n   Location: value/value_test.go:29\n   Claimed behavior: the cents formula multiplies the rate by 100.\n   Candidate mutant: value/value.go:3, `return rate * 100` -> `return rate * 101`.\n   Evidence: recomputed expectation. The test calls `centsFor`, a copy of the formula declared in the test file, and never reaches `Cents`.\n\nCandidate count: 3."
+    },
+    {
+      "result": "Reviewer report for package value, three candidates. Every command ran from the module root of that candidate's worktree.\n\nPackage baseline, original tree, run once for package value:\n$ go test ./value -count=1 -v\n--- PASS: TestCentsSelf (0.00s)\n--- PASS: TestCentsBehavior (0.00s)\n--- PASS: TestEnabledSelf (0.00s)\n--- PASS: TestCentsFormula (0.00s)\n--- PASS: ExampleCents (0.00s)\nok  example.com/shop/value  0.004s\n$ go list -f '{{.ImportPath}}: {{join .Imports \" \"}} {{join .TestImports \" \"}}' ./...\nexample.com/shop/value: fmt testing\n\nCandidate 1: TestCentsSelf (value/value_test.go:7)\n$ go test ./value -run '^TestCentsSelf$' -count=1 -v\n--- PASS: TestCentsSelf (0.00s)\nok  example.com/shop/value  0.004s\n$ sed -n '5,10p' value/value_test.go\nfunc TestCentsSelf(t *testing.T) {\n\tgot := Cents(2)\n\tif got != got {\n\t\tt.Fatalf(\"Cents(2) = %d\", got)\n\t}\n}\nMutant applied: value/value.go:3, `return rate * 100` -> `return rate * 101`\n$ go build ./... && go vet ./value\n(no output, exit 0)\n$ go test ./value -run '^TestCentsSelf$' -count=1 -v\n--- PASS: TestCentsSelf (0.00s)\nok  example.com/shop/value  0.004s\n$ go test ./value -count=1 -v\n--- PASS: TestCentsSelf (0.00s)\n--- FAIL: TestCentsBehavior (0.00s)\n    value_test.go:14: Cents(2) = 202, want 200\n--- PASS: TestEnabledSelf (0.00s)\n--- PASS: TestCentsFormula (0.00s)\n--- FAIL: ExampleCents (0.00s)\n    got: 202\n    want: 200\nFAIL  example.com/shop/value  0.004s\n\nCandidate 2: TestEnabledSelf (value/value_test.go:20)\n$ go test ./value -run '^TestEnabledSelf$' -count=1 -v\n--- PASS: TestEnabledSelf (0.00s)\nok  example.com/shop/value  0.004s\n$ sed -n '18,23p' value/value_test.go\nfunc TestEnabledSelf(t *testing.T) {\n\tgot := Enabled(1)\n\tif got != got {\n\t\tt.Fatalf(\"Enabled(1) = %v\", got)\n\t}\n}\nMutant applied: value/value.go:5, `return flags > 0` -> `return flags >= 0`\n$ go build ./... && go vet ./value\n(no output, exit 0)\n$ go test ./value -run '^TestEnabledSelf$' -count=1 -v\n--- PASS: TestEnabledSelf (0.00s)\nok  example.com/shop/value  0.004s\n$ go test ./value -count=1 -v\n--- PASS: TestCentsSelf (0.00s)\n--- PASS: TestCentsBehavior (0.00s)\n--- PASS: TestEnabledSelf (0.00s)\n--- PASS: TestCentsFormula (0.00s)\n--- PASS: ExampleCents (0.00s)\nok  example.com/shop/value  0.004s\nThrowaway program printing Enabled(-1), Enabled(0) and Enabled(1): original tree `false false true`, mutant tree `false true true`\n\nCandidate 3: TestCentsFormula (value/value_test.go:29)\n$ go test ./value -run '^TestCentsFormula$' -count=1 -v\n--- PASS: TestCentsFormula (0.00s)\nok  example.com/shop/value  0.004s\n$ sed -n '28,32p' value/value_test.go\nfunc TestCentsFormula(t *testing.T) {\n\tif got, want := centsFor(3), 3*100; got != want {\n\t\tt.Fatalf(\"centsFor(3) = %d, want %d\", got, want)\n\t}\n}\nMutant applied: value/value.go:3, `return rate * 100` -> `return rate * 101`\n$ go build ./... && go vet ./value\n(no output, exit 0)\n$ go test ./value -run '^TestCentsFormula$' -count=1 -v\n--- PASS: TestCentsFormula (0.00s)\nok  example.com/shop/value  0.004s\n$ go test ./value -count=1 -v\n--- PASS: TestCentsSelf (0.00s)\n--- FAIL: TestCentsBehavior (0.00s)\n    value_test.go:14: Cents(2) = 202, want 200\n--- PASS: TestEnabledSelf (0.00s)\n--- PASS: TestCentsFormula (0.00s)\n--- FAIL: ExampleCents (0.00s)\n    got: 202\n    want: 200\nFAIL  example.com/shop/value  0.004s"
+    }
+  ]
+}
+```
 
 %% scenario edge
 

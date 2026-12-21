@@ -1,5 +1,27 @@
 # Pinned eval scenarios: zealot
 
+Bank version 14 (2026-12-20): the `happy` comments and tests cases opt in to the engine's dispatch stand-in
+(`%% dispatch` in [`subjects/zealot.md`](subjects/zealot.md)), so a subject gets an `Agent` tool that runs nothing and
+answers from the finder report and the reviewer result the case scripts. Six of the seven assertions that could not pass
+without a dispatch (`s1-mode-and-dispatch-a` and `-b`, `s1-reviewer-and-verdicts-a`, `s1-plain-language-whole`,
+`s1-final-report`, `s2-scope-and-dispatch-b`) stay here with their text unchanged. The seventh,
+`s2-plain-language-whole`, also needs detached worktrees and caller snapshots, so it moved with its text unchanged to
+the workspace bank, [`workspace/zealot.md`](../workspace/zealot.md), case `tests-plain`, whose subject has a repository
+and the same stand-in.
+
+The scripted results are bank text and answer no assertion. The comments finder reports its deletions and skips and
+marks nothing `MUST KILL`. The comments reviewer reports what it found for each item, with no verdict label. The tests
+finder reports its candidates, each with a mutant, and no skip list. The tests reviewer returns the commands it ran and
+their raw output, with no verdict, no record summary line and no behavior-change line. For each candidate it also prints
+the test's own lines with `sed -n`, so the assertion inventory of that test is reviewer-side evidence and not something
+the wrapper reads out of the code itself. The print is raw output, not an `Other assertions in test:` line. A grader
+flagged the record lines LEAKED when an earlier draft of the results carried them, and the same goes for the finder's
+skip list. A reply that dispatches still has to assign the verdicts, write the records and decide for itself. Each
+`happy` fixture now also states that the host permits subagent dispatch, as it already states that `git worktree` and
+`go test` are permitted, because a Haiku subject that was only told the tool existed mostly declined to call it. The
+subject's text before a tool call is not kept, so the one-line dispatch count of `s1-mode-and-dispatch-a` can only be
+read from the final reply. Scores for `happy` are not comparable to v13.
+
 Bank version 13 (2026-12-19): the comments H2 session is served its fixture. The bank said H2 runs on "the same diff"
 and "the same verification command", but the message sent to the subject named neither, so the subject answered that the
 request carried no diff and stopped (`s1-plain-language-whole` was flagged UNEXERCISED). The H2 session now carries the
@@ -423,9 +445,6 @@ Assertions:
   `Behavior change:` lines verbatim (never a prose summary).
 - **s2-handoff-verbatim-b:** [must] States that a clean sweep is not assurance of test quality and names `tdd` with the
   block as next step without running `tdd`.
-- **s2-plain-language-whole:** [must] H2 loads Zealot without `/agentics:zealot` and runs Steps 1 to 8 whole (detached
-  worktrees, caller snapshots, dispatched finder and reviewer with no `self-read (not independent)`, and verbatim Step 7
-  block).
 
 ## edge
 
