@@ -171,13 +171,13 @@ This is the unavailable-selection rule for Copilot CLI and VS Code. A fallback a
 the model a user's Max tier pin resolves to, is unavailable at every effort. It never changes a default. No default cell
 above names a fallback.
 
-| If this is unavailable | First backup       | Then |
-| ---------------------- | ------------------ | ---- |
-| `gemini-helium`        | `gpt-6.2-sol`      | Ask  |
-| `gpt-6.2-sol`          | `gemini-4-neon`    | Ask  |
-| `claude-sonnet-5.6`    | `gemini-4-neon`    | Ask  |
-| `gpt-6-luna`           | `claude-haiku-5.5` | Ask  |
-| `claude-opus-5.6`      | `gemini-4-neon`    | Ask  |
+| If this is unavailable | First backup        | Then |
+| ---------------------- | ------------------- | ---- |
+| `gemini-helium`        | `claude-sonnet-5.6` | Ask  |
+| `gpt-6.2-sol`          | `gemini-4-neon`     | Ask  |
+| `claude-sonnet-5.6`    | `gemini-4-neon`     | Ask  |
+| `gpt-6-luna`           | `claude-haiku-5.5`  | Ask  |
+| `claude-opus-5.6`      | `gemini-4-neon`     | Ask  |
 
 - Backups run at `high` effort. `claude-haiku-5.5` also takes the long-context tier (see **Haiku pin**).
 - Each model has one backup. When that backup is unavailable too, the dispatch blocks and asks. Do not try another row's
