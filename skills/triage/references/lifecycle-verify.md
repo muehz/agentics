@@ -112,9 +112,9 @@ once in place. Otherwise keep the update local. For an authorized edit, follow t
    nothing and says so.
 2. Update only the rows in **Sources &amp; coverage**, the affected rows in **Addressed findings**, and any touched
    anchored sections in **Source details** for the sources that the follow-up touched. Recompute the Total row, the
-   `**Verdict:**` strip, drawer summary counts, and the `> [!IMPORTANT]` list from the resulting rows. A re-check that
-   detects nothing sets the source's row to `No new findings` and records its prior-run summary under **Run info**.
-   Carry every other row, section, and the earlier-pass link forward byte for byte.
+   status banner (its alert type and numbered list included), and drawer summary counts from the resulting rows. A
+   re-check that detects nothing sets the source's row to `No new findings` and records its prior-run summary under
+   **Run info**. Carry every other row, section, and the earlier-pass link forward byte for byte.
 3. Check the edited body against `rollup-template.md`, "Validate before posting", and the outbound checks. Edit the
    comment, fetch it back as Phase 7 does, and tell the developer in one line that the rollup was updated.
 

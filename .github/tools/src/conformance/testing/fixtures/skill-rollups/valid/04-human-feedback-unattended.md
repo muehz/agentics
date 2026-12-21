@@ -1,14 +1,14 @@
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000000-12345 -->
 
-## Triage summary
-
-**Verdict:** 2 fixed · **1 needs you** | **Head:** `9c1d2e3f` | **Validation:** tests passed
+## agentics:triage summary
 
 > [!IMPORTANT]
-> **Needs your decision (@jdoe)**
+> **1 needs your decision (@jdoe)** · 2 fixed
 >
 > 1. **Human Feedback:** not handled — replies here need someone to approve them, and no one was present.
+>
+> <sub>Head `9c1d2e3f` · Validation: tests passed</sub>
 
 <details open>
 <summary><strong>Addressed findings</strong> · 2 fixed</summary>

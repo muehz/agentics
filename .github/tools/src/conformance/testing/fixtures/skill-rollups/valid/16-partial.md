@@ -1,14 +1,14 @@
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000000-12345 -->
 
-## Triage summary
-
-**Verdict:** 2 fixed · **1 needs you** | **Head:** `9c1d2e3f` | **Validation:** tests passed
+## agentics:triage summary
 
 > [!IMPORTANT]
-> **Needs your decision (@jdoe)**
+> **1 needs your decision (@jdoe)** · 2 fixed
 >
 > 1. **Important** · [Token scope check](https://example.invalid/r/3) — cherry-pick conflicted with base sync. (`Copilot Review`)
+>
+> <sub>Head `9c1d2e3f` · Validation: tests passed</sub>
 
 <details open>
 <summary><strong>Addressed findings</strong> · 2 fixed</summary>

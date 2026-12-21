@@ -1,14 +1,14 @@
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000000-12345 -->
 
-## Triage summary
-
-**Verdict:** 6 fixed · **1 needs you** · 1 accepted | **Head:** `a1b2c3d4` | **Validation:** tests passed
+## agentics:triage summary
 
 > [!IMPORTANT]
-> **Needs your decision (@jdoe)**
+> **1 needs your decision (@jdoe)** · 6 fixed · 1 accepted
 >
 > 1. **Important** · [Go suite (macos-15, tools-rest)](https://example.invalid/job/2) — fails non-deterministically; no source fix is supported. (`Checks`)
+>
+> <sub>Head `a1b2c3d4` · Validation: tests passed</sub>
 
 <details open>
 <summary><strong>Addressed findings</strong> · 6 fixed · 1 accepted</summary>

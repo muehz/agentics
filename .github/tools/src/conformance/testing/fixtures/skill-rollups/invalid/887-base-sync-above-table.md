@@ -2,9 +2,12 @@ want: base sync renders outside Run info
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000000-12345 -->
 
-## Triage summary
+## agentics:triage summary
 
-**Verdict:** 3 fixed | **Head:** `9c1d2e3f` | **Validation:** tests passed
+> [!TIP]
+> **Nothing needs you** · 3 fixed
+>
+> <sub>Head `9c1d2e3f` · Validation: tests passed</sub>
 
 <!-- agentics:triage:section:base-sync -->
 - **Base sync:** Up to date — `main` was already an ancestor of the PR head.

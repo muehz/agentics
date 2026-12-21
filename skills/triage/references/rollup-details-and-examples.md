@@ -102,10 +102,23 @@ first inside the Tier 3 **Run info** drawer (`<h6><details>`), keyed `base-sync`
 - `merged — N conflicts resolved`: a `- **Base sync:**` bullet plus a nested `<details>` conflict table between the
   anchors, including any version-bump note from the specialist's step 6. The table holds one
   `| File | Disposition | Rationale |` row per conflicted file, each `fix` (`defer` blocks the sync instead).
-- `blocked`: never folded. Renders directly below the blocked verdict line inside
-  `<!-- agentics:triage:section:base-sync -->` wrapping a `> [!CAUTION]` callout
-  (`> **Base sync blocked (@{PR_AUTHOR})**`) and a paragraph naming the conflicted files and stating that the merge is
-  kept for the maintainer to finish. Phases 1–5 never ran, so there is no `> [!IMPORTANT]`, no table, and no drawers.
+- `blocked`: never folded. It is the rollup's status banner: a `> [!CAUTION]` alert directly under the heading, wrapped
+  in `<!-- agentics:triage:section:base-sync -->`. Phases 1–5 never ran, so there is no `> [!IMPORTANT]` or `> [!TIP]`
+  banner, no table, and no drawers. The alert says what the author has to act on, so it carries no run date (GitHub
+  shows when the comment was posted):
+    - **Title:** `**Base sync blocked (@{PR_AUTHOR})** · {BLOCK_SUMMARY}`. `{BLOCK_SUMMARY}` is
+      `{N} file needs a manual merge` (`{N} files need a manual merge` above 1) when the sync deferred `{N}` files, and
+      `the merge could not be completed` when no file is to blame, such as a verification failure or a change to a path
+      triage never pushes.
+    - **Sentence:** says merging `{BASE_BRANCH}` into the branch could not be completed safely, that nothing was pushed,
+      and that the review threads and failed checks were not triaged.
+    - **Bullets:** one per deferred file, in the order the base-sync specialist reported them, each `` `{path}` — ``
+      followed by that file's `intervention_reason` (a lockfile's reason carries its regeneration command). A block with
+      no deferred file gets one bullet naming the cause, with the merge commit's short SHA when one exists. Copied check
+      output goes through the [shared redaction rule](../../routing/references/contracts/redaction.md#copied-text).
+    - **Meta line:** `<sub>Head `{SHORT_SHA}`· Base`{BASE_BRANCH}` `{BASE_SHORT_SHA}`</sub>`, the 8-character PR head
+      the sync started from and the base it merged. The branch and worktree holding the attempted merge go in the
+      session report, not the comment, because the reader cannot reach them.
 
 ```text
 <!-- agentics:triage:section:base-sync -->
@@ -156,8 +169,8 @@ touch sections this run generated fresh (never carried-forward sections):
 4. Verify every counted row balances (`Fixed + Accepted + Dismissed + Needs you == Found`). Route any unmapped
    disposition to `Needs you` and name its raw disposition value.
 5. Apply the Phase 5 SHA mapping to every commit reference.
-6. Write the `> [!IMPORTANT]` numbered items (if `{NEEDS} > 0`) and compute the `## Triage summary` + `**Verdict:**`
-   metadata strip from the table counts, pushed/current head SHA, and observed validation summary.
+6. Build the `## agentics:triage summary` status banner from the table counts, pushed/current head SHA, and observed
+   validation summary: `> [!TIP]` when `{NEEDS} = 0`, otherwise `> [!IMPORTANT]` with one numbered item per decision.
 7. Build the Tier 2 drawers in order: **Addressed findings** (open if `<= 10` rows, collapsed above `10`, omitted if 0
    addressed rows), **Sources &amp; coverage** (collapsed), and **Check run details** / **Source details** (collapsed,
    omitted if no threadless sections).
@@ -176,10 +189,10 @@ fresh command carries nothing.
 
 **Rule.** A follow-up rebuilds its own rollup from the body it holds. It updates only the rows in **Sources &amp;
 coverage**, the affected rows in **Addressed findings**, and any touched anchored sections in **Source details** for the
-sources it touched. It then recomputes `**Total**`, the `**Verdict:**` strip, drawer summary counts, and
-`> [!IMPORTANT]` from the resulting rows. Untouched rows, untouched Addressed findings rows, untouched anchored
-sections, and the earlier-pass link carry forward byte for byte. A re-checked source with nothing new becomes
-`No new findings` (all `—` cells) with a prior-run summary note under **Run info** (for example,
+sources it touched. It then recomputes `**Total**`, the status banner (its alert type, title counts, and numbered
+decisions), and drawer summary counts from the resulting rows. Untouched rows, untouched Addressed findings rows,
+untouched anchored sections, and the earlier-pass link carry forward byte for byte. A re-checked source with nothing new
+becomes `No new findings` (all `—` cells) with a prior-run summary note under **Run info** (for example,
 `Checkmarx One: no new findings on this run (prior run: 3 findings, 2 fixed, 1 dismissed as not applicable).`).
 
 > **Marker hygiene.** Multiple distinct markers coexist in a triage run:
@@ -202,9 +215,12 @@ These rendered rollups are what conformance checks. Copy their shape.
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000000-12345 -->
 
-## Triage summary
+## agentics:triage summary
 
-**Verdict:** 3 fixed | **Head:** `9c1d2e3f` | **Validation:** tests passed
+> [!TIP]
+> **Nothing needs you** · 3 fixed
+>
+> <sub>Head `9c1d2e3f` · Validation: tests passed</sub>
 
 <details open>
 <summary><strong>Addressed findings</strong> · 3 fixed</summary>
@@ -258,9 +274,12 @@ These rendered rollups are what conformance checks. Copy their shape.
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790600000-24680 -->
 
-## Triage summary
+## agentics:triage summary
 
-**Verdict:** 2 fixed | **Head:** `b4d08f15` | **Validation:** tests passed
+> [!TIP]
+> **Nothing needs you** · 2 fixed
+>
+> <sub>Head `b4d08f15` · Validation: tests passed</sub>
 
 <details open>
 <summary><strong>Addressed findings</strong> · 2 fixed</summary>
@@ -315,9 +334,12 @@ pushed SHA.
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000100-23456 -->
 
-## Triage summary
+## agentics:triage summary
 
-**Verdict:** 3 fixed | **Head:** `4c1d2e3f` | **Validation:** tests passed
+> [!TIP]
+> **Nothing needs you** · 3 fixed
+>
+> <sub>Head `4c1d2e3f` · Validation: tests passed</sub>
 
 <details open>
 <summary><strong>Addressed findings</strong> · 3 fixed</summary>
@@ -374,14 +396,14 @@ drawer, and an unavailable source recorded under Run info.
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000200-34567 -->
 
-## Triage summary
-
-**Verdict:** 6 fixed · **1 needs you** · 1 accepted | **Head:** `a1b2c3d4` | **Validation:** tests passed
+## agentics:triage summary
 
 > [!IMPORTANT]
-> **Needs your decision (@jdoe)**
+> **1 needs your decision (@jdoe)** · 6 fixed · 1 accepted
 >
 > 1. **Important** · [Go suite (macos-15, tools-rest)](https://github.com/acme/payments-api/actions/runs/1/job/2) — `TestRunCycleClassifiesProviderOutcomes` fails non-deterministically with no source fix supported by the run. (`Checks`)
+>
+> <sub>Head `a1b2c3d4` · Validation: tests passed</sub>
 
 <details open>
 <summary><strong>Addressed findings</strong> · 6 fixed · 1 accepted</summary>
@@ -470,14 +492,14 @@ fixed privacy-preserving wording.
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000250-11223 -->
 
-## Triage summary
-
-**Verdict:** 2 fixed · **1 needs you** | **Head:** `7b2e1f30` | **Validation:** tests passed
+## agentics:triage summary
 
 > [!IMPORTANT]
-> **Needs your decision (@jdoe)**
+> **1 needs your decision (@jdoe)** · 2 fixed
 >
 > 1. **Human Feedback:** not handled — replies here need someone to approve them, and no one was present.
+>
+> <sub>Head `7b2e1f30` · Validation: tests passed</sub>
 
 <details open>
 <summary><strong>Addressed findings</strong> · 2 fixed</summary>
@@ -533,15 +555,18 @@ drawers.
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000300-45678 -->
 
-## Triage summary
-
-**Verdict:** Blocked on base sync · **1 needs you** | **Run:** 2026-10-02
+## agentics:triage summary
 
 <!-- agentics:triage:section:base-sync -->
 > [!CAUTION]
-> **Base sync blocked (@jdoe)**
+> **Base sync blocked (@jdoe)** · 2 files need a manual merge
 >
-> Merge stopped on `src/token-refresh.ts`: both sides changed the same retry logic for different reasons, and the correct combination isn't derivable from the commits. The merge is kept for the maintainer to finish. No source was triaged this pass and nothing was pushed.
+> Merging `main` into this branch could not be completed safely. Nothing was pushed, and the review threads and failed checks on this PR were not triaged.
+>
+> - `src/token-refresh.ts` — both sides changed the retry logic for different reasons, and the right combination can't be worked out from the commits.
+> - `package-lock.json` — lockfiles are never merged automatically; after merging, regenerate it with `npm install --package-lock-only --ignore-scripts`.
+>
+> <sub>Head `7c1d2e3f` · Base `main` `e7eab7e1`</sub>
 <!-- agentics:triage:section-end:base-sync -->
 
 > _Written by an AI agent_

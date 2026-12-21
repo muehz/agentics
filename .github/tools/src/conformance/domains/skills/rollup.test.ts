@@ -50,9 +50,12 @@ function quietNoFindingsRollup(): string {
     "<!-- agentics:triage:rollup -->",
     "<!-- agentics:triage:execution:1790000000-12345 -->",
     "",
-    "## Triage summary",
+    "## agentics:triage summary",
     "",
-    "**Verdict:** Nothing needs you | **Head:** `a1b2c3d4` | **Validation:** tests passed",
+    "> [!TIP]",
+    `> **Nothing needs you** ${DOT} no actionable findings`,
+    ">",
+    `> <sub>Head \`a1b2c3d4\` ${DOT} Validation: tests passed</sub>`,
     "",
     "<details>",
     `<summary><strong>Sources &amp; coverage</strong> ${DOT} 1 skipped</summary>`,
@@ -85,24 +88,30 @@ function quietNoFindingsRollup(): string {
   ].join("\n");
 }
 
+const BLOCKED_TITLE = `> **Base sync blocked (@jdoe)** ${DOT} 1 file needs a manual merge`;
+const BLOCKED_BULLET = `> - \`src/token-refresh.ts\` ${EM} both sides changed the retry logic for different reasons.`;
+const BLOCKED_META = `> <sub>Head \`7c1d2e3f\` ${DOT} Base \`main\` \`e7eab7e1\`</sub>`;
+
 /** A blocked base sync rollup with optional trailing extra block before footer. */
 function blockedRollup(
   extra = "",
-  verdict = `**Verdict:** Blocked on base sync ${DOT} **1 needs you** | **Run:** 2026-10-02`,
+  parts: { title?: string; bullet?: string; meta?: string } = {},
 ): string {
   return [
     "<!-- agentics:triage:rollup -->",
     "<!-- agentics:triage:execution:1790000000-12345 -->",
     "",
-    "## Triage summary",
-    "",
-    verdict,
+    "## agentics:triage summary",
     "",
     "<!-- agentics:triage:section:base-sync -->",
     "> [!CAUTION]",
-    "> **Base sync blocked (@jdoe)**",
+    parts.title ?? BLOCKED_TITLE,
     ">",
-    "> Merge stopped on `src/token-refresh.ts`.",
+    "> Merging `main` into this branch could not be completed safely. Nothing was pushed.",
+    ">",
+    parts.bullet ?? BLOCKED_BULLET,
+    ">",
+    parts.meta ?? BLOCKED_META,
     "<!-- agentics:triage:section-end:base-sync -->",
     ...(extra ? ["", extra] : []),
     "",
@@ -121,9 +130,12 @@ function sizedAddressedRollup(count: number, open: boolean): string {
     "<!-- agentics:triage:rollup -->",
     "<!-- agentics:triage:execution:1790000000-12345 -->",
     "",
-    "## Triage summary",
+    "## agentics:triage summary",
     "",
-    `**Verdict:** ${count} fixed | **Head:** \`11111111\` | **Validation:** tests passed`,
+    "> [!TIP]",
+    `> **Nothing needs you** ${DOT} ${count} fixed`,
+    ">",
+    `> <sub>Head \`11111111\` ${DOT} Validation: tests passed</sub>`,
     "",
     open ? "<details open>" : "<details>",
     `<summary><strong>Addressed findings</strong> ${DOT} ${count} fixed</summary>`,
@@ -193,11 +205,11 @@ function fixtureNames(kind: "valid" | "invalid"): string[] {
     .sort();
 }
 
-test("the fixture directories hold the 21 valid and 17 invalid rollup fixtures", () => {
+test("the fixture directories hold the 22 valid and 25 invalid rollup fixtures", () => {
   const valid = fixtureNames("valid");
   const invalid = fixtureNames("invalid");
-  assert.equal(valid.length, 21);
-  assert.equal(invalid.length, 17);
+  assert.equal(valid.length, 22);
+  assert.equal(invalid.length, 25);
 });
 
 test("every valid fixture yields no message", () => {
@@ -275,81 +287,248 @@ test("execution key checks enforce position, uniqueness, and Run info echo", () 
   ]);
 });
 
-// --- heading and verdict strip --------------------------------------------------------------------------------------
+// --- heading and status banner ----------------------------------------------------------------------------------
 
-test("heading, verdict strip grammar, author mention rule, and count cross-checks", () => {
+const IMPORTANT_BANNER = [
+  "> [!IMPORTANT]",
+  `> **1 needs your decision (@jdoe)** ${DOT} 6 fixed ${DOT} 1 accepted`,
+  ">",
+  `> 1. **Important** ${DOT} [Test / Go (xcode-27, tests)](https://example.invalid/job/1) ${EM} fails non-deterministically. (\`Checks\`)`,
+  ">",
+  `> <sub>Head \`a1b2c3d4\` ${DOT} Validation: tests passed</sub>`,
+].join("\n");
+
+const BANNER_TITLE = `> **1 needs your decision (@jdoe)** ${DOT} 6 fixed ${DOT} 1 accepted`;
+
+test("heading, banner grammar, and count cross-checks", () => {
   assert.deepEqual(
-    checkRollupBody(swap(VALID_ROLLUP, "## Triage summary\n\n", "")),
-    ["no `## Triage summary` heading"],
+    checkRollupBody(swap(VALID_ROLLUP, "## agentics:triage summary\n\n", "")),
+    ["no `## agentics:triage summary` heading"],
   );
+  // The retired heading no longer satisfies the rule.
   assert.deepEqual(
     checkRollupBody(
-      swap(VALID_ROLLUP, "**Verdict:** 6 fixed", "**Verdict:** @jdoe 6 fixed"),
+      swap(VALID_ROLLUP, "## agentics:triage summary", "## Triage summary"),
     ),
-    [
-      `verdict strip does not match the rollup verdict grammar: **Verdict:** @jdoe 6 fixed ${DOT} **1 needs you** ${DOT} 1 accepted | **Head:** \`a1b2c3d4\` | **Validation:** tests passed`,
-      "the verdict strip must not mention an author; put the sole mention in the open alert",
-    ],
+    ["no `## agentics:triage summary` heading"],
   );
   // Count mismatches against table
   const wrongCounts = swap(
     VALID_ROLLUP,
-    `6 fixed ${DOT} **1 needs you** ${DOT} 1 accepted`,
-    `5 fixed ${DOT} **1 needs you** ${DOT} 2 accepted ${DOT} 1 dismissed`,
+    `6 fixed ${DOT} 1 accepted\n>`,
+    `5 fixed ${DOT} 2 accepted ${DOT} 1 dismissed\n>`,
   );
   assert.deepEqual(checkRollupBody(wrongCounts), [
-    "verdict says 5 fixed, but the table's landed Fixed cells sum to 6",
-    "verdict says 2 accepted, but the table's landed Accepted cells sum to 1",
-    "verdict says 1 dismissed, but the table's landed Dismissed cells sum to 0",
+    "status banner says 5 fixed, but the table's landed Fixed cells sum to 6",
+    "status banner says 2 accepted, but the table's landed Accepted cells sum to 1",
+    "status banner says 1 dismissed, but the table's landed Dismissed cells sum to 0",
   ]);
-  // Missing Head and Validation segments are still allowed on a valid verdict strip
-  const minimalStrip = swap(
-    quietNoFindingsRollup(),
-    "**Verdict:** Nothing needs you | **Head:** `a1b2c3d4` | **Validation:** tests passed",
-    "**Verdict:** Nothing needs you",
+  // Validation is optional on the meta line; Head is not.
+  assert.deepEqual(
+    checkRollupBody(
+      swap(
+        quietNoFindingsRollup(),
+        ` ${DOT} Validation: tests passed</sub>`,
+        "</sub>",
+      ),
+    ),
+    [],
   );
-  assert.deepEqual(checkRollupBody(minimalStrip), []);
+  assert.deepEqual(
+    checkRollupBody(
+      swap(
+        VALID_ROLLUP,
+        `> <sub>Head \`a1b2c3d4\` ${DOT} Validation: tests passed</sub>`,
+        "> <sub>Validation: tests passed</sub>",
+      ),
+    ),
+    [
+      "status banner must end with a `> <sub>Head `{SHA}`` line (Validation optional)",
+    ],
+  );
 });
 
-// --- Tier 1: unresolved decisions alert -----------------------------------------------------------------------------
-
-test("unresolved decisions alert presence, title, and item count match verdict", () => {
-  const extraAlert = swap(
-    quietNoFindingsRollup(),
-    "<details>",
-    `> [!IMPORTANT]\n> **Needs your decision (@jdoe)**\n>\n> 1. Stray item\n\n<details>`,
+test("banner title grammar: singular and plural, the zero-findings phrase, and count order", () => {
+  const grammar = (title: string): string =>
+    `status banner title does not match the rollup banner grammar: ${title}`;
+  // One decision reads "needs", several read "need".
+  assert.deepEqual(
+    checkRollupBody(swap(VALID_ROLLUP, "**1 needs your", "**1 need your")),
+    [grammar(BANNER_TITLE.replace("1 needs your", "1 need your"))],
   );
-  assert.deepEqual(checkRollupBody(extraAlert), [
-    "unresolved decisions alert renders although nothing needs the author",
-    "verdict says 0 needs you, but the unresolved decisions alert has 1 items",
-  ]);
-
-  const missingAlert = swap(
-    VALID_ROLLUP,
-    `> [!IMPORTANT]\n> **Needs your decision (@jdoe)**\n>\n> 1. **Important** ${DOT} [Test / Go (xcode-27, tests)](https://example.invalid/job/1) ${EM} fails non-deterministically. (\`Checks\`)\n\n`,
-    "",
-  );
-  assert.deepEqual(checkRollupBody(missingAlert), [
-    "missing `> [!IMPORTANT]` unresolved decisions alert when findings need the author",
-  ]);
-
-  const badTitle = swap(
-    VALID_ROLLUP,
-    "> **Needs your decision (@jdoe)**",
-    "> **Needs your decision**",
-  );
-  assert.deepEqual(checkRollupBody(badTitle), [
-    "unresolved decisions alert must lead with `> **Needs your decision (@{PR_AUTHOR})**`",
-  ]);
-
-  const extraItem = swap(
-    VALID_ROLLUP,
+  const twoDecisions = swap(
+    swap(VALID_ROLLUP, "**1 needs your", "**2 need your"),
     "fails non-deterministically. (`Checks`)",
-    "fails non-deterministically. (`Checks`)\n> 2. Extra item",
+    "fails non-deterministically. (`Checks`)\n> 2. Second",
   );
-  assert.deepEqual(checkRollupBody(extraItem), [
-    "verdict says 1 needs you, but the unresolved decisions alert has 2 items",
+  assert.deepEqual(checkRollupBody(twoDecisions), [
+    "status banner says 2 needs you, but the table implies 1",
   ]);
+  assert.deepEqual(
+    checkRollupBody(swap(twoDecisions, "**2 need your", "**2 needs your")),
+    [grammar(BANNER_TITLE.replace("1 needs your", "2 needs your"))],
+  );
+  // The phrase belongs to a banner with nothing to count and no decision.
+  assert.deepEqual(
+    checkRollupBody(
+      swap(
+        quietNoFindingsRollup(),
+        `no actionable findings`,
+        `no actionable findings ${DOT} 1 fixed`,
+      ),
+    ),
+    [
+      grammar(
+        `> **Nothing needs you** ${DOT} no actionable findings ${DOT} 1 fixed`,
+      ),
+    ],
+  );
+  assert.deepEqual(
+    checkRollupBody(
+      swap(quietNoFindingsRollup(), ` ${DOT} no actionable findings`, ""),
+    ),
+    [grammar("> **Nothing needs you**")],
+  );
+  assert.deepEqual(
+    checkRollupBody(
+      swap(
+        VALID_ROLLUP,
+        `6 fixed ${DOT} 1 accepted\n>`,
+        `no actionable findings\n>`,
+      ),
+    ),
+    [
+      grammar(
+        `> **1 needs your decision (@jdoe)** ${DOT} no actionable findings`,
+      ),
+    ],
+  );
+  // Counts keep their order and are at least 1.
+  assert.deepEqual(
+    checkRollupBody(
+      swap(
+        VALID_ROLLUP,
+        `6 fixed ${DOT} 1 accepted\n>`,
+        `1 accepted ${DOT} 6 fixed\n>`,
+      ),
+    ),
+    [
+      grammar(
+        `> **1 needs your decision (@jdoe)** ${DOT} 1 accepted ${DOT} 6 fixed`,
+      ),
+    ],
+  );
+  assert.deepEqual(
+    checkRollupBody(
+      swap(
+        VALID_ROLLUP,
+        `6 fixed ${DOT} 1 accepted\n>`,
+        `0 fixed ${DOT} 1 accepted\n>`,
+      ),
+    ),
+    [
+      grammar(
+        `> **1 needs your decision (@jdoe)** ${DOT} 0 fixed ${DOT} 1 accepted`,
+      ),
+    ],
+  );
+});
+
+// --- Tier 1: the status banner ---------------------------------------------------------------------------------------
+
+test("status banner type, position, mention, and item count match the table", () => {
+  // A green banner cannot hide a decision the table still holds.
+  const tipHidesDecision = swap(
+    VALID_ROLLUP,
+    IMPORTANT_BANNER,
+    [
+      "> [!TIP]",
+      `> **Nothing needs you** ${DOT} 6 fixed ${DOT} 1 accepted`,
+      ">",
+      `> <sub>Head \`a1b2c3d4\` ${DOT} Validation: tests passed</sub>`,
+    ].join("\n"),
+  );
+  assert.deepEqual(checkRollupBody(tipHidesDecision), [
+    "status banner says 0 needs you, but the table implies 1",
+  ]);
+
+  // A green banner names no one.
+  assert.deepEqual(
+    checkRollupBody(
+      swap(
+        quietNoFindingsRollup(),
+        `Validation: tests passed</sub>`,
+        `Validation: tests passed, ping @jdoe</sub>`,
+      ),
+    ),
+    [
+      "a `> [!TIP]` banner must not mention an author; only a banner that needs the author names them",
+    ],
+  );
+
+  // A decision listed under a banner that says nothing needs the author.
+  assert.deepEqual(
+    checkRollupBody(
+      swap(
+        quietNoFindingsRollup(),
+        "\n> <sub>Head",
+        "\n> 1. Stray item\n>\n> <sub>Head",
+      ),
+    ),
+    ["status banner says 0 needs you, but it lists 1 decisions"],
+  );
+
+  // The banner opens the comment.
+  assert.deepEqual(
+    checkRollupBody(
+      swap(
+        VALID_ROLLUP,
+        "## agentics:triage summary\n\n",
+        "## agentics:triage summary\n\nTriage finished.\n\n",
+      ),
+    ),
+    ["the status banner must directly follow the heading"],
+  );
+  assert.deepEqual(
+    checkRollupBody(swap(VALID_ROLLUP, IMPORTANT_BANNER + "\n\n", "")),
+    [
+      "no status banner: the heading is followed by a `> [!TIP]`, `> [!IMPORTANT]` or `> [!CAUTION]` alert",
+    ],
+  );
+
+  // Item count, title mention, and a second banner.
+  assert.deepEqual(
+    checkRollupBody(
+      swap(
+        VALID_ROLLUP,
+        "fails non-deterministically. (`Checks`)",
+        "fails non-deterministically. (`Checks`)\n> 2. Extra item",
+      ),
+    ),
+    ["status banner says 1 needs you, but it lists 2 decisions"],
+  );
+  assert.deepEqual(
+    checkRollupBody(
+      swap(
+        VALID_ROLLUP,
+        "**1 needs your decision (@jdoe)**",
+        "**1 needs your decision**",
+      ),
+    ),
+    [
+      `status banner title does not match the rollup banner grammar: > **1 needs your decision** ${DOT} 6 fixed ${DOT} 1 accepted`,
+    ],
+  );
+  assert.deepEqual(
+    checkRollupBody(
+      swap(
+        VALID_ROLLUP,
+        "\n\n<details open>",
+        "\n\n> [!TIP]\n> **Nothing needs you** \n\n<details open>",
+      ),
+    ),
+    ["more than one status banner"],
+  );
 });
 
 // --- Tier 2a: Addressed findings threshold & structure --------------------------------------------------------------
@@ -433,33 +612,129 @@ test("Sources & coverage, Source details anchors, and Run info wrappers are vali
 
 // --- Blocked base sync & Pending Review privacy ---------------------------------------------------------------------
 
-test("blocked base sync rejects drawers, important alert, wrong verdict, and unanchored caution", () => {
+test("blocked base sync rejects other banners, drawers, a thin caution alert, and an unanchored one", () => {
   assert.deepEqual(
     checkRollupBody(
       blockedRollup(
-        "> [!IMPORTANT]\n> **Needs your decision (@jdoe)**\n>\n> 1. Stray",
+        `> [!IMPORTANT]\n> **1 needs your decision (@jdoe)**\n>\n> 1. Stray`,
       ),
     ),
     ["a blocked base sync renders no `> [!IMPORTANT]` alert"],
   );
   assert.deepEqual(
+    checkRollupBody(blockedRollup("> [!TIP]\n> **Nothing needs you**")),
+    ["a blocked base sync renders no `> [!TIP]` alert"],
+  );
+  // The title names what blocked the merge after the separator.
+  assert.deepEqual(
     checkRollupBody(
-      blockedRollup(
-        "",
-        `**Verdict:** 1 fixed | **Head:** \`11111111\` | **Validation:** tests passed`,
-      ),
+      blockedRollup("", { title: "> **Base sync blocked (@jdoe)**" }),
     ),
     [
-      `a blocked base sync's verdict must be \`Blocked on base sync ${DOT} **1 needs you** | **Run:** YYYY-MM-DD\``,
+      `blocked base sync caution alert must lead with \`> **Base sync blocked (@{PR_AUTHOR})** ${DOT} {BLOCK_SUMMARY}\``,
+    ],
+  );
+  assert.deepEqual(
+    checkRollupBody(blockedRollup("", { title: "> **Blocked**" })),
+    [
+      `blocked base sync caution alert must lead with \`> **Base sync blocked (@{PR_AUTHOR})** ${DOT} {BLOCK_SUMMARY}\``,
+    ],
+  );
+  // The caution alert names a file or a cause, and the commits it started from.
+  assert.deepEqual(
+    checkRollupBody(blockedRollup("", { bullet: "> A conflict stopped it." })),
+    [
+      "a blocked base sync's caution alert names no file or cause; add a `> - ` bullet",
+    ],
+  );
+  assert.deepEqual(
+    checkRollupBody(blockedRollup("", { meta: `> <sub>Run 2026-10-02</sub>` })),
+    [
+      "a blocked base sync's caution alert must end with `> <sub>Head `{SHA}` ${DOT} Base `{BRANCH}` `{SHA}`</sub>`".replace(
+        "${DOT}",
+        DOT,
+      ),
     ],
   );
   assert.deepEqual(
     checkRollupBody(
-      swap(blockedRollup(), "> **Base sync blocked (@jdoe)**", "> **Blocked**"),
+      swap(blockedRollup(), "<!-- agentics:triage:section:base-sync -->\n", ""),
     ),
     [
-      "blocked base sync caution alert must lead with `> **Base sync blocked (@{PR_AUTHOR})**`",
+      "no base sync block: a blocked rollup wraps its caution alert in <!-- agentics:triage:section:base-sync -->",
     ],
+  );
+});
+
+test("a blocked title states a file count or the non-file failure", () => {
+  const titled = (summary: string): string[] =>
+    checkRollupBody(
+      blockedRollup("", {
+        title: `> **Base sync blocked (@jdoe)** ${DOT} ${summary}`,
+      }),
+    );
+  for (const summary of [
+    "2 files need a manual merge",
+    "10 files need a manual merge",
+    "the merge could not be completed",
+  ])
+    assert.deepEqual(titled(summary), [], summary);
+  for (const summary of [
+    "all done",
+    "0 files need a manual merge",
+    "1 files need a manual merge",
+    "2 file needs a manual merge",
+    "1 file needs a manual merge, all done",
+    "the merge could not be completed, all done",
+  ])
+    assert.deepEqual(
+      titled(summary),
+      [
+        `blocked base sync caution alert must lead with \`> **Base sync blocked (@{PR_AUTHOR})** ${DOT} {BLOCK_SUMMARY}\``,
+      ],
+      summary,
+    );
+});
+
+test("a repeated status banner of one type is rejected", () => {
+  const tip = [
+    "> [!TIP]",
+    `> **Nothing needs you** ${DOT} no actionable findings`,
+    ">",
+    `> <sub>Head \`a1b2c3d4\` ${DOT} Validation: tests passed</sub>`,
+  ].join("\n");
+  const caution = ["> [!CAUTION]", BLOCKED_TITLE, ">", BLOCKED_META].join("\n");
+  const repeated: ReadonlyArray<[string, string]> = [
+    ["TIP", swap(quietNoFindingsRollup(), tip, `${tip}\n\n${tip}`)],
+    [
+      "IMPORTANT",
+      swap(
+        VALID_ROLLUP,
+        IMPORTANT_BANNER,
+        `${IMPORTANT_BANNER}\n\n${IMPORTANT_BANNER}`,
+      ),
+    ],
+    ["CAUTION", blockedRollup(caution)],
+  ];
+  for (const [kind, body] of repeated)
+    assert.deepEqual(
+      checkRollupBody(body),
+      ["more than one status banner"],
+      kind,
+    );
+});
+
+test("only blank lines may sit between a blocked sync's anchor and its banner", () => {
+  const anchored = "<!-- agentics:triage:section:base-sync -->\n";
+  assert.deepEqual(
+    checkRollupBody(swap(blockedRollup(), anchored, `${anchored}\n`)),
+    [],
+  );
+  assert.deepEqual(
+    checkRollupBody(
+      swap(blockedRollup(), anchored, `${anchored}Triage stopped.\n\n`),
+    ),
+    ["the status banner must directly follow the heading"],
   );
 });
 
@@ -468,14 +743,14 @@ test("Pending Review rejects counts, missing pinned item, and leaking into Addre
     "<!-- agentics:triage:rollup -->",
     "<!-- agentics:triage:execution:1790000000-12345 -->",
     "",
-    "## Triage summary",
-    "",
-    `**Verdict:** **1 needs you** | **Head:** \`a1b2c3d4\` | **Validation:** tests passed`,
+    "## agentics:triage summary",
     "",
     "> [!IMPORTANT]",
-    "> **Needs your decision (@jdoe)**",
+    "> **1 needs your decision (@jdoe)**",
     ">",
     `> 1. **Human Feedback:** not handled ${EM} replies here need someone to approve them, and no one was present.`,
+    ">",
+    `> <sub>Head \`a1b2c3d4\` ${DOT} Validation: tests passed</sub>`,
     "",
     "<details open>",
     `<summary><strong>Addressed findings</strong> ${DOT} 1 fixed</summary>`,
@@ -589,7 +864,7 @@ test("triage-rollup-shape breaker triggers expected failure across slice and ful
   const breaker = BREAKERS["triage-rollup-shape"];
   assert.ok(breaker !== undefined);
   const expected = shapeFindings(
-    `example 1: verdict strip does not match the rollup verdict grammar: **Verdict:** all done ${DOT} **1 needs you** ${DOT} 1 accepted | **Head:** \`a1b2c3d4\` | **Validation:** tests passed`,
+    `example 1: status banner title does not match the rollup banner grammar: > **1 needs your decision (@jdoe)** ${DOT} all done ${DOT} 1 accepted`,
   );
   assert.deepEqual(await auditSlice(CONTENT_SLICE, breaker), expected);
   assert.deepEqual(await auditEveryFamily(breaker), expected);

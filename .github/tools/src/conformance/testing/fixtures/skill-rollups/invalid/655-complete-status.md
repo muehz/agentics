@@ -2,9 +2,12 @@ want: outside the eight statuses
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000000-12345 -->
 
-## Triage summary
+## agentics:triage summary
 
-**Verdict:** Nothing needs you | **Head:** `9c1d2e3f` | **Validation:** tests passed
+> [!TIP]
+> **Nothing needs you** · no actionable findings
+>
+> <sub>Head `9c1d2e3f` · Validation: tests passed</sub>
 
 <details>
 <summary><strong>Sources &amp; coverage</strong> · 1 completed</summary>

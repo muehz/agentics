@@ -1,9 +1,10 @@
 # Rollup Comment Template
 
-The one summary comment the orchestrator posts to the PR after all triage sources complete. Its open header gives the
-verdict, head SHA, and validation summary; an open alert lists unresolved decisions; purpose-built `<details>` drawers
-hold addressed findings, per-source coverage, and threadless source sections; and a quiet `<h6>` drawer holds run
-metadata.
+The one summary comment the orchestrator posts to the PR after all triage sources complete. It opens with one status
+banner, a GitHub alert whose type gives the state (green when nothing needs the author, purple when a decision waits,
+red when the run is blocked) and which holds the headline counts, any unresolved decisions, and the head SHA and
+validation summary. Purpose-built `<details>` drawers hold addressed findings, per-source coverage, and threadless
+source sections, and a quiet `<h6>` drawer holds run metadata.
 
 The rollup is a posted body, so the floor in [posting-envelope.md](../../gh/references/posting-envelope.md#2-body)
 applies to all of it: no emoji, no external SVG/CDN dependencies, written for a reader who has never seen Agentics, a
@@ -19,8 +20,8 @@ execution ends with the conversation; a later conversation never adopts an earli
 follow-ups, and a run that stops before posting begins no execution.
 
 **Execution key line.** Line 2 of every rollup is `<!-- agentics:triage:execution:{RUN_ID} -->`, directly after
-`<!-- agentics:triage:rollup -->` and followed by a blank line and `## Triage summary`. The run retains the created
-comment id (`posted_comment` in Phase 7) and its last written body so follow-ups edit that rollup in place
+`<!-- agentics:triage:rollup -->` and followed by a blank line and `## agentics:triage summary`. The run retains the
+created comment id (`posted_comment` in Phase 7) and its last written body so follow-ups edit that rollup in place
 ([`orchestration-lifecycle.md`](orchestration-lifecycle.md)). Older rollups without a key line are never edited.
 
 ## Idempotency
@@ -56,14 +57,14 @@ empty block along with its trailing blank line. There is **no blank line** insid
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:{RUN_ID} -->
 
-## Triage summary
+## agentics:triage summary
 
-**Verdict:** {VERDICT} | **Head:** `{SHORT_SHA}` | **Validation:** {VALIDATION_SUMMARY}
-
-> [!IMPORTANT]
-> **Needs your decision (@{PR_AUTHOR})**
+> [!{ALERT_TYPE}]
+> **{TITLE}**{TITLE_COUNTS}
 >
 > 1. **{Severity}** · [{headline}]({url}) — {reason in one clause}. (`{Source}`)
+>
+> <sub>Head `{SHORT_SHA}` · Validation: {VALIDATION_SUMMARY}</sub>
 
 <details open>
 <summary><strong>Addressed findings</strong> · {NON_ZERO_DISPOSITION_COUNTS}</summary>
@@ -126,44 +127,39 @@ A `blocked` base sync uses the compact variant without drawers or a table (see "
 comment ends with the shared posting-envelope footer `> _Written by an AI agent_` unless `.triage.yml` on the default
 branch sets `footer: false`.
 
-## Header and verdict strip
+## Status banner (Tier 1)
 
-Every rollup opens with `## Triage summary` followed by one metadata line:
+Every rollup opens with `## agentics:triage summary` followed by exactly one GitHub Alert, the status banner. The alert
+type is the state, so the opening block looks the same on every run and only its color and words change:
 
-```text
-**Verdict:** {VERDICT} | **Head:** `{SHORT_SHA}` | **Validation:** {VALIDATION_SUMMARY}
-```
+| State                  | Alert            | `{TITLE}`                                                                                |
+| ---------------------- | ---------------- | ---------------------------------------------------------------------------------------- |
+| `{NEEDS} = 0`          | `> [!TIP]`       | `Nothing needs you`                                                                      |
+| `{NEEDS} > 0`          | `> [!IMPORTANT]` | `{NEEDS} needs your decision (@{PR_AUTHOR})` (`{NEEDS} need your decision` when above 1) |
+| Blocked base sync only | `> [!CAUTION]`   | `Base sync blocked (@{PR_AUTHOR})`; see "Blocked base sync variant"                      |
 
-- **`{VERDICT}`** renders non-zero landed counts in fixed order, joined by `·`:
+As the layout shows, the banner holds the bold title line, any numbered unresolved decisions, and one `<sub>` meta line.
+GitHub prints the alert type's own label (`Tip`, `Important`, `Caution`) above the title and fixes its wording, so the
+title carries the meaning.
+
+- **`{TITLE_COUNTS}`** renders the non-zero landed counts after the title, each introduced by `·` and in fixed order:
     1. `{FIXED} fixed` — sums `Fixed` over rows whose commits reached the PR (`Completed` or `Partial`). A
        `Push Blocked` or `Push Skipped` row contributes zero to landed fixes because nothing landed.
-    2. `**{NEEDS} needs you**` — bold; equals the number of items in the `> [!IMPORTANT]` list.
-    3. `{ACCEPTED} accepted` — sums `Accepted` over `Completed` and `Partial` rows.
-    4. `{DISMISSED} dismissed` — sums `Dismissed` over `Completed` and `Partial` rows. When both `{FIXED}` and `{NEEDS}`
-       are zero, start `{VERDICT}` with `Nothing needs you`, followed by any non-zero `{ACCEPTED} accepted` and
-       `{DISMISSED} dismissed` joined by `·` (for example, `Nothing needs you` or
-       `Nothing needs you · 1 accepted · 2 dismissed`).
-- **`**Head:** \`{SHORT_SHA}\``** shows the 8-character pushed PR head SHA (or current PR head SHA when no commits were
-  pushed). Omit only when no run ran (such as a blocked base sync).
-- **`**Validation:** {VALIDATION_SUMMARY}`** gives a one-phrase observed result (for example, `tests passed`,
-  `baseline failed`, `not run (fork PR)`). Omit only when nothing ran.
+    2. `{ACCEPTED} accepted` — sums `Accepted` over `Completed` and `Partial` rows.
+    3. `{DISMISSED} dismissed` — sums `Dismissed` over `Completed` and `Partial` rows.
 
-The header carries no `@`-mention. The rollup's sole `@`-mention lives inside the open alert block (`> [!IMPORTANT]` or
-`> [!CAUTION]`) and renders only when `{NEEDS} > 0`.
+    The needs-you count is the number in the title and equals the number of numbered items in the banner. When
+    `{NEEDS} = 0` and all three counts are zero, the title is followed by ` · no actionable findings`. Examples:
+    `Nothing needs you · 5 fixed`, `Nothing needs you · 1 accepted · 2 dismissed`,
+    `3 need your decision (@jdoe) · 2 accepted · 4 dismissed`.
 
-## Unresolved decisions (Tier 1)
+- **`Head`** shows the 8-character pushed PR head SHA (or current PR head SHA when no commits were pushed).
+- **`Validation`** gives a one-phrase observed result (for example, `tests passed`, `baseline failed`,
+  `not run (fork PR)`). Omit ` · Validation: ...` only when nothing ran.
 
-Whenever `{NEEDS} > 0` on a non-blocked run, render an open GitHub Alert directly below the verdict strip:
-
-```text
-> [!IMPORTANT]
-> **Needs your decision (@{PR_AUTHOR})**
->
-> 1. **{Severity}** · [{headline}]({url}) — {reason in one clause}. (`{Source}`)
-```
-
-This alert is the rollup's **only** `@`-mention, and it renders **only** when `{NEEDS} > 0`. Write one numbered item
-(`> 1. `, `> 2. `, ...) per unresolved decision; the count of numbered items always equals `{NEEDS}`:
+The banner's title is the rollup's **only** `@`-mention, and it carries one only when `{NEEDS} > 0` or the sync is
+blocked. A `> [!TIP]` banner names no one. Write one numbered item (`> 1. `, `> 2. `, ...) per unresolved decision; the
+count of numbered items always equals `{NEEDS}`:
 
 - **Each finding in a `Needs you` cell:** shared severity (with source label when present, e.g., `Important (P1)`),
   linked headline to the review thread, failed job, or scan, one-clause reason, and source tag ``(`{Source}`)``. Never
@@ -238,25 +234,31 @@ retired per-source marker is never the target. The earlier rollup is never edite
 ## Blocked base sync variant
 
 When Phase 0.4 base sync ends `blocked`, stop before Phases 1–5, dispatch no source, push nothing, and render this
-compact comment with no table and no drawers:
+compact comment with no table and no drawers. Its banner is a `> [!CAUTION]` alert inside the `base-sync` anchors:
 
 ```text
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:{RUN_ID} -->
 
-## Triage summary
-
-**Verdict:** Blocked on base sync · **1 needs you** | **Run:** {RUN_DATE}
+## agentics:triage summary
 
 <!-- agentics:triage:section:base-sync -->
 > [!CAUTION]
-> **Base sync blocked (@{PR_AUTHOR})**
+> **Base sync blocked (@{PR_AUTHOR})** · {BLOCK_SUMMARY}
 >
-> {Conflicted files and why the merge stopped. The merge is kept for the maintainer to finish. No source was triaged this pass and nothing was pushed.}
+> Merging `{BASE_BRANCH}` into this branch could not be completed safely. Nothing was pushed, and the review threads and failed checks on this PR were not triaged.
+>
+> - `{path}` — {why this file blocks the merge, and what to do about it}.
+>
+> <sub>Head `{SHORT_SHA}` · Base `{BASE_BRANCH}` `{BASE_SHORT_SHA}`</sub>
 <!-- agentics:triage:section-end:base-sync -->
 
 > _Written by an AI agent_
 ```
+
+The comment names what the author has to act on and carries no run date, since GitHub shows when it was posted. How to
+fill `{BLOCK_SUMMARY}`, the bullets, and the meta line is in
+[rollup-details-and-examples.md](rollup-details-and-examples.md#base-sync-block).
 
 If an earlier rollup exists on a blocked run, place `Earlier triage pass: [rollup of {DATE}]({URL})` as a single line
 directly after `<!-- agentics:triage:section-end:base-sync -->` and before the footer.
@@ -394,11 +396,12 @@ them over the examples in [rollup-details-and-examples.md](rollup-details-and-ex
 
 1. Line 1 is `<!-- agentics:triage:rollup -->` and line 2 is the sole `<!-- agentics:triage:execution:{RUN_ID} -->`
    line.
-2. `## Triage summary` and `**Verdict:** ...` match the table and the unresolved-decisions list (`blocked` uses
-   `**Verdict:** Blocked on base sync · **1 needs you** | **Run:** {RUN_DATE}` with `> [!CAUTION]` inside `base-sync`
-   anchors and no table or drawers).
-3. `> [!IMPORTANT]` renders if and only if `{NEEDS} > 0`, carries the rollup's sole `@`-mention (`@{PR_AUTHOR}`), and
-   has exactly `{NEEDS}` numbered items.
+2. `## agentics:triage summary` is followed by exactly one status banner whose title counts match the table and the
+   numbered decision list (`blocked` uses `> [!CAUTION]` inside `base-sync` anchors, with at least one bullet and the
+   `Head` and `Base` meta line, and no table or drawers).
+3. The banner is `> [!TIP]` when `{NEEDS} = 0` and `> [!IMPORTANT]` when `{NEEDS} > 0`. Only the `> [!IMPORTANT]` and
+   `> [!CAUTION]` titles carry the rollup's sole `@`-mention (`@{PR_AUTHOR}`), and the `> [!IMPORTANT]` banner has
+   exactly `{NEEDS}` numbered items.
 4. Addressed findings renders whenever addressed counts exceed zero, opens when `<= 10` rows and collapses above `10`,
    and uses the 4-column table (`Finding | Source | Severity | Outcome`).
 5. **Sources &amp; coverage** is present on every non-blocked rollup, uses the 7-column balanced table, uses only the

@@ -1,14 +1,14 @@
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000000-12345 -->
 
-## Triage summary
-
-**Verdict:** **1 needs you** | **Head:** `9c1d2e3f` | **Validation:** not run (fork PR)
+## agentics:triage summary
 
 > [!IMPORTANT]
-> **Needs your decision (@contributor)**
+> **1 needs your decision (@contributor)**
 >
 > 1. **Push:** not pushed — this pull request comes from a fork, so nothing from it was built or run, and the proposed changes stay with the maintainer.
+>
+> <sub>Head `9c1d2e3f` · Validation: not run (fork PR)</sub>
 
 <details open>
 <summary><strong>Addressed findings</strong> · 2 fixed (not pushed)</summary>

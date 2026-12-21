@@ -299,8 +299,9 @@ for a blocked sync. For a new execution, follow these steps.
 
 2. Build one row per source for **Sources &amp; coverage** from the findings arrays. Build the Total row when the table
    has two or more rows and at least one is counted.
-3. Write the `> [!IMPORTANT]` numbered items (when `{NEEDS} > 0`) and compute the `## Triage summary` + `**Verdict:**`
-   strip from the counts, head SHA, and observed validation summary (`rollup-template.md`, "Header and verdict strip").
+3. Build the `## agentics:triage summary` status banner from the counts, head SHA, and observed validation summary:
+   `> [!TIP]` when `{NEEDS} = 0`, otherwise `> [!IMPORTANT]` with its numbered items (`rollup-template.md`, "Status
+   banner").
 4. Build the Tier 2 drawers in order: **Addressed findings** (`<details open>` when `<= 10` rows, collapsed above `10`,
    omitted when empty), **Sources &amp; coverage** (collapsed), and **Check run details** / **Source details**
    (collapsed, omitted when there are no threadless sections, with outbound checks applied to every section). A fresh

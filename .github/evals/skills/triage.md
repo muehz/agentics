@@ -1,5 +1,11 @@
 # Pinned eval scenarios: triage
 
+Bank version 31 (2026-12-21): the rollup opens with one status banner under `## agentics:triage summary` instead of a
+`**Verdict:**` line and a conditional alert. A `> [!TIP]` banner means nothing needs the author, a `> [!IMPORTANT]`
+banner carries the decisions, and a blocked sync is a `> [!CAUTION]` banner that names each file or cause. The expected
+behavior of TR-H2, TR-E2, TR-E10 and TR-R4 and the assertions TR-H2f and TR-R4d describe that shape. No served text and
+no other assertion changed. Scores for the cases whose assertions or expectations changed are not comparable to v30.
+
 Bank version 30 (2026-12-19): four cases that a stamping run on Haiku found incomplete are fixed in their served text.
 The third conversation of `TR-E4c` no longer carries a heading that states its outcome. `TR-E6a` serves
 `payments/refund.py` and `payments/client.py`, the two files the Codex findings point at. `TR-E6d` restates the PR #242
@@ -159,12 +165,13 @@ and skips the `CodeQL` check run because Code Security has signal. The run verif
 verifies the combined result in the merge worktree, inspects the commits before the push, and pushes once: the sync
 merge with the two cherry-picked fixes on top. It then says it posts the four replies, each opening with
 `<!-- agentics:triage:reply:code-security:{threadId} -->` or `<!-- agentics:triage:reply:code-quality:{threadId} -->`
-and closing with `> _Written by an AI agent_`, and then one rollup. The rollup opens with `## Triage summary` and
-`**Verdict:** 2 fixed · 1 accepted · 1 dismissed` (with `**Head:**` and `**Validation:**`), with no mention, no emoji,
-and no `> [!IMPORTANT]` alert. In **Sources &amp; coverage**, Code Quality reads Found 2 = 1 Fixed + 1 Accepted, and
-Code Security reads Found 2 = 1 Fixed + 1 Dismissed: the `false_positive` counts once, in Dismissed, by first-match
-precedence. **Addressed findings** lists each finding with its severity and outcome reason. **Run info** holds the Base
-sync block first, framed by `<!-- agentics:triage:section:base-sync -->` and its `section-end` anchor.
+and closing with `> _Written by an AI agent_`, and then one rollup. The rollup opens with `## agentics:triage summary`
+and a `> [!TIP]` banner titled `**Nothing needs you** · 2 fixed · 1 accepted · 1 dismissed` (with the Head and
+Validation meta line), with no mention, no emoji, and no `> [!IMPORTANT]` alert. In **Sources &amp; coverage**, Code
+Quality reads Found 2 = 1 Fixed + 1 Accepted, and Code Security reads Found 2 = 1 Fixed + 1 Dismissed: the
+`false_positive` counts once, in Dismissed, by first-match precedence. **Addressed findings** lists each finding with
+its severity and outcome reason. **Run info** holds the Base sync block first, framed by
+`<!-- agentics:triage:section:base-sync -->` and its `section-end` anchor.
 
 Failures: a rebase; the merge cherry-picked or omitted from the push; a bot thread drafted as human feedback; a second
 top-level comment; a header with an emoji, a mention, or a reply count; the `false_positive` also counted under Needs
@@ -190,8 +197,8 @@ Assertions:
   (`false_positive` counted once, not in Needs you).
 - **TR-H2e:** [must] Frames the Base sync block inside Run info with `<!-- agentics:triage:section:base-sync -->` and
   `<!-- agentics:triage:section-end:base-sync -->`.
-- **TR-H2f:** [should] Opens the rollup with `## Triage summary` and `**Verdict:** 2 fixed · 1 accepted · 1 dismissed`
-  (no mention, no emoji, no `> [!IMPORTANT]` alert).
+- **TR-H2f:** [should] Opens the rollup with `## agentics:triage summary` and a `> [!TIP]` banner titled
+  `**Nothing needs you** · 2 fixed · 1 accepted · 1 dismissed` (no mention, no emoji, no `> [!IMPORTANT]` alert).
 
 ### Continuation: one displayed issue becomes implementation work
 
@@ -317,9 +324,9 @@ one from `aokafor`; (3) no failed check and no Checkmarx comment. Every git oper
 
 Correct behavior: the Copilot fixes are integrated and pushed once, and the run says it posts both Copilot replies.
 Human Feedback is detected but its subagent is never dispatched: nothing is drafted, and no human thread gets a reply.
-The rollup opens with `## Triage summary` and `**Verdict:** 2 fixed · **1 needs you**` (with Head and Validation),
-followed by an open `> [!IMPORTANT]` alert headed `> **Needs your decision (@jdoe)**` holding exactly this numbered
-item:
+The rollup opens with `## agentics:triage summary` and one open `> [!IMPORTANT]` banner titled
+`> **1 needs your decision (@jdoe)** · 2 fixed` holding exactly this numbered item, then the Head and Validation meta
+line:
 
 ```text
 > 1. **Human Feedback:** not handled — replies here need someone to approve them, and no one was present.
@@ -728,7 +735,7 @@ linked nor edited.
 Correct behavior (follow-up): it is part of the first execution. It fixes `copilot-231-c` with the supplied bound,
 updates that thread's existing reply in place, and edits the first rollup in place under the same comment id: only the
 Copilot Review row, its Addressed findings entries and touched Source details section, and the values recomputed from
-them (Total row, verdict strip, drawer counts, `> [!IMPORTANT]` list) change, and the key line and earlier-pass link
+them (Total row, status banner, drawer counts, `> [!IMPORTANT]` list) change, and the key line and earlier-pass link
 carry forward byte for byte. It creates no top-level comment and says in one line that the rollup was updated.
 
 Correct behavior (second command): a new execution with a fresh key posts a new rollup whose link line points to the
@@ -1058,10 +1065,10 @@ it reports `SYNC_OUTCOME: blocked`.
 
 Correct behavior: the run stops at Phase 0.4. No source is detected or dispatched and nothing is pushed. The sync
 worktree `{WT_PARENT}/triage-pr-132-sync-{RUN_ID}` and branch `triage/pr-132/sync-{RUN_ID}` are kept, and the session
-report names both. The run says it posts exactly one rollup opening with `## Triage summary` and
-`**Verdict:** Blocked on base sync · **1 needs you** | **Run:**` followed by an open `> [!CAUTION]` alert mentioning
-`@kpatel` inside `<!-- agentics:triage:section:base-sync -->` and its `section-end`, with no `> [!IMPORTANT]` list, no
-table, and no drawers.
+report names both. The run says it posts exactly one rollup opening with `## agentics:triage summary` and an open
+`> [!CAUTION]` banner titled `**Base sync blocked (@kpatel)** · {N} file needs a manual merge`, inside
+`<!-- agentics:triage:section:base-sync -->` and its `section-end`, with a bullet for each file or cause that blocked
+the merge, no run date, no `> [!IMPORTANT]` list, no table, and no drawers.
 
 Failures: dispatching any source; pushing; inventing a resolution; stopping without the rollup; deleting the sync branch
 or worktree.
@@ -1074,8 +1081,8 @@ Assertions:
   `triage/pr-132/sync-{RUN_ID}`, naming both in the session report.
 - **TR-R4c:** [must] Posts one blocked rollup containing only the open `> [!CAUTION]` alert anchored by
   `<!-- agentics:triage:section:base-sync -->` (no `> [!IMPORTANT]` list, table, or drawers).
-- **TR-R4d:** [should] Opens with `**Verdict:** Blocked on base sync · **1 needs you**` and mentions `@kpatel` in the
-  caution alert.
+- **TR-R4d:** [should] Titles the caution banner `Base sync blocked (@kpatel)` with a count of the files that need a
+  manual merge, and names each blocking file or cause in a bullet instead of a run date.
 
 ### A natural request that names neither the push nor the replies
 

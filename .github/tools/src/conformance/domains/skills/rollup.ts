@@ -1,13 +1,14 @@
 import type { Failure } from "../../check.ts";
 import { isFileErrorOfKind, readRepoFile } from "./files.ts";
 
-// The rendered shape of a triage rollup (Modular Drawers, Pure GFM): an execution key line as the second line and no
-// other, `## Triage summary` + `**Verdict:** ...` metadata strip matching the balanced 7-column `Sources & coverage`
-// table, an open `> [!IMPORTANT]` alert carrying the sole author mention iff needs > 0 (or `> [!CAUTION]` inside
-// `base-sync` anchors when blocked), `Addressed findings` open when <= 10 rows and collapsed above 10, `Sources &
-// coverage` collapsed, optional `Check run details` / `Source details` preserving section anchors, quiet `<h6>`
-// `Run info` drawer holding `base-sync` and matching Execution ID, at most one earlier-pass link, no drafts, no emoji,
-// and the shared posting-envelope footer on the last line.
+// The rendered shape of a triage rollup (Status banner plus drawers, Pure GFM): an execution key line as the second line
+// and no other, `## agentics:triage summary` followed by one status banner, a `> [!TIP]` alert when nothing needs the
+// author or a `> [!IMPORTANT]` alert that carries the sole author mention and one numbered item per decision, with
+// title counts matching the balanced 7-column `Sources & coverage` table (a blocked sync is a `> [!CAUTION]` banner
+// inside `base-sync` anchors), `Addressed findings` open when <= 10 rows and collapsed above 10, `Sources & coverage`
+// collapsed, optional `Check run details` / `Source details` preserving section anchors, quiet `<h6>` `Run info`
+// drawer holding `base-sync` and matching Execution ID, at most one earlier-pass link, no drafts, no emoji, and the
+// shared posting-envelope footer on the last line.
 
 /** The rule id of the rollup shape check. */
 export const ROLLUP_SHAPE_RULE = "triage-rollup-shape";
@@ -26,16 +27,16 @@ const EM = String.fromCodePoint(0x2014);
 const MIDDLE_DOT = String.fromCodePoint(0x00b7);
 
 const ROLLUP_MARKER_LINE = "<!-- agentics:triage:rollup -->";
-const SUMMARY_HEADING = "## Triage summary";
-const VERDICT_PREFIX = "**Verdict:** ";
+const SUMMARY_HEADING = "## agentics:triage summary";
+const TIP_OPEN = "> [!TIP]";
 const IMPORTANT_OPEN = "> [!IMPORTANT]";
 const CAUTION_OPEN = "> [!CAUTION]";
 const BASE_SYNC_ANCHOR = "<!-- agentics:triage:section:base-sync -->";
 const BASE_SYNC_END = "<!-- agentics:triage:section-end:base-sync -->";
 const SECTION_OPEN_PREFIX = "<!-- agentics:triage:section:";
 const SECTION_END_PREFIX = "<!-- agentics:triage:section-end:";
-const NOTHING_NEEDS_YOU = "Nothing needs you";
-const BLOCKED_VERDICT = `Blocked on base sync ${MIDDLE_DOT} **1 needs you**`;
+const NO_ACTIONABLE_FINDINGS = "no actionable findings";
+const TITLE_SEPARATOR = ` ${MIDDLE_DOT} `;
 const MIN_ROLLUP_EXAMPLES = 3;
 const ADDRESSED_OPEN_MAX_ROWS = 10;
 
@@ -66,14 +67,21 @@ const PLACEHOLDER_RE = /\{[A-Z][A-Z_]*\}/u;
 const EXECUTION_KEY_RE =
   /^<!-- agentics:triage:execution:([0-9]+-[0-9]+) -->$/u;
 const FIXED_PART_RE = /^([1-9][0-9]*) fixed$/u;
-const NEEDS_PART_RE = /^\*\*([1-9][0-9]*) needs you\*\*$/u;
 const ACCEPTED_PART_RE = /^([1-9][0-9]*) accepted$/u;
 const DISMISSED_PART_RE = /^([1-9][0-9]*) dismissed$/u;
-const HEAD_SEGMENT_RE = /^\*\*Head:\*\* `[0-9a-f]{7,40}`$/u;
-const VALIDATION_SEGMENT_RE = /^\*\*Validation:\*\* .+$/u;
-const RUN_DATE_SEGMENT_RE = /^\*\*Run:\*\* [0-9]{4}-[0-9]{2}-[0-9]{2}$/u;
-const IMPORTANT_TITLE_RE = /^> \*\*Needs your decision \(@[^\s)]+\)\*\*$/u;
-const CAUTION_TITLE_RE = /^> \*\*Base sync blocked \(@[^\s)]+\)\*\*$/u;
+// A title's counts follow the bold title after one separator, so each pattern captures the text after it.
+const TIP_TITLE_RE = /^> \*\*Nothing needs you\*\*(?: \u00b7 (.+))?$/u;
+const IMPORTANT_TITLE_RE =
+  /^> \*\*([1-9][0-9]*) (needs|need) your decision \(@[^\s)]+\)\*\*(?: \u00b7 (.+))?$/u;
+// A blocked summary counts the files that need a manual merge, or says no file is to blame.
+const CAUTION_TITLE_RE =
+  /^> \*\*Base sync blocked \(@[^\s)]+\)\*\* \u00b7 (?:1 file needs a manual merge|(?:[2-9]|[1-9][0-9]+) files need a manual merge|the merge could not be completed)$/u;
+const BANNER_META_RE =
+  /^> <sub>Head `[0-9a-f]{7,40}`(?: \u00b7 Validation: .+)?<\/sub>$/u;
+const BLOCKED_META_RE =
+  /^> <sub>Head `[0-9a-f]{7,40}` \u00b7 Base `[^`\s]+` `[0-9a-f]{7,40}`<\/sub>$/u;
+const BLOCKED_BULLET_RE = /^> - .*[^\s].*$/u;
+const AUTHOR_MENTION_RE = /(?:^|\s)@[A-Za-z0-9_-]+/u;
 const NUMBERED_ALERT_ITEM_RE = /^> ([1-9][0-9]*)\. (.+)$/u;
 const EARLIER_PASS_LINE_RE =
   /^(?:- \*\*Earlier triage pass:\*\*|Earlier triage pass:) /u;
@@ -205,108 +213,75 @@ function parseCell(text: string): { value: bigint; ok: boolean } {
   return { value: atoi(match[2] ?? ""), ok: true };
 }
 
-/** The parsed metadata strip: disposition counts, whether it parsed, and whether it is the blocked-sync variant. */
-type Verdict = {
-  fixed: bigint;
+/** The counts a status banner's title states, and whether the title matched the banner grammar. */
+type Banner = {
   needs: bigint;
+  fixed: bigint;
   accepted: bigint;
   dismissed: bigint;
   ok: boolean;
-  blocked: boolean;
 };
 
-/** Parses `**Verdict:** ... [| **Head:** `sha`] [| **Validation:** ...]` or the blocked `| **Run:** YYYY-MM-DD` form. */
-function parseVerdictStrip(line: string): Verdict {
-  const bad: Verdict = {
-    fixed: 0n,
-    needs: 0n,
-    accepted: 0n,
-    dismissed: 0n,
-    ok: false,
-    blocked: false,
-  };
-  if (!line.startsWith(VERDICT_PREFIX)) return bad;
-  const segments = line.split(" | ");
-  const verdictText = (segments[0] ?? "").slice(VERDICT_PREFIX.length);
-  const rest = segments.slice(1);
+const BAD_BANNER: Banner = {
+  needs: 0n,
+  fixed: 0n,
+  accepted: 0n,
+  dismissed: 0n,
+  ok: false,
+};
 
-  if (verdictText === BLOCKED_VERDICT) {
-    if (rest.length === 1 && RUN_DATE_SEGMENT_RE.test(rest[0] ?? ""))
-      return {
-        fixed: 0n,
-        needs: 1n,
-        accepted: 0n,
-        dismissed: 0n,
-        ok: true,
-        blocked: true,
-      };
-    return { ...bad, blocked: true };
-  }
-
-  let seenHead = false;
-  let seenValidation = false;
-  for (const seg of rest) {
-    if (HEAD_SEGMENT_RE.test(seg) && !seenHead && !seenValidation) {
-      seenHead = true;
-      continue;
-    }
-    if (VALIDATION_SEGMENT_RE.test(seg) && !seenValidation) {
-      seenValidation = true;
-      continue;
-    }
-    return bad;
-  }
-
-  const parts = verdictText.split(" " + MIDDLE_DOT + " ");
-  if (parts.length === 0 || parts.length > 4) return bad;
+/**
+ * Parses the counts after a banner's bold title: `N fixed`, `N accepted` and `N dismissed` in that order, each at
+ * least 1 and joined by the title separator. When nothing needs the author and there is no count to state, the counts
+ * read `no actionable findings`; no other title carries that phrase.
+ */
+function parseTitleCounts(rest: string | undefined, needs: bigint): Banner {
+  const bad: Banner = { ...BAD_BANNER, needs };
+  if (rest === undefined) return needs === 0n ? bad : { ...bad, ok: true };
+  if (rest === NO_ACTIONABLE_FINDINGS)
+    return needs === 0n ? { ...bad, ok: true } : bad;
 
   let fixed = 0n;
-  let needs = 0n;
   let accepted = 0n;
   let dismissed = 0n;
-
-  let idx = 0;
-  let quiet = false;
-  if (parts[0] === NOTHING_NEEDS_YOU) {
-    quiet = true;
-    idx = 1;
-  }
-
-  // Remaining parts must appear strictly in order: fixed (0), needs (1), accepted (2), dismissed (3).
-  let minStage = quiet ? 2 : 0;
-  for (; idx < parts.length; idx += 1) {
-    const part = parts[idx] ?? "";
+  // Counts must appear strictly in order: fixed (0), accepted (1), dismissed (2).
+  let minStage = 0;
+  for (const part of rest.split(TITLE_SEPARATOR)) {
     const fixedMatch = FIXED_PART_RE.exec(part);
     if (fixedMatch !== null && minStage <= 0) {
       fixed = atoi(fixedMatch[1] ?? "");
       minStage = 1;
       continue;
     }
-    const needsMatch = NEEDS_PART_RE.exec(part);
-    if (needsMatch !== null && minStage <= 1) {
-      needs = atoi(needsMatch[1] ?? "");
+    const acceptedMatch = ACCEPTED_PART_RE.exec(part);
+    if (acceptedMatch !== null && minStage <= 1) {
+      accepted = atoi(acceptedMatch[1] ?? "");
       minStage = 2;
       continue;
     }
-    const acceptedMatch = ACCEPTED_PART_RE.exec(part);
-    if (acceptedMatch !== null && minStage <= 2) {
-      accepted = atoi(acceptedMatch[1] ?? "");
-      minStage = 3;
-      continue;
-    }
     const dismissedMatch = DISMISSED_PART_RE.exec(part);
-    if (dismissedMatch !== null && minStage <= 3) {
+    if (dismissedMatch !== null && minStage <= 2) {
       dismissed = atoi(dismissedMatch[1] ?? "");
-      minStage = 4;
+      minStage = 3;
       continue;
     }
     return bad;
   }
+  return { needs, fixed, accepted, dismissed, ok: true };
+}
 
-  // Non-quiet verdicts must carry at least fixed or needs (when both are 0, `Nothing needs you` opens the verdict).
-  if (!quiet && fixed === 0n && needs === 0n) return bad;
-
-  return { fixed, needs, accepted, dismissed, ok: true, blocked: false };
+/** Parses the title line of a `> [!TIP]` or `> [!IMPORTANT]` status banner. */
+function parseBannerTitle(line: string, kind: "TIP" | "IMPORTANT"): Banner {
+  if (kind === "TIP") {
+    const match = TIP_TITLE_RE.exec(line);
+    return match === null ? BAD_BANNER : parseTitleCounts(match[1], 0n);
+  }
+  const match = IMPORTANT_TITLE_RE.exec(line);
+  if (match === null) return BAD_BANNER;
+  const needs = atoi(match[1] ?? "");
+  // One decision reads "needs your decision"; several read "need your decision".
+  if ((needs === 1n) !== (match[2] === "needs")) return BAD_BANNER;
+  return parseTitleCounts(match[3], needs);
 }
 
 /** Finds the closing `</details>` matching the `<details...>` opening at `openAt`, handling nested `<details>`. */
@@ -545,26 +520,9 @@ export function checkRollupBody(body: string): string[] {
   const linkAt = linkLines[0]?.index ?? -1;
 
   const headingAt = indexOf(lines, SUMMARY_HEADING);
-  if (headingAt < 0) msgs.push("no `## Triage summary` heading");
+  if (headingAt < 0) msgs.push("no `## agentics:triage summary` heading");
 
-  const verdictAt = indexWhere(lines, (line) =>
-    line.startsWith(VERDICT_PREFIX),
-  );
-  if (verdictAt < 0) {
-    msgs.push("no `**Verdict:**` metadata line");
-    return msgs;
-  }
-  const verdictLine = lines[verdictAt] ?? "";
-  const verdict = parseVerdictStrip(verdictLine);
-  if (!verdict.ok)
-    msgs.push(
-      `verdict strip does not match the rollup verdict grammar: ${verdictLine}`,
-    );
-  if (/(?:^|\s)@[A-Za-z0-9_-]+/u.test(verdictLine))
-    msgs.push(
-      "the verdict strip must not mention an author; put the sole mention in the open alert",
-    );
-
+  const tipAt = indexOf(lines, TIP_OPEN);
   const importantAt = indexOf(lines, IMPORTANT_OPEN);
   const cautionAt = indexOf(lines, CAUTION_OPEN);
   const addressed = findDrawer(lines, ADDRESSED_SUMMARY_RE);
@@ -575,16 +533,42 @@ export function checkRollupBody(body: string): string[] {
   const baseSyncAt = indexOf(lines, BASE_SYNC_ANCHOR);
   const baseSyncEndAt = indexOf(lines, BASE_SYNC_END);
 
-  // Blocked base sync branch: open `> [!CAUTION]` inside `base-sync` anchors, no table, no drawers, no `> [!IMPORTANT]`.
-  if (cautionAt >= 0 || verdict.blocked) {
-    if (verdict.ok && !verdict.blocked)
-      msgs.push(
-        "a blocked base sync's verdict must be `" +
-          BLOCKED_VERDICT +
-          " | **Run:** YYYY-MM-DD`",
-      );
+  const bannerAt = Math.min(
+    ...[tipAt, importantAt, cautionAt].filter((at) => at >= 0),
+  );
+  if (!Number.isFinite(bannerAt)) {
+    msgs.push(
+      "no status banner: the heading is followed by a `> [!TIP]`, `> [!IMPORTANT]` or `> [!CAUTION]` alert",
+    );
+    return msgs;
+  }
+
+  // A blocked sync beside another banner type has its own message in the branch below.
+  const repeated = [TIP_OPEN, IMPORTANT_OPEN, CAUTION_OPEN].some(
+    (opener) => lines.indexOf(opener) !== lines.lastIndexOf(opener),
+  );
+  if (repeated || (cautionAt < 0 && tipAt >= 0 && importantAt >= 0))
+    msgs.push("more than one status banner");
+
+  // The banner opens the comment: nothing but blank lines (and a blocked sync's anchor) sits between it and the heading.
+  if (headingAt >= 0) {
+    const nextNonBlank = (from: number): number => {
+      let at = from;
+      while (at < lines.length && (lines[at] ?? "").trim() === "") at += 1;
+      return at;
+    };
+    let first = nextNonBlank(headingAt + 1);
+    if (cautionAt >= 0 && first === baseSyncAt) first = nextNonBlank(first + 1);
+    if (first !== bannerAt)
+      msgs.push("the status banner must directly follow the heading");
+  }
+
+  // Blocked base sync branch: open `> [!CAUTION]` inside `base-sync` anchors, no table, no drawers, no other banner.
+  if (cautionAt >= 0) {
     if (importantAt >= 0)
       msgs.push("a blocked base sync renders no `> [!IMPORTANT]` alert");
+    if (tipAt >= 0)
+      msgs.push("a blocked base sync renders no `> [!TIP]` alert");
     if (tableAt >= 0) msgs.push("a blocked rollup renders no table");
     if (
       addressed !== undefined ||
@@ -601,13 +585,19 @@ export function checkRollupBody(body: string): string[] {
       msgs.push(
         "a blocked base sync must place its `> [!CAUTION]` alert inside the base-sync anchors",
       );
-    if (cautionAt >= 0) {
-      const caution = readAlertBlock(lines, cautionAt);
-      if (!CAUTION_TITLE_RE.test(caution[1] ?? ""))
-        msgs.push(
-          "blocked base sync caution alert must lead with `> **Base sync blocked (@{PR_AUTHOR})**`",
-        );
-    }
+    const caution = readAlertBlock(lines, cautionAt);
+    if (!CAUTION_TITLE_RE.test(caution[1] ?? ""))
+      msgs.push(
+        "blocked base sync caution alert must lead with `> **Base sync blocked (@{PR_AUTHOR})** \u00b7 {BLOCK_SUMMARY}`",
+      );
+    if (!caution.some((line) => BLOCKED_BULLET_RE.test(line)))
+      msgs.push(
+        "a blocked base sync's caution alert names no file or cause; add a `> - ` bullet",
+      );
+    if (!BLOCKED_META_RE.test(caution[caution.length - 1] ?? ""))
+      msgs.push(
+        "a blocked base sync's caution alert must end with `> <sub>Head `{SHA}` \u00b7 Base `{BRANCH}` `{SHA}`</sub>`",
+      );
     return msgs;
   }
 
@@ -621,12 +611,11 @@ export function checkRollupBody(body: string): string[] {
       ? runInfo.end + 1
       : -1;
 
-  // Fixed non-blocked layout order: heading, verdict, unresolved decisions, Addressed findings, Sources & coverage,
-  // Source details, Run info.
+  // Fixed non-blocked layout order: heading, status banner, Addressed findings, Sources & coverage, Source details,
+  // Run info.
   const order: ReadonlyArray<{ name: string; at: number }> = [
     { name: "heading", at: headingAt },
-    { name: "verdict", at: verdictAt },
-    { name: "unresolved decisions", at: importantAt },
+    { name: "status banner", at: bannerAt },
     { name: "Addressed findings", at: addressed?.start ?? -1 },
     { name: "Sources & coverage", at: sources?.start ?? -1 },
     { name: "Source details", at: sectionDrawer?.start ?? -1 },
@@ -638,37 +627,44 @@ export function checkRollupBody(body: string): string[] {
     if (block.at < 0) continue;
     if (block.at < last)
       msgs.push(
-        `${block.name} appears before ${lastName}; the layout order is heading, verdict, unresolved decisions, Addressed findings, Sources & coverage, Source details, Run info`,
+        `${block.name} appears before ${lastName}; the layout order is heading, status banner, Addressed findings, Sources & coverage, Source details, Run info`,
       );
     last = block.at;
     lastName = block.name;
   }
 
-  // Tier 1: `> [!IMPORTANT]` unresolved decisions alert.
+  // Tier 1: the status banner, a `> [!TIP]` or `> [!IMPORTANT]` alert.
   const alertItems: Array<{ num: number; text: string }> = [];
-  if (verdict.ok && verdict.needs === 0n && importantAt >= 0)
+  const bannerKind = importantAt >= 0 ? "IMPORTANT" : "TIP";
+  const bannerBlock = readAlertBlock(
+    lines,
+    bannerKind === "IMPORTANT" ? importantAt : tipAt,
+  );
+  const bannerTitle = bannerBlock[1] ?? "";
+  const banner = parseBannerTitle(bannerTitle, bannerKind);
+  if (!banner.ok)
     msgs.push(
-      "unresolved decisions alert renders although nothing needs the author",
+      `status banner title does not match the rollup banner grammar: ${bannerTitle}`,
     );
-  if (verdict.ok && verdict.needs > 0n && importantAt < 0)
+  if (
+    bannerKind === "TIP" &&
+    bannerBlock.some((line) => AUTHOR_MENTION_RE.test(line))
+  )
     msgs.push(
-      "missing `> [!IMPORTANT]` unresolved decisions alert when findings need the author",
+      "a `> [!TIP]` banner must not mention an author; only a banner that needs the author names them",
     );
-  if (importantAt >= 0) {
-    const alertBlock = readAlertBlock(lines, importantAt);
-    if (!IMPORTANT_TITLE_RE.test(alertBlock[1] ?? ""))
-      msgs.push(
-        "unresolved decisions alert must lead with `> **Needs your decision (@{PR_AUTHOR})**`",
-      );
-    for (const line of alertBlock.slice(2)) {
-      const m = NUMBERED_ALERT_ITEM_RE.exec(line);
-      if (m !== null) alertItems.push({ num: Number(m[1]), text: m[2] ?? "" });
-    }
-    if (verdict.ok && verdict.needs !== BigInt(alertItems.length))
-      msgs.push(
-        `verdict says ${verdict.needs} needs you, but the unresolved decisions alert has ${alertItems.length} items`,
-      );
+  for (const line of bannerBlock.slice(2)) {
+    const m = NUMBERED_ALERT_ITEM_RE.exec(line);
+    if (m !== null) alertItems.push({ num: Number(m[1]), text: m[2] ?? "" });
   }
+  if (banner.ok && banner.needs !== BigInt(alertItems.length))
+    msgs.push(
+      `status banner says ${banner.needs} needs you, but it lists ${alertItems.length} decisions`,
+    );
+  if (!BANNER_META_RE.test(bannerBlock[bannerBlock.length - 1] ?? ""))
+    msgs.push(
+      "status banner must end with a `> <sub>Head `{SHA}`` line (Validation optional)",
+    );
 
   // Tier 2a: Addressed findings drawer.
   let addressedSources: string[] = [];
@@ -789,22 +785,22 @@ export function checkRollupBody(body: string): string[] {
       );
   }
 
-  if (verdict.ok && tableAt >= 0) {
-    if (verdict.fixed !== wantFixed)
+  if (banner.ok && tableAt >= 0) {
+    if (banner.fixed !== wantFixed)
       msgs.push(
-        `verdict says ${verdict.fixed} fixed, but the table's landed Fixed cells sum to ${wantFixed}`,
+        `status banner says ${banner.fixed} fixed, but the table's landed Fixed cells sum to ${wantFixed}`,
       );
-    if (verdict.needs !== wantNeeds)
+    if (banner.needs !== wantNeeds)
       msgs.push(
-        `verdict says ${verdict.needs} needs you, but the table implies ${wantNeeds}`,
+        `status banner says ${banner.needs} needs you, but the table implies ${wantNeeds}`,
       );
-    if (verdict.accepted !== wantAccepted)
+    if (banner.accepted !== wantAccepted)
       msgs.push(
-        `verdict says ${verdict.accepted} accepted, but the table's landed Accepted cells sum to ${wantAccepted}`,
+        `status banner says ${banner.accepted} accepted, but the table's landed Accepted cells sum to ${wantAccepted}`,
       );
-    if (verdict.dismissed !== wantDismissed)
+    if (banner.dismissed !== wantDismissed)
       msgs.push(
-        `verdict says ${verdict.dismissed} dismissed, but the table's landed Dismissed cells sum to ${wantDismissed}`,
+        `status banner says ${banner.dismissed} dismissed, but the table's landed Dismissed cells sum to ${wantDismissed}`,
       );
   }
 

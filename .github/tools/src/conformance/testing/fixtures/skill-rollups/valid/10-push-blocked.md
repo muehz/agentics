@@ -1,14 +1,14 @@
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000000-12345 -->
 
-## Triage summary
-
-**Verdict:** **1 needs you** | **Head:** `9c1d2e3f` | **Validation:** tests passed (not pushed)
+## agentics:triage summary
 
 > [!IMPORTANT]
-> **Needs your decision (@jdoe)**
+> **1 needs your decision (@jdoe)**
 >
 > 1. **Push:** not pushed — the PR branch moved during the run; fixes for Copilot Review and Checkmarx One stay on the local branches named in the session report.
+>
+> <sub>Head `9c1d2e3f` · Validation: tests passed (not pushed)</sub>
 
 <details open>
 <summary><strong>Addressed findings</strong> · 5 fixed (not pushed) · 1 dismissed</summary>
