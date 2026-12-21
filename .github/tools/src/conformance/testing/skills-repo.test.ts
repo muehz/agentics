@@ -200,7 +200,7 @@ const PINS: Record<string, readonly Pin[]> = {
     ],
     [
       "skills/triage/references/rollup-template.md",
-      "96a084473c1927858a8b27f8e75f5cb69dcde7799fa6f7c01a83860831b57e20",
+      "d2353d85119c80e32651c08519dc50194927949a49f41087b8ab010ea19938e8",
     ],
     [
       "skills/triage/references/source-detection.md",
@@ -276,7 +276,7 @@ const PINS: Record<string, readonly Pin[]> = {
     ],
     [
       "skills/triage/references/rollup-template.md",
-      "96a084473c1927858a8b27f8e75f5cb69dcde7799fa6f7c01a83860831b57e20",
+      "d2353d85119c80e32651c08519dc50194927949a49f41087b8ab010ea19938e8",
     ],
     [
       "skills/triage/references/source-detection.md",

@@ -1,15 +1,15 @@
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000000-12345 -->
 
-## Triage summary
-
-**Verdict:** 4 fixed · **2 needs you** · 1 dismissed | **Head:** `9c1d2e3f` | **Validation:** tests passed
+## agentics:triage summary
 
 > [!IMPORTANT]
-> **Needs your decision (@jdoe)**
+> **2 need your decision (@jdoe)** · 4 fixed · 1 dismissed
 >
 > 1. **Important** · [SQL injection at `api/session.go:212`](https://example.invalid/checkmarx/scan/1) — likely positive, query builder escaping could not be confirmed from code. (`Checkmarx One`)
 > 2. **Important** · [Path traversal at `api/upload.go:57`](https://example.invalid/checkmarx/scan/1) — true positive on a public route; fix needs a maintainer decision. (`Checkmarx One`)
+>
+> <sub>Head `9c1d2e3f` · Validation: tests passed</sub>
 
 <details open>
 <summary><strong>Addressed findings</strong> · 4 fixed · 1 dismissed</summary>

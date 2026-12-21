@@ -1,9 +1,12 @@
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000000-12345 -->
 
-## Triage summary
+## agentics:triage summary
 
-**Verdict:** 5 fixed | **Head:** `9c1d2e3f` | **Validation:** tests passed
+> [!TIP]
+> **Nothing needs you** · 5 fixed
+>
+> <sub>Head `9c1d2e3f` · Validation: tests passed</sub>
 
 <details open>
 <summary><strong>Addressed findings</strong> · 5 fixed</summary>

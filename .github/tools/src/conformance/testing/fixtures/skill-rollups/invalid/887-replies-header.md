@@ -1,10 +1,13 @@
-want: verdict strip does not match the rollup verdict grammar
+want: status banner title does not match the rollup banner grammar
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000000-12345 -->
 
-## Triage summary
+## agentics:triage summary
 
-**Verdict:** checks triage complete: 0 new replies posted
+> [!TIP]
+> **checks triage complete: 0 new replies posted**
+>
+> <sub>Head `a1b2c3d4` · Validation: tests passed</sub>
 
 <details open>
 <summary><strong>Addressed findings</strong> · 3 fixed</summary>

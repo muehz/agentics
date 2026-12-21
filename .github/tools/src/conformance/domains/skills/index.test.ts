@@ -927,7 +927,7 @@ const EXPECTED: Readonly<Record<string, Failure[]>> = {
     {
       rule: "triage-rollup-shape",
       path: "skills/triage/references/rollup-template.md",
-      message: `example 1: verdict strip does not match the rollup verdict grammar: **Verdict:** all done ${MIDDLE_DOT} **1 needs you** ${MIDDLE_DOT} 1 accepted | **Head:** \`a1b2c3d4\` | **Validation:** tests passed`,
+      message: `example 1: status banner title does not match the rollup banner grammar: > **1 needs your decision (@jdoe)** ${MIDDLE_DOT} all done ${MIDDLE_DOT} 1 accepted`,
     },
   ],
   "triage-attestation-footer": [

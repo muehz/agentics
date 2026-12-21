@@ -2,9 +2,12 @@ want: Sources & coverage appears before Addressed findings
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000000-12345 -->
 
-## Triage summary
+## agentics:triage summary
 
-**Verdict:** 3 fixed | **Head:** `9c1d2e3f` | **Validation:** tests passed
+> [!TIP]
+> **Nothing needs you** · 3 fixed
+>
+> <sub>Head `9c1d2e3f` · Validation: tests passed</sub>
 
 <details>
 <summary><strong>Sources &amp; coverage</strong> · 1 completed</summary>

@@ -1,15 +1,15 @@
 <!-- agentics:triage:rollup -->
 <!-- agentics:triage:execution:1790000000-12345 -->
 
-## Triage summary
-
-**Verdict:** 1 fixed · **2 needs you** | **Head:** `9c1d2e3f` | **Validation:** tests passed
+## agentics:triage summary
 
 > [!IMPORTANT]
-> **Needs your decision (@jdoe)**
+> **2 need your decision (@jdoe)** · 1 fixed
 >
 > 1. **Copilot Review:** failed — the specialist for this source produced no result.
 > 2. **Important (P1)** · [Guard nil map](https://example.invalid/r/2) — owner source did not resolve this duplicate. (`Bot Review (chatgpt-codex-connector[bot])`)
+>
+> <sub>Head `9c1d2e3f` · Validation: tests passed</sub>
 
 <details open>
 <summary><strong>Addressed findings</strong> · 1 fixed</summary>

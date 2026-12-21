@@ -212,22 +212,22 @@ export const VALID_ROLLUP = [
   "<!-- agentics:triage:rollup -->",
   "<!-- agentics:triage:execution:1790000000-12345 -->",
   "",
-  "## Triage summary",
-  "",
-  "**Verdict:** 6 fixed " +
-    MIDDLE_DOT +
-    " **1 needs you** " +
-    MIDDLE_DOT +
-    " 1 accepted | **Head:** `a1b2c3d4` | **Validation:** tests passed",
+  "## agentics:triage summary",
   "",
   "> [!IMPORTANT]",
-  "> **Needs your decision (@jdoe)**",
+  "> **1 needs your decision (@jdoe)** " +
+    MIDDLE_DOT +
+    " 6 fixed " +
+    MIDDLE_DOT +
+    " 1 accepted",
   ">",
   "> 1. **Important** " +
     MIDDLE_DOT +
     " [Test / Go (xcode-27, tests)](https://example.invalid/job/1) " +
     EM +
     " fails non-deterministically. (`Checks`)",
+  ">",
+  "> <sub>Head `a1b2c3d4` " + MIDDLE_DOT + " Validation: tests passed</sub>",
   "",
   "<details open>",
   "<summary><strong>Addressed findings</strong> " +
@@ -1116,8 +1116,8 @@ export const BREAKERS: Readonly<Record<string, (root: string) => void>> = {
     replaceFirst(
       root,
       "skills/triage/references/rollup-template.md",
-      "**Verdict:** 6 fixed",
-      "**Verdict:** all done",
+      "**1 needs your decision (@jdoe)** " + MIDDLE_DOT + " 6 fixed",
+      "**1 needs your decision (@jdoe)** " + MIDDLE_DOT + " all done",
     ),
   "triage-attestation-footer": (root) =>
     writeFile(
