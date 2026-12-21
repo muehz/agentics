@@ -1273,7 +1273,7 @@ test("publishRecord and decodeCycleRecord round-trip effort and grader_effort on
         {
           name: "claude",
           requestedModel: "claude-haiku-5-5",
-          graderModel: "claude-sonnet-5-5",
+          graderModel: "claude-sonnet-5-6",
           effort: "medium",
           graderEffort: "high",
         },

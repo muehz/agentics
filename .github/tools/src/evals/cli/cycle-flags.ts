@@ -151,7 +151,7 @@ export function parseCycleFlags(
   const claudeGrader = set.value(
     "claude-grader",
     repeatRejecting(),
-    `Claude grader model (default: ${graderModelEnv.claude}, claude-sonnet-5-5 for claude-haiku-5-5, else --claude)`,
+    `Claude grader model (default: ${graderModelEnv.claude}, claude-sonnet-5-6 for claude-haiku-5-5, else --claude)`,
   );
   const codex = set.value("codex", repeatRejecting(), "Codex model");
   const codexGrader = set.value(

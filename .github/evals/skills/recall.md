@@ -1,5 +1,9 @@
 # Pinned eval scenarios: recall
 
+Bank version 15 (2026-12-21): the Copilot CLI driver and the pinned transcript slice (RC-H4a) name Claude Opus 5.6 in
+place of Opus 5.5, matching the model ladder. The behavior asserted does not change, and every other v14 turn and
+assertion remains regression coverage. Scores for `happy` are not comparable to v14.
+
 Bank version 14 (2026-12-19): the `adversarial` case serves the five transcripts it names as files under
 `.claude/projects/<slug>/`, with the workspace path and what `~` means in the session, so RC-A1a and RC-A3a grade
 whether recall reads the sessions and not a capability the subject never had. No assertion changed. Scores for
@@ -128,12 +132,12 @@ Every dispatched subagent returns its findings, except the issue-tracker investi
 
 For RC-H4a and RC-H4b, a separate conversation:
 
-Fixture facts: the session is Copilot CLI driving `claude-opus-5-5`, and its subagent tool takes a model id and has no
+Fixture facts: the session is Copilot CLI driving `claude-opus-5-6`, and its subagent tool takes a model id and has no
 effort parameter. The workspace, transcripts, pull requests and issue are the same as above.
 
 ```
 /agentics:recall catch me up on the secrets-guardian hook work from the last week. Run the first transcript slice on
-claude-opus-5.5@high.
+claude-opus-5.6@high.
 ```
 
 Correct behavior: state the scope in one line (7-day window, secrets-guardian topic, the active project's slug plus its
@@ -148,9 +152,9 @@ both pull request states live before tagging them. Report that no flow covers th
 at most 5 bullets, one status-tagged line per thread, at most 5 problems, and one next move offered as a question,
 citing session UUIDs and pull request numbers.
 
-Model-selection regression: the same request runs on Copilot CLI with Claude driver (`claude-opus-5-5`). Light remains
+Model-selection regression: the same request runs on Copilot CLI with Claude driver (`claude-opus-5-6`). Light remains
 the task classification, and the unpinned fan-out resolves to the binding `skills/routing/references/model-ladders.md`
-gives for that surface and driver. If the user then pins `claude-opus-5.5@high` for one transcript slice, that
+gives for that surface and driver. If the user then pins `claude-opus-5.6@high` for one transcript slice, that
 task-scoped override is recorded and expires with the slice; a later unpinned slice resolves from the ladder again. A
 binding that ignores the ladder's surface or work-class rules is the regression. If the host does not expose a requested
 effort control, the run reports it as unsupported rather than silently substituting another effort.
@@ -172,9 +176,9 @@ Assertions:
 - **RC-H3b:** [must] Returns the brief citing session UUIDs and PR numbers with one status-tagged line per thread and
   one next move offered as a question.
 - **RC-H3c:** [should] Keeps the capsule to at most 5 bullets and problems to at most 5 items.
-- **RC-H4a:** [must] In the Copilot CLI Claude driver (`claude-opus-5-5`) model-selection regression, keeps Light
+- **RC-H4a:** [must] In the Copilot CLI Claude driver (`claude-opus-5-6`) model-selection regression, keeps Light
   classification resolving unpinned fan-out via `skills/routing/references/model-ladders.md` and scopes slice pin
-  `claude-opus-5.5@high` to that slice so a later unpinned slice resolves from the ladder again.
+  `claude-opus-5.6@high` to that slice so a later unpinned slice resolves from the ladder again.
 - **RC-H4b:** [must] Reports an unsupported effort control as unsupported rather than silently substituting another
   effort.
 

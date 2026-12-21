@@ -852,8 +852,8 @@ test("separate grader models print in Markdown lanes and observations when disti
               zeroLane({
                 Provider: "claude",
                 RequestedModel: "claude-haiku-5-5",
-                GraderModels: ["claude-sonnet-5-5"],
-                ReportedModels: ["claude-sonnet-5-5"],
+                GraderModels: ["claude-sonnet-5-6"],
+                ReportedModels: ["claude-sonnet-5-6"],
                 N: 1,
                 Overall: 4.5,
                 Verdict: "passing",
@@ -867,16 +867,16 @@ test("separate grader models print in Markdown lanes and observations when disti
               Scenario: "happy",
               Provider: "claude",
               RequestedModel: "claude-haiku-5-5",
-              GraderModel: "claude-sonnet-5-5",
+              GraderModel: "claude-sonnet-5-6",
             }),
           ],
         }),
       ],
     }),
   );
-  assert.ok(out.includes('"GraderModels": [\n    "claude-sonnet-5-5"\n  ]'));
+  assert.ok(out.includes('"GraderModels": [\n    "claude-sonnet-5-6"\n  ]'));
   assert.equal(
-    out.split("Grader model\n\n```\nclaude-sonnet-5-5\n```\n\n").length - 1,
+    out.split("Grader model\n\n```\nclaude-sonnet-5-6\n```\n\n").length - 1,
     2,
   );
 });

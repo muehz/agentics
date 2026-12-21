@@ -348,7 +348,7 @@ test("distinct grader model prints on an indented line under its provider and es
         {
           name: "claude",
           model: "claude-haiku-5-5",
-          graderModel: "claude-sonnet-5-5",
+          graderModel: "claude-sonnet-5-6",
         },
         {
           name: "codex",
@@ -375,7 +375,7 @@ test("distinct grader model prints on an indented line under its provider and es
       "bank: intent structurally valid",
       "cards: 12/12 present",
       "claude/claude-haiku-5-5: passing",
-      "  grader: claude-sonnet-5-5",
+      "  grader: claude-sonnet-5-6",
       "codex/gpt-6-luna: passing",
       "copilot/m: passing",
       "  grader: g\\x1b1",
@@ -391,7 +391,7 @@ test("effort prints on an indented line under its provider when set and omits wh
         {
           name: "claude",
           model: "claude-haiku-5-5",
-          graderModel: "claude-sonnet-5-5",
+          graderModel: "claude-sonnet-5-6",
           effort: "high",
         },
         {
@@ -420,7 +420,7 @@ test("effort prints on an indented line under its provider when set and omits wh
       "bank: intent structurally valid",
       "cards: 12/12 present",
       "claude/claude-haiku-5-5: passing",
-      "  grader: claude-sonnet-5-5",
+      "  grader: claude-sonnet-5-6",
       "  effort: high",
       "codex/gpt-6-luna: passing",
       "  effort: medium (grader: xhigh)",

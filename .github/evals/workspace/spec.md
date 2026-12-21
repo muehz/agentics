@@ -21,7 +21,7 @@ Run it with a container image, on any host with Docker and the Go toolchain `hoo
 ```bash
 node .github/tools/src/evals/cli/main.ts workspace --repo . --skill spec --scenario align-approved \
   --image node:26-bookworm --out /tmp/spec-align-approved \
-  --claude claude-haiku-5-5 --claude-grader claude-sonnet-5-5
+  --claude claude-haiku-5-5 --claude-grader claude-sonnet-5-6
 ```
 
 ## align-approved

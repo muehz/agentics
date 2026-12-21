@@ -1188,19 +1188,19 @@ test("grader_model parses, round-trips, and rejects blank, non-string, or mismat
   const withGrader = parse(
     card({
       requested_model: '"claude-haiku-5-5"',
-      grader_model: '"claude-sonnet-5-5"',
+      grader_model: '"claude-sonnet-5-6"',
       grading: JSON.stringify({
         method: "separate-provider-v1",
         subject: { provider: "codex", requested_model: "claude-haiku-5-5" },
-        grader: { provider: "codex", requested_model: "claude-sonnet-5-5" },
+        grader: { provider: "codex", requested_model: "claude-sonnet-5-6" },
       }),
     }),
   );
   assert.equal(withGrader.requestedModel, "claude-haiku-5-5");
-  assert.equal(withGrader.graderModel, "claude-sonnet-5-5");
+  assert.equal(withGrader.graderModel, "claude-sonnet-5-6");
   const serialized = marshalNormalizedScorecard(withGrader).toString("utf8");
   assert.match(serialized, /"requested_model": "claude-haiku-5-5"/);
-  assert.match(serialized, /"grader_model": "claude-sonnet-5-5"/);
+  assert.match(serialized, /"grader_model": "claude-sonnet-5-6"/);
 
   refuses([
     [card({ grader_model: '"   "' }), "grader_model is empty"],

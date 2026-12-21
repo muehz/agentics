@@ -245,7 +245,7 @@ test("negative: refusals precede reservation", async () => {
       "evals trigger: --scenarios is unsupported by trigger\n",
     ],
     [
-      ["--claude-grader", "claude-sonnet-5-5"],
+      ["--claude-grader", "claude-sonnet-5-6"],
       "evals trigger: --claude-grader is unsupported by trigger\n",
     ],
     [

@@ -1727,8 +1727,8 @@ describe("loadEvalRun through the assessment", () => {
       "claude",
       "happy",
       {
-        graderModel: "claude-sonnet-5-5",
-        grading: gradingFor("claude", "claude-sonnet-5-5"),
+        graderModel: "claude-sonnet-5-6",
+        grading: gradingFor("claude", "claude-sonnet-5-6"),
       },
     );
     for (const s of SCENARIOS.slice(1)) {
@@ -1749,7 +1749,7 @@ describe("loadEvalRun through the assessment", () => {
     assert.ok(
       claude.Diagnostics?.some((d) =>
         d.includes(
-          'grader_model mismatch: got "claude-sonnet-5-5", want "claude-model"',
+          'grader_model mismatch: got "claude-sonnet-5-6", want "claude-model"',
         ),
       ),
       JSON.stringify(claude.Diagnostics),

@@ -127,7 +127,7 @@ test("modelids ignores unquoted annotations", () => {
     [
       "| Surface | Lower to higher model position |",
       "| --- | --- |",
-      "| Copilot | `gpt-6-luna` (default, high effort) ≈ `claude-haiku-5.5` (user pin only, long context) → the session driver → `gpt-6.1-sol` (high effort) and `claude-opus-5.5` → `Composer 2.5` |",
+      "| Copilot | `gpt-6-luna` (default, high effort) ≈ `claude-haiku-5.5` (user pin only, long context) → the session driver → `gpt-6.1-sol` (high effort) and `claude-opus-5.6` → `Composer 2.5` |",
     ].join("\n"),
     "| Identifier | Used in | Reason |\n| --- | --- | --- |\n",
   );
@@ -137,7 +137,7 @@ test("modelids ignores unquoted annotations", () => {
       "gpt-6-luna",
       "claude-haiku-5.5",
       "gpt-6.1-sol",
-      "claude-opus-5.5",
+      "claude-opus-5.6",
       "Composer 2.5",
     ],
     "only backticked IDs form rungs; annotations never do",

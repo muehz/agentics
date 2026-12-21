@@ -14,7 +14,7 @@ Run one case with a container image, on any host with Docker:
 ```bash
 node .github/tools/src/evals/cli/main.ts workspace --repo . --skill review --scenario wide-range-size \
   --image node:26-bookworm --out /tmp/review-wide-range-size \
-  --claude claude-haiku-5-5 --claude-grader claude-sonnet-5-5
+  --claude claude-haiku-5-5 --claude-grader claude-sonnet-5-6
 ```
 
 ## export-csv-security

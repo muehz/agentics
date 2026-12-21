@@ -679,7 +679,7 @@ test("grader model flags, env vars, and floor-model defaults resolve with clear 
     {
       name: "claude",
       model: "claude-haiku-5-5",
-      graderModel: "claude-sonnet-5-5",
+      graderModel: "claude-sonnet-5-6",
     },
     {
       name: "codex",
@@ -695,7 +695,7 @@ test("grader model flags, env vars, and floor-model defaults resolve with clear 
       "--skill",
       "x",
       "--claude",
-      "claude-sonnet-5-5",
+      "claude-sonnet-5-6",
       "--codex",
       "gpt-6.1-terra",
       "--copilot",
@@ -703,7 +703,7 @@ test("grader model flags, env vars, and floor-model defaults resolve with clear 
     ),
   );
   assert.deepEqual(nonFloor.providers, [
-    { name: "claude", model: "claude-sonnet-5-5" },
+    { name: "claude", model: "claude-sonnet-5-6" },
     { name: "codex", model: "gpt-6.1-terra" },
     { name: "copilot", model: "gpt-5.4-mini" },
   ]);
@@ -836,7 +836,7 @@ test("negative: invalid or unmatched grader flags and blank env vars are refused
       "--codex",
       "m",
       "--claude-grader",
-      "claude-sonnet-5-5",
+      "claude-sonnet-5-6",
     ),
     "--claude-grader requires --claude",
   );
@@ -914,7 +914,7 @@ test("effort flags resolve with clear precedence (grader-effort > lane-effort > 
     {
       name: "claude",
       model: "claude-haiku-5-5",
-      graderModel: "claude-sonnet-5-5",
+      graderModel: "claude-sonnet-5-6",
       effort: "high",
     },
     {
@@ -952,7 +952,7 @@ test("effort flags resolve with clear precedence (grader-effort > lane-effort > 
     {
       name: "claude",
       model: "claude-haiku-5-5",
-      graderModel: "claude-sonnet-5-5",
+      graderModel: "claude-sonnet-5-6",
       effort: "medium",
       graderEffort: "max",
     },

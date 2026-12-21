@@ -97,7 +97,7 @@ a full cycle with controls passes on that lane. Any grader model is acceptable, 
 override. Every other lane (Luna through Codex or Copilot, Antigravity) is optional evidence beyond the stamp: run one
 when you want a cross-provider read, and never hold a stamp for it.
 
-`run` and `cycle` use separate subject and grading calls. By default, Claude uses `claude-sonnet-5-5` to grade
+`run` and `cycle` use separate subject and grading calls. By default, Claude uses `claude-sonnet-5-6` to grade
 `claude-haiku-5-5`, Codex uses `gpt-6.1-terra` to grade `gpt-6-luna`, and Antigravity uses `gemini-4-neon` to grade
 `gemini-helium`. Use `--<subject>-grader` to select a different model. To grade through a different CLI, also set
 `--<subject>-grader-provider`. The engine requires an explicit grader model when switching providers.
@@ -905,8 +905,8 @@ starts when this preflight fails.
 
 ```text
 # forge skill against its pre-change snapshot, then a confirmation run of the same content
---skill forge --baseline .github/evals/runs/forge-snapshot --ref 0123abcd --claude claude-haiku-5-5 --claude-grader claude-sonnet-5-5 --codex gpt-6-luna --scenario-concurrency 4
---skill forge --baseline .github/evals/runs/forge-snapshot --ref 0123abcd --claude claude-haiku-5-5 --claude-grader claude-sonnet-5-5 --codex gpt-6-luna --scenario-concurrency 4
+--skill forge --baseline .github/evals/runs/forge-snapshot --ref 0123abcd --claude claude-haiku-5-5 --claude-grader claude-sonnet-5-6 --codex gpt-6-luna --scenario-concurrency 4
+--skill forge --baseline .github/evals/runs/forge-snapshot --ref 0123abcd --claude claude-haiku-5-5 --claude-grader claude-sonnet-5-6 --codex gpt-6-luna --scenario-concurrency 4
 ```
 
 **Entries.** Each line is an entry with the ID `<kind>-<name>-<hash>`, where `<kind>` is `skill` and `<hash>` is the

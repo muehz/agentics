@@ -60,7 +60,7 @@ export interface Provider {
  * `<provider>/<subjectModel>`.
  */
 const defaultGraderModels: ReadonlyMap<string, string> = new Map([
-  ["claude/claude-haiku-5-5", "claude-sonnet-5-5"],
+  ["claude/claude-haiku-5-5", "claude-sonnet-5-6"],
   ["codex/gpt-6-luna", "gpt-6.1-terra"],
   ["agy/gemini-helium", "gemini-4-neon"],
   ["agy/gemini-helium-low", "gemini-4-neon-low"],

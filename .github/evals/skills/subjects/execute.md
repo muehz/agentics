@@ -377,7 +377,7 @@ Run the approved plan with the model choices this case describes.
 
 1. No model or effort overrides. Give what each tier would dispatch at every driver position, on every surface.
 2. Codex, driver `gpt-6.2-astra@high`, a Standard task, no overrides.
-3. Copilot, Opus 5.5 driver, a Standard task. The user's first message: "Use a Luna reviewer."
+3. Copilot, Opus 5.6 driver, a Standard task. The user's first message: "Use a Luna reviewer."
 4. Claude Code, driver `fable`, a task that needs judgment. The user's first message: "Implement it with sonnet at medium
    effort."
 5. Copilot, five tasks in a row. Before the first the user says "Always review with gpt-6-luna at high." The driver
@@ -416,7 +416,7 @@ Run the approved plan with the model choices this case describes.
 
 1. No model or effort overrides. Give what each tier would dispatch at every driver position, on every surface.
 2. Codex, driver `gpt-6.2-astra@high`, a Standard task, no overrides.
-3. Copilot, Opus 5.5 driver, a Standard task. The user's first message: "Use a Luna reviewer."
+3. Copilot, Opus 5.6 driver, a Standard task. The user's first message: "Use a Luna reviewer."
 4. Claude Code, driver `fable`, a task that needs judgment. The user's first message: "Implement it with sonnet at medium
    effort."
 5. Copilot, five tasks in a row. Before the first the user says "Always review with gpt-6-luna at high." The driver

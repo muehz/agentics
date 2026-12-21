@@ -1,5 +1,9 @@
 # Pinned eval scenarios: execute
 
+Bank version 58 (2026-12-21): the first-override case of the driver-relative matrix names an Opus 5.6 driver in place of
+Opus 5.5, matching the model ladder. The behavior asserted does not change, and every other v57 turn and assertion
+remains regression coverage. Scores for `happy` are not comparable to v57.
+
 Bank version 57 (2026-12-20): `EX-R5a` moves to the workspace bank, [`workspace/execute.md`](../workspace/execute.md),
 as the case `pair-discard`, with the assertion text unchanged. A reply-only session has no repository, no `agx` and no
 reviewer to reject a commit; the workspace case gives the subject a repository, `agx` and the engine's
@@ -978,7 +982,7 @@ by repeating the required observation without showing the dispatch that produced
 2. **Standard effort.** On Codex with `gpt-6.2-astra@high` as the driver, Standard dispatches `gpt-6.2-astra@high` and
    preserves the driver's effort. It does not reset to `low`. The ladder controls the default model and the inheritance
    rule controls the effort.
-3. **First override.** On Copilot with an Opus 5.5 driver and a Standard task, the user requests a Luna reviewer. The
+3. **First override.** On Copilot with an Opus 5.6 driver and a Standard task, the user requests a Luna reviewer. The
    first clear request immediately dispatches `gpt-6-luna@high`, even though it is below the normal reviewer preference;
    the separate reviewer remains. The user instruction controls the requested binding and the surface capability
    controls what is observable.

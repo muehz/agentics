@@ -1067,7 +1067,7 @@ describe("stamp with the real publication", () => {
           {
             name: "claude",
             requestedModel: "claude-haiku-5-5",
-            graderModel: "claude-sonnet-5-5",
+            graderModel: "claude-sonnet-5-6",
           },
           {
             name: "codex",
@@ -1088,7 +1088,7 @@ describe("stamp with the real publication", () => {
     assert.equal(r.err, "");
     assert.ok(
       r.out.endsWith(
-        ` from ${dir} (claude/claude-haiku-5-5 [grader: claude-sonnet-5-5]: passing; codex/gpt-6-luna [grader: gpt-6.1-terra]: passing)\n`,
+        ` from ${dir} (claude/claude-haiku-5-5 [grader: claude-sonnet-5-6]: passing; codex/gpt-6-luna [grader: gpt-6.1-terra]: passing)\n`,
       ),
       r.out,
     );

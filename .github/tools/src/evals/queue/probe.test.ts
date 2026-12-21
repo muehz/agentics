@@ -230,7 +230,7 @@ describe("probeTargets", () => {
         {
           name: "claude",
           model: "claude-haiku-5-5",
-          graderModel: "claude-sonnet-5-5",
+          graderModel: "claude-sonnet-5-6",
         },
         {
           name: "codex",
@@ -242,8 +242,8 @@ describe("probeTargets", () => {
         // Grader model already probed as grader above is not probed twice when used as subject.
         {
           name: "claude",
-          model: "claude-sonnet-5-5",
-          graderModel: "claude-sonnet-5-5",
+          model: "claude-sonnet-5-6",
+          graderModel: "claude-sonnet-5-6",
         },
         // Explicit same-model grader does not duplicate the subject pair.
         {
@@ -255,7 +255,7 @@ describe("probeTargets", () => {
     ]);
     assert.deepEqual(targets, [
       pair("claude", "claude-haiku-5-5"),
-      pair("claude", "claude-sonnet-5-5"),
+      pair("claude", "claude-sonnet-5-6"),
       pair("codex", "gpt-6-luna"),
       pair("codex", "gpt-6.1-terra"),
       pair("copilot", "gpt-5.4-mini"),
@@ -268,7 +268,7 @@ describe("probeTargets", () => {
         {
           name: "claude",
           model: "claude-haiku-5-5",
-          graderModel: "claude-sonnet-5-5",
+          graderModel: "claude-sonnet-5-6",
           effort: "high",
         },
         {
@@ -282,7 +282,7 @@ describe("probeTargets", () => {
         {
           name: "claude",
           model: "claude-haiku-5-5",
-          graderModel: "claude-sonnet-5-5",
+          graderModel: "claude-sonnet-5-6",
           effort: "high",
         },
         {
@@ -294,7 +294,7 @@ describe("probeTargets", () => {
     ]);
     assert.deepEqual(targets, [
       { name: "claude", model: "claude-haiku-5-5", effort: "high" },
-      { name: "claude", model: "claude-sonnet-5-5", effort: "high" },
+      { name: "claude", model: "claude-sonnet-5-6", effort: "high" },
       { name: "codex", model: "gpt-6-luna", effort: "medium" },
       { name: "codex", model: "gpt-6-luna", effort: "high" },
       { name: "claude", model: "claude-haiku-5-5", effort: "low" },

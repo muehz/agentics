@@ -24,8 +24,8 @@ current provider availability. Copilot backup models are used only when a defaul
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Claude Code             | `haiku` → `sonnet` → `opus` → `fable`                                                                                                                                                                                                              |
 | Codex                   | `gpt-6-luna` → `gpt-6.1-terra` → `gpt-6.2-sol` → `gpt-6.2-astra`                                                                                                                                                                                   |
-| Copilot CLI and VS Code | Routine: `gpt-6-luna`; Deep code work: `gpt-6.1-terra`; code review: `gpt-6.2-sol`; substantial prose and artifact review: `claude-sonnet-5.5`; explicit Max: `claude-opus-5.5`; backup only: `gemini-helium`, `gemini-4-neon`, `claude-haiku-5.5` |
-| Cursor                  | `Claude Haiku 5.5` → `Grok 4.7` → `Claude Opus 5.5`                                                                                                                                                                                                |
+| Copilot CLI and VS Code | Routine: `gpt-6-luna`; Deep code work: `gemini-helium`; code review: `gpt-6.2-sol`; substantial prose and artifact review: `claude-sonnet-5.6`; explicit Max: `claude-opus-5.6`; backup only: `gpt-6.1-terra`, `gemini-4-neon`, `claude-haiku-5.5` |
+| Cursor                  | `Claude Haiku 5.5` → `Grok 4.7` → `Claude Opus 5.6`                                                                                                                                                                                                |
 | Antigravity             | `gemini-helium` → `gemini-4-neon` → `gemini-4-carbon`                                                                                                                                                                                              |
 
 For a known driver at position `d`, resolve the unpinned tiers as follows. Clamp at either ladder end.
@@ -113,10 +113,10 @@ where the host supports it. Apply user overrides before these defaults.
 | Dispatch                                                                                                        | Model               |
 | --------------------------------------------------------------------------------------------------------------- | ------------------- |
 | Routine non-review work: Light or Standard implementation, extraction, fact-gathering, or analysis              | `gpt-6-luna`        |
-| Deep code work that is not a review: implementation, debugging, or investigation                                | `gpt-6.1-terra`     |
+| Deep code work that is not a review: implementation, debugging, or investigation                                | `gemini-helium`     |
 | Every code review, including review-group code quality, security, aggregate review, and final code verification | `gpt-6.2-sol`       |
-| Substantial prose work (Deep) and every artifact review, including per-task spec compliance                     | `claude-sonnet-5.5` |
-| A dispatch the user explicitly selects at Max                                                                   | `claude-opus-5.5`   |
+| Substantial prose work (Deep) and every artifact review, including per-task spec compliance                     | `claude-sonnet-5.6` |
+| A dispatch the user explicitly selects at Max                                                                   | `claude-opus-5.6`   |
 
 - **Work class.** The class of work that is not a review is the class of its subject. The class of a review is the one
   the lists below name.
@@ -173,16 +173,16 @@ above names a fallback.
 
 | If this is unavailable | First backup       | Then |
 | ---------------------- | ------------------ | ---- |
-| `gpt-6.1-terra`        | `gemini-helium`    | Ask  |
+| `gemini-helium`        | `gpt-6.1-terra`    | Ask  |
 | `gpt-6.2-sol`          | `gemini-4-neon`    | Ask  |
-| `claude-sonnet-5.5`    | `gemini-4-neon`    | Ask  |
+| `claude-sonnet-5.6`    | `gemini-4-neon`    | Ask  |
 | `gpt-6-luna`           | `claude-haiku-5.5` | Ask  |
-| `claude-opus-5.5`      | `gemini-4-neon`    | Ask  |
+| `claude-opus-5.6`      | `gemini-4-neon`    | Ask  |
 
 - Backups run at `high` effort. `claude-haiku-5.5` also takes the long-context tier (see **Haiku pin**).
 - Each model has one backup. When that backup is unavailable too, the dispatch blocks and asks. Do not try another row's
   backup.
-- `claude-opus-5.5` is reached only by an explicit selection. Its row applies to a Max tier pin. A pin that names the
+- `claude-opus-5.6` is reached only by an explicit selection. Its row applies to a Max tier pin. A pin that names the
   model follows the explicit-selection rule.
 - A fallback that lands on the model that implemented the work, or that drives the session, keeps the separate reviewer
   dispatch. The report discloses the shared binding (see **Reviewer selection**).
@@ -217,13 +217,13 @@ transition, use the selected model's documented base, unless Standard preserves 
 | Copilot CLI and VS Code | `gpt-6-luna`        | `high`                                          |
 | Copilot CLI and VS Code | `gpt-6.1-terra`     | `high`                                          |
 | Copilot CLI and VS Code | `gpt-6.2-sol`       | `high`                                          |
-| Copilot CLI and VS Code | `claude-sonnet-5.5` | `high`                                          |
-| Copilot CLI and VS Code | `claude-opus-5.5`   | `high`                                          |
+| Copilot CLI and VS Code | `claude-sonnet-5.6` | `high`                                          |
+| Copilot CLI and VS Code | `claude-opus-5.6`   | `high`                                          |
 | Copilot CLI and VS Code | `gemini-helium`     | `high`                                          |
 | Copilot CLI and VS Code | `gemini-4-neon`     | `high`                                          |
 | Cursor                  | `Claude Haiku 5.5`  | `high`                                          |
 | Cursor                  | `Grok 4.7`          | `high`                                          |
-| Cursor                  | `Claude Opus 5.5`   | `high`                                          |
+| Cursor                  | `Claude Opus 5.6`   | `high`                                          |
 | Antigravity             | `gemini-helium`     | `high`                                          |
 | Antigravity             | `gemini-4-neon`     | `high`                                          |
 | Antigravity             | `gemini-4-carbon`   | `high`                                          |

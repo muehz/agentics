@@ -80,7 +80,7 @@ are `pair-trail`, `pair-approve`, `pair-discard`, `lane-packets` and `lane-packe
 ```bash
 node .github/tools/src/evals/cli/main.ts workspace --repo . --skill execute --scenario pair-trail \
   --image node:26-bookworm --out /tmp/execute-pair-trail \
-  --claude claude-haiku-5-5 --claude-grader claude-sonnet-5-5
+  --claude claude-haiku-5-5 --claude-grader claude-sonnet-5-6
 ```
 
 Bank version 2 (2026-12-01): disposable temp-repo workspace smoke scenario for `execute` using the bundled
