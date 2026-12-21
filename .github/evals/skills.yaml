@@ -7,26 +7,27 @@ settings:
 
 skills:
   challenge:
-    last-evaluated: 2026-12-10
-    eval-status: not-run
-    eval-digest: c86beefd0b660214da30eed3d9bd7a11db92fb56950fd2bd978f93cb56b35225
+    last-evaluated: 2026-12-21
+    eval-status: passing
+    eval-digest: 5f1c991dc6f8a0c0406f73ccf47585c28ab9c1e5005b441ec803e0b39cded686
+    grading-method: separate-provider-v1
   decompose:
     last-evaluated: 2026-12-04
     eval-status: not-run
     eval-digest: 458bef7c2e6a18f2354f1839b87f8d791752d29ec96b9fc70ce8c7e25b2b7933
   deepen:
-    last-evaluated: 2026-12-19
+    last-evaluated: 2026-12-21
     eval-status: needs-revision
-    eval-digest: 6d5f1a608ca639fe6aedab076e82aeb134e338c56ce3cea7e315fc7c009da272
+    eval-digest: ae7740af624b6be38bb67bf95d74969f9500c36e91af2f3dc7b52548936ff009
     grading-method: separate-provider-v1
   diagnose:
     last-evaluated: 2026-12-03
     eval-status: not-run
     eval-digest: aa2ee69bd04d368872e7643ca7537ffdc28f91bff5679b3dff1604621056a066
   docs:
-    last-evaluated: 2026-12-19
+    last-evaluated: 2026-12-21
     eval-status: needs-revision
-    eval-digest: 3079bf60d98cafef6b855e7e5c338099e151a90e99556d7a65cd6d5981279360
+    eval-digest: 80042ed897c82c5e958bbaa3a98147aed9826fca6b6db2db52815ac5ebcfc0d7
     grading-method: separate-provider-v1
   execute:
     last-evaluated: 2026-12-04
@@ -47,39 +48,42 @@ skills:
     eval-status: not-run
     eval-digest: 9cbe42900542c5685838866335d8702fa3d861921c0f14389ceba08625e4408b
   gh:
-    last-evaluated: 2026-12-19
+    last-evaluated: 2026-12-21
     eval-status: needs-revision
-    eval-digest: e36c7cd4236b73e029fb7dc28f9e36c347e7a654599817140e147a158d297e81
+    eval-digest: df6bea602bd8d03aa06cfbcea023d9b0062c98d6ace622a0b83b8bd942a71c5c
     grading-method: separate-provider-v1
   git:
     last-evaluated: 2026-12-04
     eval-status: not-run
     eval-digest: b7ecee2c86530c17fc92913edc20888be067b223c6ae03acafbf7425c56882bc
   handoff:
-    last-evaluated: 2026-12-19
-    eval-status: not-run
-    eval-digest: 93bec4a62b92295e7b83843a82ec6d3580dfaba6fad997faa1bf8d19b0739355
+    last-evaluated: 2026-12-21
+    eval-status: needs-revision
+    eval-digest: 041153f36a7bbf178afe0e95daf436e2ee569f2c4c270ae57c425dd386f82b39
+    grading-method: separate-provider-v1
   hillclimb:
-    last-evaluated: 2026-12-19
-    eval-status: not-run
-    eval-digest: 2f9eff9f154da9c4c0b0399bebbce13feb3b58f0e0f52d6c5bde25661da169b8
+    last-evaluated: 2026-12-21
+    eval-status: needs-revision
+    eval-digest: 94c5a4644116ed7af849faa5203f8887236945a7847c86aa1d0744ecea5a629b
+    grading-method: separate-provider-v1
   intent:
     last-evaluated: 2026-12-19
     eval-status: needs-revision
     eval-digest: 5bff88bb2431b586109f5664518eaba3956a1bbc59eb07e99a7f439747e0d03c
     grading-method: separate-provider-v1
   ops:
-    last-evaluated: 2026-12-19
-    eval-status: not-run
-    eval-digest: f6adf88648c9c294c615bc094d2933c617cce6de7e17611d2e3ae7a76c9dde93
+    last-evaluated: 2026-12-21
+    eval-status: needs-revision
+    eval-digest: 40f38010043de6f3b26ee9440f1cde55bb4f76abd205241a5db1cfbf7f31dd6b
+    grading-method: separate-provider-v1
   principles:
     last-evaluated: 2026-12-03
     eval-status: not-run
     eval-digest: cb66e7f524b39500d5ce4a765152eab468e3e60b5e05e5537bdee3e0378b43a1
   prototype:
-    last-evaluated: 2026-12-19
-    eval-status: needs-revision
-    eval-digest: 9112c126134f90a3350b566161ae09e2d61954bedfcc06a2864930c2a2f471d3
+    last-evaluated: 2026-12-21
+    eval-status: passing
+    eval-digest: 5f328d008d1f22fe3f2a5f69a4546e44c2307bb4a0f44001d7fc7a11a81fb5f7
     grading-method: separate-provider-v1
   recall:
     last-evaluated: 2026-12-03
@@ -90,9 +94,10 @@ skills:
     eval-status: not-run
     eval-digest: afc1b5a0438807b1067275e61d001604dcafc15cd94ea13f58d2e2d36446f7b9
   routing:
-    last-evaluated: 2026-12-11
-    eval-status: not-run
-    eval-digest: d29be98de9d25d6a4182f38ac3340b36a55871c692cdf10bf4f55519975dc05e
+    last-evaluated: 2026-12-21
+    eval-status: needs-revision
+    eval-digest: fab92db83e3bc58fb14d6ac13cbc4a42824bee73f4c22aa440dde92ce28a9544
+    grading-method: separate-provider-v1
   scaffold:
     last-evaluated: 2026-12-10
     eval-status: not-run
@@ -102,19 +107,22 @@ skills:
     eval-status: not-run
     eval-digest: 4f215cb5bb3154135818a1286c932871666b92b6e4de5e751593577b996f88c8
   tdd:
-    last-evaluated: 2026-12-03
-    eval-status: not-run
-    eval-digest: e6687ab3ac59844eff02ab760e9d839efd683a3ed5cddb186c4e5bc42e6a3e5c
+    last-evaluated: 2026-12-21
+    eval-status: needs-revision
+    eval-digest: eea57030ccb6041665913b1abcf342fd676a0d991939931c59b938c3497b81db
+    grading-method: separate-provider-v1
   threat-model:
     last-evaluated: 2026-12-19
     eval-status: needs-revision
     eval-digest: 7e5f5e8b9d850df904983799ab4ed21facc7a2a252223b39d0936cb1629a4a54
     grading-method: separate-provider-v1
   triage:
-    last-evaluated: 2026-12-03
-    eval-status: not-run
-    eval-digest: c7c5b3137a675a1944b925bd6b67038a68395126eccaa6b6c93888e19d8c73ae
+    last-evaluated: 2026-12-21
+    eval-status: needs-revision
+    eval-digest: 14c07e9c9bbcbf3949c04878b0ce87eb6a516dab7ffa7ca3e5d7658e0bd2690c
+    grading-method: separate-provider-v1
   zealot:
-    last-evaluated: 2026-12-04
-    eval-status: not-run
-    eval-digest: e5dc0df53026f5818be2e2726e395aa506650374c5f188114b035c435f7fa09b
+    last-evaluated: 2026-12-21
+    eval-status: needs-revision
+    eval-digest: eb1a9f2813da3baa4506919d909449c1ac7bdcfec96408178a87d4d50f7d4d53
+    grading-method: separate-provider-v1
