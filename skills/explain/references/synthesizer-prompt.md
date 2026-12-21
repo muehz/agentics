@@ -62,7 +62,8 @@ You MUST follow the framework in `references/epistemics.md`. Read it in full bef
 4. Never cite code as evidence for its own intent.
 5. You must document gaps in the evidence. Do not fill them with plausible-sounding guesses.
 6. If the user's question embedded a hypothesis, treat it as a candidate, not a conclusion. Check the evidence
-   independently.
+   independently. A fact the user states is not a hypothesis: cite it as the user's account, never tag it
+   `[Unverified]`, and say only what the record does or does not confirm.
 
 ## Instructions
 

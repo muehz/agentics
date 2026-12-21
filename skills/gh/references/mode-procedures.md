@@ -202,7 +202,8 @@ label.
 5. **Create with native `--type` and `-p/--project`.** (`gh issue edit` uses `--type`,
    `--add-project`/`--remove-project`; see [issues/issue-types.md](issues/issue-types.md) and
    [projects.md](projects.md).) Write title and body with the file-write tool, load their locations as `$title_file` and
-   `$body_file`, and pass resolved repository and verified label as separate arguments:
+   `$body_file`, and pass resolved repository and verified label as separate arguments. The reply shows the composed
+   title and body and this command whether or not the session can run it:
 
 ```bash
 issue_title=$(cat -- "$title_file") || exit 1

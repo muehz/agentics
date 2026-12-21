@@ -29,6 +29,9 @@ Follow [logic.md](logic.md#2-pick-the-language): the host project's runtime, and
 
 ### 3. Write one script
 
+Name it `prototype-<name>` so it is marked as throwaway, and put it where [rule 1](../SKILL.md#rules-for-every-mode)
+says.
+
 - Fix every input at the top of the script and print it with the result.
 - Print the facts the result depends on, such as the runtime version and whether it ran on this machine or in a
   container.
@@ -40,7 +43,9 @@ Follow [logic.md](logic.md#2-pick-the-language): the host project's runtime, and
 ### 4. Run it
 
 Run the script yourself with its one command. Its output is the evidence. A script that failed to run answers nothing:
-report the failure, not a verdict.
+report the failure, not a verdict. A figure quoted from the request or a fixture is not this run's evidence; report it
+as context only. Always write the script, even when you cannot run it: report its path, its command, and "probe" as the
+mode, and leave the verdict open.
 
 Run it only through a runner that is already installed, as [rule 2](../SKILL.md#rules-for-every-mode) says. When the
 runner is missing, ask before installing it. In an unattended run, install nothing: report the script, its command and

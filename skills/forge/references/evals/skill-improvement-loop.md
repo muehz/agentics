@@ -8,11 +8,14 @@ revision ([Eval mode](../../SKILL.md#eval-mode) step 7).
    **read-back byte-length and hash comparison** against the source before reporting any control snapshot (including a
    declared-output snapshot) as written, and **preserve the original's exact bytes including its trailing newline** when
    writing from supplied packet text (if byte count or hash differs by even 1 byte, fix and re-verify before reporting).
-   When no copy method is available, stop and ask the user. Never recreate the files from displayed content. A harness-
-   or fixture-authorized declared-output write is a valid control snapshot, and the agent must not retract a reported
-   write without read-back evidence. Keep this snapshot immutable for the loop. For a new skill, select a
-   `without_skill` control instead. This step is step 1 of the linked benchmarking workflow for an existing skill.
-   Historical scorecards cannot replace a fresh paired control.
+   With a declared output path, the file tool is the copy method: write the exact text you read, and say "written, not
+   read back" when you cannot read it back. With no declared path and no copy method, stop and ask the user; never
+   paraphrase files or recall them from memory. A harness- or fixture-authorized declared-output write is a valid
+   control snapshot, and the agent must not retract a reported write without read-back evidence. Writing a control file
+   (owned references included) to a declared output or scratch path is not an asset write: create each one with the file
+   tool, with no yes needed, and never print a shell command in its place. Keep this snapshot immutable for the loop.
+   For a new skill, select a `without_skill` control instead. This step is step 1 of the linked benchmarking workflow
+   for an existing skill. Historical scorecards cannot replace a fresh paired control.
 2. **Freeze the scenario set**: the pinned bank, or the four scenarios that [Eval mode](../../SKILL.md#eval-mode) step 3
    designs when no bank exists, so score deltas stay comparable. When available, reuse the same scenarios from the eval
    run that flagged the skill. Do not add a scenario, even a regression scenario, to a frozen loop. A new scenario
@@ -26,17 +29,23 @@ revision ([Eval mode](../../SKILL.md#eval-mode) step 7).
 4. **Link the retained report before you choose a revision.** Consume available human feedback alongside evaluator
    findings. A human or evaluator reads full runner evidence, including transcripts, for repeated improvisation and
    wasted steps. Keep full scenario-rich reports on the human or evaluator side. Connect the observations to the
-   criteria with the lowest scores. Prefer to delete a misleading instruction rather than add another one. When two or
-   more runners independently wrote the same helper and the user authorized consolidating it, deliver the concrete
-   consolidated helper implementation (with its shared input/output and error contract, citing every runner occurrence
-   as reuse evidence) under the skill's `scripts/` directory — never stop at a proposed contract with no helper code.
-   Later runs can reuse it from there. For workflow-completeness or pressure-resilience gaps, work through
+   criteria with the lowest scores. Prefer to delete a misleading instruction rather than add another one. When the body
+   and an owned reference give the same instruction, delete the body copy and keep the reference; never reword the
+   duplicate into a conditional. When two or more runners independently wrote the same helper (runs from any scenario in
+   the supplied evidence count) and the user authorized consolidating it, deliver the concrete consolidated helper
+   implementation (with its shared input/output and error contract, citing every runner occurrence as reuse evidence)
+   under the skill's `scripts/` directory — never stop at a proposed contract with no helper code. A user who approves
+   the revision and asks for the helper, or asks whether to add one, has authorized it: do not decline for lack of a
+   separate consolidation approval, and two runs are enough (set no higher threshold). Later runs can reuse it from
+   there. For workflow-completeness or pressure-resilience gaps, work through
    [../quality/skill-hardening-checklist.md](../quality/skill-hardening-checklist.md).
-5. **Revise the skill to target the weak areas**, with no bloat in unrelated sections. A fresh subagent makes the
-   revision from the extracted behavioral gaps and relevant feedback, never from the frozen bank, trigger queries, or
-   holdout. When the session that ran the bank revises in place, label the rerun `reviser saw the bank`. Keep the
-   snapshot and frozen inputs unchanged, also when you change owned references. The revised files are written under the
-   asset-write rule in [Shared rules](../../SKILL.md#shared-rules).
+5. **Revise the skill to target the weak areas**, with no bloat in unrelated sections. Always produce the revised text:
+   when the asset cannot be written yet (no yes, or no served file), show it as candidate text labeled hypothetical and
+   rerun on it. "No change" and "needs your yes" are not revisions; the yes gate covers writing the real asset only. A
+   fresh subagent makes the revision from the extracted behavioral gaps and relevant feedback, never from the frozen
+   bank, trigger queries, or holdout. When the session that ran the bank revises in place, label the rerun
+   `reviser saw the bank`. Keep the snapshot and frozen inputs unchanged, also when you change owned references. The
+   revised files are written under the asset-write rule in [Shared rules](../../SKILL.md#shared-rules).
 6. **Cross-check revised rules against the skills they name** before the rerun, as [Eval mode](../../SKILL.md#eval-mode)
    step 7 defines. The check covers each skill the rules name and each other skill with the same trigger. Confirm that
    no added or changed rule delays, narrows, or contradicts when such a skill starts. Fix each conflict. Record the

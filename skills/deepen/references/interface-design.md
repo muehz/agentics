@@ -26,8 +26,9 @@ Resolve each designer at **Deep** through the [model ladder](../../routing/refer
 four in parallel under [surface dispatch](../../routing/references/surface-dispatch.md#concurrency-and-overlap), one per
 applicable constraint. Agents 1 and 2 always run, and two meet the design-it-twice floor. Add Agent 3 when the module
 has several callers with different needs, and Agent 4 when a dependency crosses a seam. Each must produce a **radically
-different** interface for the module. A sub-agent starts no sub-agents of its own. If dispatch is missing or refused,
-draft one design per constraint yourself, one at a time, with the
+different** interface for the module. A sub-agent starts no sub-agents of its own. Attempt the dispatch first. Only
+after a missing-tool error or a refusal (a stated capability means dispatch exists), draft one design per constraint
+yourself, one at a time, with the
 [fallback label](../../routing/references/surface-dispatch.md#any-other-surface-generic-fallback).
 
 Prompt each sub-agent with a separate technical brief. For an existing candidate, include file paths and coupling

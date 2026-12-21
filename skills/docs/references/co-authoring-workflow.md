@@ -60,7 +60,9 @@ the recommended answers may you adopt them, stating which answers were assumed i
 to explain the basics.
 
 **Transition:** In the same message as the questions, say that you start the draft when the user answers. The user can
-add more context with those answers.
+add more context with those answers. That message holds no draft, skeleton, outline, or save path, and no answers
+pre-filled for the user. Each question keeps the exact format: `❓ **Q1** - **Audience**: <body>`, a blank line, then
+`➡️ <recommendation>` on its own line. Never put the title inside the bold number or the ➡️ on the question line.
 
 ---
 
@@ -78,9 +80,9 @@ Create the initial document with all section headers.
 
 ### Step 1: draft every section
 
-Draft each section directly from the Stage 1 context. When the context is too thin to support a claim, mark the gap
-inline as `[open: <what's missing>]`. Do not invent content or pause to ask. Write each section as a targeted edit with
-your surface's `str_replace` / `Edit` equivalent. Never reprint the file.
+Draft each section directly from the Stage 1 context. Trace each claim to the user's statements or an inspected file or
+reference. Write `[open: <what's missing>]` for unsupported claims, even plausible ones. Do not pause to ask. Write each
+section as a targeted edit with your surface's `str_replace` / `Edit` equivalent. Never reprint the file.
 
 ### Step 2: one full-draft review
 
@@ -140,9 +142,11 @@ works for readers.
 [native dispatch](../../routing/references/surface-dispatch.md). Pass only the document content, the Step 1 questions,
 and the Step 3 checklist in the task prompt. A re-test after fixes is one more dispatch of the same shape.
 
-**Fallback when isolated dispatch is unavailable or refused.** Do not skip Stage 3. Answer each Step 1 question and each
-Step 3 check from the document text alone. In the report and wherever you cite this result, including approval prompts,
-give the [fallback label](../../routing/references/surface-dispatch.md#any-other-surface-generic-fallback)
+**Fallback only when dispatch is verified unavailable.** Use it only when the session has no dispatch tool, or a
+dispatch call failed or was refused. Quote that tool gap or error as the reason; a session that says it can dispatch
+dispatches. Do not skip Stage 3. Answer each Step 1 question and each Step 3 check from the document text alone. In the
+report and wherever you cite this result, including approval prompts, give the
+[fallback label](../../routing/references/surface-dispatch.md#any-other-surface-generic-fallback)
 `self-read (not independent)` and the reason. Explain that the author cannot fully forget their context. Treat an
 existing `Simulated fresh-read` the same way. Neither counts as testing by a fresh subagent.
 
@@ -205,12 +209,15 @@ Detailed step rules and reporting contract for [Unslop mode](../SKILL.md#unslop-
 ### Five-step pass
 
 1. **Prepare.** Load [slop-patterns.md](slop-patterns.md). Mark protected spans with the
-   [STE exclusions](ste-exclusions.md); supplied frontmatter is one protected block, delimiters included. For technical
-   prose, load [Layer 3](technical-writing.md#layer-3-make-statements-load-one-at-a-time-ste) and record an action map:
-   each action, its occurrences, and the one existing term you will use for it. Keep a working ledger of the original
+   [STE exclusions](ste-exclusions.md); supplied frontmatter is one protected block, delimiters included. Read
+   CONTEXT.md or the glossary and protect every term it defines, plus each phrase that contains one (a defined word
+   inside a longer phrase still protects the whole phrase), whatever sense you think the text uses. For technical prose,
+   load [Layer 3](technical-writing.md#layer-3-make-statements-load-one-at-a-time-ste) and record an action map: each
+   action, its occurrences, and the one existing term you will use for it. Keep a working ledger of the original
    editable statements, each with its role (claim, instruction, recommendation, or other).
-2. **Catalog pass.** Fix every actual catalog hit and note each edit in the ledger. A grammatical form alone is not a
-   hit, and a plain verb that states the writer's claim is not filler. Leave text with no hit unchanged.
+2. **Catalog pass.** Fix every actual catalog hit outside protected spans and note each edit in the ledger. A
+   grammatical form alone is not a hit, and a plain verb that states the writer's claim is not filler. Leave text with
+   no hit unchanged.
 3. **Focused STE pass, technical prose only.** Split sequential actions into separate commands or numbered steps, with
    conditions first. Keep instructions to about 20 words and other technical sentences to about 25. Keep "should" in an
    introduction that names the actor and conditions for a group of steps, and write each step as a command. Use the
@@ -223,10 +230,18 @@ Detailed step rules and reporting contract for [Unslop mode](../SKILL.md#unslop-
 
 ### The change report
 
-List each fixed catalog pattern and Layer 3 STE rule individually—one entry with its own verified number, short rule
-text from [slop-patterns.md](slop-patterns.md) or
-[technical-writing.md](technical-writing.md#layer-3-make-statements-load-one-at-a-time-ste), and dedicated verbatim
-`Before:` and `After:` excerpts quoting the actual original and delivered text (never lump multiple pattern or rule
-numbers under one `Before:`/`After:` pair, and never describe the rewrite in prose instead of quoting the delivered
-`After:` text). A fix counts only when the problem is in the original and gone from the final text. Patterns found only
-in protected text are not reported. Do not claim full STE compliance. If you skipped the STE pass, say so.
+Write one entry per fixed catalog pattern or Layer 3 STE rule, in this shape:
+
+```text
+<n>. <pattern or rule number>: <short rule text from the catalog>
+   Before: "<verbatim original excerpt>"
+   After: "<verbatim delivered excerpt>"
+```
+
+Take the number and rule text from [slop-patterns.md](slop-patterns.md) or
+[technical-writing.md](technical-writing.md#layer-3-make-statements-load-one-at-a-time-ste). Every entry has its own
+pair, including the last one. When several patterns hit one sentence, write one entry for each and quote the same
+sentence in each, narrowed to the words that pattern changed. Never put two numbers in one entry, never name a pattern
+without a pair, and never describe the rewrite in prose instead of quoting the delivered `After:` text. A fix counts
+only when the problem is in the original and gone from the final text. Patterns found only in protected text are not
+reported. Do not claim full STE compliance. If you skipped the STE pass, say so.

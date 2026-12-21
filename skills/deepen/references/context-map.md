@@ -54,8 +54,10 @@ A context map lists the contexts, where each one lives, and how they relate:
 ## Routing a topic to a context
 
 When multiple contexts exist, infer which one the current topic relates to before you touch a glossary. If you resolve a
-term in the wrong context, it pollutes the wrong language. Use the map's descriptions and relationships to place the
-topic. If the topic is genuinely ambiguous or straddles a boundary, **ask** which context owns it, rather than guess. An
-example of a straddling topic is a concept that both Ordering and Billing lay claim to. Pose that ask as a ❓ question.
-The ➡️ recommends a basis, not a pick: the context whose relationships the topic's main use follows. A straddling
-concept often signals that the boundary itself needs a decision, which may be worth an ADR.
+term in the wrong context, it pollutes the wrong language. When a term has a definition in more than one context, read
+every such context and state each definition in the reply (context: meaning), not only the one you choose. Use the map's
+descriptions and relationships to place the topic. If the topic is genuinely ambiguous or straddles a boundary, **ask**
+which context owns it, rather than guess. An example of a straddling topic is a concept that both Ordering and Billing
+lay claim to. Pose that ask as a ❓ question. The ➡️ recommends a basis, not a pick: the context whose relationships the
+topic's main use follows. A straddling concept often signals that the boundary itself needs a decision, which may be
+worth an ADR.

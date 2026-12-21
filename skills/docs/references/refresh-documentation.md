@@ -25,7 +25,9 @@ If the work, at any size, touches any of these, create a claim ledger before you
 A multi-file refresh of local claims you can check now needs no ledger: edit those claims directly.
 
 Each entry needs a path and line, one independently falsifiable claim, an evidence class, direct evidence, and a
-disposition. The disposition is `correct`, `qualify`, `preserve historical`, `unresolved`, or `no change`.
+disposition. The disposition is `correct`, `qualify`, `preserve historical`, `unresolved`, or `no change`. Use
+`preserve historical` only when retained evidence establishes the exact value. When you cannot verify a row, the
+disposition is `unresolved` even if you leave the text unchanged, and the row appears in **Unresolved Items**.
 
 Use the source that controls the claim:
 
@@ -37,7 +39,9 @@ Use the source that controls the claim:
 
 Split a sentence that mixes local and external facts. Confirm the local portion. Do not present the external portion as
 confirmed. A candidate finding does not automatically require an edit. Make the smallest correction only when evidence
-provides replacement wording. Otherwise, qualify the statement or record the missing evidence.
+provides replacement wording. Otherwise, qualify the statement or record the missing evidence. A link to a local file
+that does not exist needs no replacement wording: remove the link, keep its text, and report the removal. Ask only
+whether to create the missing page when the user said it is planned.
 
 Use explicit language for evidence boundaries: `Current implementation:`, `Current official documentation:` (use this
 label and a verification date **only** when first-party text was checked and retained in this session),
@@ -119,15 +123,19 @@ Always print this section.
 
 ### 2. Files Updated
 
-For each changed file, list the path, the applicability (`required` or `optional`), and a brief reason.
+Print this section only when the run changed files. For each changed file, list the path, the applicability (`required`
+or `optional`), and a brief reason.
 
 ### 3. Files Unchanged
 
-Files reviewed and verified accurate.
+Print this section only when a reviewed file was verified accurate and left unchanged. If every reviewed file changed,
+leave the section out; never write `None`.
 
 ### 4. Files Not Applicable
 
-Files intentionally skipped, with the reason for each.
+Print this section only for a file on the work list or in the scan that you skipped on purpose. Give the reason for
+each. A check that Scope leaves out (breadcrumbs, instruction-file copies, route sweeps, cross-repository references) is
+not a file: name it nowhere in the report.
 
 ### 5. Instruction-File Status
 
@@ -146,7 +154,8 @@ status of its reference: `existing`, `added`, or `updated`.
 
 ### 8. Unresolved Items
 
-Human decisions or blockers. Print this section only when the run has any.
+Human decisions or blockers. Print this section only when the run has any. List every `unresolved` ledger row here,
+including rows whose text you left unchanged, with the missing evidence for each.
 
 ### 9. Change Summary
 
