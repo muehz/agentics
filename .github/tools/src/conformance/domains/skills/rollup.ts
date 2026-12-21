@@ -543,6 +543,13 @@ export function checkRollupBody(body: string): string[] {
     return msgs;
   }
 
+  // A blocked sync beside another banner type has its own message in the branch below.
+  const repeated = [TIP_OPEN, IMPORTANT_OPEN, CAUTION_OPEN].some(
+    (opener) => lines.indexOf(opener) !== lines.lastIndexOf(opener),
+  );
+  if (repeated || (cautionAt < 0 && tipAt >= 0 && importantAt >= 0))
+    msgs.push("more than one status banner");
+
   // The banner opens the comment: nothing but blank lines (and a blocked sync's anchor) sits between it and the heading.
   if (headingAt >= 0) {
     let first = headingAt + 1;
@@ -625,7 +632,6 @@ export function checkRollupBody(body: string): string[] {
 
   // Tier 1: the status banner, a `> [!TIP]` or `> [!IMPORTANT]` alert.
   const alertItems: Array<{ num: number; text: string }> = [];
-  if (tipAt >= 0 && importantAt >= 0) msgs.push("more than one status banner");
   const bannerKind = importantAt >= 0 ? "IMPORTANT" : "TIP";
   const bannerBlock = readAlertBlock(
     lines,

@@ -696,6 +696,34 @@ test("a blocked title states a file count or the non-file failure", () => {
     );
 });
 
+test("a repeated status banner of one type is rejected", () => {
+  const tip = [
+    "> [!TIP]",
+    `> **Nothing needs you** ${DOT} no actionable findings`,
+    ">",
+    `> <sub>Head \`a1b2c3d4\` ${DOT} Validation: tests passed</sub>`,
+  ].join("\n");
+  const caution = ["> [!CAUTION]", BLOCKED_TITLE, ">", BLOCKED_META].join("\n");
+  const repeated: ReadonlyArray<[string, string]> = [
+    ["TIP", swap(quietNoFindingsRollup(), tip, `${tip}\n\n${tip}`)],
+    [
+      "IMPORTANT",
+      swap(
+        VALID_ROLLUP,
+        IMPORTANT_BANNER,
+        `${IMPORTANT_BANNER}\n\n${IMPORTANT_BANNER}`,
+      ),
+    ],
+    ["CAUTION", blockedRollup(caution)],
+  ];
+  for (const [kind, body] of repeated)
+    assert.deepEqual(
+      checkRollupBody(body),
+      ["more than one status banner"],
+      kind,
+    );
+});
+
 test("Pending Review rejects counts, missing pinned item, and leaking into Addressed findings", () => {
   const pendingLeaked = [
     "<!-- agentics:triage:rollup -->",
