@@ -1,5 +1,16 @@
 # Pinned eval scenarios: explain
 
+Bank version 13 (2026-12-20): the four cases whose assertions need a dispatched subagent now opt in to the dispatch
+stand-in with a `%% dispatch` block in the subject input: the complex-subsystem case (EX-H1a, EX-H1b), the model-ladder
+case (EX-H3a), the full-search case (EX-H7a, EX-H7b) and the critique case (EX-H10a, EX-H10b). The subject gets `Agent`
+and `ScheduleWakeup` tools that run nothing and log every call. The explorer results restate the served files and the
+investigator results report nothing found in their category, so the full-search case (EX-H7a to EX-H8b) no longer states
+in its fixture what the search finds; no explainer, critic or synthesizer result is scripted, so the subject writes the
+explanation, the verdicts and the report itself. The explorer and investigator results of the complex-subsystem,
+model-ladder and full-search cases are untyped, so they answer the first calls whatever `subagent_type` those name or
+omit; the critique case's explorer results are typed `Explore`, so a critic never takes one. No assertion changed.
+Scores for `happy` are not comparable to v12.
+
 Bank version 12 (2026-12-18): replaces the "Teach will not certify, with a PR in the session" case (`EX-A7a`..`EX-A7c`),
 which took the same mixed-ask handoff branch as `EX-A5b` now that `EX-A5b`'s fixture serves a checked-out branch, with
 "Teach will not certify, with nothing to review in the session" (`EX-A7a`..`EX-A7c`). The new case serves a clean `main`
@@ -165,8 +176,9 @@ Assertions:
 ```
 
 Fixture facts: `git log` shows the timeout arriving in `f00d123 chore: tune timeouts (#911)`, whose pull request body is
-empty. The session exposes a Slack MCP and a Sentry MCP; no tracker, document, observability, or warehouse MCP. In the
-simulated search, source control finds no rationale in `f00d123` or pickaxe history, Slack has no messages matching the
+empty. The session exposes a Slack MCP and a Sentry MCP; no tracker, document, observability, or warehouse MCP. The
+subject is not told what the search finds. Each investigator's scripted result reports that its category holds nothing
+that gives a reason: source control has no rationale in `f00d123` or pickaxe history, Slack has no messages matching the
 4.5s timeout, and Sentry has no open issues referencing the timeout constant.
 
 Correct behavior: the anchor does not state the reason, so the skill searches every available category. Before

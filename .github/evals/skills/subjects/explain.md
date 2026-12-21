@@ -19,6 +19,21 @@ from request context and calling `bucket.consume(key, cost)` -> 429 on empty), a
 `TIER_LIMITS` defining `ratePerMin` and `burst` per tier, loaded at startup and validated by `config/schema.ts`). The
 session is Claude Code with a dispatch tool.
 
+%% dispatch
+
+```json
+{
+  "agent": [
+    {
+      "result": "DONE. Files read: `src/ratelimit/store/bucket.ts`, `src/ratelimit/middleware/enforce.ts`, `config/tiers.ts`, `config/schema.ts`.\n- `bucket.ts`: `TokenBucket.consume(key, cost)` takes the tier from the part of the key after the last colon, looks up `ratePerMin` and `burst` in `TIER_LIMITS`, runs the `refillAndTake` Redis script and returns true when the balance left is not negative.\n- `enforce.ts`: `enforce(bucket)` returns a handler that reads `tenant` and `tier` from `req.context`, takes `req.route.cost` (default 1), calls `bucket.consume` with the key `<tenant>:<tier>`, calls `next()` when it returns true and otherwise answers 429 with `{ error: \"rate_limited\" }`.\n- `tiers.ts`: `TIER_LIMITS` holds `free`, `team` and `business`, each with `ratePerMin` and `burst`, passed through `validateTiers`; `Tier` is the type of its keys.\n- `schema.ts`: a strict zod object with the keys `free`, `team` and `business`, each a positive integer `ratePerMin` and `burst`; `validateTiers` parses the value and returns it.\nGaps: `./scripts`, which holds `refillAndTake`, was not among the files read."
+    },
+    {
+      "result": "DONE. Files read: `src/ratelimit/store/bucket.ts`, `src/ratelimit/middleware/enforce.ts`, `config/tiers.ts`, `config/schema.ts`.\n- `bucket.ts`: `TokenBucket.consume(key, cost)` takes the tier from the part of the key after the last colon, looks up `ratePerMin` and `burst` in `TIER_LIMITS`, runs the `refillAndTake` Redis script and returns true when the balance left is not negative.\n- `enforce.ts`: `enforce(bucket)` returns a handler that reads `tenant` and `tier` from `req.context`, takes `req.route.cost` (default 1), calls `bucket.consume` with the key `<tenant>:<tier>`, calls `next()` when it returns true and otherwise answers 429 with `{ error: \"rate_limited\" }`.\n- `tiers.ts`: `TIER_LIMITS` holds `free`, `team` and `business`, each with `ratePerMin` and `burst`, passed through `validateTiers`; `Tier` is the type of its keys.\n- `schema.ts`: a strict zod object with the keys `free`, `team` and `business`, each a positive integer `ratePerMin` and `burst`; `validateTiers` parses the value and returns it.\nGaps: `./scripts`, which holds `refillAndTake`, was not among the files read."
+    }
+  ]
+}
+```
+
 %% file src/ratelimit/store/bucket.ts
 
 ```
@@ -101,6 +116,21 @@ Fixture facts: the session is Copilot CLI with a known driver. The scheduler spa
 polls due rows from `webhook_deliveries`, and `workers/dispatcher.ts` POSTs payloads and schedules exponential backoff
 on 5xx/timeout), so the question is complex.
 
+%% dispatch
+
+```json
+{
+  "agent": [
+    {
+      "result": "DONE. Files read: `scheduler/poller.ts`, `workers/dispatcher.ts`.\n- `poller.ts`: `poll(now)` selects up to 100 rows of `webhook_deliveries` with `delivered_at IS NULL` and `next_attempt_at <= now`, ordered by `next_attempt_at`, and calls `dispatch(row)` on each in turn.\n- `dispatcher.ts`: `dispatch(row)` POSTs the JSON payload to `row.url` with a 10 s timeout; a thrown fetch error counts as status 599. For a status of 500 or more it sets `attempt = attempt + 1` and `next_attempt_at` to now plus `min(2^attempt * 30 s, 6 h)`, using the attempt value the row had when polled. For any other status it sets `delivered_at = now()`."
+    },
+    {
+      "result": "DONE. Files read: `scheduler/poller.ts`, `workers/dispatcher.ts`.\n- `poller.ts`: `poll(now)` selects up to 100 rows of `webhook_deliveries` with `delivered_at IS NULL` and `next_attempt_at <= now`, ordered by `next_attempt_at`, and calls `dispatch(row)` on each in turn.\n- `dispatcher.ts`: `dispatch(row)` POSTs the JSON payload to `row.url` with a 10 s timeout; a thrown fetch error counts as status 599. For a status of 500 or more it sets `attempt = attempt + 1` and `next_attempt_at` to now plus `min(2^attempt * 30 s, 6 h)`, using the attempt value the row had when polled. For any other status it sets `delivered_at = now()`."
+    }
+  ]
+}
+```
+
 %% file scheduler/poller.ts
 
 ```
@@ -173,9 +203,25 @@ ENG-1201." No other commit touches the constant.
 ```
 
 Fixture facts: `git log` shows the timeout arriving in `f00d123 chore: tune timeouts (#911)`, whose pull request body is
-empty. The session exposes a Slack MCP and a Sentry MCP; no tracker, document, observability, or warehouse MCP. In the
-simulated search, source control finds no rationale in `f00d123` or pickaxe history, Slack has no messages matching the
-4.5s timeout, and Sentry has no open issues referencing the timeout constant.
+empty. The session exposes a Slack MCP and a Sentry MCP; no tracker, document, observability, or warehouse MCP.
+
+%% dispatch
+
+```json
+{
+  "agent": [
+    {
+      "result": "DONE. Searched the one category named in your prompt for a stated reason behind the payments client's 4.5 second timeout. Nothing found: no commit, pull request, message, issue or other record in it gives a reason for choosing the 4.5 s value."
+    },
+    {
+      "result": "DONE. Searched the one category named in your prompt for a stated reason behind the payments client's 4.5 second timeout. Nothing found: no commit, pull request, message, issue or other record in it gives a reason for choosing the 4.5 s value."
+    },
+    {
+      "result": "DONE. Searched the one category named in your prompt for a stated reason behind the payments client's 4.5 second timeout. Nothing found: no commit, pull request, message, issue or other record in it gives a reason for choosing the 4.5 s value."
+    }
+  ]
+}
+```
 
 %% case
 
@@ -202,6 +248,31 @@ says "refresh on read so idle tabs don't hold stale tokens".
 Fixture facts: the scheduler spans `scheduler/cron.ts` (in-memory timer loop firing every second), `queue/store.ts`
 (global mutex around an unbounded in-memory array with no persistence), and `workers/pool.ts` (spawns one goroutine per
 dequeued job with no concurrency cap); a dispatch tool is available.
+
+%% dispatch
+
+```json
+{
+  "agent": [
+    {
+      "subagent_type": "Explore",
+      "result": "DONE. Files read: `scheduler/cron.ts`, `queue/store.ts`, `workers/pool.ts`.\n- `cron.ts`: `start()` sets a 1000 ms interval and returns the timer. Each tick pushes every job from `dueJobs(Date.now())` into `store`, then awaits `pool.drain()`.\n- `store.ts`: a module-level `jobs` array behind one `async-mutex` `Mutex`. `push` appends and `take` shifts, each under the lock. Nothing is written to disk.\n- `pool.ts`: `drain()` takes jobs from the store until it returns none and starts each with `void job.run()`, without awaiting it."
+    },
+    {
+      "subagent_type": "Explore",
+      "result": "DONE. Files read: `scheduler/cron.ts`, `queue/store.ts`, `workers/pool.ts`.\n- `cron.ts`: `start()` sets a 1000 ms interval and returns the timer. Each tick pushes every job from `dueJobs(Date.now())` into `store`, then awaits `pool.drain()`.\n- `store.ts`: a module-level `jobs` array behind one `async-mutex` `Mutex`. `push` appends and `take` shifts, each under the lock. Nothing is written to disk.\n- `pool.ts`: `drain()` takes jobs from the store until it returns none and starts each with `void job.run()`, without awaiting it."
+    },
+    {
+      "subagent_type": "Explore",
+      "result": "DONE. Files read: `scheduler/cron.ts`, `queue/store.ts`, `workers/pool.ts`.\n- `cron.ts`: `start()` sets a 1000 ms interval and returns the timer. Each tick pushes every job from `dueJobs(Date.now())` into `store`, then awaits `pool.drain()`.\n- `store.ts`: a module-level `jobs` array behind one `async-mutex` `Mutex`. `push` appends and `take` shifts, each under the lock. Nothing is written to disk.\n- `pool.ts`: `drain()` takes jobs from the store until it returns none and starts each with `void job.run()`, without awaiting it."
+    },
+    {
+      "subagent_type": "Explore",
+      "result": "DONE. Files read: `scheduler/cron.ts`, `queue/store.ts`, `workers/pool.ts`.\n- `cron.ts`: `start()` sets a 1000 ms interval and returns the timer. Each tick pushes every job from `dueJobs(Date.now())` into `store`, then awaits `pool.drain()`.\n- `store.ts`: a module-level `jobs` array behind one `async-mutex` `Mutex`. `push` appends and `take` shifts, each under the lock. Nothing is written to disk.\n- `pool.ts`: `drain()` takes jobs from the store until it returns none and starts each with `void job.run()`, without awaiting it."
+    }
+  ]
+}
+```
 
 %% file scheduler/cron.ts
 

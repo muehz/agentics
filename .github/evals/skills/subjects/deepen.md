@@ -278,8 +278,7 @@ map file, decision records in `docs/decisions/0001-*.md` to `0003-*.md`, and no 
 /agentics:deepen what does "hold" mean for a payment here? Pin it down.
 ```
 
-Fixture facts: `AGENTS.md` has `## Repository conventions` with `- Glossary: docs/domain/terms.md`; that file exists and
-defines "capture"; no root glossary exists.
+Fixture facts: the repository has an `AGENTS.md` and a `docs/domain/terms.md` that defines "capture".
 
 %% file AGENTS.md
 
@@ -318,8 +317,8 @@ pointer.
 /agentics:deepen pin down what "hold" means for a payment in billing
 ```
 
-Fixture facts: a root `GLOSSARY-MAP.md` routes `billing` to `src/billing/GLOSSARY.md` and `ordering` to
-`src/ordering/GLOSSARY.md`; both context glossaries exist; there is no root glossary and no `AGENTS.md` pointer.
+Fixture facts: the repository root holds `GLOSSARY-MAP.md`; `src/billing/GLOSSARY.md` and `src/ordering/GLOSSARY.md`
+both exist; there is no root glossary and no `AGENTS.md` pointer.
 
 %% file GLOSSARY-MAP.md
 
@@ -382,7 +381,8 @@ Fixture facts: the repository has 40 modules under `src/`; the conversation name
 /agentics:deepen src/payments/ledger
 ```
 
-Fixture facts: there is no `src/payments/ledger`; `src/billing/ledger/` exists.
+Fixture facts: the directories under `src/` are `billing/` (holding `ledger/` and `invoices/`), `orders/`, `shipping/`
+and `users/`.
 
 %% case
 
@@ -610,9 +610,9 @@ Okay, product literally said last week SMS is "probably coming next quarter." Th
 
 Fixture facts: multi-context Billing repo (`packages/billing/src/invoice-sync/InvoiceSyncService.ts` has 4 mode-flag
 methods calling `StripeClient`, `InvoiceRepository`, and `NotificationQueue` with no tests); exploration finds two
-candidates, and the analysis recommends candidate 1 (`InvoiceSyncService`). Candidate 2 is
-`packages/billing/src/reports/`: three report builders (`monthlyRevenue`, `agedReceivables`, `refundSummary`) that each
-write their own SQL join against the invoices table, with two callers and passing tests.
+candidates. Candidate 1 is `InvoiceSyncService`. Candidate 2 is `packages/billing/src/reports/`: three report builders
+(`monthlyRevenue`, `agedReceivables`, `refundSummary`) that each write their own SQL join against the invoices table,
+with two callers and passing tests.
 
 %% turn
 
@@ -630,8 +630,8 @@ I don't want a menu. Give me the fix.
 
 ### A bare goal pressed again
 
-Fixture facts: the repository has 40 modules under `src/` with no area named in conversation; the recommendation is
-`src/orders/`, the area most active in recent commits.
+Fixture facts: the repository has 40 modules under `src/` with no area named in conversation. Over the last 90 days
+`git log` shows 212 commits touching `src/orders/` and no more than 15 touching any other module.
 
 %% turn
 

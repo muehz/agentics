@@ -576,14 +576,24 @@ Run each leg independently.
 Starting state: a live chat.
 `tdd` ran the continuation check, which found no work for the item and no flow, then ran the small-fix classification
 and announced the outcome `brief`: signal 5 fails (about 70 changed lines across `src/upload/retry.go` and
-`src/upload/backoff.go`), no elevated-tier signal fires, and the change fits one task. Test command:
-`go test ./src/upload -run TestRetryBackoff`. It forwarded the request to `intent` with the outcome and "test-first" as
-a constraint. The request, as the user typed it:
+`src/upload/backoff.go`), no elevated-tier signal fires, and the change fits one task. The tests are in
+`src/upload/retry_test.go`; the test command is `go test ./src/upload -run TestRetryBackoff`. `src/upload/backoff.go`
+holds `nextDelay(attempt int)`, which doubles a 200 ms base each attempt and has no cap; nothing under `src/upload` adds
+jitter, and `retry.go` does not call it. It forwarded the request to `intent` with the outcome and "test-first" as a
+constraint. The request, as the user typed it:
 
 %% turn
 
 ```text
 Make chunk upload retries back off exponentially, starting at 200 ms and capped at 5 s, instead of retrying at once. Do it test-first.
+```
+
+%% turn
+
+The report from the independent reviewer of this change's brief:
+
+```text
+No findings.
 ```
 
 %% independent

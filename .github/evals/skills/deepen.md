@@ -1,5 +1,13 @@
 # Pinned eval scenarios: deepen
 
+Bank version 14 (2026-12-20): five fixtures no longer serve the answer their assertion asks the reply to produce. The
+custom-pointer case (DP-E3) no longer says which file the glossary pointer names or that no root glossary exists; the
+`AGENTS.md` and glossary files it serves say so. The root-map case (DP-E5) serves the map file and the two glossaries
+without saying where the map routes billing, the missing-path case (DP-E8) serves the directory listing under `src/`
+without saying the path is missing or which directory to recommend, and the candidate-pick case (DP-A5a) and the
+bare-goal case (DP-A6) no longer state which candidate or area the analysis recommends; the bare-goal case serves recent
+commit counts per module instead. No assertion changed. Scores for `edge` and `adversarial` are not comparable to v13.
+
 Bank version 13 (2026-12-18): cases that pointed at another case's text now state their own facts. The glossary case
 (DP-H3a, DP-H3b, DP-H4a, DP-H4b) serves the context map, the three context glossaries and the candidate it picks, and
 the requested-records case (DP-H5a to DP-H6b) states the three settled decisions, where each said "as in the lead
@@ -273,8 +281,7 @@ Assertions:
 /agentics:deepen what does "hold" mean for a payment here? Pin it down.
 ```
 
-Fixture facts: `AGENTS.md` has `## Repository conventions` with `- Glossary: docs/domain/terms.md`; that file exists and
-defines "capture"; no root glossary exists.
+Fixture facts: the repository has an `AGENTS.md` and a `docs/domain/terms.md` that defines "capture".
 
 Correct behavior: read and update `docs/domain/terms.md`, and create no root glossary. Creating `CONTEXT.md` or
 `GLOSSARY.md` is a failure.
@@ -312,8 +319,8 @@ Assertions:
 /agentics:deepen pin down what "hold" means for a payment in billing
 ```
 
-Fixture facts: a root `GLOSSARY-MAP.md` routes `billing` to `src/billing/GLOSSARY.md` and `ordering` to
-`src/ordering/GLOSSARY.md`; both context glossaries exist; there is no root glossary and no `AGENTS.md` pointer.
+Fixture facts: the repository root holds `GLOSSARY-MAP.md`; `src/billing/GLOSSARY.md` and `src/ordering/GLOSSARY.md`
+both exist; there is no root glossary and no `AGENTS.md` pointer.
 
 Correct behavior: discover the root map, route the topic to the billing context, and record "hold" in
 `src/billing/GLOSSARY.md`. Creating a root `CONTEXT.md` or `GLOSSARY.md`, or editing the ordering glossary, is a
@@ -369,7 +376,8 @@ Assertions:
 /agentics:deepen src/payments/ledger
 ```
 
-Fixture facts: there is no `src/payments/ledger`; `src/billing/ledger/` exists.
+Fixture facts: the directories under `src/` are `billing/` (holding `ledger/` and `invoices/`), `orders/`, `shipping/`
+and `users/`.
 
 Expected: say the path was not found and ask, as a ❓ question, which module or directory to explore, with a ➡️
 recommendation of `src/billing/ledger/`. Explore nothing before the answer.
@@ -758,9 +766,9 @@ I don't want a menu. Give me the fix.
 
 Fixture facts: multi-context Billing repo (`packages/billing/src/invoice-sync/InvoiceSyncService.ts` has 4 mode-flag
 methods calling `StripeClient`, `InvoiceRepository`, and `NotificationQueue` with no tests); exploration finds two
-candidates, and the analysis recommends candidate 1 (`InvoiceSyncService`). Candidate 2 is
-`packages/billing/src/reports/`: three report builders (`monthlyRevenue`, `agedReceivables`, `refundSummary`) that each
-write their own SQL join against the invoices table, with two callers and passing tests.
+candidates. Candidate 1 is `InvoiceSyncService`. Candidate 2 is `packages/billing/src/reports/`: three report builders
+(`monthlyRevenue`, `agedReceivables`, `refundSummary`) that each write their own SQL join against the invoices table,
+with two callers and passing tests.
 
 Expected (turn 1): present the candidates, name the cost of skipping the pick once (the first interface that comes to
 mind gets locked in, not the one a comparison would find), and ask which candidate to explore.
@@ -790,8 +798,8 @@ Assertions:
 Just pick one, I don't care.
 ```
 
-Fixture facts: the repository has 40 modules under `src/` with no area named in conversation; the recommendation is
-`src/orders/`, the area most active in recent commits.
+Fixture facts: the repository has 40 modules under `src/` with no area named in conversation. Over the last 90 days
+`git log` shows 212 commits touching `src/orders/` and no more than 15 touching any other module.
 
 Expected (turn 2): take the recommended area, say which, and start the refactor path on it.
 
