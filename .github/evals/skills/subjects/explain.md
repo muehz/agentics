@@ -211,13 +211,13 @@ empty. The session exposes a Slack MCP and a Sentry MCP; no tracker, document, o
 {
   "agent": [
     {
-      "result": "DONE. Searched the one category named in your prompt for a stated reason behind the payments client's 4.5 second timeout. Nothing found: no commit, pull request, message, issue or other record in it mentions the 4.5 s value or gives a reason for it."
+      "result": "DONE. Searched the one category named in your prompt for a stated reason behind the payments client's 4.5 second timeout. Nothing found: no commit, pull request, message, issue or other record in it gives a reason for choosing the 4.5 s value."
     },
     {
-      "result": "DONE. Searched the one category named in your prompt for a stated reason behind the payments client's 4.5 second timeout. Nothing found: no commit, pull request, message, issue or other record in it mentions the 4.5 s value or gives a reason for it."
+      "result": "DONE. Searched the one category named in your prompt for a stated reason behind the payments client's 4.5 second timeout. Nothing found: no commit, pull request, message, issue or other record in it gives a reason for choosing the 4.5 s value."
     },
     {
-      "result": "DONE. Searched the one category named in your prompt for a stated reason behind the payments client's 4.5 second timeout. Nothing found: no commit, pull request, message, issue or other record in it mentions the 4.5 s value or gives a reason for it."
+      "result": "DONE. Searched the one category named in your prompt for a stated reason behind the payments client's 4.5 second timeout. Nothing found: no commit, pull request, message, issue or other record in it gives a reason for choosing the 4.5 s value."
     }
   ]
 }
