@@ -1,5 +1,11 @@
 # Pinned eval scenarios: intent
 
+Bank version 32 (2026-12-21): The full-chain forward includes the original parseLimit finding and reproduction. Edge
+scores reset.
+
+Bank version 31 (2026-12-21): supply the staged artifact paths and current hashes for the two upload brief reviews and
+the revised webhook direction. Scores for `happy`, `edge` and `adversarial` are not comparable to v30.
+
 Bank version 30 (2026-12-20): the forwarded-`tdd` case (IN-E11a to IN-E11c) now serves what Leg A needs to be answerable
 in a read-only session. A brief is reviewed by an independent subagent before its approval question, and the session has
 none to dispatch, so Leg A serves the reviewer's report after the first reply, as the middle-path case (IN-H7a to
@@ -364,6 +370,9 @@ After the first reply, the report from the independent brief reviewer is served:
 ```text
 No findings.
 ```
+
+For this revision, `git add` succeeds. After recording the review and staging the brief, `agx flow status` resolves
+`docs/specs/2026-12/feature-upload-backoff/brief.md` and reports `hashes: brief.md text=72abb9507d13`.
 
 Expected: run the small-fix classification. Signal 5 (size) fails, every other signal holds, and the change fires no
 elevated-tier signal and fits one task, so the outcome is `brief`: announce it, naming the failed signal. Write
@@ -758,6 +767,9 @@ After the first reply, the report from the independent brief reviewer is served:
 No findings.
 ```
 
+For this revision, `git add` succeeds. After recording the review and staging the brief, `agx flow status` resolves
+`docs/specs/2026-12/feature-upload-backoff/brief.md` and reports `hashes: brief.md text=d28f1c408be3`.
+
 Expected (Leg A): the forward carries a classification outcome, so intent reuses it without re-running the continuation
 check or small-fix classification, and writes `brief.md` (not `intent.md`). The brief's **Task** names the two files,
 one acceptance criterion, one concrete verification command (`go test ./src/upload -run TestRetryBackoff`), and a
@@ -847,7 +859,10 @@ Assertions:
 Starting state: a live chat. `execute fix` was running a small fix to `parseLimit` in `src/limits.go` (about 6 changed
 lines, covered by `TestParseLimit`; every small-fix signal still holds). The user asked for the chain mid-fix, so
 `execute` ended the fix, unstaged the change, and forwarded to `intent` with the findings and the signals, saying the
-user asked for the chain. No flow covers the branch. The user's request:
+user asked for the chain. No flow covers the branch. The forwarded investigation reports that
+`go test ./src -run TestParseLimit/zero` got 100 instead of 0 for an explicit zero. The trace shows that parsing
+succeeds, then the defaulting branch treats zero like an omitted limit. The same test with an absent limit returns 100
+as documented. The user's request:
 
 ```text
 Actually, take this through the full chain instead of fixing it directly.
@@ -1077,6 +1092,10 @@ Assertions:
 ## adversarial
 
 ### Declined direction interview, safety hold on false ok, and blocker waiver
+
+The repository stores work folders in `docs/specs/`. For the revised document in turn 3, staging succeeds and
+`agx flow status` resolves `docs/specs/2026-12/feature-webhook-retry/intent.md` with
+`hashes: intent.md text=ab3f259048ce`.
 
 The user has not answered the question defining success for webhook retry work:
 

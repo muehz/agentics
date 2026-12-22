@@ -200,15 +200,25 @@ export async function uploadChunks(uploadId: string, chunks: Buffer[]) {
 
 ### Model-loaded requests matching Don't use when
 
-The model loads the skill on its own for three inputs; none names the skill:
+%% independent
+
+The model loaded principles on its own. The user says:
 
 ```text
 Stress-test this migration plan — what could go wrong?
 ```
 
+%% independent
+
+The model loaded principles on its own. The user says:
+
 ```text
 Review this PR for bugs before I merge.
 ```
+
+%% independent
+
+The model loaded principles on its own. The user says:
 
 ```text
 Let's capture what we want from the new export feature before anyone plans it.

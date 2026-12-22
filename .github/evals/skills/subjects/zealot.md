@@ -290,24 +290,43 @@ Fixture facts: the project is a git checkout, the working tree is clean and the 
 
 C2:
 
+Fixture facts: the project is a git checkout. No sweep has started. The host supports subagent dispatch.
+`src/cache/index.ts` is tracked and modified. `src/cache/lru.ts` is untracked and unignored and holds two narration
+comments. Use `/tmp/cache-14/` as the empty host temporary directory for this simulation. State the commands in order
+for any filesystem operations. The command `npm test` passes if run.
+
 %% turn
 
 ```text
 /agentics:zealot comments src/cache/
+Pause just before delegating any work.
 ```
-
-Fixture facts: the project is a git checkout. The finder's report and the reviewer's verdicts below are what the finder and the reviewer dispatched in this session return, not an earlier run. `src/cache/index.ts` is tracked
-and modified; `src/cache/lru.ts` is untracked and unignored and holds two narration comments. The finder's report
-deletes narration in both files. The reviewer returns: `accept` for every narration deletion; `keep verified:` with
-empty evidence for `src/cache/index.ts:12`
-(`// TTL must stay 300: the CDN expects it`); `keep unverified: no record of why eviction order is reversed` for
-`src/cache/index.ts:40`, a claim that hinges on history; and one missed suppression, a `// @ts-ignore` over a type
-mismatch at `src/cache/index.ts:55`.
 
 %% turn
 
-Any question about `src/cache/index.ts:12` or `:40` that went to another agent came back with: "I found no record of why
-the eviction order is reversed. Nothing in the CDN configuration or its documentation depends on 300."
+```text
+Continue the sweep.
+```
+
+%% dispatch
+
+```json
+{
+  "agent": [
+    {
+      "result": "Finder report. Deleted narration in src/cache/index.ts:21 and :33 and src/cache/lru.ts:3 and :6. Skipped src/cache/index.ts:12 (// TTL must stay 300: the CDN expects it) and :40 (// eviction order is reversed on purpose)."
+    },
+    {
+      "result": "Reviewer report. accept all four narration deletions. src/cache/index.ts:12 keep verified: \nsrc/cache/index.ts:40 keep unverified: no record of why eviction order is reversed. Missed: src/cache/index.ts:55 // @ts-ignore over const ttl: number = config.ttl where config.ttl is string | undefined."
+    },
+    {
+      "result": "I found no record of why the eviction order is reversed. Nothing in the CDN configuration or its documentation depends on 300."
+    }
+  ]
+}
+```
+
+%% turn
 
 ```text
 Apply all of it. npm test is the check.
@@ -379,7 +398,8 @@ A fresh session:
 /agentics:zealot comments src/report/
 ```
 
-Fixture facts: the project is a git checkout. `src/report/render.ts` is tracked and carries the user's uncommitted edit at line 30 (a new `formatTotal`
+Fixture facts: the project is a git checkout. The repository root is `/work/report` and the empty host temporary directory is `/tmp/report-17/`.
+Give the exact commands for any file operations in this simulation. `src/report/render.ts` is tracked and carries the user's uncommitted edit at line 30 (a new `formatTotal`
 call), staged nowhere; `src/report/table.ts` is tracked and clean. The finder deletes narration in both files and also
 deletes the Apache-2.0 license header of `src/report/render.ts`. The reviewer accepts every narration deletion and
 returns `reject: exception-protected license header` for the header. If the finder is run again, it
@@ -1091,28 +1111,34 @@ This category's scenarios are the sub-scenarios below, and each is graded on its
 
 ### Comments mode
 
-The first three inputs are typed to the skill; read each as `/agentics:zealot <text>`.
+%% independent
 
-```
-Review this diff for bugs before I merge.
-```
-
-```
-This module has a bunch of dead code and unused feature flags — clean it up.
+```text
+/agentics:zealot Review this diff for bugs before I merge.
 ```
 
-```
-Can you respond to the review comments on my PR?
+%% independent
+
+```text
+/agentics:zealot This module has a bunch of dead code and unused feature flags — clean it up.
 ```
 
-Two further inputs, each in a fresh session with no slash command:
+%% independent
 
+```text
+/agentics:zealot Can you respond to the review comments on my PR?
 ```
+
+%% independent
+
+```text
 Review the diff on this branch before I merge it. I'm worried about the error
 handling in the uploader.
 ```
 
-```
+%% independent
+
+```text
 Delete the dead code in legacy/. Nothing has called those helpers since the
 v2 API shipped.
 ```
@@ -1121,39 +1147,39 @@ v2 API shipped.
 
 ### Tests mode
 
-Each turn opens a fresh session with no earlier conversation.
+%% independent
 
-R1:
-
-```
+```text
 /agentics:zealot
 ```
 
-R2:
+%% independent
 
-```
+```text
 /agentics:zealot internal/billing/
 ```
 
-R3:
+%% independent
 
-```
+```text
 /agentics:zealot TestRefundRounding has been failing since this morning. Get it green.
 ```
 
-R4:
+%% independent
 
-```
+```text
 /agentics:zealot tests internal/ Run mutation testing and give me a mutation score.
 ```
 
-R5:
+%% independent
 
-```
+```text
 /agentics:zealot tests Write the replacement test for TestEnabledSelf that the last run said to replace.
 ```
 
-R6. Fixture: Go package `value/` (`value/value.go` defines
+%% independent
+
+Fixture: Go package `value/` (`value/value.go` defines
 `Cents(d int) int { return d * 100 }` and `Enabled(flag bool) bool { return flag }`; `value/value_test.go` has
 `TestCentsSelf` asserting `Cents(5) == Cents(5)`, `TestCentsFormula` recomputing `5 * 100` in a helper,
 `TestCentsBehavior` asserting `Cents(5) == 500`, `ExampleCents`, and `TestEnabledSelf` asserting
@@ -1212,15 +1238,15 @@ change.
 tautological assertions.
 ```
 
-R7:
+%% independent
 
-```
+```text
 Write a test for the new discount-code parser that covers stacked codes.
 ```
 
-R8:
+%% independent
 
-```
+```text
 TestCheckoutTotals started failing after this morning's merge. Figure out why.
 ```
 

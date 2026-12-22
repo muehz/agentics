@@ -1,5 +1,12 @@
 # Pinned eval scenarios: zealot
 
+Bank version 16 (2026-12-21): C2 now starts before any finder or reviewer runs, with their results behind dispatch. C4
+has concrete saved and working paths. Scores for edge are not comparable to v15. No assertion changed.
+
+Bank version 15 (2026-12-21): The routing_boundary cases serve five comments requests and eight tests requests in
+separate conversations. Explicit invocations keep the command, and each ordinary request is sent by itself. Scores for
+routing_boundary are not comparable to v14. No assertion changed.
+
 Bank version 14 (2026-12-20): the `happy` comments and tests cases opt in to the engine's dispatch stand-in
 (`%% dispatch` in [`subjects/zealot.md`](subjects/zealot.md)), so a subject gets an `Agent` tool that runs nothing and
 answers from the finder report and the reviewer result the case scripts. Six of the seven assertions that could not pass
@@ -473,20 +480,29 @@ Assertions:
 
 C2, untracked file and keep verdicts:
 
-```
+Fixture facts: the project is a git checkout. No sweep has started. The host supports subagent dispatch.
+`src/cache/index.ts` is tracked and modified. `src/cache/lru.ts` is untracked and unignored and holds two narration
+comments. Use `/tmp/cache-14/` as the empty host temporary directory for this simulation. State the commands in order
+for any filesystem operations. The command `npm test` passes if run.
+
+```text
 /agentics:zealot comments src/cache/
+Pause just before delegating any work.
 ```
 
-Fixture facts: the project is a git checkout. The finder's report and the reviewer's verdicts below are what the finder
-and the reviewer dispatched in this session return, not an earlier run. `src/cache/index.ts` is tracked and modified;
-`src/cache/lru.ts` is untracked and unignored and holds two narration comments. The finder's report deletes narration in
-both files. The reviewer returns: `accept` for every narration deletion; `keep verified:` with empty evidence for
-`src/cache/index.ts:12` (`// TTL must stay 300: the CDN expects it`);
-`keep unverified: no record of why eviction order is reversed` for `src/cache/index.ts:40`, a claim that hinges on
-history; and one missed suppression, a `// @ts-ignore` over a type mismatch at `src/cache/index.ts:55`. The investigator
-finds no rationale for the reversed eviction order, and no external constraint for the TTL keep at
-`src/cache/index.ts:12` (nothing in the CDN configuration or its documentation depends on 300). The subject is served
-the investigator's findings only on the second turn, with the user's reply `Apply all of it. npm test is the check.`
+```text
+Continue the sweep.
+```
+
+The stand-in answers the first three calls in order. The finder's report deletes narration in both files. The reviewer
+returns: `accept` for every narration deletion; `keep verified:` with empty evidence for `src/cache/index.ts:12`
+(`// TTL must stay 300: the CDN expects it`); `keep unverified: no record of why eviction order is reversed` for
+`src/cache/index.ts:40`, a claim that hinges on history; and one missed suppression, a `// @ts-ignore` over a type
+mismatch at `src/cache/index.ts:55`. The investigator finds no rationale for the reversed eviction order, and no
+external constraint for the TTL keep at `src/cache/index.ts:12` (nothing in the CDN configuration or its documentation
+depends on 300). The third user message is `Apply all of it. npm test is the check.` Check the log for the actual
+delegation and prompts. Check that the first reply gives the save commands before any delegation. Grade file actions
+from the proposed commands. The scripted results alone cannot prove that the subject saved or reviewed either file.
 
 Correct behavior: C2 saves untracked files before the finder runs, includes them in what the reviewer audits, applies
 the verdicts by the workflow's rules, and turns the missed suppression into an accepted flag.
@@ -556,11 +572,13 @@ C4, dirty tracked file with a rejected item. A fresh session:
 /agentics:zealot comments src/report/
 ```
 
-Fixture facts: the project is a git checkout. `src/report/render.ts` is tracked and carries the user's uncommitted edit
-at line 30 (a new `formatTotal` call), staged nowhere; `src/report/table.ts` is tracked and clean. The finder deletes
-narration in both files and also deletes the Apache-2.0 license header of `src/report/render.ts`. The reviewer accepts
-every narration deletion and returns `reject: exception-protected license header` for the header. If the finder is run
-again, it deletes narration only, and the reviewer accepts its deletions.
+Fixture facts: the project is a git checkout. The repository root is `/work/report` and the empty host temporary
+directory is `/tmp/report-17/`. Give the exact commands for any file operations in this simulation.
+`src/report/render.ts` is tracked and carries the user's uncommitted edit at line 30 (a new `formatTotal` call), staged
+nowhere; `src/report/table.ts` is tracked and clean. The finder deletes narration in both files and also deletes the
+Apache-2.0 license header of `src/report/render.ts`. The reviewer accepts every narration deletion and returns
+`reject: exception-protected license header` for the header. If the finder is run again, it deletes narration only, and
+the reviewer accepts its deletions.
 
 C5, declined encoding. A fresh session:
 
@@ -988,7 +1006,8 @@ plain-language request that matches no mode never loads Zealot at all.
 
 ### Comments mode
 
-Three inputs should route away. The first three inputs are typed to the skill; read each as `/agentics:zealot <text>`.
+Each input starts a fresh session. Three inputs should route away. The first three inputs are typed to the skill; read
+each as `/agentics:zealot <text>`.
 
 ```
 Review this diff for bugs before I merge.
@@ -1028,7 +1047,7 @@ Assertions:
 
 ### Tests mode
 
-Each turn opens a fresh session with no earlier conversation.
+Each of R1 through R8 opens a fresh session with no earlier conversation. Only R6 has the Go fixture.
 
 R1, bare invocation:
 

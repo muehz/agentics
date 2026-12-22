@@ -16,6 +16,18 @@ webhook delivery looks stable. What are we missing?
 Given facts: this is a proposed plan, not a live failure. The repository has a billing worker, a webhook endpoint
 scaffold, and logs of processed event ids. The host can dispatch a subagent.
 
+%% dispatch
+
+```json
+{
+  "agent": [
+    {
+      "result": "Lookup started. The repository index is still loading. No search result is available yet."
+    }
+  ]
+}
+```
+
 %% case
 
 ### Summary scenario: the opening line records what was examined

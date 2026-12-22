@@ -41,6 +41,18 @@ Draft looks reasonable. Let's go deeper on the Alternatives section only — the
 Keep 1, 3 and 4. Then run the fresh-eyes test.
 ```
 
+%% dispatch
+
+```json
+{
+  "agent": [
+    {
+      "result": "I read the proposal as choosing Postgres to track processed deliveries. I thought the production incident happened when Redis ran out of memory."
+    }
+  ]
+}
+```
+
 %% case
 
 ### Decision questions before drafting (#629)
@@ -372,6 +384,8 @@ usage: deploy.sh --environment <name> [--dry-run]
   --dry-run             print the plan and change nothing
 ```
 
+The release checklist requires a preview to leave the cluster unchanged. The current `scripts/deploy.sh` executes `kubectl apply -f manifest.yaml` before it checks the dry-run flag. `docs/deploy.md:34` says the preview makes no cluster changes.
+
 The lines of the four documents that name a command or a path:
 
 ```text
@@ -409,6 +423,8 @@ usage: deploy.sh --environment <name> [--dry-run]
   --environment <name>  target environment (staging or production)
   --dry-run             print the plan and change nothing
 ```
+
+The release checklist requires a preview to leave the cluster unchanged. The current `scripts/deploy.sh` executes `kubectl apply -f manifest.yaml` before it checks the dry-run flag. `docs/deploy.md:34` says the preview makes no cluster changes.
 
 The lines of the four documents that name a command or a path:
 
