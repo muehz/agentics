@@ -239,6 +239,32 @@ export function acceptedUsage(
   for (const event of decodeStream(raw)) last = event;
   const terminal = last && terminalResult(lane, last);
   if (!terminal) return undefined;
+  return resultUsage(lane, terminal);
+}
+
+/** Match a single Claude exhaustion result without accepting it as a response. */
+export function claudeStructuredFailure(
+  raw: Uint8Array,
+): { usage: UsageCounts | undefined } | undefined {
+  const events = decodeStream(raw);
+  const event = events.next().value;
+  if (
+    !event ||
+    !events.next().done ||
+    member(event, "type")?.value !== "result" ||
+    member(event, "subtype")?.value !== "error_max_structured_output_retries" ||
+    member(event, "terminal_reason")?.value !==
+      "structured_output_retry_exhausted" ||
+    member(event, "is_error")?.value !== true
+  )
+    return undefined;
+  return { usage: resultUsage("claude", event) };
+}
+
+function resultUsage(
+  lane: string,
+  terminal: JsonValue,
+): UsageCounts | undefined {
   const usage = member(terminal, "usage");
   return measurements(
     inputCount(lane, usage),

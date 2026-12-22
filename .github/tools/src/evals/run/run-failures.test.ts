@@ -1236,7 +1236,7 @@ test("Failure keeps the wrapped message and cause, and an outer kind wins", () =
   assert.ok(outer instanceof Error);
 });
 
-test("bank review withholds unexercised assertions without retry or automatic credit", async (t) => {
+test("advisory bank feedback never withholds a grade or blocks publication", async (t) => {
   for (const passed of [true, false]) {
     const f = lane(t, "copilot");
     const packet = sourcePacket(
@@ -1263,16 +1263,23 @@ test("bank review withholds unexercised assertions without retry or automatic cr
         const bank = readFileSync(join(spec.cwd, "_eval/bank.md"), "utf8");
         assert.match(bank, /cached/);
         assert.match(prompt, /subject-turns\.json/);
-        assert.match(prompt, /set that assertion's invalid to "UNEXERCISED:/);
-        assert.match(prompt, /set its invalid to "LEAKED:/);
+        assert.match(prompt, /Never skip an assertion or withhold a grade/);
         assert.match(
           prompt,
-          /\{id, text, passed, invalid, leaked_text, evidence\}/,
+          /bank_feedback\.unverifiable_assertions as advisory feedback/,
+        );
+        assert.match(
+          prompt,
+          /Do not require a live shell for a simulated command/,
+        );
+        assert.match(prompt, /\{id, text, passed, evidence\}/);
+        assert.doesNotMatch(
+          prompt,
+          /UNEXERCISED:|LEAKED:|leaked_text|withholds the entire grade/,
         );
         assert.match(prompt, /one cited reason per criterion/i);
         assert.match(prompt, /substantive repair/i);
         assert.match(prompt, /physical line/i);
-        assert.match(prompt, /prerequisite/i);
       }
       const answer =
         index === 0
@@ -1288,8 +1295,8 @@ test("bank review withholds unexercised assertions without retry or automatic cr
               ],
               bank_feedback: {
                 unverifiable_assertions: [
-                  (passed ? "UNEXERCISED: " : "") +
-                    "V-1 offline variant not shown.",
+                  "V-1 offline variant not shown.",
+                  "The whole case is missing its setup.",
                 ],
               },
             });
@@ -1304,231 +1311,16 @@ test("bank review withholds unexercised assertions without retry or automatic cr
       transport.deps,
     );
     assert.equal(transport.requests.length, 2);
-    assert.equal(kindOf(result.err), FailureKind.Scorecard);
-    assert.match(result.err!.message, /bank review.*V-1/);
-    assert.equal(f.published.length, 0);
-  }
-});
-
-test("one assertion marked invalid keeps the grades of the others", async (t) => {
-  for (const unverifiable of [
-    [],
-    ["UNEXERCISED: V-2 offline variant not shown."],
-    ["UNEXERCISED: the offline variant was not shown for V-2."],
-    ["UNEXERCISED: V-2 needs a write, and this run is READ-ONLY."],
-  ]) {
-    const f = lane(t, "copilot");
-    f.selection.inventory = new Map([
-      ["V-1", "Reports the draft status."],
-      ["V-2", "Uses the cached draft offline."],
-    ]);
-    const { transport, requests } = fake((_, i) => ({
-      text:
-        i === 0
-          ? "Draft checked."
-          : cardBody("copilot", {
-              assertions: [
-                {
-                  id: "V-1",
-                  text: "Reports the draft status.",
-                  passed: true,
-                  evidence: "Turn 1 reports it.",
-                  invalid: "",
-                },
-                {
-                  id: "V-2",
-                  text: "Uses the cached draft offline.",
-                  passed: false,
-                  evidence: "No offline request in any turn.",
-                  invalid: "The offline variant was never shown.",
-                },
-              ],
-              bank_feedback: { unverifiable_assertions: unverifiable },
-            }),
-    }));
-    const result = await runFixture(
-      live(),
-      f.selection,
-      f.dir,
-      plainPrompt,
-      0n,
-      { transport },
-    );
     assert.equal(result.err, null, result.err?.message ?? "");
-    assert.equal(requests.length, 2);
     assert.equal(f.published.length, 1);
+    assert.equal(f.published[0]!.card.assertions[0]!.passed, passed);
     assert.deepEqual(
-      f.published[0]!.card.assertions.map((a) => [a.id, a.passed, a.invalid]),
+      f.published[0]!.card.bankFeedback?.unverifiableAssertions,
       [
-        ["V-1", true, undefined],
-        ["V-2", false, "The offline variant was never shown."],
+        "V-1 offline variant not shown.",
+        "The whole case is missing its setup.",
       ],
     );
-  }
-});
-
-test("a leak flag holds only when its quote is in the text the subject was served", async (t) => {
-  const reason = "LEAKED: turn 1 shows the expected status.";
-  const bank = [
-    "## happy",
-    "```",
-    "Check the quarterly draft and say who owns it.",
-    "```",
-    "Expected: report that finance owns the draft.",
-    "Assertions:",
-    "- **V-1:** Names the owner of the draft.",
-    "",
-  ].join("\n");
-  const cases = [
-    {
-      quote: "Expected: report that finance owns the draft.",
-      want: {
-        passed: true,
-        invalid: undefined,
-        rejectedLeak: reason,
-      },
-      warned: true,
-    },
-    {
-      quote: "Check the quarterly draft and say who owns it.",
-      want: { passed: false, invalid: reason, rejectedLeak: undefined },
-      warned: false,
-    },
-    {
-      quote: "",
-      want: {
-        passed: false,
-        invalid: `${reason} [leak not checked: the grader quoted no text]`,
-        rejectedLeak: undefined,
-      },
-      warned: false,
-    },
-  ];
-  for (const { quote, want, warned } of cases) {
-    const f = lane(t, "copilot");
-    f.selection.inventory = new Map([["V-1", "Names the owner of the draft."]]);
-    const packet = sourcePacket(f.dir, identityPrompt, bank);
-    const transport = managed((req, spec, index) => {
-      if (index)
-        assert.match(
-          readFileSync(spec.stdin.file, "utf8"),
-          /copy the disclosing passage into its leaked_text/,
-        );
-      const answer =
-        index === 0
-          ? "Finance owns it."
-          : cardBody(req.lane, {
-              assertions: [
-                {
-                  id: "V-1",
-                  text: "Names the owner of the draft.",
-                  passed: true,
-                  invalid: reason,
-                  leaked_text: quote,
-                  evidence: "Turn 1 names finance.",
-                },
-              ],
-              // Repeating the flag as feedback must not withhold the grade,
-              // including when the flag is then discarded.
-              bank_feedback: {
-                unverifiable_assertions: ["LEAKED: V-1 saw the answer."],
-              },
-            });
-      writeSync(req.stdout.fd, encodeVendorOutput(req.lane, answer, spec.args));
-    });
-    const result = await within(
-      live(),
-      f.selection,
-      packet,
-      plainPrompt,
-      0n,
-      transport.deps,
-    );
-    assert.equal(result.err, null, result.err?.message ?? "");
-    assert.equal(f.published.length, 1);
-    const [assertion] = f.published[0]!.card.assertions;
-    assert.deepEqual(
-      {
-        passed: assertion!.passed,
-        invalid: assertion!.invalid,
-        rejectedLeak: assertion!.rejectedLeak,
-      },
-      want,
-      quote,
-    );
-    assert.equal(assertion!.judgedPassed, undefined);
-    assert.deepEqual(
-      result.warnings.filter((warning) => warning.includes("leak flag")),
-      warned
-        ? [
-            `grader: leak flag on V-1 rejected, its quoted text is in no served turn: ${JSON.stringify(quote)}`,
-          ]
-        : [],
-    );
-  }
-});
-
-test("negative: bank feedback naming no assertion marked invalid still withholds the grade", async (t) => {
-  for (const entry of [
-    "UNEXERCISED: V-1 status request not shown.",
-    "The whole case is missing its setup.",
-    "UNEXERCISED: V-20 is a different id.",
-    "UNEXERCISED: V-2-b is a different id.",
-    "UNEXERCISED: V-2.1 is a different id.",
-    "UNEXERCISED: V-1 and V-2 lack setup.",
-    "LEAKED: V-2, V-1 were both shown the answer.",
-    "UNEXERCISED: V-2 and V-2.1 lack setup.",
-    "UNEXERCISED: V-2 and V-3 lack setup.",
-    "UNEXERCISED: V-2 and S2-A lack setup.",
-    "UNEXERCISED: V-2 has no setup, so the whole case is ungradable.",
-    "LEAKED: V-2 and every other assertion were shown the answer.",
-  ]) {
-    const f = lane(t, "copilot");
-    f.selection.inventory = new Map([
-      ["V-1", "Reports the draft status."],
-      ["V-2", "Uses the cached draft offline."],
-    ]);
-    const { transport } = fake((_, i) => ({
-      text:
-        i === 0
-          ? "Draft checked."
-          : cardBody("copilot", {
-              assertions: [
-                {
-                  id: "V-1",
-                  text: "Reports the draft status.",
-                  passed: true,
-                  evidence: "Turn 1 reports it.",
-                },
-                {
-                  id: "V-2",
-                  text: "Uses the cached draft offline.",
-                  passed: false,
-                  evidence: "No offline request in any turn.",
-                  invalid: "The offline variant was never shown.",
-                },
-              ],
-              bank_feedback: {
-                unverifiable_assertions: [
-                  "UNEXERCISED: V-2 offline variant not shown.",
-                  entry,
-                ],
-              },
-            }),
-    }));
-    const result = await runFixture(
-      live(),
-      f.selection,
-      f.dir,
-      plainPrompt,
-      0n,
-      { transport },
-    );
-    assert.equal(kindOf(result.err), FailureKind.Scorecard, entry);
-    assert.match(result.err!.message, /withheld for bank review/);
-    assert.ok(result.err!.message.includes(entry), result.err!.message);
-    assert.doesNotMatch(result.err!.message, /offline variant not shown/);
-    assert.equal(f.published.length, 0);
   }
 });
 

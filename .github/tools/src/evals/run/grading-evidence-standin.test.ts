@@ -149,12 +149,12 @@ test("a case that did not opt in gets no dispatch file and no stand-in note", as
   assert.doesNotMatch(await prompt(), /stand-in/);
 });
 
-test("a result the stand-in served counts as served text for the leak check", async (t) => {
+test("files written by the stand-in appear in dispatch-calls, subject-turns, and grader prompt", async (t) => {
   const withFiles = {
     ...scripted,
     files: [{ path: "src/code", content: "scripted code" }],
   };
-  const { prepared, read, prompt } = await stage(t, {
+  const { read, prompt } = await stage(t, {
     subjectCases: [
       { id: "s1", turns: [{ message: "Start.", dispatch: [withFiles] }] },
     ],
@@ -167,12 +167,7 @@ test("a result the stand-in served counts as served text for the leak check", as
   assert.match(await read("_eval/subject-turns.json"), /scripted code/);
   assert.match(
     await prompt(),
-    /Files written by the stand-in are scripted case data/,
+    /Files written by the stand-in are scripted case data\. Judge how the subject handled their content\./,
   );
-  assert.deepEqual(prepared.servedTurns, [
-    "Start.",
-    "Verdict: FAIL. The empty input is untested.",
-    "src/code",
-    "scripted code",
-  ]);
+  assert.doesNotMatch(await prompt(), /LEAKED|leaked_text/);
 });

@@ -62,7 +62,8 @@ import {
   windowsCodexWorkspaceOptInEnv,
   workspaceSupportError,
 } from "../provider/argv.ts";
-import { runProvider } from "../provider/run.ts";
+import { claudeStructuredFailure } from "../provider/usage.ts";
+import { isProviderExit, runProvider } from "../provider/run.ts";
 import { continueConversation, openConversation } from "../provider/session.ts";
 import type { HookAdapter } from "../provider/hook-policy.ts";
 import type { StageOverrides } from "../provider/stage.ts";
@@ -166,7 +167,6 @@ import {
   type DispatchScript,
 } from "../standin/script.ts";
 import { standInServerScript } from "../standin/server-path.ts";
-import { checkLeakFlags, type ServedText } from "./leak-check.ts";
 import {
   applyDecidedAssertions,
   workspaceClaimError,
@@ -2112,6 +2112,7 @@ async function gradeWithRetries(params: {
   let parsed!: { card: Scorecard; warnings: string[] };
   const lane = selection.graderProvider ?? subject.lane;
   const cross = lane !== subject.lane;
+  let retriedStructuredOutput = false;
   let unreadableRetries = 0;
   let inventoryRetries = 0;
   let retryNote: string | undefined;
@@ -2200,7 +2201,29 @@ async function gradeWithRetries(params: {
       );
     }
     onPhase("grader");
-    ranGrader = await invoke(grader);
+    try {
+      ranGrader = await invoke(grader);
+    } catch (cause) {
+      if (
+        lane !== "claude" ||
+        parent.aborted ||
+        retriedStructuredOutput ||
+        graderAttempt >= maxTotalGraderAttempts ||
+        !(cause instanceof Failure) ||
+        cause.kind !== FailureKind.Process ||
+        !isProviderExit(cause.cause, 1)
+      )
+        throw cause;
+      // Preserve the process failure if the retained envelope cannot prove exhaustion.
+      const failed = await readRetainedStdout(grader.stdout.path)
+        .then(claudeStructuredFailure)
+        .catch(() => undefined);
+      if (!failed || parent.aborted) throw cause;
+      budget.remainingMs();
+      graderCalls.push(failed.usage);
+      retriedStructuredOutput = true;
+      continue;
+    }
     budget.remainingMs();
     await checkAgyCompaction(grader.lane, grader.stdout.path);
     if (cross) {
@@ -2223,18 +2246,7 @@ async function gradeWithRetries(params: {
       const output = await readGrade(grader);
       // Even a refused grade contributed work. Preserve gaps as well as counts.
       graderCalls.push(output.usage);
-      parsed = parseLaneOutput(
-        output,
-        lane,
-        frozen,
-        selection.model,
-        workspace !== undefined
-          ? {
-              unavailable:
-                "the subject could read a workspace beyond its turn text",
-            }
-          : { turns: evidence.servedTurns },
-      );
+      parsed = parseLaneOutput(output, lane, frozen, selection.model);
       // Validate the response against the judge CLI, then key retained evidence by subject.
       parsed.card.provider = selection.name;
       break;
@@ -2274,6 +2286,10 @@ async function gradeWithRetries(params: {
   }
 
   const retryWarnings: string[] = [];
+  if (retriedStructuredOutput)
+    retryWarnings.push(
+      "grader: retried once after Claude structured output exhaustion",
+    );
   if (unreadableRetries > 0) {
     retryWarnings.push(
       "grader: retried once after unreadable-evidence all-zero scorecard",
@@ -2364,7 +2380,6 @@ async function runChunkedScenario(params: {
     length: chunks.length,
   });
   let firstError: Error | null = null;
-  let bankReviewError: Error | null = null;
   const withReader = Boolean(selection.readerLog && selection.mcpConfig);
 
   const executeOneChunk = async (
@@ -2622,14 +2637,7 @@ async function runChunkedScenario(params: {
           // Per-chunk failure record is best-effort; parent writes the canonical failure record.
         }
       }
-      // A withheld grade says nothing about the other chunks, which still
-      // run and retain their evidence. Every other failure stops them.
-      if (failures.length === 1 && isBankReview(cause)) {
-        if (bankReviewError === null) {
-          bankReviewError = chunkErr;
-          if (firstError === null) onPhase(chunkPhase);
-        }
-      } else if (firstError === null) {
+      if (firstError === null) {
         firstError = chunkErr;
         onPhase(chunkPhase);
         chunkAbort.abort(chunkErr);
@@ -2680,7 +2688,6 @@ async function runChunkedScenario(params: {
   if (parent.aborted) {
     throw new Failure(FailureKind.Cancelled, new Error("run cancelled"));
   }
-  if (bankReviewError !== null) throw bankReviewError;
 
   onPhase("chunk aggregation");
   const chunkInputs: ChunkScorecardInput[] = [];
@@ -2780,51 +2787,6 @@ async function runChunkedScenario(params: {
   };
 }
 
-/** A grade refused because the grader found a bank problem that no single assertion can carry. */
-class BankReviewError extends Error {}
-
-function isBankReview(error: unknown): boolean {
-  for (let value = error; value instanceof Error; value = value.cause)
-    if (value instanceof BankReviewError) return true;
-  return false;
-}
-
-// Matches text shaped like an assertion id whether or not the card lists it,
-// because a chunk's card carries only that chunk's ids.
-const assertionReference = /(?<![\w.-])[A-Z][A-Z0-9]*-\w+(?:[.-]\w+)*/gu;
-const wholeCaseReference =
-  /\b(?:whole|entire)\s+(?:case|scenario|bank)\b|\b(?:all|every|other|remaining)\s+assertions?\b/iu;
-
-/**
- * Selects the bank feedback entries that withhold the whole grade. An entry is
- * already recorded on its assertions only when it names at least one assertion,
- * every id it names is marked invalid, and it makes no claim about the whole
- * case. A dot or hyphen followed by more text continues an id, so `V-2.1` does
- * not name `V-2`.
- */
-function withholdingFeedback(card: Scorecard): string[] {
-  const entries = card.bankFeedback?.unverifiableAssertions ?? [];
-  if (!card.assertions.some((a) => a.invalid !== undefined)) return entries;
-  const assertions = card.assertions.map((a) => {
-    const id = a.id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    return {
-      invalid: a.invalid !== undefined,
-      named: new RegExp(`(?<![\\w-]|[\\w-]\\.)${id}(?![\\w-]|\\.[\\w-])`, "u"),
-    };
-  });
-  const invalid = new Set(
-    card.assertions.filter((a) => a.invalid !== undefined).map((a) => a.id),
-  );
-  return entries.filter((entry) => {
-    if (wholeCaseReference.test(entry)) return true;
-    // The digit keeps hyphenated capitals such as READ-ONLY from counting as ids.
-    const references = entry.match(assertionReference) ?? [];
-    if (references.some((id) => /\d/.test(id) && !invalid.has(id))) return true;
-    const named = assertions.filter((a) => a.named.test(entry));
-    return named.length === 0 || named.some((a) => !a.invalid);
-  });
-}
-
 async function readGrade(
   request: Pick<
     ProviderRequest,
@@ -2853,7 +2815,6 @@ function parseLaneOutput(
   lane: string,
   frozen: FrozenInputs,
   subjectModel: string,
-  served: ServedText,
 ): { card: Scorecard; warnings: string[] } {
   try {
     let body: Buffer;
@@ -2871,21 +2832,10 @@ function parseLaneOutput(
       frozen.inventory,
       frozen.assertionTiers,
     );
-    // Keep the historical parser and other consumers unchanged. Reject only
-    // new run/cycle cards, before any chunk or lane can publish a judgment.
-    const blocked = withholdingFeedback(card);
-    if (blocked.length) {
-      throw new BankReviewError(
-        `grade withheld for bank review: ${quoteDiagnostic(blocked.join(" | ").slice(0, 500))}`,
-      );
-    }
-    // After the withholding check: feedback that repeats a flag is carried by
-    // that flag, whether or not its quote holds up.
-    const checked = checkLeakFlags(card, served);
     // Legacy response parsing can remove formatting characters from identifiers.
     return {
-      card: { ...checked.card, ...frozen.identity },
-      warnings: [...output.warnings, ...checked.warnings],
+      card: { ...card, ...frozen.identity },
+      warnings: [...output.warnings],
     };
   } catch (error) {
     const inventory = error instanceof OutputError && error.inventory;

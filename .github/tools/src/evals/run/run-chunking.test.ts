@@ -1198,7 +1198,7 @@ test("negative: a non-reader Codex lane keeps grader.reader undefined and relies
   );
 });
 
-test("a chunk withheld for bank review publishes nothing of its own and lets its sibling finish", async (t) => {
+test("a chunk with advisory unverifiable_assertions publishes and aggregates with its siblings", async (t) => {
   const f = lane(t, "copilot", {
     subScenarioChunkSize: 1,
     chunkConcurrency: 1,
@@ -1220,9 +1220,7 @@ test("a chunk withheld for bank review publishes nothing of its own and lets its
             ],
             ...(i === 1 && {
               bank_feedback: {
-                unverifiable_assertions: [
-                  "UNEXERCISED: S1-A missing initial state.",
-                ],
+                unverifiable_assertions: ["S1-A missing initial state."],
               },
             }),
           }),
@@ -1231,18 +1229,21 @@ test("a chunk withheld for bank review publishes nothing of its own and lets its
     transport,
     staging: plainStaging,
   });
-  assert.equal(kindOf(result.err), FailureKind.Scorecard);
-  assert.match(result.err!.message, /chunk-01.*bank review.*S1-A/);
+  assert.equal(result.err, null, result.err?.message ?? "");
   assert.equal(requests.length, 4);
-  assert.equal(existsSync(f.selection.scorecard!), false);
+  assert.equal(existsSync(f.selection.scorecard!), true);
   assert.equal(
     existsSync(join(f.dir, "chunks", "chunk-01", "copilot.scorecard.json")),
-    false,
+    true,
   );
   assert.equal(
     existsSync(join(f.dir, "chunks", "chunk-02", "copilot.scorecard.json")),
     true,
   );
+  const aggregated = JSON.parse(readFileSync(f.selection.scorecard!, "utf8"));
+  assert.deepEqual(aggregated.bank_feedback?.unverifiable_assertions, [
+    "[chunk-01 s0-s1] S1-A missing initial state.",
+  ]);
 });
 
 test("negative: a chunk failing for a reason other than bank review still stops its siblings", async (t) => {

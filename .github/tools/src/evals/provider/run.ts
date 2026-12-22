@@ -283,6 +283,16 @@ class ProviderTerminalError extends Error {
   }
 }
 
+/** True only for a standalone managed exit, without shutdown or cleanup errors. */
+export function isProviderExit(error: unknown, code: number): boolean {
+  return (
+    error instanceof Error &&
+    error.cause instanceof ProviderTerminalError &&
+    error.cause.signal === null &&
+    error.cause.exitCode === code
+  );
+}
+
 /** Runs one provider turn and finalizes caller streams on every outcome. */
 export async function runProvider(
   request: ProviderRequest,

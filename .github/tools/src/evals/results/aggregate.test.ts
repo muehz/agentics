@@ -1034,7 +1034,7 @@ test("negative: split criterion floor still fails when overall < 4.00 or minScen
   assert.equal(passesRubricBar(4.5, 4.0, {}, []), false);
 });
 
-test("an assertion flagged invalid is neither passed nor failed and holds the lane for bank review", () => {
+test("a historical assertion flagged invalid is left out of counts without overriding the rubric verdict", () => {
   const flagged = card("edge", "codex", uniformScores(5), null, null, true);
   flagged.assertions = [
     { id: "E-1", text: "", passed: true, evidence: "" },
@@ -1054,7 +1054,7 @@ test("an assertion flagged invalid is neither passed nor failed and holds the la
   assert.deepEqual(lane.InvalidAssertions, [
     { Scenario: "edge", ID: "E-3", Reason: "Not shown." },
   ]);
-  assert.equal(lane.Verdict, "bank-review");
+  assert.equal(lane.Verdict, "passing");
   assert.match(laneJSON(lane), /"InvalidAssertions":\[\{"Scenario":"edge"/);
 });
 
