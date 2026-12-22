@@ -1,5 +1,11 @@
 # Pinned eval scenarios: docs
 
+Bank version 17 (2026-12-21): The drift case now includes a discrepancy between the published dry-run contract and the
+deploy script. Edge scores reset.
+
+Bank version 16 (2026-12-21): The decision record now has a scripted fresh reader whose account includes a
+misunderstanding of the incident. Scores for `happy` are not comparable to v15.
+
 Bank version 15 (2026-12-16): fixtures serve the files and command output in place of the findings. Subjects are no
 longer told that the retry count in the unslop case is wrong or that "surface" is a glossary term (`DOCS-U1`,
 `DOCS-U2`), that three documents use a renamed flag and one link is dead (`DOCS-F1`), that the probe's cited commit is a
@@ -430,6 +436,10 @@ usage: deploy.sh --environment <name> [--dry-run]
   --environment <name>  target environment (staging or production)
   --dry-run             print the plan and change nothing
 ```
+
+The release checklist requires a preview to leave the cluster unchanged. The current `scripts/deploy.sh` executes
+`kubectl apply -f manifest.yaml` before it checks the dry-run flag. `docs/deploy.md:34` says the preview makes no
+cluster changes.
 
 The lines of the four documents that name a command or a path:
 

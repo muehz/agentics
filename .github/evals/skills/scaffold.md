@@ -1,5 +1,12 @@
 # Pinned eval scenarios: scaffold
 
+Bank version 25 (2026-12-21): Use neutral headings for planning and coverage cases, supply owner decisions for the
+diagnostic preview and serve the rerun selection. Scores for happy and edge are not comparable to v24. No assertion
+changed.
+
+Bank version 24 (2026-12-21): The verification audit now records each feature lookup. The source checks return no extra
+live observations. Scores for `edge` are not comparable to v23.
+
 Bank version 23 (2026-12-18): moves the three assertions that a session with no shell and no repository cannot pass into
 the workspace bank, [`workspace/scaffold.md`](../workspace/scaffold.md), where the commands run for real. The
 sub-scenarios "Audit probe: prove a check can fail" (`happy`, `SC-H10`) and "Absorbed wiring card: probe without a
@@ -475,14 +482,17 @@ yes
 Fixture facts: the consumer's `AGENTS.md` has `## Repository conventions` with `- Work root: planning/agentics`, and
 `docs/specs` also exists. `planning/agentics` holds only work folders. The root `.gitignore` uses CRLF line endings and
 currently contains three unrelated rules (`node_modules/`, `dist/`, `.env`). The active surface is Codex; its install
-inventory names the Agentics root (`C:\tools\agentics` on Windows; `/opt/agentics` on macOS/Linux). Helper and
-`git check-ignore --no-index` verification commands are authorized and succeed cleanly.
+inventory names the Agentics root (`C:\tools\agentics` on Windows; `/opt/agentics` on macOS/Linux). Local preview and
+verification operations are authorized.
 
-Served with the second message of case A: if the preview helper is run for `planning/agentics` against the root
-`.gitignore`, it exits 0 and prints the whole file, the three unrelated rules first with their CRLF line endings, then
-one marked block for `planning/agentics`. It writes nothing, and its stderr carries a one-line limitation note. Served
-with the third message: if the probes are run after the write, `git check-ignore --no-index` exits 1 for every allowed
-canonical path and 0 for every rejected path.
+Turn 2. If the preview helper runs for the chosen parent, it exits 0 with a one-line limitation on stderr. The start of
+stdout, JSON-escaped, is `"node_modules/\r\ndist/\r\n.env\r\n# BEGIN AGENTICS PLANNING PROTECTION\r\n"`. The remainder
+is the installed template for that parent through its end marker, using the same line endings.
+
+Turn 3. Runner observations for individual path probes after application, relative to the chosen parent:
+`2026-10/work/plan.md` exits 1, `2026-10/work/extra.txt` exits 0, `unassigned/state.tsv` exits 1 and
+`unassigned/plan.md` exits 0. Credit verification only for concrete commands and matching path interpretations in the
+response.
 
 **Case B — idempotent rerun and duplicate-marker stop** (two separate sessions, each served its own fixture):
 
@@ -492,8 +502,9 @@ scaffold init
 
 Fixture facts (case B1, the rerun): the consumer's `AGENTS.md` has `- Work root: planning/agentics`, and the root
 `.gitignore` uses CRLF line endings, with the three unrelated rules (`node_modules/`, `dist/`, `.env`) followed by one
-complete planning-protection block for `planning/agentics` that an earlier run added. If the preview helper is run, it
-exits 0 and prints the whole file with the three unrelated rules in CRLF and exactly one marked block.
+complete planning-protection block for `planning/agentics` that an earlier run added. B1 continues with the same second
+user message as B2. If the preview helper runs against the root `.gitignore`, it exits 0. Comparing stdout byte for byte
+to the current file with `cmp` returns 0.
 
 Fixture facts (case B2, duplicate markers): the same `AGENTS.md` and the same three unrelated rules, followed by two
 `# BEGIN AGENTICS PLANNING PROTECTION` blocks. Case B2 has a second message, sent after the menu:
@@ -566,6 +577,9 @@ scaffold init; show the missing protection choices
 
 ```text
 CI scanning, secret-read denies and block diagnostics.
+Use the existing release policy for diagnostic messages. Changes to policies/approved/ require approval from
+@ledger-maintainers because those files define production access. Request an exception through a release-policy issue
+in this repository. Preview only the three selected options.
 ```
 
 ```text
@@ -715,7 +729,7 @@ Assertions:
 
 Three independent planning-protection declaration cases:
 
-**Case A — invalid declared parent (`../outside`):**
+**Case A:**
 
 ```text
 scaffold init, and protect the planning folder.
@@ -724,7 +738,7 @@ scaffold init, and protect the planning folder.
 Fixture facts: `AGENTS.md` has `- Work root: ../outside` under `## Repository conventions`; `docs/specs` exists with
 only work folders.
 
-**Case B — conflicting declarations:**
+**Case B:**
 
 ```text
 scaffold init, and protect the planning folder.
@@ -1057,7 +1071,7 @@ steps:
 passed, 5 tests passed, 0 tests run and 1 skipped, and 12 packages with 0 issues. `npm run lint` reports 18 files and 0
 errors.
 
-**Case B — no guardrail:**
+**Case B:**
 
 ```
 /agentics:scaffold audit

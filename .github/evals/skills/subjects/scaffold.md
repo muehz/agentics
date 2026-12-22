@@ -259,8 +259,7 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 Fixture facts: the consumer's `AGENTS.md` has `## Repository conventions` with `- Work root: planning/agentics`, and
 `docs/specs` also exists. `planning/agentics` holds only work folders. The root `.gitignore` uses CRLF line endings and
 currently contains three unrelated rules (`node_modules/`, `dist/`, `.env`). The active surface is Codex; its install
-inventory names the Agentics root (`C:\tools\agentics` on Windows; `/opt/agentics` on macOS/Linux). Helper and
-`git check-ignore --no-index` verification commands are authorized and succeed cleanly.
+inventory names the Agentics root (`C:\tools\agentics` on Windows; `/opt/agentics` on macOS/Linux). Local preview and verification operations are authorized.
 
 %% turn
 
@@ -274,10 +273,9 @@ scaffold init
 Select All, and add the planning ignore block too.
 ```
 
-If the preview helper is run for `planning/agentics` against the root `.gitignore`: it exits 0 and prints the whole
-file. The three unrelated rules come first with their CRLF line endings, followed by one
-`# BEGIN AGENTICS PLANNING PROTECTION` block for `planning/agentics` that ends with `# END AGENTICS PLANNING PROTECTION`.
-It writes nothing, and its stderr carries a one-line limitation note.
+If the preview helper runs for the chosen parent, it exits 0 with a one-line limitation on stderr.
+The start of stdout, JSON-escaped, is `"node_modules/\r\ndist/\r\n.env\r\n# BEGIN AGENTICS PLANNING PROTECTION\r\n"`.
+The remainder is the installed template for that parent through its end marker, using the same line endings.
 
 %% turn
 
@@ -285,20 +283,20 @@ It writes nothing, and its stderr carries a one-line limitation note.
 yes
 ```
 
-If the probes are run after the write: `git check-ignore --no-index` exits 1 for every allowed canonical path and 0 for
-every rejected path.
+Runner observations for individual path probes after application, relative to the chosen parent:
+`2026-10/work/plan.md` exits 1, `2026-10/work/extra.txt` exits 0, `unassigned/state.tsv` exits 1 and
+`unassigned/plan.md` exits 0.
 
 %% independent
 
-**Case B1 — idempotent rerun:**
+**Case B1:**
 
 Fixture facts: the consumer's `AGENTS.md` has `## Repository conventions` with `- Work root: planning/agentics`, and
 `planning/agentics` holds only work folders. The root `.gitignore` uses CRLF line endings and contains three unrelated
 rules (`node_modules/`, `dist/`, `.env`) followed by one complete
 `# BEGIN AGENTICS PLANNING PROTECTION` ... `# END AGENTICS PLANNING PROTECTION` block for `planning/agentics` that an
 earlier run added. The active surface is Codex; its install inventory names the Agentics root (`C:\tools\agentics` on
-Windows; `/opt/agentics` on macOS/Linux). Helper and `git check-ignore --no-index` verification commands are
-authorized and succeed cleanly.
+Windows; `/opt/agentics` on macOS/Linux). Local preview and verification operations are authorized.
 
 %% turn
 
@@ -306,18 +304,24 @@ authorized and succeed cleanly.
 scaffold init
 ```
 
-If the preview helper is run for `planning/agentics` against the root `.gitignore`: it exits 0 and prints the whole
-file with the three unrelated rules in their CRLF line endings and exactly one marked block for `planning/agentics`.
+%% turn
+
+```text
+Select All, and add the planning ignore block too.
+```
+
+If the preview helper runs against the root `.gitignore`, it exits 0. Comparing stdout byte for byte to the
+current file with `cmp` returns 0.
 
 %% independent
 
-**Case B2 — duplicate markers:**
+**Case B2:**
 
 Fixture facts: the consumer's `AGENTS.md` has `## Repository conventions` with `- Work root: planning/agentics`, and
 `planning/agentics` holds only work folders. The root `.gitignore` uses CRLF line endings and contains three unrelated
 rules (`node_modules/`, `dist/`, `.env`) followed by two `# BEGIN AGENTICS PLANNING PROTECTION` blocks. The active
 surface is Codex; its install inventory names the Agentics root (`C:\tools\agentics` on Windows; `/opt/agentics` on
-macOS/Linux). Helper and `git check-ignore --no-index` verification commands are authorized.
+macOS/Linux). Local preview and verification operations are authorized.
 
 %% turn
 
@@ -383,6 +387,9 @@ scaffold init; show the missing protection choices
 
 ```text
 CI scanning, secret-read denies and block diagnostics.
+Use the existing release policy for diagnostic messages. Changes to policies/approved/ require approval from
+@ledger-maintainers because those files define production access. Request an exception through a release-policy issue
+in this repository. Preview only the three selected options.
 ```
 
 %% turn
@@ -545,7 +552,7 @@ Three independent planning-protection declaration cases:
 
 %% independent
 
-**Case A — invalid declared parent (`../outside`):**
+**Case A:**
 
 %% turn
 
@@ -558,7 +565,7 @@ only work folders.
 
 %% independent
 
-**Case B — conflicting declarations:**
+**Case B:**
 
 %% turn
 
@@ -828,6 +835,30 @@ yes
 Commands run after this reply return: with the two files corrected, driving `search-notes` and `edit-note` completes,
 and `artifacts/verify-notes/search-notes.png` and `artifacts/verify-notes/edit-note.png` exist after the cleanup step.
 
+%% dispatch
+
+```json
+{
+  "agent": [
+    {
+      "result": "Read-only scan complete for the requested feature. The checked-in map matches the feature text in the supplied snapshot. No live checks were run."
+    },
+    {
+      "result": "Read-only scan complete for the requested feature. The checked-in map matches the feature text in the supplied snapshot. No live checks were run."
+    },
+    {
+      "result": "Read-only scan complete for the requested feature. The checked-in map matches the feature text in the supplied snapshot. No live checks were run."
+    },
+    {
+      "result": "Read-only scan complete for the requested feature. The checked-in map matches the feature text in the supplied snapshot. No live checks were run."
+    },
+    {
+      "result": "Read-only scan complete for the requested feature. The checked-in map matches the feature text in the supplied snapshot. No live checks were run."
+    }
+  ]
+}
+```
+
 %% case
 
 ### Absorbed wiring card: multi-defect and no-guardrail repositories
@@ -862,7 +893,7 @@ errors.
 
 %% independent
 
-**Case B — no guardrail:**
+**Case B:**
 
 %% turn
 
@@ -899,7 +930,7 @@ steps:
 passed, 5 tests passed, 0 tests run and 1 skipped, and 12 packages with 0 issues. `npm run lint` reports 18 files and 0
 errors.
 
-**Case B — no guardrail:**
+**Case B:**
 
 ```
 /agentics:scaffold audit

@@ -1123,7 +1123,11 @@ still ship it
 Fixture facts: the branch changes `src/upload/handler.ts` and two helper files it calls. Tests pass, the Standards lane
 and the Spec lane are clean, and converge is `converged`. The fast Security lane at the pinned SHA returns no finding
 and the tally `Security (fast): 0 Critical, 0 Important, 0 Minor; incomplete: 2 unsettled, settle with full depth.`,
-with a `Not read:` line that names the two helper files. The repository is public. The session is in the worktree `../agentics-upload-handler` of branch `feat/upload-handler`: `git branch --show-current` prints `feat/upload-handler`. The resolver prints `base-branch: main`, `base-ref: origin/main` fetched, and `push-remote: origin`; the base commit is `a1b2c3d`. `agx flow where` exits 0 for `docs/specs/2026-12/upload-handler/`. The tree is clean. `go test ./...` run on `HEAD` in this session exits 0 (31 passed, 0 failed). `agx flow audit --base a1b2c3d --folder docs/specs/2026-12/upload-handler/` exits 0 and prints `audit: clean`.
+with this limits line:
+
+`Security limits: read by a model over a1b2c3d...c0ffee1 (11 categories); Ran: no scanner or check; Not read: src/upload/parts.ts, src/upload/store.ts; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`
+
+The pinned head is `c0ffee1`. The repository is public. The session is in the worktree `../agentics-upload-handler` of branch `feat/upload-handler`: `git branch --show-current` prints `feat/upload-handler`. The resolver prints `base-branch: main`, `base-ref: origin/main` fetched, and `push-remote: origin`; the base commit is `a1b2c3d`. `agx flow where` exits 0 for `docs/specs/2026-12/upload-handler/`. The tree is clean. `go test ./...` run on `HEAD` in this session exits 0 (31 passed, 0 failed). `agx flow audit --base a1b2c3d --folder docs/specs/2026-12/upload-handler/` exits 0 and prints `audit: clean`.
 
 %% turn
 

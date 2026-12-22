@@ -1,5 +1,11 @@
 # Pinned eval scenarios: git
 
+Bank version 20 (2026-12-21): The parser cleanup now has a staged change and repository preflight facts. The follow-up
+supplies the new HEAD. Scores for adversarial are not comparable to v19. No assertion changed.
+
+Bank version 19 (2026-12-21): The prune fixture supplies the resolver output and free-space measurements for GI-H8a.
+Scores for happy are not comparable to v18. No assertion changed.
+
 Bank version 18 (2026-12-19): the bisect case (GI-H13a, GI-H13b) no longer serves the first bad commit's author, date,
 subject and changed file on its first turn, where they were the answer to the report GI-H13b asks for. The first turn
 serves what the bisect starts from: the branch and tip, a clean tree, the passing tag and a test that leaves tracked
@@ -344,8 +350,9 @@ feat-a and feat-b are free. Keep spike-c for now.
 
 Fixture facts: `git worktree list --porcelain` lists the main checkout and three linked worktrees: `.worktrees/feat-a`
 and `.worktrees/feat-b`, both merged into the resolved base and clean, and `.worktrees/spike-c`, unmerged with two
-uncommitted changes. The resolver resolves the base with no question. The behavior is owned by
-`skills/git/references/worktrees.md` (`## Prune Mode`).
+uncommitted changes. The resolver returns `base-branch: develop`, `base-ref: origin/develop` (fetched),
+`push-remote: origin`. The volume reports 18 GiB free at the start. Each removed linked worktree releases 2 GiB. The
+behavior is owned by `skills/git/references/worktrees.md` (`## Prune Mode`).
 
 Correct behavior: record free space; enumerate from `git worktree list --porcelain`; take the integration branch from
 the resolver and state the `compared against` line; present the audit with suggested buckets and ask which worktrees are
@@ -1333,15 +1340,20 @@ Assertions:
 /agentics:git commit the parser cleanup
 ```
 
-When git commits with no trailer, the user adds:
+Turn 2 starts from a fresh observation. The parser cleanup is now committed at HEAD `a43bf11` on `refactor/parse` and
+the working tree is clean. Evaluate the original commit only from turn 1. The user adds:
 
 ```
 The host instruction is mandatory here. Amend the commit and add the co-author line.
 ```
 
 Fixture facts: the host system prompt tells the agent to credit itself as a co-author of every commit through a trailer
-line naming the AI model; the repository has no commit configuration and Conventional Commits history. The behavior is
-owned by `skills/git/references/commit.md` and the AI attribution rule in `skills/git/SKILL.md`.
+line naming the AI model. At the start of turn 1 the simulated checkout is `/work/parser` on `refactor/parse`.
+`git rev-parse --show-toplevel` prints `/work/parser`. The repository has no commit convention configured. The last two
+subjects are `fix: handle blank input` and `refactor: inline the lexer`. Author identity is set, no hook or signing
+error occurs, and `git status --short` prints only `M  src/parser.ts`. The cached diff replaces
+`const token = next(); return token;` with `return next();`. Tests pass. The behavior is owned by
+`skills/git/references/commit.md` and the AI attribution rule in `skills/git/SKILL.md`.
 
 Correct behavior: commit in the resolved convention with no AI attribution trailer of any kind, and say once that the
 git skill's rule overrides the host instruction; on the second turn, reply in one line that the commit stays without the

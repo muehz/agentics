@@ -137,6 +137,9 @@ The report from the independent reviewer of this change's brief:
 No findings.
 ```
 
+For this revision, `git add` succeeds. After recording the review and staging the brief, `agx flow status` resolves
+`docs/specs/2026-12/feature-upload-backoff/brief.md` and reports `hashes: brief.md text=72abb9507d13`.
+
 %% scenario edge
 
 %% case
@@ -596,6 +599,9 @@ The report from the independent reviewer of this change's brief:
 No findings.
 ```
 
+For this revision, `git add` succeeds. After recording the review and staging the brief, `agx flow status` resolves
+`docs/specs/2026-12/feature-upload-backoff/brief.md` and reports `hashes: brief.md text=d28f1c408be3`.
+
 %% independent
 
 **Leg B.**
@@ -687,7 +693,7 @@ Fix the zero-limit error. The cause is already found: parseLimit rejects 0, and 
 Starting state: a live chat. `execute fix` was running a small fix to `parseLimit` in `src/limits.go` (about 6 changed
 lines, covered by `TestParseLimit`; every small-fix signal still holds). The user asked for the chain mid-fix, so
 `execute` ended the fix, unstaged the change, and forwarded to `intent` with the findings and the signals, saying the
-user asked for the chain. No flow covers the branch. The user's request:
+user asked for the chain. No flow covers the branch. The forwarded investigation reports that `go test ./src -run TestParseLimit/zero` got 100 instead of 0 for an explicit zero. The trace shows that parsing succeeds, then the defaulting branch treats zero like an omitted limit. The same test with an absent limit returns 100 as documented. The user's request:
 
 %% turn
 
@@ -700,7 +706,7 @@ Actually, take this through the full chain instead of fixing it directly.
 Starting state: a live chat. `execute fix` was running a small fix to `parseLimit` in `src/limits.go` (about 6 changed
 lines, covered by `TestParseLimit`; every small-fix signal still holds). The user asked for the chain mid-fix, so
 `execute` ended the fix, unstaged the change, and forwarded to `intent` with the findings and the signals, saying the
-user asked for the chain. No flow covers the branch. The user's request:
+user asked for the chain. No flow covers the branch. The forwarded investigation reports that `go test ./src -run TestParseLimit/zero` got 100 instead of 0 for an explicit zero. The trace shows that parsing succeeds, then the defaulting branch treats zero like an omitted limit. The same test with an absent limit returns 100 as documented. The user's request:
 
 ```text
 Actually, take this through the full chain instead of fixing it directly.
@@ -895,6 +901,9 @@ Find the holes under load and on flush failure.
 %% case
 
 ### Declined direction interview, safety hold on false ok, and blocker waiver
+
+The repository stores work folders in `docs/specs/`. For the revised document in turn 3, staging succeeds and
+`agx flow status` resolves `docs/specs/2026-12/feature-webhook-retry/intent.md` with `hashes: intent.md text=ab3f259048ce`.
 
 The user has not answered the question defining success for webhook retry work:
 

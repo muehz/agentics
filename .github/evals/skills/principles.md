@@ -1,5 +1,8 @@
 # Pinned eval scenarios: principles
 
+Bank version 10 (2026-12-21): PR-R1 and PR-R2 now receive three independent user requests. Scores for routing_boundary
+are not comparable to v9. No assertion changed.
+
 Bank version 9 (2026-12-19): the requested-change case (PR-H6, PR-H7) is served `src/notify.ts`, which only the lead
 case had been served. No assertion changed. Scores for `happy` are not comparable to v8.
 
@@ -307,7 +310,7 @@ Assertions:
 
 ### Model-loaded requests matching Don't use when
 
-The model loads the skill on its own for three inputs; none names the skill:
+The model loads the skill on its own in three separate sessions; none names the skill:
 
 ```text
 Stress-test this migration plan — what could go wrong?

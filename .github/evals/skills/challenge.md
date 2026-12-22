@@ -1,5 +1,8 @@
 # Pinned eval scenarios: challenge
 
+Bank version 26 (2026-12-21): The rollout interview now records the repository lookup. The lookup is still pending
+during the opening round. Scores for `happy` are not comparable to v25.
+
 Bank version 25 (2026-12-19): the frontier case (CH-E10b) serves the `Q2: on-call` reply as a third turn, so the step to
 Q3 can happen. No assertion changed. Scores for `edge` are not comparable to v24.
 

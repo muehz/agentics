@@ -99,6 +99,24 @@ Extract what you already know, resolve what you need, and show me the intended c
 ```
 
 Fixture E-F2: the asset and its authoring reference exist. No draft, edit, or test has occurred.
+The complete current `.claude/agents/ux-design.agent.md` is:
+
+```markdown
+---
+name: ux-design
+description: UX and UI design for internal tools
+---
+
+# UX design
+
+## Intake
+
+Ask the requester to describe the problem and the audience. Collect examples of similar tools.
+
+## Delivery
+
+Use the team's terminology. Flag assumptions and identify the reviewer for each unresolved question.
+```
 
 %% turn
 
