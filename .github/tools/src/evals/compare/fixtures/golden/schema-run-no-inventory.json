@@ -15,12 +15,6 @@
             "pattern": "\\S",
             "type": "string"
           },
-          "invalid": {
-            "type": "string"
-          },
-          "leaked_text": {
-            "type": "string"
-          },
           "passed": {
             "type": "boolean"
           },
@@ -34,8 +28,6 @@
           "id",
           "text",
           "passed",
-          "invalid",
-          "leaked_text",
           "evidence"
         ],
         "type": "object"

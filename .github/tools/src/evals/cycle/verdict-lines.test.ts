@@ -479,12 +479,12 @@ test("tiered assertion summaries print on an indented line under each tiered lan
   );
 });
 
-test("a lane held for bank review reads incomplete and lists each flagged assertion on one line", () => {
+test("historical InvalidAssertions print as advisory lines without changing the lane verdict", () => {
   const text = verdictText(
     input({
       lanes: [
         lane({
-          Verdict: "bank-review",
+          Verdict: "passing",
           InvalidAssertions: [
             { Scenario: "happy", ID: "H-2", Reason: "Never shown." },
             { Scenario: "edge", ID: "E-3", Reason: "Answer\nleaked." },
@@ -496,7 +496,7 @@ test("a lane held for bank review reads incomplete and lists each flagged assert
   );
   assert.equal(
     text.head,
-    "bank: intent structurally valid\ncards: 4/4 present\ncopilot/m: incomplete\n" +
+    "bank: intent structurally valid\ncards: 4/4 present\ncopilot/m: passing\n" +
       "  happy: bank review: H-2: Never shown.\n" +
       "  edge: bank review: E-3: Answer leaked.\n",
   );

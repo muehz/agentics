@@ -285,6 +285,11 @@ naming the exact mismatch and required assertion IDs. Grade streams use `<lane>.
 A subject failure (in any session or turn) ends the lane before later sessions and grading, and a grader failure leaves
 no scorecard. Queue retries restart the whole cycle attempt.
 
+Claude grading also gets one retry when the CLI exits 1 with a single structured-output exhaustion result
+(`error_max_structured_output_retries` with terminal reason `structured_output_retry_exhausted`). The engine retains the
+failed streams and usage and reuses the same subject evidence. All grader retries share the original time budget and the
+three-attempt limit. Other process errors do not qualify for this retry.
+
 ### Turn evidence and bank review
 
 The grader's private `_eval/subject-turns.json` records what each subject session in this lane or chunk was sent. Each
@@ -430,12 +435,11 @@ block, the results the case's calls are answered with:
   a scripted result is the bank's text and not a subagent's work, and credit goes only to what the subject did with the
   tools. A case that opted in and made no call still gets the file. Each result served is also on its turn in
   `_eval/subject-turns.json`.
-- **Leaks and unexercised variants.** A scripted result is served text. `evals audit --skill <name>` prints each one
-  under its case as `Agent tool result <n>` or `ScheduleWakeup tool result <n>`, and prints a `Workspace:` scenario's
-  results from `.github/evals/workspace/<name>.md` under `<scenario>, workspace`, so a verdict that hands the subject
-  the answer is read like any other served text, and a grader's `LEAKED` flag that quotes a result is checked against
-  the results the subject was given, as it is for a turn. A result the subject never asked for is not served and cannot
-  leak. A call the subject never made leaves the assertion for the grader to fail, which is the point.
+- **Bank review.** A scripted result is served text. `evals audit --skill <name>` prints each one under its case as
+  `Agent tool result <n>` or `ScheduleWakeup tool result <n>`, and prints a `Workspace:` scenario's results from
+  `.github/evals/workspace/<name>.md` under `<scenario>, workspace`, so scripted verdicts can be reviewed offline before
+  running. A result the subject never asked for is not served. A call the subject never made leaves the assertion for
+  the grader to fail, which is the point.
 - **Lanes.** Claude only. Codex, Copilot and Antigravity are refused with a message instead of running without the
   tools. A case cannot opt in beside declared `Artifacts:`. A read-only subject and a container `Workspace:` subject
   take it, and both are exercised end to end. The host-sandbox `Workspace:` subject (Linux and macOS) is wired the same
@@ -488,42 +492,15 @@ subject’s copies of the packet prompt omit the category description, and its p
 repeats it. Arbitrary prose can still disclose answers. Review each rendered turn before running a new bank.
 
 Give each required variant a visible request and all prerequisite facts in time, using a separate case and prompt fence
-where appropriate. A variant described only in the answer key is unexercised.
+where appropriate.
 
-A grader that cannot fairly judge an assertion, because its prerequisite was never shown or the subject was shown the
-answer, sets that assertion's `invalid` to `UNEXERCISED` or `LEAKED` with the turn and reason. The engine publishes the
-card and keeps every other grade. A scorecard assertion with `invalid` has `passed: false`, and it counts as neither
-passed nor failed. A lane with any such assertion gets the verdict `bank-review` and classifies `incomplete`, so it
-cannot be stamped and `decide` asks for another run. `cycle` and `aggregate` list each one with its scenario and reason.
-A grader cannot mark invalid an assertion whose deterministic workspace check failed.
-
-The grader has the answer key next to the served turns, so the engine checks each leak flag before accepting it. A
-grader that flags a leak copies the disclosing text into the assertion's `leaked_text` and still judges `passed`. A flag
-is a leak flag when its reason starts with `LEAK` or it quotes text, unless the reason also says `UNEXERCISED`. The
-engine searches each `bank` string in `subject-turns.json` for the quote, ignoring case, line wrapping, Markdown markers
-and quote or dash style. An ellipsis splits the quote into passages that must appear in order within one turn.
-
-| Leak flag                                       | Result                                                                                                                 |
-| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| The quote is in a served turn                   | The assertion stays invalid.                                                                                           |
-| The quote is in no served turn                  | The flag is discarded. The grader's `passed` counts, the reason moves to `rejected_leak`, and the lane gets a warning. |
-| There is no quote, or it has no letter or digit | The assertion stays invalid, and its reason ends `[leak not checked: the grader quoted no text]`.                      |
-| The subject ran in a workspace                  | The assertion stays invalid with a `[leak not checked: …]` reason, because the subject could read more than the turns. |
-| No served turns were recorded                   | The assertion stays invalid with a `[leak not checked: …]` reason.                                                     |
-
-The check establishes that the quoted text was served. Whether that text gives the answer away is still the grader's
-judgment, and a paraphrase of served text is discarded like any other text that was not served. `run` and `cycle` print
-the warning for a discarded flag, and the scorecard keeps `leaked_text` and `rejected_leak` on the assertion.
-
-`bank_feedback.unverifiable_assertions` is for a problem that makes the whole case ungradable or that no listed
-assertion covers. An entry withholds the whole affected grade unless it names only assertions marked invalid and makes
-no claim about the whole case. A withheld grade is a non-retryable `scorecard` failure for bank review. On a chunked
-scenario the other chunks still run and retain their evidence, but the category receives no aggregate.
-
-The engine relies on the grader to flag these conditions, and does not check `UNEXERCISED` flags. Suggestions for future
-coverage go in `uncovered_outcomes`. An omitted answer to a visible request remains a subject error. Check a failed
-prerequisite separately from the follow-up that depended on it. State explicitly whether “one line” also limits
-explanation.
+Graders grade every assertion as passed or failed against the served turns and evidence. Suspected bank problems go in
+`bank_feedback.unverifiable_assertions`, and suggestions for future coverage go in `bank_feedback.uncovered_outcomes`.
+All `bank_feedback` fields are advisory for offline bank review: they never withhold a scorecard, cancel sibling chunks,
+or classify a lane `incomplete`. Historical scorecards containing per-assertion `invalid`, `leaked_text`, or
+`rejected_leak` fields remain readable; `aggregate` and `cycle` still list any historical `InvalidAssertions` for
+inspection without overriding the lane's rubric verdict (`passing` or `needs-revision`). An omitted answer to a visible
+request remains a subject error. State explicitly whether “one line” also limits explanation.
 
 Graders should give a cited reason for each criterion in `evidence`. Where the rubric lacks middle anchors, a 3 for
 `output_quality` means a substantive repair is needed before use, and a 4 means the result is usable with at most minor

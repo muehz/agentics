@@ -130,11 +130,9 @@ export function runScorecardSchema(
         id,
         text,
         passed: { type: "boolean" },
-        invalid: { type: "string" },
-        leaked_text: { type: "string" },
         evidence: nonblank,
       },
-      ["id", "text", "passed", "invalid", "leaked_text", "evidence"],
+      ["id", "text", "passed", "evidence"],
     );
   const assertions: SchemaNode = {
     type: "array",

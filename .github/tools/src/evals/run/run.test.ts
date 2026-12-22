@@ -1854,8 +1854,8 @@ test("chunked scenario fails with timeout at per-chunk publication handoff when 
   assert.ok(hasFailureRecord(f));
 });
 
-test("cross-provider agy grades captured artifacts read-only and withholds unverifiable or compacted results", async (t) => {
-  for (const mode of ["ok", "compacted", "withheld", "truncated-page"]) {
+test("cross-provider agy grades captured artifacts read-only, keeps advisory bank feedback, and fails on compaction or truncation", async (t) => {
+  for (const mode of ["ok", "advisory", "compacted", "truncated-page"]) {
     const f = capturedLane(t);
     Object.assign(f.selection, {
       graderProvider: "agy",
@@ -1896,7 +1896,7 @@ test("cross-provider agy grades captured artifacts read-only and withholds unver
         writeFileSync(req.reader!.log.path, completeLog);
       const body = passedClaim(
         "agy",
-        mode === "withheld"
+        mode === "advisory"
           ? { bank_feedback: { unverifiable_assertions: ["CHECK-1"] } }
           : {},
       );
@@ -1910,9 +1910,14 @@ test("cross-provider agy grades captured artifacts read-only and withholds unver
       0n,
       transport.deps,
     );
-    if (mode === "ok") {
+    if (mode === "ok" || mode === "advisory") {
       assert.equal(result.err, null, result.err?.message ?? "");
       assert.equal(f.published[0]!.card.grading?.grader.provider, "agy");
+      if (mode === "advisory")
+        assert.deepEqual(
+          f.published[0]!.card.bankFeedback?.unverifiableAssertions,
+          ["CHECK-1"],
+        );
     } else {
       assert.equal(f.published.length, 0);
       assert.equal(failureRecord(f).grader_provider, "agy");
@@ -1920,13 +1925,9 @@ test("cross-provider agy grades captured artifacts read-only and withholds unver
         kindOf(result.err),
         mode === "compacted"
           ? FailureKind.Truncated
-          : mode === "withheld"
-            ? FailureKind.Scorecard
-            : FailureKind.IncompleteRead,
+          : FailureKind.IncompleteRead,
         result.err?.message,
       );
-      if (mode === "withheld")
-        assert.match(result.err!.message, /withheld for bank review/);
     }
   }
 });
@@ -2026,3 +2027,114 @@ test("cross-provider chunked and multi-turn lanes preserve per-call inputs and j
     assert.equal(card.assertions.length, chunked ? 3 : 1);
   }
 });
+
+for (const scenario of [
+  "recover",
+  "repeat",
+  "subject",
+  "other subtype",
+  "other exit",
+  "other reason",
+  "rate limit",
+] as const) {
+  test(`Claude structured output exhaustion: ${scenario}`, async (t) => {
+    const f = lane(t, "claude");
+    const counts = {
+      usage: { input_tokens: 2, cache_read_input_tokens: 3, output_tokens: 4 },
+      num_turns: 1,
+    };
+    const evidence: string[] = [];
+    const failed = JSON.stringify({
+      type: "result",
+      is_error: true,
+      subtype:
+        scenario === "other subtype"
+          ? "error_during_execution"
+          : "error_max_structured_output_retries",
+      terminal_reason:
+        scenario === "other reason"
+          ? "max_turns"
+          : "structured_output_retry_exhausted",
+      errors: [
+        scenario === "recover"
+          ? "Failed to provide valid structured output after 5 attempts — last StructuredOutput error: root: must have required property 'top_fix'"
+          : "Failed to provide valid structured output after 5 attempts — last StructuredOutput error: malformed JSON",
+      ],
+      ...counts,
+    });
+    const transport = managed((req, spec, index) => {
+      if (index > 0)
+        evidence.push(
+          readFileSync(join(spec.cwd, "_eval", "subject-response.txt"), "utf8"),
+        );
+      if (
+        index === (scenario === "subject" ? 0 : 1) ||
+        (scenario === "repeat" && index > 1)
+      ) {
+        writeSync(req.stdout.fd, failed);
+        if (scenario === "rate limit")
+          writeSync(req.stderr.fd, "HTTP 429 Too Many Requests");
+        return scenario === "other exit" ? 2 : 1;
+      }
+      const body = encodeVendorOutput(
+        req.lane,
+        index === 0 ? "subject response" : cardBody("claude"),
+        spec.args,
+      );
+      writeSync(
+        req.stdout.fd,
+        JSON.stringify({ ...JSON.parse(body.toString()), ...counts }),
+      );
+    });
+    const result = await within(
+      live(),
+      f.selection,
+      sourcePacket(f.dir),
+      plainPrompt,
+      0n,
+      transport.deps,
+    );
+    if (scenario === "recover") {
+      assert.equal(result.err, null, result.err?.message);
+      assert.deepEqual(f.published[0]!.card.observedUsage?.grader, {
+        input_tokens: 10n,
+        output_tokens: 8n,
+        tokens: 18n,
+        turns: 2n,
+      });
+      assert.ok(
+        result.warnings.includes(
+          "grader: retried once after Claude structured output exhaustion",
+        ),
+      );
+    } else {
+      assert.equal(
+        kindOf(result.err),
+        scenario === "rate limit" ? FailureKind.Transport : FailureKind.Process,
+      );
+      assert.equal(f.published.length, 0);
+    }
+    const retry = scenario === "recover" || scenario === "repeat";
+    assert.equal(
+      transport.requests.length,
+      retry ? 3 : scenario === "subject" ? 1 : 2,
+    );
+    if (retry) {
+      assert.deepEqual(evidence, ["subject response", "subject response"]);
+      assert.equal(
+        readFileSync(join(f.dir, "claude.grader.stdout.txt"), "utf8"),
+        failed,
+      );
+      assert.equal(
+        transport.requests[1]!.jsonSchema,
+        transport.requests[2]!.jsonSchema,
+      );
+      assert.ok(transport.requests[1]!.jsonSchema);
+      assert.equal(
+        readFileSync(join(f.dir, "claude.grader.retry.stdout.txt"), "utf8") ===
+          failed,
+        scenario === "repeat",
+      );
+    }
+  });
+}

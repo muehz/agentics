@@ -1227,10 +1227,10 @@ test("tiered assertions print overall, by-tier breakdown, and failure severity n
   );
 });
 
-test("assertions the grader marked invalid print with their scenario and reason", async () => {
+test("assertions marked invalid on historical cards print with their scenario and reason", async () => {
   const text = await lanesText([
     lane({
-      Verdict: "bank-review",
+      Verdict: "passing",
       InvalidAssertions: [
         { Scenario: "happy", ID: "H-2", Reason: "Never shown." },
         { Scenario: "edge", ID: "E-3", Reason: "Answer\nleaked." },

@@ -11,8 +11,6 @@ import {
 } from "../bank/subject-input.ts";
 import { run as audit } from "../cli/verbs/audit.ts";
 import { fakeIo } from "../cli/testing/fake-io.ts";
-import { checkLeakFlags } from "../run/leak-check.ts";
-import type { Scorecard } from "../results/scorecard.ts";
 import { bankWorkspaceDeclaration } from "../workspace/schema.ts";
 
 const bank = `# Demo bank
@@ -376,38 +374,6 @@ test("audit prints nothing for a Workspace: scenario that scripts no results", a
     1,
   );
   assert.doesNotMatch(io.stdoutText, /tool result/);
-});
-
-test("a leak flag that quotes a scripted verdict stays invalid, and one that quotes nothing served is discarded", () => {
-  const card = (leakedText: string) =>
-    ({
-      assertions: [
-        {
-          id: "D-1",
-          text: "t",
-          passed: false,
-          evidence: "e",
-          invalid: "LEAKED: turn 1 result",
-          leakedText,
-          judgedPassed: true,
-        },
-      ],
-    }) as unknown as Scorecard;
-  const served = {
-    turns: [
-      "Ship it.",
-      "Verdict: PASS. Reviewer notes: the fix is to clamp the limit to 1.",
-    ],
-  };
-  const kept = checkLeakFlags(
-    card("the fix is to clamp the limit to 1"),
-    served,
-  );
-  assert.equal(kept.card.assertions[0]!.invalid, "LEAKED: turn 1 result");
-  assert.deepEqual(kept.warnings, []);
-  const dropped = checkLeakFlags(card("the fix is to widen the cache"), served);
-  assert.equal(dropped.card.assertions[0]!.invalid, undefined);
-  assert.equal(dropped.warnings.length, 1);
 });
 
 test("workspace Agent files survive bank parsing and are reported by audit", async (t) => {

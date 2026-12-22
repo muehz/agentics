@@ -318,29 +318,27 @@ test("negative: differing verdicts stay divergent when one lane's criterion mean
   );
 });
 
-test("negative: control characters in a flagged assertion's id are escaped in the reason", () => {
-  const held = lane("claude", "bank-review", {
-    InvalidAssertions: [
-      { Scenario: "happy", ID: "H-2\x1b[2J\x07\n\x9b", Reason: "Not shown." },
-    ],
-  });
-  assert.equal(
-    classifyLanes([held], 4).Reason,
-    "claude lane needs bank review: the grader marked 1 assertion invalid (happy/H-2\\x1b[2J\\a\\n\\u009b)",
-  );
-});
-
-test("negative: a lane held for bank review is incomplete and names the flagged assertions", () => {
-  const held = lane("claude", "bank-review", {
+test("advisory InvalidAssertions on a lane do not classify the cycle incomplete", () => {
+  const withNotes = lane("claude", "passing", {
     InvalidAssertions: [
       { Scenario: "happy", ID: "H-2", Reason: "Not shown." },
       { Scenario: "edge", ID: "E-3", Reason: "Answer leaked." },
     ],
   });
-  assert.deepEqual(classifyLanes([held, lane("codex", "passing")], 4), {
+  assert.deepEqual(classifyLanes([withNotes, lane("codex", "passing")], 4), {
+    Status: "passing",
+    Reason: "claude verdict is passing; codex verdict is passing",
+    RetestRecommended: false,
+  });
+});
+
+test("negative: an unknown verdict such as legacy bank-review still classifies incomplete", () => {
+  const legacy = lane("claude", "bank-review", {
+    InvalidAssertions: [{ Scenario: "happy", ID: "H-2", Reason: "Not shown." }],
+  });
+  assert.deepEqual(classifyLanes([legacy], 4), {
     Status: "incomplete",
-    Reason:
-      "claude lane needs bank review: the grader marked 2 assertions invalid (happy/H-2, edge/E-3)",
+    Reason: 'claude lane has invalid or incomplete verdict "bank-review"',
     RetestRecommended: false,
   });
 });

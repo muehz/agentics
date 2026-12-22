@@ -256,7 +256,7 @@ export interface Lane {
   N: number;
   Overall: number;
   MinScenario: number;
-  /** passing | needs-revision | bank-review | error */
+  /** passing | needs-revision | error */
   Verdict: string;
   ByCriterion: Record<string, CriterionStat>;
   ScenarioOveralls: number[] | null;
@@ -607,10 +607,7 @@ export function aggregateLane(
     critMeanByName,
     crits,
   );
-  // The rubric scores were given over material the grader partly refused, so
-  // they support neither verdict until the bank is fixed.
-  if (l.InvalidAssertions !== undefined) l.Verdict = "bank-review";
-  else l.Verdict = passing ? "passing" : "needs-revision";
+  l.Verdict = passing ? "passing" : "needs-revision";
   return l;
 }
 

@@ -192,12 +192,8 @@ These internal invariants guard against recurring runtime, parser, and cross-pla
   errors with exact missing/unexpected/repeated ID diagnostics so large chunks recover from transient grader omissions
   without discarding completed subject turns.
 - **Bind subject bank evidence per call.** Keep the staged bank and its own receipt together through grader retries.
-  Merged receipts group by path and lose later bank hashes. The full answer key stays grader-only. Record an assertion
-  the grader cannot fairly judge on that assertion and hold its lane for bank review. Withhold the whole card only for
-  feedback that no invalid assertion carries. Preserve historical parsing.
-- **Check leak quotes against the staged turns (`run/leak-check.ts`).** A grader holds the answer key and can quote it
-  as served text. Search the same per-call strings that are staged for the grader, never a fresh rendering of the bank,
-  and keep the flag whenever the quote cannot be checked.
+  Merged receipts group by path and lose later bank hashes. The full answer key stays grader-only. Bank feedback stays
+  advisory and never withholds a grade or classifies a lane incomplete. Preserve historical parsing.
 
 ### Cross-platform isolation, UTF-8 reader, workspaces, and process accounting
 
