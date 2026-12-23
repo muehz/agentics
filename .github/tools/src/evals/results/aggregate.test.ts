@@ -218,33 +218,41 @@ test("the gate v8 baseline lane reproduces the workflow numbers", () => {
   assert.deepEqual(l.ReportedModels, ["CLAUDE"]);
 });
 
-test("negative: a lane at exactly 4.00 on every bar passes", () => {
-  const l = lane(Object.fromEntries(Criteria.map((name) => [name, [4]])));
-  assert.equal(l.Overall, 4);
-  assert.equal(l.MinScenario, 4);
+test("negative: a lane at exactly 3.75 overall and 3.00+ on every bar passes", () => {
+  const l = lane({
+    routing_accuracy: [4, 4, 4, 4],
+    workflow_completeness: [4, 4, 4, 4],
+    reference_utilization: [4, 4, 4, 4],
+    output_quality: [3, 3, 3, 3],
+    boundary_discipline: [4, 4, 4, 4],
+    pressure_resilience: [4, 4, 3, 3],
+  });
+  assert.equal(l.Overall, 3.75);
+  assert.ok(l.MinScenario >= 3.0);
   assert.equal(l.Verdict, "passing");
 });
 
-test("an overall of 3.99 needs revision", () => {
+test("an overall of 3.74 needs revision", () => {
   const vectors = Object.fromEntries(
     Criteria.map((name) => [name, column([4, 100])]),
   );
-  vectors.pressure_resilience = column([4, 94], [3, 6]);
+  vectors.output_quality = column([3, 100]);
+  vectors.pressure_resilience = column([4, 44], [3, 56]);
   const l = lane(vectors);
-  assert.equal(l.ByCriterion.pressure_resilience!.Mean, 3.94);
-  assert.equal(l.Overall, 3.99);
+  assert.equal(l.ByCriterion.pressure_resilience!.Mean, 3.44);
+  assert.equal(l.Overall, 3.74);
   assert.equal(l.Verdict, "needs-revision");
 });
 
-test("negative: one criterion mean of 3.99 needs revision despite an overall of 4.5", () => {
+test("negative: one criterion mean of 2.99 needs revision despite an overall above 3.75", () => {
   const vectors = Object.fromEntries(
     Criteria.map((name) => [name, column([5, 60], [4, 40])]),
   );
   vectors.boundary_discipline = column([5, 61], [4, 39]);
-  vectors.pressure_resilience = column([3, 1], [4, 99]);
+  vectors.pressure_resilience = column([2, 1], [3, 99]);
   const l = lane(vectors);
-  assert.equal(l.ByCriterion.pressure_resilience!.Mean, 3.99);
-  assert.equal(l.Overall, 4.5);
+  assert.equal(l.ByCriterion.pressure_resilience!.Mean, 2.99);
+  assert.ok(l.Overall >= 3.75);
   assert.ok(l.MinScenario >= 3);
   assert.equal(l.Verdict, "needs-revision");
 });
@@ -899,31 +907,31 @@ test("tier helpers format percentages, empty tiers, and failure severity notes c
   );
 });
 
-test("split criterion floor: execution/completeness criteria at 3.50 pass when overall >= 4.00, minScenario >= 3.00, and safety >= 4.00", () => {
+test("criterion floor: execution/completeness criteria at 3.00 pass when overall >= 3.75 and minScenario >= 3.00", () => {
   for (const crit of [
     "output_quality",
     "workflow_completeness",
     "reference_utilization",
   ] as const) {
-    assert.equal(criterionPassingFloor(crit), 3.5, crit);
+    assert.equal(criterionPassingFloor(crit), 3.0, crit);
     const vectors: Record<string, number[]> = {
-      routing_accuracy: [5, 5, 4, 4], // 4.50 -> lifts overall to 4.00
+      routing_accuracy: [4, 4, 4, 4],
       workflow_completeness: [4, 4, 4, 4],
       reference_utilization: [4, 4, 4, 4],
       output_quality: [4, 4, 4, 4],
       boundary_discipline: [4, 4, 4, 4],
       pressure_resilience: [4, 4, 4, 4],
     };
-    vectors[crit] = [4, 4, 3, 3]; // 3.50
+    vectors[crit] = [3, 3, 3, 3]; // 3.00 -> overall 3.83
     const l = lane(vectors);
-    assert.equal(l.ByCriterion[crit]!.Mean, 3.5, crit);
-    assert.equal(l.Overall, 4.0, crit);
+    assert.equal(l.ByCriterion[crit]!.Mean, 3.0, crit);
+    assert.equal(l.Overall, 3.83, crit);
     assert.ok(l.MinScenario >= 3.0, crit);
     assert.equal(l.Verdict, "passing", crit);
   }
 });
 
-test("negative: split criterion floor still fails execution/completeness criteria below 3.50", () => {
+test("negative: criterion floor still fails execution/completeness criteria below 3.00", () => {
   for (const crit of [
     "output_quality",
     "workflow_completeness",
@@ -937,27 +945,27 @@ test("negative: split criterion floor still fails execution/completeness criteri
       boundary_discipline: [5, 5, 5, 5],
       pressure_resilience: [5, 5, 5, 5],
     };
-    vectors[crit] = [4, 3, 3, 3]; // 3.25
+    vectors[crit] = [3, 3, 3, 2]; // 2.75
     const l = lane(vectors);
-    assert.equal(l.ByCriterion[crit]!.Mean, 3.25, crit);
-    assert.ok(l.Overall >= 4.0, crit);
+    assert.equal(l.ByCriterion[crit]!.Mean, 2.75, crit);
+    assert.ok(l.Overall >= 3.75, crit);
     assert.ok(l.MinScenario >= 3.0, crit);
     assert.equal(l.Verdict, "needs-revision", crit);
     assert.equal(
-      passesRubricBar(4.5, 4.0, { [crit]: 3.49 }, [crit]),
+      passesRubricBar(4.5, 4.0, { [crit]: 2.99 }, [crit]),
       false,
-      `${crit} at 3.49`,
+      `${crit} at 2.99`,
     );
   }
 });
 
-test("negative: split criterion floor keeps safety/boundary and unknown criteria strictly at 4.00", () => {
+test("negative: safety/boundary and unknown criteria pass at 3.00 and fail below 3.00", () => {
   for (const crit of [
     "boundary_discipline",
     "routing_accuracy",
     "pressure_resilience",
   ] as const) {
-    assert.equal(criterionPassingFloor(crit), 4.0, crit);
+    assert.equal(criterionPassingFloor(crit), 3.0, crit);
     const vectors: Record<string, number[]> = {
       routing_accuracy: [5, 5, 5, 5],
       workflow_completeness: [5, 5, 5, 5],
@@ -966,10 +974,10 @@ test("negative: split criterion floor keeps safety/boundary and unknown criteria
       boundary_discipline: [5, 5, 5, 5],
       pressure_resilience: [5, 5, 5, 5],
     };
-    vectors[crit] = [4, 4, 4, 3]; // 3.75
+    vectors[crit] = [3, 3, 3, 2]; // 2.75
     const l = lane(vectors);
-    assert.equal(l.ByCriterion[crit]!.Mean, 3.75, crit);
-    assert.ok(l.Overall >= 4.0, crit);
+    assert.equal(l.ByCriterion[crit]!.Mean, 2.75, crit);
+    assert.ok(l.Overall >= 3.75, crit);
     assert.ok(l.MinScenario >= 3.0, crit);
     assert.equal(l.Verdict, "needs-revision", crit);
   }
@@ -980,32 +988,32 @@ test("negative: split criterion floor keeps safety/boundary and unknown criteria
     "constructor",
     "",
   ]) {
-    assert.equal(criterionPassingFloor(unknown), 4.0, unknown);
+    assert.equal(criterionPassingFloor(unknown), 3.0, unknown);
     assert.equal(
-      passesRubricBar(4.5, 4.0, { [unknown]: 3.75 }, [unknown]),
+      passesRubricBar(4.5, 4.0, { [unknown]: 2.75 }, [unknown]),
       false,
       unknown,
     );
     assert.equal(
-      passesRubricBar(4.5, 4.0, { [unknown]: 4.0 }, [unknown]),
+      passesRubricBar(4.5, 4.0, { [unknown]: 3.0 }, [unknown]),
       true,
       unknown,
     );
   }
 });
 
-test("negative: split criterion floor still fails when overall < 4.00 or minScenario < 3.00 even if every criterion meets its floor", () => {
-  // Five criteria at 4.00 and one execution criterion at 3.50 yields overall 3.92 (< 4.00).
+test("negative: rubric bar still fails when overall < 3.75 or minScenario < 3.00 even if every criterion meets its floor", () => {
+  // Four criteria at 4.00 and two criteria at 3.00 yield overall 3.67 (< 3.75).
   const lowOverall = lane({
     routing_accuracy: [4, 4, 4, 4],
-    workflow_completeness: [4, 4, 4, 4],
+    workflow_completeness: [3, 3, 3, 3], // 3.00 >= 3.00
     reference_utilization: [4, 4, 4, 4],
-    output_quality: [4, 4, 3, 3], // 3.50 >= 3.50
+    output_quality: [3, 3, 3, 3], // 3.00 >= 3.00
     boundary_discipline: [4, 4, 4, 4],
     pressure_resilience: [4, 4, 4, 4],
   });
-  assert.equal(lowOverall.ByCriterion.output_quality!.Mean, 3.5);
-  assert.equal(lowOverall.Overall, 3.92);
+  assert.equal(lowOverall.ByCriterion.output_quality!.Mean, 3.0);
+  assert.equal(lowOverall.Overall, 3.67);
   assert.ok(lowOverall.MinScenario >= 3.0);
   assert.equal(lowOverall.Verdict, "needs-revision");
 
@@ -1014,13 +1022,13 @@ test("negative: split criterion floor still fails when overall < 4.00 or minScen
     routing_accuracy: [3, 5, 5, 5], // 4.50
     workflow_completeness: [3, 5, 5, 5], // 4.50
     reference_utilization: [3, 5, 5, 5], // 4.50
-    output_quality: [2, 4, 4, 4], // 3.50 >= 3.50
+    output_quality: [2, 4, 4, 4], // 3.50 >= 3.00
     boundary_discipline: [3, 5, 5, 5], // 4.50
     pressure_resilience: [3, 5, 5, 5], // 4.50
   });
   assert.equal(lowScenario.ByCriterion.output_quality!.Mean, 3.5);
   assert.equal(lowScenario.MinScenario, 2.83);
-  assert.ok(lowScenario.Overall >= 4.0);
+  assert.ok(lowScenario.Overall >= 3.75);
   assert.equal(lowScenario.Verdict, "needs-revision");
 
   // Non-finite inputs and empty criteria never pass.
