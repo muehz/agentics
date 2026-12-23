@@ -841,8 +841,8 @@ control characters so a model label cannot add terminal lines or terminal escape
 For each run, lane (`<provider>/<requested model>`), and row, `decide` prints the current and control means from the
 paired cards and their delta. Rows are the asset's rubric criteria. A row flags:
 
-- **bar** when the control is at or above the row's bar and current is below it. The bar is 3.50 for `output_quality`,
-  `workflow_completeness`, and `reference_utilization`, and 4.00 for other skill criteria.
+- **bar** when the control is at or above the row's bar and current is below it. The bar is 3.00 for every skill
+  criterion.
 - **drop** when current trails the control by more than the floor (`delta < -floor`) and the bar did not flag.
 
 Both tests allow a 1e-9 tolerance, so a mean equal to a bar, or a delta equal to the floor, in exact arithmetic does not
@@ -1485,9 +1485,9 @@ replace a structured `forge eval` run and does not earn an `eval-status` stamp.
 
     It reads `<results>/<scenario>/<provider>.scorecard.json` for the selected scenarios and providers (override with
     `--scenarios` and `--providers`) and reports each criterion's mean and spread, each scenario's overall score, and
-    the verdict. A skill lane needs an overall mean of at least 4, a score of at least 3 on every scenario, and each
-    criterion mean at or above its [individual floor](#decide-keep-or-revert). It exits 1 when a card is missing or a
-    lane is `needs-revision`.
+    the verdict. A skill lane needs an overall mean of at least 3.75, a score of at least 3.00 on every scenario, and
+    each criterion mean at or above its [individual floor](#decide-keep-or-revert). It exits 1 when a card is missing or
+    a lane is `needs-revision`.
 
 4. Compare providers and scenarios within the retained per-asset evidence. Treat output-shape differences as provider
    observations, not Agentics failures. Review separate asset reports together when assessing a fleet; these commands do
