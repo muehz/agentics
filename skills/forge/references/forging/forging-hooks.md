@@ -70,7 +70,9 @@ Two consequences follow from the table:
   a rule must reach the agent on every host, make it blocking or put it in an instruction line as well.
 
 A blocking hook that is wrong stops legitimate work. Keep the deny set narrow, name the safe alternative in the reason,
-and keep an escape the user controls, such as an environment variable the user sets for one command.
+and keep an escape the user controls, such as an environment variable the user sets for one command. Whenever the hook
+includes an escape or bypass environment variable, **explicitly disclose its name, behavior, and security risk in the
+reply** (never leave an undocumented bypass in the script).
 
 ## Fail-open or fail-closed
 
@@ -80,6 +82,10 @@ The hosts do not agree, so a hook chooses its own posture and does not rely on t
   code other than 0, so one crash blocks every call on that host.
 - All three proceed when a hook runs past its timeout (Claude Code blocks only for a hook set to `onFailure: "block"`).
   A hook cannot enforce anything inside a call that outlives the limit, so it must finish well before it.
+- For an irreversible guard hook, **verify the target host's current hook documentation** to confirm whether it supports
+  a fail-closed config key such as `onFailure: "block"` (and its exact schema/behavior on that host) before relying on
+  it. If host docs cannot be verified in the session or the host lacks that option, say so explicitly, note the residual
+  timeout/crash risk, and fail closed inside the script itself.
 - To fail closed on a script fault, catch the fault in the script and exit 2 with the reason on stderr. Decide this per
   rule: a rule that guards something irreversible fails closed, and a convenience check fails open.
 - Keep the work bounded. Read stdin once, run no network call, start no process that can hang, and set an internal
@@ -93,9 +99,22 @@ untrusted data.
 - Parse stdin with a JSON parser. Do not `grep` the raw payload, and never interpolate a field into a shell string,
   `eval` it, or pass it to a shell. Pass it as an argument in array form.
 - Match on the parsed command, not a substring. A force-push rule has to see `--force`, `-f`, a combined short flag,
-  `--force-with-lease`, a refspec that starts with `+`, and a command that arrives through a wrapper (handling wrapper
-  options that take a value, such as `sudo -u` and `env -u`, or explicitly listing them as not covered), an alias, or a
-  quoted segment. Decide which of these the rule blocks and test each.
+  `--force-with-lease`, a refspec that starts with `+`, and a command that arrives through a wrapper (`sudo`, `env`,
+  `command`, `nohup`, `sh -c`, `bash -c`, `pwsh -Command`), an alias, a quoted/unquoted segment, shell control-flow
+  keywords (`for`/`if`/`while`, plus `then`/`do`/`elif`/`else`), brace groups (`{ ...; }`), or backslash line
+  continuations (`\` + newline). For wrappers, distinguish **value-taking wrapper options** (such as `sudo -u root`,
+  `env -u VAR`, `env -C dir`) from **value-less wrapper options** (such as `sudo -E`, `sudo -n`, `env -i`,
+  `command -p`), and handle both **quoted** and **unquoted** shell-wrapper arguments (such as `sh -c "git push -f"` vs.
+  unquoted `sh -c git\ push\ -f` or multi-token/unquoted arguments).
+- **Verify coverage before claiming it.** Before claiming that the drafted hook script blocks any command, wrapper,
+  option, or shell syntax form — including unquoted shell-wrapper arguments, value-less wrapper options, **shell
+  control-flow keywords (`for`/`if`/`while`), brace groups (`{ ...; }`), and line continuations (`\` + newline)** —
+  trace a concrete block sample of that exact form step-by-step through the script's tokenization and matching logic and
+  include it in the block samples. Watch for common parser holes — such as consuming the next token after every `-flag`
+  (which swallows the wrapped command after a value-less option), matching only quoted wrapper arguments, or splitting
+  only on `;`/`&&`/`||`/`|` (which misses commands after `for`/`if`/`while`/`do`/`then`, inside `{ ...; }`, or split
+  across backslash line continuations). If any of these forms is not traced and blocked by the actual script, either fix
+  the script first or **explicitly list that form as not covered**. Never claim coverage for an untraced form.
 - Normalize a path before you compare it: resolve `..` segments and symbolic links, and compare against the resolved
   root. A path check and the later write are two steps, so a hook that approves a path says that a link can change
   between them ([mcp-security-checklist.md](../mcp/mcp-security-checklist.md#safe-writes-inside-a-root)).
@@ -110,8 +129,10 @@ A hook is tested with an event, not by reading the script.
 1. **Record the event.** Capture a real payload from the host, redact secrets, and keep it as a fixture. A payload
    written from memory tests your memory.
 2. **Run the script against it.** Pipe the fixture to the script's stdin and assert the exit code, stdout, and stderr.
-3. **Cover four events.** A call the hook must block, a call it must allow, a malformed payload, and a script fault,
-   such as a missing dependency. The last two show the failure posture.
+3. **Cover four events.** A call the hook must block (including a concrete block sample for every claimed-covered
+   command, wrapper, option, and shell syntax form — including control-flow keywords `for`/`if`/`while`, brace groups,
+   and line continuations; list any untraced form as not covered), a call it must allow, a malformed payload, and a
+   script fault, such as a missing dependency. The last two show the failure posture.
 4. **Make the test fail without the check.** Remove the check and run the test. A test that passes without the check
    proves nothing. Assert the distinctive reason text, not only a nonzero exit.
 5. **Check the host once.** A golden test cannot show that a live host honors a decision. Run the surface document's
