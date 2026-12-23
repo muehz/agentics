@@ -75,10 +75,11 @@ The forensics scribe captures, in this order, before any containment action:
    evidence.
 
 **Out-of-repo storage and draft honesty.** Save all forensic artifacts (audit exports, snapshots, hashes, chain of
-custody) **outside the repository**. Never place unexecuted hashes, fabricated checksums, or completed-action claims
-(e.g., "key deactivated", "CloudTrail exported", "forensics preserved") into draft advisories, incident records, or
-restricted comms—mark every unexecuted step pending or `[open: …]` until this session actually ran the command and
-observed its result.
+custody) **outside the repository**. Never place unexecuted hashes, fabricated checksums, or unsupported
+completed-action claims (e.g., "key deactivated", "CloudTrail exported", "forensics preserved") into draft advisories,
+incident records, or restricted comms. Record actions the user or a responder reports completing as attributed reports
+(e.g., "reported by IC"), distinct from session-verified results; mark every unperformed or unconfirmed step pending or
+`[open: …]` until either this session runs the command and observes its result or a responder reports it.
 
 If time pressure forces you to skip a step, log it explicitly. Example: "did not snapshot host X — IC accepted forensics
 gap to contain." That note matters in the postmortem and any later legal review.
@@ -140,9 +141,10 @@ deactivation and storing all forensic output **outside the repository**:
     order: look up the owning principal, export audit logs outside the repository, then disable/revoke reversibly before
     rotating or deleting.
 
-4. **Keep drafts strictly honest:** never write unexecuted SHA-256 hashes or claim deactivation or preservation
-   completed in draft advisories, tracking records, or restricted comms—mark every unexecuted step pending or
-   `[open: …]`.
+4. **Keep drafts strictly honest:** never write unexecuted SHA-256 hashes or claim unperformed deactivation or
+   preservation as completed in draft advisories, tracking records, or restricted comms—record responder-reported
+   completions as attributed reports distinct from session-verified results, and mark every unperformed or unconfirmed
+   step pending or `[open: …]`.
 
 ## "Tip-off" risk
 
