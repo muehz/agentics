@@ -49,6 +49,7 @@ invoke it with the input (a confirmation turn costs live response time).
 | Failure without current impact needing cause: bug, error, failing test, regression | `diagnose`               | cannot           | Needs a root cause; challenge questions decisions not made yet.        |
 | Finished pull request, branch, or diff needing code review                         | `/agentics:review`       | cannot           | Announce and run local review (`interactive` PR/diff, `axes` branch).  |
 | Request to make the change: apply fixes, edit the plan, or implement               | `routing`                | cannot           | Challenge changes nothing; `routing` picks the implementation phase.   |
+| Approach already decided; request is to break it into tasks                        | `decompose`              | cannot           | Challenge questions open decisions; `decompose` owns task breakdown.   |
 | Bare goal, wish, or symptom with none of Step 0's three scope markers              | `intent`                 | better elsewhere | Intent sets direction first; under `/agentics:challenge`, ask markers. |
 | Conversational or opinion question with no plan, decision, or options in play      | No skill                 | cannot           | Nothing to question; answer directly.                                  |
 | Otherwise                                                                          | this skill               | —                | Continue to [Which mode?](#which-mode)                                 |
