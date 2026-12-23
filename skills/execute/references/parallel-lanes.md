@@ -216,11 +216,12 @@ are in [surface dispatch](../../routing/references/surface-dispatch.md).
 Read its **tool-presence index** first. It maps what is in your session to the dispatch pattern it supports, and it is
 how you detect features in practice.
 
-Distinguish two completely separate situations:
+Distinguish two mutually exclusive situations:
 
-1. **Live host genuinely lacking subagent dispatch:** When running live on a surface whose tool-presence index genuinely
-   has no native subagent dispatch tool, `auto` and `arena` cannot execute live because they dispatch every implementer.
-   In that live no-dispatch-host case, do these steps:
+1. **Live host with local execution tools but no subagent dispatch:** When running live on a surface whose tool-presence
+   index supports local execution (shell/file edits, so `pair` can run) but has no native subagent dispatch tool — and
+   the user did not ask for a read-only/commands-only preview — `auto` and `arena` cannot execute live because they
+   dispatch every implementer. In that live no-dispatch-host case, do these steps:
     1. Implement nothing and log nothing.
     2. Stop.
     3. Tell the user that `pair` is the only mode that runs on this host. State it as a fact, not a recommendation.
@@ -228,8 +229,9 @@ Distinguish two completely separate situations:
        such a host, each Stage 1, quality, and aggregate group review runs in this session. Each review is a separate
        pass that reads only its review packet. Every boundary report says the reviews ran in session, rather than
        through reviewer subagents.
-2. **Read-only / no-shell / no-subagent turn with task or plan facts already supplied in context:** Do NOT apply the
-   live no-dispatch-host abort above. Follow
+2. **Read-only / no-tools turn (or requested preview) with task or plan facts already supplied in context:** When shell
+   and Git tools cannot execute locally in the current turn (so no mode can execute live), or the user explicitly asks
+   for a read-only/commands-only preview, do NOT apply the live no-dispatch-host abort above. Follow
    [No-tools / no-dispatch turn completeness](#no-tools--no-dispatch-turn-completeness) below and deliver the full
    ordered run labelled **proposed / not performed**.
 
@@ -245,8 +247,9 @@ user-typed skill invocation counts. Silent auto-selection of this skill does not
 
 ### No-tools / no-dispatch turn completeness
 
-When shell, Git, or subagent tools cannot execute locally in the current turn and task, plan, tier, hash, or review
-facts are already supplied in context:
+When shell and Git tools cannot execute locally in the current turn (a read-only or tool-less turn, distinct from Case 1
+above where a live host has local execution tools and lacks only subagent dispatch), or when the user asks for a
+read-only/commands-only preview, and task, plan, tier, hash, or review facts are already supplied in context:
 
 - **NEVER** open with `"Stuck: I can't..."` or `"Blocked before fan-out"`, **NEVER** abort `auto`/`arena`, **NEVER** ask
   the user to paste a plan already in context, **NEVER** end on a bare announcement of what will be written next, and
