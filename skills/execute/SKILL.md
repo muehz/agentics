@@ -70,7 +70,7 @@ Load [commands](references/flow-commands.md#commands) before any `agx flow log` 
 
 ## The `fix` entry
 
-`/agentics:execute fix` edits in-session (verify behavior direction, emit exact diff), dispatches quality review, hands off ([fix](references/fix-entry.md)). Signal-5 per-file lines = `max(added, removed)` (never `added + removed`) + new non-test lines; on signal failure emit `git reset`, `pivot fix`, `state.tsv`-only commit, and `/agentics:intent` handoff naming every touched unstaged file (never commit). Unapproved `no root cause` runtime edits ask ONE yes/no consent first.
+`/agentics:execute fix` edits in-session (verify behavior direction, emit exact diff), dispatches quality review, hands off ([fix](references/fix-entry.md)). Signal-5 per-file lines = `max(added, removed)` (never `added + removed`) + new non-test lines; on signal failure emit `git reset -- <paths>`, `pivot fix`, `state.tsv`-only commit, and `/agentics:intent` handoff naming every touched unstaged file (never commit). Unapproved `no root cause` runtime edits ask ONE yes/no consent first.
 
 ## A diagnosed fix
 

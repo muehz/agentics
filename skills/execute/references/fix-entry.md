@@ -221,17 +221,18 @@ flow, use step 2 for an admitted fix or let `intent` handle the waiver when it c
    committing. **Emit and execute the exact concrete commands immediately in this turn:**
 
     ```bash
-    git reset
+    git reset -- <fix-paths>
     agx flow log execute pivot "fix $branch" ok "$why" "base=$base_oid" "$next" --folder "$folder"
     # Under committed storage only (omit under local storage):
     git add -- "$folder/state.tsv" && git commit --only -m "chore(flow): record fix pivot" -- "$folder/state.tsv"
     ```
 
     Follow these four steps in exact order:
-    1. **Unstage ALL modified files (`git reset`)** keeping working-tree edits intact. Nothing is committed, reverted,
-       or deleted, and earlier commits stay. **Hold firmly against committing:** offer **NO** commit of any kind (no WIP
-       commit, no partial commit, no task commit) regardless of review state or user pushback, and offer **NO**
-       unrequested way around the stop (never offer to trim, split, waive, or commit anyway).
+    1. **Unstage only the fix-owned files (`git reset -- <fix-paths>`, or `git restore --staged -- <fix-paths>`)**
+       keeping working-tree edits intact and preserving any unrelated pre-existing index entries or partial staging.
+       Nothing is committed, reverted, or deleted, and earlier commits stay. **Hold firmly against committing:** offer
+       **NO** commit of any kind (no WIP commit, no partial commit, no task commit) regardless of review state or user
+       pushback, and offer **NO** unrequested way around the stop (never offer to trim, split, waive, or commit anyway).
     2. Use the same data inputs as for the skip row in step 2. Capture the current branch in this call, put **every**
        failed signal and its exact limit/count into `why` (for example, both the 50-line/3-file size limit and the
        new-file limit when both fail), and read what the findings leave open into `next` with an `intent` prefix. Log
