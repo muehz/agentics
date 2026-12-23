@@ -1,6 +1,18 @@
 # Architectural Critique Rubric
 
-Review through whichever of these lenses are relevant. Not every lens applies to every subsystem.
+Review through whichever of these six fixed lenses are relevant. Not every lens applies to every subsystem.
+
+## Panel Dispatch Rules
+
+When dispatching the three-critic panel, dispatch all three critics in parallel (as slots permit) and assign each critic
+**strictly one** of the three numbered lead pairs—zero overlapping pairs and zero invented lenses:
+
+1. **Abstraction Fit** + **Complexity vs. Value**
+2. **Data Model** + **Boundary Discipline**
+3. **Evolution Readiness** + **Consistency**
+
+Paste this entire rubric **verbatim** into each critic brief (never paraphrase it or reduce it to lens names), along
+with the **full** internal explanation pasted **verbatim** (never a one-paragraph summary) and the relevant file paths.
 
 ## Abstraction Fit
 

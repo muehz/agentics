@@ -1,8 +1,10 @@
 # Explainer prompt template
 
-Build the explainer sub-agent's prompt from this template for a complex `how` question, and fill in the placeholders. A
-simple question dispatches no explainer: the session reads the code itself and writes in the **Output Format** and
-**Communication Style** below.
+Build the explainer sub-agent's prompt from this template for a complex `how` question, and fill in the placeholders.
+Always include this explainer in the pre-dispatch integer count line printed before the first subagent call (for
+example, `2 explorers + 1 explainer = 3`). A simple question dispatches no explainer: read this template first, read the
+code inline, and write in the **Output Format** and **Communication Style** below. On dispatch fallback for complex
+`how`, read this template first before running the explainer role inline.
 
 ---
 

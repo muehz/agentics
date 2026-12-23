@@ -129,6 +129,10 @@ written. Don't retrofit a clean rationale onto messy history.
 Resist the urge to:
 
 - Assume the author did the "right" thing, or work backward to justify it
+- Cite code shape or complexity (for example, a non-trivial loop or careful structure seeming unlikely to be arbitrary—
+  especially for unread code) as evidence of deliberate intent
+- Stretch a user's timing statement (such as "we changed it after the March outage") into a causal explanation, even
+  when marked `[Inferred]`
 - Assume a consistent pattern across the codebase was intentional when it might be copy-paste
 - Turn an absence of evidence into evidence of absence. An example is "no one mentioned security concerns, so it must
   not have been a concern"
@@ -179,6 +183,8 @@ each claim, it should ask:
 
 1. Does this claim have a citation? If not, either add one or move it to "Inferred" / "Hypotheses".
 2. Is the phrasing calibrated to the tier? (A Direct claim can use "because"; an Inferred claim cannot.)
-3. Do I treat the code itself as evidence for its own intent? If so, that's not evidence. Remove or reclassify.
+3. Do I treat the code itself—or its shape or complexity, especially for unread code—as evidence for its own intent, or
+   stretch a user's timing statement into a causal explanation (even marked `[Inferred]`)? If so, that's not evidence.
+   Remove or reclassify.
 4. Does the output include a "What We Don't Know" section? If the output mentions no gaps, that's suspicious. Either the
    evidence was unusually complete or something is hidden.

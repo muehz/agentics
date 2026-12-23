@@ -1,6 +1,10 @@
 # Explorer Prompt Template
 
-Build each explorer sub-agent's prompt from this template. Fill in the placeholders.
+Before the first subagent call in a complex `how` or critique run, print one dedicated pre-dispatch announce line
+stating mode, shape (`complex`), and the concrete total integer dispatch count across every role (for example,
+`2 explorers + 1 explainer = 3` or `2 explorers + 1 explainer + 3 critics = 6`)—never wait until the closing summary and
+never omit roles from the integer total. Build each explorer sub-agent's prompt from this template and fill in the
+placeholders. On dispatch fallback, read this template first before running exploration inline.
 
 ---
 

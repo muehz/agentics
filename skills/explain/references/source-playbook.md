@@ -1,9 +1,17 @@
 # Source playbooks
 
-Why mode spawns one investigator for each available evidence category. Each investigator reads one playbook below. A
-playbook is an example for a common MCP. Adapt it for another MCP in the same category. Two categories have a CLI
-degrade path and never depend on an MCP. Source control always runs on git and the `gh` CLI. The issue tracker runs on
-`gh issue` / `gh api` when the project tracks issues on GitHub (see `linear.md`).
+Why mode spawns one investigator per exposed evidence category (without pooling categories), followed by one synthesizer
+receiving all findings including null results. Before the first subagent call, print one dedicated pre-dispatch announce
+line stating mode, shape, and the concrete total integer dispatch count across all roles (for example,
+`3 investigators + 1 synthesizer = 4`). The driver lacking its own chat, error-tracking, or git tools is **not** a
+dispatch failure whenever a subagent dispatch tool is available. On dispatch fallback, read `investigator-prompt.md`,
+each applicable category (and incident-postmortem) playbook, `synthesizer-prompt.md`, and `epistemics.md` first before
+running those roles inline.
+
+Each investigator reads one playbook below. A playbook is an example for a common MCP. Adapt it for another MCP in the
+same category. Two categories have a CLI degrade path and never depend on an MCP. Source control always runs on git and
+the `gh` CLI. The issue tracker runs on `gh issue` / `gh api` when the project tracks issues on GitHub (see
+`linear.md`).
 
 | Category                     | Playbook                                               | Example MCP it documents                                                     |
 | ---------------------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------- |

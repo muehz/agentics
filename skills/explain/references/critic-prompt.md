@@ -1,9 +1,23 @@
 # Critic prompt template
 
-Build each critic sub-agent's prompt from this template and fill in the placeholders. Every critic gets the same
-explanation, file list, and full rubric. `{EXPLANATION}` is the full explanation the explore pass produced, even when
-the user saw only its Overview. `{LEAD_LENSES}` is the pair of rubric lenses that critic leads with. The lens assignment
-keeps the panel independent: three identical critics would converge on the same findings.
+Before the first subagent call in a critique run, print one dedicated pre-dispatch announce line stating mode, shape,
+and the concrete total integer dispatch count across every role (for example,
+`2 explorers + 1 explainer + 3 critics = 6`, or `3 critics = 3` after simple inline `how`)—never wait until the closing
+summary and never omit roles from the total.
+
+Build each critic sub-agent's prompt from this template and fill in the placeholders. Dispatch all three critics in
+parallel (as slots permit). Give each critic **strictly one** of the three numbered lead pairs (`{LEAD_LENSES}`):
+
+1. Abstraction Fit + Complexity vs. Value
+2. Data Model + Boundary Discipline
+3. Evolution Readiness + Consistency
+
+Use zero overlapping pairs and zero invented lenses. Paste `critique-rubric.md` **verbatim** into
+`{CRITIQUE_RUBRIC_CONTENTS}` (never paraphrase it or reduce it to lens names), paste the **full** explanation the
+explore pass produced **verbatim** into `{EXPLANATION}` (never a one-paragraph summary, even when the user saw only its
+Overview), and include `{FILE_PATHS}`. On dispatch fallback, read both this template and `critique-rubric.md` first
+before applying all six lenses inline. The lens assignment keeps the panel independent: three identical critics would
+converge on the same findings.
 
 ---
 

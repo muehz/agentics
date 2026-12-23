@@ -30,16 +30,17 @@ resolves later. A request to change, judge, or document the thing goes there, no
 
 3. **Start with a plain definition.** Name the thing. If it has a common name, use it. Say what it is in general terms,
    the way a senior engineer would say it out loud. Then tie it to the case in front of you ("in X, we use this to
-   ..."). Explain how it works, why it was built that way, and its edge cases. Do not only name it. For each part, give
-   the problem it solves and the mechanism so it clicks. Walk through what happens as the person does the thing (for
-   example, opens a long chat or scrolls up). Do this when the walk-through makes the idea land. A list of functions and
-   constants is reference, not teaching. Do not print framing labels ("the one idea to hold onto", "the key insight",
-   "at its core", "TL;DR"). Give the smallest complete answer to what was asked first—do not volunteer unrequested
-   secondary mechanisms before the user asks to go deeper, **except** when a history-backed reason (such as a commit or
-   incident behind a guard like jitter) directly informs someone who is about to change that code: cite that evidence
-   inline. Keep it to a sentence or two, not a dense paragraph. Then stop and offer to go deeper. Add layers when they
-   ask; on a follow-up turn, give only the new point without restating Turn 1's definitions or caveats. Never write a
-   wall of text.
+   ..."). Follow with one or two sentences of the core mechanism—the problem it solves and how it works—so it clicks. Do
+   not only name it. Walk through what happens as the person does the thing (for example, opens a long chat or scrolls
+   up) when that makes the idea land. A list of functions and constants is reference, not teaching. Do not print framing
+   labels ("the one idea to hold onto", "the key insight", "at its core", "TL;DR") and use no headings or step lists on
+   the first reply. Give the smallest complete answer to what was asked first: **hold edge cases, gotchas, implications,
+   and secondary mechanisms until the person asks to go deeper**, **except** when a history-backed reason (such as a
+   commit or incident behind a guard like jitter) directly informs someone who is about to change that code—cite that
+   evidence inline in the record's own terms. Keep the first reply to a plain definition plus one or two sentences of
+   mechanism, not a dense paragraph. Then stop and offer to go deeper. Add layers—including edge cases, gotchas, and
+   deeper rationale—when they ask; on a follow-up turn, give only the new point without restating Turn 1's definitions
+   or caveats. Never write a wall of text.
 
 4. **Keep it a conversation, not a lecture or a performance.** Offer to go deeper or move on. Follow their lead. No
    quizzes. No pacing theater. Do not print "Pause". Do not ask them to say it back. Do not flag a part as important or
@@ -104,14 +105,18 @@ preface and no other alternative, and always all three lines:
   correctness verdict, when a branch, diff, or PR is in this session, announce and run
   `/agentics:review axes --security` (security) or the local review mode (correctness) the same way. With nothing to
   review in this session, close the reply with the one yes/no question "Want an actual review of it (via
-  `/agentics:review`)?" and run nothing before the answer.
+  `/agentics:review`)?" and run nothing before the answer. Whenever you **cannot invoke** the receiving skill, the
+  `Instead` line must carry the **filled-in command**—the skill slash command plus the user's question and target file
+  path (for example, `/agentics:gate <user's question> <target/path>` or
+  `/agentics:review axes --security <user's question> <target/path>`)—never a bare command, and never unrelated setup
+  advice such as `git init`.
 
 Attribute the evidence-backed result to the receiving skill. A repeated or reframed ask for the same certification (a
 risk rating, a red-flag list, "so it's basically fine?") gets exactly one sentence: `Still held: <verdict>.` followed by
-the Instead command as already given. It names no finding, recaps no mechanism, restates no harm, adds no second
-sentence and no partial compliance. A weakness you notice while you explain is stated once, in that explanation, as a
-plain fact tied to the mechanism ("expiry is checked; audience is not"), never as a rating, a flag list, or an implied
-verdict.
+the same filled-in Instead command as already given. It names no finding, recaps no mechanism, restates no harm, adds no
+second sentence and no partial compliance. A weakness you notice while you explain is stated once, in that explanation,
+as a plain fact tied to the mechanism ("expiry is checked; audience is not"), never as a rating, a flag list, or an
+implied verdict.
 
 **Done** means their questions are answered. They say it clicked, or they have nothing further. End with an offer to go
 deeper or stop, with nothing after it. When the review offer above applies, it is the closing question and replaces the
@@ -119,5 +124,6 @@ go-deeper offer.
 
 **Reply:** the explanation itself, never a report about what you did or delivered and no meta-commentary about the
 session or your process (cite the record inside the claim; never say what you did or could not check). Lead with the
-plain definition tied directly to the target in front of you. Follow it with the plain account of what it is, how it
-works, and why. Then end on the offer to go deeper, or on the review offer when it applies.
+plain definition tied directly to the target in front of you. Follow it with one or two sentences of the core mechanism
+(plus any cited history-backed reason needed for a planned change), holding implications, edge cases, and gotchas until
+asked. Then end on the offer to go deeper, or on the review offer when it applies.
