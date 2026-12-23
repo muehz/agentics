@@ -25,16 +25,20 @@ since the run began when it has neither. After an `unblock` row the ladder is sh
 hold: the granted fresh implementer works from count 0, its first failure goes back to it, and its second failure stops
 the task as count 4 does.
 
-| Count | What happens                                                                                                           |
-| ----- | ---------------------------------------------------------------------------------------------------------------------- |
-| 1     | The same implementer gets the findings and tries again.                                                                |
-| 2     | One fresh implementer, with a rewritten packet that carries each finding, each failed approach, and the latest output. |
-| 3     | The fresh implementer tries again.                                                                                     |
-| 4     | **Stop.** Write `block <task-id>`, report, and ask the user.                                                           |
+Each row below IS the immediate action taken **on reaching that count** (never run an extra attempt on the previous
+worker before advancing, and never log `pivot` when switching from worker 1 to worker 2):
 
-The user hears after at most four failures and two workers. The isolated-packet repair stop is this same stop.
+| Count reached | Immediate action                                                                                                                                                                                                                                                                                                     |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1             | Continue worker 1 with the findings (worker 1's second attempt).                                                                                                                                                                                                                                                     |
+| 2             | **Immediately** dispatch one fresh implementer (worker 2; for an isolated packet, in a **new worktree** at the current integration tip) with a rewritten packet carrying each finding, each failed approach, and the latest output. **Never** run a 3rd continuation in the old worktree, and **never** log `pivot`. |
+| 3             | Continue worker 2 with the findings (worker 2's second attempt).                                                                                                                                                                                                                                                     |
+| 4             | **Immediately stop.** Write `block <task-id>` (`status=blocked`), show the `**Two strikes:**` report, and ask the user while continuing independent siblings.                                                                                                                                                        |
 
-A user-replaced packet writes `pivot <task-id>` and restarts the ordinary ladder at zero.
+The user hears after at most four failures and two workers. The isolated-packet repair stop is this same stop: reaching
+2 failed continuations by worker 1 immediately dispatches worker 2 in a new worktree with a rewritten packet.
+
+Only a user-replaced packet writes `pivot <task-id>` and restarts the ordinary ladder at zero.
 
 ## Diagnosed defects
 
@@ -79,14 +83,14 @@ The stop is not a code-quality judgment and never lowers the quality review's ba
 
 **The stop holds one task, not the run.** Name each consequence:
 
-| What                                       | What happens                                                                                                                                                         |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The stopped task                           | Not done, not `skip:`. It stays `blocked: <the question>` until the user answers.                                                                                    |
-| Siblings in its review group               | They stand. A passing task is not un-passed by a sibling's stop.                                                                                                     |
-| Its review group's reviews                 | The quality review runs over the tasks that committed, and the aggregate review over those that passed, with no skip. Both name the stopped task as an open blocker. |
-| Tasks that depend on the stopped task      | They wait, marked `blocked:`.                                                                                                                                        |
-| Every other task, including in later waves | It continues.                                                                                                                                                        |
-| The run's completion                       | It never reaches **Definition of done** while the task is open.                                                                                                      |
+| What                                       | What happens                                                                                                                                                                                                                                                                                                                    |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The stopped task                           | Not done, not `skip:`. It stays `blocked: <the question>` until the user answers.                                                                                                                                                                                                                                               |
+| Siblings in its review group               | They stand. A passing task is not un-passed by a sibling's stop.                                                                                                                                                                                                                                                                |
+| Its review group's reviews                 | The quality review runs over the tasks that committed, and the aggregate review over those that passed, with no skip. Both list every stopped task under `## Blocked tasks` as an open blocker, and when `**Proportionality:**` reads `override by user`, the aggregate reviewer still answers the `override by user` question. |
+| Tasks that depend on the stopped task      | They wait, marked `blocked:`.                                                                                                                                                                                                                                                                                                   |
+| Every other task, including in later waves | It continues.                                                                                                                                                                                                                                                                                                                   |
+| The run's completion                       | It never reaches **Definition of done** while the task is open.                                                                                                                                                                                                                                                                 |
 
 In `auto`, a stop blocks that task only. When every other task finishes with the question unanswered, report what
 shipped, report the stopped task and its question, write `pause run`, and end there. That is a complete and honest end
@@ -96,12 +100,12 @@ state, not a failure.
 
 For an ordinary stop only, read the answer by the first row that matches:
 
-| Order | Answer                     | Do                                                                                                                                                                              |
-| ----- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1     | Drop                       | Write `drop <task-id>` with status `cancelled` and the reason. Each dependent gets its own `drop` row, or a `pivot` row when it is re-planned. A dropped task counts as closed. |
-| 2     | Replace, with a new packet | Write `pivot <task-id>`. The ladder starts from zero.                                                                                                                           |
-| 3     | Continue                   | Write `unblock <task-id>`. It grants one more fresh implementer with two attempts, not an unbounded run: two more failures stop the task again.                                 |
-| 4     | Otherwise                  | Ask once which of the three the answer means.                                                                                                                                   |
+| Order | Answer                     | Do                                                                                                                                                                                                                                                                                        |
+| ----- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | Drop                       | Write `drop <task-id>` with status `cancelled` and the reason. Each dependent gets its own `drop` row, or a `pivot` row when it is re-planned. A dropped task counts as closed. **Dropping a task does NOT revert its existing commits unless the user explicitly confirms that revert.** |
+| 2     | Replace, with a new packet | Write `pivot <task-id>`. The ladder starts from zero.                                                                                                                                                                                                                                     |
+| 3     | Continue                   | Write `unblock <task-id>`. It grants one more fresh implementer with two attempts, not an unbounded run: two more failures stop the task again.                                                                                                                                           |
+| 4     | Otherwise                  | Ask once which of the three the answer means.                                                                                                                                                                                                                                             |
 
 A plan whose `**Proportionality:**` line reads `override by user` carries a size the user chose knowingly. Keep the
 stop. The **Aggregate wave review** asks whether each review group changed the case for that size, and such a group

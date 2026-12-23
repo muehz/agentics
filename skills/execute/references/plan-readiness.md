@@ -14,20 +14,28 @@ Repeat before each offer and approval write. A defect blocks approval of that ve
 `decompose` before persistence or run setup. Never fill gaps from the driver. Valid direct intake needs no extra
 question.
 
-When continuing under a verified prior approval, preserve [legacy handling](execution-rubrics.md#model-tiers) without
-retrofitting the plan. Check runtime availability separately at Step 1 sub-step 7 and before use. Only the affected task
-and its dependents wait for an unavailable selection.
+When continuing under a verified prior approval (including a legacy approved plan with no target headers/fields), **run
+the approved legacy plan unchanged**: **never** re-gate on missing targets, demand new metadata, or re-ask plan
+approval. Preserve [legacy handling](execution-rubrics.md#model-tiers) without retrofitting the plan. Check runtime
+availability separately at Step 1 sub-step 7 and before use. If the host driver is `unknown` (or unlisted/`Auto`) on a
+positional surface and no concrete approved target or scoped pin resolves a plan task, hold affected plan tasks and ask
+the user for a **scoped model and effort selection** — **NEVER** invent a `"My picks"` table, **NEVER** fall back to
+flat inheritance, and **NEVER** say `"Nothing is blocked beyond that"` (state explicitly which plan tasks and dependents
+are held). Only the affected task and its dependents wait for an unavailable or unresolved selection.
 
 ## Decide from the evidence
 
 First check [review corrections](../../decompose/references/coverage-check.md#review-corrections) and coverage. A
-missing required review or unresolved blocker is a safety hold. Preserve the actual `review plan failed` verdict. After
-failure require the latest subsequent `note coverage` to be `ok`. Match the review revision, round and corrected text
-hash, and verify the linked correction for every blocker. Match the draft before approval and the version that received
-readiness afterward, even if the outline has since changed. For an approved reconciliation require unchanged findings,
-fixes and coverage rechecked and recorded against that version. A later failure supersedes success. Return missing or
-inconsistent proof to `decompose` for the correction check. Never infer closure from approval, a generic coverage pass
-or a waiver. Keep the one initial review separate from packet and completion reviews.
+missing required review or unresolved blocker is a safety hold. A recorded `decompose | waive | coverage | ok` row (or
+`waived:` coverage item) for this proposal clears coverage readiness for the named item(s) — **proceed immediately**
+without sending the run back to `decompose` once no unwaived blocking items remain (stop, name any remaining unwaived
+blockers, and route them to `decompose`). Preserve the actual `review plan failed` verdict. After failure require the
+latest subsequent `note coverage` to be `ok`. Match the review revision, round and corrected text hash, and verify the
+linked correction for every blocker. Match the draft before approval and the version that received readiness afterward,
+even if the outline has since changed. For an approved reconciliation require unchanged findings, fixes and coverage
+rechecked and recorded against that version. A later failure supersedes success. Return missing or inconsistent proof to
+`decompose` for the correction check. Never infer closure from approval, a generic coverage pass or a waiver. Keep the
+one initial review separate from packet and completion reviews.
 
 Read `agx flow status --folder <plan folder>` and the underlying rows. Use the first matching row. An approval describes
 exact content. The separate `readiness: plan.md` line reports evidence only.
@@ -42,13 +50,19 @@ exact content. The separate `readiness: plan.md` line reports evidence only.
 | `compare` with a [verified chain](#verify-the-chain)                                                          | [Compare](#compare-and-release) even if only a source approval changed. This line alone never releases work.                                               |
 | Anything else                                                                                                 | Hold and use the exact approval route.                                                                                                                     |
 
-A declared source is required. Missing, stale, revoked, unapproved or unconfirmed sources hold affected work. At initial
-routine intake the spec and plan decisions may be offered together. Require the spec approval first. Use only explicit
-approval of the version shown for a reviewed plan. Before each guarded write recheck the full offer, including orders
-and source evidence. On drift discard the offer and present the revision again. For a valid standalone or legacy plan
-keep its original provenance requirements on unchanged text. Edits without the full verified chain require exact
-approval. A pasted hash, copied row or new header cannot establish consent or origin. Never rewrite past rows, backfill
-evidence or turn a stale approval into a current one.
+A declared source is required. Missing, stale, revoked, unapproved or unconfirmed sources hold affected work. Routed or
+forwarded unapproved plans always forward to `decompose` — **never** ask approval inline on a routed entry. At initial
+routine intake when both `spec.md` and `plan.md` are unapproved (and solution questions are clear), ask **ONE** combined
+approval covering BOTH, requiring the spec approval first and emitting **BOTH**
+`approve spec.md --expect-blob <spec-hash>` AND `approve plan.md --expect-blob <plan-hash>` rows on yes. Use only
+explicit approval of the version shown for a reviewed plan. A bare `"Continue."` replying to a multi-question offer
+records **neither** plan approval **nor** a model override until the user explicitly says yes to each. On a stale
+approval requiring exact reapproval, show the diff/change and ask **one** approval question once (never offer a menu
+recommending `decompose` re-review). Before each guarded write recheck the full offer, including orders and source
+evidence. On drift discard the offer and present the revision again. For a valid standalone or legacy plan keep its
+original provenance requirements on unchanged text. Edits without the full verified chain require exact approval. A
+pasted hash, copied row or new header cannot establish consent or origin. Never rewrite past rows, backfill evidence or
+turn a stale approval into a current one.
 
 ## Verify the chain
 

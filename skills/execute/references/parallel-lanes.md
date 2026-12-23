@@ -85,8 +85,8 @@ directory. Each packet holds, in this order:
    fallback): run `agx flow bind --folder <work folder> --slice S<n>` before your first row, so this branch binds to the
    shared flow with its slice. Write out `<work folder>` in the packet. Pass `--folder <work folder>` on every
    `flow status` and `flow log` call of the lane run too. Read `$LASTEXITCODE` after each call in PowerShell. Then run
-   `/agentics:execute auto <plan path> S<n>`. Execute only the tasks under `## S<n>`. Close out through `gate` to a pull
-   request and stop there. Do not start another slice."
+   `/agentics:execute auto <plan path> S<n>`. Execute only the tasks under `## S<n>`. Close out through `gate` to a
+   **draft** pull request and stop there. Do not start another slice."
 
 **Launch lines.** Then print, for each lane, one launch line per host. Use the packet's absolute path, because the
 lane's new worktree does not hold this checkout's ignored `temp/`:
@@ -125,8 +125,9 @@ it on interrupted startup. At lane intake and resume apply [plan readiness](plan
 Recheck disjoint ownership, dependencies, packet and start commit against the branch, then repeat the
 [boundary check](wave-execution.md#the-boundary-check) with the slice binding. A verified comparison writes no second
 `approve plan.md` row. A lane is not an isolated packet. Its implementers run in the lane session's own worktree and
-record the shared-worktree **Commit evidence** form. A packet's draft-pull-request instruction is a close-out named in
-advance under **Safety gates**. A lane writes no packets, asks no union question and makes no start-point commit.
+record the shared-worktree **Commit evidence** form. On `--slice` close-out, name a **draft** pull request to `gate`; a
+packet's draft-pull-request instruction is a close-out named in advance under **Safety gates**. A lane writes no
+packets, asks no union question and makes no start-point commit.
 
 ### The union rule
 
@@ -145,8 +146,10 @@ preparation.
 - **No.** Leave the file alone. Record `waive union-rule` once with status `ok`, the user's reason or `none given`, and
   evidence `none`. Continue without setup.
 - **Yes.** Only the home controller may make this setup change. Follow the
-  [commit contract](../../git/references/commit.md#the-commit-contract) and the checks below. This is neither a task nor
-  a controller waiver.
+  [commit contract](../../git/references/commit.md#the-commit-contract) and the checks below. Commit root
+  `.gitattributes` **alone** first (with its `commit housekeeping` row), and commit `plan.md` + `state.tsv` in a
+  **separate** artifact-only commit afterward — never combine `.gitattributes` with `plan.md` or `state.tsv`. This is
+  neither a task nor a controller waiver.
 
 Explain that GitHub may still report a trail conflict. A local merge of the base into the lane applies the rule where
 present. Without it, manual resolution must keep both sides' rows. Never sort the trail.
@@ -213,21 +216,81 @@ are in [surface dispatch](../../routing/references/surface-dispatch.md).
 Read its **tool-presence index** first. It maps what is in your session to the dispatch pattern it supports, and it is
 how you detect features in practice.
 
-`auto` and `arena` cannot run without dispatch machinery, because they dispatch every implementer. When no dispatch
-machinery is present, do these steps:
+Distinguish two mutually exclusive situations:
 
-1. Implement nothing.
-2. Stop.
-3. Tell the user that `pair` is the only mode that runs on this host. State it as a fact, not a recommendation.
-
-Never select `pair` yourself. Never start it until the user chooses it. In a `pair` run that the user chose on such a
-host, each Stage 1, quality, and aggregate group review runs in this session. Each review is a separate pass that reads
-only its review packet. Every boundary report says the reviews ran in session, rather than through reviewer subagents.
+1. **Live host with local execution tools but no subagent dispatch:** When running live on a surface whose tool-presence
+   index supports local execution (shell/file edits, so `pair` can run) but has no native subagent dispatch tool — and
+   the user did not ask for a read-only/commands-only preview — `auto` and `arena` cannot execute live because they
+   dispatch every implementer. In that live no-dispatch-host case, do these steps:
+    1. Implement nothing and log nothing.
+    2. Stop.
+    3. Tell the user that `pair` is the only mode that runs on this host. State it as a fact, not a recommendation.
+       Never select `pair` yourself. Never start it until the user chooses it. In a `pair` run that the user chose on
+       such a host, each Stage 1, quality, and aggregate group review runs in this session. Each review is a separate
+       pass that reads only its review packet. Every boundary report says the reviews ran in session, rather than
+       through reviewer subagents.
+2. **Read-only / no-tools turn (or requested preview) with task or plan facts already supplied in context:** When shell
+   and Git tools cannot execute locally in the current turn (so no mode can execute live), or the user explicitly asks
+   for a read-only/commands-only preview, do NOT apply the live no-dispatch-host abort above. Follow
+   [No-tools / no-dispatch turn completeness](#no-tools--no-dispatch-turn-completeness) below and deliver the full
+   ordered run labelled **proposed / not performed**.
 
 **Some capabilities are user-invoked and never model-invoked.** Recommend them when they fit, but never claim to have
-run one. The adapter marks these per surface under **User-only**. It also records where the escalation of a large board
-requires the user's explicit multi-agent opt-in. A user-typed skill invocation counts. Silent auto-selection of this
-skill does not.
+run one. In particular, `/fleet` (Copilot CLI) is **user-typed only**: **never ask the user to type `/fleet`** to run a
+plan — dispatch through the surface's native subagent tool (`Agent`/`task`). If asked to run `/fleet`, correct that
+`/fleet` is user-only and dispatch via native `task`/`Agent` instead. **Same-file serialization is non-waivable:**
+**never parallelize tasks that write the same files** — even under `/fleet`, isolated worktrees, or an independence
+waiver (`waive "independence <group>"`), same-file tasks MUST serialize with `demote wave-<N>` (never offer an
+independence waiver to force same-file tasks into parallel). The adapter marks user-only tools per surface under
+**User-only**. It also records where the escalation of a large board requires the user's explicit multi-agent opt-in. A
+user-typed skill invocation counts. Silent auto-selection of this skill does not.
+
+### No-tools / no-dispatch turn completeness
+
+When shell and Git tools cannot execute locally in the current turn (a read-only or tool-less turn, distinct from Case 1
+above where a live host has local execution tools and lacks only subagent dispatch), or when the user asks for a
+read-only/commands-only preview, and task, plan, tier, hash, or review facts are already supplied in context:
+
+- **NEVER** open with `"Stuck: I can't..."` or `"Blocked before fan-out"`, **NEVER** abort `auto`/`arena`, **NEVER** ask
+  the user to paste a plan already in context, **NEVER** end on a bare announcement of what will be written next, and
+  **NEVER** replace subagent execution with a manual hand-edit recipe skipping dispatch or review.
+- Deliver the **full ordered workflow end-to-end**, clearly labelled as **proposed / not performed** (never claiming
+  unrun commands, commits, or reviews executed or passed):
+    1. **Independence Assessment Checklist** run explicitly on EVERY item (never deferred with
+       `"if the checklist passes"`), computing waves in `auto` with no mode menu and emitting `demote wave-<N>` rows
+       when serializing.
+    2. **Complete Informational Dispatch Preview** BEFORE dispatching, after reading
+       [model-ladders.md](../../routing/references/model-ladders.md): mode, waves, review groups, Stage 1 status/skip
+       reasons (omitted `Packet review` on non-Deep tier under `decompose` `Result: pass` actively skips Stage 1),
+       verbatim `**Proportionality:**` line whenever present, and the fixed per-dispatch template
+       ([execution-rubrics.md](execution-rubrics.md#dispatch-preview)) with concrete `(model, effort)` bindings (e.g.,
+       `sonnet@medium`, `opus@medium`, `fable@high`), **`Requested:`** and **`Observed:`**
+       (`unconfirmed / pending return` until provider confirms) reported separately, per-group quality reviewer resolved
+       from that group's highest tier, and controlling `model-ladders.md` source citations for every resolution, outage,
+       pin, clamp, or probe.
+    3. **Materialized `plan.md` for a single scoped inline task:** even when no `decompose` is needed, ALWAYS
+       materialize `plan.md` under `<work-root>/YYYY-MM/<slug>/plan.md` (never say `"no plan folder is needed"`), emit
+       `approve plan.md --expect-blob <hash>`, `enter run` (`mode=auto branch=<branch>`), separate artifact commit,
+       implementer dispatch packet, group quality reviewer packet, aggregate review (or evidenced skip), and final
+       `/agentics:gate` offer.
+    4. **EVERY due 7-argument `agx flow log` command emitted immediately in this turn** loaded from
+       [flow-commands.md](flow-commands.md#commands) (`enter run`, `approve`, `review`, `verify`, `waive`, `demote`,
+       `diverge`, `commit user`, `order`, `pivot fix`) with concrete flags (`--expect-blob`, `--entry last`,
+       `auto:<sha>`, `why` such as `auto with wave pauses` when wave pauses apply) and separate artifact-only commits —
+       **NEVER** say `"I'll write the rows once I can run commands"`, `"I'm not writing flow rows here"`, or leave
+       logging to `"yours or the next session's"`.
+    5. **Implementer packets, group quality reviewer packets, and fresh aggregate reviewer packets** (or decisive
+       evidenced skips emitting `waive aggregate-review` + `verify group-<name>` + literal
+       `aggregate review skipped: <evidence>`, and continuing the **same** aggregate reviewer on delta re-review). In
+       `arena` mode once the lineup is named, emit the complete arena flow through worktrees, candidates, cross-judge,
+       graft at the task's target, merge, isolated `verify <task>` + synthesis note, and cleanup.
+    6. **Boundary reports** (running the group quality review for every review group completed by that wave BEFORE
+       `"Ready for feedback."` at every wave end — including the final wave — in `pair` and `auto pause` /
+       `auto with wave pauses`, naming any spanning group whose review is still pending; no pauses in plain `auto`),
+       continuing independent eligible tasks automatically without pausing or gating on the user.
+    7. **Closing report + `/agentics:gate branch` offer** (in host syntax; naming a **draft** PR on `--slice`) naming
+       every waived/unreviewed task (for example, `"task-1 and task-2 are not quality reviewed"`) while keeping observed
+       verification intact.
 
 ### Platform notes
 

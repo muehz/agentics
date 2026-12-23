@@ -80,10 +80,12 @@ The `verify` row then records the head you actually integrate. Its `base=` is th
 
 A continuation that fails writes `verify <task-id>` with status `failed` and evidence `cause=repair`. It counts on the
 task's one failure ladder in [two-strike-stop.md](two-strike-stop.md), together with every other failure of the task,
-whatever its `**Role:**`. When the ladder calls for a fresh worker, give it a new worktree whose base is the current
-integration tip and a rewritten packet that names the earlier head and each attempt's conflict or failing check. The
-fresh worker's head gets its own patch-id. When the ladder stops the task, report each attempt's conflict or failing
-check in the stop report. The task stays blocked with its dependents held, and the rest of the run continues.
+whatever its `**Role:**`. On reaching **count 2** (2 failed continuations by worker 1), **immediately** dispatch one
+fresh worker in a **new worktree** whose base is the current integration tip with a rewritten packet that names the
+earlier head and each attempt's conflict or failing check — **never** run a 3rd continuation in the old worktree, and
+**never** log `pivot` (only a user-replaced packet logs `pivot`). The fresh worker's head gets its own patch-id. On
+reaching count 4, the ladder stops the task: log `block <task-id>`, report each attempt's conflict or failing check in
+the `**Two strikes:**` report, keep the task blocked with its dependents held, and continue the rest of the run.
 
 ## Cleanup
 

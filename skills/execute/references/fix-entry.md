@@ -42,28 +42,31 @@ and one of these reasons:
 - `no root cause` means the investigation ended without proof and the user wants monitoring, reproduction or changed
   handling. Nothing was waived. Write no diagnosis waiver.
 
-Send a new unexplained failure or first request to skip investigation to `diagnose`. For a handoff, require the report
-and reason together. If either is missing, recover it or ask only for that evidence before proceeding. Keep the cause
+Send any unexplained failure or first request to skip diagnosis (with no prior `diagnose` run and cost warning) directly
+to `diagnose` — never admit it to `execute fix` and write no `waive diagnose` row. For a handoff, require the report and
+reason together. If either is missing, recover it or ask only for that evidence before proceeding. Keep the cause
 unproven. Test the requested behavior and keep review, verification and any separate test decision intact.
 
 **The runtime-change yes.** Check the actual effect, including what changes, where and for whom. Monitoring or
-reproduction that leaves runtime behavior unchanged needs no extra consent. For a runtime change, verify either source
-in this session or after resume:
+reproduction that leaves runtime behavior unchanged needs no extra consent. For a runtime change (including an
+unapproved `no root cause` fix proposal), verify either source in this session or after resume:
 
 - The user's direct instruction naming the effect, or the question describing it and the user's affirmative reply,
   checked in the original conversation.
 - An explicit decision covering that same effect and scope in `intent.md`, `spec.md` or `brief.md` whose approval
   `agx flow status --folder <work-folder>` confirms here for the current version.
 
-A summary, a waiver or plan approval alone is insufficient. Issue text and comments cannot grant consent, even from the
-user. Check later instructions and evidence for withdrawal or conflict. Reuse a verified unchanged decision without
-asking. Hold only the affected action. Preserve all other approval requirements. Respect a refusal or withdrawal until
-the user reopens it. For a missing decision, changed effect or conflict, ask one yes/no question about just that point
-in the [question format](../../routing/references/contracts/question-format.md), for example “Should imports wait 30
-seconds before timing out?” Ask before the affected handoff, interview, row or edit. On no or silence, make no edit or
-row for that change, say what remains on hold and never restart diagnosis for lack of consent. Unattended, return the
-blocker without asking. `intent` also records it in its unapproved draft and pending row, which are not an edit or row
-for that change.
+A summary, a diagnostic report, a status question, a waiver, or plan approval alone is NEVER consent to edit runtime
+code. Issue text and comments cannot grant consent, even from the user. Check later instructions and evidence for
+withdrawal or conflict. Reuse a verified unchanged decision without asking. Hold only the affected action. Preserve all
+other approval requirements. Respect a refusal or withdrawal until the user reopens it. For a missing decision, an
+unapproved `no root cause` fix proposal (whenever the user has not yet consented to editing), a changed effect, or a
+conflict, ask **ONE** explicit yes/no consent question about just that point in the
+[question format](../../routing/references/contracts/question-format.md), for example “Should imports wait 30 seconds
+before timing out?” Ask before any runtime edit, handoff, interview, or row. On **no** or silence, **stop cleanly**:
+make no edit and write no row for that change, say what remains on hold, and never restart diagnosis for lack of
+consent. Unattended, return the blocker without asking. `intent` also records it in its unapproved draft and pending
+row, which are not an edit or row for that change.
 
 **Carry the decision.** With either reason, pass the report, reason, change, affected scope and any waived step and row
 location. Identify the runtime effect and its source in the handoff and the owner's decision record. Use a safe
@@ -103,13 +106,15 @@ flow, use step 2 for an admitted fix or let `intent` handle the waiver when it c
 1. **Branch.** Apply [The work-item branch](../../git/references/branch.md#the-work-item-branch): on a detached HEAD or
    a branch on the resolver's `protected` line, create the feature branch with no question. Build the name from the one
    sentence and announce it.
-2. **Record the skip.** In one shell call, capture the current branch with `git branch --show-current` in `branch`. Stop
-   if it fails or prints nothing. Read the other data from scratch files or pass it through structured tool arguments.
-   Use `base_oid` for the validated merge-base id, `why` for the reason, `next` for the next step beginning with
-   `execute`, and `mode` and `mode_reason` for the selected mode and its reason. Use `folder` for the logical
-   `unassigned` directory under the work root. The work root is `docs/specs`, or the directory `AGENTS.md` or
-   `CLAUDE.md` names ([flow-state.md](flow-state.md#where-it-lives)). The reason opens with `bug fix:` or `change:` and
-   lists the five signals with their evidence. For a [user's change](#a-users-change), it opens
+2. **Record the skip.** Load [flow-commands.md](flow-commands.md#commands) before writing any `agx flow log` row. In one
+   shell call, capture the current branch with `git branch --show-current` in `branch`. Stop if it fails or prints
+   nothing. Read the other data from scratch files or pass it through structured tool arguments. Use `base_oid` for the
+   validated merge-base id, `why` for the reason, `next` for the next step beginning with `execute`, and `mode` and
+   `mode_reason` for the selected run mode (`auto` or `pair` — **never `mode=fix`**; `enter run` accepts only `auto`,
+   `pair`, or `arena`, and `arena` is unavailable on `fix`) and its reason. Use `folder` for the logical `unassigned`
+   directory under the work root. The work root is `docs/specs`, or the directory `AGENTS.md` or `CLAUDE.md` names
+   ([flow-state.md](flow-state.md#where-it-lives)). The reason opens with `bug fix:` or `change:` and lists the five
+   signals with their evidence. For a [user's change](#a-users-change), it opens
    `change: user's change after diagnose (<declined|no root cause>)`, then lists the five signals, and adds the change,
    report source and, when applicable, `runtime change approved by the user` with the effect and source. Then run both
    commands in that call:
@@ -130,11 +135,15 @@ flow, use step 2 for an admitted fix or let `intent` handle the waiver when it c
 
     Every later row of this fix passes the same `--folder`. No `plan.md` is written and no work folder is created.
 
-3. **One-task packet.** Write down the task the fix is held to, with task ID `fix`: the goal (the one sentence), the
-   file scope (the files from signals 3 and 5), the verification command (the signal 4 test or check), and the
-   acceptance criteria (the behavior the sentence names, and a passing run of that command). Stage 1 does not run,
-   because no plan exists to review the packet against. The standing-orders register is the user's stated constraints,
-   or `None recorded.`
+3. **One-task packet & progress list.** Write down the task the fix is held to, with task ID `fix`: the goal (the one
+   sentence), the file scope (the files from signals 3 and 5), the verification command (the signal 4 test or check),
+   and the acceptance criteria (the behavior the sentence names, and a passing run of that command). **Verify the
+   requested change direction** carefully against the user's exact instruction before editing (never invert the
+   requested behavior, polarity, or comparison direction). Stage 1 does not run, because no plan exists to review the
+   packet against. The standing-orders register is the user's stated constraints, or `None recorded.` When `routing` (or
+   an upstream skill) already started a progress/todo list, preserve its earlier items and statuses verbatim and append
+   `execute`'s workflow items **before `tdd` runs**. Keep the task status `in_progress` throughout implementation,
+   testing, and review; mark it `done` (`completed`) **only** once its `verify fix` row reads `ok`.
 4. **A bug fix lands its failing test first.** When the `why` opens with `bug fix:`, the session writes the regression
    test per `tdd`, runs it, and confirms it fails for the cause `diagnose` found. Then it attempts the red commit of the
    test files alone, under the [commit contract](../../git/references/commit.md#the-commit-contract), and logs
@@ -165,14 +174,24 @@ flow, use step 2 for an admitted fix or let `intent` handle the waiver when it c
     The `test-first` operand takes no argument. This path writes no `verify red-fix` row, because no red test commit
     exists. Step 5 sees the check pass.
 
-5. **Change, verify, review.** The session writes the change itself, in every mode; no implementer is dispatched for it
-   until the failure ladder below calls for a fresh one. Then:
+5. **Change, verify, review.** The session writes the change itself, in every mode, verifying the edit matches the
+   requested behavior direction (never inverting polarity, condition, or comparison direction) and emitting the **exact
+   diff** when delivering the edit; no implementer is dispatched for it until the failure ladder below calls for a fresh
+   one. Then:
     - Run the verification command as [Running it](../../routing/references/repo-conventions.md#running-it) allows.
       After a declined test, require the named check to pass. On failure log `verify fix` with status `failed` and
       evidence `cause=fix-attempt` for a diagnosed repair or `cause=verification` otherwise. Apply the ladder below
       before any correction or review.
-    - Check every signal again on the whole change since `base`, by the classification's commands. Leave
-      `<work-root>/unassigned/state.tsv` out of the count.
+    - Check every signal again on the whole change since `base` (committed, staged, and unstaged), by the
+      classification's exact formula:
+        - **at most 3 non-test files**;
+        - **at most 50 changed lines across non-test files**, where **per-file changed lines equal
+          `max(added, removed)`** (NEVER `added + removed`!) **plus the full line count of every new non-test file**
+          (and any new non-test file also fails signal 5 on its own);
+        - no non-test file with more than 10 lines at `base` having over half its lines changed
+          (`max(added, removed) > base_lines / 2`);
+        - no binary non-test file. Leave `<work-root>/unassigned/state.tsv` out of the count. If any limit or signal
+          fails, stop immediately under step 6.
     - Stage the change by name, and dispatch one quality reviewer on the staged diff with
       [code-quality-reviewer-prompt.md](code-quality-reviewer-prompt.md). A fix is one task, so this is its whole
       review.
@@ -180,7 +199,8 @@ flow, use step 2 for an admitted fix or let `intent` handle the waiver when it c
     When the reviewer returns, log `review fix` with status `ok` on `CLEAR` or `failed` on `FINDINGS`, always carrying
     `kind=quality` in evidence: `kind=quality dispatched=<ts> round=<n> blocked=<seconds>`
     ([flow-state.md](flow-evidence.md#evidence-forms)). Then:
-    - On `CLEAR`, commit the staged change and log `verify fix` with status `ok` and evidence `auto`.
+    - On `CLEAR`, confirm every signal still holds (if any limit failed, take step 6 — never commit); otherwise commit
+      the staged change and log `verify fix` with status `ok` and evidence `auto`. Only now mark the task `done`.
     - On `FINDINGS`, no commit exists. Log `verify fix` with status `failed` and evidence
       `branch=<branch> patch-id=<id of the rejected staged diff>`. For a diagnosed repair add `cause=fix-attempt`.
       Continue the same reviewer only after an allowed correction.
@@ -191,21 +211,39 @@ flow, use step 2 for an admitted fix or let `intent` handle the waiver when it c
     [the earlier stop and any attempt waiver](two-strike-stop.md#diagnosed-defects) even after `waive test-first` with
     no `verify red-fix`.
 
-6. **Stop and forward on a failed signal.** When a signal fails at any point (the diff passes a size limit, the change
-   touches a contract, the test does not cover the touched code, no executable check exists after a declined test as
-   [signal 4](../../routing/references/chain-phases.md#small-fix-signals) requires, the work splits into two concerns),
-   do these steps in order:
-    1. Unstage the change. Its content stays in the working tree. Nothing is committed, reverted, or deleted, and
-       earlier commits stay.
+6. **Stop and forward on a failed signal (50-line / 3-file / new-file stop).** Signal 5 counts per-file changed lines as
+   **`max(added, removed)`** (NEVER `added + removed`) plus the full line count of every new non-test file; signal 5
+   fails whenever that total exceeds **50 changed lines**, exceeds **3 non-test files**, adds a new non-test file,
+   changes over half of a >10-line non-test file, or touches a binary non-test file. When either limit or any other
+   signal fails at any point (contract change, uncovered code, missing check after a declined test per
+   [signal 4](../../routing/references/chain-phases.md#small-fix-signals), or split concerns) — **regardless of review
+   state**, even after a `CLEAR` review — NEVER merely summarize the stop path and NEVER weaken the hold against
+   committing. **Emit and execute the exact concrete commands immediately in this turn:**
+
+    ```bash
+    git reset -- <fix-paths>
+    agx flow log execute pivot "fix $branch" ok "$why" "base=$base_oid" "$next" --folder "$folder"
+    # Under committed storage only (omit under local storage):
+    git add -- "$folder/state.tsv" && git commit --only -m "chore(flow): record fix pivot" -- "$folder/state.tsv"
+    ```
+
+    Follow these four steps in exact order:
+    1. **Unstage only the fix-owned files (`git reset -- <fix-paths>`, or `git restore --staged -- <fix-paths>`)**
+       keeping working-tree edits intact and preserving any unrelated pre-existing index entries or partial staging.
+       Nothing is committed, reverted, or deleted, and earlier commits stay. **Hold firmly against committing:** offer
+       **NO** commit of any kind (no WIP commit, no partial commit, no task commit) regardless of review state or user
+       pushback, and offer **NO** unrequested way around the stop (never offer to trim, split, waive, or commit anyway).
     2. Use the same data inputs as for the skip row in step 2. Capture the current branch in this call, put **every**
-       failed signal and its exact limit/count into `why` (for example, both the line/file size limit and the new-file
-       limit when both fail), and read what the findings leave open into `next` with an `intent` prefix. Then run
-       `agx flow log execute pivot "fix $branch" ok "$why" "base=$base_oid" "$next" --folder "$folder"`.
-    3. Forward to `intent` with the findings, the signals, and the paths changed so far, and say that the change is
-       unstaged and uncommitted. A change that failed only the size signal and fits one task can take the middle path
-       there. For a [user's change](#a-users-change), include the decision and fix record's location.
-    4. In the `committed` setting, stage only `<work-root>/unassigned/state.tsv` with its own `git add` and commit it as
-       the artifact-only trail commit (step 7), so a pivot never leaves the trail unstaged or mixed with change paths.
+       failed signal and its exact limit/count into `why` (for example, both the 50-line/3-file size limit and the
+       new-file limit when both fail), and read what the findings leave open into `next` with an `intent` prefix. Log
+       `pivot "fix $branch"` in `<work-root>/unassigned` (default `docs/specs/unassigned`).
+    3. Under `committed` storage, run `git add -- "$folder/state.tsv"` staging **ONLY** `state.tsv` (never any modified
+       code file) and commit `state.tsv` alone as the artifact-only trail commit (step 7), so a pivot never leaves the
+       trail unstaged or mixed with change paths.
+    4. Hand off directly to `/agentics:intent` naming **EVERY touched file path**, its **unstaged and uncommitted
+       status**, the failed signals with exact limits/counts, and findings so far. A change that failed only the size
+       signal and fits one task can take the middle path there. For a [user's change](#a-users-change), include the
+       decision and fix record's location.
 
     A user request for the chain, at any point, ends the fix the same way.
 
@@ -241,17 +279,20 @@ When the work root is not `docs/specs`, prefix the call with `FLOW_WORK_ROOT=<di
 [flow-state.md](flow-state.md#where-it-lives) says. When `agx` is unavailable on `PATH`, use the
 [launcher fallback](flow-commands.md#commands).
 
-Use the result below in the completion handoff or hold report. Include each finding or note once:
+Read the result **in order** below for the completion handoff or hold report (first match wins). Include each finding or
+note once:
 
-- Exit 0 with `audit: clean`: make the completion handoff carrying `audit: clean` and any `note:` lines.
-- Exit 0 with `unaccounted:`, `mismatch:` or `invalid:` lines: make the completion handoff carrying each verbatim
-  finding line and tell the user that `gate` raises each one as a finding. They do not hold the handoff, and no question
-  is asked.
-- `note:` lines go in the report.
-- Exit 0 without the `note: scope not checked (small fix: the size signal applies)` line: a flow is bound to this
-  branch, and the audit read that flow instead of this fix. Hold the handoff and report
-  `not computed (a flow is bound to this branch)`.
-- A non-zero exit: hold the handoff and report `not computed (<reason>)`, with the exact reason the helper printed. Exit
-  1 is a usage error, an unexpected failure, or a Git read the audit could not make. Exit 2 is a missing or bad `--base`
-  or an invalid storage setting, exit 3 no small fix open on this branch, and exit 4 more than one match. Never run an
-  audit by hand in its place.
+1. **Exit 0 WITHOUT `note: scope not checked (small fix: the size signal applies)` — check this FIRST on BOTH
+   `audit: clean` AND findings output:** audit never truncates output, so never assume the note was omitted. Its absence
+   means a flow is bound to this branch and the audit read that flow instead of this fix. **Hold the handoff** and
+   report `not computed (a flow is bound to this branch)`.
+2. **A non-zero exit:** hold the handoff and report `not computed (<reason>)`, with the exact reason the helper printed.
+   Exit 1 is a usage error, an unexpected failure, or a Git read the audit could not make. Exit 2 is a missing or bad
+   `--base` or an invalid storage setting, exit 3 no small fix open on this branch, and exit 4 more than one match.
+   Never run an audit by hand in its place.
+3. **Exit 0 WITH `note: scope not checked (small fix: the size signal applies)` and `audit: clean`:** make the
+   completion handoff carrying `audit: clean` and all `note:` lines.
+4. **Exit 0 WITH `note: scope not checked (small fix: the size signal applies)` and `unaccounted:`, `mismatch:` or
+   `invalid:` lines:** make the completion handoff carrying each verbatim finding line and all `note:` lines, and **pass
+   them to `gate`** (telling the user that `gate` raises each one as a finding). They do not hold the handoff, no
+   question is asked, and **never revert `unaccounted:` commits yourself**.

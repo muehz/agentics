@@ -49,10 +49,12 @@ gets one at its end with its first entry. In a committed work folder, stage the 
 Step 1 sub-step 2 does. Execute commits it in the wave's artifact commit, under the run's commit authorization, with no
 approval question. Nothing here pushes.
 
-**Self-check.** Before appending, read the full file and `flow status`. Recheck both afterward. If anything changed
-beyond the intended append, preserve user edits, correct only your own unintended changes and repeat
-[plan readiness](plan-readiness.md). Never rebuild from a staged or committed copy over newer edits. A stale plan
-requires the table. A stale required source holds affected work until resolved with its owner.
+**Self-check & self-staled repair.** Before appending, read the full file and `flow status`. Recheck both afterward. If
+anything changed beyond the intended append, preserve user edits, remove **only** the controller's own unintended edit
+and repeat [plan readiness](plan-readiness.md): removing only the controller's own unintended edit restores `current`
+directly **without** running `git checkout` over newer edits and **without** holding for reapproval. Never rebuild from
+a staged or committed copy over newer edits. A genuinely stale plan requires the table. A stale required source holds
+affected work until resolved with its owner.
 
 **Stops.** Recording a divergence grants no permission. Hold affected work for unresolved scope or proof, contradicted
 decisions, unauthorized destructive steps or external publication.
@@ -85,12 +87,19 @@ dispatch rule**. The report names each packet it re-reviews.
 
 ### User-authorized divergence
 
-A [user-authorized divergence](../../routing/references/user-authorized-divergence.md) is a departure from a repository
-rule that the user decided on. Check the recorded exception against its authorized scope. It amends no approved text and
-`gate` has nothing to reconcile. When the run has a plan, the controller appends one entry for it to the plan's
-`## Divergences`, already reconciled:
+A [user-authorized divergence](../../routing/references/user-authorized-divergence.md) is an explicit user departure
+from a repository or constitution rule. **It is NOT a process-gate waiver:** do not hold for a second turn and do not
+write a `waive` row — record it and **run at once**. Check the recorded exception against its authorized scope. It
+amends no approved text and `gate` has nothing to reconcile. When the run has a plan, the controller MUST emit **BOTH**:
 
-    - **<date>, execute wave <n>, <task-id> rule** — <rule> (<document>). User: "<their words>". Reason: <reason>. Reconciled: <YYYY-MM-DD>.
+1. one already-reconciled entry appended to `## Divergences` PLUS its `agx flow log execute diverge "<task-id> rule"`
+   row with `--entry last`, **AND**
+2. one `Divergence (<task-id>): <rule> (<document>). User: "<their words>".` line in `## Standing orders` PLUS its
+   `agx flow log execute order <n> ok ... auto ...` row ([standing-orders.md](standing-orders.md)), carrying it verbatim
+   to every implementer and reviewer in scope.
+
+    - **<date>, execute wave <n>, <task-id> rule** — <rule> (<document>). User: "<their words>". Reason: <reason>.
+      Reconciled: <YYYY-MM-DD>.
 
 Use `run` in place of the task id when the divergence belongs to no single task. The entry follows the timing and
 evidence rules above: the controller appends it at the wave boundary, and the row's evidence is `auto` when the entry
@@ -114,9 +123,12 @@ commit. Load the validated worker head SHA into `head_oid` in the same call as t
 `git merge --no-ff -F "$message_file" -- "$head_oid"` ([isolated-packets.md](isolated-packets.md)). Read the commit's
 body with `git log --format=%B "$base_oid..HEAD" --`, using the validated base id.
 
-A `rule` entry never sends a packet back through Stage 1 on its own. When the departure also changes a task's file
-scope, acceptance criteria, or edges, the comparison records that plan divergence as its own entry, as it does today,
-and that entry alone triggers the re-review. The two entries are separate.
+A `rule` entry never sends a packet back through Stage 1 on its own. By contrast, a **file-scope divergence** (emitting
+`diverge "<task-id> files"` with `--entry last` and `auto:<sha>` for a commit, or the plan path otherwise) or a
+**diagnosed-fix divergence** appended to `## Divergences` (`diverge ... --entry last`) **MUST run Stage 1 re-review**
+before releasing affected unimplemented or dependent tasks. When a rule departure also changes a task's file scope,
+acceptance criteria, or edges, the comparison records that plan divergence as its own entry, and that entry alone
+triggers Stage 1 re-review. The two entries are separate.
 
 Only within the approved outcomes, checks and permissions, when the authorized departure also makes the work differ from
 `spec.md` or `intent.md`, the wave-boundary comparison would append an ordinary open entry for it, and gate Step 5 would
@@ -151,8 +163,12 @@ On success, carry the full object id as `base_oid`. A failure leaves standard ou
 
 ## Decision trail
 
-Every run, in every mode, records its decisions in the `state.tsv` of the work folder that holds the plan. It writes
-them with bare `agx flow log`, as [flow-state.md](flow-commands.md#commands) shows. The plugin root, resolved by the
+Load [flow-commands.md](flow-commands.md#commands) (including its worked 7-argument sequence) before writing **any**
+`agx flow log` row. Emit EVERY due `agx flow log` command immediately at its checkpoint in that turn (even in
+read-only/no-tools turns labelled proposed/not-performed — NEVER say `"I'll write the rows once I can run commands"` or
+defer logging to `"next session"`). Every run, in every mode, records its decisions in the `state.tsv` of the work
+folder that holds the plan. It writes them with bare `agx flow log`, as [flow-commands.md](flow-commands.md#commands)
+shows. The plugin root, resolved by the
 [plugin-root order](../../routing/references/chain-phases.md#resolve-the-plugin-root), is needed only for that section's
 launcher-path fallback. The rows follow the contract in [flow-state.md](flow-state.md). That reference is the canonical
 state format for the whole suite. Other skills route their rows there. They do not invent a format of their own. Only
