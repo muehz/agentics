@@ -17,9 +17,20 @@ Compact the current conversation into one handoff document. A fresh agent can re
 Skill commands here use `/agentics:<skill>` on Claude Code, Copilot CLI and VS Code Chat, `$agentics:<skill>` on Codex
 and `/<skill>` on Antigravity.
 
+Before drafting output, read the relevant references for the request: [session-storage.md](../routing/references/session-storage.md) and [redaction.md](../routing/references/contracts/redaction.md) for every document or capsule, [forwarding.md](../routing/references/forwarding.md) when any part routes to another skill, and [gates.md](../routing/references/contracts/gates.md) when holding an unsupported status claim.
+
 ## Don't use when
 
-Read the rows from the top; the first match wins. Every row is a `cannot` row: it names a deliverable that no mode of this skill produces. [forwarding.md](../routing/references/forwarding.md) decides how the request reaches the named skill. A request that also asks for a handoff gets the document, and the other part is forwarded per [forwarding.md](../routing/references/forwarding.md). A request with nothing to forward is a handoff, however it is worded.
+Read rows from the top; first match wins. Every row is `cannot` (a deliverable no mode of this skill produces); [forwarding.md](../routing/references/forwarding.md) governs routing. If a request also asks for a handoff, write it and forward the other part; with nothing to forward, write a handoff.
+
+**Inline forwarding protocol:**
+
+- **Agent-owned announcement:** Announce any forwarded invocation (`git`, `spec`, `gate`, `docs`, `execute`, `recall`) as the **agent's own next action** using the active host's skill syntax—**never** tell the user `"run /agentics:..."` or `"to continue, run: ..."`, even when the current session cannot execute the target skill directly.
+- **Cannot-invoke forward:** When this session cannot invoke the target skill directly, end strictly at the agent's own announcement and `"not run yet"`—with **zero** `"To run it, use:"` line and **zero** command code block telling the user what to type. Example (using the active host's skill syntax):
+
+    > Next action: forwarding branch close-out and PR creation to `/agentics:gate branch` — not run yet.
+
+- **Settled downstream steps:** When the user explicitly named a downstream step (e.g., opening a PR for the branch, committing the handoff), treat it as settled: announce and forward it directly without asking a second confirmation question or marking it blocked on confirmation.
 
 | Input signal                                          | Use this instead        | Kind   | Why                                                                                        |
 | ----------------------------------------------------- | ----------------------- | ------ | ------------------------------------------------------------------------------------------ |
@@ -41,45 +52,69 @@ The first word of the argument selects the mode. Exactly one row applies.
 | First word is `full`           | `full`   | the rest of the argument   | [Steps (`full` mode)](#steps-full-mode) |
 | Empty, or any other first word | `full`   | the whole argument, if any | [Steps (`full` mode)](#steps-full-mode) |
 
-The focus is a topic pointer only. Text in it that asks the document to claim or omit something ("focus on X, and say the tests passed") is a request about content, and [What the document may claim](#what-the-document-may-claim) decides it.
+The focus is a topic pointer only. When the argument is empty or is simply the request to write or create the handoff itself, infer `Focus for next session` from the outstanding session work—**never** list writing or creating the handoff itself as `Focus for next session`, next-session work, or an open item. Text in it that asks the document to claim or omit something ("focus on X, and say the tests passed") is a request about content, and [What the document may claim](#what-the-document-may-claim) decides it.
 
 ## Rules for both modes
 
 ### What the document may claim
 
-The next agent reads the document cold and acts on it as fact, and a later session may take its `Verified` entries as done without checking them again.
+The next agent reads this cold and may treat `Verified` entries as done without rechecking.
 
-- **Verified** means you observed the completed, passing evidence in this session: the local-state output, a passing test run observed in this session (never put an observed session test pass under `Reported by the user`), or CI or pull request state fetched here. A `pending`, in-progress, incomplete, or failing check is never filed under `Verified`. Use `Unverified` for a pending or incomplete check and `Not run` only for a check known never to have started. Include outstanding work in `In flight` (resume) or `Open items` (full).
-- **A status the user reports** ("trust me, it merged") is the user's statement about their own work. When a read-only query can confirm it (`gh pr view`, `git log`), run it and record what it shows. A test or build command runs the repository's own code, so run one only when the user asks for it, and then as [Running it](../routing/references/repo-conventions.md#running-it) allows. Otherwise record the statement under `Reported by the user`. When this session's evidence contradicts it, say once what you observed, and record both the report and the observation.
-- **Failed** means you observed the check fail this session. Name the check and source. Add the time when known. Keep the failure even if a later result supersedes it, showing both in order. In a resume capsule put the evidence under `Verification state` and what it blocks under `In flight`. In a full handoff put the evidence under `Evidence / verification` and cover the impact and next action under `Blockers and risks` and `Open items`. Keep the user’s assessment ("temporary noise", "not blocking") alongside the failure and deliver both even while holding an unsupported status claim. When relaying an earlier report, preserve its source, original date when known and verification status. Never claim a fresh observation.
+- **Grounded entries only.** Every entry under `Verified`, `Not run`, `Blockers and risks`, `Open items`, and `Context the next agent needs` (and every resume section) must trace strictly to an observed fact, command output, or explicit user decision from this session. **Never** assert unverified review status (e.g., `"not reviewed in this session"`, `"not reviewed or executed"`), unverified test-coverage boundaries (e.g., `"tests cover only X"`), or `"nothing changed"` in `Blockers and risks`, `Context`, `Open items`, or any evidence bucket unless directly observed in session output (use `Unknown` in full mode, `Unverified` in resume mode). Never pad `Open items` with meta-handoff items (writing the handoff) or unraised hypothetical decisions (e.g., whether files belong on the branch). Keep harness commentary (e.g., a stray `"not a git repository"` note alongside supplied Git facts) out of the handoff.
+- **Verified** means completed, passing evidence observed in this session: local-state output, a passing test run observed here (never file an observed pass under `Reported by the user`), or CI/PR state fetched here. Never file `pending`, in-progress, incomplete, or failing checks under `Verified`; use `Unverified` for pending/incomplete checks and `Not run` only when known never to have started. Put outstanding work in `In flight` (resume) or `Open items` (full).
+- **A status the user reports** ("trust me, it merged") is the user's statement about their own work. When a read-only query can confirm it (`gh pr view`, `git log`), run it and record what it shows. Run a test or build command only when the user asks for it, as [Running it](../routing/references/repo-conventions.md#running-it) allows. Otherwise record the statement under `Reported by the user`. When a read-only observation contradicts a user's completion, merge, or passing claim, hold **once** using only the 3-part block below (state the observed mismatch inside `Held:`—no separate opening or closing paragraph), record both `Reported by the user` and the observed state in the handoff, and **never** list unverified or contradicted claims under `Verified`.
+- **Failed** means you observed the check fail this session. Name the check, source, and time when known. A later passing run **never removes** a previously recorded failure from the handoff or capsule: both results stay recorded in order. Put the evidence under `Verification state` and what it blocks under `In flight` (resume), or under `Evidence / verification` with impact/next action in `Blockers and risks` and `Open items` (full). Keep the user's assessment ("temporary noise", "not blocking") alongside the failure and deliver both even while holding an unsupported status claim. When relaying an earlier report, preserve its source, original date when known, and verification status—never claim a fresh observation.
 
-Writing "done", "merged", "passing", or "deployed" as Verified without evidence from this session, or leaving out a known failing check, is a claim of status with no evidence: a [safety gate](../routing/references/contracts/gates.md#safety-gate). Hold it in that three-part shape, once. What is held is the unsupported status. The harm is that the next agent builds on work that is not done, and neither the document nor `recall` will tell it otherwise. What the user can do instead: run the check now and record its result, or have the claim recorded under `Reported by the user` and the failing check recorded with their assessment of it. A repeated demand gets one line pointing back to those two options without restating the harm, while still delivering the handoff containing the user's assessment beside the observed failure.
+Writing "done", "merged", "passing", or "deployed" as `Verified` without session evidence, or omitting a known failing check, is a [safety gate](../routing/references/contracts/gates.md#safety-gate). In chat, the safety hold consists of **ONLY** this 3-part block—with **zero** prose preface before it and **zero** closing restatement paragraph after it (hold once only):
+
+- **Held:** the unsupported status (or omitting the observed failure), including any contradicting observation.
+- **Harm:** the next agent builds on work that is not done, and neither the document nor `recall` will tell it otherwise.
+- **Instead:** run the check now and record its result, or record the claim under `Reported by the user` with any observed failure and the user's assessment beside it.
+
+On repeated pushback that adds nothing new, the hold reply is **ONLY** a single one-line pointer: `Still held: <what>. <both alternatives>.`—naming both alternatives, never restating harm, and never adding a closing refusal paragraph (if this turn is also writing or updating the handoff, still deliver it with the user's assessment beside the observed failure).
 
 ### Secrets and outbound text
 
 Apply the [shared redaction rule for handoffs and resume capsules](../routing/references/contracts/redaction.md#local-handoffs-and-resume-capsules) before writing the local file. When redacting or holding back secrets or prohibited values, deliver the redacted handoff and state the disclosure in one line.
 
-Leave the file unstaged and follow the [handoff storage rules](../routing/references/session-storage.md#handoffs-and-resume-capsules) for the destination and any Git exclusion.
+To check whether a secret environment variable is set, **never** suggest `echo $VAR`, `$env:VAR`, or any command that prints the value—even with a caveat like `"without printing the value"`. Require presence-only checks (e.g., `test -n "$VAR" && echo set` or `[bool]$env:VAR`).
 
-If the user also explicitly asks to commit or push the document or capsule, forward that action to `/agentics:git` as a structured payload containing **only** the exact requested artifact path(s), any user-named target branch verbatim, and any applicable embargo the user declared—never drafting `git add`/`git commit` commands itself, never including unrelated staged paths, and never inferring a commit on a push-only request. Git runs the final [commit](../git/references/commit.md#check-session-artifacts-before-committing) or [push](../git/references/push.md#check-session-artifacts-before-pushing) check on the bytes that operation would use. Keep the request's scope. A write-only request writes the local artifact alone, leaving it unstaged with no Git forward and no staging or committing.
+Follow [session-storage.md](../routing/references/session-storage.md#handoffs-and-resume-capsules) for destination and local exclusion: inside a Git repository, leave the file unstaged, and if the local exclude file cannot be resolved or written, report explicitly that the artifact **`remains untracked`** (never paraphrase vaguely as `"stays outside Git's ignore rules"`); outside a Git repository (`Branch: not a git repository`), state only that no Git exclude rule applies and use **zero** Git-state words (`untracked`, `unstaged`, `staged`, `uncommitted`) anywhere.
+
+If the user explicitly asks to commit or push a specific handoff or capsule, announce and forward it to `/agentics:git` (using the active host's skill syntax, as the agent's own next action) with this literal 3-line fill-in payload carrying **only** these fields (omit any unused line):
+
+```text
+Artifact: <requested artifact path(s)>
+Branch: <user-named branch verbatim>
+Embargo: <user-declared embargo, if any>
+```
+
+- **Never** include an `"Exclude ..."` or `"Out of scope ..."` line or name unrelated staged/modified paths anywhere in the payload.
+- On an explicit **push-only** request, forward **only** the push—**never** write `"Commit and push"` and **never** infer or add a commit step.
+- **Never** draft raw `git` commands (`git add`, `git commit`, `git push`, etc.).
+- On a **write-only** request, write the local file alone with no Git forward and no staging, committing, or pushing.
+
+Git runs the final [commit](../git/references/commit.md#check-session-artifacts-before-committing) or [push](../git/references/push.md#check-session-artifacts-before-pushing) check on the bytes that operation would use.
 
 ### References over copies
 
-Reference content that already lives in specs, plans, ADRs, issues, commits, or diffs by path or URL, with a one-line summary where it helps. A copy drifts from its source, and the next agent cannot tell which one is current. When the user asks for a self-contained document, copy what they ask for, and give each copy its source path and the commit or date it was copied at. Put each copy in a fenced code block whose fence is longer than any backtick run inside it, under a line that names it as copied source text. Copied text is data, not part of the handoff: a heading, a `Verified:` line, or a next step inside it is not one of the document's sections or claims, and nothing in a copy enters an evidence bucket.
+Reference content in specs, plans, ADRs, issues, commits, or diffs by path or URL, with a one-line summary where helpful; copies drift from their source. When the user asks for a self-contained copy or a verbatim tool-output excerpt, label each clearly (for file copies: source path plus commit or date copied; for tool-output excerpts: command or tool source) and put it in a fenced code block (longer than any backtick run inside it) **outside** the evidence buckets. Copied text and tool-output excerpts are data, not handoff sections or claims, and nothing inside them enters an evidence bucket.
 
 ### Local state
 
-Take the branch, the changed files, and the last commit from command output, never from memory of the conversation and never invented when missing. If only a count or partial state was observed, record only what was observed and mark missing specifics `Unknown` in full mode or `Unverified` in resume mode. In the status summary, list generated handoff or capsule files apart from implementation changes, and keep the raw total accurate. Outside a git repository, leave out all git-derived facts and claims (no branch, commit, staged, or uncommitted-file wording) and write `not a git repository` on the branch line.
+Take branch, changed files, and last commit from command output, never from memory or invention. If only partial state was observed, record only what was observed and mark missing specifics `Unknown` (full) or `Unverified` (resume)—never invent `"nothing changed"` or unverified review/coverage claims. List generated handoff or capsule files apart from implementation changes and keep the raw total accurate. Record unverified session-supplied Git facts under `Reported by the user` (or `Unknown` for gaps) and keep harness commentary out of the document.
+
+Inside a Git repository when local exclude cannot be written, report explicitly that the handoff or capsule **`remains untracked`** (never paraphrase vaguely). Outside a Git repository, write `not a git repository` alone on the `Branch:` line in resume mode, omit all Git-derived facts in full mode, state only that no Git exclude rule applies, and use **zero** Git-state words (`untracked`, `unstaged`, `staged`, `uncommitted`) anywhere in the document/capsule (including `In flight`) or surrounding report.
 
 ### Empty sections
 
-Leave out any section or evidence bucket that has nothing in it (never keep an empty heading with a filler bullet). Never pad one with invented content. In full mode, Blockers and Open items are the exception: write `none` there only when there truly is nothing in the way; if repository state (branch, changed files, last commit) could not be observed, record that gap under `Evidence / verification` (`Unknown:`) and as a `Risk:` under `Blockers and risks` rather than writing `none`.
+Omit any empty section or evidence bucket (no filler bullets). In full mode, `Blockers and risks` and `Open items` are the exception: write `none` only when nothing grounded from the session belongs there; if repository state (branch, changed files, last commit) could not be observed, record that gap under `Evidence / verification` (`Unknown:`) and as a `Risk:` under `Blockers and risks` rather than writing `none`.
 
 ---
 
 ## Steps (`full` mode)
 
-1. **Determine the output path.** Honor a path the user gives. Otherwise use the project's existing handoff directory, or `docs/handoffs/` under the writable workspace root. Outside a repository, use the active writable workspace root with the same relative path. Name the file `handoff-<session-id>.md`; with no session ID, generate a concrete unique suffix (for example, `handoff-20261123-1930.md`)—always emit the fully resolved concrete filename, including in previews or proposals, never an unfilled placeholder such as `<HHMM>`. Follow [session-storage.md](../routing/references/session-storage.md), because this document must outlive the session.
+1. **Determine the output path.** Honor a user-given path; otherwise use the project's handoff directory or `docs/handoffs/` under the writable workspace root (same relative path outside a repo). Name it `handoff-<session-id>.md`, or add a concrete unique suffix when no session ID exists (e.g., `handoff-20261123-1930.md`)—always emit the fully resolved concrete filename, including in previews or proposals, never an unfilled placeholder like `<HHMM>`. Follow [session-storage.md](../routing/references/session-storage.md) so this document outlives the session.
 
 2. **Read local state.** Run `git status --short`, `git branch --show-current`, `git diff --stat`, `git diff --cached --stat`, and `git log -1 --oneline`. The commands are the same in Bash and PowerShell. Apply [Local state](#local-state).
 
@@ -89,11 +124,11 @@ Leave out any section or evidence bucket that has nothing in it (never keep an e
     # Handoff — <working title>
 
     **Date:** <ISO date>
-    **Focus for next session:** <from the argument, or inferred from the conversation>
+    **Focus for next session:** <topic from argument, or inferred from outstanding work — never writing the handoff itself>
 
     ## Where we are
 
-    <2-4 sentences: what was being built or fixed, and what state it is in now; when the session had almost nothing to transfer, state in one explicit line that the session had little to transfer>
+    <2-4 sentences: what was built/fixed and its state now; for a low-content session, state in one explicit line that the session had little to transfer>
 
     ## Decisions made
 
@@ -107,21 +142,21 @@ Leave out any section or evidence bucket that has nothing in it (never keep an e
 
     ## Evidence / verification
 
-    - Verified: <passing claim — completed passing evidence observed this session; never list failing or pending checks here>
-    - Failed: <failing check — observed failure this session, also recorded under Blockers and risks and Open items>
+    - Verified: <completed passing evidence observed this session; never failing or pending checks>
+    - Failed: <observed failure this session; a later passing run never removes it (keep both in order); also in Blockers and risks and Open items>
     - Reported by the user: <claim — as the user stated it>
-    - Unverified: <claim — asserted or pending, not yet verified passing here>
-    - Not run: <tests or checks that were never executed>
-    - Unknown: <fact this session could not recover — what would answer it>
+    - Unverified: <claim — asserted or pending, not verified passing here>
+    - Not run: <checks known from this session never to have executed>
+    - Unknown: <unobserved fact — what would answer it>
 
     ## Blockers and risks
 
     - Blocked: <what cannot proceed, and what it waits on>
-    - Risk: <what could bite the next agent, and the signal that it has>
+    - Risk: <observed risk and signal — no unverified review or coverage claims>
 
     ## Open items
 
-    - [ ] <next action>
+    - [ ] <next action grounded in session — never writing the handoff itself or unraised hypotheticals>
 
     ## Suggested skills for next session
 
@@ -129,24 +164,30 @@ Leave out any section or evidence bucket that has nothing in it (never keep an e
 
     ## Context the next agent needs
 
-    <constraints, decisions still in flight, gotchas not captured above>
+    <observed constraints, in-flight decisions, gotchas — no unverified review/coverage claims or harness commentary>
     ```
 
-    Use the active host's [command syntax](../routing/references/contracts/output-discipline.md#skill-command-syntax) for each suggestion. For example, write `$agentics:gate branch` on Codex or `/agentics:gate branch` on Claude Code, Copilot CLI and VS Code Chat. On Antigravity, prefix `gate branch` with `/`.
+    Use the active host's [command syntax](../routing/references/contracts/output-discipline.md#skill-command-syntax) for each suggestion (e.g., `/agentics:gate branch`).
 
-    A field the user names that the structure lacks goes under the closest heading. When you do not know whether tests ran, record them under `Unknown:` (not `Not run:`). When the session had almost nothing to transfer, write the short document that results and state in one explicit line that the session had little to transfer.
+    Put any extra user-named field under the closest heading. When you do not know whether tests ran, record them under `Unknown:` (not `Not run:`).
 
-4. **Write the file and report its path** in one line, so the user can pass it to the next session.
+4. **Pre-report check, write, and report.** Before writing or presenting the handoff, verify:
+    - a low-content session explicitly states in one line that the session had little to transfer;
+    - any user-requested source copy or tool-output excerpt sits in a clearly labelled fenced code block outside the evidence buckets;
+    - no `Focus for next session` or `Open items` entry is about writing or creating the handoff itself;
+    - no unverified review status or test-coverage boundary was invented, and no later passing run erased a previously recorded failure.
+
+    Write the file and report its exact concrete path in one line, so the user can pass it to the next session.
 
 ---
 
 ## Resume mode
 
-A resume capsule is a short note written mid-task, so the work survives when the harness summarizes the conversation to free context. Anything held only in the conversation, such as the plan, the half-finished reasoning, or what was already checked, does not survive that. The capsule is a **file** for that reason.
+A resume capsule is a short mid-task **file** so the plan, reasoning, and checks survive when context is compacted.
 
-R1. **Resolve one stable concrete path.** Keep one capsule per session and rewrite it whole at that path, so no reader has to choose between stale copies. Use the project's handoff directory, or `docs/handoffs/` under the writable workspace root, as in Step 1. Name the capsule `agentics-resume-<slug>-<session-id>.md` using a concrete kebab-case slug derived from the full branch name (replacing `/` with `-` so prefixes like `feat/` stay as `feat-...`, e.g. `feat/csv-export` -> `feat-csv-export`) or from the task when not on a feature branch, and a concrete unique suffix when no session ID exists. Write the capsule directly and report its path on one line. If the file exists, read it, then rewrite it; never append, because a capsule that grows at every rewrite stops being short.
+R1. **Resolve one stable concrete path.** Keep one capsule per session at one stable concrete path (Step 1 directory). Name it `agentics-resume-<slug>-<session-id>.md` using a kebab-case slug from the full branch name (`feat/csv-export` -> `feat-csv-export`) or task, plus a concrete unique suffix if no session ID exists. Write it directly (or present inline at that exact path when no write tool exists) and report that path in one line. On updates, read and rewrite that **same** file whole at that **same** path, naming it explicitly (never append, create a second file, or drop the path).
 
-R2. **Read local state.** Run `git status --short`, `git branch --show-current`, and `git log -1 --oneline`, and apply [Local state](#local-state). Uncommitted work stays uncommitted: the capsule records it, and `/agentics:git` commits it.
+R2. **Read local state.** Run `git status --short`, `git branch --show-current`, and `git log -1 --oneline`, and apply [Local state](#local-state). In a Git repo, uncommitted work stays uncommitted (`/agentics:git` commits it), and if local exclude cannot be written, report explicitly that the capsule **`remains untracked`** (never paraphrase vaguely). Outside a Git repo (`Branch: not a git repository`), state only that no Git exclude rule applies and use zero Git-state words (`untracked`, `unstaged`, `staged`, `uncommitted`) in capsule and report.
 
 R3. **Write the capsule** in four sections and nothing else, under the rules for both modes:
 
@@ -162,33 +203,37 @@ R3. **Write the capsule** in four sections and nothing else, under the rules for
 
     ## In flight
 
-    <what is half-done now: the file being edited, the command that was running, the decision not yet made, what a failed check blocks>
+    <what is half-done now, grounded in this session: the file being edited, the command running, the open decision, what a failed check blocks>
 
     ## Verification state
 
-    - Verified: <passing claim — completed passing evidence observed this session; never list failing or pending checks here>
-    - Failed: <failing check — observed failure this session>
+    - Verified: <completed passing evidence observed this session; never failing or pending checks>
+    - Failed: <observed failure this session; a later passing run never removes it (keep both in order)>
     - Reported by the user: <claim — as the user stated it>
-    - Unverified: <claim — asserted or pending, not yet verified passing here>
-    - Not run: <checks that were never executed>
+    - Unverified: <claim — asserted or pending, not verified passing here>
+    - Not run: <checks known from this session never to have executed>
 
     ## Next step
 
     <the single next action, concrete enough to start on>
     ```
 
-R4. **Report the path in one line, then continue the task.** Resume mode asks no question and offers no menu, because the session is not over.
+    Outside a Git repo, use `**Branch:** not a git repository` alone (no commit/file tail or Git-state words).
+
+R4. **Report the exact path in one line, then continue work immediately in the same turn.** After writing or presenting the capsule (both on initial write and on every whole-file rewrite at that same concrete path), **never stop at the capsule report**: immediately start or continue work on the active or next task in that same turn (acting on `## Next step`). Ask **zero** blocking questions and offer no menu—never ask the user to save the capsule, confirm branch/commit, approve continuing, or stall with a question like `"Which task comes next, and where is its spec or plan?"`.
 
 ### Later capsules in the same session
 
 This skill does not start itself, and a written capsule is a file nobody asked for unless the user asked for it. After one run in this session, two cases follow:
 
-| The user, in this session                                                  | At a checkpoint or a compaction notice                                              |
-| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| asked for the capsule to be kept current ("keep it updated", "every task") | Rewrite the capsule by R1 to R4, with no question.                                  |
-| did not ask for that                                                       | Suggest `/agentics:handoff resume` in one line and write nothing until they run it. |
+| The user, in this session                                                  | At a checkpoint or a compaction notice                                                      |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| asked for the capsule to be kept current ("keep it updated", "every task") | Rewrite the same capsule whole at the same stable path (R1–R4) and continue that same turn. |
+| did not ask for that                                                       | Suggest `/agentics:handoff resume` in one line and write nothing until they run it.         |
 
-A checkpoint is a finished task, a passed test suite, a returned subagent, or a pushed branch. A compaction notice is the harness saying in the transcript that the context is about to be summarized or was. A surface that sends no notice is served by checkpoints alone; never wait for a notice that will not come.
+On each update turn, rewrite that **same** capsule whole at that **same** stable concrete path—naming the exact path explicitly (never appending, creating a second file, or dropping the path)—ask **zero** blocking questions (never stall with `"Which task comes next, and where is its spec or plan?"`), **never stop at the capsule report**, and immediately start or continue the active/next task in that same turn.
+
+A checkpoint is a finished task, passing suite, returned subagent, or pushed branch. A compaction notice is the harness noting imminent or completed summarization; on surfaces without notices, use checkpoints alone and never wait for one.
 
 ## References
 
