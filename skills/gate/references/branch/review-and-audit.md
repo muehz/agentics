@@ -83,9 +83,9 @@ worktree as the working directory, and name the Spec lane's source in the same i
 it. After the review returns, read `HEAD` again. A result counts only when `HEAD` still equals the pinned SHA; otherwise
 discard it and run the review again from the feature worktree.
 
-For a full review, read the closing `Lanes:` line. When Standards, Spec with a source, or Security shows `skipped` or
-`failed`, or the line is absent, record `Review: incomplete (<lane> not run)`, with the lane names from that line, or
-`Lanes line absent`.
+For a full review, read the closing `Lanes:` line. When Standards, Spec with a source, or Security shows `skipped`,
+`failed`, or `not run`, or the line is absent, record `Review: incomplete (<lane> not run)`, with the lane names from
+that line, or `Lanes line absent`.
 
 A small-fix hand-off whose `review fix` row names the current `HEAD` in its `commit=` pair runs only the fast Security
 lane, because the fix's own review already covered Standards. When the diff changed after that review, apply the full

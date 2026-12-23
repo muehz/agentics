@@ -39,12 +39,15 @@ other deviation under one of these categories:
   check weakening, reported in the next category.
 - **Check weakening.** A diff that loosens a lint, format, type, test, or CI check instead of fixing the code, or
   deletes a test whose behaviour remains. Apply [../check-weakening.md](../check-weakening.md). Use `[HARD]` when no
-  reason is stated. Use `[SOFT]`, with the reason quoted, when one is. A red-commit test finding is always `[HARD]`.
-  Cite the changed line and that file. No repository standard has to be broken.
+  reason is stated. Use `[SOFT]`, quoting the stated reason **verbatim in quotation marks** without paraphrasing or
+  trimming, when one is. A red-commit test finding is always `[HARD]`. Cite the changed line and that file. No
+  repository standard has to be broken.
 - **ADR / architectural constraints.** Does the diff contradict a decision recorded in the ADR directory that
   [repo-conventions.md](../../../routing/references/repo-conventions.md) resolves?
-- **Testing conventions.** If the diff adds or changes logic, does it include tests that match the repo's documented
-  test structure (file co-location, naming, test-runner idioms)?
+- **Testing conventions.** If the diff adds or changes production logic, does it include tests covering that behavior
+  and matching the repo's documented test structure (file co-location, naming, test-runner idioms)? Report missing tests
+  for modified behavior as their own `[HARD]` (Important) finding citing `file:line`, never buried inside a `[SOFT]`
+  (Minor) bullet.
 
 ## What to skip
 

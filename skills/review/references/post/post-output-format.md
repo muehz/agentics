@@ -6,9 +6,11 @@ head-metadata line under it, the body, and the envelope's footer as the last lin
 supplies its own report structure, use it, and keep the source citations, the security coverage statement, the marker,
 the head line, and the footer in it.
 
-Write every statement about coverage from what this run did. A comment makes no claim about tools that did not run,
-carries zero authoring/simulation notes or unfilled `{...}` placeholders on any posting row, and carries no internal
-counts, such as reviewer hits or dropped candidates; those go in the run's local report.
+Write every statement about coverage from what this run did. A comment makes no claim about tools or reviewers that did
+not run, carries zero authoring/simulation notes, zero unfilled `{...}` or `<...>` placeholders on any posting row or
+preview, zero explanations of missing data or unavailable tools inside the comment body itself (put diagnostics in the
+run's local report), and no internal counts, such as reviewer hits or dropped candidates; those go in the run's local
+report.
 
 ## Comment format (issues found)
 
@@ -45,22 +47,55 @@ Important, or Minor. Informational context does not get a numbered item.
 
 Security findings from reviewer #8 go in the same numbered list as every other finding.
 [../security/security-findings-format.md](../security/security-findings-format.md) defines their shape: severity, OWASP
-category, CWE, traced evidence, a concrete fix, and the permalink. On a public repository, a confirmed or likely
-security issue that is not fixed stays out of the comment, as
+category, CWE, traced evidence, a concrete fix, and the permalink; every secret finding uses literal `[redacted]` and
+the numbered `Remediation:` block in
+[security-findings-format.md](../security/security-findings-format.md#secret-findings). On a public repository, a
+confirmed or likely security issue that is not fixed stays out of the comment, as
 [post-pipeline.md](post-pipeline.md#step-9-post-the-comment) says.
 
 **The security coverage line does not depend on whether a security finding exists — or whether Reviewer #8 succeeded.**
 It goes on every posted comment. Otherwise a reader who sees no security items reads the review as "a reviewer looked
-and the code is fine". Build it from what reviewer #8 returned: the domains it read, the domains it skipped, and the
-gaps it could not check. When base-revision guidance requested a security check that ran (or could not run under host
-permissions), or PR scanner checks were read via `gh pr checks`, name them and their states in that line. If Reviewer #8
-failed (`failed: <reason>`) or returned no coverage breakdown, still emit the mandatory line:
+and the code is fine". Build it from what reviewer #8 actually read and returned: the domains it read, the domains it
+skipped, and the gaps it could not check. When base-revision guidance requested a security check that ran (or could not
+run under host permissions), or PR scanner checks were read via `gh pr checks`, name them and their states in that line.
+If Reviewer #8 failed (`failed: <reason>`), did not run (for example when tools were unavailable or no pass was
+dispatched), or ran without returning a domain breakdown, emit the matching literal, placeholder-free fallback below
+(never leave `{...}` or `<...>` placeholders, never claim a reviewer or domain ran when none was dispatched, never say a
+dispatched reviewer did not run when its coverage is simply unknown, and never explain missing data or environment
+limits inside the comment body—put failure reasons and diagnostics in the run's local report):
+
+When Reviewer #8 failed:
 
 ```text
-Security coverage: security reviewer failed ({reason}); no security domains were read. This review does not establish that the diff is secure.
+Security coverage: security reviewer failed; no security domains were read. This review does not establish that the diff is secure.
 ```
 
-Never omit the line on a #8 failure, and never claim domains were read that #8 did not return.
+When Reviewer #8 did not run (issues format):
+
+```text
+Security coverage: security reviewer did not run; no security domains were read. This review does not establish that the diff is secure.
+```
+
+When Reviewer #8 did not run (no-issues format):
+
+```text
+Security coverage: security reviewer did not run; no security domains were read. A clean review is not a finding that the diff is secure.
+```
+
+When Reviewer #8 ran but returned no domain breakdown (issues format):
+
+```text
+Security coverage: security reviewer returned no domain breakdown; security domain coverage is unknown. This review does not establish that the diff is secure.
+```
+
+When Reviewer #8 ran but returned no domain breakdown (no-issues format):
+
+```text
+Security coverage: security reviewer returned no domain breakdown; security domain coverage is unknown. A clean review is not a finding that the diff is secure.
+```
+
+Never omit the line when #8 failed, did not run, or returned no breakdown, and **never claim an unread file or unread
+security domain was read**.
 
 Never write "no security issues found". Never render a clean security result as `Pass`, `Clean`, or `Secure`.
 
@@ -83,8 +118,24 @@ finding that the diff is secure.
 ```
 
 The pipeline uses this format when it updates its own earlier comment for a head where nothing cleared the bar, and when
-the base revision's guidance asks for an empty-result report. Otherwise, with nothing to report and no earlier comment,
-nothing posts. State a clean result as an outcome, never as a verdict.
+the base revision's guidance asks for an empty-result report. Always emit the complete placeholder-free body (zero
+`{...}` or `<...>` placeholders, including `<!-- agentics:review:post -->`, `<!-- agentics:head:{full_head_sha} -->`,
+truthful `Read for:` and `Security coverage:` lines, and footer) together with the exact `PATCH` update command when
+updating an earlier owned comment (and no pre-post confirmation question under Posting row 1) when the full head OID and
+owned comment ID are known; otherwise follow the missing-metadata local-draft fallback in
+[post-pipeline.md](post-pipeline.md). For `Read for:`, list only passes that actually ran; when no automated passes ran,
+use a literal placeholder-free fallback such as:
+
+```text
+Read for: supplied PR context only; no automated review passes ran.
+```
+
+(or `Read for: base-revision guidance and supplied diff only; no automated review subagents ran.` when base guidance was
+read directly without subagents). When automated passes ran without returning a per-pass breakdown, use
+`Read for: automated review passes (per-pass breakdown not reported).` instead of claiming no passes ran. Never claim a
+reviewer ran when none was dispatched, and never explain missing data or tool limits inside the comment body (report
+those locally). Otherwise, with nothing to report and no earlier comment, nothing posts. State a clean result as an
+outcome, never as a verdict.
 
 ## Idempotent posting
 

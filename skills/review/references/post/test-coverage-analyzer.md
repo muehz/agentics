@@ -66,7 +66,8 @@ For each changed production code file in the PR, do these steps:
 
 Every gap carries `exists_at_head`, as
 [Step 5 of the post pipeline](post-pipeline.md#step-5-parallel-review-7-or-8-subagents) defines it. A missing test is
-usually `never`: the test exists on neither side.
+usually `never`: the test exists on neither side. Report missing tests for modified production behavior at their true
+severity (**Important** with `file:line`), never buried inside a Minor note.
 
 ## Calibration Rules
 
