@@ -491,8 +491,10 @@ The search needs three things:
 - **A test.** It is a command that exits `0` on a good commit and with `1` to `127` on a bad one. Exit `125` marks a
   commit that cannot be tested, and git skips it. When the given test can also fail on build or compile errors, wrap it
   in a script that checks compilation first and exits `125` on build failure (or ask once whether to wrap it). For Go
-  tests, write the build check as `go test -run '^$' <same packages> || exit 125` before running the target test—never
-  `go build ./...`, which misses `*_test.go` compile errors and fails on unrelated packages. The test must leave tracked
+  tests, write a compile-only check before running the target test: `go test -exec true <same packages> || exit 125` (or
+  `go test -c` into a temporary output outside the repo, never leaving `*.test` binaries in the tree). Never use
+  `go test -run '^$'` (it still runs `init()` and `TestMain`, skipping runtime regressions there as `125`) and never
+  `go build ./...` (it misses `*_test.go` compile errors and fails on unrelated packages). The test must leave tracked
   files unchanged.
 
 Ask for everything that is missing in one round.
