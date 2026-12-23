@@ -383,13 +383,13 @@ git commit --file "$message_file"
 
 ```powershell
 # PowerShell 7: create, assign, populate, and commit in ONE runnable block
-$message_file = Join-Path ([IO.Path]::GetTempPath()) ("git-msg-" + [guid]::NewGuid().ToString("N") + ".txt")
+$message_file = '.git-commit-msg.txt'
 @'
 fix(parser): handle empty token stream without panicking
 
 Return an empty AST instead of indexing token 0 when the input is blank.
 '@ | Set-Content -LiteralPath $message_file -Encoding utf8NoBOM
-try { git commit --file $message_file } finally { Remove-Item -LiteralPath $message_file -Force -ErrorAction SilentlyContinue }
+try { git commit --file $message_file } finally { if (Test-Path -LiteralPath '.git-commit-msg.txt') { Remove-Item -LiteralPath '.git-commit-msg.txt' -Force } }
 ```
 
 **When the commit does not sign.** Only if `git commit` actually fails with a signing error, or hangs waiting on a
