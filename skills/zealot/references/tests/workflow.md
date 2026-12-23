@@ -10,17 +10,20 @@ improvise a substitute, substitute plain copies for Step 2 worktrees, or skip th
 and continue with steps that can run.
 
 The Step 4 finder and Step 5 reviewers are fresh subagents. **Read
-[model-ladders.md](../../../routing/references/model-ladders.md) first before dispatching** to resolve tiers for the
-active surface, and pass an **explicit per-dispatch `model` parameter** matching the Deep tier (and effort where
-supported) on **every** Step 5 Deep reviewer dispatch — never rely on the session default or write "Deep" only inside
-prompt text. Lacking a shell (no-shell) **never** disables subagent dispatch when the host permits subagents: missing
-shell access is not a dispatch refusal and never triggers `self-read (not independent)`. Dispatch permission, refusal
-rules, and concurrency follow [surface-dispatch.md](../../../routing/references/surface-dispatch.md): a typed
-`/agentics:zealot tests` (or a user-requested test audit forwarded from `tdd`) is the request; "model-loaded asks once"
-applies **only** on surfaces requiring explicit user request to spawn (such as Codex) — elsewhere model-loaded runs
-dispatch directly; a reached concurrency limit waits and is not a refusal. Restate the user's request in the wrapper's
-dispatch text outside the embedded charter. The declared fallback for a genuinely refused or missing dispatch is the
-labelled `self-read (not independent)` pass in Steps 4–5; never stop at unavailable dispatch with no proof attempt.
+[model-ladders.md](../../../routing/references/model-ladders.md) first before dispatching** to resolve tiers and
+surface-native dispatch parameters for the active surface; on **every** Step 5 Deep reviewer dispatch, bind the resolved
+Deep tier using the active tool's documented per-dispatch model parameter and alias (plus effort where supported)
+whenever the tool schema exposes it — never rely on the session default or write "Deep" only inside prompt text — and
+follow `model-ladders.md`'s unavailable-binding rules (omitting unsupported selectors and reporting the
+`unbound`/`unverified` limitation, or holding where required). Lacking a shell (no-shell) **never** disables subagent
+dispatch when the host permits subagents: missing shell access is not a dispatch refusal and never triggers
+`self-read (not independent)`. Dispatch permission, refusal rules, and concurrency follow
+[surface-dispatch.md](../../../routing/references/surface-dispatch.md): a typed `/agentics:zealot tests` (or a
+user-requested test audit forwarded from `tdd`) is the request; "model-loaded asks once" applies **only** on surfaces
+requiring explicit user request to spawn (such as Codex) — elsewhere model-loaded runs dispatch directly; a reached
+concurrency limit waits and is not a refusal. Restate the user's request in the wrapper's dispatch text outside the
+embedded charter. The declared fallback for a genuinely refused or missing dispatch is the labelled
+`self-read (not independent)` pass in Steps 4–5; never stop at unavailable dispatch with no proof attempt.
 
 ## Steps
 
@@ -109,9 +112,11 @@ labelled `self-read (not independent)` pass in Steps 4–5; never stop at unavai
     subagent produced it.
 
 5. **Dispatch the Deep mutation reviewer.** Read [model-ladders.md](../../../routing/references/model-ladders.md) first;
-   dispatch one fresh Deep-tier reviewer per package group (or one total), neither finder nor wrapper, with an
-   **explicit per-dispatch `model` parameter** matching Deep (never session default or prompt-only "Deep"). Give it its
-   group's candidates, worktree paths, module layout, and the rules below verbatim. It edits only inside its worktrees.
+   dispatch one fresh Deep-tier reviewer per package group (or one total), neither finder nor wrapper, bound via the
+   active tool's documented per-dispatch model parameter and alias (plus effort where supported) whenever the tool
+   schema exposes it — never rely on the session default or write "Deep" only inside prompt text, and follow
+   `model-ladders.md`'s unavailable-binding rules when a selector is unsupported. Give it its group's candidates,
+   worktree paths, module layout, and the rules below verbatim. It edits only inside its worktrees.
 
     **Reviewer fallback, no-shell, and supplied output.** When a reviewer genuinely cannot be dispatched (never merely
     for no shell), run the reviewer pass yourself only after the finder candidate list block is complete (an in-session

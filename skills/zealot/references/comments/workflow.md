@@ -5,15 +5,18 @@ The comments workflow for /agentics:zealot. Run Steps 1 to 6 in order. SKILL.md'
 The session running this workflow is the **wrapper**. It needs file read, file write, a shell for `git`, and the
 project's build and test commands for Step 5. Dispatch fresh subagents for the **Standard** finder in Step 2, the
 **Deep** reviewer in Step 3, and any **Standard** keep investigator in Step 3. **Read the
-[model ladder](../../../routing/references/model-ladders.md) first before dispatching** to resolve tiers for the active
-surface, and pass an **explicit per-dispatch `model` parameter** matching the Deep tier (and effort where supported) on
-**every** Deep reviewer dispatch (both the initial audit and any rerun audit) — never rely on the session default or
-write "Deep" only inside the prompt text. Lacking a shell (a no-shell session) **never** removes finder, reviewer, or
-investigator subagent dispatch when the host permits subagents: missing shell access is not a dispatch refusal and never
-triggers `self-read (not independent)`. Whether the wrapper may dispatch them, what counts as a refusal, and how many
-may run at once follow [surface-dispatch.md](../../../routing/references/surface-dispatch.md): **Dispatch permission**
-(a typed `/agentics:zealot comments` is the request; the "a Zealot the model loaded asks once" rule applies **only** on
-surfaces that spawn subagents solely on explicit user request, such as Codex — on any other surface, a model-loaded run
+[model ladder](../../../routing/references/model-ladders.md) first before dispatching** to resolve tiers and
+surface-native dispatch parameters for the active surface; on **every** Deep reviewer dispatch (both the initial audit
+and any rerun audit), bind the resolved Deep tier using the active tool's documented per-dispatch model parameter and
+alias (plus effort where supported) whenever the tool schema exposes it — never rely on the session default or write
+"Deep" only inside the prompt text — and follow `model-ladders.md`'s unavailable-binding rules (omitting unsupported
+selectors and reporting the `unbound`/`unverified` limitation, or holding where required). Lacking a shell (a no-shell
+session) **never** removes finder, reviewer, or investigator subagent dispatch when the host permits subagents: missing
+shell access is not a dispatch refusal and never triggers `self-read (not independent)`. Whether the wrapper may
+dispatch them, what counts as a refusal, and how many may run at once follow
+[surface-dispatch.md](../../../routing/references/surface-dispatch.md): **Dispatch permission** (a typed
+`/agentics:zealot comments` is the request; the "a Zealot the model loaded asks once" rule applies **only** on surfaces
+that spawn subagents solely on explicit user request, such as Codex — on any other surface, a model-loaded run
 dispatches the finder and reviewer directly without asking permission) and **Concurrency and overlap** (a reached limit
 waits, it is not a refusal). Restate the user's request in the wrapper's own dispatch text, outside the embedded
 charter. This mode's declared fallback for a genuinely refused or missing dispatch is the in-session pass each step
@@ -104,14 +107,16 @@ Standard investigator for each batch of up to 20 unverified keeps, a number Step
     produced it.
 
 3. **Audit the report.** Read [model-ladders.md](../../../routing/references/model-ladders.md) first, then dispatch a
-   fresh **read-only** Deep-tier reviewer passing an **explicit per-dispatch `model` parameter** matching the resolved
-   Deep tier (and effort where supported; never rely on the session default or write "Deep" only inside the prompt text)
-   to judge each item. It is neither the finder nor the wrapper, because the finder would defend its flags and the
-   wrapper would defend its scope. In a no-shell run (whether the finder ran read-only in a writable checkout without an
-   executed snapshot, or in a read-only/simulated session where Step 2's proposed snapshot stands as the sweep's
-   snapshot), once the finder returns **always** dispatch this Deep reviewer next (passing the finder report, available
-   file contents, and proposed diff commands; never stop because the snapshot was unexecuted, and **never** dispatch
-   subagents to run shell, build, or test verification commands).
+   fresh **read-only** Deep-tier reviewer bound via the active tool's documented per-dispatch model parameter and alias
+   (plus effort where supported) whenever the tool schema exposes it — never rely on the session default or write "Deep"
+   only inside the prompt text, and follow `model-ladders.md`'s unavailable-binding rules when a selector is unsupported
+   (omitting it and reporting the `unbound`/`unverified` limitation, or holding where required) — to judge each item. It
+   is neither the finder nor the wrapper, because the finder would defend its flags and the wrapper would defend its
+   scope. In a no-shell run (whether the finder ran read-only in a writable checkout without an executed snapshot, or in
+   a read-only/simulated session where Step 2's proposed snapshot stands as the sweep's snapshot), once the finder
+   returns **always** dispatch this Deep reviewer next (passing the finder report, available file contents, and proposed
+   diff commands; never stop because the snapshot was unexecuted, and **never** dispatch subagents to run shell, build,
+   or test verification commands).
 
     **Reviewer contract.** Name the read-only Deep reviewer and list all six inputs explicitly in the dispatch (finder
     report, per-file diff, scope, Reject list, keep rule, exception list):
@@ -186,10 +191,12 @@ Standard investigator for each batch of up to 20 unverified keeps, a number Step
     the saved copies again from this post-audit state, so the rerun's audit judges only the rerun's own edits and never
     restores an edit the first audit accepted. Then rerun the finder once, scoped **only** to the restored in-scope
     file(s), and **name the rejected deletion or edit explicitly in the rerun finder prompt** (file, deleted comment or
-    edit, and rejection reason). Dispatch a fresh read-only Deep reviewer (not the first one, not the wrapper) with an
-    explicit Deep-tier `model` parameter from [model-ladders.md](../../../routing/references/model-ladders.md) to audit
-    the second report with the same six inputs. Restore any file that again holds a rejected edit and report it open
-    with the rejection reasons. Never rewrite a report yourself to salvage it.
+    edit, and rejection reason). Dispatch a fresh read-only Deep reviewer (not the first one, not the wrapper) bound via
+    the active tool's documented Deep-tier model selector and alias (plus effort where supported, or following
+    `model-ladders.md`'s unavailable-binding rules when unsupported) from
+    [model-ladders.md](../../../routing/references/model-ladders.md) to audit the second report with the same six
+    inputs. Restore any file that again holds a rejected edit and report it open with the rejection reasons. Never
+    rewrite a report yourself to salvage it.
 
     **Skipping the audit.** The audit is a [process gate](../../../routing/references/contracts/gates.md#process-gate).
     Whenever the finder ran or supplied context reports that the finder edited or deleted comments in named files, treat
