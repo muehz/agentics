@@ -367,12 +367,14 @@ before any stale-plan shortcut. This check also applies to a named task or a han
    and unwaived coverage gaps to `decompose`.
 3. Read `readiness: plan.md`. On `blocked`, identify the evidence needed and route to its owner. Use the existing exact
    approval path for an outstanding plan decision or a helper without the line: a missing `readiness:` line does not
-   block when `plan.md` already has a current approval (and no source or review hold applies); when a plan has
-   `### Task` entries (or none) and no approval row, route to `decompose` for plan readiness and an explicit yes to the
-   plan shown without asking the user to paste `flow status` proof when context already showed no approval. On
-   `current`, proceed to ordinary preflight. On `compare`, require the full comparison in the linked rule before
-   proceeding. Changed sources can require it even when the plan approval reads current. Continue after success without
-   repeating the approval or divergence. Hold unresolved differences. Repeat on drift.
+   block when `plan.md` already has a current approval (and no source or review hold applies); outside eligible
+   [direct standalone intake](../../execute/references/mode-procedures.md#approval-decision-table) (row 4, which a
+   routed or forwarded request never supplies), when a plan has `### Task` entries (or none) and no approval row, route
+   to `decompose` for plan readiness and an explicit yes to the plan shown without asking the user to paste
+   `flow status` proof when context already showed no approval. On `current`, proceed to ordinary preflight. On
+   `compare`, require the full comparison in the linked rule before proceeding. Changed sources can require it even when
+   the plan approval reads current. Continue after success without repeating the approval or divergence. Hold unresolved
+   differences. Repeat on drift.
 
 ## What selection does not decide
 
