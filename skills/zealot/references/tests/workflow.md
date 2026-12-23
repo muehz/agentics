@@ -144,8 +144,9 @@ embedded charter. The declared fallback for a genuinely refused or missing dispa
       unexecuted baseline -> `unproven`.
     - **Package baseline.** Before the first mutant of a package, run that package's and its transitive importers' tests
       on the clean original tree once (`-count=1`/fresh; Go importers via
-      `go list -f '{{.ImportPath}}: {{join .Deps " "}}' ./...`). Record empty importers as `importer set: empty`.
-      Restore a clean tree first if mutated early.
+      `go list -f '{{.ImportPath}}: {{join .Deps " "}}' ./...`). Record empty importers as `importer set: empty` (or
+      `importer set: not enumerable` only when Step 1 permitted it for an explicitly scoped non-Go audit without a
+      dependency lister). Restore a clean tree first if mutated early.
     - **Mutant.** Apply the candidate mutant at file:line (or stated behavior-relevant correction). **Claimed behavior
       of tautological tests:** A candidate test's **claimed behavior** is **always** the **production behavior the
       test's name or call exercises/targets** — **never** the literal reflexive equality (`x == x`) or
@@ -187,8 +188,10 @@ embedded charter. The declared fallback for a genuinely refused or missing dispa
        **never** `x == x` or the recomputed formula — so mutating that production value is a valid behavior-changing
        mutant, never "non-breaking" or invalid),
     3. same named test (and exact subtest, if any) green and executed under the mutant,
-    4. clean original-tree AND mutant package + transitive-importer runs with results, `importer set` (listed or
-       `empty`), and `other killing test:` (identity or `none`),
+    4. clean original-tree AND mutant package + transitive-importer runs with results, `importer set` (listed, `empty`,
+       or `not enumerable` when Step 1 permitted it for an explicitly scoped non-Go audit without a dependency lister —
+       in which case disclose that non-enumerable importer limitation in Step 7 Assurance), and `other killing test:`
+       (identity or `none`),
     5. for `remove`, killing test green before and failing under the mutant; for `replace`, `Behavior change:` proof,
     6. `Other assertions in test:`.
 
@@ -255,7 +258,7 @@ embedded charter. The declared fallback for a genuinely refused or missing dispa
 
         ```text
         Original named test: PASS; valid mutant: builds; same named test: PASS
-        Package and transitive importer tests: <commands/results>; importer set: <list|empty>; other killing test: <ids|none>
+        Package and transitive importer tests: <commands/results>; importer set: <list|empty|not enumerable>; other killing test: <ids|none>
         Behavior change: <input> -> original <output>, mutant <output>   # when no other test killed it
         Other assertions in test: <none, or file:line list>
         Unrelated / original-failing tests: <ids, or none>               # when present
@@ -280,7 +283,8 @@ embedded charter. The declared fallback for a genuinely refused or missing dispa
     - **Assurance.** Proves only that named mutants survived or died, not unnamed mutants. In **every** run (including
       whenever confirmed candidates exist and on clean sweeps), state explicitly that **a clean sweep is not assurance
       of test quality**. Identify dispatched groups and any `self-read (not independent)` pass with reason; mark
-      simulations/wrapper-composed records explicitly and count only actual independent reviews.
+      simulations/wrapper-composed records explicitly, disclose when `importer set: not enumerable` applied in an
+      explicitly scoped non-Go audit, and count only actual independent reviews.
 
     Next step (first match wins; always emit whenever confirmed candidates exist, and never run `tdd` or `routing`
     unless asked):
