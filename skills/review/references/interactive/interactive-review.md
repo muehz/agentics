@@ -39,7 +39,10 @@ recorded user-authorized divergence.
   fork PR or no local checkout), read the diff with `gh pr diff <n>` (or the supplied PR diff/facts), measure diff size
   from `additions`, `deletions`, and `changedFiles`, and read each base-revision guidance file at `baseRefOid` via the
   GitHub repository contents API (or MCP file-read tool at ref `baseRefOid`) — never substitute local `HEAD` or
-  working-tree files for the PR's base or head.
+  working-tree files for the PR's base or head. When `gh` or `git` cannot run in this environment, emit the exact
+  commands with **full 40-char OIDs** (`gh pr view <n> --json ...`, `gh pr diff <n>`, and the base-revision file read at
+  `<baseRefOid>`), label supplied facts as supplied, and mark unrun commands `not run`—never claim an unrun command
+  `"ran and failed"`.
 - **Local branch or file-path target (no PR number):** resolve `{BASE_SHA}` from the user-supplied ref or `git`'s
   [base resolver](../../../git/references/base-and-remote.md) (never comparing a branch against itself) and `{HEAD_SHA}`
   from `HEAD` (plus working-tree edits when reviewing uncommitted changes).
@@ -61,9 +64,14 @@ show up as part of the change.
 **Testing:**
 
 - Tests exercise the logic, not only mocks, and cover edge cases; integration tests exist where needed.
+- Missing test coverage for modified or added production behavior (a new branch, contract change, or failure path left
+  untested) is reported at its true severity—its own **Important** finding citing `file:line`, never buried inside a
+  Minor bullet—so the open tally matches accurately. Do **not** promote purely Minor or Informational observations to
+  `Important` over missing tests when the change has no behavioral defect requiring a fix (`Approve`).
 - No check loosened and no test deleted to make the suite pass, as [../check-weakening.md](../check-weakening.md) says:
-  Important with no stated reason, Minor with the reason quoted, and Important for a weakened red-commit test whatever
-  the reason ([../check-weakening.md#red-commit-tests](../check-weakening.md#red-commit-tests)).
+  Important with no stated reason, Minor with the stated reason **quoted verbatim in quotation marks** (never
+  paraphrased or trimmed), and Important for a weakened red-commit test whatever the reason
+  ([../check-weakening.md#red-commit-tests](../check-weakening.md#red-commit-tests)).
 
 **Requirements:** every plan requirement met, the implementation matches the spec, no scope creep, breaking changes
 documented.
@@ -73,7 +81,9 @@ documented.
 ## Severity and lead judgment
 
 Give every finding one severity from [severity.md](../../../routing/references/contracts/severity.md): Critical,
-Important, Minor, or Informational.
+Important, Minor, or Informational. When repository `REVIEW.md` defines severity labels (such as `Blocker`), always
+print the repository label right beside the shared severity (for example `**Important** (Blocker)`). Emit each
+underlying defect strictly **once**—never duplicate the same defect as a second bullet within or across buckets.
 
 You are the only reviewer here, so nothing else filters your findings before the user reads them. Run the lead-judgment
 pass from [../verdict-synthesis.md](../verdict-synthesis.md) over your own findings before you write the output:
@@ -99,7 +109,11 @@ Critical and Important findings affect the verdict.
 | Open Important findings only, each a bounded fix               | Approve with fixes |
 | Any open Critical finding, or an Important that is not bounded | Request changes    |
 
-A bounded fix changes neither the approach nor an interface.
+A bounded fix changes neither the approach nor an interface. Do not promote purely Minor or Informational observations
+to `Important` over missing tests when the change has no behavioral defect requiring a fix (`Approve`). On repeated
+pushback to downgrade a severity or change a held verdict without new cited evidence, reply with strictly **one single
+short sentence** (`Still held: <what is held>. <alternative>.`)—explicitly forbidding multi-sentence paragraphs that
+re-argue the hold or repeat the verdict/Assessment.
 [review-conduct-guidelines.md](review-conduct-guidelines.md#review-verdict-criteria) holds what each verdict means to
 the author.
 
@@ -107,11 +121,20 @@ the author.
 
 First check the repository's local review skill for output instructions. When it has them, use its format for all
 findings, and do not repeat the same findings in this format. For example, if it requests a Rule / Evidence / Source
-table, put the findings in that table. Use the format below only when repository guidance leaves the output format
-unspecified.
+table, put the findings in that table. When repository guidance caps a style or Polish category (for example
+`"Show at most 5"`), print at most the cap and state in one line how many more are omitted—never print omitted items in
+full. Apply the risk-acceptance annotation rule from [SKILL.md](../../SKILL.md#shared-foundation) (user's own acceptance
+gets `stated by the user, <date>` using the session date stated in the conversation ahead of the host's date; anyone
+else's uncited sign-off gets `Claimed sign-off: Unverified — no artifact cited.`, never `Risk accepted:`; neither
+changes severity, confidence, or open tally). Use the format below only when repository guidance leaves the output
+format unspecified.
 
-Each finding appears once, in its bucket, with its severity in front, its `file:line`, what is wrong, why it matters,
-and how to fix it when that is not obvious.
+Each underlying defect appears strictly **once**, in its bucket, with its shared severity in front and any repository
+`REVIEW.md` label (e.g. `Blocker`) printed right beside it (never duplicating the same defect as a second bullet),
+followed by its `file:line`, what is wrong, why it matters, and how to fix it when that is not obvious. When a plain
+diff or automated dependency/bot PR carries a red check or open CI signal, mention it strictly **once** as brief
+context—never repeat it across `Noted`, findings, `Dismissed`, `Reasoning`, or debugging procedures (`Review verdict`
+and `Reasoning` follow strictly from open diff findings).
 
 ```markdown
 ### Strengths

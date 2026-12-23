@@ -27,7 +27,9 @@ Also load [security-principles.md](security-principles.md) and [security-scoring
   [axes mode](../axes/axes-mode.md#step-5-decide-whether-the-security-axis-runs) picks it.
 - Local change inspection, or a caller that needs a fast security signal.
 
-**Dispatch count:** one reviewer. It scores its own candidates and dispatches nothing further.
+**Dispatch count:** 1 reviewer, 0 separate scorer batches (it scores its own candidates and dispatches nothing further;
+full depth uses 6 domain reviewers plus `ceil(N / 20)` per-domain scorer batches). Always state both exact planned and
+actual dispatch/scorer batch counts even when no subagents dispatched in this environment.
 
 ## Phases
 
@@ -43,7 +45,9 @@ Resolve the target to a concrete set of lines:
 Record the files, the line ranges, and the full head SHA.
 
 If the resolved diff is empty, do not scan and do not invent findings. Report "nothing to scan", name the resolved base
-(and head, when one exists), and stop.
+(and head, when one exists), and stop. When a diff or snippet is supplied with a fixed point and local `git` commands
+cannot execute, emit the exact `git diff`/`git log` commands marked `not run` and still evaluate the supplied diff—never
+stop empty at preflight.
 
 ### Phase 2: Pattern sweep
 
@@ -80,22 +84,29 @@ Score with [security-scoring.md](security-scoring.md) and keep candidates at its
 role an attacker needs sets the severity, not the score. Count what you drop; the limits statement reports it.
 
 A candidate that needs more than two more code files to settle (repository instructions and their references do not
-count toward the two) scores 50 and is named in the limits statement as unsettled, with full depth as the way to settle
-it. Do not start full depth unasked. An unsettled candidate makes the fast result incomplete: the tally line says so and
-counts it, and a caller that gives a verdict treats an incomplete lane as an open question, never as a clean result. A
-reader cannot tell a path split across helpers from a safe one, so a tally of zeros never stands alone.
+count toward the two) scores **50** and is named in the limits statement as unsettled, with full depth as the way to
+settle it. Do not start full depth unasked. Even when zero findings clear 75 (and even in a supplied-diff or tool-free
+run), still emit the candidate's score (`50`), report the incomplete
+`0 Critical, 0 Important, 0 Minor; incomplete: 1 unsettled candidate, settle with full depth.` tally (scaling the count
+for multiple unsettled candidates), name the unsettled candidate in `Not read:`, count it in `Filter:`, and keep the
+limits pointer to full depth (`drop --fast`). A caller that gives a verdict treats an incomplete lane as an open
+question, never as a clean result. A reader cannot tell a path split across helpers from a safe one, so a tally of zeros
+never stands alone.
 
 ### Phase 4: Report
 
 Write inline output, in the finding shape of [security-findings-format.md](security-findings-format.md) shortened to one
-line each:
+line each—**except** secret findings, which MUST still use literal `[redacted]` and the full numbered `Remediation:`
+block from [security-findings-format.md](security-findings-format.md#secret-findings) (rotation first, secret manager,
+audit logs, and earlier-commit readability note without prescribing history rewrite or force-push) instead of a one-line
+`Fix:`:
 
 ```text
 ### Security scan (fast)
 
 1. **{shared severity}** ({security severity}) {file}:{lines}: {one-line traced flow} Fix: {one-liner}
 
-Security (fast): {C} Critical, {I} Important, {M} Minor{; incomplete: {U} unsettled, settle with full depth}.
+Security (fast): {C} Critical, {I} Important, {M} Minor{; incomplete: {U} unsettled candidate(s), settle with full depth}.
 
 Security limits: read by a model over {the target} for secrets, SQL and command injection, path traversal, XSS, SSRF,
 deserialization, auth bypass, crypto misuse, open redirect, and CORS{; plus dependency-review-guide.md when triggered};
@@ -106,7 +117,8 @@ Filter: confidence {threshold}; {K} candidates below it were not reported. This 
 ```
 
 When nothing clears the threshold, replace the list with "No findings cleared the confidence threshold. That is not a
-finding that the target is secure." and keep the tally and the limits statement.
+finding that the target is secure." and keep the tally and the limits statement. Emit literal, placeholder-free text in
+`Security limits:` (zero `{...}` or `<...>` placeholders), and never claim a reviewer ran when none was dispatched.
 
 ## Exit discipline
 
