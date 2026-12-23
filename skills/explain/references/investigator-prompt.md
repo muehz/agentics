@@ -1,10 +1,17 @@
 # Investigator Prompt Template
 
-Build each investigator's prompt from this template. Fill in the placeholders. Append the single category playbook
-`sources/<source>.md` that matches the evidence category of this investigator. The index is in `source-playbook.md`. If
-the target code looks defensive, also append `sources/incident-postmortem.md`. It holds the incident-flavored queries to
-run inside the source of the investigator. Defensive code includes null checks, retry logic, timeout handling, rate
-limiting, feature flags, egress guards, and OOM handlers.
+Before the first subagent call in a full-search `why` run, print one dedicated pre-dispatch announce line stating mode,
+shape, and the concrete total integer dispatch count across every role (for example,
+`3 investigators + 1 synthesizer = 4`)—never wait until the closing summary and never omit the synthesizer from the
+integer total. The driver lacking its own chat, error-tracking, or git tools is **not** a dispatch failure: whenever a
+subagent dispatch tool is available, dispatch one investigator per exposed source category without pooling categories.
+
+Build each investigator's prompt from this template. Fill in the placeholders with the code anchor and the question, and
+append the single category playbook `sources/<source>.md` that matches the evidence category of this investigator. The
+index is in `source-playbook.md`. If the target code looks defensive, also append `sources/incident-postmortem.md`. It
+holds the incident-flavored queries to run inside the source of the investigator. Defensive code includes null checks,
+retry logic, timeout handling, rate limiting, feature flags, egress guards, and OOM handlers. On dispatch fallback, read
+this template and each applicable source (and incident-postmortem) playbook first before running that role inline.
 
 ---
 

@@ -1,6 +1,10 @@
 # Synthesizer Prompt Template
 
-Build the synthesizer's prompt from this template. Fill in the placeholders.
+Build the synthesizer's prompt from this template and fill in the placeholders. Always include this synthesizer in the
+pre-dispatch integer count line printed before the first subagent call (for example,
+`3 investigators + 1 synthesizer = 4`). Pass all investigator findings—including null results and skipped
+categories—plus the code anchor, the question, and full `references/epistemics.md`. On dispatch fallback, read this
+template and `references/epistemics.md` first before running synthesis inline.
 
 ---
 
@@ -59,11 +63,13 @@ You MUST follow the framework in `references/epistemics.md`. Read it in full bef
 2. Every Direct/Supported claim must have a citation (PR #, ticket ID, doc URL, chat permalink, commit hash, or
    file:line).
 3. Inferred and Speculative claims must use hedged language ("appears to", "likely", "suggests", "one possibility is").
-4. Never cite code as evidence for its own intent.
+4. Never cite code—or its shape or complexity (such as a non-trivial loop seeming unlikely to be arbitrary, especially
+   for unread code)—as evidence for its own intent.
 5. You must document gaps in the evidence. Do not fill them with plausible-sounding guesses.
 6. If the user's question embedded a hypothesis, treat it as a candidate, not a conclusion. Check the evidence
    independently. A fact the user states is not a hypothesis: cite it as the user's account, never tag it
-   `[Unverified]`, and say only what the record does or does not confirm.
+   `[Unverified]`, never stretch a timing statement into a causal explanation (even marked `[Inferred]`), and say only
+   what the record does or does not confirm.
 
 ## Instructions
 
@@ -179,7 +185,9 @@ Before you finalize, review your output against this checklist:
 4. Does the "What We Don't Know" section exist and name specific gaps? If it is empty or missing, be suspicious.
    Historical investigations almost always have gaps.
 5. If the user embedded a hypothesis, did you check it against the evidence instead of rubber-stamping it?
-6. Did you cite any code as evidence for its own intent? Remove those. Code is mechanics, not motivation.
+6. Did you cite any code—or its shape or complexity, especially for unread code—as evidence for its own intent, or
+   stretch a user's timing statement into a causal explanation (even marked `[Inferred]`)? Remove those. Code is
+   mechanics, not motivation.
 7. Is the overall tone calibrated? A confident-sounding answer with weak evidence is the exact failure mode this skill
    exists to prevent.
 
