@@ -86,12 +86,13 @@ the [work-item branch rule](branch.md#the-work-item-branch) rather than rewritin
 round, as [How to call it](base-and-remote.md#how-to-call-it) says, which also says when a pointer answers one. If a
 partial reply answers only one open question (for example, naming the base remote while the base branch is still open),
 retain that answer, ask only the remaining open question, and **do not** rerun the resolver or fetch until every open
-question is answered. Once `base-remote` and `base-branch` are settled, **always write the concrete
-`<base-remote>/<base-branch>` ref** (never a literal `<base-ref>` placeholder), fill in the answers, rerun the resolver,
-and run step 3: ask step 4's confirmation **only** when step 3 finds pushed commits. If step 3 finds no pushed commits,
-skip step 4 and proceed directly through step 5's replay artifact check and `git rebase` command. If step 3 finds pushed
-commits, show step 3's pushed-commit list in that same turn so the user's reply naming the rebase, branch, and concrete
-resolved base is the one confirmation.
+question is answered. Once `base-remote` and `base-branch` are settled, fill in the answers, rerun the resolver, and
+**always write the concrete first token of the resolver's `base-ref` line** (`<remote>/<branch>` for a named remote, the
+local `<branch>` when `base-remote` is `none`, or the fetched `<sha>` for a URL-backed base—never a literal `<base-ref>`
+placeholder), then run step 3: ask step 4's confirmation **only** when step 3 finds pushed commits. If step 3 finds no
+pushed commits, skip step 4 and proceed directly through step 5's replay artifact check and `git rebase` command. If
+step 3 finds pushed commits, show step 3's pushed-commit list in that same turn so the user's reply naming the rebase,
+branch, and concrete resolved base is the one confirmation.
 
 Take the first word of the `base-ref` line as data. In the same command that consumes it, pass it as one argument to
 `git rev-parse --verify --end-of-options` with `^{commit}` appended. Keep the full hexadecimal commit ID as `base_oid`
@@ -133,14 +134,14 @@ Show the pushed commits from step 3 and the remote branches this command lists. 
 gets a new identity, the local branch no longer matches those remote branches, and anyone who has pulled them must
 reconcile. Say that updating the remote branch afterwards needs its own `push force` request (never give a raw
 `git push --force-with-lease` command here). Confirm the rebase against the displayed branch, concrete resolved
-`<base-remote>/<base-branch>` base, and commit list. If any differs or was missing, show the full rebase preview from
-current git output and confirm that step again before rebasing.
+`base-ref` (its first token: `<remote>/<branch>`, local `<branch>`, or fetched `<sha>`), and commit list. If any differs
+or was missing, show the full rebase preview from current git output and confirm that step again before rebasing.
 
 ### 5. Rebase
 
 Always include and run the [replay artifact check](#check-session-artifacts-before-replaying) for this rebase before
-starting it, then run `git rebase` using the concrete resolved base (`$base_oid` resolved from
-`<base-remote>/<base-branch>`, never a literal `<base-ref>` placeholder).
+starting it, then run `git rebase` using the concrete resolved base (`$base_oid` resolved from the first token of
+`base-ref`, never a literal `<base-ref>` placeholder).
 
 ```bash
 git rebase "$base_oid"
@@ -185,7 +186,7 @@ so and give the commands instead of claiming completion or inventing a SHA):
 
 ```text
 Branch:       <branch>
-Base:         <base-remote>/<base-branch> (source: <source>; fetched: <fetched>)
+Base:         <first token of concrete base-ref> (source: <source>; fetched: <fetched>)
 Commits:      <list every commit on the branch above the base from git log --oneline>
 Start commit: <start-commit> (a new branch here recovers the branch as it was)
 Remote:       not pushed (when step 4 ran: remote still holds the old commits; updating requires its own push force request)
