@@ -27,14 +27,15 @@ are held). Only the affected task and its dependents wait for an unavailable or 
 
 First check [review corrections](../../decompose/references/coverage-check.md#review-corrections) and coverage. A
 missing required review or unresolved blocker is a safety hold. A recorded `decompose | waive | coverage | ok` row (or
-`waived:` coverage item) for this proposal clears coverage readiness — **proceed immediately** without sending the run
-back to `decompose`. Preserve the actual `review plan failed` verdict. After failure require the latest subsequent
-`note coverage` to be `ok`. Match the review revision, round and corrected text hash, and verify the linked correction
-for every blocker. Match the draft before approval and the version that received readiness afterward, even if the
-outline has since changed. For an approved reconciliation require unchanged findings, fixes and coverage rechecked and
-recorded against that version. A later failure supersedes success. Return missing or inconsistent proof to `decompose`
-for the correction check. Never infer closure from approval, a generic coverage pass or a waiver. Keep the one initial
-review separate from packet and completion reviews.
+`waived:` coverage item) for this proposal clears coverage readiness for the named item(s) — **proceed immediately**
+without sending the run back to `decompose` once no unwaived blocking items remain (stop, name any remaining unwaived
+blockers, and route them to `decompose`). Preserve the actual `review plan failed` verdict. After failure require the
+latest subsequent `note coverage` to be `ok`. Match the review revision, round and corrected text hash, and verify the
+linked correction for every blocker. Match the draft before approval and the version that received readiness afterward,
+even if the outline has since changed. For an approved reconciliation require unchanged findings, fixes and coverage
+rechecked and recorded against that version. A later failure supersedes success. Return missing or inconsistent proof to
+`decompose` for the correction check. Never infer closure from approval, a generic coverage pass or a waiver. Keep the
+one initial review separate from packet and completion reviews.
 
 Read `agx flow status --folder <plan folder>` and the underlying rows. Use the first matching row. An approval describes
 exact content. The separate `readiness: plan.md` line reports evidence only.

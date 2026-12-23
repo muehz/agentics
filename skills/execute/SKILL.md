@@ -80,7 +80,7 @@ Load [commands](references/flow-commands.md#commands) before any `agx flow log` 
 
 Load [modes](references/mode-procedures.md#step-1-load-review-and-compute-waves) and run 1–10:
 
-1. **Read & coverage:** load input + [orders](references/standing-orders.md); `decompose | waive | coverage | ok` clears coverage immediately; stop only on unwaived blockers.
+1. **Read & coverage:** load input + [orders](references/standing-orders.md); `decompose | waive | coverage | ok` clears waived items; stop only on unwaived blockers.
 2. **Persist:** keep in-repo plans; else ALWAYS materialize `plan.md` under `<work-root>/YYYY-MM/<slug>/plan.md` (incl. a single scoped inline task—never say no plan folder needed; emit `approve plan.md --expect-blob`, `enter run`, artifact commit) via [parent](../decompose/SKILL.md#resolve-the-plan-parent), [identity](references/plan-artifact-identity.md), [chain](../decompose/references/chain-artifacts.md) untouched.
 3. **Preflight:** load [preflight](references/verification-preflight.md); missing harness selects `/agentics:tdd` + implementer bootstrap (never controller edits or re-asking approval); mixed readiness dispatches runnable tasks immediately while holding unready tasks/dependents.
 4. **Concerns:** hold only unspecified/blocked tasks+dependents in exact 5-part shape (**Gap / Blocked task(s) / May proceed / Question / Resolve**); dispatch **May proceed** immediately.
