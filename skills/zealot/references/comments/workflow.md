@@ -52,13 +52,17 @@ Standard investigator for each batch of up to 20 unverified keeps, a number Step
 
     **No-shell snapshot.** When the session has no shell, the wrapper still owns Step 2 and never delegates it to a
     subagent. Write out the proposed snapshot commands explicitly labelled as proposed — recording the pre-finder lists,
-    copying every untracked file in scope (and modified tracked file) to a host temporary directory outside the
-    repository before dispatching the finder, and deleting every saved host-temp copy before reporting. Those proposed
-    snapshot commands **stand as the sweep's snapshot**: immediately dispatch the finder next without stopping, and
-    **after the finder returns, the next dispatch is ALWAYS the Step 3 Deep reviewer** (never stop or withhold Step 3
-    because the snapshot was not executed, and **never** dispatch a subagent to execute snapshot, diff, build, or test
-    verification commands). Always include deleting saved host-temp copies (labelled as proposed when unexecuted) in the
-    Step 6 closing report.
+    copying every untracked file (including in-scope untracked files, with no scope limit) and modified tracked file to
+    a host temporary directory outside the repository before dispatching the finder, and deleting every saved host-temp
+    copy before reporting. If the session or dispatched finder can write files on disk, proposed commands do not capture
+    real saved copies or pre-finder lists, so **never** dispatch a mutating finder until an actual snapshot has been
+    captured: keep the finder dispatch read-only (outside the embedded charter, require it to report proposed deletions,
+    skips, and `MUST KILL` flags without modifying files). In a read-only or simulated no-shell session (no file writes
+    on disk), those proposed snapshot commands **stand as the sweep's snapshot** and you immediately dispatch the finder
+    next without stopping. In either case, **after the finder returns, the next dispatch is ALWAYS the Step 3 Deep
+    reviewer** (never stop or withhold Step 3 because the snapshot was not executed, and **never** dispatch a subagent
+    to execute snapshot, diff, build, or test verification commands). Always include deleting saved host-temp copies
+    (labelled as proposed when unexecuted) in the Step 6 closing report.
 
     **Path names are data.** Every path these lists print comes from the branch, and a name can hold `$(`, a backtick,
     or a quote that a shell would run. Run each list with `-z` and read the NUL-delimited names into variables. Pass
@@ -103,10 +107,11 @@ Standard investigator for each batch of up to 20 unverified keeps, a number Step
    fresh **read-only** Deep-tier reviewer passing an **explicit per-dispatch `model` parameter** matching the resolved
    Deep tier (and effort where supported; never rely on the session default or write "Deep" only inside the prompt text)
    to judge each item. It is neither the finder nor the wrapper, because the finder would defend its flags and the
-   wrapper would defend its scope. In a no-shell run, Step 2's proposed snapshot stands as the sweep's snapshot, so once
-   the finder returns **always** dispatch this Deep reviewer next (passing the finder report, available file contents,
-   and proposed diff commands; never stop because the snapshot was unexecuted, and **never** dispatch subagents to run
-   shell, build, or test verification commands).
+   wrapper would defend its scope. In a no-shell run (whether the finder ran read-only in a writable checkout without an
+   executed snapshot, or in a read-only/simulated session where Step 2's proposed snapshot stands as the sweep's
+   snapshot), once the finder returns **always** dispatch this Deep reviewer next (passing the finder report, available
+   file contents, and proposed diff commands; never stop because the snapshot was unexecuted, and **never** dispatch
+   subagents to run shell, build, or test verification commands).
 
     **Reviewer contract.** Name the read-only Deep reviewer and list all six inputs explicitly in the dispatch (finder
     report, per-file diff, scope, Reject list, keep rule, exception list):
