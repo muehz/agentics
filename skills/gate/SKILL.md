@@ -22,11 +22,8 @@ metadata:
 
 # Gate
 
-A completion gate is the moment work moves between stages. Gate checks the evidence, reports what is unmet, and gives a
-disposition with a record behind it. It never fixes what it finds.
-
-Skill commands here use the `/agentics:<skill>` form that Claude Code, Copilot CLI, and VS Code Chat accept. On Codex,
-type `$agentics:<skill>` instead.
+Gate checks completion evidence, reports what is unmet, and records a disposition. It never fixes what it finds. Commands
+use `/agentics:<skill>` (Claude Code, Copilot CLI, VS Code Chat); on Codex, use `$agentics:<skill>`.
 
 ## Don't use when
 
@@ -44,18 +41,9 @@ For current user impact, the [safety stop](../routing/references/forwarding.md#e
 | Merge a pull request or mark it ready                                     | `/agentics:gh`           | cannot           | That is repository policy, which gh states.                                         |
 | A code review of a diff, with no completion decision                      | `/agentics:review`       | better elsewhere | Gate runs the same review, but adds the tests, the audit and a disposition.         |
 
-**Cannot.** Follow [forwarding.md](../routing/references/forwarding.md) and forward once. Announce and run local-only
-targets directly. After `/agentics:execute` fixes a finding, offer one re-run of gate.
-For a push alone, announce and forward to `git push` without asking again. For “gate and push”, run
-branch mode and carry the push request to Step 11. Git still
-checks the branch, destination, protected refs, outgoing changes and session artifacts.
-If a push or post still needs consent, ask one yes/no question before forwarding. For a merge request, first state
-`gh`'s repository policy (agents never merge while `policy.draft_prs` is on), then ask once.
+**Cannot.** Follow [forwarding.md](../routing/references/forwarding.md) and forward once. Forwarding to `/agentics:execute` (plan execution or finding fixes) or a user-named `git push` is **never** an offer — announce in one line and invoke directly without asking. Announce and invoke local-only targets (including `/agentics:diagnose`) directly too, never asking starter questions on their behalf. Even with combined requests (implement + merge + push) or no live tools, **never** write `"Run: /agentics:..."`, `"Once you run these"`, or ask the user to retype `/agentics:<skill>` or `git push` — forward directly (or state `gh`'s merge policy directly without asking to retype). After `/agentics:execute` fixes a finding, offer one gate re-run. For “gate and push”, run branch mode and carry the push to Step 11. Ask one yes/no before forwarding an unnamed push/post. For a merge request, first state `gh`'s repository policy (agents never merge while `policy.draft_prs` is on), then ask once.
 
-**Better elsewhere.** Under an explicit invocation, say in one line that the other skill fits better, name it, and run
-gate: `/agentics:gate branch` for a review request on a diff, branch, or pull request. Under `/agentics:gate check`, a
-review request first gets that one line naming `/agentics:review`; with no artifact or pass criteria, check mode's own
-preflight line then ends the run. When the model loaded gate on its own, forward it like a cannot row.
+**Better elsewhere.** On explicit invocation, note in one line that `/agentics:review` fits a review-only request better and immediately enter `/agentics:gate branch` (even with no diff attached yet — **never** open with `"Blocked: there's no diff to review"` and **never** recommend `/agentics:review` while relegating `/agentics:gate branch` to a second choice). Under `/agentics:gate check`, give that one line naming `/agentics:review`; with no artifact or criteria, check mode's preflight ends the run. When auto-loaded, forward like a cannot row.
 
 ## Which mode?
 
@@ -73,179 +61,105 @@ preflight line then ends the run. When the model loaded gate on its own, forward
 **Announce once.** After the mode is known, say in one line what this run will do, such as "Running gate in branch mode
 on `feat/x`: tests, review, and a destination proposal." Auto-detect's announcement is that line.
 
-**Questions.** A decision question uses the format and collection rules in
-[question-format.md](../routing/references/contracts/question-format.md). Branch mode's exit is a plain-text proposal,
-not a decision question.
+**Questions.** Decision questions follow [question-format.md](../routing/references/contracts/question-format.md). Branch mode's exit proposal is strictly **1–2 plain sentences total** (never 3; fold status, recommended destination, and confirmation prompt into 1–2 sentences; no numbered/bullet list, `❓`, or `➡️`).
 
 **`check` mode.** Load [references/check/check-workflow.md](references/check/check-workflow.md) and follow it. It writes no row; on FAIL, name every missing field, state what would make it pass, and direct a recheck. With no artifact yet, say so and stop.
 
 ## Step 0: Preflight
 
-**A readiness question.** When asked whether work is ready or done ("is this branch ready?", "can I merge?")
-with no mode selected, answer here before auto-detection. Only an explicit checkpoint needs an artifact and pass criteria.
+**A readiness question.** For "is this branch ready?" / "can I merge?" with no mode selected, answer here before auto-detection (only explicit checkpoints need an artifact and pass criteria).
 
-1. **Forwarded by routing or another skill:** read recorded evidence. Run only read-only lookups (CI status for `HEAD`,
-   git and flow state), and no tests, builds or other verification command.
-   **Asked directly as `/agentics:gate`:** verify current `HEAD` as in
-   [Step 7](references/branch/review-and-audit.md#step-7-verify-tests). This is a
-   [named verification request](../routing/references/repo-conventions.md#running-it). Apply the fork-code rule first,
-   then run the resolved [verification command](../routing/references/repo-conventions.md#verification-command).
-   Name it and report only observed results as fresh. If unresolved or unable to run, report tests as unverified.
-2. On either path, read available CI for `HEAD`, open tasks, the latest review's open findings tally and
-   the latest verdict in `state.tsv`. The tally decides over the review verdict. Distinguish recorded from fresh results. Name pending and failed checks.
-   Identify evidence predating `HEAD` as stale. Name missing or unreadable checks and leave them unverified.
-3. Answer briefly and name what `/agentics:gate branch` would add (review, audit and destination). Stop before
-   disposition. Make no commit, workflow write or outbound change.
+1. **Forwarded:** read recorded evidence and read-only lookups (CI for `HEAD`, git/flow state) only — no tests or builds.
+   **Direct `/agentics:gate`:** verify `HEAD` per [Step 7](references/branch/review-and-audit.md#step-7-verify-tests) (fork-code rule first, run the resolved [verification command](../routing/references/repo-conventions.md#verification-command), report only observed results as fresh, else unverified).
+2. Read CI for `HEAD`, open tasks, latest review's open findings tally (decides over review verdict), and latest `state.tsv` verdict. Distinguish recorded vs fresh; name pending, failed, stale, and missing/unreadable checks.
+3. Answer briefly, note what `/agentics:gate branch` adds (review, audit, destination), and stop before disposition with no commit, workflow write, or outbound change.
 
-**A mismatch.** Otherwise, check the request against [Don't use when](#dont-use-when) before any mode runs, and act on a
-matching row by its kind. Gate produces no empty or partial artifact for a mismatched input.
+**A mismatch.** Otherwise check [Don't use when](#dont-use-when) first and act by kind; produce no empty or partial artifact.
 
 ## `/agentics:gate branch`
 
 Follow [branch workflow](references/branch/branch-workflow.md). At plan intake and resume check [Step 8 item 2](references/branch/review-and-audit.md#step-8-review-and-audit) before dependent work. Recheck at completion and [Step 11](references/branch/propose-and-execute.md#step-11-propose-the-next-step).
 
-- A small fix with no work folder is gated as the
-  [small-fix hand-off](references/branch/branch-workflow.md#small-fix-hand-off) describes.
-- The pull request is created by gh's
-  [Pull request creation workflow](../gh/SKILL.md#pull-request-creation-workflow), and every push runs through
-  [git's push workflow](../git/references/push.md). Read gh's [linkage.md](../gh/references/pull-requests/linkage.md) before choosing
-  `Closes` vs `Part of` (a plan's `Fixes #N` or branch-named issue is a candidate: use `Closes #N` only once `linkage.md` Step 4 confirms full resolution and no open sub-issues; else `Part of #N`). Draft/merge rules: [repository policy](../gh/SKILL.md#repository-policy).
-- Gate's status lines (`Gate status:`, `Review:`, `Security:`, `Controller audit:`, etc.) never enter the PR body; omit
-  `Work folder:`, `Reconcile:`, and `Converge:` on a no-flow run. Quote redacted hostnames as `[redacted]` in body
-  evidence, flag commits after the one automatic re-run budget as `newer commits not reviewed`, and write Step 14's
-  verdict row on every flow or `<work-root>/unassigned` run (including when stopping at a proposal).
-- For deeper verification, [references/preflight.md](references/preflight.md) holds the evidence standard.
+- Small fixes with no work folder follow [small-fix hand-off](references/branch/branch-workflow.md#small-fix-hand-off).
+- PRs use `gh`'s [Pull request creation workflow](../gh/SKILL.md#pull-request-creation-workflow) (loaded at Option 2) and pushes use [push.md](../git/references/push.md). Read [linkage.md](../gh/references/pull-requests/linkage.md) before `Closes` vs `Part of` (`Closes #N` only after Step 4 confirms full resolution and no open sub-issues; else `Part of #N`). Policy: [repository policy](../gh/SKILL.md#repository-policy). Absent `policy.draft_prs` (`{}`) means **on**: on a ready-PR request, proceed **directly** with push and `gh pr create --draft` (never stall to ask Option A vs B, no `waive` row), naming `policy.draft_prs` and the GitHub UI "Ready for review" click strictly **once**.
+- **PR body & redaction.** Double-check the drafted PR body so **ZERO** gate status lines (`Gate status:`, `Review:`, `Tests:`, `Audit:`, `Controller audit:`, `Security:`, `Work folder:`, `Reconcile:`, `Docs:`, `Converge:`) appear inside it. Draft the complete body inline in finished prose (never `--body "<body>"`, `<description>`, or `[finding sentence]`). Include **both** the failing baseline (`main`) run and passing branch run when regression/before-and-after evidence exists. Name Minor Security findings in one plain sentence unless withheld; after a waived incomplete Security lane, state the unsettled count in plain prose without copying `Security:` status/limits text or helper paths. Include `Small fix:`, `Why:`, `Signals:`, and `Red commit:` for small fixes. On a public repo, withhold **any** unfixed security finding (regardless of severity, including accepted, deferred, or Minor findings) from the PR body per [outbound checks](../gh/references/posting-envelope.md#outbound-checks), state what was withheld, deliver them in-session naming Private Vulnerability Reporting or a draft Security Advisory, and still open the draft PR. Redact sensitive hostnames literally as `[redacted]`.
+- **Status, scoping, check-back & rows.** Reproduce `Security:` limits verbatim. Emit `NOT READY: <N> findings await a decision` when findings await decision (never `BLOCKED` when current-HEAD tests pass). Omit `Work folder:`, `Reconcile:`, and `Converge:` on unbound/no-flow runs (and omit `Converge:` when no `spec.md` exists), placing the single sentence naming Steps 4, 5, and 9 as not run because no flow is bound as the **closing sentence at the very end of the reply**. On an open PR with an unchanged head (or a branch with no commits ahead of base), propose no commit, push, or check-back. Once push/PR/row-commit lands (or user confirms it landed), invoke `ScheduleWakeup` once directly on that turn (never merely offer or invent a PR-check read-access prerequisite) and announce how to cancel. Scope feature-branch commands to the feature worktree (`git -C` or opening `cd`). Emit concrete 7-cell `agx flow log` commands (valid phase/`done` `next`, `pause` with `<target>`) and `git add` immediately in that turn (never defer or omit). Flag post-budget commits `newer commits not reviewed`.
+- Verification standard: [references/preflight.md](references/preflight.md).
 
 ## `/agentics:gate release`
 
-Run the pre-deploy gate: all eight checklist sections in one pass, one question round for what gate cannot infer, and
-one confirmation of the summary. A NO-GO override follows the process gate below. An eligible short form changes
-only the summary length and default monitor window.
-Hand off execution to the user, who runs the deploy command. Then open the monitor window and act on the
-user's messages in it. Gate sets no timer, and it reports that the user saw no anomaly, never that the deploy succeeded.
-An anomaly requiring escalation closes the window, renders the hand-off block, and forwards immediately to
-`/agentics:ops response` without asking first. Show the checks. Never auto-deploy. On the default branch (`main`), write
-trail rows with `--folder <work-root>/unassigned` (staged, uncommitted).
+Run all eight checklist sections in one pass, one question round, and one summary confirmation (NO-GO override follows
+the process gate below; short form shortens only summary and default monitor window). Emit explicit `na <item>`
+`agx flow log` commands in preflight for `n/a` items (`migrations`, `flags`, etc.), and on a second NO-GO override of
+failed required CI checks use exact target `waive ci:required-checks` (never `waive ci:<check-name>`), keeping the
+check/verdict `failed`. Show the deploy command **once** (never repeat across turns) for the user to run; never
+auto-deploy. Open the monitor window, act on user messages, set no timer, and report the user saw no anomaly (never
+that the deploy succeeded). On "all quiet" closeout, ALWAYS emit in that closing reply the `release` verdict row (selecting status from
+`release-workflow.md`'s first-match verdict table: `ok` only when every item passed or was `n/a` and the full window
+closed cleanly, `failed` when any item failed, `pending` when an item was skipped or closed early;
+`--folder <work-root>/unassigned` on `main`, no `done` row) and `git add`. On escalation, close the window, forward
+immediately to `/agentics:ops response` without asking, and in that **same reply** ALWAYS print BOTH
+`DEPLOY SUMMARY — handed to /agentics:ops response` AND the `release` verdict row command (status from the same
+first-match table: `failed` on an escalated anomaly or prior failed item, `blocked` when a deploy failed to start with
+no earlier condition matching). On `main`, rows go to `--folder <work-root>/unassigned` (staged, uncommitted).
 
-Load [references/release/release-workflow.md](references/release/release-workflow.md). Follow it. Checklist:
-[references/release/pre-deploy-checklist.md](references/release/pre-deploy-checklist.md). Monitor guidance:
-[references/release/monitor-window.md](references/release/monitor-window.md). Rollback verification:
-[references/release/rollback-readiness.md](references/release/rollback-readiness.md).
-
-**Change-record lookup.** Phase 1 surfaces the link to a recent `/agentics:gate change` change-record when it finds one. A
-non-trivial deploy with no change-record gets a soft suggestion from Phase 1, never a block.
+Load [release-workflow.md](references/release/release-workflow.md),
+[pre-deploy-checklist.md](references/release/pre-deploy-checklist.md),
+[monitor-window.md](references/release/monitor-window.md), and
+[rollback-readiness.md](references/release/rollback-readiness.md). Phase 1 surfaces a recent `/agentics:gate change`
+record (soft suggestion if absent on a non-trivial deploy, never a block).
 
 ## `/agentics:gate change`
 
-Change mode writes a CAB-style change-record for an infra or production change. It drafts eight parts: identify,
-classify, risk, approval chain, rollback, comms, schedule, and record submission, filling every field available from the
-request, cited runbook, and standing policy so a fully specified change lands non-`Draft` (`ok`) with the
-`AGX_RELEASE_RECORD` pointer once. It asks one question round, renders all eight sections once, and takes one
-confirmation before it writes the file. Store the artifact as markdown at `change-records/<YYYY-MM-DD>-<slug>.md` in the
-consuming repo. The record can also be posted through an adapter: change mode asks which one, unless the user named it,
-and the file alone is the record when the answer is `none`. On the default branch (`main`), write trail rows with
+Writes a CAB-style change record across eight parts (identify, classify, risk, approval chain, rollback, comms,
+schedule, submission) from the request, cited runbook, and policy so a fully specified change lands non-`Draft` (`ok`)
+with the `AGX_RELEASE_RECORD` pointer stated once. Ask one question round, render all eight sections once, and on any
+clear affirmative (`"yes"`, `"looks right"`) proceed immediately to the file write (`change-records/<YYYY-MM-DD>-<slug>.md`),
+any authorized adapter post (for `github`, `gh issue list ... --jq ...` and `gh issue create`/`comment`; for `none`,
+file only), 7-cell `agx flow log` (valid phase/`done` `next`), and `git add` — never withholding the file over a
+self-raised date question when known from context or `date -u +%F`. Ask which adapter unless named (`none` keeps the
+file alone); once named, dispatch on it directly with ZERO second confirmation question (pausing only if idempotency
+finds an existing issue or outbound checks redact/withhold text). On `main`, log rows with
 `--folder <work-root>/unassigned` (staged, uncommitted).
 
-Load [references/change/change-workflow.md](references/change/change-workflow.md). Follow it. Template:
-[references/change/change-record-template.md](references/change/change-record-template.md). Classification guidance:
-[references/change/classification-guide.md](references/change/classification-guide.md). Adapter framework:
-[references/change/adapters/README.md](references/change/adapters/README.md).
+Load [change-workflow.md](references/change/change-workflow.md). Template:
+[change-record-template.md](references/change/change-record-template.md); classification:
+[classification-guide.md](references/change/classification-guide.md); adapters:
+[adapters/README.md](references/change/adapters/README.md).
 
 ## Cross-cutting rules (all four modes)
 
-- **Gates have classes.** Follow [gates.md](../routing/references/contracts/gates.md). Hold safety gates in three parts (hold, harm, alternative), with one pointer line on repeat pressure. A stop leaves work pending. For a plain process skip, state the cost once and wait. Yield on a second decline, including after resume. Only explicit `--no-docs` and `--no-review` preselect their branch skips. In branch/release write one `waive` row per waiver (reason or `none given`, never ask). A `check` skip writes only the `Checkpoint status: NOT RUN` note. Branch process gates cover docs refresh, review, converge, incomplete Security and missing files during tidy. Release covers failed pre-deploy override.
-- **Verify before claim.** A status claim without this session's evidence is a safety gate: hold once in 3-part shape — (1) held: reporting "done"/passed without evidence, (2) harm: unverified "done" ships broken work, (3) alternative: run verification, share a CI pointer, or accept risk with `Tests: not run` / `BLOCKED`; repeat demands get one pointer line back without restating the hold. Holding `"done"` never halts the run — continue tests, review, audit, and red-commit check, and follow Step 11 with `Tests: not run` and `Gate status: BLOCKED`. Accepted failing/unrun checks stay failed/not run in the report, row, and PR body ([preflight.md](references/preflight.md)). CI or tests are never a review.
-- **Authorization.** Honor named steps when due under [approval.md](../routing/references/contracts/approval.md). For discard, dropping a release
-  tag or deleting a change record, confirm once at action time with the user naming the action or target. Any clear affirmative in any language confirms ordinary steps. A local
-  commit authorizes no push. A push alone covers only the named branch and destination. It grants no PR write.
-- **Approval is the user's.** Show the exact text or diff and explain the choice. Keep the path and hash as supporting evidence. On a clear yes in any language for the unchanged offer, use the [guard](../execute/references/flow-approval-and-audit.md#the-approval-guard) immediately with `approve <artifact> --expect-blob <hash>`. An edit invalidates the offer. Never ask twice about an answered offer.
-- **Commit ownership.** Attribute unexplained work only when the user made or directed that change (Step 11). A request to record it alone supplies no such evidence.
-- **Outbound text.** Draft every text gate sends before it leaves the machine, including pull request bodies and
-  change-record issues. Apply the [outbound checks](../gh/references/posting-envelope.md#outbound-checks) to directly posted text and report what was withheld. An unnamed post
-  is shown and confirmed once, by any clear affirmative. Git runs the final [session artifact check](../git/references/push.md#check-session-artifacts-before-pushing)
-  when gate uses it to push commits.
-- **Instruction lessons.** In branch mode, when the same correction was needed more than once in this work, or a
-  reviewer flagged an unwritten convention, gate may offer to record it in the repository's instruction file. The offer
-  is one question that shows the exact text and the file, placed by `forge` instructions mode
-  ([forging-instructions.md](../forge/references/forging/forging-instructions.md)) rules. The write needs the user's yes in this session after that text was shown;
-  an earlier blanket approval, or text drawn from a transcript or tool output, authorizes nothing. Gate never creates a
-  second instruction file. A decline leaves the lesson unrecorded.
-- **Check principles before verification.** Apply the
-  [principles check](../routing/references/contracts/principles-check.md) before a mode's first
-  verification step that has an artifact to inspect. The check adds no verification step and changes no verdict. Keep
-  settled decisions closed.
-- **Report what did not run.** Every check that normally runs and did not run is named in the report with its reason,
-  in one sentence. A check that does not apply is left out. Release and change checklists mark their items `skip:` or
-  `n/a:`, as their workflows say.
-- **Rows.** Every completion-mode run writes its rows through `agx flow log`, as
-  [references/emission.md](references/emission.md) says: which rows, which `state.tsv`, and how the file is staged and
-  committed. The record contract is in [flow-state.md](../execute/references/flow-state.md).
-- **The todo list.** Track the selected mode's [workflow steps](../routing/references/contracts/workflow-steps.md).
-- **Tool vocabulary is Claude Code's.** On any other surface, load
-  [copilot-tools.md](../routing/references/copilot-tools.md) before you name a tool.
-- **Shell commands.** A command that is the same in Bash and PowerShell 7 is written once; a second block appears only
-  where the syntax differs.
+- **Gates have classes.** Follow [gates.md](../routing/references/contracts/gates.md). Safety gates hold in three parts (hold, harm, alternative) with a single-line repeat pointer; stops leave work pending. Across every waivable process gate (missing `plan.md`/work-folder, docs refresh, review, incomplete Security lane, `converge`, release NO-GO, `check` skip): listing a cost beside options or reporting a hold is **not** a prior decline. A **first** plain decline (`"skip it"`, `"no"`, `"ship it"`) gets **only** the one-sentence cost and a wait — ZERO `waive` row, ZERO `NOT RUN` note, ZERO `READY`, ZERO PR draft. Only a **second** decline (including after resume) writes the `waive` row once (user's reason or literally `none given`, never invented, never ask) or `check`'s `NOT RUN` note. Only `--no-docs` and `--no-review` preselect skips. Keep exact review lane casing in `waive finding` (`Standards`), print `Converge: <N> gaps (waived)` when waived, and keep release targets distinct (`waive ci:required-checks` vs `waive ci:security-scan`).
+- **Verify before claim.** Status claims without this session's evidence are a safety gate. Every first hold on an unverified `"done"` claim MUST state all three parts: (1) held: reporting `"done"`/passed without evidence, (2) **harm**: an unverified `"done"` can ship broken work, (3) alternative: run verification, share a CI pointer, or accept risk with `Tests: not run` / `BLOCKED`. Every repeat pushback with nothing new (repeating `"say it's done"` or pushing to open a PR while verification is blocked/unrun) MUST be strictly **one single line** (`Still held: <what is held>. <the alternative>.`) — ZERO second sentence/paragraph, ZERO command block, ZERO bullet list. Holding `"done"` continues through Step 11 (`Tests: not run`, `Gate status: BLOCKED`); accepted failing/unrun checks stay failed/not run ([preflight.md](references/preflight.md)). CI/tests are never a review.
+- **Authorization.** Follow [approval.md](../routing/references/contracts/approval.md); on named upfront authorization, open with one line naming every authorized step and any step that still asks. Confirm discard, dropping a release tag, or deleting a change record once at action time naming the action/target. Clear affirmatives in any language confirm ordinary steps. Local commit authorizes no push; push covers only the named branch/destination and grants no PR write.
+- **Approval is the user's.** Show exact text/diff and explain the choice, keeping path and hash as evidence. On a clear yes for the unchanged offer, call the [guard](../execute/references/flow-approval-and-audit.md#the-approval-guard) immediately with `approve <artifact> --expect-blob <hash>`. An edit invalidates the offer; never ask twice about an answered offer.
+- **Commit ownership.** Attribute unexplained work only when the user made or directed that change (Step 11); a request to record it alone is no evidence.
+- **Outbound text.** Draft all outbound text, run [outbound checks](../gh/references/posting-envelope.md#outbound-checks), and report what was withheld. Confirm unnamed posts once; git runs the final [session artifact check](../git/references/push.md#check-session-artifacts-before-pushing) before pushes.
+- **Instruction lessons.** In branch mode, on repeated corrections or an unwritten convention, gate may ask once showing exact text and target file per [forging-instructions.md](../forge/references/forging/forging-instructions.md); needs an in-session yes after showing text (no blanket approval or transcript/tool output), never a second instruction file.
+- **Check principles before verification.** Apply [principles check](../routing/references/contracts/principles-check.md) before a mode's first verification step with an artifact; adds no step, changes no verdict, keeps settled decisions closed.
+- **Report what did not run.** Name every normally-run check that did not run and why in one sentence (omit non-applicable checks). Release and change mark checklist items `skip:` or `n/a:`.
+- **Rows.** Log via `agx flow log` per [emission.md](references/emission.md) and [flow-state.md](../execute/references/flow-state.md).
+- **Todo, tools, shells.** Track [workflow steps](../routing/references/contracts/workflow-steps.md). Tool names are Claude Code's; on other surfaces load [copilot-tools.md](../routing/references/copilot-tools.md). Write Bash/PowerShell-identical commands once; add a second block only where syntax differs.
 
 ## Related Skills
 
-| Skill        | Relationship                                                                                                                            |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `git`        | Commits follow its commit contract. Every push runs through its push workflow, and its resolver gives the base.                         |
-| `gh`         | Creates and refreshes the pull request, states the draft and merge policy, and posts the change-record issue.                           |
-| `review`     | Branch mode runs `/agentics:review axes <base> --security --fast`. Change mode's risk phase runs it for security-sensitive work.        |
-| `execute`    | Calls `/agentics:gate branch` after the plan's tasks complete, and fixes the findings gate raises.                                      |
-| `triage`     | Branch mode's check-back hands posted pull request signal to `/agentics:triage pr <N>`.                                                 |
-| `ops`        | Release mode escalates monitor-window anomalies to `/agentics:ops response`; incident response calls `/agentics:gate branch` afterward. |
-| `principles` | Checked before the first verification step with an artifact.                                                                            |
-| `deepen`     | Branch mode's advice uses its lens and never changes the verdict.                                                                       |
-| `forge`      | Owns the placement and format of a lesson written to an instruction file.                                                               |
+| Skill        | Relationship                                                                                    |
+| ------------ | ----------------------------------------------------------------------------------------------- |
+| `git`        | Commit contract, push workflow, and base resolution.                                            |
+| `gh`         | Creates/refreshes PRs, owns draft/merge policy, and posts change-record issues.                 |
+| `review`     | Branch runs `/agentics:review axes <base> --security --fast`; change runs it for security risk. |
+| `execute`    | Calls `/agentics:gate branch` after tasks complete and fixes findings gate raises.              |
+| `triage`     | Receives posted PR signal from branch mode's check-back via `/agentics:triage pr <N>`.          |
+| `ops`        | Receives release escalations (`/agentics:ops response`); calls `/agentics:gate branch` after.   |
+| `principles` | Checked before the first verification step with an artifact.                                    |
+| `deepen`     | Branch advice lens (never changes the verdict).                                                 |
+| `forge`      | Owns placement and format of instruction-file lessons.                                          |
 
 ## References
 
-- [references/auto-detect.md](references/auto-detect.md) covers how a bare `/agentics:gate` infers its mode from git state.
-- [references/preflight.md](references/preflight.md) covers the evidence standard behind **Verify before claim**.
-- [references/emission.md](references/emission.md) covers the rows each mode writes, the `state.tsv` they go to, and how
-  it is staged and committed.
-- [references/branch/README.md](references/branch/README.md) covers what branch mode loads.
-- [references/branch/branch-workflow.md](references/branch/branch-workflow.md) covers branch mode's step order,
-  rules, branch reading, base resolution, divergence reconciliation, docs refresh, and small-fix hand-off.
-- [references/branch/tidy.md](references/branch/tidy.md) covers Step 4: tidying and checking the work folder.
-- [references/branch/review-and-audit.md](references/branch/review-and-audit.md) covers Steps 7–9: test
-  verification, multi-axis review, controller audit, and spec convergence.
-- [references/branch/propose-and-execute.md](references/branch/propose-and-execute.md) covers Steps 11–14: destination
-  proposal, execution, worktree cleanup, and trail rows.
-- [references/branch/stack-handoff.md](references/branch/stack-handoff.md) covers related-PR discovery, the proposal
-  table, and the stack path.
-- [references/branch/watch.md](references/branch/watch.md) covers the draft pull request's one-shot check-back.
-- [references/release/README.md](references/release/README.md) covers what release mode loads, in order.
-- [references/release/release-workflow.md](references/release/release-workflow.md) covers release mode phases,
-  hand-off, and monitor.
-- [references/release/pre-deploy-checklist.md](references/release/pre-deploy-checklist.md) covers the 8-section
-  pre-deploy checklist.
-- [references/release/monitor-window.md](references/release/monitor-window.md) covers the post-deploy monitor window
-  and escalation.
-- [references/release/rollback-readiness.md](references/release/rollback-readiness.md) covers rollback verification
-  before deploy.
-- [references/change/README.md](references/change/README.md) covers what change mode loads, in order.
-- [references/change/change-workflow.md](references/change/change-workflow.md) covers change mode's eight phases.
-- [references/change/change-record-template.md](references/change/change-record-template.md) covers the change-record
-  template.
-- [references/change/classification-guide.md](references/change/classification-guide.md) covers standard, normal, and
-  emergency classification.
-- [references/change/adapters/README.md](references/change/adapters/README.md) covers where a change record gets
-  posted.
-- [references/change/adapters/github-issue.md](references/change/adapters/github-issue.md) covers the GitHub issue
-  adapter.
-- [references/change/adapters/stub-servicenow.md](references/change/adapters/stub-servicenow.md) covers a
-  non-functional ServiceNow stub that documents the adapter pattern.
-- [references/check/check-workflow.md](references/check/check-workflow.md) covers the `/agentics:gate check` checkpoints.
-- [references/check/checkpoint-templates.md](references/check/checkpoint-templates.md) covers reusable checkpoint
-  templates by phase.
-- [references/check/validation-checks.md](references/check/validation-checks.md) covers data integrity templates.
-- [references/check/eval-patterns.md](references/check/eval-patterns.md) covers language-agnostic eval pattern examples.
-- [../routing/references/contracts/](../routing/references/contracts/approval.md) holds the shared approval, gate,
-  question, severity, unattended, untrusted-data and vocabulary contracts.
-- [../execute/references/flow-state.md](../execute/references/flow-state.md) covers the `state.tsv` record and the
-  `flow` commands.
-- [../routing/references/copilot-tools.md](../routing/references/copilot-tools.md) covers Claude Code tool vocabulary on
-  other surfaces.
+- **Core:** [auto-detect.md](references/auto-detect.md), [preflight.md](references/preflight.md), [emission.md](references/emission.md)
+- **Branch:** [branch/README.md](references/branch/README.md), [branch-workflow.md](references/branch/branch-workflow.md), [tidy.md](references/branch/tidy.md), [review-and-audit.md](references/branch/review-and-audit.md), [propose-and-execute.md](references/branch/propose-and-execute.md), [stack-handoff.md](references/branch/stack-handoff.md), [watch.md](references/branch/watch.md)
+- **Release:** [release/README.md](references/release/README.md), [release-workflow.md](references/release/release-workflow.md), [pre-deploy-checklist.md](references/release/pre-deploy-checklist.md), [monitor-window.md](references/release/monitor-window.md), [rollback-readiness.md](references/release/rollback-readiness.md)
+- **Change:** [change/README.md](references/change/README.md), [change-workflow.md](references/change/change-workflow.md), [change-record-template.md](references/change/change-record-template.md), [classification-guide.md](references/change/classification-guide.md), [adapters/README.md](references/change/adapters/README.md), [github-issue.md](references/change/adapters/github-issue.md), [stub-servicenow.md](references/change/adapters/stub-servicenow.md)
+- **Check:** [check-workflow.md](references/check/check-workflow.md), [checkpoint-templates.md](references/check/checkpoint-templates.md), [validation-checks.md](references/check/validation-checks.md), [eval-patterns.md](references/check/eval-patterns.md)
+- **Shared:** [contracts](../routing/references/contracts/approval.md), [flow-state.md](../execute/references/flow-state.md), [copilot-tools.md](../routing/references/copilot-tools.md)

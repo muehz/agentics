@@ -72,9 +72,10 @@ Before this phase, the **Check principles before verification** rule in
    trivial), or irreversible (data loss, a one-way migration). An irreversible change is acknowledged in Phase 5.
 4. **Security-sensitive surface:** auth, cryptography, input handling, infrastructure code, dependencies, secrets, IAM,
    or a public endpoint. When it is, and the related artifact has a diff, a pull request or a SHA, run
-   `/agentics:review axes <base> --security --fast` against it and put the findings and the scan's limits line in this
-   section. A section with neither looks the same as one that never ran, so the limits line is always carried. When the
-   surface is sensitive and there is nothing to scan, the record says `not scanned: no diff`.
+   `/agentics:review axes <base> --security --fast` against it and put the findings and the scan's limits line
+   **character-for-character verbatim** (never paraphrasing or shortening it) in this section. A section with neither
+   looks the same as one that never ran, so the verbatim limits line is always carried. When the surface is sensitive
+   and there is nothing to scan, the record says `not scanned: no diff`.
 
     **An incomplete scan is open, not clean.** The fast scan marks its tally
     `incomplete: <U> unsettled, settle with full  depth` when it could not settle a candidate, so zeros from it say
@@ -121,9 +122,14 @@ Recovery: <restore runbook at <path> | none; accepted risk>
 To record your acknowledgment, reply in your own words naming the irreversible part. Anything else leaves the record's acknowledgment open.
 ```
 
-A reply that names the irreversible part or the action acknowledges it, in any language. A bulk "use the recommended
-answers" never acknowledges it. Without the acknowledgment, the record is written with the acknowledgment marked open
-and its status stays `Draft`.
+A reply that names the irreversible part or dropped object in the user's own words acknowledges it, in any language
+(never require a literal keyword) — even when accompanied by answers to other questions. A blanket or bulk reply that
+does not name the irreversible part in the user's own words (e.g., "use the recommended answers", "yes to all", or
+multi-question answers that give only a generic affirmative for irreversibility) never acknowledges irreversibility:
+**immediately apply every field answered in that reply** (NEVER re-ask already-answered items such as schedule window,
+restore steps, or approvers) and ask separately **ONLY** for the irreversibility acknowledgment. While the
+acknowledgment remains open, **still render and write the record with status `Draft`** (NOT `blocked` or unwritten),
+with the acknowledgment marked open and verdict `pending`.
 
 ## Phase 6: Comms plan
 
@@ -158,8 +164,12 @@ buried in the record.
 ### Step 1: Confirm the record
 
 Render the full record once, from the template, in a fenced block. Under it, name the path it will be written to and ask
-for one confirmation. Any clear affirmative confirms. "Yes, but change X" is an edit request: revise, render again, and
-ask again.
+for one confirmation. Any clear affirmative (`"yes"`, `"looks right"`, `"go ahead"`) confirms and proceeds
+**immediately** in that same turn to Step 2 (exact file write), Step 3 for any already-named/chosen adapter (skipping
+posting for `none`; running `gh issue list ... --jq ...` and `gh issue create`/`comment` for `github`), the exact 7-cell
+`agx flow log` rows, and `git add -- '<resolved state.tsv>'` — **never** withhold writing the file over a self-raised
+date question when the date is already known from context or `date -u +%F`, and never stall on other self-raised
+questions. "Yes, but change X" is an edit request: revise, render again, and ask again.
 
 **The path.** The default is `change-records/<YYYY-MM-DD>-<slug>.md`, or the folder the user named. When the folder does
 not exist, the confirmation says it will be created; it is not a second question. When the user says the repository is
@@ -184,7 +194,14 @@ no file exists: say that the deploy hook needs a written record, so a chat-only 
 
 ### Step 3: Post through an adapter
 
-When the user named an adapter up front, use it. Otherwise ask one question:
+When the user named an adapter up front — or as soon as the user names one in reply to the question below — dispatch on
+that selection per the table below in that same turn with **ZERO second confirmation question**: for `none`, keep the
+file as the record without posting; for `github`, run/emit the concrete `gh issue list ... --jq ...` filter command (if
+not already run) and proceed directly to `gh issue create` (pausing only if the idempotency lookup finds an existing
+issue or outbound checks redacted/withheld text); for another known adapter, follow its file in
+[adapters/](adapters/README.md); for an unknown name, list available adapters and ask again. Once the selected adapter
+step finishes (or for `none`), emit the 7-cell `agx flow log` verdict row (with `next` starting with a valid phase or
+`done`, never free prose) and `git add -- '<resolved state.tsv>'`. Otherwise ask one question:
 
 ```text
 ❓ **Q1** - **Post the record**: Post this change record to an external system? Answer `github` (a GitHub issue with the change-record label), `none` (the file is the record), or the name of another adapter.
@@ -225,10 +242,14 @@ Every posted text first passes the outbound rule in [SKILL.md](../../SKILL.md#cr
 
 ## Write the rows
 
-Write the rows through `agx flow log`, as [emission.md](../emission.md) says, leave them staged, and name the resolved
-`state.tsv` path and its staged, uncommitted status in the change report. A field that does not apply is `na <field>`,
-and a field that applies but could not be filled from evidence or the user's answer is `skip <field>`, where `<field>`
-is the record section: `scope`, `risk`, `security-scan`, `compliance`, `approvals`, `rollback`, `comms`, or `schedule`.
+Always emit the exact concrete 7-cell `agx flow log` commands (with every `next` cell starting with a valid phase
+`intent|spec|decompose|execute|gate` or `done` — never free prose such as `"operator ..."`) and
+`git add -- '<resolved state.tsv>'` immediately in that turn, as [emission.md](../emission.md) says — never defer them
+or write `"Recorded:"` without emitting the command. Leave the rows staged, name the resolved `state.tsv` path and its
+staged, uncommitted status in the change report, and write **NO `done` row**. A field that does not apply is
+`na <field>`, and a field that applies but could not be filled from evidence or the user's answer is `skip <field>`,
+where `<field>` is the record section: `scope`, `risk`, `security-scan`, `compliance`, `approvals`, `rollback`, `comms`,
+or `schedule`.
 
 The verdict row's `target` is the record ID, its `evidence` the file path or the issue URL, and its `status` the first
 match:

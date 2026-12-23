@@ -6,6 +6,27 @@ the commands, the columns, their closed sets, the exit codes and the append-only
 rows gate writes, which file takes them, and how the gate stages and commits that file. Call bare `agx flow …`, with the
 launcher-path fallback [flow-state.md](../../execute/references/flow-commands.md#commands) gives.
 
+## Exact 7-cell syntax and immediate command delivery
+
+Every `agx flow log` call takes all **7 positional cells** in order, quoting any multi-word cell as one argument:
+
+```bash
+agx flow log <phase> <event> <target> <status> "<why>" "<evidence>" "<next>" --folder '<folder>'
+```
+
+- **Every `next` cell** MUST start with a valid phase name (`intent`, `spec`, `decompose`, `execute`, `gate`) or `done`
+  — **never** free prose (such as `"operator ..."`).
+- **`pause` MUST include its `<target>` cell** (the branch name or paused item) before `pending`:
+
+    ```bash
+    agx flow log gate pause "<target>" pending "<why>" none "gate <next>" --folder '<folder>'
+    ```
+
+- **Emit concrete commands immediately:** whenever a step requires logging any row (`na <item>`, `skip <item>`, `waive`,
+  `commit housekeeping`, `pause`, verdict, or `done`) or staging `state.tsv` (`git add -- '<resolved state.tsv>'`),
+  ALWAYS emit the exact concrete commands immediately in that turn — never defer ("not written yet / I can list the
+  command later") and never write `"Recorded:"` while omitting the `agx flow log` command.
+
 ## The rows
 
 | Row                                        | Written when                                                                      | Mode            |
@@ -45,8 +66,8 @@ For branch mode, the gate status of Step 11 decides `status` and `next`. The fir
 | Tests failed (accepted or not), or a local merge's merged result failed | `failed`    | `execute`          |
 | Tests not run or deferred, with no pointer                              | `blocked`   | `gate`             |
 | `NOT READY`, or a stop before a destination                             | `pending`   | `gate`             |
-| `READY`, with a local merge                                             | `ok`        | `done`             |
-| `READY`, with any other destination                                     | `ok`        | `gate`             |
+| `READY`, with a whole-plan local merge                                  | `ok`        | `done`             |
+| `READY`, with a single-slice local merge or any other destination       | `ok`        | `gate`             |
 
 A waived step does not change the status by itself: the `waive` row is its record, and the verdict's `why` names it. No
 status records an unverified check as passed. Release and change use the same five statuses, mapped by the tables in
@@ -56,40 +77,52 @@ status records an unverified check as passed. Release and change use the same fi
 For a `next` starting with `gate`, apply [routing Step 4](../../routing/SKILL.md#step-4--post-delegation-verification).
 The row alone never requests completion.
 
-On a slice or lane branch bound with a slice, the helper appends the branch's `slice=` pair to the verdict row, so the
-verdict covers that slice only ([Slice scope](../../execute/references/flow-commands.md#slice-scope)).
+On a slice or lane branch bound with a slice, the verdict row MUST carry the branch's `slice=<id>` key-value pair in its
+`evidence` cell (for example `slice=S2`, or `<evidence> slice=S2`), so the verdict covers that slice only
+([Slice scope](../../execute/references/flow-commands.md#slice-scope)). `agx flow log` appends it automatically when run
+on a slice-bound branch; include `slice=<id>` explicitly in `evidence` when showing or handing over the verdict row
+command.
 
 ## The `waive` row
 
-Use [process gate timing](../../routing/references/contracts/gates.md#process-gate). A stop or first plain decline
-writes no waiver. When pausing a branch check for that decision, follow [Stops](branch/branch-workflow.md#stops) for a
-pending verdict and pause. Preserve the check, scope, any warning already given and pending work in the pause row's
-reason. On resume read those records first. Yield once on a second decline for that same check or on its explicit
-preselected flag. Reuse a valid waiver for that decision without another row. Report what remains unverified.
+Use [process gate timing](../../routing/references/contracts/gates.md#process-gate). Listing a cost beside options,
+reporting a hold, or showing a NO-GO summary does **not** count as a prior decline. A stop or the user's **first** plain
+decline (`"skip it"`, `"no"`, `"ship it"`, `"proceed anyway"`) gets **only** the one-sentence cost and a wait — write
+ZERO `waive` row, emit ZERO `READY`, and draft ZERO PR. When pausing a branch check for that decision, follow
+[Stops](branch/branch-workflow.md#stops) for a pending verdict and pause. Preserve the check, scope, any warning already
+given and pending work in the pause row's reason. On resume read those records first. Only a **second** decline for that
+same check (or its explicit preselected flag) yields and writes the `waive` row once. Reuse a valid waiver for that
+decision without another row. Report what remains unverified.
 
-| Cell       | Value                                                                                               |
-| ---------- | --------------------------------------------------------------------------------------------------- |
-| `event`    | `waive`                                                                                             |
-| `target`   | what was declined: a branch target below, or a release checklist item                               |
-| `status`   | `ok`                                                                                                |
-| `why`      | the user's reason, in their words when they ask for that, or `none given`; one line, with no secret |
-| `evidence` | `issue=<link>` for a deferred finding, else `none`                                                  |
-| `next`     | the `next` of the row before it                                                                     |
+| Cell       | Value                                                                                                                                       |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `event`    | `waive`                                                                                                                                     |
+| `target`   | what was declined: a branch target below, or a release checklist item (quoted as one argument if multi-word)                                |
+| `status`   | `ok`                                                                                                                                        |
+| `why`      | the user's explicit reason in their words, or literally `none given` when none was stated (never invent a reason like `after cost warning`) |
+| `evidence` | `issue=<link>` for a deferred finding, else `none`                                                                                          |
+| `next`     | the `next` of the row before it (must start with a valid phase or `done`)                                                                   |
+
+Always emit the full 7-cell `agx flow log gate waive "<target>" ok "<why>" "<evidence>" "<next>" --folder '<folder>'`
+command immediately when the waiver is granted.
 
 Branch mode's targets are `docs-refresh`, `review`, `converge`, `tests`, `work-folder`, `security-depth`, and
 `finding <lane> <locator>`. Release mode writes `waive <item>` when the user proceeds past a failed or skipped checklist
 item. `<item>` is the section's name (`artifact`, `migrations`, `flags`, `rollback`, `ci`, `on-call`, `comms` or
-`window`), followed by `:<check>` when the section has more than one check, as in `waive ci:required-checks`
-([release-workflow.md](release/release-workflow.md#item-outcomes)). Change mode writes no `waive` row; its `skip` and
+`window`), followed by `:<check>` when the section has more than one check — keep distinct checks separate and ALWAYS
+use the canonical target `waive ci:required-checks` for failed required CI checks (never `waive ci:<individual-check>`
+and never collapse `ci:required-checks` and `ci:security-scan` into `waive ci`;
+[release-workflow.md](release/release-workflow.md#item-outcomes)). Change mode writes no `waive` row; its `skip` and
 `na` rows name a record section.
 
-A finding's `<lane>` is the review lane that reported it, or `audit`, `red-commit` or `trail` for the Step 8 checks. Its
-`<locator>` is the first of these that the finding has: `<path>:<line>`, `<path>`, `commit:<sha>` for a finding about
-one commit (an unaccounted or mismatched commit, or a red commit's later test change), or `task:<task-id>` for a trail
-finding about a task. An audit finding from an `invalid:` line takes `task:<target>` with the invalid row's target, as
-in `task:task-3` for an invalid `verify task-3` row, `task:red-task-3` for an invalid `verify red-task-3` row, or
-`task:fix` and `task:red-fix` on a small fix. The row records the answer. `flow status` prints one `waivers:` line per
-valid row, marked `attested` when this clone's ledger holds it
+A finding's `<lane>` preserves the exact casing of the review lane that reported it (for example `Standards`, `Spec`,
+`Security` — as in `waive finding Standards path/to/file.ts:42`), or lowercase `audit`, `red-commit` or `trail` for the
+Step 8 checks. Its `<locator>` is the first of these that the finding has: `<path>:<line>`, `<path>`, `commit:<sha>` for
+a finding about one commit (an unaccounted or mismatched commit, or a red commit's later test change), or
+`task:<task-id>` for a trail finding about a task. An audit finding from an `invalid:` line takes `task:<target>` with
+the invalid row's target, as in `task:task-3` for an invalid `verify task-3` row, `task:red-task-3` for an invalid
+`verify red-task-3` row, or `task:fix` and `task:red-fix` on a small fix. The row records the answer. `flow status`
+prints one `waivers:` line per valid row, marked `attested` when this clone's ledger holds it
 ([Reading the state](../../execute/references/flow-commands.md#reading-the-state)). When several lines name one target,
 the latest decides. Use [Step 8 item 7](branch/review-and-audit.md#step-8-review-and-audit) for exact matches,
 exceptions and repeat questions. A waiver records a finding decision only. Keep any linked deferral distinct from
@@ -135,8 +168,10 @@ because a later row makes the flow open again. A merge that left the branch in p
 
 A draft pull request writes no `done`. Its flow closes when the pull request merges and the default branch's tip holds
 an `ok` verdict for the whole plan, or, under the `local` storage setting, when `routing` writes the `done` row
-([Closing a flow](../../execute/references/flow-commands.md#closing-a-flow)). A slice branch's local merge writes no
-`done` either: the flow closes when every slice has merged.
+([Closing a flow](../../execute/references/flow-commands.md#closing-a-flow)). A **single-slice** branch's local merge
+writes **NO `done` row** either, and its verdict row `next` MUST NOT start with `done` (use `gate`, e.g.,
+`"gate merge remaining slices"`): the flow closes only when every slice has merged. `release` and `change` modes write
+no `done` row.
 
 ## Where the rows go
 

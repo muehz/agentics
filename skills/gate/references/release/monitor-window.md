@@ -74,7 +74,17 @@ The severity guess is a starting point for `/agentics:ops response`, which owns 
 
 3. **Forward immediately once** to `/agentics:ops response` without asking a yes/no confirmation question first (an
    active incident is a safety-stop hand-off).
-4. **Stop monitoring.** Gate does not re-monitor this release.
+4. **Render the deploy summary in that same reply:** ALWAYS print the complete
+   `DEPLOY SUMMARY — handed to /agentics:ops response` block from
+   [release-workflow.md](release-workflow.md#deploy-summary).
+5. **Write / emit the `release` verdict row in that same reply:** ALWAYS emit immediately the exact 7-cell
+   `agx flow log` command for the `release` event (target set to the identified artifact, `status` from
+   [release-workflow.md](release-workflow.md#write-the-rows)'s first-match verdict table — `failed` on an escalated
+   anomaly or prior failed item, `blocked` if the deploy failed to start with no earlier condition applying — reason,
+   evidence, and `next` starting with a valid phase such as `gate`, e.g., `"gate escalate via /agentics:ops response"`,
+   using `--folder '<work-root>/unassigned'` on `main`) and stage the resolved `state.tsv` with
+   `git add -- '<resolved state.tsv>'` (leaving the rows staged and uncommitted).
+6. **Stop monitoring.** Gate does not re-monitor this release.
 
 ## Rollback shortcut
 
@@ -90,7 +100,8 @@ back before the incident workflow. When the user asks for the rollback, in any w
 
 When the user reports no anomaly at or after the end time, or asks to close the window early:
 
-1. **Report the close** without claiming success the run did not observe:
+1. **Report the close** without claiming success the run did not observe, and render the
+   [deploy summary](release-workflow.md#deploy-summary):
 
     ```text
     Monitor window closed at <UTC> after <N> min. You reported no anomaly.
@@ -98,10 +109,17 @@ When the user reports no anomaly at or after the end time, or asks to close the 
 
     An early close says so and names the minutes that were not watched.
 
-2. **Offer the follow-ups** as one batch for one confirmation: the "deploy complete" comms updates of Section 7, and the
+2. **Emit the `release` verdict row and `git add` immediately in that same closing reply:** output the exact 7-cell
+   `agx flow log` command for the `release` verdict row — selecting `status` from
+   [release-workflow.md](release-workflow.md#write-the-rows)'s first-match verdict table (`ok` when every item passed or
+   was `n/a` and the full window closed cleanly, `failed` if any item failed, `pending` if an item was skipped or the
+   window closed early) — using `--folder '<work-root>/unassigned'` when on `main`, with `next` starting with `done` or
+   `gate`, and **NO `done` row**, plus `git add -- '<resolved state.tsv>'` (leaving rows staged and uncommitted) — never
+   defer these commands or write `"Recorded:"` without them.
+3. **Offer the follow-ups** as one batch for one confirmation: the "deploy complete" comms updates of Section 7, and the
    close comment on the release tracking issue when one exists. A follow-up the user named earlier needs no second
    question.
-3. **Suggest `/agentics:gate branch`** when a release branch must be merged back and cleaned up.
+4. **Suggest `/agentics:gate branch`** when a release branch must be merged back and cleaned up.
 
 ## Extending the window
 
