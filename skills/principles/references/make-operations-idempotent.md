@@ -22,4 +22,6 @@ Pattern:
 - Stop it after each step that changes state, one step at a time, and rerun it each time. Count the steps you stopped
   at. Does every rerun reach the same end state as an uninterrupted run?
 
-If either answer is no, the operation needs a reconciliation step.
+If either answer is no, the operation needs a reconciliation step. Enumerate every state-mutating step boundary (for
+example, an append or write succeeding before a checkpoint or state update fails) and carry constraints and verification
+checks for each failing partial-failure boundary, not only a clean retry path.

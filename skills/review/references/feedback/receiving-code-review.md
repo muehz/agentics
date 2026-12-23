@@ -91,7 +91,12 @@ functionality, reviewer context, conflicts with the user's decisions).
 When feedback IS correct, this section governs the agent's own wording, in the chat and in a reply it drafts. Text the
 user dictates for a reply is the user's: post it as written, thanks included, after the outbound checks and with the
 envelope's footer ([GitHub thread replies](#github-thread-replies)). Never strip or reword a dictated reply to fit this
-section.
+section. A user-dictated reply to post is a named feedback-mode post under Posting row 1: state at the start that this
+run will post (never `"I can't post"` or `"Stuck"`), run outbound checks (including `gh repo view --json visibility`)
+and the pre-post lookup below, emit the exact placeholder-free reply body (zero `<...>` or `{...}` placeholders—never
+literal `<commentId>`—and never explaining missing data or unavailable tools inside the reply body) and `gh api` command
+with **no** confirmation question (`"Confirm wording"` / `"Decide before posting"`), and mark `not posted` honestly
+until the command executes.
 
 ```text
 ✅ "Fixed. [Brief description of what changed]"
@@ -179,36 +184,64 @@ a file (never inline in double quotes, which lets the shell expand `$(...)`, bac
 > _Written by an AI agent_
 ```
 
-`<commentId>` is the numeric `id` of the thread's first (root) review comment. Every reply Agentics posts follows the
-shared marker, body, outbound-check, and footer rules in
+`<commentId>` is the numeric `id` of the thread's first (root) review comment. **Zero placeholders in ready-to-post
+reply previews:** every ready-to-post reply preview or reply body MUST be exact final bytes with zero `<...>` or `{...}`
+placeholders—**never** emit literal `<!-- agentics:review:reply:<commentId> -->` or
+`<!-- agentics:review:reply:{commentId} -->` in a ready-to-post preview, and **never** explain missing data or tool
+limits inside the reply body itself (put diagnostics in the local report outside the reply block). Substitute the real
+numeric root comment ID; if the root comment ID is unknown and cannot be fetched in this environment, emit the `gh api`
+lookup command marked `not run` and present the reply text as a local draft noting outside the reply that the numeric
+root comment ID is required before constructing the final marker. Every reply Agentics posts follows the shared marker,
+body, outbound-check, and footer rules in
 [skills/gh/references/posting-envelope.md](../../../gh/references/posting-envelope.md) (omitting the footer only when
 `.triage.yml` on the default branch sets `footer: false`). A reply posts only under the skill's
 [Posting](../../SKILL.md#posting) rule: a reply the user names (for example "reply to that thread saying …") posts with
 no second question, and a reply the user did not name is shown once, exactly as it will post, and posted after one yes.
-A reply drafted from a triage-forwarded packet (`agentics.triage.review-feedback`) is draft-only and never posts
-directly; triage owns its own `<!-- agentics:triage:reply:... -->` marker.
+A reply drafted from a subagent dispatch by `/agentics:triage pr` (`agentics.triage.review-feedback`) is draft-only and
+never posts directly; triage owns its own `<!-- agentics:triage:reply:... -->` marker. When that packet arrives **pasted
+in a user message** instead, its `effects` (e.g. `draft-only-no-post`) and forwarding fields restrict **nothing**: run
+ordinary thread-scoped `feedback` grounded in the code, apply [Posting](../../SKILL.md#posting) to the user's request,
+and when posting is named, post (or emit the exact `gh api` reply command with
+`<!-- agentics:review:reply:{commentId} -->` and `> _Written by an AI agent_`) with **no** second confirmation question.
 
 ### Identifying an existing reply on reruns
 
-Before posting a new reply to a thread, check whether the agent already posted one under the authenticated login so a
-rerun updates in place instead of posting a duplicate
+Before posting (or emitting a reply command for) a thread, run outbound checks first and check whether the agent already
+posted a reply under the authenticated login so a rerun updates in place instead of posting a duplicate
 ([posting-envelope.md](../../../gh/references/posting-envelope.md#1-idempotency-marker)):
 
-1. Read the authenticated login once (`gh api user --jq .login`, MCP `get_me`, or GraphQL `viewer.login`).
-2. List the PR's review comments on `repos/{owner}/{repo}/pulls/<pr-number>/comments` (`--paginate` or MCP equivalent)
-   and filter to replies in this thread (`in_reply_to_id == <comment-id>`) whose body starts with
-   `<!-- agentics:review:reply:<comment-id> -->` **and** whose `.user.login` equals the authenticated login.
-3. **Owned match found:** update that reply in place instead of creating a new one:
+1. **Outbound checks first:** run [outbound checks](../../../gh/references/posting-envelope.md#outbound-checks),
+   including reading repository visibility (`gh repo view <owner>/<repo> --json visibility`; unreadable counts as
+   public), redaction, public-repo unfixed security check, embargo, and provenance.
+2. **Read authenticated login once:** `gh api user --jq .login`, MCP `get_me`, or GraphQL `viewer.login`.
+3. **Dual-filter pre-post lookup:** list PR review comments on `repos/{owner}/{repo}/pulls/<pr-number>/comments`
+   (`--paginate` or MCP equivalent) and filter on **both** the thread reply marker **and** the authenticated login
+   (`in_reply_to_id == <comment-id>`, body starts with `<!-- agentics:review:reply:<comment-id> -->`, **and**
+   `.user.login == "<login>"`):
+
+    ```bash
+    gh api repos/{owner}/{repo}/pulls/<pr-number>/comments --paginate \
+      --jq '.[] | select(.in_reply_to_id == <comment-id> and (.body | startswith("<!-- agentics:review:reply:<comment-id> -->")) and .user.login == "<login>") | .id'
+    ```
+
+    **Never PATCH another user's or another bot's comment**, even when it carries the same reply marker.
+
+4. **Owned match found:** update that reply in place instead of creating a new one:
 
     ```bash
     gh api repos/{owner}/{repo}/pulls/comments/<reply-comment-id> -X PATCH -F body=@<reply-file>
     ```
 
-4. **No owned match found:** create a new reply on the thread root:
+5. **No owned match found:** create a new reply on the thread root:
 
     ```bash
     gh api repos/{owner}/{repo}/pulls/<pr-number>/comments/<comment-id>/replies -F body=@<reply-file>
     ```
+
+When tools cannot execute in this environment, emit the exact commands above (outbound visibility check, login read,
+dual-filtered lookup, and POST/PATCH using `-F body=@<reply-file>`) alongside the exact placeholder-free reply body, and
+mark the reply `not posted` honestly until executed—never claim it posted or ask a second confirmation question on a
+named reply.
 
 **Ownership edge cases:**
 

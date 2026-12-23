@@ -18,6 +18,10 @@ Axes mode accepts `--spec-only`, which runs the Spec lane alone and ends with th
 path named in the invocation. The Standards and Security states on that line are `skipped: --spec-only`, and Step 5 does
 not auto-select Security. Gate uses it to produce the per-requirement table when the user skipped the review.
 
+Axes mode also accepts `--composed`: when `--composed` is present, return **only** the JSON envelope defined in
+[security-principles.md](../security/security-principles.md#composition-contract-json-envelope) without posting and
+stop—`--composed` is **exempt** from lane prose, one-line tallies, and the `"end on the literal Lanes: line"` rule.
+
 ## Step 1: Pin the fixed point
 
 Accept whatever the user supplied: commit SHA, branch name, tag, `main`, `HEAD~5`, etc. Do not substitute a default. If
@@ -33,6 +37,11 @@ Pass both commands to every sub-agent:
 git diff <fixed-point>...HEAD          # three-dot: compares against merge-base
 git log <fixed-point>..HEAD --oneline  # commits included
 ```
+
+When a diff or code snippet is supplied with a fixed-point or target context and local `git` or subagent commands cannot
+execute, emit the exact `git diff` / `git log` commands (using full 40-char OIDs where known) marked `not run`, label
+supplied facts as supplied, and still evaluate the supplied diff—never stop empty at preflight or claim an unrun command
+`"ran and failed"`.
 
 ## Step 2: Identify the spec source
 
@@ -105,13 +114,16 @@ the depths apart from the findings alone, and they miss very different amounts.
 
 ## Step 6: Spawn the sub-agents in parallel
 
-Before the first dispatch, state the count: one Standards sub-agent, one Spec sub-agent when its source exists, and the
-Security lane's own count, which its reference states (one reviewer at the fast depth; six domain reviewers and their
-scorers at the full depth). Dispatch through this session's native dispatch path (see
+Before the first dispatch, state the exact planned count: one Standards sub-agent, one Spec sub-agent when its source
+exists, and the Security lane's own count, which its reference states (one reviewer and 0 separate scorer batches at
+fast depth; six domain reviewers and batched scorers—`ceil(N / 20)` per domain returning candidates, never 1 scorer per
+candidate—at full depth). Always state **both** exact planned AND actual per-domain scorer batch counts (`ceil(N / 20)`)
+even when no subagents dispatched in this environment. Dispatch through this session's native dispatch path (see
 [surface dispatch](../../../routing/references/surface-dispatch.md)). Each dispatch carries the items in routing's
 [What every dispatch carries](../../../routing/SKILL.md#what-every-dispatch-carries); every lane is read-only, and its
-return contract is the output format of its brief. A lane that returns nothing usable is `failed: no result`. Load the
-per-axis prompts from:
+return contract is the output format of its brief. A lane that was dispatched and returned nothing usable is
+`failed: no result`. When subagent dispatch cannot execute and a lane is judged directly from supplied facts, state that
+explicitly as a named limit in the lane's report rather than claiming reviewers ran. Load the per-axis prompts from:
 
 - Standards sub-agent: `references/axes/standards-axis.md`
 - Spec sub-agent: `references/axes/spec-axis.md`
@@ -168,27 +180,54 @@ list every failed domain and its reason in `Not read:`, append `; incomplete: {f
 tally, and report `security run (full)` in `Lanes:`; if all 6 fail (or the fast-scan reviewer fails), report the whole
 Security lane as `failed: <reason>`.
 
-Close with a one-line tally per lane, counting open findings by shared severity. Informational findings are listed and
-not counted:
+**Unsettled candidates (for example score 50 in `--fast` Security).** Never stop empty at preflight or drop an unsettled
+candidate silently: emit the candidate's score (`50`), preserve the actual confirmed severity counts and append the
+incomplete marker
+(`<C> Critical, <I> Important, <M> Minor; incomplete: <U> unsettled candidate(s), settle with full depth.`—for example,
+`0 Critical, 0 Important, 0 Minor; incomplete: 1 unsettled candidate, settle with full depth.` when zero findings
+cleared 75 and 1 candidate is unsettled), list the unsettled candidate in `Not read:` and the dropped count in
+`Filter:`, and include the limits pointer to full depth (`drop --fast`) without starting full depth unasked.
+
+Put any run notes, limits, or unrun commands **above** the closing tally and `Lanes:` line (inside the relevant lane or
+before the summary). Close with a one-line tally per lane, counting open findings by shared severity. Informational
+findings are listed and not counted:
 
 > Standards: <I> Important, <M> Minor. Spec: <I> Important. Security ({fast | full}): <C> Critical, <I> Important, <M>
 > Minor{; incomplete: ...}.
 
 Use these lines for omitted, skipped, or failed lanes:
 
-- Standards: `Standards: failed: {reason}.` or `Standards: skipped — {reason}.` (for example under `--spec-only`).
-- Spec: `Spec: skipped — no spec available.` or `Spec: failed: {reason}.`
-- Security: `Security: not run. {reason}` (not triggered), `Security: skipped — {reason}.` (for example under
-  `--spec-only`), or `Security: failed: {reason}.` (dispatched and returned no usable result).
+- Standards: `Standards: not run. {reason}`, `Standards: failed: {reason}.`, or `Standards: skipped — {reason}.` (for
+  example under `--spec-only`).
+- Spec: `Spec: skipped — no spec available.`, `Spec: not run. {reason}`, or `Spec: failed: {reason}.`
+- Security: `Security: not run. {reason}` (not triggered, or no reviewers dispatched and no assessment performed),
+  `Security: skipped — {reason}.` (for example under `--spec-only`), or `Security: failed: {reason}.` (dispatched and
+  returned no usable result).
 
-End the aggregate with exactly one `Lanes:` line, after the one-line summary. It is the last line of the report:
+When `--composed` is present, skip Step 7 lane prose, tallies, and `Lanes:` entirely and return **only** the JSON
+envelope.
+
+For every non-`--composed` run, end the aggregate with the `Lanes:` footer below. End the aggregate with exactly one
+`Lanes:` line, directly after the one-line summary. It MUST be the absolute last line of the reply, with **zero**
+trailing text, **zero** trailing `---` divider, **zero** `Notes on this run:` block, and **no** verdict or merge
+recommendation:
 
     Lanes: standards <state> | spec <state> | security <state>
 
-Each `<state>` is `run`, `skipped: <reason>`, or `failed: <reason>`. The security state adds `(fast)` or `(full)` only
-after `run`, never after `skipped:` or `failed:`. A lane that was dispatched and returned nothing is
-`failed: no result`, never `run` and never `failed (fast)`. A report without the `Lanes:` line is incomplete, and no
-consumer reads it as a full review.
+Each `<state>` is:
+
+- `run` (adding `(fast)` or `(full)` for security only after `run`, never after `skipped:`, `not run`, or `failed:`):
+  used when the lane ran, **including** when a lane was judged directly from supplied facts without a subagent dispatch
+  provided its report states that named limit explicitly.
+- `not run`: used when the lane was not triggered, or when no reviewers were dispatched and no lane assessment was
+  performed.
+- `skipped: <reason>`: used when explicitly skipped (for example `skipped: --spec-only` or
+  `skipped: no spec available`).
+- `failed: <reason>`: used **only** when a dispatched lane actually ran and failed (such as `failed: no result`, never
+  `failed (fast)` and never when commands simply could not execute).
+
+**Never mark a lane that emitted findings or a tally (including an incomplete `0/0/0` tally) as `skipped:` or
+`failed:`.** A report without `Lanes:` as its final line is incomplete, and no consumer reads it as a full review.
 
 **The security limits statement.** Carry it into the report verbatim. It is the one part of the aggregate that you must
 never summarize away. It matters most when the Security axis found nothing. A `## Security` heading with no findings and
