@@ -1,8 +1,9 @@
 # One-shot triage watch
 
 Branch mode's Option 2 (draft PR or stack) loads this file after it pushes the gate's `state.tsv` rows, when the run
-created the pull request or moved its head. A run that pushed nothing arms nothing, so a second gate run on an unchanged
-pull request does not arm a second watch. Review bots and CI usually post signal within ~10 minutes of a draft PR.
+created the pull request or moved its head. A run that pushed nothing — including an unchanged branch with no new
+commits — arms nothing and proposes no check-back, so a second gate run on an unchanged branch or pull request never
+arms or offers a check-back. Review bots and CI usually post signal within ~10 minutes of a draft PR.
 
 ## Contract
 
@@ -11,7 +12,10 @@ pull request does not arm a second watch. Review bots and CI usually post signal
 - **The wait and the detection are deterministic.** The model reasons only after the detection confirms that signal
   exists.
 - **Armed, announced, cancellable.** The rules are:
-    - Arm it without asking once the row push lands.
+    - Arm it without asking once the row push lands — including the turn the user confirms push, PR creation, and
+      row-commit landed. Invoke the session's wakeup/scheduling tool (e.g., `ScheduleWakeup`) once directly on that
+      turn: **never** merely offer to schedule a reminder and **never** invent a PR-check read-access prerequisite to
+      avoid arming. Only if the tool call itself is refused do you arm nothing.
     - Announce it in one line that says how to cancel.
     - A cancel said before the check fires disarms it.
     - Where the tool can cancel the mechanism, cancel it.
@@ -29,8 +33,9 @@ contract** says all of these things:
 - It does not block the current turn.
 - It re-engages you when it fires.
 
-A scheduling or delayed-wakeup tool explicitly declared in this session qualifies without needing to read a separate
-documented contract. Examples are a background task runner documented to re-invoke you on exit, and a scheduled-wakeup
+A scheduling or delayed-wakeup tool explicitly declared in this session (such as `ScheduleWakeup`) qualifies without
+needing to read a separate documented contract. Examples are a background task runner documented to re-invoke you on
+exit, and a scheduled-wakeup tool. Never invent a PR-check read-access prerequisite to disqualify a declared scheduling
 tool. The following are disqualified regardless of harness:
 
 - Foreground sleep, because it blocks the user's session
@@ -43,7 +48,9 @@ callout. Never probe the environment to find out.
 
 ## Capable path
 
-1. Arm the mechanism with a **deterministic payload that carries only the delay** (~10 minutes).
+1. Invoke the qualifying tool (e.g., `ScheduleWakeup`) once **directly in this turn** with a **deterministic payload
+   that carries only the delay** (~10 minutes). Never defer or merely offer to schedule it; only if the tool call itself
+   is refused do you arm nothing and report that refusal.
     - Put no detection queries and no analysis inside the payload.
     - An armed mechanism may not be cancellable. It must not be able to run anything a cancel should have stopped.
 2. Announce it in one line: "Checking back once in ~10 minutes for posted signal on PR #<N> — say 'cancel the

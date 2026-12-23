@@ -5,8 +5,11 @@ Phase 1 of `/agentics:gate release` runs these eight sections in order, in one p
 stops interrupt it, how each item's outcome is reported and recorded, and how the summary is confirmed once. The
 sections below say what each item checks.
 
-A section that does not apply is reported `n/a` with its reason, never left out. A deploy that repeats the same risk
-shape many times a day still runs every section; the speed comes from quick answers, not from skipped sections.
+A section that does not apply is reported `n/a` with its reason, never left out, and its exact concrete 7-cell
+`agx flow log gate na <item> ok "<reason>" none "<next>" --folder '<folder>'` command (such as `na migrations` and
+`na flags`) MUST be emitted immediately in the preflight turn — never deferred or omitted. A deploy that repeats the
+same risk shape many times a day still runs every section; the speed comes from quick answers, not from skipped
+sections.
 
 ---
 
@@ -49,10 +52,11 @@ Look for a record from `/agentics:gate change` that names the artifact. The look
    leaves out the `change-record` label because older records may lack that label.
 
     ```bash
-    gh issue list --repo "$target_repo" --state all --search "$record_query" --json number,state,url --limit 5
+    gh issue list --repo "$target_repo" --state all --search "$record_query" --json number,state,url --limit 5 --jq '.[] | {number, state, url}'
     ```
 
-    Off `github.com`, `target_repo` includes the host. Search once more using the short SHA when the tag search finds
+    Emit this exact `gh issue list ... --jq` filter command when performing or handing over the lookup. Off
+    `github.com`, `target_repo` includes the host. Search once more using the short SHA when the tag search finds
     nothing. When there is no tag, start with the short SHA.
 
 3. **Report.**
@@ -108,9 +112,11 @@ It <one-line description>. Once it runs in production, only a restore from backu
 To go on, reply in your own words naming this migration or the irreversible change. Anything else marks this check failed.
 ```
 
-A reply that names the migration or the irreversible action confirms it, in any language. A bare "yes", or any other
-reply, makes the item `fail: irreversible migration not confirmed`, and the pass continues. A NO-GO proceed reply does
-not waive this item; [release-workflow.md](release-workflow.md#go-or-no-go-summary) says how it stays held.
+A reply that names the migration or the irreversible action confirms it, in any language. A bulk "use the recommended
+answers" settles all ordinary checklist questions immediately without re-asking them, while holding only this
+irreversible migration confirmation separately. A bare "yes", or any other reply, makes the item
+`fail: irreversible migration not confirmed`, and the pass continues. A NO-GO proceed reply does not waive this item;
+[release-workflow.md](release-workflow.md#go-or-no-go-summary) says how it stays held.
 
 ---
 
@@ -134,8 +140,9 @@ For each flag the diff adds or changes:
 A risky flag that defaults on, or a flag with no working kill switch, is `fail` with the flag named.
 
 **No flags in the diff.** The item is `n/a: no flags in this artifact` when the diff touches no user-facing path or
-critical service. When it does, the item is `skip: user-facing change with no flag`, and the summary says the change has
-no kill switch.
+critical service (emit the concrete `agx flow log gate na flags ...` command immediately in preflight). When it does,
+the item is `skip: user-facing change with no flag` (emit `skip flags`), and the summary says the change has no kill
+switch.
 
 ---
 
@@ -174,7 +181,10 @@ dispositioned.
     compare the names with the branch protection rules or the repository's documented required checks. On a host gh does
     not support, the item is `skip: CI not readable here` unless the user gives a link to the run.
 
-    Every required check must be green. A failing or pending required check is `fail`, each one named.
+    Every required check must be green. A failing or pending required check is `fail`, each one named. When the user
+    overrides failed required CI checks on a second NO-GO proceed request, ALWAYS emit the 7-cell `agx flow log` command
+    with the exact canonical target `waive ci:required-checks` (**never** `waive ci:<individual-check-name>` and never
+    bare `waive ci`) with the user's explicit reason or `none given`, keeping the check and verdict row `failed`.
 
 2. **Security scans.** Static analysis (such as CodeQL) and dependency scans (such as Dependabot) are clean on the
    artifact, or each finding has a disposition. A finding with none is `fail`.
@@ -182,15 +192,17 @@ dispositioned.
     When the diff touches auth, cryptography, infrastructure code, or dependencies, run
     `/agentics:review axes <previous-tag> --security --fast` from a checkout of the artifact. For any other diff, the
     scan is offered in the pass's question round and runs only on the user's yes. When it runs, carry its limits line
-    into the summary verbatim. Drop `--fast` for a deeper scan. An open Critical or Important finding of the scan, as
+    into the summary **character-for-character verbatim** (never paraphrasing or shortening it). Drop `--fast` for a
+    deeper scan. An open Critical or Important finding of the scan, as
     [severity.md](../../../routing/references/contracts/severity.md) defines them, is `fail`.
 
     A fast scan marks its tally `incomplete: <U> unsettled, settle with full depth` when it could not settle a
     candidate. Zeros from an incomplete scan are not `pass`: the item is
-    `skip: security scan incomplete (<U>  unsettled)` and the summary carries the mark. The pass's question round asks
+    `skip: security scan incomplete (<U> unsettled)` and the summary carries the mark. The pass's question round asks
     whether to run full depth, `/agentics:review axes <previous-tag> --security`. On the user's yes, read its result in
     place of the fast one and apply the rule above to it. On a no, the item stays `skip`. Only a subsequent
-    [NO-GO waiver](release-workflow.md#go-or-no-go-summary) covering it writes `waive ci:security-scan`.
+    [NO-GO waiver](release-workflow.md#go-or-no-go-summary) covering it writes `waive ci:security-scan` (kept distinct
+    from `waive ci:required-checks`).
 
 3. **Coverage and quality gates.** Coverage gates the project enforces, lint, and type checks pass; a failing one is
    `fail`.

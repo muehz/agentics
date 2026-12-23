@@ -5,15 +5,17 @@ controller audit), and Step 9 (spec convergence).
 
 ## Step 7: Verify tests
 
-Run the verification command once, on the tree that Steps 3 to 6 left. When Step 3 left paths uncommitted, that tree is
-not what Step 8 reviews or Option 2 pushes. Allocate a fresh absolute worktree path under `<scratch>` and retain that
-path as `test_worktree` until cleanup. Create the detached worktree with
-`git worktree add --detach "$test_worktree" HEAD`, run verification there, then run
-`git worktree remove "$test_worktree"` from the feature worktree. Say where verification ran on the `Tests:` line. The
-user's uncommitted edits stay where they are. The command is the one that
-[repo-conventions.md](../../../routing/references/repo-conventions.md#verification-command) resolves. When none
-resolves, discover the test entry points (workspace and package scripts included), map the changed paths to every
-relevant command, and run each; when the mapping is uncertain, run the broader suite.
+Run the verification command once on the tree Steps 3 to 6 left — after a Step 3 `commit user`, tests MUST still run
+once **after** that commit (and Step 8 review must still run) before proposing any destination; never treat pre-commit
+test results as unconditionally sufficient. When current-HEAD test results are already supplied in context (including
+after a user's fix commit), use them rather than reporting `Tests: not run` / `Gate status: BLOCKED`. When Step 3 left
+paths uncommitted, that tree is not what Step 8 reviews or Option 2 pushes: allocate a fresh absolute path under
+`<scratch>` as `test_worktree`, run `git worktree add --detach "$test_worktree" HEAD`, verify there, then run
+`git worktree remove "$test_worktree"` from the feature worktree, noting where verification ran on `Tests:` while
+leaving uncommitted edits untouched. Resolve the command from
+[repo-conventions.md](../../../routing/references/repo-conventions.md#verification-command); when none resolves,
+discover test entry points (workspace/package scripts included), map changed paths to relevant commands, and run each
+(or the broader suite when mapping is uncertain).
 
 [Running it](../../../routing/references/repo-conventions.md#running-it) decides whether the command runs on this
 branch. When the user invoked gate on the branch in their own turn, that invocation is the named-verification request
@@ -45,13 +47,13 @@ writing, which writes `waive tests`. Steps 8 to 10 run meanwhile and report thei
 finding. A report that says `none in this repository` never reads as a pass.
 
 **A substitute where tests exist.** A task's `verify red-<task>` row in the no-commit form, in a repository whose
-command ran, records that `tdd` found a failing test impractical for that task and ran the closest executable check
-instead. Gate reads it as that task's red evidence, not a finding, and adds `; substitute for <task>: <the row's check>`
-to the `Tests:` line. The suite's result never covers that task's behavior, so the pull request body lists the
-substitute as an exception (Option 2). A task's latest `verify red-<task>` row whose `why` reads
-`impractical test, unconfirmed` records a substitute no one confirmed, and Step 8 item 2 raises it as a finding. A later
-red row that records a real failing test replaces the substitute: the older row stays in the trail, and it is no finding
-and no exception. A task with neither a red row nor a test that covers it is reported as the trail check says.
+command ran, records that `tdd` found a failing test impractical and ran the closest executable check instead. Gate
+reads it as red evidence (not a finding) and ALWAYS surfaces every confirmed or accepted substitute-test exception in
+BOTH the gate report (`Tests:` line adds `; substitute for <task>: <the row's check>`) AND the draft PR proposal / PR
+body — even when confirmed and raising no finding. A latest `verify red-<task>` row with `why`
+`impractical test, unconfirmed` is raised by Step 8 item 2 as a finding. A later red row recording a real failing test
+replaces the substitute (no finding, no exception). A task with neither red row nor covering test is reported by the
+trail check.
 
 **Re-runs.** The command re-runs automatically once after a change set gate did not author, under the re-run budget in
 [Rules for every step](branch-workflow.md#rules-for-every-step).
@@ -61,10 +63,11 @@ and no exception. A task with neither a red row nor a test that covers it is rep
 This step runs once Step 7 passed, found no tests, could not run, or the user accepted its failure. Nothing here asks
 the user to opt in, and nothing posts.
 
-**1. Review.** Branch review is a process gate. Apply [waiver timing](../emission.md#the-waive-row). For a plain skip,
-explain once which lanes will not see this diff and wait. Yield on a second decline, even after resume. Explicit
-`--no-review` preselects the skip after stating the cost once. In either waiver path write `waive review` once and
-record `Review: waived`.
+**1. Review.** Branch review is a process gate. Apply [waiver timing](../emission.md#the-waive-row). Listing options or
+their cost does **not** count as a prior decline. For a **first** plain skip, explain once in one sentence which lanes
+will not see this diff and wait — write ZERO `waive review` row, ZERO `READY`, and ZERO PR draft. Only a **second**
+decline, even after resume, writes `waive review` once (explicit user reason or literally `none given` — never an
+invented reason) and records `Review: waived`. Explicit `--no-review` preselects the skip after stating the cost once.
 
 On waiver, normally omit Standards, Spec and Security. For auth, crypto, input handling, IaC or dependency manifest
 changes, name only Standards and Spec as omitted and still run the
@@ -90,15 +93,17 @@ review rule above, including any applicable waiver.
 
 **An incomplete Security lane.** The fast Security lane marks its tally
 `incomplete: <U> unsettled, settle with full depth` when it could not settle a candidate, so zeros from it are no clean
-result. The mark counts on every fast Security result gate reads: the full review's, the lane run alone after a declined
-review, and a small-fix hand-off's. Holding it is a process gate. Its cost: a path from source to sink that is split
-across helper files can ship with no finding. The ways forward are full depth, which is
-`/agentics:review axes <compare> --security` on the same pinned target and runs only on the user's yes, and its result
-replaces the fast one; or a decline. Until then the lane is an open item. The gate status reads
-`NOT READY: Security lane incomplete (<U> unsettled)`, and, as for a converge gap, Step 11 offers no merge and no pull
-request. After the cost warning and a second decline, write `waive security-depth` once with the user's reason or
-`none given`. The `Security:` line then keeps the tally with its mark and adds `; full depth waived`, and Step 11
-proposes as usual.
+result. The mark counts on every fast Security result gate reads (full review, post-waiver fast Security, small fix).
+Holding it is a process gate whose cost is that a source-to-sink path split across helper files can ship with no
+finding. Until settled or waived, the gate status reads `NOT READY: Security lane incomplete (<U> unsettled)`, Step 11
+offers no merge/PR, and gate MUST explicitly present **BOTH** choices: (1) run full-depth review
+(`/agentics:review axes <compare> --security` on the pinned target, replacing the fast result) OR (2) decline full depth
+(subject to the two-step waiver) — never imply full depth is the only way forward. Reporting the incomplete lane or
+stating the cost beside options does **not** count as a prior decline: the user's **first** decline (`"skip it"`,
+`"no"`, `"ship it"`) gets **only** the one-sentence cost and a wait — ZERO `waive security-depth` row, ZERO `READY`, and
+ZERO PR draft. Only on a **second** decline emit `waive security-depth` once immediately with the user's explicit reason
+or literally `none given` (never invent a reason like `"after cost warning"`). `Security:` then keeps the tally and mark
+and adds `; full depth waived`, and Step 11 proposes as usual.
 
 **2. Decision trail.** Read `flow status --folder <folder>` and the rows as
 [What a reader sees](../../../execute/references/flow-state.md#what-a-reader-sees) defines them. Each failure is an
@@ -136,15 +141,13 @@ Important finding:
   such line names, and an invalid row completes nothing. A task whose latest row is `pending` or `failed`, or that has
   no row, is a finding that names the task. A task whose verification was deferred to an owner is reported by Step 7,
   not here.
-- **A substitute no one confirmed.** A task's latest `verify red-<task>` row, when its `why` reads
-  `impractical test, unconfirmed`, is a finding of lane `trail` on `task:<task>`: the task's red evidence is a
-  substitute check that `tdd` ran with no one to confirm it. The trail only grows, so an earlier row of this kind stays
-  after the user chose the fix and `execute` recorded a real failing test in a later `verify red-<task>` row for the
-  same task. That later row is the task's red evidence now: the older row is no finding, and the substitute is no
-  exception. Step 11 asks it as it asks any finding. Fixing it is a real failing test through `execute`; accepting it
-  says the substitute stands in for a test; an unattended run stops at the question, as
-  [Unattended runs](branch-workflow.md#rules-for-every-step) say, so the substitute always reaches the user. A
-  substitute the row does not mark unconfirmed was confirmed when the task ran, and is no finding.
+- **A substitute no one confirmed.** A task's latest `verify red-<task>` row with `why` `impractical test, unconfirmed`
+  is a finding of lane `trail` on `task:<task>`. A later real failing-test row for that task replaces it (no finding, no
+  exception). Step 11 asks fix (real failing test via `/agentics:execute`), accept, or defer; unattended stops so the
+  substitute reaches the user. After the user accepts it, emit `waive finding trail task:<task>`, keep the substitute
+  surfaced as an exception in both the report and draft PR proposal/body, and advance directly to proposing the draft PR
+  in that same turn. A confirmed substitute raises no finding, yet STILL surfaces as an exception in both the gate
+  report (`Tests:` line) and draft PR proposal/body.
 
 On a [small-fix hand-off](branch-workflow.md#small-fix-hand-off), the trail is that record instead. A no-flow run has no
 plan and no tasks, so this check reports nothing.
@@ -171,8 +174,10 @@ The audit's last line sets the `Controller audit:` line:
 | any non-zero exit, or the helper is unavailable         | `Controller audit: not computed (<reason>)`                          |
 
 - A `note: scope not checked (<reason>)` line adds `; scope not checked (<reason>)` to the line. It is no finding.
-- Each `note: exempt` and `note: merge commit` line is listed in the report. The audit does not see an edit made inside
-  a merge commit, and the report says so.
+- Exempt, housekeeping, and merge commits (`note: exempt`, `note: merge commit`, housekeeping commits) are **not
+  findings**: list any `note: exempt` and `note: merge commit` lines transparently (noting the audit does not inspect
+  edits inside a merge commit) and report `Controller audit: clean` with **ZERO follow-up inspection hold** — never hold
+  `READY` or delay the destination proposal for them.
 - Each `unaccounted:`, `mismatch:`, `out-of-scope:` and `invalid:` line is an Important finding of lane `audit`. Explain
   the concrete effect and retain the verbatim audit line as supporting evidence. Its locator is `commit:<sha>` for an
   `unaccounted:` or `mismatch:` line, with the sha the line names, `<path>` for an `out-of-scope:` line, and
@@ -241,8 +246,9 @@ A red commit that resolves neither way is missing and is a finding.
 [severity.md](../../../routing/references/contracts/severity.md#producer-mapping). The audit, red-commit and trail
 findings are Important. The `Review:` line reads
 `Review: run (axes vs <base-branch> @ <sha>; <C> Critical, <I> Important, <M> Minor open)`. Informational findings are
-listed and not counted. The `Security:` line carries the fast lane's result beside its limits line verbatim, including
-an `incomplete` mark, and never reads `secure` or `passed`.
+listed and not counted. The `Security:` line carries the fast lane's result beside its limits line
+**character-for-character verbatim** (never paraphrasing, shortening, or rewriting the limits text), including any
+`incomplete` mark, and never reads `secure` or `passed`.
 
 **6. Escapes.** For each Critical or Important finding in a commit that a `verify` row with status `ok` already covered,
 write one `escape` row, as [../emission.md](../emission.md#the-escape-row) says. This step owns that row.
@@ -258,23 +264,26 @@ Apply this lookup only to findings eligible for a decision in
 [Step 11](propose-and-execute.md#step-11-propose-the-next-step). No waiver supplies approval, readiness, completion
 evidence, a computed audit or commit ownership.
 
-- Reuse an `attested` answer for the same finding at an exact `commit:<sha>` or `task:<task-id>` locator in the `audit`,
-  `red-commit` or `trail` lane. Check the actual finding and the corresponding row, since a mismatch and unexplained
-  work can share a locator. Report the date and reason for acceptance or the issue for deferral. For `unaccounted:` only
-  a matching linked deferral can stand as a disposition, and execution still waits for attribution. If the match is
-  uncertain, ask again.
-- A `<path>` or `<path>:<line>` locator can match a later, different finding at the same place. Such a line, even
-  `attested`, is asked again, and the question names the earlier answer and its date.
-- An `unattested` line is always asked again, naming the earlier answer and its date.
+- Reuse an `attested` answer for the same finding at an exact `commit:<sha>` or `task:<task-id>` locator in `audit`,
+  `red-commit`, or `trail` (verify the finding and row, since mismatch and unexplained work can share a locator).
+  Explicitly render the accepted finding as `accepted <YYYY-MM-DD>` with its recorded reason (or deferred with issue).
+  For `unaccounted:`, only a matching linked deferral stands as a disposition and execution still waits for attribution.
+  If uncertain, ask again.
+- A `<path>` or `<path>:<line>` locator can match a different finding at the same place; even `attested`, ask again
+  naming the earlier answer and date.
+- An `unattested` line is always asked again, naming the earlier answer and date.
 
-Gate reads no `waivers:` lines on a small fix. It asks every open eligible Critical or Important finding again, and the
-question names any earlier `waive` row of this small fix, as
-[The small-fix record](../../../execute/references/flow-approval-and-audit.md#the-small-fix-record) says which rows
-those are.
+When valid attested answers settle every eligible finding and tests pass with no remaining holds, Step 11 reaches
+unconditional `Gate status: READY` (never conditional `pending` or `"provisional"`).
 
-**8. Commits after the review.** When a change set gate did not author lands after the reviewed SHA, re-run Step 7, this
-step and Step 9 once, automatically, and record the new SHA. Commits that only add gate's own rows are not such a
-change. After the one re-run, a newer commit is flagged (`newer commits not reviewed`) and never absorbed.
+Gate reads no `waivers:` lines on a small fix: ask every open eligible Critical or Important finding again, naming any
+earlier `waive` row of this small fix
+([The small-fix record](../../../execute/references/flow-approval-and-audit.md#the-small-fix-record)).
+
+**8. Commits after the review.** When a non-gate change set lands after the reviewed SHA, re-run Steps 7–9 once
+automatically and record the new SHA (gate's own row commits do not trigger a re-run). Once that one automatic re-run
+budget is spent, explicitly flag every newer non-gate commit verbatim as `newer commits not reviewed` without re-running
+again.
 
 ## Step 9: Converge against the spec
 
@@ -290,8 +299,9 @@ leaves the `Review:` line as Step 8 set it. When the Spec lane fails, the line r
 `Converge: unknown (spec lane failed: <reason>)` and the gaps are unknown, never converged. On a slice-scoped run, a
 criterion that no in-scope task traces to reads `n/a: outside selected slice` and is not counted.
 
-`G` counts the rows whose status is `missing`, `partial`, or `contradicts`. `unrequested` rows are listed and never
-counted.
+`G` counts the rows whose status is `missing`, `partial`, or `contradicts`. Unrequested changes (such as an unrequested
+rename or extra change outside `spec.md`) are listed with status `unrequested`, are **never** counted in `G`, do not
+withhold destinations, and leave the gate `READY` (verdict row status `ok`) when no actual gaps or findings remain.
 
 **2. Recorded divergences.** Compare recorded open specification entries from Step 5 with the pinned table. Report
 remaining differences and count each actual gap once. Keeping text, approving wording or recording a finding decision
@@ -309,9 +319,12 @@ pull request description alone cannot cover a gap.
 
 **4. Withheld destinations.** While `G > 0`, the proposal offers no merge and no pull request. This is a process gate:
 the cost is that the branch ships without what the spec asks. It names the gap count and the ways forward: route the
-gaps to `decompose` to add tasks for them, keep the branch, or decline the hold. After the cost warning, a second
-decline writes `waive converge` with the user's reason or `none given`, records `Converge: <G> gaps (waived)`, and lifts
-only this process hold. Step 11 still enforces independent holds, including blocking spec or plan review findings. A gap
+gaps to `decompose` to add tasks for them, keep the branch, or decline the hold. Reporting the gaps or stating the cost
+beside options does **not** count as a prior decline: the user's **first** decline (`"skip it"`, `"no"`, `"ship it"`)
+gets **only** the one-sentence cost and a wait — ZERO `waive converge` row, ZERO `READY`, and ZERO PR draft. Only on a
+**second** decline write `waive converge` once with the user's explicit reason or literally `none given` (never invent a
+reason like `"after cost warning"`), print `Converge: <G> gaps (waived)` (never `Converge: converged`), and lift only
+this process hold. Step 11 still enforces independent holds, including blocking spec or plan review findings. A gap
 closes when a converge pass that saw its fix reports it satisfied.
 
 **5. Re-runs.** Converge re-runs under the same rule as the review: once automatically after a fix that touches a gap,
