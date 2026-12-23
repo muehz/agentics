@@ -53,22 +53,24 @@ Vague name, and it checks the mock, not the retry behavior.
 ☐ Test follows AAA pattern (Arrange → Act → Assert)
 ☐ Test compiles/parses without errors (failure is at runtime/assertion level)
 ☐ Failure message confirms missing behavior, not broken test setup
-☐ No production code was written or modified beyond the stub that lets the test reach its assertion
+☐ No production code was written or modified beyond a neutral-placeholder stub (never throwing "not implemented") that lets the test reach its assertion
 ☐ Bug fix: the failing test landed before any fix code, as a red commit or a recorded failing run
 ☐ No mocks were added speculatively (mock only what is needed for isolation)
 ```
 
 ### Decision Criteria: Is the Red Phase Complete?
 
-| Condition                                                                                            | Action                                                                                                                                                                                                    |
-| ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Test fails with expected assertion error                                                             | ✅ Proceed to Green                                                                                                                                                                                       |
-| Test fails with import/syntax/setup error in the test file                                           | ❌ Fix test infrastructure. Re-run the test. If the code under test does not exist yet, add the smallest stub that compiles. Make the stub return a placeholder value, so the test fails at its assertion |
-| Test command itself fails to run (runner missing, config crash, no assertion output)                 | ❌ Fix test tooling. Re-run the test. A run that never executed is not a valid RED                                                                                                                        |
-| Test passes immediately — trivial, tautological, or aimed at the wrong thing                         | ❌ The test does not test the intended behavior. Rewrite or discard it                                                                                                                                    |
-| Test passes immediately — sound test, but a prior cycle's implementation already covers the behavior | ⚠️ Do not fabricate a Green phase. Disclose that RED was not observed for this criterion. Keep the test as a regression check. Proceed to Refactor                                                        |
-| Test passes immediately — it covers behavior that already exists                                     | ⚠️ Break the code under test on purpose, see the test fail at its assertion, and revert the break ([SKILL.md](../SKILL.md#tests-for-existing-behavior))                                                   |
-| Multiple behaviors in one test                                                                       | ❌ Split into separate tests, one per behavior                                                                                                                                                            |
+| Condition                                                                                            | Action                                                                                                                                                                                                                                                                                                       |
+| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Test fails with expected assertion error                                                             | ✅ Proceed to Green                                                                                                                                                                                                                                                                                          |
+| User or supplied context already provides a concrete failing test result for the target behavior     | ✅ Accept as established RED and proceed to Green (do not leave RED pending or ask to re-run; mark `not run` in this session's report if unexecuted here)                                                                                                                                                    |
+| Test fails with import/syntax/type/missing-symbol/setup error                                        | ❌ Fix test infrastructure. Re-run the test. If code under test does not exist yet, add the smallest compiling stub returning a neutral placeholder (`undefined`, `0`, `""`, or a no-op)—never `throw new Error("not implemented")`, which fails on the throw message instead of proving behavior is missing |
+| Existing test is skipped, empty, or has 0 assertions                                                 | ❌ Still run that test file (or print its exact test runner command, or cite the supplied run) before stating it is skipped with 0 assertions and not a valid RED. Never adopt its title as spec; unskip/rewrite or write a fresh failing test                                                               |
+| Test command itself fails to run (runner missing, config crash, no assertion output)                 | ❌ Fix test tooling. Re-run the test. A run that never executed is not a valid RED                                                                                                                                                                                                                           |
+| Test passes immediately — trivial, tautological, or aimed at the wrong thing                         | ❌ The test does not test the intended behavior. Rewrite or discard it                                                                                                                                                                                                                                       |
+| Test passes immediately — sound test, but a prior cycle's implementation already covers the behavior | ⚠️ Do not fabricate a Green phase. Disclose that RED was not observed for this criterion. Keep the test as a regression check. Proceed to Refactor                                                                                                                                                           |
+| Test passes immediately — it covers behavior that already exists                                     | ⚠️ Break the code under test on purpose, see the test fail at its assertion, and revert the break ([SKILL.md](../SKILL.md#tests-for-existing-behavior))                                                                                                                                                      |
+| Multiple behaviors in one test                                                                       | ❌ Split into separate tests, one per behavior                                                                                                                                                                                                                                                               |
 
 [testing-anti-patterns](testing-anti-patterns.md) covers mock anti-patterns: testing mock behavior and speculative
 mocking.
@@ -152,12 +154,12 @@ Adds configuration and callbacks the failing test does not require.
 
 ### Decision Criteria: Is the Refactor Phase Complete?
 
-| Condition                                  | Action                                                                                                       |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
-| Code is clean, tests green, no duplication | ✅ The cycle is complete. Return to Red for the next behavior; after the last cycle, run the full suite once |
-| Tests broke during refactoring             | ❌ Revert the last change. Try a smaller refactoring step                                                    |
-| New behavior is needed                     | ❌ Stop the refactor. Start a new Red phase                                                                  |
-| Refactoring reveals a bug                  | ❌ Write a failing test for the bug (new Red phase). Then fix it                                             |
+| Condition                                  | Action                                                                                                                                                                                                                                |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Code is clean, tests green, no duplication | ✅ The cycle is complete. Return to Red for the next behavior (a pair-mode pause or intermediate slice with pending criteria is not the last cycle—run covering tests only); after the final cycle completes, run the full suite once |
+| Tests broke during refactoring             | ❌ Revert the last change. Try a smaller refactoring step                                                                                                                                                                             |
+| New behavior is needed                     | ❌ Stop the refactor. Start a new Red phase                                                                                                                                                                                           |
+| Refactoring reveals a bug                  | ❌ Write a failing test for the bug (new Red phase). Then fix it                                                                                                                                                                      |
 
 ### Refactor Phase Anti-Patterns
 
@@ -165,3 +167,17 @@ Adds configuration and callbacks the failing test does not require.
   rule of three. Tolerate duplication twice. Abstract on the third occurrence.
 - **Ignoring test quality:** Duplicated setup, unclear names, and magic values are code smells. Refactor tests with the
   same rigor as production code.
+
+---
+
+## Completion Evidence Report
+
+Emit this report cumulatively on every turn ([SKILL.md](../SKILL.md#completion-evidence-report)):
+
+```text
+☐ Restates EVERY cycle's failing-before output verbatim (never replacing earlier cycles with "above are still not run")
+☐ Restates EVERY cycle's passing-after result verbatim (never omitting any cycle's passing-after line)
+☐ Marks every unexecuted, supplied, or expected outcome explicitly as `not run` (with expected results labeled `expected`)
+☐ Places any single `waive` row directly inside the `Exceptions` line (not in a separate trailing paragraph), with consistent written vs. pending wording
+☐ Includes bug-fix red evidence (red commit SHA, hook-rejected recorded failing run, or `not run`) and full-suite result (or `not run`)
+```
