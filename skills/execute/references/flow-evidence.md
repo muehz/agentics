@@ -140,8 +140,10 @@ tested or reviewed. A later wave row can name a commit that still lacks its own 
 2. **Retry after failure.** When a task commit fails verification or review, log the exact commit, failed, revert, and
    retry SHAs in strict chronological order (`verify <task-id> pending auto:<sha1>` ->
    `verify <task-id> failed auto:<sha1>` -> `git revert --no-edit <sha1>` -> `revert <task-id> ok auto:<rev_sha>` ->
-   **re-dispatch an implementer** -> `verify <task-id> pending auto:<retry_sha>`) and explicitly **re-dispatch an
-   implementer** for the fix — **never** send only the quality reviewer without re-dispatching an implementer.
+   **fix retry** -> `verify <task-id> pending auto:<retry_sha>`). In `auto`/`arena`, explicitly **re-dispatch an
+   implementer** for the fix (**never** send only the quality reviewer without re-dispatching an implementer); in
+   `pair`, make ordinary corrections in-session under the failure ladder (**never** send only the quality reviewer
+   without making the fix first).
 3. **Other commits.** For a proven non-task fix, triage or housekeeping operation use its own `commit` kind under
    [commit accounting](flow-approval-and-audit.md#commit-accounting). Keep required reviews outstanding until evidenced.
    Never classify an unknown change as housekeeping to clear the audit.

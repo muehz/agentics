@@ -43,9 +43,11 @@ Read the rows in order; the first match wins:
   `commit user` with `auto:<sha>` **AND** `waive controller-rule`, then continue the **same** aggregate reviewer on the
   delta commit). One that answers an integration finding takes its verdict from the **continued same aggregate
   reviewer** (never just `"needs to re-check"`). On retry after a failed verification or review rejection, log the exact
-  commit, failed, revert (`git revert --no-edit <sha>` + `revert <task-id>`), and retry SHAs in chronological order and
-  explicitly **re-dispatch an implementer** for the fix (never dispatch only the quality reviewer). Flow artifacts go in
-  artifact-only commits. An isolated packet records its own form ([isolated-packets.md](isolated-packets.md)).
+  commit, failed, revert (`git revert --no-edit <sha>` + `revert <task-id>`), and retry SHAs in chronological order; in
+  `auto`/`arena`, explicitly **re-dispatch an implementer** for the fix (never dispatch only the quality reviewer), and
+  in `pair`, make ordinary corrections in-session under the failure ladder (never dispatch only the quality reviewer
+  without applying the fix). Flow artifacts go in artifact-only commits. An isolated packet records its own form
+  ([isolated-packets.md](isolated-packets.md)).
 - **Commit cadence.** A plan run makes one task commit per task, on the feature branch, and pushes none of them. Every
   other commit of the run (a red, fix, revert, artifact-only or merge commit, or one that **Every commit has a row**
   records) comes from the rule that requires it, never from a choice of cadence. The cadence is settled for every plan:

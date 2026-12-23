@@ -73,12 +73,12 @@ agx flow log execute approve plan.md ok "n/a: no spec; user invoked execute on t
 agx flow log execute enter run ok "auto chosen: default mode" "mode=$mode branch=$branch" "execute run wave 1" --folder "$folder"
 agx flow bind --folder "$folder"
 
-# 2. Task commit pending -> failed verification -> revert -> re-dispatch implementer -> retry commit pending
+# 2. Task commit pending -> failed verification -> revert -> retry (re-dispatch implementer in auto/arena; in-session in pair) -> retry commit pending
 agx flow log execute verify task-1 pending "task-1 committed, awaiting verification and review" "auto:$sha1" "execute verify task-1" --folder "$folder"
 agx flow log execute verify task-1 failed "task-1 verification failed" "auto:$sha1" "execute revert and retry task-1" --folder "$folder"
 git revert --no-edit "$sha1"
-agx flow log execute revert task-1 ok "reverted failed task-1 commit" "auto:$rev_sha" "execute re-dispatch implementer for task-1" --folder "$folder"
-# Re-dispatch an implementer for the fix (never dispatch only the quality reviewer)
+agx flow log execute revert task-1 ok "reverted failed task-1 commit" "auto:$rev_sha" "execute retry task-1" --folder "$folder"
+# In auto/arena, re-dispatch an implementer for the fix; in pair, fix in-session under the failure ladder (never dispatch only the quality reviewer)
 agx flow log execute verify task-1 pending "task-1 retry committed, awaiting verification and review" "auto:$fix_sha" "execute review group wave-1" --folder "$folder"
 
 # 3. Group quality review return -> task ok (auto:$fix_sha resolves to commit=<sha> patch-id=<id>)
