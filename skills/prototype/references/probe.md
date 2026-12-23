@@ -67,13 +67,15 @@ the file "remains" on disk while also saying nothing was created.
 
 Run it only through a runner that is already installed, as [rule 2](../SKILL.md#rules-for-every-mode) says. When the
 runner is missing, ask before installing it. In an unattended run, install nothing: report the script, its command and
-the missing runner, and leave the verdict open.
+the missing runner, and leave the verdict open only when no qualifying observed measurements were supplied in the
+conversation or context.
 
 Importing code runs it with this session's privileges. Run the probe and any repository test as
 [Running it](../../routing/references/repo-conventions.md#running-it) allows. Run the probe only against code the
 session would already run, such as code the project's own tests exercise. When it would import code from an unreviewed
 source, such as a fork's pull request or a dependency nobody has vetted, do not run it, even in an unattended run:
-report the script and its command, and leave the verdict open.
+report the script and its command, and leave the verdict open only when no qualifying observed measurements were
+supplied in the conversation or context.
 
 ### 5. State the verdict
 
