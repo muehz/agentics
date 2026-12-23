@@ -3,6 +3,10 @@
 Drafts for the comms lead. The skill drafts every template and presents it to the user. It **posts a template only after
 explicit confirmation**. Edit the fields in `<>` before you confirm.
 
+**Truthful drafts only.** Fill draft comms strictly from facts reported or verified in this session. Never insert
+unreported comms or paging statuses (e.g., "Paged", "Notified", "Sent"), unreported customer symptoms, unexecuted
+hashes, or completed-action claims—mark every unreported field `[open: …]` with the specific gap.
+
 ## Internal status update (Slack / Teams / chat)
 
 Use it for the responder channel and the broader engineering channel. Cadence: every 30 min for P1, every 60 min for P2,
@@ -24,7 +28,7 @@ IC: <name or handle>
 ## Customer-facing status update (status page)
 
 Write it in plain, non-technical English. Update it each time `Status:` changes. Do not name a cause until it is
-confirmed.
+confirmed, and describe only user-visible symptoms actually reported (mark unreported surfaces or impact `[open: …]`).
 
 ```
 <Investigating | Identified | Monitoring | Resolved> — <plain-english title>
@@ -64,7 +68,8 @@ Tracking: <link>
 ## Security-incident restricted comms
 
 **Use only on the security branch.** Name every recipient explicitly. Each must have a need-to-know. Do not post to
-general engineering channels until the security lead approves.
+general engineering channels until the security lead approves. Keep `What is currently known` and `Forensics state`
+strictly truthful—never claim unexecuted actions, uncollected evidence, or uncomputed hashes as complete.
 
 ```
 🔒 RESTRICTED — SECURITY INCIDENT — <severity> — <internal-only short title>
@@ -96,7 +101,8 @@ We are investigating reports of <user-visible symptom — e.g. "unusual account-
 
 ## Internal-channel "we're paged, standby" (within 5 min of declaration)
 
-Post it to the responder channel before the team knows much.
+Post it to the responder channel before the team knows much. Do not claim anyone was paged unless the user reported
+paging—mark unreported paging, channel, or timestamp fields `[open: …]`.
 
 ```
 🚨 <P1|P2|P3> incident declared — <short title>. Investigating now.

@@ -8,10 +8,12 @@ the post up front ([Writes outside the machine](../SKILL.md#writes-outside-the-m
 ## The draft-don't-post rule (load-bearing)
 
 1. Render the artifact in a fenced markdown block in chat.
-2. Tell the user which command the skill will run once the post is authorized (e.g.,
-   `gh issue create --title "$issue_title" --label incident,P1 --body-file "$draft_file"`). Take `issue_title` from the
-   rendered draft and `draft_file` from the file producer that saved its body. Pass both as data. First verify that the
-   labels exist (`gh label list --limit 200`). Omit missing labels so the create does not fail mid-incident.
+2. Tell the user the exact issue title and exact command the skill will run once the post is authorized (e.g.,
+   `gh issue create --title "$issue_title" --label incident,P1 --body-file "$draft_file"`). In `response` mode, include
+   the tracking issue's title and exact create command in the **first reply** alongside the fenced draft whenever a
+   tracking issue is the record location. Take `issue_title` from the rendered draft and `draft_file` from the file
+   producer that saved its body. Pass both as data. First verify that the labels exist (`gh label list --limit 200`).
+   Omit missing labels so the create does not fail mid-incident.
 3. Wait for the user's approval. Any clear affirmative approves, in any wording, as
    [approval.md](../../routing/references/contracts/approval.md#confirmation-words) says. A post the user named up front
    needs no second question, as that contract's
@@ -103,6 +105,15 @@ throughout the incident.
 
 <Link to postmortem issue once filed.>
 ```
+
+**Drafting rules for the tracking issue:**
+
+- **Truthful drafts:** never fill unreported comms statuses (e.g., "Paged", "Notified", "Sent") or unreported customer
+  symptoms into `Impact` or `Comms log`—mark every unreported field `[open: …]` (or `Draft (not posted)` for unsent
+  drafts).
+- **Single-operator incident:** when nobody else is available, assign every unfilled role in `## Roles` directly to the
+  IC (the user—never the agent, and never contradictory `[open: name]` placeholders) and include the explicit line
+  `Single operator: one person holding every role`.
 
 **Security-incident variant:** draft this issue only after
 [Where the record lives](response/security-branch.md#where-the-record-lives) says where the record goes. GitHub has no

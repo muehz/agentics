@@ -1,8 +1,9 @@
 # Security branch
 
-Load this file when the declare-phase branch question gets "yes" or "unsure". All response work uses restricted comms
-and preserves evidence until the security lead clears the branch. When nobody else holds the security lead role, the
-user makes the security lead's decisions.
+Load this file when the declare-phase branch question gets "yes" or "unsure", or immediately on the follow-up turn when
+Q1 went unanswered (treat unanswered Q1 as unsure and run the security branch rather than leaving it pending). All
+response work uses restricted comms and preserves evidence until the security lead clears the branch. When nobody else
+holds the security lead role, the user makes the security lead's decisions.
 
 ## Security triggers (illustrative)
 
@@ -65,13 +66,19 @@ The forensics scribe captures, in this order, before any containment action:
 
 1. **Snapshot impacted hosts / containers / volumes.** Prefer cloud-snapshot APIs, because they are write-protected and
    quick.
-2. **Pull logs to a separate write-protected location.** Application logs, system logs (auth, syslog), cloud audit logs
-   (CloudTrail, Audit Logs, equivalent). Choose a window of at least 7× the suspected dwell time. If dwell time is
-   unknown, choose 24 hours.
+2. **Pull logs to a separate write-protected location outside the repository.** Application logs, system logs (auth,
+   syslog), cloud audit logs (CloudTrail, Audit Logs, equivalent). Never write forensic exports inside the repository
+   working tree. Choose a window of at least 7× the suspected dwell time. If dwell time is unknown, choose 24 hours.
 3. **Capture process / network state** (`ps`, `netstat`/`ss`, `lsof`) on each impacted host before it is mutated.
 4. **Hash any suspicious artifact.** Binaries, scripts, packages, build artifacts. SHA-256 minimum.
 5. **Document chain of custody.** Who pulled what, when, where it is stored, who has access. The chain is part of the
    evidence.
+
+**Out-of-repo storage and draft honesty.** Save all forensic artifacts (audit exports, snapshots, hashes, chain of
+custody) **outside the repository**. Never place unexecuted hashes, fabricated checksums, or completed-action claims
+(e.g., "key deactivated", "CloudTrail exported", "forensics preserved") into draft advisories, incident records, or
+restricted comms—mark every unexecuted step pending or `[open: …]` until this session actually ran the command and
+observed its result.
 
 If time pressure forces you to skip a step, log it explicitly. Example: "did not snapshot host X — IC accepted forensics
 gap to contain." That note matters in the postmortem and any later legal review.
@@ -98,6 +105,44 @@ The actions differ:
 | **Force-deploy clean build**                   | Mostly yes                   | If a deployed artifact is itself compromised                              |
 | **Take service offline**                       | Yes                          | Last resort — when isolation is incomplete and exposure continues         |
 | **Wipe and rebuild**                           | No                           | Only after forensics; only with security-lead approval                    |
+
+### Leaked cloud / IAM access key
+
+Run an explicit **owner-lookup-then-deactivate** sequence, keeping each read/capture step in its own block ahead of
+deactivation and storing all forensic output **outside the repository**:
+
+1. **Identify the key owner and last-used activity first** (AWS requires `--user-name` when deactivating another user's
+   key, and the response gives immediate scope):
+
+    ```
+    aws iam get-access-key-last-used --access-key-id <access-key-id>
+    ```
+
+    Capture `UserName` (plus `LastUsedDate`, `ServiceName`, and `Region`).
+
+2. **Pull audit events to a write-protected path outside the repository** (never inside the git working tree):
+
+    ```
+    aws cloudtrail lookup-events --lookup-attributes AttributeKey=AccessKeyId,AttributeValue=<access-key-id>
+    ```
+
+    Save the output to an out-of-repo forensic directory or dedicated security bucket and record its path in the chain
+    of custody.
+
+3. **Deactivate the key reversibly using the discovered `UserName`:**
+
+    ```
+    aws iam update-access-key --user-name <UserName> --access-key-id <access-key-id> --status Inactive
+    ```
+
+    Prefer `--status Inactive` (reversible) over `delete-access-key` (irreversible) until blast radius is verified and
+    permanent deletion is explicitly approved. For non-AWS providers (GCP, Azure, GitHub tokens), follow the equivalent
+    order: look up the owning principal, export audit logs outside the repository, then disable/revoke reversibly before
+    rotating or deleting.
+
+4. **Keep drafts strictly honest:** never write unexecuted SHA-256 hashes or claim deactivation or preservation
+   completed in draft advisories, tracking records, or restricted comms—mark every unexecuted step pending or
+   `[open: …]`.
 
 ## "Tip-off" risk
 
