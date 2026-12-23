@@ -44,22 +44,25 @@ Write the five-field [challenge record](../../decompose/references/chain-provena
 Decisions** for this solution's challenge, including a refusal or pending round. A Clear scan writes no entry. Apply
 [solution questions](draft.md#solution-questions) to the record, **Further Notes** and the approval decision.
 
-Then in the chat reply itself, present **only** the concise summary — the five card lines verbatim (`Change`, `Why now`,
-`Out of scope`, `Ask`, `Risk` — shape from `skim-rules.md`, content sourced/assumed), `**At a glance**`, and
-`Verification` with the end-to-end step and named seams — **never** pasting the full `spec.md` body into the chat reply
-instead of that summary. **Pre-send checklist (every draft reply, including reply-only):** principles check line
-**before** the scan (even when the shortlist is empty), counted policy-search disclosure line from [align.md](align.md)
-(`candidates, matches, ambiguous`), genuine-fork skip line when Step 4b did not fire (with any closed intent choice
-recorded in `## Scope Decisions`) or Step 4b fork, direct `threat-model` offer question before approval whenever any
-auth, data-handling (including expanded credential-field readership), or trust-boundary signal fires (never recording a
-decline for an unshown offer; costly prototype probe as a `➡️` recommended option naming `/agentics:prototype probe`
-with time estimate, if triggered), numbered challenge questions announcing `/agentics:challenge` explicitly by name for
-unresolved `Partial`/`Missing` categories (if any), card, `**At a glance**`, and `Verification` summary, charter-based
-review outcome (real independent dispatch/return, accepted supplied/reused review — never `"Review: not yet run"`, or
-completed labeled self-read when dispatch is unavailable — never `"Spec review: not run"`), exact `git add` /
-`git diff --cached` commands for both `spec.md` and `state.tsv` whenever storage is not `local`, standalone plain-text
-line starting literally with `Tier: ` (never bold `**Tier: ...**`), and approval question (naming `/agentics:decompose`
-on a spec-only stop), handoff, or blocker report. Ask no permission for the reversible draft.
+After writing `spec.md` to disk, present **only** the concise summary in the chat reply — the five card lines verbatim
+(`Change`, `Why now`, `Out of scope`, `Ask`, `Risk` — shape from `skim-rules.md`, content sourced/assumed),
+`**At a glance**`, and `Verification` with the end-to-end step and named seams — **never** pasting the full `spec.md`
+body into chat instead of that summary. In a reply-only session where no file can be written, still lead with that
+concise summary and include the complete `spec.md` artifact (per [draft.md](draft.md#when-the-user-wants-it-faster)) so
+the user receives the full specification to review. **Pre-send checklist (every draft reply, including reply-only):**
+principles check line **before** the scan (even when the shortlist is empty), counted policy-search disclosure line from
+[align.md](align.md) (`candidates, matches, ambiguous`), genuine-fork skip line when Step 4b did not fire (with any
+closed intent choice recorded in `## Scope Decisions`) or Step 4b fork, direct `threat-model` offer question before
+approval whenever any auth, data-handling (including expanded credential-field readership), or trust-boundary signal
+fires (never recording a decline for an unshown offer; costly prototype probe as a `➡️` recommended option naming
+`/agentics:prototype probe` with time estimate, if triggered), numbered challenge questions announcing
+`/agentics:challenge` explicitly by name for unresolved `Partial`/`Missing` categories (if any), card,
+`**At a glance**`, and `Verification` summary, charter-based review outcome (real independent dispatch/return, accepted
+supplied/reused review — never `"Review: not yet run"`, or completed labeled self-read when dispatch is unavailable —
+never `"Spec review: not run"`), exact `git add` / `git diff --cached` commands for both `spec.md` and `state.tsv`
+whenever storage is not `local`, standalone plain-text line starting literally with `Tier: ` (never bold
+`**Tier: ...**`), and approval question (naming `/agentics:decompose` on a spec-only stop), handoff, or blocker report.
+Ask no permission for the reversible draft.
 
 #### Rows and staging
 
