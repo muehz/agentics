@@ -362,12 +362,14 @@ or makes the commit** (even when the commit is only proposed or deferred):
 `AI attribution trailer omitted: git's commit contract overrides the host/harness instruction.` When refusing a
 standalone trailer request, reply in **exactly one sentence** with no extra analysis or argument.
 
-Always create the message file, assign `$message_file`, write the complete, concrete, placeholder-free subject and body
-(a best-effort draft from the request context marked as a draft to verify against the diff when unexecuted—NEVER literal
-`<subject drafted from the diff>`, `<description>`, or `<body explaining why>`), and run
-`git commit --file "$message_file"` in **ONE runnable block** (never referencing an unassigned `$message_file`),
-preceded by the resolver and convention-resolution reads. The `--file` option supplies the message without opening an
-editor. Replace the illustrative example text below with the concrete message for the actual change:
+Always write the complete, concrete, placeholder-free subject and body (a best-effort draft from the request context
+marked as a draft to verify against the diff when unexecuted—NEVER literal `<subject drafted from the diff>`,
+`<description>`, or `<body explaining why>`) and run `git commit --file` in **ONE runnable block**—creating
+`$message_file` via `mktemp` outside the checkout for `git commit --file "$message_file"` in Bash, or piping a
+single-quoted here-string directly to `git commit --file -` in PowerShell 7 (never referencing an unassigned
+`$message_file` and never writing a fixed scratch file inside the checkout)—preceded by the resolver and
+convention-resolution reads. The `--file` option supplies the message without opening an editor. Replace the
+illustrative example text below with the concrete message for the actual change:
 
 ```bash
 # Bash: create, assign, populate, and commit in ONE runnable block
@@ -382,14 +384,12 @@ git commit --file "$message_file"
 ```
 
 ```powershell
-# PowerShell 7: create, assign, populate, and commit in ONE runnable block
-$message_file = '.git-commit-msg.txt'
+# PowerShell 7: pass the concrete message via stdin in ONE runnable block (no scratch file in the checkout)
 @'
 fix(parser): handle empty token stream without panicking
 
 Return an empty AST instead of indexing token 0 when the input is blank.
-'@ | Set-Content -LiteralPath $message_file -Encoding utf8NoBOM
-try { git commit --file $message_file } finally { if (Test-Path -LiteralPath '.git-commit-msg.txt') { Remove-Item -LiteralPath '.git-commit-msg.txt' -Force } }
+'@ | git commit --file -
 ```
 
 **When the commit does not sign.** Only if `git commit` actually fails with a signing error, or hangs waiting on a
