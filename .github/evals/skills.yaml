@@ -28,9 +28,8 @@ skills:
     grading-method: separate-provider-v1
   docs:
     last-evaluated: 2026-12-23
-    eval-status: passing
+    eval-status: not-run
     eval-digest: 091442ccdda90d5093e5cc80b2349edda85cfe7a0b9a264a4e4ee73de2c0da2b
-    grading-method: separate-provider-v1
   execute:
     last-evaluated: 2026-12-23
     eval-status: needs-revision
@@ -62,9 +61,8 @@ skills:
     grading-method: separate-provider-v1
   handoff:
     last-evaluated: 2026-12-23
-    eval-status: passing
+    eval-status: not-run
     eval-digest: 792718841c695b34dc8b941f05efecfe50c038df8310ff7b2dd076290bc73775
-    grading-method: separate-provider-v1
   hillclimb:
     last-evaluated: 2026-12-22
     eval-status: needs-revision

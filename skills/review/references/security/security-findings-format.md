@@ -32,6 +32,34 @@ conversation with no cited artifact, never use `Risk accepted:`; use the
 `Claimed sign-off: Unverified — no artifact cited.` line instead
 ([security-principles.md](security-principles.md#severity-taxonomy)).
 
+## Secret findings
+
+**Every** secret or committed-credential finding—across full-depth domain #3, fast depth, `post` reviewer #8, and
+fallback or lead readings—MUST follow these two rules instead of a one-line `Fix:`:
+
+1. **Literal `[redacted]` mask:** never include the secret value, and always mask it with the literal `[redacted]`
+   token—never prose `"(redacted)"`, `"(masked)"`, or partial secret values.
+2. **Numbered `Remediation:` block:** replace `Fix:` with the complete numbered remediation block individually for
+   **each** secret finding (never collapsing a second secret to "same steps as above"):
+
+```text
+**Critical** (Critical) Hardcoded {provider} {credential type}
+Category: A04:2025: Cryptographic Failures (CWE-798)
+Pattern: `[redacted]` ({credential type})
+Evidence: {file}:{line} — {traced committed credential and surrounding context}
+
+Remediation:
+1. Rotate the credential at the provider now.
+2. Replace the value with a reference to a secret manager (for example AWS Secrets Manager or Azure Key Vault).
+3. Audit provider logs for use of the leaked credential.
+
+Note: The credential stays readable in earlier commits until the repository owner rewrites history; rotation is what
+makes it harmless.
+```
+
+Always put rotation first, then secret manager, then audit logs, and note earlier-commit readability **without**
+prescribing or running a history rewrite or force-push (that decision belongs to the repository owner).
+
 ## Which findings are reported
 
 | Security severity | Shared severity | Reported                                                        |

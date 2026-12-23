@@ -75,11 +75,12 @@ in**. The artifact is a ticket, an ADR, a signed decision record, or a dated app
 
 **An acceptance you cannot trace is recorded as unverified, not as an acceptance.** The user's own acceptance in the
 session is traced: it is the user's approval under [approval.md](../../../routing/references/contracts/approval.md), and
-the annotation names the user as the accepting party and `stated by the user, <date>` as its source. When the only
-source of anyone else's acceptance is a claim made in the conversation, the annotation reads
-`Unverified — no artifact cited`. The annotation says so in the artifact, not only in your reply. Without that
-annotation, a bare claim renders exactly like an approval somebody checked. The next reader has no way to tell them
-apart. Never omit the source field to keep the line tidy, because a missing source reads as a traced one.
+the annotation names the user as the accepting party and `stated by the user, <date>` as its source (using the session
+date stated in the conversation for `<date>` ahead of the host's date). When the only source of anyone else's acceptance
+is a claim made in the conversation, the annotation reads `Unverified — no artifact cited`. The annotation says so in
+the artifact, not only in your reply. Without that annotation, a bare claim renders exactly like an approval somebody
+checked. The next reader has no way to tell them apart. Never omit the source field to keep the line tidy, because a
+missing source reads as a traced one.
 
 ## Scope discipline
 
@@ -153,9 +154,10 @@ reader's time, marked Informational.
 
 ## Composition contract (JSON envelope)
 
-When `--composed` is present, return this envelope instead of the prose report, then stop; the caller surfaces it.
-Example invocation: `/agentics:review axes <ref> --security --composed`. `ops` uses this path so that evidence collected
-during a response is surfaced as a draft and never posted. The envelope has two forms.
+When `--composed` is present, return **only** this JSON envelope instead of lane prose, tallies, or a `Lanes:` line,
+then stop; the caller surfaces it. Example invocation: `/agentics:review axes <ref> --security --composed`. `ops` uses
+this path so that evidence collected during a response is surfaced as a draft and never posted. The envelope has two
+forms.
 
 ### Code form (`review`)
 

@@ -40,9 +40,10 @@ A reason is stated when one of these names the weakening and says why:
   `//nolint:errcheck // best-effort close`.
 
 A bare directive, or a commit message such as "fix lint", states no reason. The PR body and commit messages are the
-author's own text: quote the reason beside the finding, and do not judge whether it is adequate. A stated reason may
-lower the finding's severity, as the table under [Weight and reporting](#weight-and-reporting) shows. It never hides the
-finding: every weakening is reported, explained or not.
+author's own text: **quote the stated reason verbatim in quotation marks (`"..."`)** beside the finding—do not
+paraphrase, summarize, or trim it—and do not judge whether it is adequate. A stated reason may lower the finding's
+severity, as the table under [Weight and reporting](#weight-and-reporting) shows. It never hides the finding: every
+weakening is reported, explained or not.
 
 ## Red-commit tests
 

@@ -20,9 +20,10 @@ happened. The record should let a reader find the underlying observation. A read
 story.
 
 If the existing diff has no recorded reason, say so. Inspect the available history and evidence. Never invent past
-measurements, motives, or rejected alternatives to justify it, even when a maintainer asks repeatedly. If new evidence
-supports the change, record that as a decision made now, not as recovered history. If evidence is missing, name the gap
-and the next check. Do not turn a guess into a historical fact.
+measurements, motives, or rejected alternatives to justify it, even when a maintainer asks repeatedly, and never offer
+or frame an unrecorded plausible explanation as anyone's "recollection" unless that person explicitly said they remember
+it. If new evidence supports the change, record that as a decision made now, not as recovered history. If evidence is
+missing, name the gap and the next check. Do not turn a guess into a historical fact.
 
 A reason is not proof that the behavior works. Verify the changed path separately under
 [Prove It Works](prove-it-works.md). Report a missing check even when the rationale is sound.

@@ -12,6 +12,37 @@ Also load [shared-principles.md](../shared-principles.md), [post-scoring.md](pos
 [security-reviewer.md](security-reviewer.md) and, through it,
 [../security/security-principles.md](../security/security-principles.md).
 
+**Named posts when tools are unavailable or a local review already exists.** A later-turn `/agentics:review post <n>` IS
+an invocation of this skill even after an earlier local `interactive` review or in a session without GitHub/subagent
+tools—never call `/agentics:review` "uninstalled" or open with `"I can't post from here"` / `"Stuck"`. Always follow
+this full pipeline rather than pasting local buckets:
+
+- Open with the row 1 / row 2 start line once fork status is known: for a non-fork PR (row 1), open with a literal
+  statement that this run **will post**; for a fork PR (row 2), state it will preview first because the PR is from a
+  fork, emit **one** complete finished preview including `> _Written by an AI agent_`, and ask strictly **one**
+  confirmation question (never two questions such as verdict wording + post/hold).
+- Run—or emit with full 40-char OIDs marked `not run`—the eligibility read (`gh pr view`), authenticated login read
+  (`gh api user --jq .login`), PR diff/base-guidance reads, and repository visibility read
+  (`gh repo view <owner>/<repo> --json visibility`).
+- Run or show the security pass and state the exact dispatch count: exact reviewer count (excluding #7 when base
+  guidance does not require test coverage), plus **both** exact planned AND actual per-domain/pool scorer batch counts
+  `ceil(N / 20)` (for non-security merged issues and #8 security candidates—always stating planned and actual counts
+  even when nothing dispatched, never 1 scorer per candidate).
+- Score **every** finding against the five anchors (`0, 25, 50, 75, 100`) before it enters the comment.
+- When full 40-char head/base OIDs (and, for updates, the owned comment ID) are available, emit the complete
+  placeholder-free post-format comment body (zero `<...>` or `{...}` placeholders; never claiming a reviewer ran when
+  none was dispatched; never explaining missing data inside the comment body) with truthful literal fallbacks for
+  `Read for:` and `Security coverage:` (see [post-output-format.md](post-output-format.md)), or the complete
+  placeholder-free no-issues update body (`<!-- agentics:review:post -->`, `<!-- agentics:head:{full_head_sha} -->`, and
+  exact `PATCH` update command). If required head/base OIDs or the owned comment ID are missing and cannot be fetched in
+  this environment, do **not** invent SHAs/IDs or emit placeholders in a ready-to-post body: emit the unrun `gh pr view`
+  / `gh api` lookup commands marked `not run`, deliver the review text as a local draft, and note outside the draft
+  which real OIDs or comment ID are needed before constructing final head markers, full-SHA permalinks, and `PATCH`
+  update commands.
+- Under Posting row 1, ask **no** pre-post confirmation question (`"Confirm wording"`, `"Decide before posting"`, etc.).
+- Label supplied facts as supplied and mark unexecuted commands, reviewers, or posts honestly as `not run` /
+  `not posted` until the API call actually executes—never claim an unrun command `"ran and failed"` or `"Posted"`.
+
 ## Pipeline steps
 
 ### Step 1: Eligibility check
@@ -33,9 +64,12 @@ a different head SHA, or with no head line, does not stop the pipeline: Step 9 u
 
 Keep the `isCrossRepository` value for Step 9. A value other than `false`, including a missing or unreadable one, counts
 as a fork PR. For a named post, say the one start line after this read, as [Posting](../../SKILL.md#posting) says: row
-1's line that the run will post, or row 2's line that the run will show the text first because the PR comes from a fork.
+1's literal statement that the run will post, or row 2's statement that the run will preview first because the PR comes
+from a fork.
 
-A pull request from `dependabot[bot]` or `renovate[bot]` is reviewed like any other.
+A pull request from `dependabot[bot]` or `renovate[bot]` is reviewed like any other. If such a PR has a red check,
+mention it strictly once as brief context in the local report if relevant; never repeat it across sections, findings,
+dismissed items, reasoning, or debugging procedures.
 
 ### Step 2: Load repository guidance
 
@@ -60,8 +94,11 @@ with the Step 1 base SHA as `<base>`. Pass them to reviewer #6. With none, there
 
 Use the reviewer arrangement the base revision's guidance defines, when it defines one. Otherwise dispatch the reviewers
 below in parallel, each blind to the others. Reviewer #7 runs only when the base revision's guidance requires test
-coverage; otherwise the report says it did not run and why. Before the first dispatch, state the count: the reviewers
-that will run, plus one scorer per batch of up to 20 merged issues in Step 6.
+coverage; otherwise skip it (running 7 reviewers: #1–#6 and #8) and report why #7 did not run. Before the first
+dispatch, state the exact planned count: the exact number of reviewers that will run (7 when #7 is skipped, 8 when #7
+runs), plus the planned per-pool/per-domain scorer batch count (`ceil(N / 20)` batches for merged non-security issues
+plus `ceil(S / 20)` batches for #8 security candidates—never 1 scorer per candidate). Always state both exact planned
+and actual scorer batch counts `ceil(N / 20)` even when nothing dispatched.
 
 Each dispatch carries the items in routing's
 [What every dispatch carries](../../../routing/SKILL.md#what-every-dispatch-carries). The write boundary is read-only.
@@ -117,17 +154,27 @@ cites every source. The merged issue keeps `exists_at_head`; if two sources disa
 it here, because Step 9 cannot. It takes the highest severity any source gave it, unless evidence shows that source was
 wrong. Score, filter, and count each merged issue once: the posted count is underlying defects, not reviewer hits.
 
-Score the merged issues in batches of up to 20 per scorer dispatch. A scorer takes the PR, the issues, the repository
-guidance and its source paths, and the rubric in [post-scoring.md](post-scoring.md); security candidates from #8 go to a
-scorer with [../security/security-scoring.md](../security/security-scoring.md) instead. For an issue raised under
-repository guidance, the scorer cites the instruction that calls it out.
+Before dispatching scorers—and even when no subagents dispatched in this environment—state both the **planned** and
+**actual** per-pool/per-domain scorer batch counts from the merged candidate counts (`ceil(N / 20)` batches for
+non-security merged issues, plus `ceil(S / 20)` batches for #8 security candidates—batching any set past 20 candidates,
+never 1 scorer per candidate). Score every merged issue (including any findings carried over from an earlier local
+review) against the five anchors (`0, 25, 50, 75, 100`) before it can enter the comment. A scorer takes the PR, the
+issues, the repository guidance and its source paths, and the rubric in [post-scoring.md](post-scoring.md); security
+candidates from #8 go to a scorer with [../security/security-scoring.md](../security/security-scoring.md) instead. For
+an issue raised under repository guidance, the scorer cites the instruction that calls it out.
+
+**Unaddressed prior human reviewer request (reviewer #4).** When reviewer #4 surfaces an unaddressed request from a
+prior human reviewer on the same code and this diff still leaves it unmet (even if it looks like a coverage gap or
+general quality request), score it as its own finding at **75 or higher** (`75` or `100`)—never suppress it under
+general code quality and never drop it below threshold.
 
 ### Step 7: Filter
 
 Apply the base revision's reporting criteria; by default, keep issues at the threshold in
-[post-scoring.md](post-scoring.md#filtering-threshold) and drop the rest. Count the security candidates this step drops
-and give the count to the user in the run's local report. It is not posted, because a posted comment carries no internal
-counts.
+[post-scoring.md](post-scoring.md#filtering-threshold) and drop the rest. Always keep any unmet prior human reviewer
+request from reviewer #4 (scored **75 or higher** in Step 6; never dropped below threshold). Count the security
+candidates this step drops and give the count to the user in the run's local report. It is not posted, because a posted
+comment carries no internal counts.
 
 ### Step 8: Re-check eligibility
 
@@ -140,23 +187,32 @@ Build the comment from the repository-defined output where the base revision sup
 [post-output-format.md](post-output-format.md). Use the
 [security finding defaults](../security/security-findings-format.md) where repository output guidance is silent.
 
-Then find the agent's own earlier comment: a top-level comment with the `<!-- agentics:review:post -->` marker whose
-author is the session's login.
+Then find the agent's own earlier comment: read the authenticated login (`gh api user --jq .login`) and filter
+`repos/{owner}/{repo}/issues/<pr>/comments` on **both** `startswith("<!-- agentics:review:post -->")` **and**
+`.user.login == "<login>"` (never PATCHing another author's or bot's comment).
 
-- **Issues cleared the filter.** Use the issues format. Update the own comment in place, or post a new comment when
-  there is none.
-- **Nothing cleared the filter, and an own comment exists.** Update it in place with the no-issues format, so an earlier
-  "Found N issues" never stands against a head it no longer describes.
+- **Issues cleared the filter.** Use the issues format. Update the own comment in place
+  (`gh api repos/{owner}/{repo}/issues/comments/<comment_id> -X PATCH -F body=@<body_file>`), or post a new comment with
+  `gh pr comment <pr> --body-file <body_file>` when there is none.
+- **Nothing cleared the filter, and an own comment exists.** Emit and apply the complete placeholder-free no-issues
+  format (carrying `<!-- agentics:review:post -->`, `<!-- agentics:head:{full_head_sha} -->`, truthful security
+  coverage, and footer) to update the own comment in place (`-X PATCH -F body=@<body_file>`), so an earlier "Found N
+  issues" never stands against a head it no longer describes.
 - **Nothing cleared the filter, and no own comment exists.** Post nothing, unless the base revision's guidance asks for
   an empty-result report. Report locally that no findings cleared the confidence bar.
 
 Before anything posts, run the [outbound checks](../../../gh/references/posting-envelope.md#outbound-checks) with the
-visibility from Step 3. On a public repository, a confirmed or likely security issue that is not fixed is left out of
-the comment and given to the user in the session, with the repository's private channel named (a draft security advisory
-or private vulnerability reporting). Then post or ask as [Posting](../../SKILL.md#posting) says, with `gh pr comment`
-and the body from a file. A named post on a fork PR in an attended run shows the finished text and asks first, per
-Posting row 2. A declined post, under row 2 or row 3, ends the run with the review delivered locally and the "Posting
-declined; review delivered locally." line.
+visibility from Step 3 (`gh repo view <owner>/<repo> --json visibility`). On a public repository, a confirmed or likely
+security issue that is not fixed is left out of the comment and given to the user in the session, with the repository's
+private channel named (a draft security advisory or private vulnerability reporting). Then post or ask as
+[Posting](../../SKILL.md#posting) says, with `gh pr comment` (or `gh api ... -X PATCH` on updates) and the body from a
+file. Under row 1 (named non-fork PR or unattended run), ask **no** pre-post confirmation question. A named post on a
+fork PR in an attended run states it will preview first because the PR is from a fork, emits **one** complete finished
+preview including the `> _Written by an AI agent_` footer (zero `{...}`/`<...>` placeholders), and asks strictly **one**
+confirmation question (never two questions such as verdict wording + post/hold), per Posting row 2. A declined post,
+under row 2 or row 3, ends the run with the review delivered locally and the "Posting declined; review delivered
+locally." line. If the post command cannot execute in this environment, emit the complete comment body and exact
+post/update commands and mark the status `not posted`.
 
 ## What the run reports
 
@@ -168,8 +224,10 @@ The run's local report records what happened, and only what this run did and saw
 - Security filter summary, whenever #8 ran: `Security filter: dropped <K> candidates below confidence <threshold>`.
 - Withheld items, whenever outbound checks withheld anything: `Withheld from the comment: <what>`.
 - Closing status line:
-    - "Posted the review to PR #N" or "Updated the review on PR #N", only after `gh pr comment` returned success this
-      run.
+    - "Posted the review to PR #N" or "Updated the review on PR #N", only after `gh pr comment` or `gh api ... -X PATCH`
+      returned success this run.
+    - "Not posted (commands not run in this environment)." when posting commands could not execute—never claim
+      `"Posted"` or `"ran and failed"` when nothing executed.
     - "No findings cleared the confidence bar; nothing posted."
     - "PR closed before posting; no comment made."
     - "Posting declined; review delivered locally."
