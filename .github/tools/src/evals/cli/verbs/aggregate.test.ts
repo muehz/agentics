@@ -217,7 +217,7 @@ describe("a legacy run", () => {
     const probe = serve(
       legacyTree([], (provider) =>
         provider === "codex"
-          ? { scores: { ...uniformScores(), routing_accuracy: 3 } }
+          ? { scores: { ...uniformScores(), routing_accuracy: 2 } }
           : {},
       ),
     );
@@ -227,7 +227,7 @@ describe("a legacy run", () => {
     assert.equal(result.code, 1);
     assert.ok(
       result.out.includes(
-        `${"codex/codex-model".padEnd(26)}  2     4.67     4.67 ${"needs-revision".padEnd(15)}`,
+        `${"codex/codex-model".padEnd(26)}  2     4.50     4.50 ${"needs-revision".padEnd(15)}`,
       ),
     );
     assert.equal(result.err, "");

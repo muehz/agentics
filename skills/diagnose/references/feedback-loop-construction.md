@@ -33,6 +33,11 @@ Treat the loop as a product. Once you have one, ask:
 
 A 30-second flaky loop is barely better than no loop. A 2-second deterministic loop gives you a useful signal.
 
+When an initial loop does not reproduce the reported failure or is too weak, **execute** at least one concrete
+improvement — a sharper command, a repeat or parallel loop, or a stub/fault-injection probe — rather than only
+suggesting an unexecuted future idea. Then run the best available loop at least three times and record every result
+before taking [When no root cause is found](../SKILL.md#when-no-root-cause-is-found).
+
 ## Performance regression baseline
 
 Record these before anything else: the percentiles before and after the regression, the slow-query or profiler output,
@@ -67,8 +72,16 @@ run loop, observe" actually tells you something.
 Stop. Say so explicitly. List what you tried. Then take these steps in order.
 
 1. **Use the user as the loop.** When the failure shows only where the user can reach (their host, their account,
-   production), ask for a command or procedure that the user runs and reports back. Its output is the loop once it shows
-   the failure the user described. Ask for read-only commands, and never for a command that prints a secret's value.
+   production), ask for a genuinely read-only command or procedure that the user runs and reports back. Its output is
+   the loop once pasted output shows the failure the user described. Never ask for a command that prints a secret's
+   value.
+    - **Strict read-only probe discipline:** Any upload, write, or state-changing request (such as an HTTP `POST`,
+      `PUT`, `PATCH`, or `DELETE` that creates, uploads, or stores data) is **mutating** and is **never** read-only.
+      When working via user-run commands on a shared or live environment, ask **first** for genuinely read-only commands
+      inspecting proxy and application configuration limits (for example, body-size, timeout, buffer, or worker limits)
+      **and** existing access/error log lines showing the failure (never printing secrets). Propose a write or upload
+      probe only after clearly labelling it as mutating (naming what state it changes) and receiving explicit user
+      acceptance.
 2. **Ask for what is missing.** When no command the user can run shows the failure, ask the user for one of:
     - **Access** to whatever environment reproduces it.
     - **A captured artifact**: HAR file, log dump, core dump, screen recording with timestamps.
