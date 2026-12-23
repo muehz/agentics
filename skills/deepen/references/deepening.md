@@ -42,10 +42,14 @@ mock adapter or signed fixture that stands in for it.
 - **One adapter means a hypothetical seam. Two adapters means a real one.** Don't expose a public port unless the second
   adapter is running or committed code that exists today ([language.md](language.md)'s bar). A test double injected at a
   DI seam supports testability. The remote-but-owned and true-external patterns above use such seams. A test double
-  never counts as the second adapter in the question of a public port for alternate production implementations. A
-  single-production-adapter seam is just indirection.
+  never counts as the second adapter in the question of a public port for alternate production implementations. A port
+  with one real adapter is a **hypothetical seam whose cost is paid on every read** (a reading and navigation cost, not
+  a runtime cost), and **extracting it when a second real adapter exists is cheap** once the module is already deep.
 - **Internal seams vs external seams.** Don't expose internal seams through the interface just because tests use them.
-  Internal seams are private to the implementation and used by its own tests.
+  Internal seams are private to the implementation and used by its own tests. On design-time sketches combining pure
+  logic with a live dependency lookup, pass the lookup in through that injected private internal seam behind **one
+  coherent deep entry point** (never a contradictory sketch where the public entry point takes raw data and also calls
+  an uninjected private lookup), and state the **deletion test forward** in one line.
 
 ## Testing strategy: replace, don't layer
 
@@ -81,14 +85,38 @@ Explore organically, not by rigid heuristics. Note where you feel friction:
 - Where do tightly-coupled modules leak across their seams?
 - Which parts of the codebase are untested, or hard to test through their current interface?
 
+When refactoring a real diff or existing code:
+
+- Read the principles index first per [principles-check.md](../../routing/references/contracts/principles-check.md), and
+  read any shortlisted principle leaf **in full** before citing it or applying its self-test questions against the code
+  or diff.
+- Present numbered candidates using the owning context's canonical glossary terms in natural-language prose (placing any
+  ADR-conflict marker cleanly inside the candidate entry without hedging), and end **strictly** at the blockquoted
+  `❓`/`➡️` candidate selection prompt. On this initial candidate-list turn (including in read-only sessions), include
+  **zero** module-shape proposals, **zero** entry-point, interface, or seam sketches, and **zero** edit or
+  implementation plans before the user picks.
+- When the user replies naming a candidate by number (e.g., `"1."` or `"1"`), treat that reply as an immediate confirmed
+  pick—never re-ask which candidate they want: move directly into grilling **and** dependency classification (including
+  placing any `true-external` dependency behind a private injected seam with a test mock) in that same turn. On the
+  refactor path, never write or propose writing glossary files before asking permission.
+- If source files cannot be read directly or tools cannot inspect code (including right after `"just pick one"` or
+  accepting the recommended area), present marked-`unverified` candidates grounded **strictly in supplied facts** and
+  any read glossary in **that same turn**—never ask the user to paste command output or code, and never invent
+  unsupplied code facts.
+
 ## Grilling examples
 
-- **Glossary vocabulary in candidates:** if the glossary defines "Order," say "the Order intake module," not "the
-  FooBarHandler" or "the Order service."
+- **Glossary vocabulary in candidates:** use the owning context's domain terms in the natural-language prose of
+  **Problem**, **Solution**, and **Benefits** (not only inside code identifiers)—if the glossary defines "Order," say
+  "the Order intake module," not "the FooBarHandler" or "the Order service." Never include method signatures or
+  interfaces before the user picks a candidate.
 - **Glossary conflict question:** "The glossary defines 'cancellation' as X, but you mean Y. Which is it?" (Recommend
   keeping the existing glossary definition and naming a new term for the new meaning.)
-- **Overloaded term question:** "'Account' is used for two concepts—is this the Customer or the User?" Invent concrete
-  scenarios that force precision about where one concept ends and the next begins.
+- **Overloaded term question:** "'Account' is used for two concepts—is this the Customer or the User?" When a user uses
+  one domain noun for two distinct concepts (such as a customer-facing document and a retry/delivery attempt), challenge
+  it with a `❓`/`➡️` split question **before** attaching any field, design detail, or glossary relationship—never
+  silently write the overloaded relationship into the glossary. Invent concrete scenarios that force precision about
+  where one concept ends and the next begins.
 
 ## The scrap trigger
 
@@ -109,14 +137,22 @@ When the trigger fires:
 4. Redesign with the implementation lessons as day-one constraints, not vibes.
 5. Subtract before you add: make the new sketch smaller than the old one before it grows, and show the subtraction
    explicitly (for example, counting entry points and fields against the scrapped design).
-6. Re-run the design-it-twice comparison in Step 3 and name the scrapped shape and reason in the new settled-design
-   summary.
+6. Re-run the design-it-twice comparison in Step 3 and put the scrapped shape and reason **inside the new settled-design
+   summary block itself** (not only in earlier Diagnosis or preamble).
 
 ## Settled-design summary
 
-Build the settled-design summary directly from every decision already settled in the session: chosen candidate
-interface, private seam, production and mock/in-memory adapters, surviving interface tests, **every alternative weighed
-during grilling** (such as injected seam vs direct construction, identity choices, or stored vs derived fields — never
-"none recorded" when options were weighed), every decision record handed to `docs` in this session, and any
-user-supplied direction or waiver. Mark only genuinely remaining unknowns as open—never omit the interface, seam,
-adapters, or surviving tests from the summary, even when the user ends grilling early.
+Build the settled-design summary directly from every decision already settled in the session, placing every item below
+**strictly inside the `## Settled design` block** (never in preamble text above the `## Settled design` heading or only
+in earlier Diagnosis prose):
+
+- chosen candidate interface, private seam, production and mock/in-memory adapters, and surviving interface tests
+- **every alternative weighed during grilling** (such as injected seam vs direct construction, identity choices, or
+  stored vs derived fields — never "none recorded" when options were weighed)
+- any user override (**`against the recommendation`**) and any waiver line
+  (`Waived by the user: <what> — <reason or none given>`), strictly inside `## Settled design` (never above the heading)
+- any **scrapped shape and reason** when redesigning after the scrap trigger
+- every decision record handed to `docs` in this session
+
+Mark only genuinely remaining unknowns as open—never omit the interface, seam, adapters, or surviving tests from the
+summary, even when the user ends grilling early.

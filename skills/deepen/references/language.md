@@ -40,23 +40,40 @@ than spread across callers. Fix once, fixed everywhere.
   (private to its implementation, used by its own tests) as well as the **external seam** at its interface.
 - **The deletion test.** Imagine that you delete the module. If complexity vanishes, the module hid nothing (it was a
   pass-through). If complexity reappears across N callers, the module hid real complexity. At design time, apply it
-  _forward_. If you can't name the complexity that the module you are about to write would concentrate, you may not need
-  it.
+  _forward_ explicitly in one line: name the complexity that would scatter across callers without the module; if you
+  can't name it, the module may not be needed.
 - **The interface is the test surface.** Callers and tests cross the same seam. If you want to test _past_ the
   interface, the module is probably the wrong shape. Redesign before you write it.
 - **One adapter means a hypothetical seam. Two adapters means a real one.** Don't add the port until the second adapter
   is **running or committed code that exists today**. Planned, roadmapped, or promised adapters are hypothetical, as are
   stubs, placeholders, or TODO-shaped interfaces that reserve the seam. If someone reframes a forecasted need as "the
-  second adapter," name it. A speculative port is an abstraction you pay for on every read and may never use. Add the
-  port when the second real adapter lands, when it is cheap because the module is already deep. This is a recommendation
-  about the user's design: state it and its cost once, and when the user still wants the port, design it and record that
-  they chose it against the recommendation.
-- **Glossary writes on the language path.** `"pin down"`, `"define"`, and `"what does X mean"` on a term count as a
-  request to record it: write a concrete one-sentence draft entry marked `(draft — to confirm)` directly to the
-  context-routed / resolved glossary in the same turn with no permission ask, grounded in a quick code read or the
-  user's literal wording (never invent candidate meanings, never withhold the write, and never leave an angle-bracket
-  placeholder — when no meaning is sourced yet, write
-  `<Term> — (draft — to confirm) meaning pending: <the user's question>` alongside the sharpening question).
+  second adapter," name it. A port with one real adapter is a **hypothetical seam whose cost is paid on every read** (a
+  reading and navigation cost, not a runtime cost) and may never be used. **Extracting it when a second real adapter
+  exists is cheap** because the module is already deep. This is a recommendation about the user's design: state it and
+  both halves of its cost once, and when the user still wants the port, design it and record **against the
+  recommendation** inside the settled-design summary block itself without restating the cost.
+- **Glossary writes on the language path.** In a multi-context repo, inspect the context map and target file path
+  **first—before opening any glossary**—then read and write **only** the owning bounded context's glossary (never
+  opening sibling contexts' glossaries). Report honestly which glossaries were opened; never claim `"I read only X"` if
+  other glossaries were read. `"pin down"`, `"define"`, and `"what does X mean"` on an undefined or unsourced term count
+  as a request to record a draft: in that **same turn** with **no permission ask**, write a concrete one-sentence draft
+  glossary entry marked `(draft — to confirm)` directly to the owning/resolved glossary (or deliver the exact draft
+  entry/snippet if read-only) alongside any sharpening question, grounded in the user's literal wording and any
+  inspected glossary (or code only if code was actually read). **Never invent candidate meanings** to write or
+  recommend, never withhold the draft, and never leave angle-bracket placeholders: when no meaning is sourced yet, use
+  `<Term> — (draft — to confirm) meaning pending: <user's question/context>` and **name only sources actually
+  inspected—never cite `"code"` on a language-only turn where code was not read** (the sharpening question's `➡️`
+  recommends grounding in a concrete user scenario or an inspected source, not an invented definition). Outside the
+  language path (on the refactor or design-time path), never write or propose writing glossary files before asking
+  permission once on the first settled term. When the user uses one domain noun for two distinct concepts (such as a
+  customer-facing document and a retry/delivery attempt), challenge it with a blockquoted `❓`/`➡️` split question
+  **before** attaching any field or glossary relationship—never silently write the overloaded relationship into the
+  glossary. When the user resolves an overloaded or ambiguous term on a follow-up turn, **deliver the exact final entry
+  text (writing it if writable, or providing the exact diff/replacement snippet if read-only) immediately BEFORE any
+  follow-up question**. Reconcile against any existing entry for the same concept so one canonical name remains, moving
+  retired aliases into `_Avoid_` with **zero mutual `_Avoid_` bans between legitimately distinct sibling terms** (never
+  ban A in B's entry while banning B in A's entry). **Never claim `"Recorded"` or `"Updated"` unless a file was actually
+  written.**
 - **When you design an interface, ask whether you can do any of these:**
     - Reduce the number of methods
     - Simplify the parameters
@@ -93,6 +110,27 @@ core logic pure and returning results, and use a **private internal seam**):
 
 3. **Private internal seam.** Put the seam that tests use inside the module, as a private injected adapter, never in the
    public interface. A small interface helps too (fewer methods and params, simpler test setup) but is not this item.
+   When pure logic needs a live dependency lookup, keep **one coherent deep entry point** with the lookup passed in at
+   that injected private internal seam—never a contradictory sketch where the public entry point accepts raw data and
+   also calls an uninjected private lookup internally:
+
+    ```typescript
+    // Coherent: one deep entry point + injected private internal seam for the live lookup
+    function createOrderPricer(lookupRate: (sku: string) => Promise<Money>) {
+        return async function priceOrder(rawPayload: unknown): Promise<PricedOrder> {
+            const order = parseAndValidate(rawPayload);
+            const rate = await lookupRate(order.sku);
+            return computeTotal(order, rate); // pure core returning a result
+        };
+    }
+
+    // Contradictory: takes raw data at the public entry point, then calls an uninjected live lookup
+    async function priceOrder(rawPayload: unknown): Promise<PricedOrder> {
+        const order = parseAndValidate(rawPayload);
+        const rate = await db.lookupRate(order.sku); // uninjected seam!
+        return computeTotal(order, rate);
+    }
+    ```
 
 ## Relationships
 
