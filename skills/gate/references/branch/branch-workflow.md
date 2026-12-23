@@ -38,8 +38,9 @@ every call. A failed `flow log` or `flow bind` stops the run reporting the unrec
 commands are written once.
 
 **Worktree scoping.** Scope every feature-branch command (including read-only/no-shell hand-overs) to the feature
-worktree via `git -C '<feature-worktree>'` (and `--folder` or `cd '<feature-worktree>'` for `agx flow`/tests), or open
-the block with `cd '<feature-worktree>'`.
+worktree via `git -C '<feature-worktree>'` for git commands and `cd '<feature-worktree>'` for `agx flow` and
+verification commands (or open the block with `cd '<feature-worktree>'`). Pass `--folder` only to select the flow; it
+does not switch the worktree used for `HEAD`, branch binding, or slice tagging.
 
 **Commits.** Follow [the commit contract](../../../git/references/commit.md#the-commit-contract) (named paths, all
 hooks, repo commit convention). Work-folder-only commits are artifact-only (no row); every other gate commit gets a

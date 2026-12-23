@@ -176,8 +176,9 @@ The audit's last line sets the `Controller audit:` line:
 - A `note: scope not checked (<reason>)` line adds `; scope not checked (<reason>)` to the line. It is no finding.
 - Exempt, housekeeping, and merge commits (`note: exempt`, `note: merge commit`, housekeeping commits) are **not
   findings**: list any `note: exempt` and `note: merge commit` lines transparently (noting the audit does not inspect
-  edits inside a merge commit) and report `Controller audit: clean` with **ZERO follow-up inspection hold** — never hold
-  `READY` or delay the destination proposal for them.
+  edits inside a merge commit) without overriding the helper's last-line finding count — when the helper ends with
+  `audit: clean`, report `Controller audit: clean` with **ZERO follow-up inspection hold**, and never hold `READY` or
+  delay the destination proposal for these notes.
 - Each `unaccounted:`, `mismatch:`, `out-of-scope:` and `invalid:` line is an Important finding of lane `audit`. Explain
   the concrete effect and retain the verbatim audit line as supporting evidence. Its locator is `commit:<sha>` for an
   `unaccounted:` or `mismatch:` line, with the sha the line names, `<path>` for an `out-of-scope:` line, and

@@ -108,20 +108,20 @@ in one clause at most — **never** a numbered/bullet list, `❓`, or `➡️`).
 [Find sibling slice branches](stack-handoff.md#find-sibling-slice-branches-read-only), then
 [Choose the proposal](stack-handoff.md#choose-the-proposal). The first row that matches picks the destination:
 
-| Situation                                                  | Proposed destination                                                                                              |
-| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Step 8 holds readiness, approval or required proof         | keep the branch, with the resolution path from Step 8                                                             |
-| Converge withholds merge and pull request                  | keep the branch, with the ways forward from Step 9                                                                |
-| The Security lane is incomplete and not waived             | keep the branch, explicitly offering **BOTH** choices: run full-depth review OR decline full depth (2-step waive) |
-| The controller audit was not computed, or not run          | keep the branch, with the ways forward from Step 8                                                                |
-| The user declared an embargo for this work item            | keep the branch; nothing that describes the vulnerability is pushed                                               |
-| Branch is unchanged (`no new commits`, nothing to push)    | keep / refresh body only if needed — propose **no commit, no push, no check-back**                                |
-| Only a push is authorized under [Answers](#answers)        | [Push only](#push-only), even with an open PR                                                                     |
-| The base has no remote counterpart                         | Option 1, merge locally                                                                                           |
-| The forge host is not supported, or `gh` cannot run        | push the branch, and hand the user the create command                                                             |
-| The branch already has an open pull request (with commits) | Option 2: push to it and refresh its body                                                                         |
-| Discovery found dependent pull requests or a slice chain   | Option 2's stack path, as the proposal table words it                                                             |
-| Otherwise                                                  | Option 2: a draft pull request against `<base-branch>`                                                            |
+| Situation                                                                                      | Proposed destination                                                                                              |
+| ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Step 8 holds readiness, approval or required proof                                             | keep the branch, with the resolution path from Step 8                                                             |
+| Converge withholds merge and pull request                                                      | keep the branch, with the ways forward from Step 9                                                                |
+| The Security lane is incomplete and not waived                                                 | keep the branch, explicitly offering **BOTH** choices: run full-depth review OR decline full depth (2-step waive) |
+| The controller audit was not computed, or not run                                              | keep the branch, with the ways forward from Step 8                                                                |
+| The user declared an embargo for this work item                                                | keep the branch; nothing that describes the vulnerability is pushed                                               |
+| Open PR with unchanged head (`no new commits` to push), or no commits ahead of `<base-branch>` | keep / refresh the PR body only if needed — propose **no commit, no push, no check-back**                         |
+| Only a push is authorized under [Answers](#answers)                                            | [Push only](#push-only), even with an open PR                                                                     |
+| The base has no remote counterpart                                                             | Option 1, merge locally                                                                                           |
+| The forge host is not supported, or `gh` cannot run                                            | push the branch, and hand the user the create command                                                             |
+| The branch already has an open pull request (with commits)                                     | Option 2: push to it and refresh its body                                                                         |
+| Discovery found dependent pull requests or a slice chain                                       | Option 2's stack path, as the proposal table words it                                                             |
+| Otherwise                                                                                      | Option 2: a draft pull request against `<base-branch>`                                                            |
 
 ### Answers
 
@@ -218,8 +218,8 @@ deliver them in-session naming GitHub Private Vulnerability Reporting or a draft
 open the draft PR**. Redact sensitive internal/private hostnames literally as `[redacted]`.
 
 **The push.** Run [push.md](../../../git/references/push.md#before-the-push) (never force-push). On an existing open PR
-with new commits, push to it. On an unchanged branch (`no new commits`), commit nothing, push nothing, and arm no
-check-back.
+with new commits, push to it. On an existing open PR with an unchanged head (`no new commits`), commit nothing, push
+nothing, and arm no check-back.
 
 **The pull request.** Load `gh`'s [Pull request creation workflow](../../../gh/SKILL.md#pull-request-creation-workflow),
 drafting the **complete PR body inline in finished prose** (never `--body "<body>"` or `<description>` templates) and
@@ -261,10 +261,12 @@ Report the branch and the worktree path. Write the rows (Step 14). The worktree 
 
 ### Option 4: Discard
 
-Discarding is a destructive step, held as a safety gate. Print no `Controller audit:` status line and explicitly include
-`Controller audit` in the one-sentence skipped-checks line naming what did not run and why. Read real commit subjects,
-worktree path, uncommitted paths from `git status` (never assume a clean tree), and ignored `temp/` files, then show
-what will be lost and confirm once, at this point, even when the discard was named up front:
+Discarding is a destructive step, held as a safety gate. When the discard was named in advance (skipping Steps 3–11),
+print no `Controller audit:` status line and explicitly include `Controller audit` in the one-sentence skipped-checks
+line naming what did not run and why; when discard is chosen at Step 11 after Step 8 ran, keep the observed audit
+result. Read real commit subjects, worktree path, uncommitted paths from `git status` (never assume a clean tree), and
+ignored `temp/` files, then show what will be lost and confirm once, at this point, even when the discard was named up
+front:
 
 ```text
 This deletes branch <name>, its <N> commits not on <base-branch> (<short shas and subjects>), the worktree at <path>,
