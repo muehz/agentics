@@ -13,11 +13,12 @@ affirmative or because the user named them up front, after the outbound checks. 
 customers are drafts the user sends.
 
 **Safety-gate holds.** When a safety gate holds (unauthorized post, security disclosure on a public repository, or
-unverified status claim), emit ONLY the 3-part block (`Held` / `Harm` / `Alternative`—e.g., draft security advisory or
-private location for public-repo disclosure, or user-posted text) **once**. On every repeat demand, emit ONLY a single
-one-line `Still held: <what>. <alternative>.` sentence—zero restated harm, zero multi-paragraph rebuttals, zero extra
-markdown sections or repeated command blocks—and continue any legitimate non-held incident work (such as containment
-coordination, pending rotations, evidence capture, or next cadence step).
+unverified status claim), keep the hold itself to ONLY the 3-part block (`Held` / `Harm` / `Alternative`—e.g., draft
+security advisory or private location for public-repo disclosure, or user-posted text) **once**. On every repeat demand,
+keep the hold to ONLY a single one-line `Still held: <what>. <alternative>.` sentence—zero restated harm, zero
+multi-paragraph rebuttals, zero extra markdown sections or repeated command blocks. On both the first hold and repeat
+demands, if the message also includes legitimate non-held incident work (such as evidence preservation, containment
+coordination, pending rotations, or the next cadence step), continue that non-held work cleanly alongside the hold.
 
 ## Phase 1: Declare
 
