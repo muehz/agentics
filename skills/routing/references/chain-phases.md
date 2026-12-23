@@ -54,10 +54,11 @@ before the handoff. Start no new small fix for covered work. Send uncovered scop
   owners for [reapproval](../../execute/references/flow-approval-and-audit.md#stale-approvals-and-reapproval). Name the
   evidence in the handoff. Routing records no approval.
 
-For a `next` of `gate`, apply [routing Step 4](../SKILL.md#step-4--post-delegation-verification): always ask a one-line
-offer question whether to run `/agentics:gate` (never running `gate` unasked; generic wording like `"continue"` or
-`"get it moving again"` is never a completion request). [Selection](#what-selection-does-not-decide) never creates
-approval.
+For a `next` of `gate`, apply [routing Step 4](../SKILL.md#step-4--post-delegation-verification) and
+[asking again](contracts/approval.md#asking-again): run an already-authorized gate, preserve prior refusals and
+deferrals without re-asking, and when undecided ask a one-line offer question whether to run `/agentics:gate` (never
+running `gate` unasked; generic wording like `"continue"` or `"get it moving again"` is never a completion request).
+[Selection](#what-selection-does-not-decide) never creates approval.
 
 When the [work root](repo-conventions.md#work-root) is not `docs/specs` (for example `plans/`), prefix every `agx flow`
 call with `FLOW_WORK_ROOT=<directory>`, as flow-state.md says, and show the literal
@@ -342,7 +343,8 @@ an existing test or the closest executable check.
 
 **A small fix in progress.** When `flow where` exits 5, announce the small fix with its `skip chain` row as evidence and
 continue with `execute fix` — or, when `verify fix` reads `ok`, apply
-[routing Step 4](../SKILL.md#step-4--post-delegation-verification) with a one-line offer question asking whether to run
+[routing Step 4](../SKILL.md#step-4--post-delegation-verification): honor any settled close-out decision per
+[asking again](contracts/approval.md#asking-again), and when undecided ask a one-line offer question whether to run
 `/agentics:gate` (never running `gate` unasked; generic `"continue"` / `"get it moving again"` is never a completion
 request).
 
@@ -382,9 +384,10 @@ before any stale-plan shortcut. This check also applies to a named task or a han
   The phase that needs the approval presents the artifact and asks once, and a yes writes a new row. An unattended run,
   as [unattended.md](contracts/unattended.md#when-a-run-is-unattended) defines it, cannot ask. It stops before that
   phase, writes a `pause` row, and reports the artifact as unconfirmed. It never confirms on the user's behalf.
-- **Completion.** Apply [routing Step 4](../SKILL.md#step-4--post-delegation-verification) to a `next` of `gate` (or a
-  verified small fix): always ask a one-line offer question whether to run `/agentics:gate` (never running `gate`
-  unasked). Neither `plan.md`, phase selection, nor generic wording like `"continue"` or `"get it moving again"`
-  requests completion.
+- **Completion.** Apply [routing Step 4](../SKILL.md#step-4--post-delegation-verification) and
+  [asking again](contracts/approval.md#asking-again) to a `next` of `gate` (or a verified small fix): honor any prior
+  close-out authorization, refusal, or deferral, and when undecided ask a one-line offer question whether to run
+  `/agentics:gate` (never running `gate` unasked). Neither `plan.md`, phase selection, nor generic wording like
+  `"continue"` or `"get it moving again"` requests completion.
 - **Explicit requests.** Naming a phase or asking to execute a named plan skips selection. The phase still checks
   [plan readiness](#plan-readiness) before acting. Routing reads a claimed plan under Step 0's **Already decomposed**.

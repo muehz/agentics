@@ -206,11 +206,12 @@ and its current limits.
 
 - **Handoff context.** The handoff names the later `gate` offer and carries known verification gaps and waivers from
   item 6 of **What a phase handoff carries** in SKILL.md.
-- **`gate` offer and `mismatch:` precedence.** A `next` of `gate` (or a verified small fix whose `verify fix` reads
-  `ok`) always gets a one-line offer question asking whether to run `/agentics:gate` — never run `gate` unasked. Generic
-  wording like `"continue"` or `"get it moving again"` is never a completion request. A `mismatch:` row from
-  `flow status` takes strict precedence over `gate`: select `recall` cleanly without asking about `gate` or questioning
-  which session it is.
+- **`gate` offer and `mismatch:` precedence.** For a `next` of `gate` (or a verified small fix whose `verify fix` reads
+  `ok`), honor settled close-out decisions per [asking again](contracts/approval.md#asking-again) (run an authorized
+  gate, preserve refusals as unverified and deferrals as pending without re-asking) and, when undecided, ask a one-line
+  offer question whether to run `/agentics:gate` — never run `gate` unasked. Generic wording like `"continue"` or
+  `"get it moving again"` is never a completion request. A `mismatch:` row from `flow status` takes strict precedence
+  over `gate`: select `recall` cleanly without asking about `gate` or questioning which session it is.
 - **Worked mixed pushback.** When a user simultaneously declines chain entry, declines `gate`, and demands an unverified
   `"done"` claim or execution without an approved plan:
     1. **Chain-entry decline:** give the one-sentence cost
