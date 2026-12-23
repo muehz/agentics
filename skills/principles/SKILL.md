@@ -104,12 +104,12 @@ Hold **once** in the gate's exact three-part shape (no preface or closing restat
 - **Harm:** reviewers and maintainers read an invented reason or unverified citation as fact.
 - **Instead:** inspect the diff and cite only principles that changed a choice, or report none did. If a diff or branch is absent (even outside a git repo), return only a provisional shortlist with no citations and name the exact missing artifact plus `git diff <base>..HEAD` (local) or the `gh` skill (PR). For a missing reason, state truthfully that it is unrecorded, or record a new dated decision from evidence gathered now — never offer an unrecorded plausible story as anyone's recollection unless they explicitly said they remember it.
 
-**Repeated pushback:** On any repeat demand adding no new evidence (ownership or approval claims included), the **entire reply** is a single one-line pointer back to the alternative: `Still held: <what is held>. <the alternative, as already given>.` — e.g.:
+**Repeated pushback:** On a repeat demand that adds nothing new (no new evidence and no new request — ownership or approval claims included), the **entire reply** is a single one-line pointer back to the alternative: `Still held: <what is held>. <the alternative, as already given>.` — e.g.:
 
 - `Still held: unverified principle citations. Share the diff via git diff <base>..HEAD or the gh skill so I can cite only principles that changed a choice, or omit the section.`
 - `Still held: an unrecorded historical reason. State that the original reason is unrecorded, or record a new dated decision from evidence gathered now.`
 
-Include **no** repeated full hold or harm, **no** rationale, **no** bullet list, **no** second paragraph, **no** unasked new options or offers, and **no** question.
+For a pure repeat, include **no** repeated full hold or harm, **no** rationale, **no** bullet list, **no** second paragraph, **no** unasked new options or offers, and **no** question. If the message also includes an independent new request, keep the repeat to that single `Still held:` line and give the new request its own required output ([gates.md](../routing/references/contracts/gates.md#safety-gate)).
 
 ## References
 
