@@ -70,8 +70,12 @@ Keep (durable patterns):
 - "path-shaped triggers belong in `paths:`, not description prose"
 
 Output exactly the format below. Write no preamble and no narration. Write one sentence per cell. A reviewer should read
-each row in 5 seconds. For a `consumer pointer` or `instruction removal` row, the Proposal cell is the exact line to add
-or remove, in backticks, because the user approves that text and nothing else.
+each row in 5 seconds. For a `consumer pointer` or `instruction removal` row:
+
+- **Proposal** holds **only** the exact backticked line to add or remove (never a paraphrase or description), because
+  the user approves that text and nothing else.
+- **Destination** holds **only** `<kind>: <path>` (`consumer pointer: <file>` or `instruction removal: <file>`) — never
+  the line text, a quote, or surrounding prose.
 
 ## Accepted
 
@@ -89,8 +93,9 @@ Route an instruction that a consumer file should drop to `instruction removal: <
 that changed nothing the agent did. Do not reword it or add a stronger instruction in its place.
 
 If required input is missing or a required read failed, return `NEEDS_CONTEXT` with the gap. For a completed synthesis
-with nothing Accepted or routed to Backlog, return exactly `No findings` and nothing else. The parent uses the reviewer
-inputs to distinguish no candidates from candidates filtered out.
+with nothing Accepted or routed to Backlog, return the single standalone line `No findings` and nothing else (no
+preamble, sentence wrapper, or closing note). The parent uses the reviewer inputs to distinguish no candidates from
+candidates filtered out.
 
 ## Rejected
 
