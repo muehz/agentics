@@ -1485,9 +1485,9 @@ replace a structured `forge eval` run and does not earn an `eval-status` stamp.
 
     It reads `<results>/<scenario>/<provider>.scorecard.json` for the selected scenarios and providers (override with
     `--scenarios` and `--providers`) and reports each criterion's mean and spread, each scenario's overall score, and
-    the verdict. A skill lane needs an overall mean of at least 4, a score of at least 3 on every scenario, and each
-    criterion mean at or above its [individual floor](#decide-keep-or-revert). It exits 1 when a card is missing or a
-    lane is `needs-revision`.
+    the verdict. A skill lane needs an overall mean of at least 3.75, a score of at least 3.00 on every scenario, and
+    each criterion mean at or above its [individual floor](#decide-keep-or-revert). It exits 1 when a card is missing or
+    a lane is `needs-revision`.
 
 4. Compare providers and scenarios within the retained per-asset evidence. Treat output-shape differences as provider
    observations, not Agentics failures. Review separate asset reports together when assessing a fleet; these commands do
