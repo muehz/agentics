@@ -284,8 +284,9 @@ read-only/commands-only preview, and task, plan, tier, hash, or review facts are
        `aggregate review skipped: <evidence>`, and continuing the **same** aggregate reviewer on delta re-review). In
        `arena` mode once the lineup is named, emit the complete arena flow through worktrees, candidates, cross-judge,
        graft at the task's target, merge, isolated `verify <task>` + synthesis note, and cleanup.
-    6. **Boundary reports** (running the wave's group quality review BEFORE `"Ready for feedback."` at every wave end —
-       including the final wave — in `pair` and `auto pause` / `auto with wave pauses`; no pauses in plain `auto`),
+    6. **Boundary reports** (running the group quality review for every review group completed by that wave BEFORE
+       `"Ready for feedback."` at every wave end — including the final wave — in `pair` and `auto pause` /
+       `auto with wave pauses`, naming any spanning group whose review is still pending; no pauses in plain `auto`),
        continuing independent eligible tasks automatically without pausing or gating on the user.
     7. **Closing report + `/agentics:gate branch` offer** (in host syntax; naming a **draft** PR on `--slice`) naming
        every waived/unreviewed task (for example, `"task-1 and task-2 are not quality reviewed"`) while keeping observed

@@ -5,12 +5,14 @@ This file holds the rules that the `Wave pauses` section of [`SKILL.md`](../SKIL
 A **wave pause** is the stop at the end of each planned wave in `pair` and in `auto pause` (`auto with wave pauses`).
 Plain `auto` has **no** wave pauses: it posts each boundary report and continues independent eligible tasks
 automatically without pausing or gating on the user. A wave pause ALWAYS comes **after** the wave's integration
-verification, **after** the wave's **group quality review** (one quality reviewer per review group per wave — never
-per-task wording and never deferred to close-out), and **after** every triggered aggregate review has cleared or
-recorded its skip. In `pair`, a planned wave is never split into one-task waves, so the pause comes once per planned
-wave, never after each task, and the group quality review runs **BEFORE** `"Ready for feedback."` on every wave —
-**including the final wave** before offering `/agentics:gate`. At every wave pause — **including the final wave** — do
-these steps:
+verification, **after** the **group quality review** of every review group this wave completed (one quality reviewer per
+completed review group — never per-task wording and never deferred to close-out; for a default `wave-<N>` group, this
+runs at that wave's end), and **after** every triggered aggregate review for those completed groups has cleared or
+recorded its skip. When a named slice or `**Review group:**` spans later waves, its review stays pending until the wave
+that completes it and is named as pending in step 2 below rather than blocking intermediate pauses. In `pair`, a planned
+wave is never split into one-task waves, so the pause comes once per planned wave, never after each task, and every
+completed group's quality review runs **BEFORE** `"Ready for feedback."` on every wave — **including the final wave**
+before offering `/agentics:gate`. At every wave pause — **including the final wave** — do these steps:
 
 1. Show what shipped.
 2. Show the verification output and the review verdicts of the groups this wave completed. Name each group whose review

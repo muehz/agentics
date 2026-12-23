@@ -17,10 +17,11 @@ The session implements each task here with the user and dispatches no implemente
 aggregate review still run through reviewer subagents, except on a host without dispatch
 ([parallel-lanes.md](parallel-lanes.md#native-dispatch-by-surface)).
 
-- The run pauses at each planned wave's end, never after each task, and ALWAYS runs the wave's group quality review (one
-  quality reviewer per review group per wave — never per-task and never deferred to close-out) and any triggered
-  aggregate review or evidenced skip **BEFORE** saying `"Ready for feedback."` — including on the final wave before
-  offering `/agentics:gate`.
+- The run pauses at each planned wave's end, never after each task, and ALWAYS runs the **group quality review** of
+  every review group this wave completed (one quality reviewer per completed review group — never per-task and never
+  deferred to close-out) and any triggered aggregate review or evidenced skip **BEFORE** saying `"Ready for feedback."`
+  — including on the final wave before offering `/agentics:gate` (naming any multi-wave spanning group whose review is
+  still pending).
 - `pair` runs one task at a time, so it applies no independence check and demotes nothing.
 - It records commits as `auto` does: the session commits each task's files under **Commit evidence** and writes the same
   `verify` rows, with `commit=<sha> patch-id=<id>`, so that `gate`'s controller audit can check a pair run.

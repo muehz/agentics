@@ -107,11 +107,14 @@ result.
 
 - A group is a slice of a sliced plan, a wave (`wave-<N>`) of an unsliced plan, or the tasks that share a
   `**Review group:**` name. A demoted wave stays one group.
-- **One quality reviewer per review group per wave** (NEVER per-task review wording, NEVER deferring quality reviews to
-  close-out). When every task of the group that is not stopped has a task commit that passed your verification, or a
-  task commit and a `waive` row that waives or defers its verification, dispatch one fresh quality reviewer with the
-  commit list, the verification output, those `waive` rows, and the packets. A stopped task does not hold the group: the
-  review covers the tasks that committed and names the stopped task, whose dependents stay held.
+- **One quality reviewer per review group** (one per wave when each wave is its own `wave-<N>` group — NEVER per-task
+  review wording and NEVER deferring a completed group's quality review to close-out). When every task of the group that
+  is not stopped has a task commit that passed your verification, or a task commit and a `waive` row that waives or
+  defers its verification, dispatch one fresh quality reviewer with the commit list, the verification output, those
+  `waive` rows, and the packets. When a named slice or `**Review group:**` spans multiple waves, its quality review
+  stays pending until the wave that completes the group, so intermediate wave pauses name it as pending rather than
+  stalling. A stopped task does not hold the group: the review covers the tasks that committed and names the stopped
+  task, whose dependents stay held.
 - Findings name a task. Send each to that task's implementer, and continue the same reviewer with the fix commits. A fix
   round counts once on the ladder of the task it names.
 - A group whose quality review carries its `waive "quality-review <group>"` row counts as cleared at that row, here and
@@ -154,8 +157,9 @@ result.
 - **`pair`**: implement each task in this session, one at a time, in plan order. For plan work first confirm this
   session matches the effective target or has an explicit user override to implement here. Dispatch Stage 1, group
   quality, and aggregate reviewers as `auto` does. At each planned wave's end (including the final wave, before offering
-  `/agentics:gate`), run the wave verification, the wave's **group quality review**, and any triggered aggregate review
-  (or evidenced skip) **BEFORE** taking the `"Ready for feedback."` wave pause.
+  `/agentics:gate`), run the wave verification, the **group quality review** of every review group this wave completed,
+  and any triggered aggregate review (or evidenced skip) **BEFORE** taking the `"Ready for feedback."` wave pause
+  (naming any multi-wave spanning group whose review is still pending).
 
 **Prompts, context, standing orders, selection, and isolated packets:**
 
