@@ -27,14 +27,14 @@ Skill commands use `/agentics:<skill>` (Codex: `$agentics:<skill>`).
 
 Read rows top-down; first match wins. **Kind** governs explicit invocations ([forwarding.md](../routing/references/forwarding.md#explicit-invocation)): `cannot` forwards; `better elsewhere` is named in one line and the run continues here. When self-loaded, every row forwards.
 
-| If the task is…                                          | Use this instead                     | Kind             | Why                                                                                          |
-| -------------------------------------------------------- | ------------------------------------ | ---------------- | -------------------------------------------------------------------------------------------- |
-| Applying a decided refactor: code, moving callers/files  | `routing` (ordinary mutating change) | cannot           | Deepen writes no code; `routing` picks the delivery path.                                    |
-| Breaking approved work into ordered tasks                | `decompose`                          | cannot           | Deepen writes no task plan.                                                                  |
-| Throwaway code to answer a question by running it        | `prototype`                          | cannot           | Prototypes learn fast and get deleted; deepen designs lasting code and runs nothing.         |
-| A review of one pull request for bugs or security        | `review`                             | cannot           | Different scope and outcome.                                                                 |
-| Open exploration of what to build (no module/area/term)  | `intent`                             | better elsewhere | Intent shapes direction. Explicit: treat as bare goal (area or scan).                        |
-| Writing a decision record the user already wants written | `docs`                               | better elsewhere | `docs` writes records. Explicit: judge it; hand `docs` decision, reason, path (no ADR text). |
+| If the task is…                                          | Use this instead | Kind             | Why                                                                                          |
+| -------------------------------------------------------- | ---------------- | ---------------- | -------------------------------------------------------------------------------------------- |
+| Applying a decided refactor: code, moving callers/files  | `routing`        | cannot           | Deepen writes no code; `routing` picks the delivery path (ordinary mutating change).         |
+| Breaking approved work into ordered tasks                | `decompose`      | cannot           | Deepen writes no task plan.                                                                  |
+| Throwaway code to answer a question by running it        | `prototype`      | cannot           | Prototypes learn fast and get deleted; deepen designs lasting code and runs nothing.         |
+| A review of one pull request for bugs or security        | `review`         | cannot           | Different scope and outcome.                                                                 |
+| Open exploration of what to build (no module/area/term)  | `intent`         | better elsewhere | Intent shapes direction. Explicit: treat as bare goal (area or scan).                        |
+| Writing a decision record the user already wants written | `docs`           | better elsewhere | `docs` writes records. Explicit: judge it; hand `docs` decision, reason, path (no ADR text). |
 
 ## Glossary
 
@@ -50,11 +50,11 @@ Track [workflow steps](../routing/references/contracts/workflow-steps.md). Read 
 
 ### 0. Preflight: pick the path
 
-Read rows top-down; first match wins. The last row catches everything else.
+Read rows top-down; first match wins (last row catches the rest). For an explicit `better elsewhere` match in `## Don't use when`, name the alternative in one line and continue to the matching row below.
 
 | The request                                   | Path and next step                                                                                                                                                  |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Matches a `## Don't use when` row             | Forward once ([forwarding.md](../routing/references/forwarding.md#target-classification); carry input, no starter Q). `prototype`: yes/no offer naming builds/runs. |
+| `## Don't use when` (`cannot` / self-loaded)  | Forward once ([forwarding.md](../routing/references/forwarding.md#target-classification); carry input, no starter Q). `prototype`: yes/no offer naming builds/runs. |
 | Carries a recap from an earlier pause         | Resume at [Step 3](#3-grilling-loop); settled points stay settled, and grill every open point in `Open:`.                                                           |
 | Trouble in a settled design / scrap request   | [The scrap trigger](#the-scrap-trigger) (from user, `execute`, or `diagnose`) judges whether trouble is a pattern.                                                  |
 | Term, glossary clash, or ADR (no refactor)    | **Language path.** Skip Steps 1–2. Route glossary below; read Step 3 language/ADR refs; work [Step 3](#3-grilling-loop) side-effect rules only; never explore code. |
