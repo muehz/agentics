@@ -16,8 +16,9 @@ When answering the question requires building an experiment, use [prototype](../
   the measurement instead of deciding blind?" Start only when the user agrees. A decline or an unanswered offer leaves
   the question open.
 - In an [unattended](unattended.md#when-a-run-is-unattended) run, keep a costly check as a `blocker`. Name the
-  experiment and the evidence needed. Leave dependent decisions open and proceed only on work that can stand without the
-  result.
+  experiment and the evidence needed. Keep **all** dependent decisions and candidate routes open — announce no route or
+  handoff for the blocked item (report only the `blocker`, experiment, and needed evidence) — and proceed only on
+  independent work that can stand without the result.
 
 A probe keeps the caller's scope and other permissions. If the check cannot run or returns no observation that settles
 the question, name what is missing and leave the question open.
