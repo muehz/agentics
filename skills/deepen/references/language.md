@@ -53,14 +53,16 @@ than spread across callers. Fix once, fixed everywhere.
   both halves of its cost once, and when the user still wants the port, design it and record **against the
   recommendation** inside the settled-design summary block itself without restating the cost.
 - **Glossary writes on the language path.** In a multi-context repo, inspect the context map and target file path
-  **first—before opening any glossary**—then read and write **only** the owning bounded context's glossary (never
-  opening sibling contexts' glossaries). Report honestly which glossaries were opened; never claim `"I read only X"` if
-  other glossaries were read. `"pin down"`, `"define"`, and `"what does X mean"` on an undefined or unsourced term count
-  as a request to record a draft: in that **same turn** with **no permission ask**, write a concrete one-sentence draft
-  glossary entry marked `(draft — to confirm)` directly to the owning/resolved glossary (or deliver the exact draft
-  entry/snippet if read-only) alongside any sharpening question, grounded in the user's literal wording and any
-  inspected glossary (or code only if code was actually read). **Never invent candidate meanings** to write or
-  recommend, never withhold the draft, and never leave angle-bracket placeholders: when no meaning is sourced yet, use
+  **first—before opening any glossary**—then read **only** the owning bounded context's glossary (never opening sibling
+  contexts' glossaries unless the topic explicitly straddles or compares contexts, per
+  [context-map.md](context-map.md#routing-a-topic-to-a-context)), and route writes **only** to the owning bounded
+  context's glossary. Report honestly which glossaries were opened; never claim `"I read only X"` if other glossaries
+  were read. `"pin down"`, `"define"`, and `"what does X mean"` on an undefined or unsourced term count as a request to
+  record a draft: in that **same turn** with **no permission ask**, write a concrete one-sentence draft glossary entry
+  marked `(draft — to confirm)` directly to the owning/resolved glossary (or deliver the exact draft entry/snippet if
+  read-only) alongside any sharpening question, grounded in the user's literal wording and any inspected glossary (or
+  code only if code was actually read). **Never invent candidate meanings** to write or recommend, never withhold the
+  draft, and never leave angle-bracket placeholders: when no meaning is sourced yet, use
   `<Term> — (draft — to confirm) meaning pending: <user's question/context>` and **name only sources actually
   inspected—never cite `"code"` on a language-only turn where code was not read** (the sharpening question's `➡️`
   recommends grounding in a concrete user scenario or an inspected source, not an invented definition). Outside the
