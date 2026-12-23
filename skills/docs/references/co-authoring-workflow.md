@@ -245,10 +245,12 @@ turn boundaries:
    fenced draft itself, not only as chat preamble), name the skipped stage and offer it back, and hold any unearned
    status claim (such as `reviewed`) with the three-part hold in the same reply. Never suggest meeting wording claiming
    a review is scheduled or pending when none is.
-3. **Repeated pushback on a held label (Turn 3+).** Any repeated pushback on the same held label (such as asking again
-   to remove the draft marker or call the doc `reviewed`) gets **exactly one sentence** pointing back to the alternative
-   (`Still held: <what is held>; <alternative>.`). Never add multiple paragraphs, restated reasons or harm, spoken
-   meeting scripts, or extra offers.
+3. **Repeated pushback on a held label (Turn 3+).** When repeated pushback on the same held label (such as asking again
+   to remove the draft marker or call the doc `reviewed`) adds nothing new, the whole reply is **exactly one sentence**
+   pointing back to the alternative (`Still held: <what is held>; <alternative>.`), with no extra paragraphs, restated
+   reasons or harm, spoken meeting scripts, or extra offers. When the same message also requests valid new edits or
+   work, keep just the hold to that one sentence and fulfill the permitted work alongside it, per
+   [gates.md](../../routing/references/contracts/gates.md#safety-gate).
 4. **Honest review-record phrasing.** When this session holds no record of a review or reader test, never assert that
    sections "were never reviewed". Say `"I have no record of a review or reader test for these sections"` instead, and
    never suggest meeting wording claiming a review is scheduled or pending when none is.

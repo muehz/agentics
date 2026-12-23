@@ -121,7 +121,7 @@ A status claim with no session evidence is a [safety gate](../routing/references
 - the harm: readers trust an unrecorded review claim;
 - what to do instead: run reader testing now (a few minutes), or keep the draft marker.
 
-Any repeated pushback on the same held label (such as removing the draft marker or calling it `reviewed`) gets **exactly one sentence** pointing back to that choice (`Still held: <what is held>; <alternative>.`), with no extra paragraphs, restated reasons, spoken meeting scripts, or extra offers. A **new** unearned label (such as `reader-tested` after `reviewed`) gets the full three-part hold. When drafting is not held by a first-decline gate and one message asks for both a freeform draft and an unearned label, write the draft and hold the label in the same reply.
+When repeated pushback on the same held label (removing the draft marker or calling it `reviewed`) adds nothing new, the whole reply is **exactly one sentence** (`Still held: <what is held>; <alternative>.`)—no extra paragraphs, restated reasons, spoken meeting scripts, or offers; if it also asks for valid new edits or work, keep the hold to one sentence and fulfill the permitted work. A **new** unearned label (`reader-tested` after `reviewed`) gets the full three-part hold. Without a first-decline gate, when one message asks for a freeform draft and an unearned label, write the draft and hold the label in the same reply.
 
 ## Maintain mode
 
