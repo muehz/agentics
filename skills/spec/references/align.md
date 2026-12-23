@@ -168,9 +168,11 @@ session date** (never undated and never a placeholder); for a design change, wri
 the update edits **only** `## Policy Conflicts` (recording the exception without changing behavior, interfaces, or
 success criteria), state explicitly that a Policy Conflicts-only edit requires **no new review**, accept and cite the
 recorded review directly (never `"Review: not yet run"`), restage `spec.md` (`git add -- <work-folder>/spec.md` and
-`git diff --cached --name-only` when not `local`), and — if no other blockers remain — print a standalone plain-text
-`Tier: <tier>` line (not bold `**Tier: ...**`) and apply the approval table in [SKILL.md](../SKILL.md#approval) in that
-**same reply** (asking approval or handing off per its matching row, never deferring to a later turn).
+`git diff --cached --name-only` when not `local`), refresh `text=<hash>` via `agx flow status --folder <work-folder>`
+(unless context supplies the post-edit hash for that final text), and — if no other blockers remain — print a standalone
+plain-text `Tier: <tier>` line (not bold `**Tier: ...**`) and apply the approval table in
+[SKILL.md](../SKILL.md#approval) in that **same reply** (asking approval or handing off per its matching row, never
+deferring to a later turn).
 
 When a policy declares a `strength`, each numbered entry names it after the policy, as `**<skill>: <id> (must)**` or
 `**<skill>: <id> (should)**`. Entry 1 above shows this. A policy without a declared strength is named plain, with no

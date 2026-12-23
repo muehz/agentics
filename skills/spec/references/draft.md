@@ -49,15 +49,16 @@ session evidence or are marked unverified.
 When the input is an existing `spec.md`, to approve it, to have it reviewed, or to repair its header, do these steps in
 place of Steps 1 to 5:
 
-1. Run `flow status --folder <work-folder>` (or read the staged / post-repair `text=<hash>` already supplied in
-   context). Note the spec's `hashes:` line and its `approvals:` line. Check [solution questions](#solution-questions)
-   before reusing a review or proceeding to approval. A missing `challenge spec.md` row in `state.tsv` does **not**
-   block approval when no solution question is open.
+1. Run `flow status --folder <work-folder>` (or reuse a staged / post-repair `text=<hash>` already supplied in context
+   only when no content edits occurred after it was captured). Note the spec's `hashes:` line and its `approvals:` line.
+   Check [solution questions](#solution-questions) before reusing a review or proceeding to approval. A missing
+   `challenge spec.md` row in `state.tsv` does **not** block approval when no solution question is open.
 2. **Header.** When the provenance header is missing or names a source the folder does not hold, write the header that
    [chain-artifacts.md](../../decompose/references/chain-artifacts.md#the-provenance-header) defines from the folder's
    actual source. A repair changes the text, so a current approval reads `stale` after it. Say so. Write no `create`
-   row. Stage `spec.md` (`git add -- <work-folder>/spec.md`, `git diff --cached --name-only` when not `local`); if a
-   post-repair `text=<hash>` is already supplied in context (or obtained from `flow status`) and no blocker remains,
+   row. Stage `spec.md` (`git add -- <work-folder>/spec.md`, `git diff --cached --name-only` when not `local`) and
+   obtain a fresh post-repair `text=<hash>` from `flow status` (or reuse a post-repair `text=<hash>` already supplied in
+   context for that final repaired text); if a real current post-repair hash is available and no blocker remains,
    proceed directly through Steps 3–4 and apply the approval table in [SKILL.md](../SKILL.md#approval) in the **same
    reply** (asking approval or handing off per its matching row, never deferring to a later turn).
 3. **Review.** Reuse the latest `review spec.md` row when its `why` hash matches pre-step-2 (headers are unreviewed), or
@@ -72,8 +73,9 @@ place of Steps 1 to 5:
    so and run the review.
 4. **Tier and approval.** Evaluate the [tier](draft-writing.md#tier), print a standalone bare `Tier: <tier>` line (plain
    text, never bold `**Tier: ...**`), then apply the approval table via [approval](draft-writing.md#approval) in that
-   **same reply** (asking approval or handing off per its matching row) whenever a staged or post-repair `text=<hash>`
-   is supplied in context (or returned by `flow status`) and no blocker remains.
+   **same reply** (asking approval or handing off per its matching row) whenever a real current `text=<hash>` matching
+   the final staged content is returned by `flow status` or supplied in context (with no content edits after it was
+   captured) and no blocker remains.
 
 A spec with a recorded review of its current content, no blocker, and the routine tier goes to `/agentics:decompose`
 again without a question, as the routine row of the approval table says.

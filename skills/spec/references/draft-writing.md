@@ -212,20 +212,24 @@ Check [solution questions](draft.md#solution-questions) before each offer, hando
 resume. A pending challenge or open blocker stops both routes. Show the consequence and who can resolve it, keeping
 optional follow-ups visible. When the user resolves an open Policy Conflicts entry (e.g.
 `Resolution: exception accepted YYYY-MM-DD: <reason>` using the session date) and edits **only** `## Policy Conflicts`,
-state that a Policy Conflicts-only edit requires no new review, reuse and cite the recorded review, and restage
-`spec.md`. In every case, apply the approval table in [SKILL.md](../SKILL.md#approval) in that same reply — asking
-approval or handing off per its matching row rather than bypassing the table. When it asks:
+state that a Policy Conflicts-only edit requires no new review, reuse and cite the recorded review, restage `spec.md`,
+and obtain a fresh `text=<hash>` via `agx flow status --folder <work-folder>` (unless context already supplies the
+post-edit hash for that final text). In every case, apply the approval table in [SKILL.md](../SKILL.md#approval) in that
+same reply — asking approval or handing off per its matching row rather than bypassing the table. When it asks:
 
 1. Show each presented finding and the part it affects, or `spec review: no findings` (when context states an
    independent review already returned `No findings` or a recorded review is reused on a wording-only edit / stale
    approval, accept and cite that review outcome directly — never `"Review: not yet run"`). Name every element labeled
    "assumed, pending author confirmation". For any self-read, including on resume, preface the fixed approval question
    with `self-read (not independent)` and the recorded reason.
-2. Run `agx flow status --folder <work-folder>` — **or use the exact staged or post-repair `text=<hash>` already
-   supplied in context**. Retain the path and `text=<hash>` for the version summarized. Whenever a real `text=<hash>` is
-   present (from `flow status` or supplied in context) and no blocker remains, ask the approval question **immediately
-   in this same reply** (never deferring it to a later turn). Hold approval only when no real hash is available from
-   either `flow status` or context, and never ask or write an approval with a placeholder.
+2. Run `agx flow status --folder <work-folder>` — or reuse an exact staged or post-repair `text=<hash>` already supplied
+   in context **only when no content edits occurred after it was captured**; after any content edit (including a Policy
+   Conflicts resolution or header repair), restage `spec.md` and run `agx flow status --folder <work-folder>` to obtain
+   a fresh `text=<hash>` (unless context already supplies the hash for that final edited text). Retain the path and
+   current `text=<hash>` for the version summarized. Whenever a real current `text=<hash>` is present and no blocker
+   remains, ask the approval question **immediately in this same reply** (never deferring it to a later turn). If no
+   real current hash is available from either `flow status` or matching context, hold approval and never ask or write an
+   approval with a placeholder.
 3. Ask once: "Approve this spec? Your yes records the decision and permits a handoff to planning." For a spec-only
    request, say instead that approval records the decision and work stops here, explicitly naming `/agentics:decompose`
    (not bare `decompose`) as the next step when ready to plan.
