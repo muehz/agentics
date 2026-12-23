@@ -79,16 +79,24 @@ case ([session-storage.md](../../../routing/references/session-storage.md)).
 ## Step 2: Validate every candidate
 
 A `#N` may be a pull request, a closed issue, a cross-repo reference, or not a reference at all. It may be
-`#!/bin/bash`, a CSS `#fff`, or a Markdown heading. Confirm each before you propose it:
+`#!/bin/bash`, a CSS `#fff`, or a Markdown heading. Load the verified, host-qualified PR destination into `$repo` (for
+example `<host>/<owner>/<repo>` off `github.com`), falling back to `gh repo view` from the checkout only when no
+destination is known, and confirm each candidate before you propose it:
 
 ```bash
-repo=$(gh repo view --json nameWithOwner -q .nameWithOwner) || exit 1
+# Use the verified, host-qualified PR destination in $repo; fall back to the checkout only when unknown
+if [ -z "${repo:-}" ]; then
+  repo=$(gh repo view --json nameWithOwner -q .nameWithOwner) || exit 1
+fi
 gh issue view <N> --repo "$repo" --json number,title,state,stateReason
 ```
 
 ```powershell
-$repo = gh repo view --json nameWithOwner -q .nameWithOwner
-if ($LASTEXITCODE -ne 0) { exit 1 }
+# PowerShell equivalent
+if (-not $repo) {
+  $repo = gh repo view --json nameWithOwner -q .nameWithOwner
+  if ($LASTEXITCODE -ne 0) { exit 1 }
+}
 gh issue view <N> --repo "$repo" --json number,title,state,stateReason
 ```
 

@@ -181,9 +181,11 @@ gh api /repos/{owner}/{repo}/check-runs/{check_run_id}/annotations --paginate
 Follow [Pull request creation workflow](../SKILL.md#pull-request-creation-workflow) first. Resolve issue linkage and
 write a complete, publish-ready, placeholder-free body per [pull-requests/body.md](pull-requests/body.md). Save the
 title with the file-write tool. Obtain `$title_file`, `$body_file`, and `$base_branch` from their producers or scratch
-records, using the same base linkage detection scanned. If passing `--repo`, assign `$target_repo` via
-`gh repo view --json nameWithOwner -q .nameWithOwner` first (never pass literal `{owner}/{repo}` to `--repo` or an
-unassigned `$repo` / `$target_repo`). `--draft` follows [Repository policy](../SKILL.md#repository-policy).
+records, using the same base linkage detection scanned. If passing `--repo`, carry forward the verified destination
+resolved in preflight into `$target_repo` (host-qualified off `github.com`, e.g. `<host>/<owner>/<repo>`), and fall back
+to `target_repo=$(gh repo view --json nameWithOwner -q .nameWithOwner) || exit 1` only when no repository was supplied
+(never pass literal `{owner}/{repo}` to `--repo` or an unassigned `$repo` / `$target_repo`). `--draft` follows
+[Repository policy](../SKILL.md#repository-policy).
 
 ```bash
 pr_title=$(cat -- "$title_file") || exit 1
@@ -202,21 +204,27 @@ label check, duplicate search, composed title, full template body, and concrete 
 Never claim an issue was created until `gh issue create` actually executes and returns a verified URL.
 
 1. **Resolve and assign the repository variable first.** Never pass literal `{owner}/{repo}` to `--repo` (only `gh api`
-   expands those placeholders) and never reference an unassigned `$repo` or `$target_repo`. When the repository is
-   unstated, assign it ahead of every command below—do not stall asking the user for the repo name when `gh repo view`
-   can resolve it in the script (off `github.com`, prefix with the resolved host, e.g. `"$forge_host/$target_repo"`),
-   and pass `--repo "$target_repo"` to every command below (without `--repo`, commands silently target the current
-   checkout):
+   expands those placeholders) and never reference an unassigned `$repo` or `$target_repo`. When preflight already
+   resolved a destination repository, load that verified destination into `$target_repo` (host-qualified off
+   `github.com`, e.g. `<host>/<owner>/<repo>`). Only when the repository is unstated, resolve it from the checkout once
+   ahead of every command below—do not stall asking the user for the repo name when `gh repo view` can resolve it in the
+   script (off `github.com`, prefix with the resolved host, e.g. `"$forge_host/$target_repo"`), and pass
+   `--repo "$target_repo"` to every command below (without `--repo`, commands silently target the current checkout):
 
 ```bash
-# bash
-target_repo=$(gh repo view --json nameWithOwner -q .nameWithOwner) || exit 1
+# bash: carry forward the verified, host-qualified destination in $target_repo;
+# discover from the checkout only when no repository was supplied
+if [ -z "${target_repo:-}" ]; then
+  target_repo=$(gh repo view --json nameWithOwner -q .nameWithOwner) || exit 1
+fi
 ```
 
 ```powershell
 # PowerShell equivalent
-$target_repo = gh repo view --json nameWithOwner -q .nameWithOwner
-if ($LASTEXITCODE -ne 0) { exit 1 }
+if (-not $target_repo) {
+  $target_repo = gh repo view --json nameWithOwner -q .nameWithOwner
+  if ($LASTEXITCODE -ne 0) { exit 1 }
+}
 ```
 
 2. **Verify label names.** Run `gh label list --repo "$target_repo"`. If no existing label matches, omit `--label` and
@@ -230,12 +238,13 @@ if ($LASTEXITCODE -ne 0) { exit 1 }
 5. **Create with native `--type` and `-p/--project`.** (`gh issue edit` uses `--type`,
    `--add-project`/`--remove-project`; see [issues/issue-types.md](issues/issue-types.md) and
    [projects.md](projects.md).) Write title and body with the file-write tool, load their locations as `$title_file` and
-   `$body_file`, and pass the assigned `$target_repo` and verified label as separate arguments. Always print the label
-   check, duplicate search, composed title, full body, and this `--body-file` command whether or not the session can
-   execute them:
+   `$body_file`, and reuse the verified, host-qualified `$target_repo` already resolved in step 1 (do not run
+   argument-free `gh repo view` again) alongside the verified label as separate arguments. Always print the label check,
+   duplicate search, composed title, full body, and this `--body-file` command whether or not the session can execute
+   them:
 
 ```bash
-target_repo=$(gh repo view --json nameWithOwner -q .nameWithOwner) || exit 1
+# Reuse the verified $target_repo resolved in step 1 (do not re-run argument-free gh repo view)
 issue_title=$(cat -- "$title_file") || exit 1
 gh issue create --repo "$target_repo" --title "$issue_title" --body-file "$body_file" --label "$priority_label" --assignee "@me" --type Bug --project "Roadmap"
 ```
