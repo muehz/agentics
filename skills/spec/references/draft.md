@@ -331,7 +331,10 @@ unreadable in a reply-only session, emit in that **same reply**:
   criterion in `spec.md` for a behavioral/criteria `/agentics:spec align` write.
 - **Direct `/agentics:gh` forward** (if requested): `Spec: <short topic>`, path, literal one-paragraph summary inline,
   **no extra confirmation** even if spec body is unreadable.
-- **Approval hold rule:** hold the approval question **only** when no real `text=<hash>` exists.
+- **Approval rule:** apply the first-matching approval table in [SKILL.md](../SKILL.md#approval), retaining every
+  blocker check (pending challenge, open solution question, blocking or unreturned review, open policy conflict) and
+  holding approval whenever no real current `text=<hash>` matching the final text exists; with a real current hash and
+  no blocker, ask approval or hand off per the matching row in that same reply without deferring.
 
 Three safety gates always hold: assert nothing without a source (label unsourced defaults
 `"assumed, pending author confirmation"`, never default intent Open questions or fabricate User Stories, Scope
