@@ -199,7 +199,7 @@ function pair(
   return { root, a, b, entries };
 }
 
-const barMiss: Means = { claude: { routing_accuracy: [3.5, 4] } };
+const barMiss: Means = { claude: { routing_accuracy: [2.5, 3] } };
 
 describe("decide verdicts", () => {
   test("confirmation checks methods before reading either run's comparisons", async () => {
@@ -270,7 +270,7 @@ describe("decide verdicts", () => {
     const out = lines(r.out);
     assert.ok(
       out.includes(
-        "run claude/claude-model routing_accuracy: current=3.50 control=4.00 delta=-0.50 flag bar",
+        "run claude/claude-model routing_accuracy: current=2.50 control=3.00 delta=-0.50 flag bar",
       ),
     );
     assert.deepEqual(out.slice(-3), [
@@ -308,7 +308,7 @@ describe("decide verdicts", () => {
   test("runs flagging different rows keep and stamp from the later run", async () => {
     const f = pair(
       { means: barMiss },
-      { means: { codex: { output_quality: [2.5, 3.25] } } },
+      { means: { codex: { output_quality: [2.0, 2.75] } } },
     );
     const r = await decideWith(["--results", f.a, "--confirm", f.b], f.entries);
     assert.equal(r.code, 0);
