@@ -64,7 +64,8 @@ Tell every transcript-mining subagent to:
 
 For 1–2 candidate transcripts (skipping fan-out to search directly), always run — or, when unrun, write out — the exact
 direct-transcript search command targeting the named file(s) (for example,
-`rg -n -- "<topic>" ~/.claude/projects/<slug>/<session-uuid>.jsonl`, skipping `"isSidechain":true`) and explicitly apply
+`rg -n -- "$topic" ~/.claude/projects/<slug>/<session-uuid>.jsonl`, binding `topic` via structured argv/env data or as a
+single-quoted literal rather than pasting it inside double quotes, skipping `"isSidechain":true`) and explicitly apply
 and name the six-field schema above rather than summarizing vaguely.
 
 ## Unrun local steps and dispatches
@@ -117,8 +118,9 @@ on every dispatch:
   `NEEDS_CONTEXT` (or if the clarifying fact is unavailable), stop retrying that source and record the missing fact in
   the brief as a named gap — never guess, drop silently, or defer to a vague suggestion.
 
-The two source-control and issue investigators run at least these queries from the repository root, with `topic` and the
-exact `record_path` supplied as data in the call that runs each command:
+The two source-control and issue investigators run at least these queries from the repository root, with `topic`
+(including any topic re-derived from transcripts, which may carry third-party PR or issue text) and the exact
+`record_path` supplied as structured argv/env data in the call that runs each command:
 
 ```bash
 git log --oneline -20 --grep="$topic"
@@ -127,7 +129,11 @@ gh pr list --search "$topic" --state all --limit 20
 gh issue list --search "$topic" --state all --limit 20
 ```
 
-Keep the topic and file path unchanged when passing them as arguments.
+Keep the topic and file path unchanged when passing them as arguments. Never paste a topic or file path inside double
+quotes in shell command text (where `$(...)`, backticks, or variable syntax would expand). When binding values in a
+shell or emitting concrete unrun commands, pass them as single-quoted literals — escaping each embedded `'` as `'\''` in
+a POSIX shell or `''` in PowerShell, and rejecting any `record_path` containing a newline per
+[Paths in commands](#paths-in-commands).
 
 ## Flow status exit codes
 
