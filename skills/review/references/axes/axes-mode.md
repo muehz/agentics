@@ -181,10 +181,12 @@ tally, and report `security run (full)` in `Lanes:`; if all 6 fail (or the fast-
 Security lane as `failed: <reason>`.
 
 **Unsettled candidates (for example score 50 in `--fast` Security).** Never stop empty at preflight or drop an unsettled
-candidate silently: emit the candidate's score (`50`), report the incomplete
-`0 Critical, 0 Important, 0 Minor; incomplete: 1 unsettled candidate, settle with full depth.` tally (scaling the count
-for multiple unsettled candidates), list the unsettled candidate in `Not read:` and the dropped count in `Filter:`, and
-include the limits pointer to full depth (`drop --fast`) without starting full depth unasked.
+candidate silently: emit the candidate's score (`50`), preserve the actual confirmed severity counts and append the
+incomplete marker
+(`<C> Critical, <I> Important, <M> Minor; incomplete: <U> unsettled candidate(s), settle with full depth.`—for example,
+`0 Critical, 0 Important, 0 Minor; incomplete: 1 unsettled candidate, settle with full depth.` when zero findings
+cleared 75 and 1 candidate is unsettled), list the unsettled candidate in `Not read:` and the dropped count in
+`Filter:`, and include the limits pointer to full depth (`drop --fast`) without starting full depth unasked.
 
 Put any run notes, limits, or unrun commands **above** the closing tally and `Lanes:` line (inside the relevant lane or
 before the summary). Close with a one-line tally per lane, counting open findings by shared severity. Informational

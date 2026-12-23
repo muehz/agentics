@@ -85,13 +85,14 @@ role an attacker needs sets the severity, not the score. Count what you drop; th
 
 A candidate that needs more than two more code files to settle (repository instructions and their references do not
 count toward the two) scores **50** and is named in the limits statement as unsettled, with full depth as the way to
-settle it. Do not start full depth unasked. Even when zero findings clear 75 (and even in a supplied-diff or tool-free
-run), still emit the candidate's score (`50`), report the incomplete
-`0 Critical, 0 Important, 0 Minor; incomplete: 1 unsettled candidate, settle with full depth.` tally (scaling the count
-for multiple unsettled candidates), name the unsettled candidate in `Not read:`, count it in `Filter:`, and keep the
-limits pointer to full depth (`drop --fast`). A caller that gives a verdict treats an incomplete lane as an open
-question, never as a clean result. A reader cannot tell a path split across helpers from a safe one, so a tally of zeros
-never stands alone.
+settle it. Do not start full depth unasked. Preserve the actual confirmed severity counts and append the incomplete
+marker (`{C} Critical, {I} Important, {M} Minor; incomplete: {U} unsettled candidate(s), settle with full depth.`)—even
+when zero findings clear 75 and even in a supplied-diff or tool-free run (for example,
+`0 Critical, 0 Important, 0 Minor; incomplete: 1 unsettled candidate, settle with full depth.` for 1 unsettled candidate
+with no confirmed findings), still emit the candidate's score (`50`), name the unsettled candidate in `Not read:`, count
+it in `Filter:`, and keep the limits pointer to full depth (`drop --fast`). A caller that gives a verdict treats an
+incomplete lane as an open question, never as a clean result. A reader cannot tell a path split across helpers from a
+safe one, so a tally of zeros never stands alone.
 
 ### Phase 4: Report
 
