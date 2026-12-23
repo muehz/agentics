@@ -33,12 +33,15 @@ For each fact the change's safety depends on, get it as far down the ladder belo
 where it stopped.
 
 1. **You said so.** Worthless on its own.
-2. **You pointed at the line.** A real `file:line`, a **supplied code snippet or diff read in this session**, or the
-   library's own source opened and read in this session counts as **step 2** (never step 1, and never step 4).
-    - When session context states a line or code fact as observed alongside a supplied snippet or diff, the **entire**
-      key safety fact ships at **step 2**—never split part of the key fact down to step 1.
-    - A fact recalled from training, however specific, is step 1 until you fetch the source and read it.
-    - A changelog you remember is not a source you consulted.
+2. **You pointed at the line.** A real `file:line`, a **supplied code snippet or diff read in this session**, an
+   observed `file:line`/code fact stated in session context, or the library's own source opened and read in this session
+   counts as **step 2** (never step 1, and never step 4).
+    - Assess each clause of a safety fact separately and cap the overall fact at its weakest supported step: when every
+      clause is backed by read code, a supplied snippet/diff, or an observed `file:line`/code fact stated in session
+      context, the whole key safety fact ships at **step 2**—do not downgrade a session-observed `file:line`/code fact
+      to step 1.
+    - Any clause backed only by an unread implementation, a fact recalled from training (however specific), or a
+      remembered changelog stays at **step 1** until you fetch the source and read it.
 3. **You walked the failure.** You showed step by step that the bad case can't reach.
 4. **You ran it.** A script or test that calls the real code and fails loud if you're wrong.
 5. **You reproduced it in the running app.**
@@ -137,10 +140,11 @@ Emit **all five literal headings** below in order, opening the writeup directly 
 about unread callers or unverified paths), and **every** cleared item:
 
 - **`## What it does`** — What changed, including the part that isn't obvious.
-- **`## The one fact`** — State the single safety fact the change depends on, state the exact ladder step reached (step
-  2 for read code, a supplied snippet, or observed lines stated in context—keeping the entire key fact at step 2 rather
-  than splitting part of it down to step 1; step 3 if failure path was walked; step 4 only after running code), and show
-  the proof output—or mark **unproven** (never `"Verified"` without a step-4 run).
+- **`## The one fact`** — State the single safety fact the change depends on, assess each clause separately, state the
+  weakest supported ladder step reached (step 2 when every clause is backed by read code, a supplied snippet/diff, or an
+  observed `file:line`/code fact stated in session context—do not downgrade a session-observed line/code fact to step 1;
+  step 1 if any clause rests on an unread implementation or memory; step 3 if the failure path was walked; step 4 only
+  after running code), and show the proof output—or mark **unproven** (never `"Verified"` without a step-4 run).
 - **`## Risks`** — Keep only the real risks. Every risk line (including unread-caller risks) MUST name: how it breaks,
   `file:line` (or what could not be read), explicit **likelihood**, **exactly one** of the four shared severities from
   [severity.md](../../../routing/references/contracts/severity.md) (`Critical`, `Important`, `Minor`, or
