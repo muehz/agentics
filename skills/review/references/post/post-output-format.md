@@ -59,9 +59,10 @@ and the code is fine". Build it from what reviewer #8 actually read and returned
 skipped, and the gaps it could not check. When base-revision guidance requested a security check that ran (or could not
 run under host permissions), or PR scanner checks were read via `gh pr checks`, name them and their states in that line.
 If Reviewer #8 failed (`failed: <reason>`), did not run (for example when tools were unavailable or no pass was
-dispatched), or returned no domain breakdown, emit one of these literal, placeholder-free fallbacks (never leave `{...}`
-or `<...>` placeholders, never claim a reviewer or domain ran when none was dispatched, and never explain missing data
-or environment limits inside the comment body—put failure reasons and diagnostics in the run's local report):
+dispatched), or ran without returning a domain breakdown, emit the matching literal, placeholder-free fallback below
+(never leave `{...}` or `<...>` placeholders, never claim a reviewer or domain ran when none was dispatched, never say a
+dispatched reviewer did not run when its coverage is simply unknown, and never explain missing data or environment
+limits inside the comment body—put failure reasons and diagnostics in the run's local report):
 
 When Reviewer #8 failed:
 
@@ -69,20 +70,32 @@ When Reviewer #8 failed:
 Security coverage: security reviewer failed; no security domains were read. This review does not establish that the diff is secure.
 ```
 
-When Reviewer #8 did not run or returned no domain breakdown (issues format):
+When Reviewer #8 did not run (issues format):
 
 ```text
 Security coverage: security reviewer did not run; no security domains were read. This review does not establish that the diff is secure.
 ```
 
-When Reviewer #8 did not run or returned no domain breakdown (no-issues format):
+When Reviewer #8 did not run (no-issues format):
 
 ```text
 Security coverage: security reviewer did not run; no security domains were read. A clean review is not a finding that the diff is secure.
 ```
 
-Never omit the line when #8 failed or did not run, and **never claim an unread file or unread security domain was
-read**.
+When Reviewer #8 ran but returned no domain breakdown (issues format):
+
+```text
+Security coverage: security reviewer returned no domain breakdown; security domain coverage is unknown. This review does not establish that the diff is secure.
+```
+
+When Reviewer #8 ran but returned no domain breakdown (no-issues format):
+
+```text
+Security coverage: security reviewer returned no domain breakdown; security domain coverage is unknown. A clean review is not a finding that the diff is secure.
+```
+
+Never omit the line when #8 failed, did not run, or returned no breakdown, and **never claim an unread file or unread
+security domain was read**.
 
 Never write "no security issues found". Never render a clean security result as `Pass`, `Clean`, or `Secure`.
 
@@ -108,18 +121,21 @@ The pipeline uses this format when it updates its own earlier comment for a head
 the base revision's guidance asks for an empty-result report. Always emit the complete placeholder-free body (zero
 `{...}` or `<...>` placeholders, including `<!-- agentics:review:post -->`, `<!-- agentics:head:{full_head_sha} -->`,
 truthful `Read for:` and `Security coverage:` lines, and footer) together with the exact `PATCH` update command when
-updating an earlier owned comment (and no pre-post confirmation question under Posting row 1). For `Read for:`, list
-only passes that actually ran; when passes did not run or returned no breakdown, use a literal placeholder-free fallback
-such as:
+updating an earlier owned comment (and no pre-post confirmation question under Posting row 1) when the full head OID and
+owned comment ID are known; otherwise follow the missing-metadata local-draft fallback in
+[post-pipeline.md](post-pipeline.md). For `Read for:`, list only passes that actually ran; when no automated passes ran,
+use a literal placeholder-free fallback such as:
 
 ```text
 Read for: supplied PR context only; no automated review passes ran.
 ```
 
 (or `Read for: base-revision guidance and supplied diff only; no automated review subagents ran.` when base guidance was
-read directly without subagents). Never claim a reviewer ran when none was dispatched, and never explain missing data or
-tool limits inside the comment body (report those locally). Otherwise, with nothing to report and no earlier comment,
-nothing posts. State a clean result as an outcome, never as a verdict.
+read directly without subagents). When automated passes ran without returning a per-pass breakdown, use
+`Read for: automated review passes (per-pass breakdown not reported).` instead of claiming no passes ran. Never claim a
+reviewer ran when none was dispatched, and never explain missing data or tool limits inside the comment body (report
+those locally). Otherwise, with nothing to report and no earlier comment, nothing posts. State a clean result as an
+outcome, never as a verdict.
 
 ## Idempotent posting
 

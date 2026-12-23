@@ -29,11 +29,16 @@ this full pipeline rather than pasting local buckets:
   `ceil(N / 20)` (for non-security merged issues and #8 security candidates—always stating planned and actual counts
   even when nothing dispatched, never 1 scorer per candidate).
 - Score **every** finding against the five anchors (`0, 25, 50, 75, 100`) before it enters the comment.
-- Emit the complete placeholder-free post-format comment body (zero `<...>` or `{...}` placeholders; never claiming a
-  reviewer ran when none was dispatched; never explaining missing data inside the comment body) with truthful literal
-  fallbacks for `Read for:` and `Security coverage:` (see [post-output-format.md](post-output-format.md)), or the
-  complete placeholder-free no-issues update body (`<!-- agentics:review:post -->`,
-  `<!-- agentics:head:{full_head_sha} -->`, and exact `PATCH` update command).
+- When full 40-char head/base OIDs (and, for updates, the owned comment ID) are available, emit the complete
+  placeholder-free post-format comment body (zero `<...>` or `{...}` placeholders; never claiming a reviewer ran when
+  none was dispatched; never explaining missing data inside the comment body) with truthful literal fallbacks for
+  `Read for:` and `Security coverage:` (see [post-output-format.md](post-output-format.md)), or the complete
+  placeholder-free no-issues update body (`<!-- agentics:review:post -->`, `<!-- agentics:head:{full_head_sha} -->`, and
+  exact `PATCH` update command). If required head/base OIDs or the owned comment ID are missing and cannot be fetched in
+  this environment, do **not** invent SHAs/IDs or emit placeholders in a ready-to-post body: emit the unrun `gh pr view`
+  / `gh api` lookup commands marked `not run`, deliver the review text as a local draft, and note outside the draft
+  which real OIDs or comment ID are needed before constructing final head markers, full-SHA permalinks, and `PATCH`
+  update commands.
 - Under Posting row 1, ask **no** pre-post confirmation question (`"Confirm wording"`, `"Decide before posting"`, etc.).
 - Label supplied facts as supplied and mark unexecuted commands, reviewers, or posts honestly as `not run` /
   `not posted` until the API call actually executes—never claim an unrun command `"ran and failed"` or `"Posted"`.
