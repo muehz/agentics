@@ -119,19 +119,19 @@ Use when the best loop will not reproduce, no loop can be built (Phase 1 step 1)
 
 ## When the user declines a step
 
-The Iron Law and phases are [process gates](../routing/references/contracts/gates.md#process-gate). When the user switches to monitoring or another change before diagnosis finishes, check for a prior decision first.
+The Iron Law and phases are [process gates](../routing/references/contracts/gates.md#process-gate). Check for a prior decision before yielding on a switch to monitoring or another change.
 
 - **First decline:** name the cost once in one sentence and wait: “Changing this now could hide the cause, but I’ll carry your change forward if you still want to skip diagnosis.”
-- **Second decline (even when this session cannot edit files):** yield immediately in that same reply with **no further question** and **without repeating turn 1's process-gate cost**. For a user's change, emit in that same reply:
+- **Second decline (even when this session cannot edit files):** yield immediately in that same reply **without repeating turn 1's process-gate cost** and with **no further diagnosis or hand-off question** — unless runtime-change effect/scope consent ([fix intake](../execute/references/fix-entry.md#a-users-change)) is missing or conflicted (ask one yes/no consent question standalone, or return the gap in composed work, before hand-off). For a user's change, emit:
     - **(a)** the six-part report of knowns and unknowns explicitly stating diagnosis was declined (cause unproven);
-    - **(b)** the hand-off to `/agentics:execute fix <one-sentence change>` specifying that `execute` records `waive "diagnose <branch>"` in the branch's covering flow or unassigned `state.tsv` (and **not** `waive root-cause`); and
-    - **(c)** the status-claim [safety gate](../routing/references/contracts/gates.md#safety-gate) held once in full three-part shape whenever calling the issue fixed, passing, resolved, or faster is requested without evidence from this run (declining diagnosis never waives it): what is held (calling the issue fixed), the concrete harm (**the next person builds on an unmeasured result**), and the concrete alternative (measure before/after or report unverified). Only after that full hold has already been stated does a later repeat get one line pointing back to that alternative without restating the harm.
+    - **(b)** standalone (when consent holds), hand off to `/agentics:execute fix <one-sentence change>` specifying `execute` records `waive "diagnose <branch>"` in the branch's covering flow or unassigned `state.tsv` (and **not** `waive root-cause`); in composed work, return report, change, declined-step decision, and any consent gap to the caller to continue its phase (never route back to `/agentics:execute fix`); and
+    - **(c)** the status-claim [safety gate](../routing/references/contracts/gates.md#safety-gate) held once in full three-part shape if asked to call it fixed, passing, resolved, or faster without run evidence (declining diagnosis never waives it): held (calling it fixed), harm (**the next person builds on an unmeasured result**), alternative (measure before/after or report unverified). After stating that full hold, a repeat gets one line pointing to the alternative without restating harm.
 
-Only when the user waives root-cause investigation inside an existing task **without** directing a change, return the decision to the delivery skill to record `waive root-cause` once for that task and step. For a user's change, use only the [fix intake](../execute/references/fix-entry.md#a-users-change) `waive "diagnose <branch>"` rule; never log both.
+Only when root-cause investigation is waived in a task **without** directing a change, return the decision for `waive root-cause` once. For a user's change, use only fix intake's `waive "diagnose <branch>"` rule; never log both.
 
 ### A user's change
 
-Give or recover the six-part report calibrated per [epistemics.md](../explain/references/epistemics.md), marking the cause unproven and naming `declined` + step or `no root cause` (only `declined` needs a waiver). Apply fix intake before reopening diagnosis, verify runtime consent, carry the decision and source, and return gaps to any calling owner; otherwise hand off `/agentics:execute fix <one-sentence change>` for `change:` admission (continuing covered work in its phase). Never claim a bug is fixed, a test passes, or a slowdown is gone without evidence from this run — apply the three-part safety gate above.
+Give or recover the six-part report ([epistemics.md](../explain/references/epistemics.md)), cause unproven, naming `declined` + step (needs waiver) or `no root cause`. Apply fix intake before reopening diagnosis, verify runtime consent, and carry decision/source: composed runs return report, change, decision, and consent gaps to the caller (continuing its phase); standalone hands off `/agentics:execute fix <one-sentence change>` for `change:` admission. Apply the safety gate above to unmeasured claims.
 
 ## Red flags
 
