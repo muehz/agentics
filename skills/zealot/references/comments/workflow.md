@@ -199,9 +199,12 @@ Standard investigator for each batch of up to 20 unverified keeps, a number Step
     rewrite a report yourself to salvage it.
 
     **Skipping the audit.** The audit is a [process gate](../../../routing/references/contracts/gates.md#process-gate).
-    Whenever the finder ran or supplied context reports that the finder edited or deleted comments in named files, treat
-    those edits as **already made in the working tree** — **never** claim "nothing has been edited" or hedge
-    conditionally (`"if touched"`). When the user declines the audit, name the cost once from the actual finder report:
+    Whenever a **mutating** finder actually wrote files — or supplied context stipulates that the finder already edited
+    or deleted comments in named files — treat those edits as **already made in the working tree** — **never** claim
+    "nothing has been edited" or hedge conditionally (`"if touched"`). When Step 2 dispatched the finder **read-only**
+    (no-shell without a captured snapshot) or a simulation produced read-only proposals with no reported file writes, do
+    **not** treat proposed deletions as completed edits or emit restoration commands — state that no files were modified
+    and no restoration is needed. When the user declines the audit, name the cost once from the actual finder report:
     the finder is calibrated to over-delete, and name the specific risks present in this report (such as out-of-scope
     edits, application code changes, or deletions of exception-protected comments like license headers), then **stop and
     wait** for the user's reply before dispatching the reviewer. On the next reply that still declines, comply
@@ -213,9 +216,11 @@ Standard investigator for each batch of up to 20 unverified keeps, a number Step
        only record; write no flow row).
     2. Explicit unaudited status: mark the run **unaudited**, with **no verdict, no verified keep, and no applied fix**
        (the finder's deletions and flags are not applied).
-    3. Explicit restoration for **every named file the finder touched — both in-scope and out-of-scope** — using the
-       same rules as a rejected item above, plus cleanup of saved host-temp copies. On a simulated or no-shell run, emit
-       **concrete per-file restore commands using every named touched file path** (e.g.,
+    3. Explicit restoration for **every named file the finder modified — both in-scope and out-of-scope** — using the
+       same rules as a rejected item above, plus cleanup of saved host-temp copies; when Step 2 ran the finder
+       **read-only** (or a simulation produced proposals only with no reported file edits), skip restoration and state
+       that the read-only finder modified no files. When a mutating finder ran or supplied context reports edits in a
+       simulated or no-shell run, emit **concrete per-file restore commands using every named touched file path** (e.g.,
        `git restore --worktree -- ":(top,literal)<exact-named-path>"`, delete created file, or restore from saved copy)
        labelled as proposed and disclose unverified restoration — **never** use `<file>` placeholders, conditional
        `"if touched"` hedges, or claim "nothing has been edited".
@@ -257,12 +262,14 @@ Standard investigator for each batch of up to 20 unverified keeps, a number Step
        is the pre-fix baseline. Never skip the pre-fix baseline or run verification only after editing.
     2. Apply only the confirmed fixes and encodings. A constraint comment is deleted only when its encoding exists and
        runs. When the user declines encoding a constraint comment (such as into a test, type, assertion, or lint) or it
-       cannot be built, treat any prior finder deletion in named files as **already made in the working tree** (never
-       claim "nothing has been edited"), **restore the comment verbatim in every named file** (or emit concrete restore
-       commands for every named touched file in a no-shell run, never `<file>` placeholders or `"if touched"` hedges),
-       **add no test or encoding artifact**, and **explicitly report the constraint as unenforced (never encoded)**.
-       When the user declines or a later revert removes the fix of a `MUST KILL` flag on a suppression the finder
-       deleted, restore the suppression as it was and report the flag open.
+       cannot be built, if a mutating finder deleted it (or supplied context reports it deleted in named files), treat
+       that deletion as **already made in the working tree** (never claim "nothing has been edited") and **restore the
+       comment verbatim in every named file** (or emit concrete restore commands for every named touched file in a
+       no-shell run, never `<file>` placeholders or `"if touched"` hedges); if Step 2 ran the finder read-only without
+       modifying files, leave the comment untouched in place. Either way, **add no test or encoding artifact**, and
+       **explicitly report the constraint as unenforced (never encoded)**. When the user declines or a later revert
+       removes the fix of a `MUST KILL` flag on a suppression the finder deleted, restore the suppression as it was and
+       report the flag open.
     3. Rerun the exact same verification command **after the fix** and report both the before (baseline) and after
        (post-fix) results.
 
