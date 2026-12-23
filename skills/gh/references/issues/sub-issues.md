@@ -80,7 +80,7 @@ No MCP tool creates an issue as a sub-issue directly. Use the workflow above or 
 **List sub-issues:**
 
 ```bash
-gh api repos/{owner}/{repo}/issues/{issue_number}/sub_issues --paginate --slurp --jq '[.[][]]'
+gh api repos/{owner}/{repo}/issues/{issue_number}/sub_issues --paginate --jq '.[]'
 ```
 
 **Get parent issue:**

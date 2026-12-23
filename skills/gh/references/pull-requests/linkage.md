@@ -166,11 +166,11 @@ Establish parentage rather than infer it from titles. A candidate that has sub-i
 before counting or listing remaining open sub-issues):
 
 ```bash
-gh api repos/{owner}/{repo}/issues/<N>/sub_issues --paginate --slurp --jq '[.[][] | {number, title, state}]'
+gh api repos/{owner}/{repo}/issues/<N>/sub_issues --paginate --jq '.[] | {number, title, state}'
 ```
 
 ```powershell
-gh api repos/{owner}/{repo}/issues/<N>/sub_issues --paginate --slurp --jq '[.[][] | {number, title, state}]'
+gh api repos/{owner}/{repo}/issues/<N>/sub_issues --paginate --jq '.[] | {number, title, state}'
 ```
 
 A non-empty list means parent, so use a plain mention. Inspecting sub-issues establishes parentage only and never turns
