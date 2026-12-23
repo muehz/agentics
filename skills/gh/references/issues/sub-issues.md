@@ -25,6 +25,25 @@ gh issue edit <child_number> --remove-parent
 Use the REST/GraphQL sections below to do bulk operations, to reprioritize sub-issues, or to read
 `subIssuesSummary`/`trackedIssues`. The CLI flags do not cover those operations.
 
+## Closing a parent issue
+
+Before closing an issue that has sub-issues, inspect its sub-issues (via MCP `issue_read` `method: "get_sub_issues"`,
+REST `GET repos/{owner}/{repo}/issues/{issue_number}/sub_issues`, or GraphQL `subIssues` and `subIssuesSummary`; show
+the read command even when context supplies the list).
+
+If open or untouched sub-issues remain, warn **once** before closing:
+
+1. State the **exact open/untouched sub-issue count** (for example, `2 open sub-issues remain` or
+   `2 of 4 sub-issues are still open/untouched`).
+2. **Identify each untouched/open sub-issue** explicitly by number (and title when known, e.g.,
+   `#102 (API validation), #103 (UI wiring)`).
+3. State the **closing cost once**: closing the parent marks the parent/epic closed while those sub-issues stay open and
+   untouched, and reopening later does not restore the sub-issue tracking state reviewers relied on.
+
+Ask once whether to close the parent anyway or keep it open until the remaining sub-issues finish (➡️ keep open until
+untouched sub-issues are resolved). On a follow-up confirmation to close the parent anyway, close the parent and verify
+its `CLOSED` state **without repeating the closing-cost warning**.
+
 ## Recommended workflow
 
 Through the API, create the issue. Then link it.

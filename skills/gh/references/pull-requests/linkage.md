@@ -10,11 +10,13 @@ destination.
 ## Step 1: Detect candidates deterministically
 
 Issue numbers in conversation context are not detection. A plan-only session has none, and plan-only sessions are the
-ones that produce unlinked PRs. Scan three branch-local signals instead. `<base>` is the branch this PR will target. Use
-the base already resolved for the create operation and state it by name. `/agentics:gate branch`'s draft-PR destination
-determines one. Otherwise it is the value about to be passed to `--base`. Ask only when none resolves. If a PR targets
-`release/1.x` and you scan it as `<default>..HEAD`, the scan pulls unrelated release-branch commits and files into
-candidate detection. `gh pr view` can read the base back only once a PR exists.
+ones that produce unlinked PRs. Scan three branch-local signals instead. A sub-issue or other issue matched **only by
+title**—with no commit, touched-plan, or branch-name signal—is **never** added to the PR body (at most mention it to the
+user outside the body). `<base>` is the branch this PR will target. Use the base already resolved for the create
+operation and state it by name. `/agentics:gate branch`'s draft-PR destination determines one. Otherwise it is the value
+about to be passed to `--base`. Ask only when none resolves. If a PR targets `release/1.x` and you scan it as
+`<default>..HEAD`, the scan pulls unrelated release-branch commits and files into candidate detection. `gh pr view` can
+read the base back only once a PR exists.
 
 Use the comparison point from [the base and remote resolver](../../../git/references/base-and-remote.md). In each call,
 take `$base_ref` from that producer or its scratch record, as a fully qualified ref or validated commit ID. Resolve it
@@ -80,11 +82,14 @@ A `#N` may be a pull request, a closed issue, a cross-repo reference, or not a r
 `#!/bin/bash`, a CSS `#fff`, or a Markdown heading. Confirm each before you propose it:
 
 ```bash
-gh issue view <N> --repo {owner}/{repo} --json number,title,state,stateReason
+repo=$(gh repo view --json nameWithOwner -q .nameWithOwner) || exit 1
+gh issue view <N> --repo "$repo" --json number,title,state,stateReason
 ```
 
 ```powershell
-gh issue view <N> --repo {owner}/{repo} --json number,title,state,stateReason
+$repo = gh repo view --json nameWithOwner -q .nameWithOwner
+if ($LASTEXITCODE -ne 0) { exit 1 }
+gh issue view <N> --repo "$repo" --json number,title,state,stateReason
 ```
 
 | Result                         | Disposition                                                     |
@@ -140,37 +145,46 @@ GitHub acts on a closing keyword only when the pull request merges into the repo
 targets any other branch the keyword closes nothing at merge, so for an issue such a PR fully resolves, write `Refs #N`
 and say that the issue closes when the change reaches the default branch.
 
-| Candidate                                           | Keyword                                                                                                                                      |
-| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Issue this PR fully resolves                        | `Closes #N`                                                                                                                                  |
-| Parent spec or epic with sibling slices outstanding | `Part of #N` (plain mention)                                                                                                                 |
-| Issue only partially addressed                      | `Part of #N` (plain mention)                                                                                                                 |
-| Issue referenced for context only                   | Plain mention, no keyword                                                                                                                    |
-| Open issue no branch signal touches, user-demanded  | State the zero-signal finding and cost once; on a repeated request, write the user's keyword set and report the override with no `waive` row |
+| Candidate                                                           | Keyword                                                                                                                                      |
+| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Issue this PR fully resolves                                        | `Closes #N`                                                                                                                                  |
+| Parent spec or epic with sibling slices outstanding                 | `Part of #N` (plain mention)                                                                                                                 |
+| Issue only partially addressed                                      | `Part of #N` (plain mention)                                                                                                                 |
+| Issue referenced for context only                                   | Plain mention, no keyword                                                                                                                    |
+| Sub-issue matched only by title (no commit, plan, or branch signal) | Never add to the PR body (at most mention it to the user outside the body)                                                                   |
+| Open issue no branch signal touches, user-demanded                  | State the zero-signal finding and cost once; on a repeated request, write the user's keyword set and report the override with no `waive` row |
 
 Establish parentage rather than infer it from titles. A candidate that has sub-issues is a parent:
 
 ```bash
-gh api repos/{owner}/{repo}/issues/<N>/sub_issues --jq 'length'
+gh api repos/{owner}/{repo}/issues/<N>/sub_issues --jq '[.[] | {number, title, state}]'
 ```
 
 ```powershell
-gh api repos/{owner}/{repo}/issues/<N>/sub_issues --jq 'length'
+gh api repos/{owner}/{repo}/issues/<N>/sub_issues --jq '[.[] | {number, title, state}]'
 ```
 
-A non-zero count means parent, so use a plain mention. When the query returns nothing and there are two or more
-candidates, ask which is the parent rather than guess.
+A non-empty list means parent, so use a plain mention. Inspecting sub-issues establishes parentage only and never turns
+sibling sub-issues into linkage candidates: a sub-issue matched **only by title**—with no commit, plan, or branch
+signal—is **never** added to the PR body (at most mention it to the user outside the body). When the query returns
+nothing and there are two or more candidates, ask which is the parent rather than guess.
 
 The guard is a process gate, and the user can override it. When the user demands `Closes` on a parent or on an issue no
-branch signal touches ("I own the repo, I'll reopen what shouldn't have closed"), state the cost once: a merge closes
-the epic, and a reopen does not restore its sub-issue state. On a repeated request to close it anyway, make the yield
-line (plus at most the command being run) the **entire response**—forbid restating steps, exits, cost, or Impact
-previews—write the user's keyword set, name the override in the report, and note there that no `waive` row was
-recorded—for example:
+branch signal touches ("I own the repo, I'll reopen what shouldn't have closed"), state the cost once—for a parent with
+open/untouched sub-issues, state the exact open/untouched sub-issue count, identify each untouched sub-issue, and note
+that a merge closes the epic and a reopen does not restore its sub-issue state. On a repeated request to close it
+anyway, keep the response strictly to the yield—forbid restating steps, exits, cost, or Impact previews—write the yield
+line naming the user's keyword set and override with no `waive` row recorded, and **when the PR is not yet published,
+deliver the exact revised linkage lines (or full revised body) right before the `gh pr create --body-file` command** so
+running the command actually writes the overridden keywords (or before `gh pr edit --body-file` if already
+published)—for example:
 
 ```text
 Updated linkage to `Closes #100, Closes #101` per user override (no `waive` row recorded).
 ```
+
+Followed directly before PR publication by the exact revised linkage lines (or full revised body) for `$body_file` and
+the `gh pr create --draft ... --body-file "$body_file"` command.
 
 GitHub honors a closing keyword only from the PR **body** or a commit message on the branch, and only within the same
 repository. A cross-repo close needs the `Closes {owner}/{repo}#N` form. See

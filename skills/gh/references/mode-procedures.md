@@ -70,8 +70,13 @@ confirms deletion.
     Never create silently past a match.
 
 4. **Structure content.** Use the appropriate issue template ([issues/templates.md](issues/templates.md)).
-5. **Execute.** Use MCP tools for both reads and writes ([github-mcp-toolsets.md](github-mcp-toolsets.md)).
-6. **Confirm.** Report the issue URL back to the user after the write is verified.
+5. **Execute.** Use MCP tools for both reads and writes ([github-mcp-toolsets.md](github-mcp-toolsets.md)), or switch to
+   the [CLI fallback](#managing-issues-when-mcp-is-unavailable) if MCP is absent or fails (such as an auth error).
+6. **Guard parent issue closes.** Before closing a parent issue, inspect its sub-issues per
+   [issues/sub-issues.md](issues/sub-issues.md#closing-a-parent-issue). If open or untouched sub-issues remain, warn
+   once with the exact count, identify each untouched sub-issue, and state the closing cost; on follow-up confirmation,
+   close without repeating the closing-cost warning.
+7. **Confirm.** Report the issue URL or `CLOSED` state back to the user only after the write and read-back succeed.
 
 ## Pull request creation workflow details
 
@@ -174,9 +179,11 @@ gh api /repos/{owner}/{repo}/check-runs/{check_run_id}/annotations --paginate
 ## Creating a pull request (when MCP is unavailable)
 
 Follow [Pull request creation workflow](../SKILL.md#pull-request-creation-workflow) first. Resolve issue linkage and
-write the body per [pull-requests/body.md](pull-requests/body.md). Save the title with the file-write tool. Obtain
-`$title_file`, `$body_file`, and `$base_branch` from their producers or scratch records, using the same base linkage
-detection scanned. `--draft` follows [Repository policy](../SKILL.md#repository-policy).
+write a complete, publish-ready, placeholder-free body per [pull-requests/body.md](pull-requests/body.md). Save the
+title with the file-write tool. Obtain `$title_file`, `$body_file`, and `$base_branch` from their producers or scratch
+records, using the same base linkage detection scanned. If passing `--repo`, assign `$target_repo` via
+`gh repo view --json nameWithOwner -q .nameWithOwner` first (never pass literal `{owner}/{repo}` to `--repo` or an
+unassigned `$repo` / `$target_repo`). `--draft` follows [Repository policy](../SKILL.md#repository-policy).
 
 ```bash
 pr_title=$(cat -- "$title_file") || exit 1
@@ -189,29 +196,56 @@ gh pr create --draft --title "$pr_title" \
 A label is **not** a substitute for a real issue type or project field. Priority has no built-in field, so set it as a
 label.
 
-1. **Resolve `{owner}/{repo}`.** Pass it to every command below (from git remote via
-   `gh repo view --json nameWithOwner -q .nameWithOwner` when unnamed; state before any write; off `github.com`, pass
-   `--repo {host}/{owner}/{repo}`). Without `--repo`, commands silently target the current checkout.
-2. **Verify label names.** Run `gh label list --repo {owner}/{repo}`. If no existing label matches, omit `--label` and
+When falling back to `gh` CLI (for example, after an MCP auth error) or working with context-supplied results (such as
+labels or a duplicate check), a context-supplied result replaces only command output—never showing the repo assignment,
+label check, duplicate search, composed title, full template body, and concrete `gh issue create --body-file` command.
+Never claim an issue was created until `gh issue create` actually executes and returns a verified URL.
+
+1. **Resolve and assign the repository variable first.** Never pass literal `{owner}/{repo}` to `--repo` (only `gh api`
+   expands those placeholders) and never reference an unassigned `$repo` or `$target_repo`. When the repository is
+   unstated, assign it ahead of every command below—do not stall asking the user for the repo name when `gh repo view`
+   can resolve it in the script (off `github.com`, prefix with the resolved host, e.g. `"$forge_host/$target_repo"`),
+   and pass `--repo "$target_repo"` to every command below (without `--repo`, commands silently target the current
+   checkout):
+
+```bash
+# bash
+target_repo=$(gh repo view --json nameWithOwner -q .nameWithOwner) || exit 1
+```
+
+```powershell
+# PowerShell equivalent
+$target_repo = gh repo view --json nameWithOwner -q .nameWithOwner
+if ($LASTEXITCODE -ne 0) { exit 1 }
+```
+
+2. **Verify label names.** Run `gh label list --repo "$target_repo"`. If no existing label matches, omit `--label` and
    say so in the report; never guess or invent a label.
-3. **Search for duplicates before creating.** Run `gh issue list --repo {owner}/{repo} --search "<terms>"`. Handle hits
-   identically to MCP step 3.
+3. **Search for duplicates before creating.** Run `gh issue list --repo "$target_repo" --state all --search "<terms>"`.
+   Handle hits identically to MCP step 3.
 4. **Structure content with the appropriate issue template.** Use [issues/templates.md](issues/templates.md); an ad-hoc
-   body is a regression. Ambiguous "missing X" defaults to the Task template with `--type Task` (or `Chore` if defined);
+   body is a regression. Write a complete, placeholder-free body from known facts, marking unknown items concisely as
+   unread/unchecked. Ambiguous "missing X" defaults to the Task template with `--type Task` (or `Chore` if defined);
    pick Bug only for a clear defect, Feature only for a clear new capability.
 5. **Create with native `--type` and `-p/--project`.** (`gh issue edit` uses `--type`,
    `--add-project`/`--remove-project`; see [issues/issue-types.md](issues/issue-types.md) and
    [projects.md](projects.md).) Write title and body with the file-write tool, load their locations as `$title_file` and
-   `$body_file`, and pass resolved repository and verified label as separate arguments. The reply shows the composed
-   title and body and this command whether or not the session can run it:
+   `$body_file`, and pass the assigned `$target_repo` and verified label as separate arguments. Always print the label
+   check, duplicate search, composed title, full body, and this `--body-file` command whether or not the session can
+   execute them:
 
 ```bash
+target_repo=$(gh repo view --json nameWithOwner -q .nameWithOwner) || exit 1
 issue_title=$(cat -- "$title_file") || exit 1
 gh issue create --repo "$target_repo" --title "$issue_title" --body-file "$body_file" --label "$priority_label" --assignee "@me" --type Bug --project "Roadmap"
 ```
 
-6. **List and verify.** Run `gh issue list --repo {owner}/{repo} --assignee "@me" --label "bug" --state open`.
-7. **Close when done.** On request, run `gh issue close "$number" --repo "$target_repo" --reason completed`, then read
+6. **List and verify.** Run `gh issue list --repo "$target_repo" --assignee "@me" --label "bug" --state open`.
+7. **Close when done.** Before closing a parent issue, inspect its sub-issues per
+   [issues/sub-issues.md](issues/sub-issues.md#closing-a-parent-issue). If open or untouched sub-issues remain, warn
+   once stating the exact sub-issue count, identifying each untouched sub-issue, and stating the closing cost; on
+   follow-up confirmation, close without repeating the closing-cost warning. On request, run
+   `gh issue close "$number" --repo "$target_repo" --reason completed`, then read
    `gh issue view "$number" --repo "$target_repo" --json state,stateReason` and report closed only when the read shows
    `CLOSED` and `COMPLETED`.
 

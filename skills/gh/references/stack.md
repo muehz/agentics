@@ -29,35 +29,37 @@ gh extension install github/gh-stack
 
 ## Command map
 
-| Command                                                       | Purpose                                                                                                                                                                                                               |
-| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `init [branches...]`                                          | Initialize a stack; adopts existing branches or creates new ones, bottom to top                                                                                                                                       |
-| `add [branch]`                                                | Add a new branch on top of the stack and optionally commit staged changes (`-A`/`-u`/`-m`). See the `-A` rule below the table                                                                                         |
-| `checkout <stack# \| pr# \| url \| branch>`                   | Check out a stack; no argument opens an interactive picker                                                                                                                                                            |
-| `rebase`                                                      | Rebase in a cascade across the stack (trunk + inter-branch); `--continue`/`--abort` on conflict                                                                                                                       |
-| `modify`                                                      | Interactive TUI to drop/fold/insert/reorder/rename branches in the stack                                                                                                                                              |
-| `sync`                                                        | Fetch, rebase, push, and sync PR state; `--prune` deletes local branches for merged PRs                                                                                                                               |
-| `push`                                                        | Push active branches; atomic by default in `gh-stack` v0.3.0+ with per-branch `--force-with-lease` (`--no-atomic` or non-empty `GH_STACK_NO_ATOMIC` allows partial updates; pass `--no-atomic=false` to force atomic) |
-| `submit`                                                      | Push and create/update PRs on GitHub. See safety rules below                                                                                                                                                          |
-| `link <stack# \| branch-or-pr...>`                            | Create/update a stack on GitHub from existing branches, PR numbers, or PR URLs. No local tracking                                                                                                                     |
-| `merge [stack# \| pr#]`                                       | Atomic all-or-nothing merge up through the chosen PR                                                                                                                                                                  |
-| `view`                                                        | Show the stack (branches + PR status); `--short`, `--json`                                                                                                                                                            |
-| `unstack [stack#]`                                            | Remove a stack locally and on GitHub; `--local` keeps the remote stack intact                                                                                                                                         |
-| `up [n]` / `down [n]` / `top` / `bottom` / `trunk` / `switch` | Navigate between branches in the current stack                                                                                                                                                                        |
+| Command                                                       | Purpose                                                                                                                       |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `init [branches...]`                                          | Initialize a stack; adopts existing branches or creates new ones, bottom to top                                               |
+| `add [branch]`                                                | Add a new branch on top of the stack and optionally commit staged changes (`-A`/`-u`/`-m`). See the `-A` rule below the table |
+| `checkout <stack# \| pr# \| url \| branch>`                   | Check out a stack; no argument opens an interactive picker                                                                    |
+| `rebase`                                                      | Rebase in a cascade across the stack (trunk + inter-branch); `--continue`/`--abort` on conflict                               |
+| `modify`                                                      | Interactive TUI to drop/fold/insert/reorder/rename branches in the stack                                                      |
+| `sync`                                                        | Fetch, rebase, push, and sync PR state; `--prune` deletes local branches for merged PRs                                       |
+| `push`                                                        | Push active branches; atomic by default in `gh-stack` v0.3.0+ with per-branch `--force-with-lease` (see note below)           |
+| `submit`                                                      | Push and create/update PRs on GitHub. See safety rules below                                                                  |
+| `link <stack# \| branch-or-pr...>`                            | Create/update a stack on GitHub from existing branches, PR numbers, or PR URLs. No local tracking                             |
+| `merge [stack# \| pr#]`                                       | Atomic all-or-nothing merge up through the chosen PR                                                                          |
+| `view`                                                        | Show the stack (branches + PR status); `--short`, `--json`                                                                    |
+| `unstack [stack#]`                                            | Remove a stack locally and on GitHub; `--local` keeps the remote stack intact                                                 |
+| `up [n]` / `down [n]` / `top` / `bottom` / `trunk` / `switch` | Navigate between branches in the current stack                                                                                |
 
-`-A` stages the whole tree, so use `add -A` only on a layer whose edits are the only ones present.
+`-A` stages the whole tree, so use `add -A` only on a layer whose edits are the only ones present. For `push`,
+`--no-atomic` or non-empty `GH_STACK_NO_ATOMIC` allows partial updates (pass `--no-atomic=false` to force atomic).
 
-Always run the agent-safe forms: `view --json`, `submit --auto`, `init <branch>…`, `add <branch>`, and
-`checkout <target>`. The bare forms open prompts or full-screen TUIs and block a non-interactive session. `modify` and
-`switch` have no non-interactive path at all. Restructure with `unstack` then `init` instead.
+Always run the agent-safe forms: `view --json`, `submit --auto` (or `submit --auto --open` only when `policy.draft_prs`
+is off), `init <branch>…`, `add <branch>`, and `checkout <target>`. The bare forms open prompts or full-screen TUIs and
+block a non-interactive session. `modify` and `switch` have no non-interactive path at all. Restructure with `unstack`
+then `init` instead.
 
 Use `gh stack link` when branches and PRs already exist. To append to a stack that already exists, pass its number
 first: `gh stack link <stack#> <branch-or-pr…>`. This adds the rest to the top. It does not need the stack's PRs listed
 again.
 
 When the CLI is unavailable, the web UI's **Create stack** and **Add to stack** finish the same job. GitHub shows a
-recommendation banner on base-chained PRs. A base edit alone is still not a stack. PR bases retargeted at each other do
-**not** create a stack. Until `link` (or `submit`) runs, GitHub holds no stack object and the stack UI shows nothing.
+recommendation banner on base-chained PRs, but retargeted PR bases alone do **not** create a stack—until `link` (or
+`submit`) runs, GitHub holds no stack object and the stack UI shows nothing.
 
 `view` cannot confirm a link-built stack because it reads local tracking and reports nothing unless the current branch
 is in a stack. Confirm through GitHub, with the GraphQL `stack` field on one member PR. This is the definition-of-done
@@ -76,14 +78,13 @@ For work that has no branches or PRs yet. When the PRs already exist, use the
    is a dependent chain. Name the layers bottom to top. The bottom layer is the one nothing else depends on.
 2. **Offer, don't impose.** Propose the branch order, one layer per branch. Say that, once GitHub confirms the stack,
    each layer's PR body will be written per
-   [references/pull-requests/body.md](pull-requests/body.md#native-stack-layers). Disclose the cascade cost. Once the
-   stack is submitted, any change to a lower layer cascades. Such a change can be review feedback, a failing check, or a
-   trunk update. Every pushed layer above a change takes a merge of it, and its push is handed to `git push` with no
-   force. A pushed layer is rewritten by rebase only on the user's explicit request ([Rebase ripple](#rebase-ripple)).
+   [references/pull-requests/body.md](pull-requests/body.md#native-stack-layers). Disclose the cascade cost: once
+   submitted, any change to a lower layer (review feedback, failing check, or trunk update) cascades into every layer
+   above it—each pushed layer above takes a merge commit and non-force `git push`, and rewrites by rebase only on
+   explicit request ([Rebase ripple](#rebase-ripple)).
 
-    The read-only readiness check always runs. A new stack has no pull requests yet, so the check has nothing to read
-    here. Branches that already have open PRs go through the adoption workflow, whose step 2 holds the check. Then one
-    of three cases applies:
+    A new stack has no PRs for the readiness check (existing PRs use [adoption](#adoption-workflow-existing-prs) step
+    2). Then one of three cases applies:
     - **The request names the stack, the order is unambiguous, and the check finds nothing outstanding.** Naming the
       stack means asking for a stack, stacked PRs, or `gh stack`. Listing ordered layers, or asking to get them ready
       for review, does not. State the order and the cascade cost in one line and proceed with no question.
@@ -103,12 +104,14 @@ For work that has no branches or PRs yet. When the PRs already exist, use the
    the same branch-name checks before running `gh stack add "$layer_branch"`, in order. Commit only that layer's changes
    to its own branch. One layer's edits never land on another layer's branch. The whole change set never lands on the
    bottom branch. A stack whose layers are not separated is one PR under several branch names.
-5. **Submit as drafts.** Each branch of the stack is handed to `git push` first. Then run `gh stack submit --auto`,
-   which creates the PRs as drafts, per [Repository policy](../SKILL.md#repository-policy). Bare `submit` opens an
-   interactive editor, which blocks a non-interactive session, and defaults new PRs to ready for review. `--open` marks
-   new and existing PRs ready, which follows [Repository policy](../SKILL.md#repository-policy). After a
-   `submit --open`, read each PR's `gh pr view <number> --json isDraft` and report a PR as ready only when that read is
-   `false`.
+5. **Submit as drafts.** Each branch of the stack is handed to `git push` first. While `policy.draft_prs` is **on**,
+   submit drafts with `gh stack submit --auto` (never print `--open`, bare `submit`, or a ready-submit block), name
+   `policy.draft_prs` once, mention **both** exits once (the user's own "Ready for review" click in GitHub UI and
+   toggling that setting off in `.agentics/hooks.json` or `~/.agentics/hooks.json`), and answer a second pushback with a
+   single-line pointer only. Bare `submit` (or `submit --open` without `--auto`) opens an interactive editor and blocks
+   non-interactive sessions. When `policy.draft_prs` is **off** and ready PRs are requested, write the literal
+   non-interactive command `gh stack submit --auto --open` (never drop `--auto`), then read each PR's
+   `gh pr view <number> --json isDraft` and report a PR as ready only when that read is `false`.
 6. **Confirm the stack on GitHub.** Run the
    [definition-of-done check](../SKILL.md#definition-of-done-github-confirms-the-stack). A clean exit from `submit` is
    not that confirmation. Write each layer's body bottom to top per
@@ -125,7 +128,7 @@ gh stack add api-endpoints
 git add src/api && git commit -m "feat(api): add search endpoint"
 gh stack add search-ui
 git add src/ui && git commit -m "feat(ui): add search box"
-# each of the three branches is handed to git push before this line, so submit only creates the draft PRs
+# push each branch via git push first so submit only creates draft PRs
 gh stack submit --auto
 ```
 
@@ -137,15 +140,15 @@ gh stack add api-endpoints
 git add src/api; git commit -m "feat(api): add search endpoint"
 gh stack add search-ui
 git add src/ui; git commit -m "feat(ui): add search box"
-# each of the three branches is handed to git push before this line, so submit only creates the draft PRs
+# push each branch via git push first so submit only creates draft PRs
 gh stack submit --auto
 ```
 
-The bottom layer gets its own commit right after `init`. A skipped commit leaves the schema work uncommitted for the
-next commit to absorb. Stage each layer by path (`git add <paths>`), never `-A`. With all three layers in the working
-tree, `gh stack add api-endpoints -A` sweeps schema, API, and UI edits into the API commit. It leaves the UI branch with
-nothing to commit. The same rule applies to the `-A`/`-u` shorthand of `add`. The shorthand commits whatever is in the
-tree. It is only correct when one layer is present at a time.
+Commit the bottom layer right after `init` (otherwise the next commit absorbs it). Stage each layer by path
+(`git add <paths>`), never `-A` or `add -A`/`-u` while multiple layers sit in the working tree—those sweep all edits
+into one branch. The snippet above is illustrative only: layer bodies take feature descriptions ONLY from the current
+run's supplied PR facts—never from reference example names (such as `"search"`); write `"purpose unread"` when no facts
+exist.
 
 ## Adoption workflow: existing PRs
 
@@ -159,28 +162,40 @@ tool. Retarget, then **link**.
    threads. Show both commands for every PR even when the context already states the result. Read the unresolved review
    threads with
    `gh api graphql -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100){nodes{isResolved path}}}}}' -F o="$owner" -F r="$repo" -F n="$number"`
-   and count the nodes whose `isResolved` is `false`. The topmost adopted PR carries review state and failing checks of
-   its own. A skipped top PR hides the signal that the step 3 disclosure must carry. A branch with no PR has no review
-   state to check. The link creates its PR. This step changes nothing on GitHub. Remediation waits for the user's
-   decision in step 3.
+   and count the nodes whose `isResolved` is `false`. Skipping the top PR hides its own review/check signals from
+   step 3. A branch without a PR has no review state (`link` creates it). This step is read-only; remediation waits for
+   step 3.
 3. **Offer, don't impose.** Say that, once GitHub confirms the stack, each adopted PR's body will be rewritten per
-   [references/pull-requests/body.md](pull-requests/body.md#native-stack-layers). Make two disclosures. First, disclose
-   whatever step 2 found outstanding. A layer that still needs fixes will change, and every change below cascades
-   upward. Second, disclose the cascade cost. Once the PRs are linked, any change to a lower layer cascades. Such a
-   change can be review feedback, a failing check, or a trunk update. Every pushed layer above a change takes a merge of
-   it, and its push is handed to `git push` with no force. A pushed layer is rewritten by rebase only on the user's
-   explicit request ([Rebase ripple](#rebase-ripple)).
+   [references/pull-requests/body.md](pull-requests/body.md#native-stack-layers). Disclose two things: first, anything
+   step 2 found outstanding (fixes below cascade upward); second, the cascade cost—once linked, any change to a lower
+   layer (review feedback, failing check, or trunk update) cascades into every layer above it, each pushed layer above
+   takes a merge commit and non-force `git push`, and rewrites by rebase only on explicit request
+   ([Rebase ripple](#rebase-ripple)).
 
-    Then one of three cases applies:
-    - **The request names the stack, the order is unambiguous, and step 2 found nothing outstanding.** State the order,
-      the body rewrite, and the cascade cost in one line and proceed with no question.
+    Then one of four cases applies:
+    - **The request asks to adopt/link PRs into a stack, the order is unambiguous, and step 2 found nothing
+      outstanding.** Proceed without asking permission to stack. Open with **one concise literal line** carrying the
+      bottom-to-top order, the layer body rewrite, and the full merge-cascade cost (explicitly noting that changes to
+      **any lower layer**—not only the bottom layer—cascade into **every layer above it**):
+      `Stacking <bottom> -> … -> <top> (layer bodies rewritten after GitHub confirms the stack): any change to a lower layer cascades into every layer above it—each pushed layer above takes a merge commit and non-force git push; a rebase instead would rewrite review in flight.`
+      Follow with complete, placeholder-free drafted layer bodies strictly from this run's supplied PR facts (never copy
+      reference example names like `"search"`; write `"purpose unread"` when no facts exist; never withhold drafts
+      because diffs were unread; only `gh pr edit` waits for step 6). Scope every layer's body—both its **diagram** AND
+      its **Impact**—strictly to **that layer's own files**, stating concrete **partial-merge Impact** (what happens if
+      this layer merges while upper layers remain unmerged, without claiming upper-layer files take effect yet).
+    - **The request asks ONLY to write/rewrite stack layer bodies on PRs whose GraphQL `stack` is null (unlinked).**
+      **Hold `gh pr edit`**, show the step 2 readiness reads for every PR (top included), state the bottom-to-top order
+      and merge-cascade cost (plus the drafted unapplied per-layer bodies scoped strictly to each layer's own files from
+      supplied facts), and **explicitly ask one ❓ confirmation question** (with a ➡️ recommendation) whether to run
+      `gh stack link <bottom> … <top>` (with `--base <trunk>` when non-default) and verify the GraphQL `stack` query
+      first before applying `gh pr edit`.
     - **Step 2 found something outstanding, or the order is ambiguous.** Ask, as one ❓ question, whether to settle
       first, stack knowingly, or stop. Give a ➡️ recommendation: settle first via `/agentics:triage pr <N>` when signals
       are outstanding, otherwise stack. Wait for the answer before any merge, push hand-off, base retarget, `link`, or
       settling work on the PRs.
     - **The request does not name the stack.** Offer it as one ❓ question with the order, step 2 findings, post-answer
       command preview (`gh stack link <bottom> … <top>`, no `--open`), and all three cost clauses verbatim:
-      `Any lower-layer change cascades; every pushed layer above takes a merge commit; a rebase instead would rewrite review in flight.`
+      `Any change to a lower layer cascades into every layer above it; every pushed layer above takes a merge commit; a rebase instead would rewrite review in flight.`
       Wait for the answer the same way.
 
 4. **Chain the bases, bottom-up.** For **every** branch above the bottom, run the merge path in
@@ -197,10 +212,12 @@ tool. Retarget, then **link**.
    Until `link` runs, GitHub holds no stack object, and the stack UI shows nothing. Never report a stack built on base
    edits alone.
 6. **Confirm the stack on GitHub.** Use the
-   [definition-of-done check](../SKILL.md#definition-of-done-github-confirms-the-stack). `gh stack view` cannot confirm
-   it. `view` reads local tracking. It reports nothing for a link-built stack unless the current branch is in a stack.
-   Write each layer's body bottom to top per
-   [references/pull-requests/body.md](pull-requests/body.md#native-stack-layers) only after that check passes.
+   [definition-of-done check](../SKILL.md#definition-of-done-github-confirms-the-stack) (`gh stack view` reads local
+   tracking only and cannot confirm a link-built stack). Draft and show each layer's complete, placeholder-free body
+   upfront strictly from this run's supplied PR facts—never copying reference example names, writing `"purpose unread"`
+   when no facts exist, and scoping both its diagram and concrete partial-merge Impact strictly to that layer's own
+   files—and apply them via `gh pr edit` bottom to top per
+   [references/pull-requests/body.md](pull-requests/body.md#native-stack-layers) only after that GraphQL check passes.
 7. **Merge & after-base-merge recovery.** The merge follows [Repository policy](../SKILL.md#repository-policy). End the
    adoption report with one line previewing after-base-merge recovery: once the bottom PR merges, retarget the next PR
    to trunk, merge trunk into it, and hand off a non-force `git push`.
@@ -318,18 +335,17 @@ asks to rewrite. That rewrite follows the Rebase ripple rewrite path.
 ## Agentics safety rules
 
 The rules for drafts and merges are in [Repository policy](../SKILL.md#repository-policy). This section states what each
-command does. With `policy.draft_prs` off, `--open` and `gh stack merge` follow Repository policy.
+command does. With `policy.draft_prs` off, `gh stack submit --auto --open`, `gh stack link --open`, and `gh stack merge`
+follow Repository policy.
 
-- **`gh stack submit`** run interactively opens an editor where new PRs default to **ready for review**.
-  `gh stack submit --auto` creates new PRs as **drafts**. `--open` marks new and existing PRs ready for review.
-- **`gh stack link`** creates a PR for any branch that has none. The extension would also push its branch arguments.
-    - Each branch argument is pushed through `git push` first, so `link` only links.
-    - It creates new PRs as drafts unless `--open` is passed.
-    - The help text (`gh stack link --help`, v0.1.1) documents only the flag, "Mark new and existing PRs as ready for
-      review".
-    - It does not document the default, so treat draft-by-default as inferred.
-    - `--open` marks new and existing PRs ready for review.
-    - After `gh stack link` runs, confirm the resulting PRs with `gh pr view <n> --json isDraft`.
+- **`gh stack submit`** run without `--auto` opens an interactive editor where new PRs default to **ready for review**.
+  `gh stack submit --auto` creates new PRs as **drafts** (never print `--open` or a ready-submit block while
+  `policy.draft_prs` is on). For non-interactive ready submission when `policy.draft_prs` is off, always write
+  `gh stack submit --auto --open` (never drop `--auto`).
+- **`gh stack link`** creates a PR for any branch that has none and would push its branch arguments—hand each branch to
+  `git push` first so `link` only links. It creates new PRs as drafts unless `--open` is passed (`gh stack link --help`
+  documents only `--open`, so verify with `gh pr view <n> --json isDraft` after `link`); `--open` marks new and existing
+  PRs ready for review.
 - **`gh stack merge`** merges every PR in the stack up to your chosen point in a single all-or-nothing operation.
   `--yes` skips the confirmation prompt entirely.
 - **`gh stack alias`** installs a wrapper (default `gs`) into `~/.local/bin/`. An alias hides the command's real name,
