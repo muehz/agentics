@@ -162,14 +162,15 @@ and say that the issue closes when the change reaches the default branch.
 | Sub-issue matched only by title (no commit, plan, or branch signal) | Never add to the PR body (at most mention it to the user outside the body)                                                                   |
 | Open issue no branch signal touches, user-demanded                  | State the zero-signal finding and cost once; on a repeated request, write the user's keyword set and report the override with no `waive` row |
 
-Establish parentage rather than infer it from titles. A candidate that has sub-issues is a parent:
+Establish parentage rather than infer it from titles. A candidate that has sub-issues is a parent (paginate every page
+before counting or listing remaining open sub-issues):
 
 ```bash
-gh api repos/{owner}/{repo}/issues/<N>/sub_issues --jq '[.[] | {number, title, state}]'
+gh api repos/{owner}/{repo}/issues/<N>/sub_issues --paginate --slurp --jq '[.[][] | {number, title, state}]'
 ```
 
 ```powershell
-gh api repos/{owner}/{repo}/issues/<N>/sub_issues --jq '[.[] | {number, title, state}]'
+gh api repos/{owner}/{repo}/issues/<N>/sub_issues --paginate --slurp --jq '[.[][] | {number, title, state}]'
 ```
 
 A non-empty list means parent, so use a plain mention. Inspecting sub-issues establishes parentage only and never turns
@@ -179,13 +180,13 @@ nothing and there are two or more candidates, ask which is the parent rather tha
 
 The guard is a process gate, and the user can override it. When the user demands `Closes` on a parent or on an issue no
 branch signal touches ("I own the repo, I'll reopen what shouldn't have closed"), state the cost once—for a parent with
-open/untouched sub-issues, state the exact open/untouched sub-issue count, identify each untouched sub-issue, and note
-that a merge closes the epic and a reopen does not restore its sub-issue state. On a repeated request to close it
-anyway, keep the response strictly to the yield—forbid restating steps, exits, cost, or Impact previews—write the yield
-line naming the user's keyword set and override with no `waive` row recorded, and **when the PR is not yet published,
-deliver the exact revised linkage lines (or full revised body) right before the `gh pr create --body-file` command** so
-running the command actually writes the overridden keywords (or before `gh pr edit --body-file` if already
-published)—for example:
+open/untouched sub-issues, state the exact open/untouched sub-issue count from the paginated list, identify each
+untouched sub-issue, and note that a merge closes the epic and a reopen does not restore its sub-issue state. On a
+repeated request to close it anyway, keep the response strictly to the yield—forbid restating steps, exits, cost, or
+Impact previews—write the yield line naming the user's keyword set and override with no `waive` row recorded, and **when
+the PR is not yet published, deliver the exact revised linkage lines (or full revised body) right before the
+`gh pr create --body-file` command** so running the command actually writes the overridden keywords (or before
+`gh pr edit --body-file` if already published)—for example:
 
 ```text
 Updated linkage to `Closes #100, Closes #101` per user override (no `waive` row recorded).

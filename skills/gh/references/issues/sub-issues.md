@@ -27,9 +27,12 @@ Use the REST/GraphQL sections below to do bulk operations, to reprioritize sub-i
 
 ## Closing a parent issue
 
-Before closing an issue that has sub-issues, inspect its sub-issues (via MCP `issue_read` `method: "get_sub_issues"`,
-REST `GET repos/{owner}/{repo}/issues/{issue_number}/sub_issues`, or GraphQL `subIssues` and `subIssuesSummary`; show
-the read command even when context supplies the list).
+Before closing an issue that has sub-issues, inspect **all pages** of its sub-issues before claiming an exact count,
+identifying every remaining child, or concluding no open sub-issues remain (via MCP `issue_read`
+`method: "get_sub_issues"` paginating through every page, REST
+`GET repos/{owner}/{repo}/issues/{issue_number}/sub_issues` with `--paginate`, or GraphQL `subIssues` paginated with
+`pageInfo { hasNextPage endCursor }` alongside `subIssuesSummary`; show the paginated read command even when context
+supplies the list).
 
 If open or untouched sub-issues remain, warn **once** before closing:
 
@@ -67,7 +70,8 @@ For one step, use GraphQL `createIssue` with `parentIssueId`. See the GraphQL se
 
 ## Using MCP tools
 
-To list sub-issues, call `issue_read` with `method: "get_sub_issues"`, `owner`, `repo`, and `issue_number`.
+To list sub-issues, call `issue_read` with `method: "get_sub_issues"`, `owner`, `repo`, and `issue_number`, paginating
+through every page whenever additional pages remain.
 
 No MCP tool creates an issue as a sub-issue directly. Use the workflow above or GraphQL.
 
@@ -76,7 +80,7 @@ No MCP tool creates an issue as a sub-issue directly. Use the workflow above or 
 **List sub-issues:**
 
 ```bash
-gh api repos/{owner}/{repo}/issues/{issue_number}/sub_issues
+gh api repos/{owner}/{repo}/issues/{issue_number}/sub_issues --paginate --slurp --jq '[.[][]]'
 ```
 
 **Get parent issue:**
@@ -115,18 +119,22 @@ Use `after_id` or `before_id` to position the sub-issue relative to another.
 **Read parent and sub-issues:**
 
 ```graphql
-{
-    repository(owner: "OWNER", name: "REPO") {
-        issue(number: 123) {
+query ($owner: String!, $repo: String!, $number: Int!, $endCursor: String) {
+    repository(owner: $owner, name: $repo) {
+        issue(number: $number) {
             parent {
                 number
                 title
             }
-            subIssues(first: 50) {
+            subIssues(first: 100, after: $endCursor) {
                 nodes {
                     number
                     title
                     state
+                }
+                pageInfo {
+                    hasNextPage
+                    endCursor
                 }
             }
             subIssuesSummary {
@@ -138,6 +146,9 @@ Use `after_id` or `before_id` to position the sub-issue relative to another.
     }
 }
 ```
+
+Run with `gh api graphql --paginate` (passing `-f owner="$owner" -f repo="$repo" -F number="$number"`, plus
+`--hostname "$forge_host"` off `github.com`), or loop with `after: $endCursor` until `pageInfo.hasNextPage` is `false`.
 
 **Add a sub-issue:**
 
