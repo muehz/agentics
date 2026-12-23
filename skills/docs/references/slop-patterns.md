@@ -14,6 +14,10 @@ precedence-in-maintenance rule covers rhythm-level preferences only, and the fou
 2. Rewrite. Preserve meaning, match intended tone.
 3. Add soul (see next section).
 4. Self-audit: "What makes this obviously AI generated?" Fix remaining tells.
+5. In the change report, write one entry per fixed catalog pattern with an explicit quoted `Before: "..."` and quoted
+   `After: "..."` pair. Even for deletions, quote the kept surrounding sentence or explicitly quote `After: ""`, never a
+   parenthetical cross-reference or prose summary. See
+   [the change report contract](co-authoring-workflow.md#the-change-report).
 
 ## Adding soul
 
