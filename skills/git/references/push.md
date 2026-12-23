@@ -180,11 +180,14 @@ post-push verification claiming refs were published). Use this output template c
 Before sending, confirm that the selected refs still name the checked source objects and that your evidence still covers
 the actual destination and scope. Recheck any changed inputs before proceeding, or hold if they cannot be rechecked.
 Preserve the force-push lease pinned at confirmation: once a remote tip SHA is shown in preview (including when a push
-is held for content), pin that SHA **verbatim as shown—including an abbreviated SHA supplied from context**—in
-`--force-with-lease=${target_ref}:<sha>` with an explicit destination refspec (`"${target_ref}:$target_ref"`). Run
-**zero** fresh `git ls-remote` or `git fetch` (not even as a "preflight" check) between confirmation and the push, and
-use **zero** `<full-sha>` or similar placeholders. If the confirmed force-push scope changes, stop rather than
-refreshing the lease or reusing the confirmation for different content.
+is held for content), pin `--force-with-lease=${target_ref}:<oid>` with an explicit destination refspec
+(`"${target_ref}:$target_ref"`) to that confirmed commit. If the confirmed SHA is abbreviated, expand that same
+abbreviation **locally only** with `git rev-parse --verify --end-of-options "${confirmed_oid}^{commit}"` to its full
+object ID, and hold if it is absent locally or ambiguous (in commands-only replies where no shell runs, include that
+local expansion or pass the confirmed SHA directly with a note that it must resolve uniquely locally—never `<full-sha>`
+placeholders). Run **zero** fresh `git ls-remote` or `git fetch` (not even as a "preflight" check) between confirmation
+and the push. If the confirmed force-push scope changes, stop rather than refreshing the lease or reusing the
+confirmation for different content.
 
 ## Push
 
@@ -331,11 +334,14 @@ discarding files with `git restore`), ask a **separate numbered `❓` confirmati
    confirming reply, do not push, and report that the force-push did not run.
 
 6. **Push with the pinned lease.** Run the [session artifact check](#check-session-artifacts-before-pushing). Pin the
-   lease **verbatim to the exact remote SHA shown in preview/step 4—including an abbreviated SHA supplied from
-   context**—with an explicit destination refspec (`"${target_ref}:$target_ref"`), both when executing the push and when
-   showing the held command on a content hold. **Zero `git ls-remote` or `git fetch`—not even as a "preflight"
-   check—runs between confirmation and this push**, and use **zero** `<full-sha>` or similar placeholders. Only after
-   the push itself succeeds does [After the push](#after-the-push) run `git ls-remote` to verify.
+   lease to the exact remote commit shown in preview/step 4 with an explicit destination refspec
+   (`"${target_ref}:$target_ref"`), both when executing the push and when showing the held command on a content hold. If
+   the confirmed SHA is abbreviated, expand that same abbreviation **locally only** to its full object ID via
+   `git rev-parse --verify --end-of-options "${confirmed_oid}^{commit}"` and hold if it is absent locally or ambiguous
+   (in commands-only replies where no shell runs, include that local expansion or pass the confirmed SHA directly,
+   noting it must resolve uniquely locally—never `<full-sha>` placeholders). **Zero `git ls-remote` or `git fetch`—not
+   even as a "preflight" check—runs between confirmation and this push.** Only after the push itself succeeds does
+   [After the push](#after-the-push) run `git ls-remote` to verify.
 
     ```bash
     git push --no-follow-tags "--force-with-lease=${target_ref}:$remote_oid" -- "$remote" "${target_ref}:$target_ref"
