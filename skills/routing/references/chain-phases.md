@@ -14,17 +14,11 @@ A flow is identified by its work folder, never by a branch. Run `agx flow where`
 launcher by path under the root from [Resolve the plugin root](#resolve-the-plugin-root), as that section's fallback
 says.
 
-**Lookup.** `flow where` matches a branch only through a `bind` row that names it or a `state.tsv` the branch changed.
-On the default branch it also matches the one open flow whose `state.tsv` has uncommitted changes. It never adopts a
-flow because that flow is the only one with no `bind` row, so a stray unbound flow is never picked up by another
-request. The `local` [storage setting](repo-conventions.md#storage-setting) has one exception, a match before the flow
-has a `bind` row, with three limits:
-
-- it applies only on the default branch;
-- it applies only before the flow's first approval;
-- it applies only when exactly one open local-store flow has no `bind` row.
-
-With more than one such flow, lookup exits 3 and the user names the folder.
+**Lookup.** `flow where` matches a branch only via a `bind` row naming it or a `state.tsv` it changed, or on the default
+branch the one open flow with uncommitted `state.tsv` changes. It never adopts a stray unbound flow. The `local`
+[storage setting](repo-conventions.md#storage-setting) allows one match before a `bind` row only on the default branch,
+before the first approval, when exactly one open local-store flow lacks a `bind` row; with more than one, lookup exits 3
+and the user names the folder.
 
 **Closure.** A flow is closed by a `done` row, or by merge. A flow is closed by merge when the default branch's tip
 holds its `state.tsv`, and the latest `branch` verdict in it is `ok` and covers the whole plan. A draft pull request
@@ -39,8 +33,10 @@ Otherwise the exit code of `flow where` decides:
   [small-fix classification](#small-fix-classification) and otherwise starts at `intent`. A skill invoked for a named
   phase asks the user for the folder and passes `--folder`. No reader takes exit 3 as permission to pick a remaining
   flow.
-- Exit 4 means more than one flow matched. Select `recall` with the matches named, as the continuation check does. When
-  `recall` has already run for this request, name the matches and ask the user for the folder.
+- Exit 4 means more than one flow matched. Unless a continuation check has already run and returned one unique folder,
+  select `recall` naming **every** matching folder immediately in that turn — never pick a folder from user wording or
+  newest date, and give **zero** conditional plan to search by folder name and continue in one of them. When `recall`
+  has already run for this request, name the matches and ask the user for the folder.
 - Exit 5 means the branch is a small fix in progress. Resume it, as [The announcement](#the-announcement) says.
 
 **Changes after diagnosis.** On entry or resume, apply
@@ -51,24 +47,25 @@ before the handoff. Start no new small fix for covered work. Send uncovered scop
 
 **Selection.** Use the first word of the current row's `next` after these checks, in order.
 
-- A `mismatch:` line selects `recall`. Name the mismatch in the handoff. `execute` writes the repair row on the user's
-  yes, and `flow` itself never repairs a mismatch. When `recall` has already run for this request, do not select it
-  again: name the mismatch and that repair step.
+- A `mismatch:` line selects `recall` and takes strict precedence over `gate` — never ask about `gate` or question which
+  session it is. Name the mismatch in the handoff (`execute` writes the repair row on the user's yes; `flow` never
+  repairs a mismatch). If `recall` already ran for this request, name the mismatch and that repair step.
 - For a plan, apply [plan readiness](#plan-readiness) before acting on a stale plan. Send other stale artifacts to their
   owners for [reapproval](../../execute/references/flow-approval-and-audit.md#stale-approvals-and-reapproval). Name the
   evidence in the handoff. Routing records no approval.
 
-For a `next` of `gate`, follow [routing Step 4](../SKILL.md#step-4--post-delegation-verification).
-[Selection](#what-selection-does-not-decide) never creates approval.
+For a `next` of `gate`, apply [routing Step 4](../SKILL.md#step-4--post-delegation-verification): always ask a one-line
+offer question whether to run `/agentics:gate` (never running `gate` unasked; generic wording like `"continue"` or
+`"get it moving again"` is never a completion request). [Selection](#what-selection-does-not-decide) never creates
+approval.
 
-When the [work root](repo-conventions.md#work-root) is not `docs/specs`, prefix each call with
-`FLOW_WORK_ROOT=<directory>`, as flow-state.md says.
+When the [work root](repo-conventions.md#work-root) is not `docs/specs` (for example `plans/`), prefix every `agx flow`
+call with `FLOW_WORK_ROOT=<directory>`, as flow-state.md says, and show the literal
+`FLOW_WORK_ROOT=<directory> agx flow ...` command prefix in both the reply and the handoff — even when flow results were
+already supplied in context.
 
-When the helper does not run, do these steps:
-
-1. Say once `flow unavailable: <reason>`.
-2. Read the work folder by hand.
-3. Apply the same rule.
+When the helper does not run: (1) say once `flow unavailable: <reason>`, (2) read the work folder by hand, and (3) apply
+the same rule.
 
 The four reasons are `plugin root unresolved`, `no binary for this platform`, `binary missing at <path>`, and
 `denied by a hook`; [flow-state.md](../../execute/references/flow-commands.md#commands) maps each failure signal to its
@@ -94,10 +91,9 @@ agx flow status
 ```
 
 PowerShell uses the same line. When bare `agx` is not found, the path fallback in
-[flow-state.md](../../execute/references/flow-commands.md#commands) runs the launcher at `<plugin-root>/bin/agx` (or
-`<plugin-root>/bin/agx.exe` from PowerShell on Windows), and this order resolves `<plugin-root>`. Replace the
-placeholder with the resolved directory before you run the fallback, because the shell cannot see which `SKILL.md` was
-loaded. If the fallback is needed and none resolves, `flow` is unavailable for the reason `plugin root unresolved`.
+[flow-state.md](../../execute/references/flow-commands.md#commands) runs `<plugin-root>/bin/agx` (or
+`<plugin-root>/bin/agx.exe` on Windows), resolved in the order above. Substitute the resolved directory before running
+the fallback; if none resolves, report `flow unavailable: plugin root unresolved`.
 
 ## Continuation check
 
@@ -144,25 +140,25 @@ or in a folder whose name carries no issue number.
    proceeds as [Find the flow](#find-the-flow) says.
 
 Under the `local` [storage setting](repo-conventions.md#storage-setting), the default branch never holds a flow's
-`state.tsv`, so a merge is recorded as a `done` row in the clone-local store. `routing`'s continuation check, the first
-to run in that clone after the merge, writes the row through the flow helper. No other skill writes it. The check writes
-the row when the latest `branch` verdict is `ok` for the whole plan and one of these holds:
-
-- the host reports the bound branch's pull request merged;
-- the bound tip is reachable from the fetched base.
-
-When neither can be read, as with no host and a squash merge, ask the user once.
+`state.tsv`, so `routing`'s continuation check (and no other skill) records a merge as a `done` row in the clone-local
+store via the flow helper when the latest whole-plan `branch` verdict is `ok` and either the host reports the bound PR
+merged or the bound tip is reachable from the fetched base. When neither can be read (e.g. no host and a squash merge),
+ask the user once.
 
 When `gh` is unavailable, say `continuation check: GitHub unavailable: <reason>` once. While `gh` is unavailable, use
 the local evidence alone.
 
+**Unrun checks and unread folders.** If the continuation check (or any of its three searches: branches, pull requests,
+work folders) did not run, or a work folder was not read, report it explicitly as `"not run"` or `"not read"`. Never
+report an unrun check or unread folder as a clean result (such as `"found no related work"`).
+
 ## Intent approval check
 
-When the phase the current row's `next` names is `spec`, `intent.md` has a `## Affected users and systems` section, and
-`flow status` does not list `approvals: intent.md approved <date> current`, the phase is `intent`. The reason is
-`intent approval is pending`. A stale approval selects `intent` the same way: the rewritten direction needs its own yes.
-An intent without the `## Affected users and systems` section was written before intent approval existed and skips this
-check.
+When the current row's `next` starts with `spec`, `intent.md` has a `## Affected users and systems` section, and
+`flow status` does not list `approvals: intent.md approved <date> current`, the phase is `intent` (reason:
+`intent approval is pending`; a stale approval selects `intent` the same way). The absence of a
+`## Affected users and systems` section is the **only** test for a five-section intent: nothing else — including a
+`challenge` row in `state.tsv` — ever re-imposes intent approval; skip this check and route straight to `spec`.
 
 ## Feature branch before the first commit
 
@@ -198,10 +194,13 @@ from the top, the first match wins, and its last row takes every other request.
 | 2     | Only signal 5 fails, and the [middle path](#middle-path) conditions hold | `brief`                   |
 | 3     | Otherwise                                                                | full chain, from `intent` |
 
-A signal or a middle-path condition the agent cannot observe becomes one question to the user. Unanswered, the request
-takes the last row. A plainly new feature or multi-part change with no existing diff takes the full chain (`intent`)
-immediately with no classification question. A small fix and a `brief` outcome are announced as
-[The announcement](#the-announcement) says.
+Check **all five** [small-fix signals](#small-fix-signals) before naming `execute fix`. Judge signal 3 directly from the
+touched paths and symbols, asking only when those paths or symbols are unavailable. A signal or a middle-path condition
+the agent cannot observe becomes one question to the user. Unanswered, the request takes the last row. A plainly new
+feature or multi-part change with no existing diff takes the full chain (`intent`) immediately with no classification
+question. Never stall a `brief` outcome behind an extra path-choosing question: when only signal 5 fails (for example,
+the half-file limit) and the middle-path conditions hold, immediately announce `brief` with the counts and the
+`"full chain"` upgrade option and invoke `intent` in the same turn, as [The announcement](#the-announcement) says.
 
 ### Small-fix signals
 
@@ -213,8 +212,8 @@ immediately with no classification question. A small fix and a `brief` outcome a
 4. **Covered.** Name and run an existing test covering the touched code or add a regression test. With no test suite, or
    when the user declines the new test and no existing test covers the code, name the closest executable check already
    in the repository that exercises the change. Observe that check fail before the change and pass after it. An ad hoc
-   command cannot substitute. If the required check is missing or cannot run, signal 4 fails and the work moves to
-   `intent`.
+   command cannot substitute. If the required check is missing or cannot run — including after a user-authorized
+   divergence declining a test rule — signal 4 fails and the work moves to `intent` (carrying any `Divergence:` line).
 5. **Size.** Before any code changes, state signal 5's counts as a forecast from the files and lines the change will
    touch (`git diff --numstat` runs only on an existing diff). On an existing diff, count from `git diff --numstat`
    against the branch's base as the rules below say:
@@ -279,9 +278,8 @@ at the base, then its path. For a path the base lacks, `git cat-file` prints a `
 existing line count is 0. [Worked small-fix test](routing-reference.md#worked-small-fix-test) applies these rules to
 example changes.
 
-Before any code changes, signals 3 to 5 are a forecast from the files, lines, and symbols the change will touch — run
-`git diff --numstat` only once a diff exists. `execute fix` checks every signal again on the real diff and stops when
-one fails.
+Before code changes, signals 3–5 are a forecast from touched files, lines, and symbols (run `git diff --numstat` only on
+an existing diff); `execute fix` re-checks every signal on the real diff and stops when one fails.
 
 ### Middle path
 
@@ -292,14 +290,10 @@ A change takes the middle path when all three conditions hold:
    [data handling](contracts/vocabulary.md#data-handling); no migration.
 3. It fits one task: one file scope, one verifiable acceptance criterion and one verification command.
 
-The routing outcome is `brief`. `intent` writes the brief as `brief.md` in the work folder. The brief holds the problem,
-the behavior, the acceptance criteria and the single task. It gets one independent review and one approval question, and
-its approval is an `approve brief.md` row. The brief replaces `intent.md` and its approval, so the whole path has one
-approval question. The approved brief goes to the single-task entry of `execute`, and then to `gate`.
-
-A change that fires an elevated-tier signal, or that needs more than one task, takes the full chain. A change that
-outgrows its path mid-run stops and enters the next heavier one. It is never finished on the lighter path. A middle-path
-change that grows past one task stops and enters the chain.
+The routing outcome is `brief`. `intent` writes `brief.md` (problem, behavior, acceptance criteria, single task), which
+replaces `intent.md` and takes one independent review and one approval question (`approve brief.md`), then goes to
+single-task `execute` and `gate`. Changes firing an elevated-tier signal, needing >1 task, or outgrowing their path
+mid-run stop and enter the next heavier path (never finished on the lighter path).
 
 ### The announcement
 
@@ -316,36 +310,41 @@ Give the following evidence.
   with its failing and passing runs;
 - for signal 5, the counts.
 
-End with the “full chain” option. For a small fix, invoke `execute fix` in the same turn. The announcement is not a
-question. For example:
+Every `small fix` or `brief` announcement must explicitly end with the `"full chain"` upgrade option (e.g.
+`Say "full chain" to take the full chain instead.`) — even when the next skill cannot be invoked. Invoke the target in
+the same turn when available; the announcement is not a question. For example:
 
 > Small fix: `parseLimit` rejects a zero limit instead of treating it as no limit. Signals: one sentence; one concern
 > (limit parsing); no interface, contract, trust-boundary, or data-handling change (`src/limits.go`, unexported
-> `parseLimit`); covered by the regression test `TestParseLimitRejectsZero`; 1 non-test file, about 6 changed lines, 3%
-> of `src/limits.go`. Running `execute fix`. Say "full chain" to take it through `intent` instead.
+> `parseLimit`); covered by regression test `TestParseLimitRejectsZero`; 1 non-test file, ~6 changed lines, 3% of
+> `src/limits.go`. Running `execute fix`. Say "full chain" to take the full chain instead.
 
-A middle-path outcome is announced the same way, naming the one failed signal, the counts, and the full-chain upgrade
-option, then invoking `intent` in the same turn (which writes `brief.md` and asks the one approval question). For
-example:
+A middle-path outcome is announced the same way, naming the failed signal, counts, and `"full chain"` option, then
+invoking `intent` in the same turn (which writes `brief.md` with one approval question). For example:
 
 > Middle path (`brief`): refactor the CSV parser helper. Signals: one sentence; one concern; no contract change
 > (`src/csv.ts`, unexported helper); covered by `TestCsvParse`; signal 5 fails (35/60 lines changed in `src/csv.ts`,
-> over half the file). Routing to `intent` for a `brief.md` with one approval question. Say "full chain" to take it
-> through the full chain instead.
+> over half the file). Routing to `intent` for `brief.md` with one approval question. Say "full chain" to take the full
+> chain instead.
 
-**The user can move the work into the chain at any point.** A request for the chain, before or during `execute fix`,
-stops the fix and starts `intent`. The handoff lists all five small-fix signals alongside what the fix learned. No skill
-moves work the other way: once a work folder covers the item, the small-fix check does not run.
+**The user can move the work into the chain at any point.** Moving a small fix into the chain — **before OR during
+`execute fix`** (never skipping `pivot fix` because `execute fix` has not started executing yet) — stops `execute fix`
+without arguing, reverts nothing (keeping working-tree changes intact), records `pivot fix <branch>` in
+`<work-root>/unassigned/state.tsv` (prefixed with `FLOW_WORK_ROOT=<directory>` when non-default), and routes to `intent`
+carrying **all five** small-fix signals and all findings. No skill moves work the other way: once a work folder covers
+the item, the small-fix check does not run.
 
-**A failure report.** A bug fix is classified only after `diagnose` has found the cause. Its signal 4 test is the
-failing test that reproduces the bug, which `execute fix` commits on its own before the fix, unless the user declines
-that test, when [signal 4](#small-fix-signals) says what covers it instead. A user's change is classified with its
-`change:` reason and no proven cause, and its signal 4 test is an existing covering test or the closest executable
-check.
+**A failure report.** A bug fix is classified only after `diagnose` proves the cause — never pre-commit to a downstream
+fix path (such as `execute fix`) before root cause is known (`next` is `"decided by diagnose after root cause"`). Its
+signal 4 test is the failing regression test `execute fix` commits before the fix (unless declined, per
+[signal 4](#small-fix-signals)). A user's change is classified with its `change:` reason and no proven cause, covered by
+an existing test or the closest executable check.
 
-**A small fix in progress.** When `flow where` exits 5, the branch is a small fix in progress. Announce it with the
-`skip chain` row as evidence. Continue with `execute fix`, or apply
-[routing Step 4](../SKILL.md#step-4--post-delegation-verification) when `verify fix` reads `ok`.
+**A small fix in progress.** When `flow where` exits 5, announce the small fix with its `skip chain` row as evidence and
+continue with `execute fix` — or, when `verify fix` reads `ok`, apply
+[routing Step 4](../SKILL.md#step-4--post-delegation-verification) with a one-line offer question asking whether to run
+`/agentics:gate` (never running `gate` unasked; generic `"continue"` / `"get it moving again"` is never a completion
+request).
 
 ## Plan readiness
 
@@ -365,10 +364,13 @@ before any stale-plan shortcut. This check also applies to a named task or a han
    readiness), covering every blocker. A later failure supersedes it. Send missing required proof, unresolved blockers
    and unwaived coverage gaps to `decompose`.
 3. Read `readiness: plan.md`. On `blocked`, identify the evidence needed and route to its owner. Use the existing exact
-   approval path for an outstanding plan decision or a helper without the line. On `current`, proceed to ordinary
-   preflight. On `compare`, require the full comparison in the linked rule before proceeding. Changed sources can
-   require it even when the plan approval reads current. Continue after success without repeating the approval or
-   divergence. Hold unresolved differences. Repeat on drift.
+   approval path for an outstanding plan decision or a helper without the line: a missing `readiness:` line does not
+   block when `plan.md` already has a current approval (and no source or review hold applies); when a plan has
+   `### Task` entries (or none) and no approval row, route to `decompose` for plan readiness and an explicit yes to the
+   plan shown without asking the user to paste `flow status` proof when context already showed no approval. On
+   `current`, proceed to ordinary preflight. On `compare`, require the full comparison in the linked rule before
+   proceeding. Changed sources can require it even when the plan approval reads current. Continue after success without
+   repeating the approval or divergence. Hold unresolved differences. Repeat on drift.
 
 ## What selection does not decide
 
@@ -380,7 +382,9 @@ before any stale-plan shortcut. This check also applies to a named task or a han
   The phase that needs the approval presents the artifact and asks once, and a yes writes a new row. An unattended run,
   as [unattended.md](contracts/unattended.md#when-a-run-is-unattended) defines it, cannot ask. It stops before that
   phase, writes a `pause` row, and reports the artifact as unconfirmed. It never confirms on the user's behalf.
-- **Completion.** Apply [routing Step 4](../SKILL.md#step-4--post-delegation-verification) to a `next` of `gate`.
-  Neither `plan.md` nor phase selection requests completion.
+- **Completion.** Apply [routing Step 4](../SKILL.md#step-4--post-delegation-verification) to a `next` of `gate` (or a
+  verified small fix): always ask a one-line offer question whether to run `/agentics:gate` (never running `gate`
+  unasked). Neither `plan.md`, phase selection, nor generic wording like `"continue"` or `"get it moving again"`
+  requests completion.
 - **Explicit requests.** Naming a phase or asking to execute a named plan skips selection. The phase still checks
   [plan readiness](#plan-readiness) before acting. Routing reads a claimed plan under Step 0's **Already decomposed**.
