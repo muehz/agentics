@@ -58,8 +58,8 @@ place of Steps 1 to 5:
    actual source. A repair changes the text, so a current approval reads `stale` after it. Say so. Write no `create`
    row. Stage `spec.md` (`git add -- <work-folder>/spec.md`, `git diff --cached --name-only` when not `local`); if a
    post-repair `text=<hash>` is already supplied in context (or obtained from `flow status`) and no blocker remains,
-   proceed directly through Steps 3–4 and ask the approval question in the **same reply** (never deferring it to a later
-   turn).
+   proceed directly through Steps 3–4 and apply the approval table in [SKILL.md](../SKILL.md#approval) in the **same
+   reply** (asking approval or handing off per its matching row, never deferring to a later turn).
 3. **Review.** Reuse the latest `review spec.md` row when its `why` hash matches pre-step-2 (headers are unreviewed), or
    when an edit touches **only** `## Policy Conflicts` (e.g. recording a user's
    `Resolution: exception accepted YYYY-MM-DD: <reason>`). Otherwise compare the previous version yourself read-only
@@ -71,9 +71,9 @@ place of Steps 1 to 5:
    starts a new revision and review ([Step 6](draft-writing.md#independent-review)). If comparison is unavailable, say
    so and run the review.
 4. **Tier and approval.** Evaluate the [tier](draft-writing.md#tier), print a standalone bare `Tier: <tier>` line (plain
-   text, never bold `**Tier: ...**`), then take the spec to [approval](draft-writing.md#approval) in that **same reply**
-   whenever a staged or post-repair `text=<hash>` is supplied in context (or returned by `flow status`) and no blocker
-   remains.
+   text, never bold `**Tier: ...**`), then apply the approval table via [approval](draft-writing.md#approval) in that
+   **same reply** (asking approval or handing off per its matching row) whenever a staged or post-repair `text=<hash>`
+   is supplied in context (or returned by `flow status`) and no blocker remains.
 
 A spec with a recorded review of its current content, no blocker, and the routine tier goes to `/agentics:decompose`
 again without a question, as the routine row of the approval table says.

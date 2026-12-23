@@ -212,8 +212,9 @@ Check [solution questions](draft.md#solution-questions) before each offer, hando
 resume. A pending challenge or open blocker stops both routes. Show the consequence and who can resolve it, keeping
 optional follow-ups visible. When the user resolves an open Policy Conflicts entry (e.g.
 `Resolution: exception accepted YYYY-MM-DD: <reason>` using the session date) and edits **only** `## Policy Conflicts`,
-state that a Policy Conflicts-only edit requires no new review, restage `spec.md`, and proceed directly to the approval
-question in that same reply. Otherwise use the approval table in [SKILL.md](../SKILL.md#approval). When it asks:
+state that a Policy Conflicts-only edit requires no new review, reuse and cite the recorded review, and restage
+`spec.md`. In every case, apply the approval table in [SKILL.md](../SKILL.md#approval) in that same reply — asking
+approval or handing off per its matching row rather than bypassing the table. When it asks:
 
 1. Show each presented finding and the part it affects, or `spec review: no findings` (when context states an
    independent review already returned `No findings` or a recorded review is reused on a wording-only edit / stale

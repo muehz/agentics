@@ -169,8 +169,8 @@ the update edits **only** `## Policy Conflicts` (recording the exception without
 success criteria), state explicitly that a Policy Conflicts-only edit requires **no new review**, accept and cite the
 recorded review directly (never `"Review: not yet run"`), restage `spec.md` (`git add -- <work-folder>/spec.md` and
 `git diff --cached --name-only` when not `local`), and — if no other blockers remain — print a standalone plain-text
-`Tier: <tier>` line (not bold `**Tier: ...**`) and ask the **approval question in that same reply** (never deferring
-approval to a later turn).
+`Tier: <tier>` line (not bold `**Tier: ...**`) and apply the approval table in [SKILL.md](../SKILL.md#approval) in that
+**same reply** (asking approval or handing off per its matching row, never deferring to a later turn).
 
 When a policy declares a `strength`, each numbered entry names it after the policy, as `**<skill>: <id> (must)**` or
 `**<skill>: <id> (should)**`. Entry 1 above shows this. A policy without a declared strength is named plain, with no
