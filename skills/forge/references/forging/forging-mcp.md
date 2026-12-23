@@ -28,10 +28,14 @@ Load `../mcp/mcp-deployment-decision-tree.md` for the routing rules.
 
 ### 1. Discover (always start here)
 
-Answer the five discovery questions from what the user said, labeling each inference as an assumption. Ask one question
-before any code only when the answer is not inferable and changes the design: the authentication model (question 5)
-unless the user stated it. A missing table schema or unknown network reach is an assumption, not a question. Recommend a
-deployment model with rationale before you write any code.
+Infer and record every fact already supplied by the user's request across the five discovery questions (upstream system,
+consumers, operation count, interactive UI/widgets, authentication model), labeling each inference as an assumption —
+never re-ask a supplied or inferable discovery question. Ask **only** for the required discovery field(s) genuinely
+missing from the request that change the design (typically question 5, the authentication model, unless stated). When
+only one required field is missing, ask that single question and nothing else. Never append unprompted extra questions
+such as hosting location, deployment runtime, network reach, table/API schemas, page sizes, or a custom evaluation pass
+bar: label any unstated non-blocking detail as a one-line assumption. Recommend a deployment model with rationale before
+you write any code.
 
 ### 2. Design tools
 
@@ -48,8 +52,11 @@ patterns file and the [MCP specification](https://modelcontextprotocol.io/specif
 Define parameters with typed schemas. Plan error responses and pagination.
 
 Every file this workflow writes, server source and manifest included, follows the skill's
-[Writes to an asset](../../SKILL.md#shared-rules) rule: show the complete file or a diff and write it only after the
-user says yes to that exact text in this session.
+[Writes to an asset](../../SKILL.md#shared-rules) rule: verify every confirmed requirement and exclusion appears in the
+delivered complete file(s) or diff (no elisions or stubs), put assumptions, open items, and any read-only notice before
+the closing question, end the reply with an explicit yes/no write question naming every target file path (nothing
+replacing or following it — never end passively), and write only after the user says yes to that exact text in this
+session.
 
 ### 3. Scaffold the server
 
@@ -75,7 +82,9 @@ Load `../mcp/mcp-security-checklist.md`. Do these steps:
 - Prevent traversal.
 - Sanitize inputs.
 - Redact secrets from logs.
-- Scope file system access.
+- Scope file system access per `../mcp/mcp-security-checklist.md`. On Windows for a mutable root, refuse to register
+  file-read tools and state the actual security reason explicitly: **POSIX ownership and mode checks are unavailable on
+  Windows, and a read-only declaration does not replace them** (never substitute a vague sync-client explanation alone).
 
 ### 6. Test
 
@@ -85,9 +94,10 @@ Verify that error paths return helpful messages, not stack traces.
 Then run a real evaluation. A server that compiles does not show that an LLM can _use_ it. A real evaluation is the only
 way to know. Run it in four steps:
 
-1. Write about 10 questions. Make each one independent, read-only, realistic, verifiable, and stable, and make each one
-   need several tool calls.
-2. Solve each question by hand to fix its answer.
+1. Write about 10 questions. Make each one independent, read-only, realistic, verifiable, and **stable** — answers must
+   not drift over time as live data changes (anchor queries to fixed historical records, immutable IDs, or closed ranges
+   rather than moving windows or mutable "latest" counts) — and make each one need several tool calls.
+2. Solve each question by hand to fix its stable answer before running the evaluation.
 3. Run the questions through an agent session that has only the server under test connected.
 4. Compare the agent's answers with the fixed answers.
 
