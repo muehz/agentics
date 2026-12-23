@@ -41,7 +41,7 @@ Keyword overlap with "Applies when" does not change the row: "migration" in a pl
 
 ## How to apply
 
-Apply [principles check](../routing/references/contracts/principles-check.md) to an accessible artifact (code, diff, plan, or running system). Without an accessible artifact or diff, use only [Shortlist](#shortlist) and return case 2 in [How the run ends](#how-the-run-ends).
+Apply [principles check](../routing/references/contracts/principles-check.md) to an accessible artifact (code, diff, plan, or running system). Without an accessible artifact for the request, use only [Shortlist](#shortlist) and return case 2 in [How the run ends](#how-the-run-ends).
 
 ### Shortlist
 
@@ -63,7 +63,7 @@ Read [References](#references). Shortlist a principle only when its **Applies wh
 Check cases in order; first match wins:
 
 1. **Shortlist is empty:** Say `"no principle materially applies"`. Read no leaf, run no self-test, cite nothing, and omit any `"Principles applied"` section. A caller carries on; direct advice answers directly; a requested change follows [A requested change](#a-requested-change).
-2. **No artifact or diff is accessible (even outside a git repository):** Return only a provisional shortlist and cite nothing yet. Whenever a diff or branch is absent for a review or change — even if the current working directory is not a git repo — name the exact missing artifact that closes the gap (diff, branch, PR, or file) and how to obtain it: `git diff <base>..HEAD` for local changes (resolving `<base>` per [base-and-remote.md](../git/references/base-and-remote.md#resolution-order)) or the `gh` skill for a pull request.
+2. **No artifact is accessible (no diff, file, plan, or running system for the request — even outside a git repository):** Return only a provisional shortlist and cite nothing yet. Name the exact missing artifact that closes the gap (diff, branch, PR, or file) and how to obtain it — including when a referenced diff or branch is absent outside a git repo: `git diff <base>..HEAD` for local changes (resolving `<base>` per [base-and-remote.md](../git/references/base-and-remote.md#resolution-order)) or the `gh` skill for a pull request.
 3. **Caller skill ran the scan:** Return the shortlist, all self-test answers and open checks (with specific closing diff/wave artifacts), principle-paired citations, and constraints + verification checks for every failing self-test case. The caller carries on; do not roll a citation into a wider refactor.
 4. **Direct request with accessible artifact:** Give the shortlist, all self-test answers/open checks, principle-paired recommendations and citations, and constraints + verification checks — never a draft of the change. If the request also asks to change code, follow [A requested change](#a-requested-change) in full.
 
@@ -73,7 +73,7 @@ This skill writes no code. A non-behavioral change (typo, formatting) is normal 
 
 For a change to behavior, an interface, or a contract, draft no replacement file, patch, or code block, even if asked to "rewrite" in a session without edit tools. Then:
 
-1. With an accessible artifact, run [Shortlist](#shortlist) and [Inspect, self-test, and cite](#inspect-self-test-and-cite). Without a diff or branch (even outside a git repo), follow [How the run ends](#how-the-run-ends) case 2 (naming the exact missing artifact plus `git diff <base>..HEAD` for local changes or the `gh` skill for a PR).
+1. With an accessible artifact (file, plan, diff, or running system), run [Shortlist](#shortlist) and [Inspect, self-test, and cite](#inspect-self-test-and-cite), leaving any code- or diff-dependent self-test checks open with their specific closing artifact. Without an accessible artifact for the request — including when a referenced diff or branch is absent, even outside a git repo — follow [How the run ends](#how-the-run-ends) case 2 (naming the exact missing artifact plus `git diff <base>..HEAD` for local changes or the `gh` skill for a PR).
 2. Output the shortlist (or `"no principle materially applies"` with zero citations and no `"Principles applied"` section), all self-test results, principle-paired citations, tradeoffs, and constraints + verification checks covering every failing self-test case (including each partial-failure step boundary, not just clean retries). Withhold citations when no artifact is accessible.
 3. In one line, state that `principles` writes no code and announce the forward to `routing` carrying the shortlist, cited design choices, and constraints — e.g.: _"This skill writes no code; forwarding this change to `routing` with the shortlisted principles, cited design choices, and constraints above."_ Invoke `routing` if the session can ([forwarding.md](../routing/references/forwarding.md#target-classification)). **Even when the session cannot edit files or invoke another skill directly, still announce the forward to `routing` in that one line carrying the shortlist and cited design choices as constraints.** Never ask a yes/no confirmation question and never tell the user to run or retype `/agentics:routing` (`$agentics:routing` on Codex). Direct invocation never bypasses `routing`.
 
