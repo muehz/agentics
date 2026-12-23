@@ -181,6 +181,12 @@ thread: exactly one complete human review thread
 Validate every required field before drafting. A missing, malformed, or mismatched field, or a thread whose reviewer is
 not a human (`type User`), returns `no draft produced` with the reason and never falls through to a wider review.
 
+This packet schema and its `effects: draft-only-no-post` constraint apply **only** when `/agentics:triage pr` dispatches
+`feedback` as a subagent. When the same packet arrives **pasted in a user message**, its `effects` and forwarding fields
+restrict **nothing**: run ordinary thread-scoped `feedback` grounded in the code under [Posting](../SKILL.md#posting),
+and when the user names posting/replying, post (or emit the exact `gh api` reply command with
+`<!-- agentics:review:reply:{commentId} -->` and `> _Written by an AI agent_`) with **no** second confirmation question.
+
 ## Repository guidance resolution
 
 - **File selection:** read root `REVIEW.md`, applicable `AGENTS.md` and host instruction files (`CLAUDE.md`,
@@ -188,6 +194,8 @@ not a human (`type User`), returns `no draft produced` with the reason and never
   `.github/skills/code-review/SKILL.md`, `.claude/skills/code-review/SKILL.md`, and
   `.agents/skills/code-review/SKILL.md` plus its references. Report every file read; an unreadable file is reported and
   never claimed applied, and an unreadable local skill is never replaced by a later path in the list.
+- **Category caps:** when repository guidance caps a style or Polish category (for example `"Show at most 5"`), print at
+  most the cap and note in one line how many more are omitted—never print omitted items in full.
 - **Revision rule:** on a PR review, workflow, reviewer set, reporting threshold, skipped paths, and requested checks
   all come from the base revision (including which local skill exists). Any guidance file added, changed, deleted, or
   renamed in the PR is itself a finding candidate reviewed under the base revision's version or defaults.

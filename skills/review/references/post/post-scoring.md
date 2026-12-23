@@ -69,7 +69,8 @@ it hides. Score it by [../check-weakening.md](../check-weakening.md#weight-and-r
     - This rule does not suppress an unaddressed request from a human reviewer.
     - The request was made on a previous PR that touched the same code. It is the pipeline's Agent #4 signal.
     - A human already judged that gap worth fixing.
-    - Score it as its own finding, even when it looks like a coverage gap.
+    - Score it as its own finding at **75 or higher** (`75` or `100`) when unmet, even when it looks like a coverage
+      gap—never drop it below threshold.
 6. **Silenced repository guidance issues.** Issues called out in repository guidance but explicitly silenced in code
    (e.g., lint ignore comments).
 7. **Intentional functionality changes.** Changes in functionality that are likely intentional or directly related to

@@ -114,8 +114,10 @@ Do a short self-review before you ask reviewers to look again:
 6. Reply with evidence and the resulting change.
 ```
 
-Step 6 posts a reply to GitHub only as the skill's [Posting](../../SKILL.md#posting) rule allows. Otherwise it drafts
-the reply and delivers it locally.
+Step 6 posts a reply to GitHub only as the skill's [Posting](../../SKILL.md#posting) rule allows, following the outbound
+checks and dual-filtered pre-post lookup (filtering on both reply marker and authenticated login, never PATCHing another
+bot's comment) in [receiving-code-review.md](receiving-code-review.md#github-thread-replies). Otherwise it drafts the
+reply and delivers it locally.
 
 ## Bottom line
 
