@@ -199,10 +199,9 @@ A runbook is stale when any of these is true:
 
 ### Cross-platform commands
 
-A runbook serves operators on macOS, Linux and Windows. Whenever Bash and PowerShell commands are byte-identical (most
-`kubectl`, `gh`, `git` and `terraform` calls), write **ONE unlabeled code block**—never emit duplicate identical Bash
-and PowerShell blocks in Steps or Rollback. A command whose syntax differs (environment variables, pipes, path
-separators, `systemd` against `sc.exe`) gets one labeled block per shell:
+A runbook serves operators on macOS, Linux and Windows. A command that is the same in Bash and PowerShell (most
+`kubectl`, `gh`, `git` and `terraform` calls) is written once. A command whose syntax differs (environment variables,
+pipes, path separators, `systemd` against `sc.exe`) gets one labeled block per shell:
 
 ````markdown
 **Bash (macOS / Linux):**
