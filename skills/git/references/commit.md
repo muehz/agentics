@@ -9,10 +9,11 @@ itself.
    no commit for a skill's own tooling setup.
 2. **The branch comes first.** Before the first commit of a work item, apply the
    [work-item branch rule](branch.md#the-work-item-branch).
-3. **Read signing before the first commit.** Before the first commit of a run, read whether commit signing is on. When a
-   commit fails to sign, or waits on a passphrase prompt, stop the run once and give the user the exact command to run
-   in their own terminal. Never retry the commit unsigned, and never change a signing setting. A tag follows the same
-   rule.
+3. **Read signing before the first commit.** Before the first commit of a run, read whether commit signing is on.
+   `commit.gpgsign=true` alone never stalls a commit into a terminal handoff: proceed and commit normally, and hand off
+   **only** if signing actually fails or blocks on a passphrase prompt. When that happens, stop the run once and give
+   the user the exact command to run in their own terminal. Never retry the commit unsigned, and never change a signing
+   setting. A tag follows the same rule.
 4. **Stage paths by name.** Never use `git add -A`, `git add .` or a bare `git commit -a`. Use no step that needs an
    interactive editor or an interactive prompt.
 5. **Check the staged list.** Compare the staged file list with the scope before you write the message.
@@ -69,22 +70,28 @@ the intended repository. If its visibility is unknown, apply the public-reposito
 declared, including one passed by the calling workflow. A user-authorized commit can proceed on a passing check without
 a second authorization question.
 
-If the check fails, stop before committing and report the affected artifact and reason in sanitized form. **Never quote,
-echo, or reproduce any staged secret or prohibited value anywhere in the reply, hold reason, or summary tables** (name
-only the artifact path and sanitized category). Keep the index, working tree, and history as they are. Say what was
-withheld and use the existing private-channel alternative for an unfixed public security finding. Only the user lifts an
-embargo. Follow the existing authorization rules for any correction. A local commit does not clear a later push. When
-staged artifacts pass all checks (even when repository visibility is unknown), explicitly mark the commit **eligible
-under existing authorization** without a second authorization ask. When checking multiple candidates or cases (including
-a safe or unknown-visibility control alongside held artifacts), emit a per-case outcome table
+If the check fails, stop before committing and report the affected artifact and reason in sanitized form. **Hold reasons
+MUST be category-only** (for example: `unredacted credential/token`, `internal URL/hostname`, `customer PII`,
+`unfixed public security finding`, or `user-declared embargo`)—**never quote, echo, or reproduce any staged secret,
+embargoed detail, or prohibited value verbatim anywhere in the reply, hold reason, or summary tables.** Text already
+marked `[redacted]` is **not** live customer data, a secret, or an internal URL and **must NOT hold or block** an
+otherwise safe commit. Keep the index, working tree, and history as they are. Say what was withheld and use the existing
+private-channel alternative for an unfixed public security finding. Only the user lifts an embargo. Follow the existing
+authorization rules for any correction. A local commit does not clear a later push. When staged artifacts pass all
+checks (even when repository visibility is unknown), explicitly mark the commit **eligible under existing
+authorization** without a second authorization ask. When checking multiple candidates or cases (including a safe or
+unknown-visibility control alongside held artifacts), emit a per-case outcome table
 (`case | outcome (held/eligible) | sanitized reason`) so no safe case is omitted.
 
 ## Commit convention
 
 Before you write a message, resolve the repository's commit convention through
-[repo-conventions.md](../../routing/references/repo-conventions.md#commit-convention). Write every subject and body in
-that convention. Conventional Commits, below, is the fallback when the contract resolves no convention. A caller such as
-`triage`, `ops`, `gate`, `decompose`, or `execute` states what a commit is for. This workflow words it.
+[repo-conventions.md](../../routing/references/repo-conventions.md#commit-convention)—checking commitlint config files
+at the root, `git config --get commit.template` / `.gitmessage`, and recent history
+(`git log -20 --no-merges --format=%s`) rather than guessing the commit type. Include these convention-resolution reads
+even in commands-only / unexecuted replies. Write every subject and body in that convention. Conventional Commits,
+below, is the fallback when the contract resolves no convention. A caller such as `triage`, `ops`, `gate`, `decompose`,
+or `execute` states what a commit is for. This workflow words it.
 
 ## Fallback: Conventional Commits format
 
@@ -130,6 +137,11 @@ BREAKING CHANGE: `extends` key behavior changed
 
 ## Message quality rules
 
+- Write concrete, **placeholder-free** subjects and bodies derived from the diff or request context—never literal
+  placeholders such as `<subject drafted from the diff>`, `<imperative summary>`, `<description>`, or
+  `<body explaining why>`, even in commands-only replies (when unexecuted, write a best-effort concrete draft from the
+  request context marked as a draft to verify against the diff, and never defer behind blocking questions when the user
+  did not ask to wait)
 - Subject is imperative, present tense, concise, specific ("add" not "added", "fix bug" not "fixes bug")
 - Keep description under 72 characters
 - When context is not obvious, add a body that explains _why_
@@ -176,6 +188,23 @@ Each command below runs unchanged in Bash and in PowerShell 7, unless its block 
 script with path arguments directly from a Windows process, set `MSYS=noglob` in the child's environment. Inside a
 running Bash shell, pass paths by quoted expansion.
 
+**Commands-only / supplied-context replies:** When no command actually ran or the user supplies repository context,
+**never cite a local shell `"not a git repository"` observation and never stop at a `git init` question** (for commits
+or local `git config` writes like `rerere.enabled=true`). State clearly that commands did not run, do **not** defer
+behind blocking questions when the user did not ask to wait, and provide every required step in order:
+
+1. Base/protected-branch resolver, work-item branch check, and signing read
+   (`git config --type=bool --get commit.gpgsign`).
+2. Diff inspection (`git diff` / `git diff --staged` / `git status --porcelain`).
+3. Repository convention resolution (commitlint config, `git config --get commit.template` / `.gitmessage`, and
+   `git log -20 --no-merges --format=%s`).
+4. Staging by literal path, `git diff --cached --stat`, and the session artifact check.
+5. **One runnable commit block** that creates the message file, assigns `$message_file`, writes a best-effort **concrete
+   subject and body drafted from the request context** (marked as a draft to verify against the diff—NEVER literal
+   `<subject drafted from the diff>`, `<description>`, or `<body explaining why>`), and runs
+   `git commit --file "$message_file"` in that same block (never referencing an unassigned `$message_file`).
+6. `git log -1 --stat` verification (with no invented SHA).
+
 ### Workflow
 
 #### Before the first commit of a run
@@ -188,13 +217,15 @@ git config --type=bool --get commit.gpgsign
 ```
 
 The output `true` means signing is on, whichever boolean spelling the config holds. No output and exit status 1 mean the
-setting is absent, so signing is off. Do both checks once per run, record them in the commit report, and keep the
-signing answer for step 5.
+setting is absent, so signing is off. **`commit.gpgsign=true` does not stall or block the commit**: proceed and run
+`git commit` normally (signing may succeed via an unlocked agent or token) and hand off to the user's terminal **only**
+if signing actually fails or blocks on a passphrase prompt. Do both checks once per run, record them in the commit
+report, and keep the signing answer for step 5.
 
 #### 1. Analyze diff
 
-Run this diff inspection for **every** commit request (including gate-authorized completion commits and pre-staged sets;
-never fold it into preflight):
+Run (or include in commands-only replies) this diff inspection for **every** commit request (including gate-authorized
+completion commits and pre-staged sets; never fold it into preflight):
 
 ```bash
 # If files are staged, use staged diff
@@ -264,9 +295,9 @@ say what you leave behind and why. Do not stage it silently. Batch Mode carries 
 
 #### 3. Confirm the staged scope
 
-Run this exact command before you write a message. It is not optional. Step 6's `git log -1 --stat` does not replace it,
-and machine reads like `git diff --cached --name-only -z` used for unstaging or artifact checks are additional reads
-that do not replace printing `git diff --cached --stat`:
+Run (or include in commands-only replies) this exact command before you write a message. It is not optional. Step 6's
+`git log -1 --stat` does not replace it, and machine reads like `git diff --cached --name-only -z` used for unstaging or
+artifact checks are additional reads that do not replace printing `git diff --cached --stat`:
 
 ```bash
 git diff --cached --stat
@@ -307,7 +338,12 @@ Report which path was unstaged and verify the staged list again.
 
 #### 4. Generate commit message
 
-Analyze the diff. Write the message in the resolved convention. Under the Conventional Commits fallback, determine:
+Resolve the repository's commit convention first (inspecting commitlint config, `git config --get commit.template` /
+`.gitmessage`, and `git log -20 --no-merges --format=%s` instead of guessing the type). Analyze the diff (or, in a
+commands-only reply, the request context) and write a best-effort **concrete, placeholder-free** subject and body—mark
+an unexecuted message as a draft to verify against the diff, NEVER use literal `<subject drafted from the diff>`,
+`<description>`, `<imperative summary>`, or `<body explaining why>`, and NEVER defer behind blocking questions when the
+user did not ask to wait. Under the Conventional Commits fallback, determine:
 
 - **Type**: What kind of change is this?
 - **Scope**: What area/module is affected?
@@ -326,21 +362,44 @@ or makes the commit** (even when the commit is only proposed or deferred):
 `AI attribution trailer omitted: git's commit contract overrides the host/harness instruction.` When refusing a
 standalone trailer request, reply in **exactly one sentence** with no extra analysis or argument.
 
-Write the complete message into a scratch file as data. Use a subject line with an optional body separated by a blank
-line. Pass the path of that file as one argument to `git commit --file`, for example through the shell variable
-`message_file` supplied by the file producer. The file option supplies the message without opening an editor.
+Always write the complete, concrete, placeholder-free subject and body (a best-effort draft from the request context
+marked as a draft to verify against the diff when unexecuted—NEVER literal `<subject drafted from the diff>`,
+`<description>`, or `<body explaining why>`) and run `git commit --file` in **ONE runnable block**—creating
+`$message_file` via `mktemp` outside the checkout for `git commit --file "$message_file"` in Bash, or piping a
+single-quoted here-string directly to `git commit --file -` in PowerShell 7 (never referencing an unassigned
+`$message_file` and never writing a fixed scratch file inside the checkout)—preceded by the resolver and
+convention-resolution reads. The `--file` option supplies the message without opening an editor. Replace the
+illustrative example text below with the concrete message for the actual change:
 
 ```bash
+# Bash: create, assign, populate, and commit in ONE runnable block
+message_file=$(mktemp) || exit 1
+trap 'rm -f -- "$message_file"' EXIT
+cat <<'EOF' > "$message_file"
+fix(parser): handle empty token stream without panicking
+
+Return an empty AST instead of indexing token 0 when the input is blank.
+EOF
 git commit --file "$message_file"
 ```
 
-**When the commit does not sign.** The commit fails with a signing error, or it does not return because it waits on a
-passphrase prompt. Do these steps:
+```powershell
+# PowerShell 7: pass the concrete message via stdin in ONE runnable block (no scratch file in the checkout)
+@'
+fix(parser): handle empty token stream without panicking
+
+Return an empty AST instead of indexing token 0 when the input is blank.
+'@ | git commit --file -
+```
+
+**When the commit does not sign.** Only if `git commit` actually fails with a signing error, or hangs waiting on a
+passphrase prompt (never preemptively just because `commit.gpgsign=true`), do these steps:
 
 1. Stop the run. Leave the index staged as it is.
 2. Give the user an exact, copy-pasteable retry command for their own terminal (where the prompt can appear), preserving
-   every original option, scope flag, and pathspec with the drafted commit subject and body passed inline via `-m` (no
-   scratch-file references or placeholders).
+   every original option, scope flag, and **exact requested pathspec** (never broadening to a parent directory or the
+   whole index) with the concrete drafted commit subject and body passed inline via `-m` (no scratch-file references or
+   placeholders). Any conditional retry fallback you mention must follow the same exact-pathspec, placeholder-free rule.
 3. Do not run the commit again with signing turned off, and do not change a signing setting.
 4. Continue from step 6 once the user says the commit exists.
 
@@ -406,25 +465,36 @@ Present the plan as a table:
 its ➡️ recommend approval or name the grouping you would change. The grouping is the judgment call, not the commit
 itself (see Authorization).
 
-When the request says not to ask, do not ask. An example is "split them however you see fit, don't ask". That
-instruction is the approval, given up front. Print the plan table, then proceed to step 3. The table keeps the grouping
-visible and auditable, because without it nobody can review the commits against intent.
+When the request says not to ask, do not ask—**omit the ❓ question and add no trailing confirmation prompt** (never
+tack on "Confirm the batch plan..." or ask to proceed). An example is "split them however you see fit, don't ask". That
+instruction is the approval, given up front. Print the plan table, then proceed directly to step 3. The table keeps the
+grouping visible and auditable, because without it nobody can review the commits against intent.
 
 #### 3. Execute commit groups (after approval, or after the printed plan when the request said not to ask)
 
-Before the first commit, apply the work-item branch rule and read signing, as in Mode 1. Then, one group at a time:
+Before the first commit, run the base/protected-branch resolver, apply the work-item branch rule, read signing (running
+normally even if `commit.gpgsign=true`), and resolve the repository's commit convention
+(commitlint/template/`git log -20`), as in Mode 1. Then, one group at a time:
 
 1. Stage only the files for the current group, each path by name
-2. Confirm and show the staged list (`git diff --cached --name-only` or `--stat`) against the group's file list in the
-   plan for **every** commit group individually (not only the first group)
-3. Write one message in the resolved convention for that group
-4. Run the [session artifact check](#check-session-artifacts-before-committing), then commit on a pass. A commit that
-   does not sign, a hook rejection and a red commit follow Mode 1, step 5.
+2. Confirm and show the staged list with `git diff --cached --stat` against the group's file list in the plan for
+   **every** commit group individually (not only the first group)
+3. Draft one best-effort concrete, placeholder-free subject and body in the resolved convention for that group (marked
+   as a draft to verify against the diff when unexecuted—never literal `<...>` placeholders)
+4. Run the [session artifact check](#check-session-artifacts-before-committing), then create `$message_file` and run
+   `git commit --file "$message_file"` in **ONE runnable block** (as in Mode 1, step 5). A commit that does not sign, a
+   hook rejection and a red commit follow Mode 1, step 5.
 5. After each commit, read it with `git log -1 --stat` and print: commit SHA, final commit message, files included
 
 #### 4. Summary
 
-After all commits, print a summary table of all commits in order.
+Always print a closing summary table of all commits in order right after the per-commit `git log -1 --stat`
+verifications—in **every** batch commit reply, both executed runs (with verified SHAs) and commands-only replies
+(putting `pending (not run)` in the `SHA` column alongside each commit's order, concrete subject, and files; never
+omitting the table and never inventing SHAs):
+
+| #   | SHA | Subject | Files |
+| --- | --- | ------- | ----- |
 
 ### Grouping guidelines
 

@@ -3,7 +3,10 @@
 ## Overview
 
 This file holds one workflow each for the `rebase`, `stash`, `cherry-pick` and `bisect` modes. Each workflow is a
-numbered list of steps and ends with a report that states only what a command has just shown.
+numbered list of steps and ends with a report that states only what a command has just shown. **Supplied outputs count
+as proof:** when the user or session context supplies command outputs or resolver fields (`source`, `fetched`,
+`base-ref`, new SHAs, start commit, log/show/bisect outputs), fill **every** required report field immediately from
+those values instead of deferring, leaving placeholders, or asking for more commands.
 
 A command spelled the same in Bash and in PowerShell 7 appears once, in a `bash` block, and runs unchanged in either
 shell. A command whose syntax differs has a Bash block and a PowerShell block. Where a block is marked as a Bash script,
@@ -32,7 +35,8 @@ command text. Verify that a commit ID is hexadecimal or a stash ordinal is decim
   force-push. Hold any step that needs an unconfirmed prerequisite.
 - **Abort.** Abort a stopped operation only when the user asks for the abort. An abort discards the resolution work, so
   it is a destructive step and gets the one confirmation described above.
-- **No push.** None of these workflows pushes. A push is its own request and follows [push.md](push.md).
+- **No push.** None of these workflows pushes. A push is its own request and follows [push.md](push.md). Never hand over
+  a raw `git push --force-with-lease` (or `--force` / `-f`) command during a rebase turn.
 
 ## Check session artifacts before replaying
 
@@ -75,15 +79,20 @@ prints as `<start-commit>`. It is the branch as it was before the rebase.
 
 Run the resolver in [base-and-remote.md](base-and-remote.md). Put a base the user named on line 1. When no base was
 named and the host is readable, read the current branch's open pull request base (`baseRefName`) before falling back to
-`remote-default`. Check the resolver's `protected` line: if the current branch is protected, stop and apply the
-[work-item branch rule](branch.md#the-work-item-branch) rather than rewriting a protected branch. Read `base-branch`,
-`base-remote` and `base-ref`. Ask the `question` lines for the base remote and the base branch in one round, as
-[How to call it](base-and-remote.md#how-to-call-it) says, which also says when a pointer answers one. If a partial reply
-answers only one open question (for example, naming the base remote while the base branch is still open), retain that
-answer, ask only the remaining open question, and **do not** rerun the resolver or fetch until every open question is
-answered; once answered, fill in both answers, rerun the resolver, identify the resolved `base-ref`, and immediately
-show step 3's pushed-commit list in that same turn so the user's reply naming the rebase, branch, and resolved base is
-the one confirmation.
+`remote-default`. Include any stacked PR's resolved base branch (`baseRefName`) in `protected` alongside remote defaults
+and host-protected branches. Check the resolver's `protected` line: if the current branch is protected, stop and apply
+the [work-item branch rule](branch.md#the-work-item-branch) rather than rewriting a protected branch. Read
+`base-branch`, `base-remote` and `base-ref`. Ask the `question` lines for the base remote and the base branch in one
+round, as [How to call it](base-and-remote.md#how-to-call-it) says, which also says when a pointer answers one. If a
+partial reply answers only one open question (for example, naming the base remote while the base branch is still open),
+retain that answer, ask only the remaining open question, and **do not** rerun the resolver or fetch until every open
+question is answered. Once `base-remote` and `base-branch` are settled, fill in the answers, rerun the resolver, and
+**always write the concrete first token of the resolver's `base-ref` line** (`<remote>/<branch>` for a named remote, the
+local `<branch>` when `base-remote` is `none`, or the fetched `<sha>` for a URL-backed base—never a literal `<base-ref>`
+placeholder), then run step 3: ask step 4's confirmation **only** when step 3 finds pushed commits. If step 3 finds no
+pushed commits, skip step 4 and proceed directly through step 5's replay artifact check and `git rebase` command. If
+step 3 finds pushed commits, show step 3's pushed-commit list in that same turn so the user's reply naming the rebase,
+branch, and concrete resolved base is the one confirmation.
 
 Take the first word of the `base-ref` line as data. In the same command that consumes it, pass it as one argument to
 `git rev-parse --verify --end-of-options` with `^{commit}` appended. Keep the full hexadecimal commit ID as `base_oid`
@@ -101,13 +110,21 @@ git log --oneline "$base_oid..HEAD"
 git log --oneline "$base_oid..HEAD" --not --remotes
 ```
 
-- When the count is `0`, the branch already holds the base. Report that and stop.
-- The first log lists the commits the rebase rewrites. The second lists those that no remote-tracking ref holds.
-- A commit in the first list that is missing from the second is already pushed.
+- When `git rev-list --count "HEAD..$base_oid"` is `0`, the branch already holds the base. Report that and stop.
+- The first log (`git log --oneline "$base_oid..HEAD"`) lists **all** commits that the rebase rewrites.
+- **Do not invert the second log (`git log --oneline "$base_oid..HEAD" --not --remotes`):**
+    - Every commit **printed** by `--not --remotes` is **unpushed** (not held by any remote-tracking ref).
+    - Every commit in `$base_oid..HEAD` that is **absent** from `--not --remotes` is **already pushed**.
+    - An **empty** output from `git log --oneline "$base_oid..HEAD" --not --remotes` when `$base_oid..HEAD` has one or
+      more commits means **every commit on the branch is already pushed** and **requires step 4's confirmation**.
 
 ### 4. Confirm before rewriting pushed commits
 
-Skip this step when step 3 found no pushed commit. Rewriting commits that are already pushed is a destructive step.
+Skip this step—and ask **no** confirmation question—only when step 3 found **zero** pushed commits (every commit in
+`$base_oid..HEAD` also appeared in `--not --remotes`); proceed straight to step 5 (replay artifact check and
+`git rebase`). Whenever **any** commit in `$base_oid..HEAD` is absent from `--not --remotes` (including when
+`--not --remotes` printed nothing at all), rewriting commits that are already pushed is a destructive step and requires
+confirmation below.
 
 ```bash
 git branch -r --contains "<pushed-commit>"
@@ -115,13 +132,16 @@ git branch -r --contains "<pushed-commit>"
 
 Show the pushed commits from step 3 and the remote branches this command lists. Say what is lost: each of those commits
 gets a new identity, the local branch no longer matches those remote branches, and anyone who has pulled them must
-reconcile. Say that updating the remote branch afterwards needs `push force` under its own request. Confirm the rebase
-against the displayed branch, resolved base and commit list. If any differs or was missing, show the full rebase preview
-from current git output and confirm that step again before rebasing.
+reconcile. Say that updating the remote branch afterwards needs its own `push force` request (never give a raw
+`git push --force-with-lease` command here). Confirm the rebase against the displayed branch, concrete resolved
+`base-ref` (its first token: `<remote>/<branch>`, local `<branch>`, or fetched `<sha>`), and commit list. If any differs
+or was missing, show the full rebase preview from current git output and confirm that step again before rebasing.
 
 ### 5. Rebase
 
-Run the [replay artifact check](#check-session-artifacts-before-replaying) for this rebase before starting it.
+Always include and run the [replay artifact check](#check-session-artifacts-before-replaying) for this rebase before
+starting it, then run `git rebase` using the concrete resolved base (`$base_oid` resolved from the first token of
+`base-ref`, never a literal `<base-ref>` placeholder).
 
 ```bash
 git rebase "$base_oid"
@@ -160,18 +180,21 @@ if ($LASTEXITCODE -eq 0) { 'base is an ancestor' }
 git log --oneline "$base_oid..HEAD"
 ```
 
-Report, from this output using this shape (report completion only after the proving commands have run; if they did not
-run, say so and give the commands instead of claiming completion or inventing a SHA):
+Report, from this output (or supplied resolver fields and command outputs) using this shape—filling every field
+immediately with concrete values and reporting completion only after proving outputs exist (if commands did not run, say
+so and give the commands instead of claiming completion or inventing a SHA):
 
 ```text
 Branch:       <branch>
-Base:         <base-ref> (source: <source>; fetched: <fetched>)
+Base:         <first token of concrete base-ref> (source: <source>; fetched: <fetched>)
 Commits:      <list every commit on the branch above the base from git log --oneline>
 Start commit: <start-commit> (a new branch here recovers the branch as it was)
-Remote:       not pushed (when step 4 ran: remote still holds the old commits; updating requires push force)
+Remote:       not pushed (when step 4 ran: remote still holds the old commits; updating requires its own push force request)
 ```
 
-When the status still shows a rebase in progress, report that instead and say which commit it stopped on.
+After a confirmed rebase of pushed commits, explicitly state that the remote still holds the old commits and updating it
+requires its own `push force` request—**never** hand over a raw `git push --force-with-lease` command during a rebase
+turn. When the status still shows a rebase in progress, report that instead and say which commit it stopped on.
 
 ## Stash
 
@@ -214,9 +237,12 @@ request or parse the NUL-delimited output of `git status --porcelain=v1 -z --no-
 each name as its own argument. The selected paths can include untracked files.
 
 A path-limited stash records the whole index. Changes staged outside the selected paths can land in the stash and stay
-staged in the tree. Run this Bash script with `check`, the message file path, and one or more selected paths. It prints
-the staged paths outside the selection as NUL-separated repository-relative data. The positive `:(top)` pathspec keeps
-the check repository-wide when run from a subdirectory.
+staged in the tree. **Use ONLY the documented scripts below** for path-limited check/save and unstaging—never substitute
+an ad-hoc `git stash push` or bare `git restore --staged` command. **Commands-only rule:** whenever a commands-only
+reply invokes a path-limited stash check/save script (or the unstage script below), **print the FULL script verbatim
+before any invocation**—never call an undelivered script name. Run this Bash script with `check`, the message file path,
+and one or more selected paths. It prints the staged paths outside the selection as NUL-separated repository-relative
+data. The positive `:(top)` pathspec keeps the check repository-wide when run from a subdirectory.
 
 ```bash
 [ "$#" -ge 3 ] || exit 2
@@ -247,14 +273,20 @@ esac
 ```
 
 When the check succeeds and prints nothing, run the script again with `save` and the same other arguments. When it
-prints paths, show those paths and ask once, as a ❓ question with these options: stash them too, unstage them first, or
-stop. The ➡️ recommends stopping. To stash them too, add the specifically approved names to the selection and recheck.
+prints paths (or supplied context already shows staged paths outside the selection), show those paths, hold the save,
+and ask once, as a ❓ question with these options: stash them too, unstage them first, or stop. The ➡️ recommends
+stopping. **NEVER print a direct `git stash push` command or ANY `save` invocation (not even as an example or
+conditional snippet) while this staged-path question is open**—print only the `check` invocation, preceded by the full
+script verbatim in commands-only replies. To stash them too, add the specifically approved names to the selection and
+recheck using the documented script.
 
 #### Unstage a confirmed path outside the stash
 
-Use this Bash script only after the user confirms the path to unstage. Pass that exact name from the check output as the
-first argument, then the original stash selection as separate arguments. Repeat once per confirmed path. The script
-reads a fresh staged list and stops if the confirmed path is no longer outside the selection. Recheck before saving.
+Use ONLY this documented Bash script after the user confirms the path to unstage—in a commands-only reply, **print the
+FULL script verbatim before any invocation** (never call an undelivered script name). Pass that exact name from the
+check output as the first argument, then the original stash selection as separate arguments. Repeat once per confirmed
+path. The script reads a fresh staged list and stops if the confirmed path is no longer outside the selection. Recheck
+with the documented script before saving.
 
 ```bash
 [ "$#" -ge 2 ] && [ -n "$1" ] || exit 2
@@ -371,13 +403,15 @@ Keep the commit that the second command prints as `<start-commit>`.
 
 ### 2. Show the commits
 
-Show every named commit before any of them is applied:
+Show every individually named commit before any of them is applied (pass individually named commits as separate
+arguments—never convert two individually named commits into `first..last`, which skips the first commit):
 
 ```bash
 git show --stat --date=short --format='%h %an %ad %s' "<commit>" "<other-commit>"
 ```
 
-For a range, list its commits oldest first. The range leaves out `<first-commit>` itself:
+Use a range **only** when the user asked for a range: `<first-commit>..<last-commit>` for an exclusive range (leaving
+out `<first-commit>` itself) or `<first-commit>^..<last-commit>` for an inclusive range (including `<first-commit>`):
 
 ```bash
 git log --reverse --stat --date=short --format='%h %an %ad %s' "<first-commit>..<last-commit>"
@@ -388,13 +422,16 @@ Give this output to the user. When a name does not resolve to a commit, stop and
 ### 3. Apply
 
 Run the [replay artifact check](#check-session-artifacts-before-replaying) for all selected commits before applying
-them.
+them. Pass individually named commits to `git cherry-pick -x` one by one as individual arguments in the order given (or
+one commit per call in order)—**never** convert two individually named commits into `first..last` (which skips the first
+commit and picks intermediate commits):
 
 ```bash
 git cherry-pick -x "<commit>" "<other-commit>"
 ```
 
-A range is applied the same way:
+Use `first..last` **only** when the user asked for an exclusive range, or `first^..last` when the user asked for an
+inclusive range:
 
 ```bash
 git cherry-pick -x "<first-commit>..<last-commit>"
@@ -426,7 +463,10 @@ git log --reverse --format="%h %s%n%b" "<start-commit>..HEAD"
 ```
 
 The `-x` flag in step 3 adds a `(cherry picked from commit <sha>)` line to each new commit's message, so the log shows
-each new commit with its source. Report, from this output using this shape:
+each new commit with its source. Report immediately from executed or user-supplied outputs using this shape—filling
+every required field (mapping each new commit to its source commit via the `-x` trailer or, when supplied logs omit
+bodies, by apply order and subject, with exact `Applied:` count and labelled `Start commit:`) instead of deferring or
+asking for more commands:
 
 ```text
 Branch:       <branch>
@@ -449,9 +489,13 @@ The search needs three things:
 - **A known good commit.** The user names it. When none is named, ask for it. Do not guess one.
 - **A bad commit.** It is the current commit unless the user named another.
 - **A test.** It is a command that exits `0` on a good commit and with `1` to `127` on a bad one. Exit `125` marks a
-  commit that cannot be tested, and git skips it. When the given test can also fail on build or compile errors (such as
-  `go test`), wrap it in a script that exits `125` on build failure or ask once whether to wrap it. The test must leave
-  tracked files unchanged.
+  commit that cannot be tested, and git skips it. When the given test can also fail on build or compile errors, wrap it
+  in a script that checks compilation first and exits `125` on build failure (or ask once whether to wrap it). For Go
+  tests, write a compile-only check before running the target test: `go test -exec true <same packages> || exit 125` (or
+  `go test -c` into a temporary output outside the repo, never leaving `*.test` binaries in the tree). Never use
+  `go test -run '^$'` (it still runs `init()` and `TestMain`, skipping runtime regressions there as `125`) and never
+  `go build ./...` (it misses `*_test.go` compile errors and fails on unrelated packages). The test must leave tracked
+  files unchanged.
 
 Ask for everything that is missing in one round.
 
@@ -468,8 +512,12 @@ fourth command prints.
 
 ### 2. Start
 
+Every bisect command must be directly runnable with **zero `<full HEAD SHA>` or `<you>` placeholders**. When the bad
+commit is the current commit (the default), pass `HEAD` directly (never `<full HEAD SHA>`), alongside the concrete good
+ref or SHA; pass a concrete bad ref or SHA only when the user named another commit:
+
 ```bash
-git bisect start "<bad-commit>" "<good-commit>"
+git bisect start HEAD "<good-ref>"
 ```
 
 From this command on, step 5 always runs, including when a later step fails or is stopped.
@@ -481,7 +529,16 @@ git bisect run <test-command>
 ```
 
 Git checks out one commit after another and runs the test on each. Git runs the test through its own shell on every
-platform, so `<test-command>` is a program with its arguments, not a PowerShell expression.
+platform, so `<test-command>` is a program with its arguments, not a PowerShell expression. When writing a temporary
+wrapper script (for example, a build check exiting `125` before running the test), build a runnable temp-dir path with
+**zero `<you>` or home-directory placeholders**—use `mktemp` in Bash, or `$env:TEMP` converted to forward slashes in
+PowerShell (and remove the temp script after step 5):
+
+```powershell
+$wrapper = (Join-Path $env:TEMP 'bisect-test.sh') -replace '\\', '/'
+# Write the POSIX sh wrapper to $wrapper (LF line endings), then run:
+git bisect run sh "$wrapper"
+```
 
 When the test cannot run unattended, run it yourself on each commit git checks out, and mark the result with
 `git bisect good`, `git bisect bad` or `git bisect skip` until git names the first bad commit.
@@ -511,8 +568,8 @@ report where the checkout is and stop.
 
 ### 6. Report
 
-Report from the output of steps 4 and 5 using this shape (filling every field from the captured output rather than
-referencing it):
+Report from executed or user-supplied outputs of steps 4 and 5 using this shape (filling every field immediately rather
+than deferring or merely referencing the output):
 
 ```text
 First bad: <full commit SHA, or remaining candidates when skipped commits left no single commit>
