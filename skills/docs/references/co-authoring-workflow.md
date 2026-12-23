@@ -165,19 +165,20 @@ subagent prompt. Then say that Reader Testing runs next. The user can stop it;
 **Goal:** Test the document with a fresh subagent that has no context from this conversation. Verify that the document
 works for readers.
 
-**Dispatch mechanism.** Dispatch **at most one** fresh **Standard** reader subagent for the whole stage using the
+**Dispatch mechanism.** Dispatch **at most one** fresh **Standard** reader subagent for the current pass using the
 [model ladder](../../routing/references/model-ladders.md) and
 [native dispatch](../../routing/references/surface-dispatch.md). Pass only the document content, the Step 1 questions,
 and the Step 3 checklist in that single task prompt. Never split checks across multiple dispatches and never dispatch a
-second reader in the same pass once the first reader has answered.
+second reader in the same pass once the first reader has answered. After fixes are confirmed in a later turn, Step 4
+allows at most one follow-up re-test dispatch of the same shape.
 
 **Honor any returned reader answer.** Any returned answer from that first fresh reader subagent, however brief, wrong,
 or surprising, is a successful dispatch. A misreading or wrong answer is the exact signal reader testing exists to find.
 **Quote** what that first reader got **right** and what it got **wrong** (or could not answer) directly in the reply
 itself, then fix the document in Step 4. Never dismiss a returned reader response as "unrelated", never re-dispatch a
-second reader once the first reader answered, never fall back to `self-read (not independent)` after a reader has
-already answered, and never claim a misreading was "reported above" or "noted earlier" when it was not quoted in the
-reply.
+second reader in the same pass once the first reader answered, never fall back to `self-read (not independent)` after a
+reader has already answered, and never claim a misreading was "reported above" or "noted earlier" when it was not quoted
+in the reply. (At most one later-turn re-test dispatch is allowed after fixes are confirmed in Step 4.)
 
 **Fallback only when dispatch is verified unavailable.** Use it only when the session has no dispatch tool, or a
 dispatch call failed or was refused before returning a reader answer. Quote that tool gap or error as the reason; a
@@ -199,9 +200,9 @@ unexpected, or wrong.
 
 In the Stage 3 report (whether from the fresh subagent or a verified-unavailable self-read), **quote** directly in the
 reply **both** what the reader got **right** and what it got **wrong** (or could not answer) across the predicted
-questions. Never dismiss an unexpected answer as unrelated, never re-dispatch after the first reader answered, never
-replace a returned reader answer with a self-read, and never claim a misreading was "reported above" when it was not
-quoted in the reply.
+questions. Never dismiss an unexpected answer as unrelated, never re-dispatch in the same pass after the first reader
+answered, never replace a returned reader answer with a self-read, and never claim a misreading was "reported above"
+when it was not quoted in the reply. (One later-turn follow-up re-test after confirmed fixes is allowed under Step 4.)
 
 ### Step 3: additional checks
 
