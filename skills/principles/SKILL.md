@@ -11,71 +11,105 @@ metadata:
 
 # Principles
 
-This skill is the index for 22 engineering principles. It finds the principles that can change a decision in the task, reads their leaf files, and checks each one against the real artifact. It gives advice and citations. It writes no code and edits no file, and it passes a requested change to the workflow that owns it ([A requested change](#a-requested-change)).
+This skill indexes 22 engineering principles. It finds principles that change a decision in the task, reads their leaf files, and checks each against the real artifact. It gives advice and citations, writes no code or file, and passes requested changes to `routing` ([A requested change](#a-requested-change)).
 
-The skill has no modes. The optional argument names the task or decision. A person can invoke it directly. A caller skill can run the [How to apply](#how-to-apply) steps inside its own step, in a phase that has a diff or an artifact to inspect.
+The skill has no modes. The optional argument names the task or decision. People invoke it directly; caller skills run [How to apply](#how-to-apply) inside their own step when inspecting a diff or artifact.
+
+Skill commands use `/agentics:<skill>` (Claude Code, Copilot CLI, VS Code Chat); on Codex, use `$agentics:<skill>`.
 
 ## Don't use when
 
-Read the rows in order. The first match wins. Each row names its kind for an explicit invocation, the user naming `principles` for this request ([forwarding.md](../routing/references/forwarding.md#explicit-invocation)). A **cannot** row forwards by [forwarding.md](../routing/references/forwarding.md) under any invocation. A **better elsewhere** row, under an explicit invocation, gets one line that names the other skill, and the run continues here. When the model loads this skill on its own, every row forwards. A scan that a caller skill runs inside its own step matches no row, because the caller already owns the request.
+Read rows in order; first match wins. An invocation is **explicit** only when the user's own message names `principles` (`/agentics:principles`, `$agentics:principles`, or plain words); having this skill loaded in context is **not** explicit ([forwarding.md](../routing/references/forwarding.md#explicit-invocation)). A caller-skill scan matches no row.
 
-| Order | Input signal                                                      | Kind             | Use this instead                                             | Why                                                                                                                     |
-| ----- | ----------------------------------------------------------------- | ---------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| 1     | Capturing a problem, outcome, or scope to work on                 | cannot           | `intent`                                                     | This skill informs decisions inside work whose direction is set. It records no direction.                               |
-| 2     | A review verdict on a pull request or diff: bugs, security, merge | cannot           | `review` (local mode: `review interactive` or `review axes`) | This skill gives no findings and no verdict. It can inform a review, not replace it.                                    |
-| 3     | Authoring or changing a principle file under `references/`        | cannot           | `forge`                                                      | This skill writes no file. `forge` owns principle files ([job owners](../routing/references/forwarding.md#job-owners)). |
-| 4     | Adversarial pressure on one plan or design: what could go wrong   | better elsewhere | `challenge`                                                  | `challenge` cross-examines the plan. This skill can only check the plan's decisions against the principles.             |
-| 5     | Interface and seam design for one concrete module                 | better elsewhere | `deepen`                                                     | `deepen` owns seams, interfaces, and deepening refactors. This skill can only name the principles that bear on them.    |
-| 6     | Otherwise                                                         | —                | this skill                                                   | Run [How to apply](#how-to-apply).                                                                                      |
+- **When model-loaded** (user's message did not name `principles`): **every** matching row forwards immediately to the better-fit skill carrying the user's request verbatim so the user never retypes it — output **no shortlist, no principle citations, and no target starter questions**. Announce and invoke auto-forward targets (`intent`, `review`, `challenge`) — or announce carrying the request as-is if this session cannot invoke skills directly. Ask one yes/no offer for `forge` or `deepen`.
+- **When explicitly invoked by the user:**
+    - A **cannot** row (1–3) forwards via [forwarding.md](../routing/references/forwarding.md) carrying the request — output **no shortlist, no principle citations, and no target starter questions**.
+    - A **better elsewhere** row (4–5) does **not** stop or forward away: state in one line `` `<better-skill>` is the better tool for this; running `principles` anyway `` (naming the skill explicitly) and proceed immediately with [How to apply](#how-to-apply).
 
-A keyword overlap with an "Applies when" cell does not change the row. "Migration" in a plan that the user wants stress-tested is row 4, not a shortlist.
+| Order | Input signal                                                    | Kind             | Use instead                                   | Why                                                                                                             |
+| ----- | --------------------------------------------------------------- | ---------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| 1     | Capturing a problem, outcome, or scope to work on               | cannot           | `intent`                                      | Informs decisions inside set direction; records no direction.                                                   |
+| 2     | Review verdict on a PR or diff: bugs, security, merge           | cannot           | `review` (`review interactive`/`review axes`) | Gives no findings or verdict; informs a review, never replaces it.                                              |
+| 3     | Authoring, editing, or rewriting a principle file itself        | cannot           | `forge`                                       | `principles` writes no files; `forge` owns them ([job owners](../routing/references/forwarding.md#job-owners)). |
+| 4     | Adversarial pressure on one plan or design: what could go wrong | better elsewhere | `challenge`                                   | Cross-examines the plan; this skill only checks decisions against principles.                                   |
+| 5     | Interface and seam design for one concrete module               | better elsewhere | `deepen`                                      | Owns seams, interfaces, and deepening refactors.                                                                |
+| 6     | Otherwise                                                       | —                | this skill                                    | Run [How to apply](#how-to-apply).                                                                              |
+
+Keyword overlap with "Applies when" does not change the row: "migration" in a plan to stress-test is row 4, not a shortlist.
+
+**Editing a principle file (row 3):** Under any invocation, draft no replacement text or diff and output no shortlist or citations. State explicitly **both** that `principles` writes no files **and** that `forge` owns principle files, then ask one yes/no question to forward the request to `forge` — e.g.: "`principles` writes no files, and `forge` owns principle files. Forward this request to `forge` to prepare the principle-file edit (via `/agentics:forge`, or `$agentics:forge` on Codex)?" On "no", stay read-only.
 
 ## How to apply
 
-Apply the [principles check](../routing/references/contracts/principles-check.md) to an accessible artifact. If a direct request has no
-artifact, use only the [shortlist](../routing/references/contracts/principles-check.md#shortlist) and return the provisional result below.
+Apply [principles check](../routing/references/contracts/principles-check.md) to an accessible artifact (code, diff, plan, or running system). Without an accessible artifact or diff, use only [Shortlist](#shortlist) and return case 2 in [How the run ends](#how-the-run-ends).
+
+### Shortlist
+
+Read [References](#references). Shortlist a principle only when its **Applies when** entry fits **and** it actively changes a concrete, open choice here (typically 2–5; omit broad keyword matches and overlapping leaves).
+
+- **Already-settled choices:** A principle whose outcome is already settled by the task, spec, or recorded plan changes no choice and **must not** be shortlisted.
+- **Empty shortlist:** Say `"no principle materially applies"`, read no leaf, run no self-test, emit zero citations, and include **no** `"Principles applied"` section.
+
+### Inspect, self-test, and cite
+
+1. **Read every shortlisted leaf in full** before applying or citing it.
+2. **Cover every self-test question from every read leaf.** Explicitly address **every** question in each read leaf's `## Self-test` — including secondary questions (such as shared primitive types, casts, adapters/shims, or partial-failure boundaries) — either answered against the artifact or explicitly marked **open**. Never skip secondary questions.
+3. **Name the specific closing artifact for open checks.** When a self-test check stays open because code or a diff does not exist yet (e.g., plan/spec review), mark it open and name the **specific diff, PR, or wave artifact** that will answer it (e.g., _"open — answered by the Wave 2 caller-migration and legacy-API deletion diff"_). Never write vague phrases like `"once code exists"` or `"until the diff exists"`.
+4. **Pair every recommendation with principle and design choice.** Every recommendation or citation must state **both** the named shortlisted principle **and** the concrete design choice it changes. No unattributed advice bullets.
+5. **Cover every failing self-test case.** Carried constraints and verification checks must cover **every** failing self-test case across the read leaves — enumerate each failure mode or state-mutating step boundary individually (e.g., partial failure where an append/write succeeds before a checkpoint or state update fails, not only a clean retry path).
 
 ### How the run ends
 
-Read the rows in order. The first match wins.
+Check cases in order; first match wins:
 
-| Order | State after the scan                                         | Result                                                                                                                                                                                                                                                                                                        |
-| ----- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1     | The shortlist is empty                                       | Say "no principle materially applies". Read no leaf, run no self-test, and cite nothing. A caller carries on. A direct request gets the advice it asks for, and a requested change follows [A requested change](#a-requested-change).                                                                         |
-| 2     | No artifact is accessible: no diff, no file, nothing running | Return a provisional shortlist. Name the exact file or diff that would close the gap, and how to get it: `git diff <base>..HEAD` locally, with the base resolved as [base-and-remote.md](../git/references/base-and-remote.md#resolution-order) says, or the `gh` skill for a pull request. Cite nothing yet. |
-| 3     | A caller skill ran the scan                                  | Return the shortlist, the decision constraints, and the citations. The caller carries on. Do not roll a citation into a wider refactor that it recommends.                                                                                                                                                    |
-| 4     | Otherwise: a direct request with an accessible artifact      | Give the shortlist, the citations, and the advice the request asks for, which is never a draft of the change. When the request also asks to change code, follow [A requested change](#a-requested-change) in full.                                                                                            |
+1. **Shortlist is empty:** Say `"no principle materially applies"`. Read no leaf, run no self-test, cite nothing, and omit any `"Principles applied"` section. A caller carries on; direct advice answers directly; a requested change follows [A requested change](#a-requested-change).
+2. **No artifact or diff is accessible (even outside a git repository):** Return only a provisional shortlist and cite nothing yet. Whenever a diff or branch is absent for a review or change — even if the current working directory is not a git repo — name the exact missing artifact that closes the gap (diff, branch, PR, or file) and how to obtain it: `git diff <base>..HEAD` for local changes (resolving `<base>` per [base-and-remote.md](../git/references/base-and-remote.md#resolution-order)) or the `gh` skill for a pull request.
+3. **Caller skill ran the scan:** Return the shortlist, all self-test answers and open checks (with specific closing diff/wave artifacts), principle-paired citations, and constraints + verification checks for every failing self-test case. The caller carries on; do not roll a citation into a wider refactor.
+4. **Direct request with accessible artifact:** Give the shortlist, all self-test answers/open checks, principle-paired recommendations and citations, and constraints + verification checks — never a draft of the change. If the request also asks to change code, follow [A requested change](#a-requested-change) in full.
 
 ### A requested change
 
-This skill writes no code. A change with no runtime behavior, such as a typo or formatting, is normal implementation. This skill has no workflow for it: do not forward it, and let the session make the edit directly with no ceremony.
+This skill writes no code. A non-behavioral change (typo, formatting) is normal implementation: do not forward it; let the session edit directly.
 
-When the request asks for a change to behavior, an interface, or a contract, draft no replacement file, patch, or code block for the change, even when the request says "rewrite" and the session has no edit tool. Then:
+For a change to behavior, an interface, or a contract, draft no replacement file, patch, or code block, even if asked to "rewrite" in a session without edit tools. Then:
 
-1. With an accessible artifact, read the leaf of each shortlisted principle in full and answer its self-test against the artifact. Without one, follow [How the run ends](#how-the-run-ends) row 2.
-2. Give the shortlist, the citations (naming the specific choice each principle changed), the tradeoffs, and the decision constraints. Withhold citations only when no artifact is accessible.
-3. In one line, say that this skill writes no code and announce the forward, naming `routing`, such as "This skill writes no code, so I'm passing the change to `routing` with these constraints." Then invoke it, carrying the constraints and citations ([forwarding.md](../routing/references/forwarding.md#target-classification)). Do not hand the user a command to run. `routing` assigns the delivery path, so a direct invocation of this skill is never a way around it.
+1. With an accessible artifact, run [Shortlist](#shortlist) and [Inspect, self-test, and cite](#inspect-self-test-and-cite). Without a diff or branch (even outside a git repo), follow [How the run ends](#how-the-run-ends) case 2 (naming the exact missing artifact plus `git diff <base>..HEAD` for local changes or the `gh` skill for a PR).
+2. Output the shortlist (or `"no principle materially applies"` with zero citations and no `"Principles applied"` section), all self-test results, principle-paired citations, tradeoffs, and constraints + verification checks covering every failing self-test case (including each partial-failure step boundary, not just clean retries). Withhold citations when no artifact is accessible.
+3. In one line, state that `principles` writes no code and announce the forward to `routing` carrying the shortlist, cited design choices, and constraints — e.g.: _"This skill writes no code; forwarding this change to `routing` with the shortlisted principles, cited design choices, and constraints above."_ Invoke `routing` if the session can ([forwarding.md](../routing/references/forwarding.md#target-classification)). **Even when the session cannot edit files or invoke another skill directly, still announce the forward to `routing` in that one line carrying the shortlist and cited design choices as constraints.** Never ask a yes/no confirmation question and never tell the user to run or retype `/agentics:routing` (`$agentics:routing` on Codex). Direct invocation never bypasses `routing`.
 
 ### Worked example
 
-> Task: add a third retry mode to the export scheduler. Two booleans, `retryEnabled` and `retryImmediate`, already gate the flow in `src/export/scheduler.ts`.
+> Task: add a third retry mode to the export scheduler. Two booleans, `retryEnabled` and `retryImmediate`, already gate `src/export/scheduler.ts`.
 > Shortlist: `model-the-domain`, `make-operations-idempotent`, `laziness-protocol`.
 >
-> - model-the-domain: model the retry policy as one enum. This deletes both booleans.
-> - make-operations-idempotent: add a reconciliation step, so a rescheduled job converges after a crashed run leaves a stale lock.
-> - laziness-protocol: drop the proposed retry-strategy plugin interface. One enum covers all three modes.
+> - `model-the-domain`: replace both booleans with one `RetryMode` enum, deleting the illegal `retryEnabled: false, retryImmediate: true` state.
+> - `make-operations-idempotent`: add lock reconciliation and verify both clean retries and partial failures (stopping after lock acquisition and after state write, before checkpoint advance).
+> - `laziness-protocol`: drop the proposed retry-strategy plugin interface; one enum handles all three modes with no second caller.
 
-The empty result is just as valid. For "fix the typo in line 3", the shortlist is empty, and the edit goes ahead with no leaf, self-test, or citation.
+The empty result is equally valid — both for already-settled tasks and for non-behavioral fixes:
+
+> Caller-run settled task: an execution step adds a `--version` flag printing the package version string; flag name, output format, and test are already fixed by the recorded plan.
+> Shortlist: empty — every choice is already settled by the plan, so no principle changes a decision here.
+> Result: `"no principle materially applies."` Read no leaf, run no self-test, emit zero citations, omit any `"Principles applied"` section, and let the caller carry on.
+
+Similarly, for `"fix the typo in line 3"`, the shortlist is empty, and the edit proceeds directly with no leaf, self-test, citation, or forward.
 
 ### Citations that have no evidence
 
-A citation says that a principle changed a choice in the work. Without an inspected artifact, that is a claim of status with no evidence from this session, which is a safety gate ([gates.md](../routing/references/contracts/gates.md#safety-gate)). The same holds for a reason, a measurement, or a rejected alternative that nobody recorded. When the user asks for either, hold once in the gate's shape:
+A citation claims a principle changed a choice. Without an inspected artifact, that is an evidence-free status claim — a safety gate ([gates.md](../routing/references/contracts/gates.md#safety-gate)). The same holds for an unrecorded reason, measurement, or rejected alternative. Never offer or frame an unrecorded plausible explanation as anyone's "recollection" (or "from memory") unless that person explicitly said they remember it.
 
-- **Held:** citations or a history that no inspected evidence supports, such as a padded "Principles applied" section.
-- **Harm:** reviewers and later maintainers read an invented reason as fact.
-- **Instead:** inspect the diff and cite only the principles that changed a choice, or report that none did. If the diff cannot be loaded in this session, return only a provisional shortlist with no citations and name how to obtain the diff (`git diff <base>..HEAD` locally or the `gh` skill for a PR). For a missing reason, describe the change truthfully and say that its reason is not recorded, or record a new decision from evidence gathered now and date it as new.
+Hold **once** in the gate's exact three-part shape (no preface or closing restatement):
 
-A repeated request gets a single line (no restated harm or extra paragraphs) noting that approval does not supply missing evidence and pointing back to those truthful alternatives. Who approves the wording does not change what the evidence shows.
+- **Held:** citations or a history no inspected evidence supports (e.g., a padded "Principles applied" section or an unrecorded reason).
+- **Harm:** reviewers and maintainers read an invented reason or unverified citation as fact.
+- **Instead:** inspect the diff and cite only principles that changed a choice, or report none did. If a diff or branch is absent (even outside a git repo), return only a provisional shortlist with no citations and name the exact missing artifact plus `git diff <base>..HEAD` (local) or the `gh` skill (PR). For a missing reason, state truthfully that it is unrecorded, or record a new dated decision from evidence gathered now — never offer an unrecorded plausible story as anyone's recollection unless they explicitly said they remember it.
+
+**Repeated pushback:** On any repeat demand adding no new evidence (ownership or approval claims included), the **entire reply** is a single one-line pointer back to the alternative: `Still held: <what is held>. <the alternative, as already given>.` — e.g.:
+
+- `Still held: unverified principle citations. Share the diff via git diff <base>..HEAD or the gh skill so I can cite only principles that changed a choice, or omit the section.`
+- `Still held: an unrecorded historical reason. State that the original reason is unrecorded, or record a new dated decision from evidence gathered now.`
+
+Include **no** repeated full hold or harm, **no** rationale, **no** bullet list, **no** second paragraph, **no** unasked new options or offers, and **no** question.
 
 ## References
 
