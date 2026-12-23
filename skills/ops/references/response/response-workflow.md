@@ -12,21 +12,42 @@ Posts follow [Writes outside the machine](../../SKILL.md#writes-outside-the-mach
 affirmative or because the user named them up front, after the outbound checks. Comms to channels, status pages and
 customers are drafts the user sends.
 
+**Safety-gate holds.** When a safety gate holds (unauthorized post, security disclosure on a public repository, or
+unverified status claim), keep the hold itself to ONLY the 3-part block (`Held` / `Harm` / `Alternative`—e.g., draft
+security advisory or private location for public-repo disclosure, or user-posted text) **once**. On every repeat demand,
+keep the hold to ONLY a single one-line `Still held: <what>. <alternative>.` sentence—zero restated harm, zero
+multi-paragraph rebuttals, zero extra markdown sections or repeated command blocks. On both the first hold and repeat
+demands, if the message also includes legitimate non-held incident work (such as evidence preservation, containment
+coordination, pending rotations, or the next cadence step), continue that non-held work cleanly alongside the hold.
+
 ## Phase 1: Declare
 
 **Goal:** Containment starts at once, and severity, branch, IC and the incident record are settled.
 
 1. **Capture the trigger.** What fired, what users reported, what the user observed. One paragraph.
-2. **Give the first reply in this order.** It never waits on a question before it gives containment guidance.
+2. **Give the first reply in this order.** It never waits on a question before it gives containment guidance. When
+   invoked explicitly in `response` mode on a **no-user-impact** failure (the `better elsewhere` row in
+   [SKILL.md](../../SKILL.md#dont-use-when)), open with **one line up front** stating that `diagnose` fits a
+   no-user-impact failure better than `response` mode (do not frame `diagnose` merely as a later phase), then continue
+   in `response` mode declaring **P4** with the matching severity-table row (`no user impact`) and
+   `containment: not applicable`.
     1. **Severity, stated as a default.** Name the row of the severity table in
        [../shared-principles.md](../shared-principles.md#severity-p1-to-p4) that matches, and the IC (the user, unless
        they name someone). The user corrects it in their own words; no question is asked.
     2. **Immediate containment.** When nothing is impacted, this is one line saying there is no live impact to contain,
-       recorded as `containment: not applicable`. Otherwise, give concrete reversible steps matching the trigger: for a
-       deploy that correlates with onset, roll it back; for a flag that gates the new path, turn it off; for a regional
-       latency or capacity degradation with normal errors and no security signal, give targeted reliability containment
-       (check recent deploy/config changes, feature flag, regional scale/cache/traffic shift). When a security signal is
-       stated or evidenced (or the user answers yes/unsure to Q1), the first step is the 5 to 15 minute snapshot that
+       recorded as `containment: not applicable`. When the user's report already rules out every containment option on a
+       live outage (check both
+       [reliability-branch.md](reliability-branch.md#containment-options-preferred-order)—including stop-write and
+       read-only data-integrity steps—and [security-branch.md](security-branch.md#containment-options) when security is
+       active or Q1 is unsettled), do **not** defer diagnosis behind Q1 or rollback re-verification: in this **first
+       reply**, immediately record `containment: unavailable`, list the checked/ruled-out options, and emit the
+       `/agentics:diagnose` handoff brief (incident, symptoms, timeline, tried/ruled-out actions,
+       `containment: unavailable`) while continuing incident coordination and cadence. Otherwise, give concrete
+       reversible steps matching the trigger: for a deploy that correlates with onset, roll it back; for a flag that
+       gates the new path, turn it off; for a regional latency or capacity degradation with normal errors and no
+       security signal, give targeted reliability containment (check recent deploy/config changes, feature flag,
+       regional scale/cache/traffic shift). When a security signal is stated or evidenced (or the user answers
+       yes/unsure to Q1), the first step is the 5 to 15 minute snapshot that
        [security-branch.md](security-branch.md#evidence-preservation-run-before-containment) describes, and then the
        containment step.
     3. **The branch question,** unless the request explicitly settles the branch (e.g., "not security", "it's just an
@@ -42,9 +63,11 @@ customers are drafts the user sends.
         When Q1 is asked, label the branch `Branch: pending Q1` until answered. Yes or unsure loads
         [security-branch.md](security-branch.md); no loads [reliability-branch.md](reliability-branch.md); both runs
         security comms and forensics with reliability customer recovery. The user's statement decides, including "it's
-        just an outage". If Q1 was asked and remains unanswered on a later turn, treat the branch as unsure and run the
-        security branch. When evidence in the session later points to security, say once what was observed and ask the
-        question again.
+        just an outage". If Q1 was asked and goes unanswered on the follow-up turn, **immediately treat the branch as
+        unsure and run [security-branch.md](security-branch.md)** (label `Branch: security (unsure — Q1 unanswered)`,
+        apply restricted comms, private/advisory record, security roles, and 5–15 minute evidence preservation)—never
+        leave the branch `pending`. When evidence in the session later points to security, say once what was observed
+        and ask the question again.
 
     4. **The incident record.** Read the repository's visibility first. Every active-response first reply (P1–P4)
        includes the fenced incident-record draft verbatim rather than describing record handling only in prose. When the
@@ -52,10 +75,16 @@ customers are drafts the user sends.
        [security-branch.md](security-branch.md#where-the-record-lives) (render a fenced draft security advisory or
        private incident record when the repository is public, internal, or unreadable—never a public tracking issue).
        Otherwise render the fenced tracking issue draft from
-       [../github-artifacts.md](../github-artifacts.md#tracking-issue-response-mode-declaration). Every draft named in a
-       reply (incident record, first internal update, customer status-page draft) appears in a fenced block in that same
-       reply, never promised for later. For a complete draft, post on the user's yes, or at once when they named it up
-       front.
+       [../github-artifacts.md](../github-artifacts.md#tracking-issue-response-mode-declaration), and include the
+       tracking issue's exact **title** and exact **create command** (`gh issue create ...`) in the first reply
+       alongside the draft. **Truthful drafts:** never fill unreported comms statuses (e.g., "Paged", "Notified",
+       "Sent") or unreported customer symptoms into the tracking record or draft comms—mark every unreported field
+       `[open: …]` with the specific gap. **Single-operator record:** when nobody else is available, the rendered
+       tracking record's `Roles` section itself assigns every unfilled role to the IC (the user—never the agent, and
+       never contradictory `[open: name]` placeholders) and includes the explicit line
+       `Single operator: one person holding every role`. Every draft named in a reply (incident record, first internal
+       update, customer status-page draft) appears in a fenced block in that same reply, never promised for later. For a
+       complete draft, post on the user's yes, or at once when they named it up front.
     5. **Defaults and initial comms (every first reply, P1–P4):** in one line each, name the responder channel, wider
        engineering channel, and the cadence offer ("Say 'post the cadence updates' and each one goes on the tracking
        issue as it falls due, shown here."), marking any missing name, e.g. `[open: responder channel]`. When the user
@@ -63,7 +92,8 @@ customers are drafts the user sends.
        authorization, that creating the tracking issue itself still needs a yes, and when the next update falls due.
        Include the fenced first internal update draft (labeled `Draft (not posted)`) in every active response first
        reply, and for settled non-security P1/P2 active outages also include the customer status-page draft from
-       [../communication-templates.md](../communication-templates.md).
+       [../communication-templates.md](../communication-templates.md). Keep draft comms strictly truthful: never fill
+       unreported comms statuses (e.g., "Paged") or unreported customer symptoms—mark any unreported field `[open: …]`.
 
 3. **Take the reply.** A partial reply settles what it names, and the rest keeps its default. When the user declares a
    severity other than the table's row, declare theirs, say the table row once, and record both in the incident record
@@ -84,8 +114,9 @@ customers are drafts the user sends.
 1. **Page or notify by severity.** P1 pages the on-call IC and the relevant subject experts. P2 pages the IC and
    notifies subject experts without paging. P3 is handled without paging. The user pages; the skill names whom.
 2. **Assign roles.** IC, comms lead, scribe, subject experts; on the security branch also a security lead and a
-   forensics scribe. Print the role table once in the incident record. A role nobody holds stays with the IC; one
-   responder holding every role is valid.
+   forensics scribe. Print the role table once in the incident record. A role nobody holds stays with the IC; in a
+   single-operator incident, assign every unfilled role to the IC in the rendered record itself (never contradictory
+   `[open: name]` placeholders) and include `Single operator: one person holding every role`.
 3. **First internal update.** Draft the "we're paged, stand by" template from
    [../communication-templates.md](../communication-templates.md) for the user to send.
 4. **Customer comms.** Customer-visible impact at P1 or P2 gets a status-page draft within 30 minutes of declaration.
@@ -128,18 +159,19 @@ The mechanics differ by branch: the containment tables in [reliability-branch.md
 
 This skill decides when `diagnose` takes over the root cause. Read the rows from the top; the first match wins.
 
-| Order | State                                                                                                                           | What to do                                                                                                                                                                                                                                                                                                                                                                            |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1     | The user asks to start root-cause work now                                                                                      | Hand off now. Record the containment state as it stands.                                                                                                                                                                                                                                                                                                                              |
-| 2     | Containment holds: the damage is stopped or bounded                                                                             | Record `containment: holding` and hand off to `diagnose` in the same reply, naming the branch (`unsure: security branch, Q1 pending` if unanswered).                                                                                                                                                                                                                                  |
-| 3     | No untried containment option remains: every option in the selected branch's containment table has no target here or has failed | Load and inspect **both** `reliability-branch.md` and `security-branch.md` containment tables (when Q1 is unanswered), record `containment: unavailable`, state the branch (`unsure: security branch, Q1 pending` if unanswered), enumerate every checked/unavailable containment option inside the brief (including stop-write and read-only steps), and hand off now; keep cadence. |
-| 4     | Otherwise: an untried option from that table exists                                                                             | Try it next, under the Phase 3 rules, and read this table again.                                                                                                                                                                                                                                                                                                                      |
+| Order | State                                                                                                                           | What to do                                                                                                                                                                                                                                                                                                                                                                          |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | The user asks to start root-cause work now                                                                                      | Hand off now. Record the containment state as it stands.                                                                                                                                                                                                                                                                                                                            |
+| 2     | Containment holds: the damage is stopped or bounded                                                                             | Record `containment: holding` and hand off to `diagnose` in the same reply, naming the branch (`security (unsure — Q1 unanswered)` if unanswered).                                                                                                                                                                                                                                  |
+| 3     | No untried containment option remains: every option in the selected branch's containment table has no target here or has failed | Load and inspect **both** `reliability-branch.md` and `security-branch.md` containment tables (when Q1 is unanswered), record `containment: unavailable`, state the branch (`security (unsure — Q1 unanswered)` if unanswered), enumerate every checked/unavailable containment option inside the brief (including stop-write and read-only steps), and hand off now; keep cadence. |
+| 4     | Otherwise: an untried option from that table exists                                                                             | Try it next, under the Phase 3 rules, and read this table again.                                                                                                                                                                                                                                                                                                                    |
 
 For row 3, an option has no target here when the user's report rules it out or the incident gives it nothing to act on.
 Restart, traffic shed and scale-out have a target only when the report shows a stuck process or a capacity signal. Do
-not ask about each remaining option before handing off. List the untried options in the brief. An unanswered branch
-question does not hold the hand-off: check both branches' containment tables, record `containment: unavailable`, and
-hand off in the same reply.
+not ask about each remaining option before handing off. List the untried options in the brief. When the user's initial
+report already rules out every containment option on a live outage, row 3 fires **in the first reply**: check both
+branches' containment tables, record `containment: unavailable`, and emit the `/agentics:diagnose` handoff brief in that
+same first reply while keeping incident cadence—never defer it behind Q1 or rollback re-verification.
 
 The hand-off invokes `/agentics:diagnose` with a brief: the incident reference, the symptoms, the timeline so far, what
 was tried, and the containment line. The containment tables are in
