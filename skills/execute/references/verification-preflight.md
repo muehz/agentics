@@ -48,15 +48,15 @@ dependency. Choose the smallest authorized bootstrap:
    implementer; the controller writes no code (**The controller rule**). Exercise the repaired loop before you release
    dependent work.
 3. **No harness.** Choose `/agentics:tdd` for automated behavior tests or `/agentics:scaffold feedback-loops author` to
-   launch and exercise the real application. For a missing test harness, select `/agentics:tdd` and dispatch an
-   **implementer** to bootstrap the stdlib test loop first as a bounded prerequisite packet — **NEVER** offer to write
-   or convert test files in the controller (**The controller rule**) and **NEVER** re-ask approval on an
-   already-approved plan.
+   launch and exercise the real application. For a missing test harness, select `/agentics:tdd` and bootstrap the stdlib
+   test loop first as a bounded prerequisite packet — in `auto`/`arena`, dispatch an **implementer** and **NEVER** offer
+   to write or convert test files in the controller (**The controller rule**); in `pair`, perform the bootstrap
+   in-session — and **NEVER** re-ask approval on an already-approved plan.
     - Name both routes and their purposes in **Resolve**. Recommend the route the task needs.
     - If the user already authorized the required setup, do these steps:
         1. Define a bounded prerequisite packet with file scope, acceptance criteria, verification command, and
            dependency edges.
-        2. Proceed (dispatching the implementer).
+        2. Proceed (dispatching the implementer in `auto`/`arena`, or performing it in-session in `pair`).
     - Otherwise, do these steps:
         1. Put only the unsettled scope/tooling choice in **Question**.
         2. Write that choice as a ❓ question with a ➡️ recommendation of the route the task needs.

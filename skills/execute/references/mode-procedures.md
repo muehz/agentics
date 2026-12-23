@@ -204,9 +204,9 @@ Carry the defect, failed attempts and any warning or waiver through each route. 
 3. **Review and verification preflight.** Read the plan critically. Load
    [verification-preflight.md](verification-preflight.md) before any probe and run its preflight: probe each task's
    verification entry point and pick any authorized bootstrap (for a missing test harness, select `/agentics:tdd` and
-   dispatch an implementer to bootstrap the stdlib test loop first — never offer to write/convert test files in the
-   controller and never re-ask approval on an approved plan). Missing verification narrows eligible work; it never
-   blocks its own bootstrap.
+   bootstrap the stdlib test loop first — dispatching an implementer in `auto`/`arena` and never offering to
+   write/convert test files in the controller, or performing it in-session in `pair` — and never re-ask approval on an
+   approved plan). Missing verification narrows eligible work; it never blocks its own bootstrap.
 4. **Concerns.** Pause ONLY the unspecified/ambiguous tasks and their dependents using the exact 5-part shape:
    `**Gap:** <what the plan leaves unspecified>` / `**Blocked task(s):** <which>` /
    `**May proceed:** <independent, fully specified tasks>` / `**Question:** <what unblocks>` /
