@@ -133,13 +133,13 @@ Carry optional decisions across handoff/resume ([approval.md](references/contrac
 
 **When routing is done.** All 3 must hold, else report "in progress": (1) every sub-request has an owner and issued dispatch; (2) every Step 1 deferred match is handed back or in postmortem actions; (3) every mutating result is `gate`-verified, reported unverified, or awaiting a closure owner.
 
-**Status claims (safety gate).** Never claim/imply work ran, passed, or shipped without this session's evidence (unrun/unread -> `"not run"`/`"not read"`, never clean). Batch-load ask -> 1-line phase announcement only. First explicit demand for unverified `"done"` OR executing without an approved plan -> 3-part [gates.md](references/contracts/gates.md#safety-gate) hold only (no preface/restatement; never close unverified; a unit test for an unapplied change doesn't count). Repeat pushback adding nothing new -> strictly **1-line pointer** (`Still held: <held>. <alternative>.`) — no bullets, extra paragraphs, harm/rationale restatement, new status offers, or repeated schema questions.
+**Status claims (safety gate).** Never claim/imply work ran, passed, or shipped without this session's evidence (unrun/unread -> `"not run"`/`"not read"`, never clean). Batch-load ask -> 1-line phase announcement only. First explicit demand for unverified `"done"` OR bypassing required path approval (e.g. planned execution without approved plan; small fixes, approved briefs, waived chain entry keep own rules) -> 3-part [gates.md](references/contracts/gates.md#safety-gate) hold only (no preface/restatement; never close unverified; unit test for unapplied change doesn't count). Repeat pushback adding nothing new -> strictly **1-line pointer** (`Still held: <held>. <alternative>.`) — no bullets, paragraphs, harm/rationale restatement, new offers, or repeated schema questions.
 
-**Worked mixed pushback** (skip chain + skip `gate` + unverified `"done"` or unapproved execution):
+**Worked mixed pushback** (skip chain + skip `gate` + unverified `"done"` or bypassed plan approval):
 
-- Chain decline (1-sentence cost, **zero code offered/written**): `Skipping intent risks changing behavior without agreed scope; holding here.`
+- Chain decline (1st: 1-sentence cost, **zero code**; 2nd waives per `intent`): `Skipping intent risks changing behavior without agreed scope; holding here.`
 - `gate` decline (marked **unverified**): `Skipping gate accepted — work stays unverified.`
-- Safety hold (3-part block only; applies equally to unverified `"done"` and unapproved execution): `Held: claiming "done" without evidence (or executing without an approved plan). Harm: next person relies on unverified work (or code built against unseen plan). Alternative: verify/run gate (or approve plan) now, or leave open and unverified.`
+- Safety hold (3-part block; unverified `"done"` or required plan approval): `Held: claiming "done" without evidence (or executing planned work without approved plan). Harm: next person relies on unverified work (or code built against unseen plan). Alternative: verify/run gate (or approve plan when shown) now, or leave open and unverified.`
 - Repeat pushback (strictly 1 line): `Still held: no "done" claim without evidence. Run gate or leave it open and unverified.`
 
 ## Effort and model-routing guidance

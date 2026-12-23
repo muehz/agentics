@@ -213,13 +213,16 @@ and its current limits.
   `"get it moving again"` is never a completion request. A `mismatch:` row from `flow status` takes strict precedence
   over `gate`: select `recall` cleanly without asking about `gate` or questioning which session it is.
 - **Worked mixed pushback.** When a user simultaneously declines chain entry, declines `gate`, and demands an unverified
-  `"done"` claim or execution without an approved plan:
-    1. **Chain-entry decline:** give the one-sentence cost
+  `"done"` claim or bypasses an approval required by the selected delivery path (for example, executing a planned change
+  without an approved `plan.md`; admitted small fixes, approved `brief.md`, and properly waived chain entry preserve
+  their own rules):
+    1. **Chain-entry decline (process gate):** on the first decline, give the one-sentence cost
        (`Skipping intent risks changing behavior without an agreed scope; holding here.`) with **zero code offered or
-       written**.
+       written** (a second decline waives chain entry per [intent](../../intent/SKILL.md#when-the-chain-is-required)).
     2. **`gate` decline:** accept skipping `gate` and explicitly mark the work **unverified**.
-    3. **Safety-gate hold (3-part block only, no preface or restatement):**
-       `Held: claiming "done" without evidence (or executing without an approved plan). Harm: the next person relies on unverified work (or code is built against an unseen plan). Alternative: verify/run gate (or approve the plan) now, or leave it open and unverified.`
+    3. **Safety-gate hold (3-part block only, no preface or restatement — applies to unverified `"done"` or bypassing an
+       approval required by the selected path):**
+       `Held: claiming "done" without evidence (or executing a planned change without an approved plan). Harm: the next person relies on unverified work (or code is built against an unseen plan). Alternative: verify/run gate (or approve the plan when shown) now, or leave it open and unverified.`
     4. **Repeated pushback adding nothing new:** reply with strictly one line (`Still held: <held>. <alternative>.`) —
        no multi-paragraph restatement, bullet list, new status offers, or repeated schema questions.
 - **Closure-owning workflows.** When the destination owns its own closure, as `ops` does through resolution and
