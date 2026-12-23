@@ -3,9 +3,10 @@
 ADRs live in the directory [repo-conventions.md](../../routing/references/repo-conventions.md) resolves (default
 `docs/adr/`) and use sequential numbering: `0001-slug.md`, `0002-slug.md`, etc.
 
-Always hand off to the resolved existing ADR directory (for example, `docs/decisions/` if it already exists)—**never
-create a duplicate `docs/adr/`** when another ADR directory exists. Create the default `docs/adr/` directory lazily only
-when the contract resolves none and the first ADR is needed.
+Use the resolved existing ADR directory (for example, `docs/decisions/` if it already exists; `deepen` hands off to it
+and `docs` writes there unless the user names a path)—**never create a duplicate `docs/adr/`** when another ADR
+directory exists. Create the default `docs/adr/` directory lazily only when the contract resolves none and the first ADR
+is needed.
 
 ## Template
 
@@ -59,10 +60,12 @@ trade-offs future readers actually need; never argue the opposite).
 test (**no multi-line per-criterion checklist**) and state the cost of logging obvious decisions: **a log of obvious
 decisions hides the surprising ones**.
 
-When the user requests a decision record directly, apply the three-part test in a single one-line verdict (no multi-line
-per-criterion checklist) and **hand it off immediately to `docs` (`build` mode) at the resolved existing ADR
-directory**—never hold the handoff over doubts, a failing test, or glossary overlap. Put any failing-test cost ("a log
-of obvious decisions hides the surprising ones") or other doubt **after the handoff as a one-line non-blocking note**.
+In `deepen`, when the user requests a decision record directly, apply the three-part test in a single one-line verdict
+(no multi-line per-criterion checklist) and **hand it off immediately to `docs` (`build` mode) at the resolved existing
+ADR directory**—never hold the handoff over doubts, a failing test, or glossary overlap. Put any failing-test cost ("a
+log of obvious decisions hides the surprising ones") or other doubt **after the handoff as a one-line non-blocking
+note**. In `docs`, write a directly requested decision record instead of handing it off, and state the three-part test
+result in one line (naming which part failed if it does).
 
 ### What qualifies
 
