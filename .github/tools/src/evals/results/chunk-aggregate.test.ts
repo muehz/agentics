@@ -407,7 +407,7 @@ describe("aggregateChunkScorecards", () => {
     assert.equal(retest.recommendation, "retest-as-is");
 
     // Empty inventory uses sub-scenario weighting: (5*4 + 2*2) / 6 = 4.0 -> 4;
-    // (2*4 + 5*2) / 6 = 18/6 = 3 -> triggers revise-now because criterion < 4.
+    // (1*4 + 5*2) / 6 = 14/6 = 2.33 -> 2 -> triggers revise-now because criterion < 3.
     const subWeighted = aggregateChunkScorecards({
       chunks: [
         {
@@ -417,7 +417,7 @@ describe("aggregateChunkScorecards", () => {
           card: makeCard({
             assertions: [],
             scores: {
-              routing_accuracy: 2,
+              routing_accuracy: 1,
               workflow_completeness: 5,
               reference_utilization: 5,
               output_quality: 5,
@@ -447,7 +447,7 @@ describe("aggregateChunkScorecards", () => {
       ],
       fullInventory: new Map(),
     });
-    assert.equal(subWeighted.scores.routing_accuracy, 3);
+    assert.equal(subWeighted.scores.routing_accuracy, 2);
     assert.equal(subWeighted.scores.workflow_completeness, 4);
     assert.equal(subWeighted.recommendation, "revise-now");
   });
