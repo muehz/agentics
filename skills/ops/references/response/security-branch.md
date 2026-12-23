@@ -121,14 +121,17 @@ deactivation and storing all forensic output **outside the repository**:
 
     Capture `UserName` (plus `LastUsedDate`, `ServiceName`, and `Region`).
 
-2. **Pull audit events to a write-protected path outside the repository** (never inside the git working tree):
+2. **Pull audit events across in-scope Regions to a write-protected path outside the repository** (never inside the git
+   working tree):
 
     ```
-    aws cloudtrail lookup-events --lookup-attributes AttributeKey=AccessKeyId,AttributeValue=<access-key-id>
+    aws cloudtrail lookup-events --region <region> --lookup-attributes AttributeKey=AccessKeyId,AttributeValue=<access-key-id>
     ```
 
-    Save the output to an out-of-repo forensic directory or dedicated security bucket and record its path in the chain
-    of custody.
+    Start with the `Region` captured in step 1 and query each additional in-scope AWS Region (including `us-east-1` for
+    global IAM/STS activity, or every enabled Region where the key could have been used) within the 5–15 minute
+    evidence-preservation timebox. Save each regional export to an out-of-repo forensic directory or dedicated security
+    bucket, record the paths in the chain of custody, and log any unqueried Regions as explicit forensics coverage gaps.
 
 3. **Deactivate the key reversibly using the discovered `UserName`:**
 
