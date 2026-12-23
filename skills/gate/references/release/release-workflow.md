@@ -196,10 +196,12 @@ observation, and the rollback shortcut.
 
 3. **Success path.** On an "all quiet" / no-anomaly closeout, ALWAYS include in that **same closing reply**:
     - the deploy summary below,
-    - the exact concrete 7-cell `agx flow log` command for the `release` `ok` verdict row (passing
-      `--folder '<work-root>/unassigned'` when on `main`, with `next` starting with `done` or `gate`, and **NO `done`
-      row**) plus `git add -- '<resolved state.tsv>'` (leaving the rows staged and uncommitted) — never defer or omit
-      these commands,
+    - the exact concrete 7-cell `agx flow log` command for the `release` verdict row — selecting `status` from the
+      [Write the rows](#write-the-rows) first-match table (`ok` when every item passed or was `n/a` and the full window
+      closed cleanly, `failed` if any item failed, `pending` if an item was skipped or the window closed early) —
+      passing `--folder '<work-root>/unassigned'` when on `main`, with `next` starting with `done` or `gate`, and **NO
+      `done` row**, plus `git add -- '<resolved state.tsv>'` (leaving the rows staged and uncommitted) — never defer or
+      omit these commands,
     - the follow-ups offered as one batch for one confirmation: the comms updates Section 7 drafted, and a close comment
       on the release tracking issue when one exists (via `gh` and the
       [posting envelope](../../../gh/references/posting-envelope.md), posted only on confirmation), plus suggesting
@@ -215,10 +217,12 @@ When an anomaly is classified for escalation, or the deploy failed to start, ALW
    `/agentics:ops response` without asking a confirmation question first, as
    [forwarding.md](../../../routing/references/forwarding.md) describes.
 3. Render the complete `DEPLOY SUMMARY — handed to /agentics:ops response` block below.
-4. Emit immediately the exact 7-cell `agx flow log` command for the `failed` verdict row (event `release`, target set to
-   the identified artifact, status `failed`, one-line reason, evidence, and `next` starting with a valid phase such as
-   `gate`, e.g., `"gate escalate via /agentics:ops response"`, passing `--folder '<work-root>/unassigned'` on `main`)
-   and `git add -- '<resolved state.tsv>'` (leaving the rows staged and uncommitted).
+4. Emit immediately the exact 7-cell `agx flow log` command for the `release` verdict row (event `release`, target set
+   to the identified artifact, `status` selected from the [Write the rows](#write-the-rows) first-match table — `failed`
+   on an escalated anomaly or prior failed item, `blocked` when the deploy failed to start and no earlier condition
+   applies — one-line reason, evidence, and `next` starting with a valid phase such as `gate`, e.g.,
+   `"gate escalate via /agentics:ops response"`, passing `--folder '<work-root>/unassigned'` on `main`) and
+   `git add -- '<resolved state.tsv>'` (leaving the rows staged and uncommitted).
 
 When the user wants to roll back without the incident workflow, show the staged rollback command, as
 [monitor-window.md](monitor-window.md#rollback-shortcut) says. The user runs it.

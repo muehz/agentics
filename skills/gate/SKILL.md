@@ -94,11 +94,14 @@ the process gate below; short form shortens only summary and default monitor win
 failed required CI checks use exact target `waive ci:required-checks` (never `waive ci:<check-name>`), keeping the
 check/verdict `failed`. Show the deploy command **once** (never repeat across turns) for the user to run; never
 auto-deploy. Open the monitor window, act on user messages, set no timer, and report the user saw no anomaly (never
-that the deploy succeeded). On "all quiet" closeout, ALWAYS emit in that closing reply the `release` `ok` row
-(`--folder <work-root>/unassigned` on `main`, no `done` row) and `git add`. On escalation, close the window, forward
+that the deploy succeeded). On "all quiet" closeout, ALWAYS emit in that closing reply the `release` verdict row (selecting status from
+`release-workflow.md`'s first-match verdict table: `ok` only when every item passed or was `n/a` and the full window
+closed cleanly, `failed` when any item failed, `pending` when an item was skipped or closed early;
+`--folder <work-root>/unassigned` on `main`, no `done` row) and `git add`. On escalation, close the window, forward
 immediately to `/agentics:ops response` without asking, and in that **same reply** ALWAYS print BOTH
-`DEPLOY SUMMARY — handed to /agentics:ops response` AND the `failed` verdict row command. On `main`, rows go to
-`--folder <work-root>/unassigned` (staged, uncommitted).
+`DEPLOY SUMMARY — handed to /agentics:ops response` AND the `release` verdict row command (status from the same
+first-match table: `failed` on an escalated anomaly or prior failed item, `blocked` when a deploy failed to start with
+no earlier condition matching). On `main`, rows go to `--folder <work-root>/unassigned` (staged, uncommitted).
 
 Load [release-workflow.md](references/release/release-workflow.md),
 [pre-deploy-checklist.md](references/release/pre-deploy-checklist.md),
