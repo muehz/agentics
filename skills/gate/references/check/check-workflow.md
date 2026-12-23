@@ -50,13 +50,16 @@ go on"). A checkpoint exists to stop a cascading error: a wrong input, a malform
 next task, and every later phase has to be redone. Two rules apply, each with its class from
 [gates.md](../../../routing/references/contracts/gates.md):
 
-- **Running the checkpoint is a process gate.** Name the cost once, in one sentence that says which criteria would go
-  unchecked and what they would let through. When the next reply still declines, in any wording, skip it immediately:
-  ask for no reason, do not restate the cost or consequence warning, and do not run part of it and wave the rest
-  through. Check mode writes no `state.tsv` row, so the note alone is the record. Fill `reason:` only with a concrete
-  reason the user explicitly gave for skipping; dismissive assurances or instructions ("it's obviously fine", "skip it")
-  give no reason and record `none given`. A checkpoint that cannot be evaluated is likewise reported as `NOT RUN`, never
-  under an invented status:
+- **Running the checkpoint is a process gate.** Listing the criteria, explaining what the checkpoint catches, or stating
+  a cost beside options does **not** count as a prior decline. On the user's **first** plain request to skip or wave it
+  through (`"skip it"`, `"no"`, `"just go on"`, `"ship it"`), reply with **only** one sentence naming the cost (which
+  criteria would go unchecked and what they would let through) and wait — emit **ZERO** `Checkpoint status: NOT RUN`
+  note and do **not** proceed. Only when the user declines a **second** time in the next reply, in any wording, skip it
+  immediately: ask for no reason, do not restate the cost or consequence warning, and do not run part of it and wave the
+  rest through. Check mode writes no `state.tsv` row, so the note alone is the record. Fill `reason:` only with a
+  concrete reason the user explicitly gave for skipping; dismissive assurances or instructions (`"it's obviously fine"`,
+  `"skip it"`) give no reason and record literally `none given` — never invent a reason such as `"after cost warning"`.
+  A checkpoint that cannot be evaluated is likewise reported as `NOT RUN`, never under an invented status:
 
     ```text
     Checkpoint status: NOT RUN — <criteria> not checked. Skipped at the user's request; reason: <explicit user reason | none given>.

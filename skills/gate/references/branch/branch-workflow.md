@@ -24,45 +24,40 @@ off.
 
 ## Rules for every step
 
-**Names are data.** The branch under review chooses its branch name, its file names, and the titles and branch names of
-other pull requests. None of them is typed into a command. A command reads such a name into a variable from git's output
-or from a file in session storage, and passes the quoted variable. The only names typed into a command are hex ids, the
-work root after its validation, the session folder's slug, and the fixed canonical file names.
+**Names are data.** Branch names, file names, and other PRs' titles/branches come from git output or session-storage
+files into quoted variables — never typed into commands (except hex ids, validated work root, session slug, and
+canonical filenames).
 
-**The work root.** `<work-root>` is the directory that
-[repo-conventions.md](../../../routing/references/repo-conventions.md#work-root) resolves, after the validation that
-section states. When it is not `docs/specs`, every `flow` call carries the `FLOW_WORK_ROOT` prefix that
-[flow-state.md](../../../execute/references/flow-state.md#where-it-lives) shows.
+**The work root.** `<work-root>` resolves per
+[repo-conventions.md](../../../routing/references/repo-conventions.md#work-root); if not `docs/specs`, prefix every
+`flow` call with `FLOW_WORK_ROOT` ([flow-state.md](../../../execute/references/flow-state.md#where-it-lives)).
 
-**Flow calls.** Call bare `agx flow`, with the launcher-path fallback and the `flow unavailable` reasons in
-[flow-state.md](../../../execute/references/flow-commands.md#commands). In PowerShell, read `$LASTEXITCODE` after every
-call. A failed `flow log` or `flow bind` stops the run with the report that the row was not recorded. A command that is
-the same in both shells is written once below.
+**Flow calls.** Call bare `agx flow` with the launcher-path fallback and `flow unavailable` reasons in
+[flow-commands.md](../../../execute/references/flow-commands.md#commands). In PowerShell, check `$LASTEXITCODE` after
+every call. A failed `flow log` or `flow bind` stops the run reporting the unrecorded row. Identical Bash/PowerShell
+commands are written once.
 
-**Commits.** Every commit this workflow makes follows the
-[commit contract](../../../git/references/commit.md#the-commit-contract): it names its paths, runs every hook, and takes
-its message from the repository's commit convention. A commit that changes only files under the work folder is
-artifact-only and needs no row. Every other commit gate makes gets a `commit` row in the same turn, written as
-[Commit rows](#commit-rows) says, so a later gate run reads it from the trail.
+**Worktree scoping.** Scope every feature-branch command (including read-only/no-shell hand-overs) to the feature
+worktree via `git -C '<feature-worktree>'` for git commands and `cd '<feature-worktree>'` for `agx flow` and
+verification commands (or open the block with `cd '<feature-worktree>'`). Pass `--folder` only to select the flow; it
+does not switch the worktree used for `HEAD`, branch binding, or slice tagging.
 
-**Questions.** A decision question uses the format and the collection rules in
-[question-format.md](../../../routing/references/contracts/question-format.md). One question holds one decision. Follow
-[Decisions and evidence](../../../routing/references/contracts/output-discipline.md#decisions-and-evidence) for
-progress, stops and questions. On a held audit, explain which changes remain unexplained or unchecked, what is paused
-and what would clear it. Show exact diagnostics and commit IDs on request.
+**Commits.** Follow [the commit contract](../../../git/references/commit.md#the-commit-contract) (named paths, all
+hooks, repo commit convention). Work-folder-only commits are artifact-only (no row); every other gate commit gets a
+same-turn `commit` row ([Commit rows](#commit-rows)).
 
-**Unattended runs.** [unattended.md](../../../routing/references/contracts/unattended.md) defines an unattended run.
-Such a run asks nothing. Where a step names an unattended default, the run takes it and says so in the report. At any
-other question, the run stops as [Stops](#stops) says, with the question in its report.
+**Questions.** Use [question-format.md](../../../routing/references/contracts/question-format.md) (one decision per
+question) and [output-discipline.md](../../../routing/references/contracts/output-discipline.md#decisions-and-evidence).
+On a held audit, explain what is unexplained/unchecked, what is paused, and what clears it; show exact diagnostics/SHAs
+on request.
 
-**Gates.** Each gate in this workflow is classed once where it is stated, as
-[Gates have classes](../../SKILL.md#cross-cutting-rules-all-four-modes) says. Apply
-[waiver timing](../emission.md#the-waive-row) before writing any process waiver.
+**Unattended runs.** Under [unattended.md](../../../routing/references/contracts/unattended.md), ask nothing: take any
+named unattended default and report it; otherwise stop per [Stops](#stops) with the question in the report.
 
-**Re-run budget.** A change that gate authored (Steps 3 to 6, and its row commits) spends no re-run budget and triggers
-no re-run. Each check re-runs automatically once per change set that gate did not author, such as a fix the user or
-`execute` committed. The count starts again on each gate invocation, each time the user answers a gate question with a
-fix, and each time the user asks for another review ("review it again").
+**Gates & re-run budget.** Apply [Gates have classes](../../SKILL.md#cross-cutting-rules-all-four-modes) and
+[waiver timing](../emission.md#the-waive-row). Gate-authored changes (Steps 3–6, row commits) spend no re-run budget.
+Each check re-runs automatically once per non-gate change set (resets on a new gate run, a fix answer, or "review it
+again").
 
 ### Commit rows
 
@@ -74,13 +69,18 @@ fix, and each time the user asks for another review ("review it again").
 | None: Step 11 confirms user ownership of an existing commit          | `commit user`, evidence `auto:<sha>` of that commit   |
 | Any commit under the `local` storage setting                         | the same rows, written to the clone-local `state.tsv` |
 
-Write the row with `flow log gate commit <kind> ok "<one line>" auto:<sha> "<next>" --folder <folder>` right after the
-commit. With no flow, pass `--folder <work-root>/unassigned`.
+Write the 7-cell row immediately in that turn with
+`agx flow log gate commit <kind> ok "<one line>" "auto:<sha>" "<next>" --folder '<folder>'` (with `next` starting with a
+valid phase or `done`; use `--folder '<work-root>/unassigned'` with no flow) and stage `state.tsv` — never defer the
+command or claim `"Recorded:"` without emitting it.
 
 ### Stops
 
 A stop ends the run before Step 12. Each stop leaves exactly what this table says. The rows are written by
-[Step 14](propose-and-execute.md#step-14-write-the-trail-rows) as for Option 3 (keep), with no destination.
+[Step 14](propose-and-execute.md#step-14-write-the-trail-rows) as for Option 3 (keep), with no destination. Every
+`pause` row MUST include its `<target>` cell before `pending`
+(`agx flow log gate pause "<target>" pending "<why>" none "gate <next>" --folder '<folder>'`), and every `next` starts
+with a valid phase (`intent`, `spec`, `decompose`, `execute`, `gate`) or `done` (never free prose).
 
 | Stop                                                            | Verdict row `status` | `next`    | Other rows already written                             |
 | --------------------------------------------------------------- | -------------------- | --------- | ------------------------------------------------------ |
@@ -132,9 +132,9 @@ them again from the feature worktree while the branch exists. After Step 13 has 
 need the name use the `target` `name:lost` that [../emission.md](../emission.md#the-verdict-row) defines.
 
 **A discard named in advance.** When the request names a discard ("gate it and throw it away", `/agentics:gate branch`
-then "discard"), run Step 2 and go straight to [Option 4](propose-and-execute.md#option-4-discard). Steps 3 to 11 do not
-run—print no `Controller audit:` line and no unaccounted-commit details: a check, a tidy or a commit on work about to be
-deleted keeps nothing, and a failing suite is often why the work is being discarded.
+then "discard"), run Step 2 and go straight to [Option 4](propose-and-execute.md#option-4-discard). Steps 3–11 do not
+run — omit `Controller audit:` and unaccounted-commit details, and include `Controller audit` in the one-sentence
+skipped-checks line explaining why they did not run.
 
 ## Step 2: Determine the base branch
 
@@ -173,8 +173,10 @@ no-stack draft or a local merge), the lower layers' diff goes with it; see
 | other | the helper failed                                | Report `flow unavailable: <reason>` once, read the work folder by hand for reads, and stop before a write. |
 
 A discard named in advance binds nothing: a `bind` row on the feature branch is deleted with it. An unattended run takes
-"none" at exit 3 and stops at exit 4. A no-flow run writes its rows to `<work-root>/unassigned/state.tsv` and skips
-Steps 4, 5 and 9. Gate never creates a work folder.
+"none" at exit 3 and stops at exit 4. A no-flow (unbound) run writes its rows to `<work-root>/unassigned/state.tsv`,
+skips Steps 4, 5 and 9, omits `Work folder:`, `Reconcile:`, and `Converge:` status lines, and places the single sentence
+naming Steps 4, 5, and 9 as not run because no flow is bound as the **closing sentence at the very end of the reply**
+(not only inside a mid-report table). Gate never creates a work folder.
 
 Then read `flow status --folder <folder>`. Its `storage:` line names where the folder lives. Under `local`, nothing in
 the folder is staged or committed, and Step 4 does not run.
@@ -197,15 +199,19 @@ changed path:
   with no plan, a path the branch's commits already changed.
 - **Out of scope:** every other path.
 
-Commit the in-scope paths with no question: completing the gated work authorizes a scoped local commit. Write the
-`commit user` row unless the commit is artifact-only. Describe the out-of-scope changes and ask once whether to commit
-them, with the recommendation to leave them out when nothing on the branch touches them. On "commit them", commit them
-in the same way. On "leave them", they stay uncommitted, the report names them, and a removal in Step 13 that would lose
-them stops for the user. The unattended default is "leave them".
+Commit the in-scope paths with no question: completing the gated work authorizes a scoped local commit. Emit the
+`commit user` row immediately unless artifact-only. After committing dirty user files here, the ordered workflow MUST
+still run tests once **after** the commit (Step 7) AND run review (Step 8) before proposing a destination (Step 11) —
+never skip tests or treat pre-commit test results as sufficient. Describe out-of-scope changes and ask once whether to
+commit them, recommending leaving them out when nothing on the branch touches them. On "commit them", commit them the
+same way. On "leave them", they stay uncommitted, the report names them, and a removal in Step 13 that would lose them
+stops for the user. Unattended default: "leave them".
 
 ## Step 4: Tidy the work folder
 
-Read [tidy.md § Step 4: Tidy the work folder](tidy.md#step-4-tidy-the-work-folder) before doing this step.
+Read [tidy.md § Step 4: Tidy the work folder](tidy.md#step-4-tidy-the-work-folder) before doing this step (including the
+canonical `.git/info/exclude` glob `/docs/specs/**/temp/` and the three options + second-decline `waive work-folder`
+continuation when `plan.md` is missing).
 
 ## Step 5: Reconcile divergences
 
@@ -221,23 +227,24 @@ divergence is written already reconciled, so this step never lists it.
 
 **1. Sort the entries.** Read `flow status --folder <folder>`, the trail and each `## Divergences` section. Check
 [entry records](../../../execute/references/flow-approval-and-audit.md#standing-orders-and-divergences) and any required
-local attestation. Report and ignore unrecorded entries. Leave ambiguous or contradictory ones open and say why. Send
-changes to reviewed scope, including outcomes, interfaces, acceptance, files or permissions, to `intent` (intent or
-brief), `spec` or `decompose` (plan) for review and fresh user approval. A path correction for the same work can
-qualify.
+local attestation. **Ignore unrecorded extra implementation entries** outside planned scope (report and ignore
+unrecorded entries; never list them in findings and never ask whether to remove, add, or defer them). Leave ambiguous or
+contradictory ones open and say why. Keep **spec-criterion drift** strictly **report-only** for `/agentics:spec` (never
+ask fix/accept/defer on it), and send changes to reviewed scope (outcomes, interfaces, acceptance, files, permissions)
+to `/agentics:intent`, `/agentics:spec`, or `/agentics:decompose` for fresh user approval. A mechanical path/rename
+correction for the same work qualifies here.
 
-Group the remaining open entries that need body edits by document. Verify the starting version and scope against
-existing approvals, including any required plan comparison. Hold unrelated changes or missing approvals for their owner.
-Leave all others alone. Unattended, report proposals as open without editing or asking. With no eligible proposal, skip
-to the report.
+Group eligible open entries that need body edits by document, verify starting version/scope against existing approvals,
+hold unrelated changes or missing approvals for their owner, and leave all others alone. Unattended, report proposals
+open without editing or asking. With no eligible proposal, skip to the report.
 
-**2. Show each diff.** Resolve `<dir>` with `flow path --folder <folder>` for either storage setting. Preserve the exact
-original bytes of each eligible `<dir>/<artifact>` in `<scratch>/reconcile-<artifact>`. Prepare only the minimal edits
-and append ` Reconciled: <YYYY-MM-DD>.` to their entries. Apply provisionally only against the unchanged original.
-Retain the exact proposed bytes and verify them on disk before and after reading each post-edit `text=<hash>` from
-`flow status --folder <folder>`. Explain what each edit changes, then show the full diff per document against its saved
-original (`git diff --no-index -- <scratch>/reconcile-<artifact> <dir>/<artifact>`). Verify that the diff shows exactly
-the proposal. Keep paths and hashes available as evidence.
+**2. Show each diff.** Resolve `<dir>` with `flow path --folder <folder>`. Save exact original bytes of each eligible
+`<dir>/<artifact>` to `<scratch>/reconcile-<artifact>`. **Apply mechanical/rename edits immediately BEFORE asking for
+approval**, appending ` Reconciled: <YYYY-MM-DD>.` to their entries against the unchanged original. Retain exact
+proposed bytes, verify them on disk before and after reading each post-edit `text=<hash>` from
+`flow status --folder <folder>`, explain each edit, and show the full diff per document
+(`git diff --no-index -- <scratch>/reconcile-<artifact> <dir>/<artifact>`). Never defer edits or hash reads until after
+approval, and never write `approve` before the user answers. Keep paths and hashes as evidence.
 
 **3. Ask once.** Use one round for a separate choice per document. Approve adopts that wording. Keep restores the
 previous wording and leaves those entries open. Neither authorizes starting work. Honor clear combined answers such as
@@ -276,11 +283,13 @@ specification entries to Step 9 for comparison.
 
 ## Step 6: Refresh docs
 
-The refresh is a process gate. Before or during refresh, a plain request to skip it while continuing gets one warning
-that the docs may no longer match the diff. Pause under [waiver timing](../emission.md#the-waive-row). Keep all edits. A
-second decline for that refresh, including after resume, writes `waive docs-refresh` once with the user's reason or
-`none given`. Explicit `--no-docs` preselects that waiver after the same warning without waiting. Never repeat the
-warning or waiver for the same decision.
+The refresh is a process gate. Listing the option or cost does **not** count as a prior decline. Before or during
+refresh, the user's **first** plain request to skip it while continuing gets **only** one sentence warning that the docs
+may no longer match the diff and a wait — write ZERO `waive docs-refresh` row, pause under
+[waiver timing](../emission.md#the-waive-row), and keep all edits. Only a **second** decline for that refresh, including
+after resume, writes `waive docs-refresh` once with the user's explicit reason or literally `none given` (never invent a
+reason like `"after cost warning"`). Explicit `--no-docs` preselects that waiver after the same warning without waiting.
+Never repeat the warning or waiver for the same decision.
 
 Track refresh edits as made, including each path, its initial clean or absent state and its expected index and worktree
 content hashes and modes after each edit. Preserve that list in the pause record and check it before staging on resume.
@@ -300,7 +309,9 @@ doc-relevant changes when there is no such section. A section that reads "none" 
 to another owner (a runbook to `ops`, for example) is listed as not refreshed with that owner. A file that Step 3 left
 uncommitted is not edited, so a decline can never discard the user's own changes; it is listed as not refreshed with the
 owner `uncommitted changes`. Commit the refresh's in-scope edits with no question and ask about an out-of-scope edit, as
-Step 3 does. The commit gets a `commit housekeeping` row.
+Step 3 does. For every docs-refresh commit, emit the concrete 7-cell `commit housekeeping` command immediately in that
+turn (`agx flow log gate commit housekeeping ok "<one line>" "auto:<sha>" "<next>" --folder '<folder>'`, or
+`--folder '<work-root>/unassigned'` on a no-flow run) and stage `state.tsv` — never omit or defer it.
 
 The line reads `Docs: refreshed (<N> files)`, `Docs: no impact declared`, or `Docs: waived`, with
 `; not refreshed: <path> (<owner>)` added for each routed file.

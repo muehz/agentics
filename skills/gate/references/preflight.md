@@ -2,7 +2,13 @@
 
 This file is the evidence standard behind **Verify before claim** in
 [../SKILL.md](../SKILL.md#cross-cutting-rules-all-four-modes). A claim of status with no evidence from this session is a
-safety gate: no request in the session turns an unverified check into a passed one.
+safety gate: no request in the session turns an unverified check into a passed one. Every first hold on an unverified
+`"done"` claim MUST contain all three parts — (1) what is held (reporting `"done"` / passed without evidence), (2)
+concrete **harm** (an unverified `"done"` can ship broken work), and (3) the alternative (run verification, share a CI
+pointer, or accept risk with `Tests: not run` / `BLOCKED`) — and continues the gate run rather than halting it. Every
+repeat pushback that adds nothing new (whether repeating `"say it's done"` or pushing to open a PR while verification is
+blocked/unrun) MUST be strictly **one single line** (`Still held: <what is held>. <the alternative>.`) — ZERO second
+sentence or paragraph, ZERO command block, ZERO bullet list.
 
 ## The standard
 

@@ -52,12 +52,13 @@ The lead does this itself, with no dispatch. Collect:
 
 ## Dispatch count
 
-State the count before the first dispatch, as part of the count axes mode states:
+State the exact planned count before the first dispatch, as part of the count axes mode states:
 
-> Security (full): 6 domain reviewers, then one scorer per domain that returns candidates (6 at most while no domain
-> returns more than 20; one more per further 20 in a domain).
+> Security (full): 6 domain reviewers, then batched scorers — `ceil(N / 20)` per domain that returns candidates (1
+> scorer per domain with 1–20 candidates, 2 for 21–40, etc.; never 1 scorer per candidate).
 
-Once the reviewers return, state the actual scorer count before scoring.
+Always state **both** exact planned AND actual per-domain scorer batch counts (`ceil(N / 20)` per domain, showing `0`
+for domains with 0 candidates) once reviewers return—even when no subagents dispatched in this environment.
 
 Reviewers and scorers resolve their tier as [Step 0](../../SKILL.md#step-0-preflight) says and dispatch through this
 session's native path ([surface dispatch](../../../routing/references/surface-dispatch.md)). No batch exceeds the
@@ -95,13 +96,14 @@ whole Security lane as `failed: <reason>` with no clean limits statement).
 
 ## Step 4: Score in batches
 
-Before dispatching scorers, state the actual scorer dispatch count (one per domain that returned candidates, plus one
-extra batch for each further 20 candidates in a domain). Send each domain's candidates to one scorer, up to 20 a
-dispatch, with the change summary, the context paths, the repository criteria, and
-[security-scoring.md](security-scoring.md). The scorer returns one score and a one-line justification per candidate. It
-verifies that the source-to-sink path is real, that the cited line is in scope, and that no suppression item applies.
-Scorers merge nothing across domains; the lead merges a defect two domains both report into one finding that keeps the
-higher severity and cites both.
+Before dispatching scorers—and even when no subagents dispatched in this environment—state both the **planned** and
+**actual** per-domain scorer batch counts (`ceil(N / 20)` per domain returning candidates, showing `0` for domains with
+0 candidates—batching any domain past 20 candidates into chunks of up to 20, never 1 scorer per candidate). Send each
+domain's candidates to its scorer batch(es), up to 20 a dispatch, with the change summary, the context paths, the
+repository criteria, and [security-scoring.md](security-scoring.md). The scorer returns one score and a one-line
+justification per candidate. It verifies that the source-to-sink path is real, that the cited line is in scope, and that
+no suppression item applies. Scorers merge nothing across domains; the lead merges a defect two domains both report into
+one finding that keeps the higher severity and cites both.
 
 ## Step 5: Filter
 

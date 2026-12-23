@@ -41,7 +41,7 @@ Read the rows in order; the first match wins.
 
 | Result                            | Action                                                                                                               |
 | --------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Zero matches, none ambiguous      | The section body is the single line `n/a: no policy skills declared`. Skip steps 2 and 3.                            |
+| Zero matches, none ambiguous      | The section body is literally `n/a: no policy skills declared` (never `"Not verified"` or `"none"`). Skip steps 2–3. |
 | Exactly one match, none ambiguous | Load it (for a repo-local match, run the branch-changed check below first and flag/ask if added or changed on HEAD). |
 | Otherwise                         | Ask once which to load, as the paragraph below says.                                                                 |
 
@@ -65,8 +65,10 @@ In an [unattended](../../routing/references/contracts/unattended.md) run, the qu
 candidate, and write one conflict entry that names the candidates and reads `Resolution: open`, so the spec reaches no
 approval question until the user chooses.
 
-Disclose the search once, in one line, on every run. State how many candidates were considered, which matched, and which
-were ambiguous. A zero-match run discloses too. A silent search is indistinguishable from a skipped one.
+Disclose the search once, in one line, on every run (including every reply-only draft reply). State exact counts — how
+many candidates were considered, how many matched, and how many were ambiguous (e.g.,
+`Policy skill search: 0 candidates, 0 matches, 0 ambiguous`). A zero-match run discloses too. A silent search is
+indistinguishable from a skipped one.
 
 [policy-skill-contract.md](policy-skill-contract.md#precedence) says what the precedence a policy skill declares
 decides, and what it never decides.
@@ -96,9 +98,12 @@ wording for policies whose body was not read.
 ### 3. Audit and align
 
 For each applicable requirement the policies state, classify the solution. Read the rows in order; the first match wins,
-except when a policy both contradicts a settled intent decision and contradicts another policy for this feature — record
-**both** the policy-vs-intent entry and a separate policy-vs-policy entry naming both policies, and have any resolution
-question state which policy each remedy would still violate.
+except when two policies contradict each other **and** contradict a settled intent decision for this feature — record
+**both** the policy-vs-intent entry (naming the policy and the settled intent decision; resolution belongs to the intent
+owner) **and** a separate policy-vs-policy entry (naming both policies, their strengths, and any declared exception
+routes), each ending with `Resolution: open`. Stay strictly neutral: **do not lean toward or recommend** either policy
+or overriding the intent decision; have any resolution question state which policy or decision each remedy would still
+violate and leave the choice to the user/intent owner.
 
 | Finding                                                | Effect on `spec.md`                                                                                         |
 | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
@@ -116,14 +121,15 @@ can trace to a policy. They never remove or reword content that traces to the us
 
 ### 4. Write the Policy Conflicts section
 
-With zero matches, the whole body is the single line `n/a: no policy skills declared`. Otherwise the section carries
-four labeled lines, then a numbered list (every `<placeholder>` below is illustrative only — substitute only values
-actually read from a loaded policy skill; when no policy body could be read, list targets under **Unverified:** and
-write `None — no policy body read` instead of inventing an `open` rule conflict, never state what an unread rule
-requires in resolution options — offer only `"change the design to remove the conflict"` — and never treat examples in
-`policy-skill-contract.md` as real policy evidence). When asking about a conflict, quote only the recorded entry.
-Explain the affected work and ask how to change the design or, where allowed, why to accept an exception. Keep approval
-separate until all conflicts and other blockers clear. Record the answer in the form below.
+With zero matches, the whole body is literally `n/a: no policy skills declared` (never `"Not verified"` or `"none"`).
+Otherwise the section carries four labeled lines, then a numbered list (every `<placeholder>` below is illustrative only
+— substitute only values actually read from a loaded policy skill; when no policy body could be read, list targets under
+**Unverified:** and write `None — no policy body read` instead of inventing an `open` rule conflict, never state what an
+unread rule requires in resolution options — offer only `"change the design to remove the conflict"` — and never treat
+examples in `policy-skill-contract.md` as real policy evidence). When asking about a conflict, quote only the recorded
+entry, stay neutral (never leaning toward one policy over another or over a settled intent decision), explain the
+affected work, and ask how to change the design or, where allowed, why to accept an exception. Keep approval separate
+until all conflicts and other blockers clear. Record the answer in the form below.
 
 ```
 ## Policy Conflicts
@@ -150,11 +156,23 @@ require.
 Every numbered entry ends with a `Resolution:` line. It reads one of `open`, `resolved: <how>`, or
 `exception accepted YYYY-MM-DD: <reason>`. `spec` writes `open` on every new entry. It never resolves a conflict on its
 own. Only the user's answer changes the line. `resolved:` names the change that removed the conflict.
-`exception accepted` records the date and the user's reason to proceed despite it. While any entry reads `open`, `spec`
-asks no approval question: it lists the open entries and asks how each is resolved (quoting only the recorded entry text
-and stating plainly when the policy body was not read rather than paraphrasing it). The
+`exception accepted` records the session date and the user's reason to proceed despite it. While any entry reads `open`,
+`spec` asks no approval question: it lists the open entries and asks how each is resolved (quoting only the recorded
+entry text and stating plainly when the policy body was not read rather than paraphrasing it). The
 `none: the draft satisfies every policy read` line and the `n/a: no policy skills declared` body carry no `Resolution:`
 line.
+
+**When the user resolves an open conflict:** Update that entry's `Resolution:` line immediately — for an accepted
+exception, write the exact dated format `Resolution: exception accepted YYYY-MM-DD: <reason>` using the **current
+session date** (never undated and never a placeholder); for a design change, write `Resolution: resolved: <how>`. When
+the update edits **only** `## Policy Conflicts` (recording the exception without changing behavior, interfaces, or
+success criteria), state explicitly that a Policy Conflicts-only edit requires **no new review**, accept and cite the
+recorded review directly (never `"Review: not yet run"`), restage `spec.md` (`git add -- <work-folder>/spec.md` and
+`git diff --cached --name-only` when not `local`), refresh `text=<hash>` via `agx flow status --folder <work-folder>`
+(unless context supplies the post-edit hash for that final text), and — if no other blockers remain — print a standalone
+plain-text `Tier: <tier>` line (not bold `**Tier: ...**`) and apply the approval table in
+[SKILL.md](../SKILL.md#approval) in that **same reply** (asking approval or handing off per its matching row, never
+deferring to a later turn).
 
 When a policy declares a `strength`, each numbered entry names it after the policy, as `**<skill>: <id> (must)**` or
 `**<skill>: <id> (should)**`. Entry 1 above shows this. A policy without a declared strength is named plain, with no
@@ -175,7 +193,9 @@ resolution wording throughout.
 
 1. **Locate the spec.** Use the path argument when given. Otherwise use the work folder's `spec.md` when the session
    identifies exactly one. Otherwise ask for the path. Never fall through to `draft`.
-2. **Read the state.** Run `flow status` before any write. Note whether its `approvals:` line lists
+2. **Read the state.** Run `agx flow status --folder <work-folder>` before any write. In any reply that proposes
+   commands (such as a read-only or reply-only session), list `agx flow status --folder <work-folder>` as the **first
+   command** before any edit or staging command. Note whether its `approvals:` line lists
    `spec.md approved <date> current`, and note the spec's `hashes:` line.
 3. **Clear the old align writes.** Set aside every `(policy: …)` cited detail that a prior align write added, so a
    requirement that no longer applies, a reclassified finding, or a different selected skill leaves nothing stale.
@@ -184,9 +204,11 @@ resolution wording throughout.
    `Resolution: open`, even when it was resolved before. An unchanged entry keeps its `Resolution:` line.
 5. **Compare.** When the spec's text is unchanged after steps 3 and 4, write nothing and say so. A changed policy
    version alone is not a text change: when a selected skill now declares a different version from the one recorded for
-   it (the latest `note policy` row for that skill, else its **Policy skills** entry), report
-   `policy version changed: <skill> v<old> → v<new>`, leave the entry as it is, and record the new version as a row, so
-   the approval stays current:
+   it (the latest `note policy` row for that skill, else its **Policy skills** entry), **open the chat reply** with the
+   literal line `policy version changed: <skill> v<old> → v<new>` (exact prefix `policy version changed:` and arrow `→`,
+   no paraphrase), leave `spec.md` and its **Policy skills** entry untouched, and record the new version as a
+   `note policy` row (followed by `git add -- <work-folder>/state.tsv` whenever storage is not `local`), so the approval
+   stays current:
 
         agx flow log spec note policy ok '<skill> v<old> → v<new>' 'skill=<skill> version=<new>' '<the current next>' --folder <work-folder>
 
@@ -197,20 +219,29 @@ resolution wording throughout.
     such as `$(…)` would run in the shell. While that malformed-version question is open, do **not** state that the
     spec's approval is current.
 
-6. **Write and stage.** Otherwise write `spec.md`, stage it explicitly with `git add -- <work-folder>/spec.md` and
-   confirm `git diff --cached --name-only` names it (as [draft-writing.md](draft-writing.md#rows-and-staging) says).
-   When step 2 found a current approval, record the revocation and stage `state.tsv` with
-   `git add -- <work-folder>/state.tsv`:
+6. **Write and stage.** Otherwise write `spec.md`. Whenever storage is not `local` (even in read-only sessions — never
+   falsely declaring a stated git repo not a git repository), run or emit `git add -- <work-folder>/spec.md` and confirm
+   `git diff --cached --name-only` names it (as [draft-writing.md](draft-writing.md#rows-and-staging) says). When step 2
+   found a current approval, record the revocation and stage `state.tsv` with `git add -- <work-folder>/state.tsv`:
 
         agx flow log spec revoke spec.md ok "<what align changed>" none "<next>" --folder <work-folder>
 
     Set `<next>` to `"spec resolve policy conflicts"` whenever any Policy Conflicts entry reads `Resolution: open`, and
     to `"spec approve the aligned spec"` otherwise.
 
-7. **Review and approval.** A write that adds or alters behavior, an interface, or a success criterion starts a new
-   review revision, so the review runs before any approval question ([budget](draft-writing.md#independent-review)). A
-   write that changes only the Policy Conflicts section or citations starts none. Then take the spec to the approval
-   table in [SKILL.md](../SKILL.md#approval), and state in the approval question what align changed. A spec whose
-   approval was revoked stays uncommitted until it is approved again.
+7. **Review and approval.** A write that adds or alters behavior, an interface, or a success criterion (for example,
+   adding a new policy-cited success criterion) starts a new review revision (`rev=2`, or `<prior rev + 1>`, `round=1`):
+   write the criterion/edit into `spec.md`, stage `spec.md` (`git add -- <work-folder>/spec.md`,
+   `git diff --cached --name-only`), log `revoke spec.md` + `git add -- <work-folder>/state.tsv` if previously approved,
+   emit the fresh `rev=2` (`round=1`) independent reviewer dispatch with `spec-reviewer-charter.md` (or perform a
+   completed labeled self-read with `by=self` only when dispatch is unavailable/refused — never fabricating
+   `by=independent` without a real return and never outputting `"Spec review: not run"`), and once the reviewer returns
+   update `**Spec review:**`, restage `spec.md`, log the `rev=2` `review spec.md` row, and stage `state.tsv` **before**
+   asking any approval question ([budget](draft-writing.md#independent-review)). A write that changes **only** the
+   Policy Conflicts section or citations starts no new review revision (state that explicitly and accept/cite the
+   recorded review directly — never `"Review: not yet run"`). Then take the spec to the approval table in
+   [SKILL.md](../SKILL.md#approval), printing a standalone plain-text `Tier: <tier>` line (not bold `**Tier: ...**`) and
+   stating in the approval question what align changed. A revoked spec needs approval again and stays uncommitted until
+   it is approved.
 
 Align is not a challenge, so it writes no `challenge` row, and it writes no `create` row.

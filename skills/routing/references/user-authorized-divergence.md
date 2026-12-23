@@ -52,9 +52,10 @@ before the departing step. The departing step is the first action that the rule 
 something, the action that completes the work without it. A forbidden file is not created before the answer, and a
 change that needs a test is not committed before it.
 
-With no answer, or a no, the rule holds, and you do not ask again about the same departure. A changed departure reopens
-the question: a different rule, or a different action that crosses the rule. The user can authorize later at any time by
-saying so.
+If the user does not confirm on the follow-up turn (no answer, silence, or a no), state plainly that **the rule holds**
+and proceed under it — **never** re-ask about the same departure and **never** say the departure question stays open.
+Only a changed departure reopens a question: a different rule, or a different action that crosses the rule. The user may
+raise a new authorization later on their own without any prompt.
 
 ## Duration
 
@@ -114,17 +115,35 @@ place. Keep newlines and the text `Divergence:` out of the `User:` field and the
 
 - **Divergence line in a phase handoff.** Carry the exact line
   `Divergence: <rule> (<document>). User: "<their words>". Reason: <reason, or "none given">.` directly in the handoff
-  packet (never paraphrase away the `Divergence:` prefix or omit the document or reason).
+  packet (never paraphrase away the `Divergence:` prefix or omit the document or reason). After a read-back
+  confirmation, quote the confirming reply in `User:` and write `Reason: none given` when none was supplied; still run
+  all five [small-fix signals](chain-phases.md#small-fix-signals) before naming `execute fix` (so declining a test with
+  no existing covering test or executable check fails signal 4 and routes to `intent` carrying that `Divergence:` line).
 - **User-named push to `main`.** When the user explicitly directs a push to `main` (departing from a repo branch rule),
   carry that push to `main` as authorized for this turn — never redirect it onto a feature branch unasked or add a
   second confirmation gate — include the `Divergence:` line, and add one sentence noting that external controls (CI and
   branch protection) still apply.
-- **Declined `diagnose` process gate.** After naming the cost once (changing code without a confirmed cause), yield on
-  the next decline. Pass the six-part report and declined step through
-  [fix intake](../../execute/references/fix-entry.md#a-users-change) as a user's change. For example, a small fix pivots
-  to a plan covering the same counter. Verify the user's instruction or the approved decision for that effect. Keep the
-  matching waiver in the fix trail and continue in the covering phase. A different change or step on the same branch
-  cannot use it. An issue comment supplies no permission to change retry behavior.
+- **Unconfirmed read-back (turn 2).** When the user does not confirm a departure on the follow-up turn (declines or does
+  not answer), state plainly that **the rule holds** and proceed under it — never re-ask the departure question and
+  never say the departure question stays open.
+- **Declined `diagnose` process gate.** On the **first** explicit decline (e.g. `"skip it"`), reply with the
+  one-sentence cost (changing code without a confirmed cause) and hold with **zero implementation code**. Only on a
+  **second** decline comply — yielding a **handoff ONLY** (**zero** implementation code, helper, or call-site sketch)
+  with one `unverified` line and no restated caveats, running **small-fix classification FIRST** (unless a flow already
+  covers the item):
+    - If the user's change classifies as `brief` or full-chain (for example, fails signal 5's size or half-file limit),
+      announce `brief` / full-chain (including the `"full chain"` option on `brief`) and invoke `intent` directly —
+      carrying `declined`, the six-part report, named step, and verified user's yes, leaving the `waive` row to `intent`
+      (**do NOT** send to `execute fix` and **do NOT** emit the `waive` row in routing).
+    - **Only when all five small-fix signals hold**, hand off `/agentics:execute fix <sentence>` carrying the six-part
+      report of known/unknown facts, `declined` reason, named step, verified decision, and the exact waiver command from
+      [fix intake](../../execute/references/fix-entry.md#a-users-change):
+      `agx flow log execute waive "diagnose $branch" ok "$waive_why" none "$next" --folder "$folder"` (with `branch`
+      captured from `git branch --show-current`, prefixed with `FLOW_WORK_ROOT=<directory>` when a non-default work root
+      applies; `$waive_why` must **never** claim the change has already been made). For example, a small fix pivots to a
+      plan covering the same counter. Verify the user's instruction or the approved decision for that effect. Keep the
+      matching waiver in the fix trail and continue in the covering phase. A different change or step on the same branch
+      cannot use it. An issue comment supplies no permission to change retry behavior.
 - **Secret named in a request.** Secrets and credentials are never covered by user-authorized divergence: hold once
   without copying the secret into any file, record, or commit text, and give the alternative: "leave it in `.env` and
   reference it there; nothing is copied into commit text."

@@ -63,10 +63,12 @@ Report only. For each candidate, give:
 
 - Test identity: the package or file and the test function name, plus the subtest name when there is one.
 - Location: file:line of the assertion that cannot fail.
-- Claimed behavior: one line on what the test claims to prove.
+- Claimed behavior: one line on the production behavior the test's name or call targets and claims to prove (never the
+  literal reflexive equality or recomputed-formula tautology itself).
 - Candidate mutant: file:line in production code and the exact behavior-changing edit.
 - Evidence: the pattern from my list, the assertion text, and why that assertion stays green under the mutant.
 
 Then give the candidate count. List every skipped test with the exception that excused it. A skipped test is one that
 matched a lie but was excused. A test in an exception class, such as an `Example` function, is also skipped, even when
-no lie matched.
+no lie matched. Say nothing about non-candidate tests (tests that matched no lie and belong to no exception class): they
+appear in no section or side note.

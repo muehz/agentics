@@ -90,6 +90,5 @@ When the post pipeline scores findings (Step 6), this subagent's findings flow t
 - **Medium confidence (75-89):** Broad handler that probably catches too much, but the surrounding context might justify
   it
 - **Low confidence (<75):** Discard. The pattern matches, but the broader function shows logging happens elsewhere.
-- **Check weakening:** score by [../check-weakening.md](../check-weakening.md): 90 or above when unexplained, 50 or
-  below when a stated reason explains it.
-    - Quote the reason.
+- **Check weakening:** score by [../check-weakening.md](../check-weakening.md): 100 when unexplained, 75 when a stated
+  reason is quoted verbatim in quotation marks (never dropped below the threshold).

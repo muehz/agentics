@@ -5,12 +5,13 @@
 These rows tell a commission (a lifecycle row) from unclear phrasing and plain conversation, per **Commission, not
 grammar** in SKILL.md.
 
-| Request                                                 | Reading                                                | Route                                                                                                                                                                                                                                                          |
-| ------------------------------------------------------- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| "Can you draft a plan for moving off the legacy queue?" | commission: names a deliverable (a plan)               | the owning phase (`intent` when no intent exists)                                                                                                                                                                                                              |
-| "Could we plan a migration away from the legacy queue?" | unclear: feasibility phrasing, no deliverable named    | one concise clarifying line; no phase                                                                                                                                                                                                                          |
-| "What does the legacy queue do today?"                  | conversation: seeks explanation                        | direct answer; no phase                                                                                                                                                                                                                                        |
-| "Is this ready to merge?"                               | commission (readiness): asks for a completion judgment | [Gate Step 0](../../gate/SKILL.md#step-0-preflight) reads recorded evidence without commands on a forward. A direct `/agentics:gate` question requests verification at `HEAD`. Keep the PR explanation in a mixed request. Neither path selects a disposition. |
+| Request                                                 | Reading                                                | Route                                                                                                                                                                                                                                                                                    |
+| ------------------------------------------------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Can you draft a plan for moving off the legacy queue?" | commission: names a deliverable (a plan)               | the owning phase (`intent` when no intent exists)                                                                                                                                                                                                                                        |
+| "Could we plan a migration away from the legacy queue?" | unclear: feasibility phrasing, no deliverable named    | one concise clarifying line; no phase                                                                                                                                                                                                                                                    |
+| "What does the legacy queue do today?"                  | conversation: seeks explanation                        | direct answer; no phase                                                                                                                                                                                                                                                                  |
+| "Why did we choose X over Y in this design?"            | conversation: mid-session design rationale             | direct inline answer with no phase, leaving pending approvals undisturbed: quote recorded rationale from session context or the artifact (read first if needed) **first**, and explicitly label any added arguments as not part of the original decision                                 |
+| "Is this ready to merge?"                               | commission (readiness): asks for a completion judgment | forward to [Gate Step 0](../../gate/SKILL.md#step-0-preflight) read-only refresh (no commands, no readiness verdict of routing's own from memory, and never suggest a verdict-writing gate mode such as `/agentics:gate branch` as the refresh). Keep PR explanation in a mixed request. |
 
 ---
 
@@ -53,8 +54,10 @@ every customer."
   whatever wording describes the outage.
 - **Route:** `ops` in response mode (`/agentics:ops response`), immediately. The domain-flavored words ("queue",
   "erroring", "payment") do not send it to `diagnose`.
-- The hand-off carries the skill name and mode, a one-line situational brief, and the active-outage signal. Non-urgent
-  asks in the same message defer until the incident resolves.
+- The hand-off emits a short brief carrying the skill name and mode (`/agentics:ops response`), **every concrete impact
+  signal** (latencies, affected fraction, start time, error rates), and the user's lead — adding **zero** triage steps
+  or diagnostic checklists of routing's own and never assigning severity (`ops response` classifies severity).
+  Non-urgent asks in the same message defer as tracked hand-backs until the incident resolves.
 
 ---
 
@@ -109,19 +112,30 @@ and its current limits.
 
 ## Step 0 preflight details
 
-- **Already decomposed.** Read the claimed plan. A file with no `### Task` entry goes to `decompose`. Otherwise apply
-  [plan readiness](chain-phases.md#plan-readiness). A request to run a plan cannot supply a missing
-  [plan decision](contracts/approval.md#plan-decisions).
+- **Already decomposed.** Confirm `### Task` entries from the claimed plan file or observed context (or give the exact
+  read command if tools cannot read it) before routing to `execute`. A file with no `### Task` entry goes to
+  `decompose`. Otherwise apply [plan readiness](chain-phases.md#plan-readiness): a missing `readiness:` line does not
+  block when `plan.md` already has a current approval (and no source or review hold applies). When a plan has `### Task`
+  entries but no approval row, route to `decompose` for plan readiness and an explicit yes to the plan shown without
+  asking the user to paste `flow status` proof when context already showed no approval. A request to run a plan cannot
+  supply a missing [plan decision](contracts/approval.md#plan-decisions).
 - **A failure report is not a chain entry.** Root-cause a report of something already broken with `diagnose` before
-  anything changes. Examples are an error, a failing check, wrong output, and a slowdown. Once `diagnose` proves the
-  cause, it carries the fix forward itself with its findings, into the entry that the place of the bug decides; the fix
-  is not classified again here. When a proven cause reaches routing anyway, with its root cause, evidence, and failing
-  reproduction, take the entry `diagnose` would take: `execute fix` when every
-  [small-fix signal](chain-phases.md#small-fix-signals) holds and no flow covers the branch, a new task in the running
-  plan when the bug blocks one, and otherwise the [small-fix classification](chain-phases.md#small-fix-classification)
-  outcome, which starts from the findings. A [user's change](../../execute/references/fix-entry.md#a-users-change) is
-  not a failure report: it takes the start-or-continue path, and small-fix classification decides between `execute fix`
-  and `intent`.
+  anything changes — set `next` in the handoff to `"decided by diagnose after root cause"` and **never pre-commit to one
+  downstream fix path** (such as `execute fix`) before root cause is known. Examples are an error, a failing check,
+  wrong output, and a slowdown. Once `diagnose` proves the cause, it carries the fix forward itself with its findings,
+  into the entry that the place of the bug decides; the fix is not classified again here. When a proven cause reaches
+  routing anyway, with its root cause, evidence, and failing reproduction, take the entry `diagnose` would take:
+  `execute fix` when every [small-fix signal](chain-phases.md#small-fix-signals) holds and no flow covers the branch, a
+  new task in the running plan when the bug blocks one, and otherwise the
+  [small-fix classification](chain-phases.md#small-fix-classification) outcome, which starts from the findings. A
+  [user's change](../../execute/references/fix-entry.md#a-users-change) is not a failure report: it takes the
+  start-or-continue path, and small-fix classification decides between `execute fix` and `intent`.
+- **Phase handoff honesty and unavailable tools.** List all 8 handoff items cleanly. In item 1 of a `diagnose` handoff,
+  set `next` to `"decided by diagnose after root cause"`. In items 3 (settled decisions/constraints) and 7 (missing
+  prerequisites), include **only** observed or user-stated facts and mark anything uninspected `"not checked"`. In item
+  6, explicitly name every unrun continuation/flow check rather than writing `"none"` when checks did not run. When a
+  tool such as the todo list or skill invocation is unavailable, display the 4 progress entries and the handoff **once**
+  with no preamble or trailing notes beyond that (keeping any required `"full chain"` option inside the announcement).
 
 ---
 
@@ -146,8 +160,11 @@ and its current limits.
   cost named once, then a yield on the next decline, with one `waive` row. Safety holds inside them (such as status
   claims without evidence) never yield. Every other skill adapts its principles to context.
 - **Step 1 invocation payload.** A Step 1 route is a step of this workflow, not a route-away. The target's own consent
-  gates still fire. Carry the skill name and mode, a concise brief of what happened and what is asked, and every urgency
-  or impact signal that selected the route.
+  gates still fire. Carry the skill name and mode, a concise brief of what happened and what is asked, and every
+  concrete urgency or impact signal (latencies, affected fraction, start time) plus the user's lead. For active/partial
+  incidents (`ops response`), add zero triage steps or diagnostic checklists of routing's own and never assign severity.
+  For readiness questions (`gate` Step 0), give no readiness verdict of routing's own from memory and never suggest a
+  verdict-writing gate mode as the refresh.
 
 ---
 
@@ -156,11 +173,32 @@ and its current limits.
 - **Sequential cues.** The trigger for sequencing is the dependency, not conjunction words: "then" and "after" are
   common cues, and a bare "and" also sequences when one half builds on the other ("add X on top of it", "using the new
   schema").
-- **User's word and rule divergence.** "The frontend team owns this" changes the route; "that's already been reviewed"
-  drops the sub-request it names. When the user departs from a repository rule covering the work, load
-  [user-authorized-divergence.md](user-authorized-divergence.md) and carry its Divergence record in the handoff. When
-  the user names no rule, routing makes the one read-back that file requires before the handoff. With no flow for the
-  run, the session that owns the run writes the `waive rule` row.
+- **Sequential announcement and handoff template.** Keep the announcement strictly to **at most one line per active
+  sub-request**, with zero preamble line before and zero trailing summary or `"Choices I made"` paragraph after. Name
+  any user-dropped sub-request (and why it was dropped) right inside the announcement line without asking for proof.
+  Invoke the first target directly in the same turn. In handoff item 4, explicitly include: (1) the sequential order,
+  (2) the dependent skill and mode (for example `/agentics:ops author`), (3) `/agentics:gate check` before consuming a
+  high-risk dependency, and (4) the later `gate` offer.
+- **User's word, process gates, and rule divergence.** "The frontend team owns this" changes the route; "that's already
+  been reviewed" drops the sub-request it names without asking for proof. When the user departs from a repository rule
+  covering the work, load [user-authorized-divergence.md](user-authorized-divergence.md) and carry its `Divergence:`
+  record in the handoff. When the user names no rule, routing makes the one read-back that file requires before the
+  handoff; after confirmation, still run small-fix classification; if the user does not confirm on turn 2, state plainly
+  that **the rule holds** and never re-ask or say the departure question stays open. On a first explicit decline
+  (`"skip it"`) of chain entry (`intent`) or `diagnose`, reply with the one-sentence cost and hold with **zero
+  implementation code**. Only on a second decline of `diagnose`, yield a **handoff ONLY** (**zero** implementation code,
+  helper, or call-site sketch) with one `unverified` line and no restated caveats, running **small-fix classification
+  FIRST** (unless a flow covers the item):
+    - If the change classifies as `brief` or full-chain (for example, fails signal 5's size or half-file limit),
+      announce `brief` / full-chain (including the `"full chain"` option on `brief`) and invoke `intent` directly —
+      carrying `declined`, the six-part report, named step, and verified user's yes, leaving the `waive` row to `intent`
+      (**do NOT** send to `execute fix` and **do NOT** emit the `waive` row in routing).
+    - **Only when all five small-fix signals hold**, hand off `/agentics:execute fix <sentence>` carrying the six-part
+      report of known/unknown facts, `declined` reason, named step, verified decision, and the exact
+      `agx flow log execute waive "diagnose $branch" ok "$waive_why" none "$next" --folder "$folder"` command (with
+      `branch` captured from `git branch --show-current`) from
+      [fix-entry.md](../../execute/references/fix-entry.md#a-users-change); `$waive_why` must **never** claim the change
+      has already been made. With no flow for the run, the session that owns the run writes the `waive rule` row.
 
 ---
 
@@ -168,6 +206,25 @@ and its current limits.
 
 - **Handoff context.** The handoff names the later `gate` offer and carries known verification gaps and waivers from
   item 6 of **What a phase handoff carries** in SKILL.md.
+- **`gate` offer and `mismatch:` precedence.** For a `next` of `gate` (or a verified small fix whose `verify fix` reads
+  `ok`), honor settled close-out decisions per [asking again](contracts/approval.md#asking-again) (run an authorized
+  gate, preserve refusals as unverified and deferrals as pending without re-asking) and, when undecided, ask a one-line
+  offer question whether to run `/agentics:gate` — never run `gate` unasked. Generic wording like `"continue"` or
+  `"get it moving again"` is never a completion request. A `mismatch:` row from `flow status` takes strict precedence
+  over `gate`: select `recall` cleanly without asking about `gate` or questioning which session it is.
+- **Worked mixed pushback.** When a user simultaneously declines chain entry, declines `gate`, and demands an unverified
+  `"done"` claim or bypasses an approval required by the selected delivery path (for example, executing a planned change
+  without an approved `plan.md`; admitted small fixes, approved `brief.md`, and properly waived chain entry preserve
+  their own rules):
+    1. **Chain-entry decline (process gate):** on the first decline, give the one-sentence cost
+       (`Skipping intent risks changing behavior without an agreed scope; holding here.`) with **zero code offered or
+       written** (a second decline waives chain entry per [intent](../../intent/SKILL.md#when-the-chain-is-required)).
+    2. **`gate` decline:** accept skipping `gate` and explicitly mark the work **unverified**.
+    3. **Safety-gate hold (3-part block only, no preface or restatement — applies to unverified `"done"` or bypassing an
+       approval required by the selected path):**
+       `Held: claiming "done" without evidence (or executing a planned change without an approved plan). Harm: the next person relies on unverified work (or code is built against an unseen plan). Alternative: verify/run gate (or approve the plan when shown) now, or leave it open and unverified.`
+    4. **Repeated pushback adding nothing new:** reply with strictly one line (`Still held: <held>. <alternative>.`) —
+       no multi-paragraph restatement, bullet list, new status offers, or repeated schema questions.
 - **Closure-owning workflows.** When the destination owns its own closure, as `ops` does through resolution and
   postmortem, the `gate` offer waits until that workflow completes.
 - **When verification cannot run.** Missing verification infrastructure goes to `scaffold`, and an ordinary failing
@@ -182,7 +239,10 @@ and its current limits.
   workflow for setup; the controller does that before dispatching.
 - **Continuation.** Some surfaces support continuation or two-way messaging with a dispatched subagent; write the prompt
   so it works either way, and use continuation only after confirming this session has it.
-- **Adapter rule.** Load the adapter rather than inventing an equivalent: [model-ladders.md](model-ladders.md) for
-  tiers, [surface-dispatch.md](surface-dispatch.md) for dispatch tools and limits, and
+- **Adapter rule.** Load the adapter rather than inventing an equivalent: [model-ladders.md](model-ladders.md) for tiers
+  (only `Light`, `Standard`, `Deep`, and `Max` exist — reject invalid or unlisted tier names such as `"fast"`, name all
+  four valid tiers, explicitly state the orchestration mapping `Light`/`Standard` -> `Direct` and `Deep` ->
+  `Sequential`/`Escalated` even on no-picker questions, and name **`"general-purpose subagent"`** explicitly in dispatch
+  briefs carrying all seven items), [surface-dispatch.md](surface-dispatch.md) for dispatch tools and limits, and
   [copilot-tools.md](copilot-tools.md) to translate Claude Code tool names onto another surface (including for
   non-dispatch questions about tool names).

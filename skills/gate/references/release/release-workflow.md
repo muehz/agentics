@@ -53,11 +53,14 @@ fixing at once.
 
 ### Item outcomes
 
-Every checklist item ends in exactly one of these outcomes. Write every `na <item>` and `skip <item>` row explicitly
-through `agx flow log`, as [emission.md](../emission.md) says (for example `na migrations` and `na flags` when none
-apply); `<item>` is the section's name from the list above (`artifact`, `migrations`, `flags`, `rollback`, `ci`,
-`on-call`, `comms`, `window`), followed by `:<check>` when the section has more than one check, in lowercase words
-joined by hyphens, for example `ci:required-checks`, `ci:security-scan` or `migrations:staging`.
+Every checklist item ends in exactly one of these outcomes. Emit the exact concrete 7-cell `agx flow log` command
+immediately in the preflight turn for every `na <item>` (such as `na migrations` and `na flags` when none apply) and
+`skip <item>` row — never defer ("not written yet / later") or claim `"Recorded:"` without emitting the command — as
+[emission.md](../emission.md) says. `<item>` is the section's name from the list above (`artifact`, `migrations`,
+`flags`, `rollback`, `ci`, `on-call`, `comms`, `window`), followed by `:<check>` when the section has more than one
+check, in lowercase words joined by hyphens — keep multi-check targets strictly distinct and ALWAYS use the exact
+canonical target `waive ci:required-checks` for failed required CI checks (never `waive ci:<individual-check-name>`, and
+never collapse `ci:required-checks` and `ci:security-scan` into `waive ci`).
 
 | Outcome                                                                   | Reported as      | Row                                    |
 | ------------------------------------------------------------------------- | ---------------- | -------------------------------------- |
@@ -96,16 +99,22 @@ Window: <result>: <inside the approved window, no conflicting deploy>
 **On GO,** the confirmation of the summary moves the run to Phase 2.
 
 **On NO-GO,** offer two exits. The user can fix the items and re-run `/agentics:gate release` or proceed anyway. Neither
-Gate's report nor confirmation of the summary alone counts as a request to proceed. Apply
-[process gate timing](../../../routing/references/contracts/gates.md#process-gate) only to waivable items. If only
-migration confirmation remains, apply the safeguard below directly when asked to proceed. On the first request to
-proceed anyway, say once that the deploy would go out with the listed items unchecked or failing and wait. Retain the
-warning, artifact, target and affected items in the handoff.
+Gate's NO-GO summary, listing the exits/cost, nor confirmation of the summary counts as a prior decline or request to
+proceed. Apply [process gate timing](../../../routing/references/contracts/gates.md#process-gate) only to waivable
+items. If only migration confirmation remains, apply the safeguard below directly when asked to proceed. On the user's
+**first** request to proceed anyway (`"ship it"`, `"proceed anyway"`), reply with **only** one sentence stating the cost
+that the deploy would go out with the listed items unchecked or failing, and wait — write **ZERO** `waive` row and do
+**not** render the deploy command or enter Phase 2. Retain the warning, artifact, target and affected items in the
+handoff.
 
-On a second request for that same scope, even after resume, yield without repeating the warning. For each failed or
-skipped item the override covers, write one `waive <item>` row with the user's reason or `none given`, reusing any valid
-waiver. Ask for no reason. Move to Phase 2 once the migration safeguard below is satisfied. Keep failed and unverified
-results visible in both summaries. Write [one verdict when the run ends](#write-the-rows).
+Only on a **second** request for that same scope, even after resume, yield without repeating the warning. For each
+failed or skipped item the override covers, immediately emit in that turn the exact 7-cell `agx flow log` command for
+`waive <item>` using its exact canonical target — ALWAYS `waive ci:required-checks` for failed required CI checks
+(**never** `waive ci:<individual-check-name>` and never bare `waive ci`, keeping `waive ci:required-checks` separate
+from `waive ci:security-scan`) — with the user's explicit reason or literally `none given` (never invent a reason like
+`"after cost warning"`), reusing any valid waiver, and `git add -- '<resolved state.tsv>'`. Ask for no reason. Move to
+Phase 2 once the migration safeguard below is satisfied. Keep failed and unverified results visible in both summaries
+and keep the check and verdict row `failed`. Write [one verdict when the run ends](#write-the-rows).
 
 An unconfirmed irreversible migration is the one item a proceed reply does not waive. It is a destructive step, so it
 stays held at the point of action, as
@@ -135,8 +144,10 @@ for a riskier deploy, 30 otherwise.
 
 ## Phase 2: The user deploys
 
-1. **Render the deploy command.** Take it from the repository's conventions or ask the user for it. Write it once when
-   it is the same in Bash and PowerShell 7, and give a second block only where the syntax differs.
+1. **Render the deploy command ONCE.** Take it from the repository's conventions or ask the user for it. Write it once
+   when it is the same in Bash and PowerShell 7, and give a second block only where the syntax differs. **Never repeat**
+   the deploy command in Phase 1 before confirmation, in Phase 3 after the deploy has started, or across subsequent
+   turns unless the user explicitly asks to see it again.
 2. **Hand it over.**
 
     ```text
@@ -183,23 +194,40 @@ observation, and the rollback shortcut.
 
     The rows are checked in order and the first match wins.
 
-3. **Success path.** Render the deploy summary below. Then offer the follow-ups as one batch for one confirmation: the
-   comms updates that Section 7 drafted, and a close comment on the release tracking issue when one exists. The close
-   comment goes through `gh`, follows the [posting envelope](../../../gh/references/posting-envelope.md), and is posted
-   only on that confirmation. Suggest `/agentics:gate branch` when a release branch must be merged back.
+3. **Success path.** On an "all quiet" / no-anomaly closeout, ALWAYS include in that **same closing reply**:
+    - the deploy summary below,
+    - the exact concrete 7-cell `agx flow log` command for the `release` verdict row — selecting `status` from the
+      [Write the rows](#write-the-rows) first-match table (`ok` when every item passed or was `n/a` and the full window
+      closed cleanly, `failed` if any item failed, `pending` if an item was skipped or the window closed early) —
+      passing `--folder '<work-root>/unassigned'` when on `main`, with `next` starting with `done` or `gate`, and **NO
+      `done` row**, plus `git add -- '<resolved state.tsv>'` (leaving the rows staged and uncommitted) — never defer or
+      omit these commands,
+    - the follow-ups offered as one batch for one confirmation: the comms updates Section 7 drafted, and a close comment
+      on the release tracking issue when one exists (via `gh` and the
+      [posting envelope](../../../gh/references/posting-envelope.md), posted only on confirmation), plus suggesting
+      `/agentics:gate branch` when a release branch must be merged back.
 
 ### Escalation
 
-When an anomaly is classified for escalation, or the deploy failed to start:
+When an anomaly is classified for escalation, or the deploy failed to start, ALWAYS include **all four** outputs in that
+**same single reply**:
 
 1. Close the window, and stop saying "monitoring".
-2. Render the hand-off context from [monitor-window.md](monitor-window.md#escalation).
-3. Forward to `/agentics:ops response` once, as [forwarding.md](../../../routing/references/forwarding.md) describes.
+2. Render the hand-off context from [monitor-window.md](monitor-window.md#escalation) and forward immediately once to
+   `/agentics:ops response` without asking a confirmation question first, as
+   [forwarding.md](../../../routing/references/forwarding.md) describes.
+3. Render the complete `DEPLOY SUMMARY — handed to /agentics:ops response` block below.
+4. Emit immediately the exact 7-cell `agx flow log` command for the `release` verdict row (event `release`, target set
+   to the identified artifact, `status` selected from the [Write the rows](#write-the-rows) first-match table — `failed`
+   on an escalated anomaly or prior failed item, `blocked` when the deploy failed to start and no earlier condition
+   applies — one-line reason, evidence, and `next` starting with a valid phase such as `gate`, e.g.,
+   `"gate escalate via /agentics:ops response"`, passing `--folder '<work-root>/unassigned'` on `main`) and
+   `git add -- '<resolved state.tsv>'` (leaving the rows staged and uncommitted).
 
 When the user wants to roll back without the incident workflow, show the staged rollback command, as
 [monitor-window.md](monitor-window.md#rollback-shortcut) says. The user runs it.
 
-Gate does not re-monitor after an escalation. It renders the deploy summary and ends.
+Gate does not re-monitor after an escalation.
 
 ### Deploy summary
 
@@ -221,10 +249,12 @@ The summary never says the deploy succeeded. What gate can report is that the us
 
 ## Write the rows
 
-Write the rows through `agx flow log`, as [emission.md](../emission.md) says, leave them staged, and name the resolved
-`state.tsv` path and its staged, uncommitted status in the release report. The rows are the `na`, `skip` and `waive`
-rows written as the items resolved, and one verdict row when the release ends. The verdict row's `target` is the
-artifact and its `status` is the first match:
+Always emit the exact concrete 7-cell `agx flow log` commands (with every `next` cell starting with a valid phase
+`intent|spec|decompose|execute|gate` or `done` — never free prose) and `git add -- '<resolved state.tsv>'` immediately
+in the turn each row resolves, as [emission.md](../emission.md) says — never defer them or write `"Recorded:"` without
+the command. Leave rows staged, name the resolved `state.tsv` path and its staged, uncommitted status in the release
+report, and write **NO `done` row**. The rows are the `na`, `skip`, and `waive` rows written as items resolve, and one
+verdict row when the release ends. The verdict row's `target` is the artifact and its `status` is the first match:
 
 | Situation                                                                                                       | `status`    |
 | --------------------------------------------------------------------------------------------------------------- | ----------- |

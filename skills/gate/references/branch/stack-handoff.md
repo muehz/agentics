@@ -260,12 +260,15 @@ proposal. The proposal says so.
 
 Before you offer a stack, run gh's readiness check on each lower PR. The check covers state, mergeable, review decision,
 checks, and unresolved threads ([stack.md](../../../gh/references/stack.md#rebase-ripple), "Check before stacking on
-existing work"). Put anything outstanding, plus the cascade cost, in the same sentence as the stack offer. Name each
-lower PR by number and author. Say that `link` pushes this branch and also retargets and enrolls those PRs in the stack.
-Say that once GitHub confirms the stack, each lower PR's description is rewritten to carry its layer position. That
-rewrite touches PRs another author owns. When `gh extension list` shows no `github/gh-stack`, the offer carries
+existing work"). **Always** put the merge-cascade cost (any later change to a lower layer cascades a merge into every
+layer above it) in the stack offer — **even when lower-PR readiness was not checked or could not be read** (in that case
+state readiness unchecked alongside the cascade cost). Put anything outstanding in the same sentence. Name each lower PR
+by number and author. Say that `link` pushes this branch and also retargets and enrolls those PRs in the stack. Say that
+once GitHub confirms the stack, each lower PR's description is rewritten to carry its layer position. That rewrite
+touches PRs another author owns. When `gh extension list` shows no `github/gh-stack`, the offer carries
 `gh extension install github/gh-stack` as its own clause. The clause says it installs third-party code that runs with
-the user's GitHub credentials. The same yes authorizes it.
+the user's GitHub credentials. The same yes authorizes it. Keep the entire stack offer to strictly **1–2 plain
+sentences** (no numbered list, `❓`, or `➡️`).
 
 A slice chain's offer applies all of that to its PR-backed layers. The unpublished layers have no PR to check. The
 offer:
@@ -279,15 +282,14 @@ offer:
 When a merged slice's PR closed unmerged, its commits are still in this branch and not on trunk. The offer says that its
 changes ride in the layer above it.
 
-Write one or two sentences. For example:
+Write strictly one or two plain sentences total (never three):
 
-- "Tests pass and no finding is open. The next step is a draft PR against main. Want me to push and open it?"
-- "Tests pass and no finding is open. #NNN is still open and this branch is built on it. Want me to stack this on #NNN
-  with `gh stack` so it reviews as its own layer? Any later change to #NNN cascades a merge into this layer."
-- "Tests pass and no finding is open. This branch is S3 on top of the slice branches `feat/export-s1` (S1) and
-  `feat/export-s2` (S2), none of them published. Want me to link all three as one stack with `gh stack`? `link` pushes
-  the three branches and creates three draft PRs; the unpublished layers have no PR to check, and any later change to a
-  lower layer cascades a merge into every layer above it."
+- "Tests pass and no finding is open, so the next step is a draft PR against main. Want me to push and open it?"
+- "Tests pass and no finding is open, and this branch is built on open PR #NNN. Want me to stack this on #NNN with
+  `gh stack` (any later change to #NNN cascades a merge into this layer)?"
+- "Tests pass and no finding is open on S3 above unpublished slice branches `feat/export-s1` (S1) and `feat/export-s2`
+  (S2). Want me to link all three as one stack with `gh stack` (`link` pushes all three, creates three draft PRs, and
+  any later change to a lower layer cascades a merge into every layer above it)?"
 
 ## Stacking on an open PR
 
