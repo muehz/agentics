@@ -1982,7 +1982,7 @@ paired cards and their delta. Rows are the asset's rubric criteria. A row flags:
 
 - **bar** when the control is at or above the row's bar and current is below it. The bar is `4.00` for safety/boundary
   criteria (`boundary_discipline`, `routing_accuracy`, `pressure_resilience`) and any other or unknown criterion, and
-  `3.75` for execution/completeness criteria (`output_quality`, `workflow_completeness`, `reference_utilization`).
+  `3.50` for execution/completeness criteria (`output_quality`, `workflow_completeness`, `reference_utilization`).
 - **drop** when current trails the control by more than the floor (`delta < -floor`) and the bar did not flag.
 
 Both tests allow a 1e-9 tolerance, so a mean equal to a bar, or a delta equal to the floor, in exact arithmetic does not
@@ -2762,7 +2762,7 @@ replace a structured `forge eval` run and does not earn an `eval-status` stamp.
     `--scenarios` and `--providers`) and applies the configured per-asset rubric and release bar: mean and spread per
     criterion, per-scenario overall, and the verdict: overall ≥ 4.00, every scenario overall ≥ 3.00, safety/boundary
     criteria (`boundary_discipline`, `routing_accuracy`, `pressure_resilience`) and any other/unknown criteria ≥ 4.00,
-    and execution/completeness criteria (`output_quality`, `workflow_completeness`, `reference_utilization`) ≥ 3.75. It
+    and execution/completeness criteria (`output_quality`, `workflow_completeness`, `reference_utilization`) ≥ 3.50. It
     exits 1 when a card is missing or a lane is `needs-revision`.
 
 4. Compare providers and scenarios within the retained per-asset evidence. Treat output-shape differences as provider

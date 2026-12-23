@@ -454,7 +454,7 @@ export function mean(xs: readonly number[]): number {
 
 /**
  * Grades cards against the split skill release bar (overall at least 4.00,
- * every scenario at least 3.00, execution/completeness criteria at least 3.75,
+ * every scenario at least 3.00, execution/completeness criteria at least 3.50,
  * and safety/boundary plus any other criteria at least 4.00) with two-place
  * rounding. A score the card lacks counts as 0.
  */

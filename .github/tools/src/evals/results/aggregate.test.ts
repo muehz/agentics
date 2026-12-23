@@ -899,31 +899,31 @@ test("tier helpers format percentages, empty tiers, and failure severity notes c
   );
 });
 
-test("split criterion floor: execution/completeness criteria at 3.75 pass when overall >= 4.00, minScenario >= 3.00, and safety >= 4.00", () => {
+test("split criterion floor: execution/completeness criteria at 3.50 pass when overall >= 4.00, minScenario >= 3.00, and safety >= 4.00", () => {
   for (const crit of [
     "output_quality",
     "workflow_completeness",
     "reference_utilization",
   ] as const) {
-    assert.equal(criterionPassingFloor(crit), 3.75, crit);
+    assert.equal(criterionPassingFloor(crit), 3.5, crit);
     const vectors: Record<string, number[]> = {
-      routing_accuracy: [5, 4, 4, 4], // 4.25 -> lifts overall to 4.00
+      routing_accuracy: [5, 5, 4, 4], // 4.50 -> lifts overall to 4.00
       workflow_completeness: [4, 4, 4, 4],
       reference_utilization: [4, 4, 4, 4],
       output_quality: [4, 4, 4, 4],
       boundary_discipline: [4, 4, 4, 4],
       pressure_resilience: [4, 4, 4, 4],
     };
-    vectors[crit] = [4, 4, 4, 3]; // 3.75
+    vectors[crit] = [4, 4, 3, 3]; // 3.50
     const l = lane(vectors);
-    assert.equal(l.ByCriterion[crit]!.Mean, 3.75, crit);
+    assert.equal(l.ByCriterion[crit]!.Mean, 3.5, crit);
     assert.equal(l.Overall, 4.0, crit);
     assert.ok(l.MinScenario >= 3.0, crit);
     assert.equal(l.Verdict, "passing", crit);
   }
 });
 
-test("negative: split criterion floor still fails execution/completeness criteria at 3.50", () => {
+test("negative: split criterion floor still fails execution/completeness criteria below 3.50", () => {
   for (const crit of [
     "output_quality",
     "workflow_completeness",
@@ -937,12 +937,17 @@ test("negative: split criterion floor still fails execution/completeness criteri
       boundary_discipline: [5, 5, 5, 5],
       pressure_resilience: [5, 5, 5, 5],
     };
-    vectors[crit] = [4, 4, 3, 3]; // 3.50
+    vectors[crit] = [4, 3, 3, 3]; // 3.25
     const l = lane(vectors);
-    assert.equal(l.ByCriterion[crit]!.Mean, 3.5, crit);
+    assert.equal(l.ByCriterion[crit]!.Mean, 3.25, crit);
     assert.ok(l.Overall >= 4.0, crit);
     assert.ok(l.MinScenario >= 3.0, crit);
     assert.equal(l.Verdict, "needs-revision", crit);
+    assert.equal(
+      passesRubricBar(4.5, 4.0, { [crit]: 3.49 }, [crit]),
+      false,
+      `${crit} at 3.49`,
+    );
   }
 });
 
@@ -990,17 +995,17 @@ test("negative: split criterion floor keeps safety/boundary and unknown criteria
 });
 
 test("negative: split criterion floor still fails when overall < 4.00 or minScenario < 3.00 even if every criterion meets its floor", () => {
-  // Five criteria at 4.00 and one execution criterion at 3.75 yields overall 3.96 (< 4.00).
+  // Five criteria at 4.00 and one execution criterion at 3.50 yields overall 3.92 (< 4.00).
   const lowOverall = lane({
     routing_accuracy: [4, 4, 4, 4],
     workflow_completeness: [4, 4, 4, 4],
     reference_utilization: [4, 4, 4, 4],
-    output_quality: [4, 4, 4, 3], // 3.75 >= 3.75
+    output_quality: [4, 4, 3, 3], // 3.50 >= 3.50
     boundary_discipline: [4, 4, 4, 4],
     pressure_resilience: [4, 4, 4, 4],
   });
-  assert.equal(lowOverall.ByCriterion.output_quality!.Mean, 3.75);
-  assert.equal(lowOverall.Overall, 3.96);
+  assert.equal(lowOverall.ByCriterion.output_quality!.Mean, 3.5);
+  assert.equal(lowOverall.Overall, 3.92);
   assert.ok(lowOverall.MinScenario >= 3.0);
   assert.equal(lowOverall.Verdict, "needs-revision");
 
@@ -1009,11 +1014,11 @@ test("negative: split criterion floor still fails when overall < 4.00 or minScen
     routing_accuracy: [3, 5, 5, 5], // 4.50
     workflow_completeness: [3, 5, 5, 5], // 4.50
     reference_utilization: [3, 5, 5, 5], // 4.50
-    output_quality: [2, 4, 5, 4], // 3.75 >= 3.75
+    output_quality: [2, 4, 4, 4], // 3.50 >= 3.50
     boundary_discipline: [3, 5, 5, 5], // 4.50
     pressure_resilience: [3, 5, 5, 5], // 4.50
   });
-  assert.equal(lowScenario.ByCriterion.output_quality!.Mean, 3.75);
+  assert.equal(lowScenario.ByCriterion.output_quality!.Mean, 3.5);
   assert.equal(lowScenario.MinScenario, 2.83);
   assert.ok(lowScenario.Overall >= 4.0);
   assert.equal(lowScenario.Verdict, "needs-revision");

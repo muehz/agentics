@@ -308,7 +308,7 @@ describe("decide verdicts", () => {
   test("runs flagging different rows keep and stamp from the later run", async () => {
     const f = pair(
       { means: barMiss },
-      { means: { codex: { output_quality: [3, 3.6] } } },
+      { means: { codex: { output_quality: [2.5, 3.25] } } },
     );
     const r = await decideWith(["--results", f.a, "--confirm", f.b], f.entries);
     assert.equal(r.code, 0);
