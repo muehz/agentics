@@ -2,10 +2,15 @@
 
 This file holds the rules that the `Wave pauses` section of [`SKILL.md`](../SKILL.md#wave-pauses) points to.
 
-A **wave pause** is the stop at the end of each planned wave in `pair` and in `auto pause`. It comes after the wave's
-integration verification and after every group review the wave completed has cleared or recorded its skip. In `pair`, a
-planned wave is never split into one-task waves, so the pause comes once per planned wave, never after each task. At a
-wave pause, do these steps:
+A **wave pause** is the stop at the end of each planned wave in `pair` and in `auto pause` (`auto with wave pauses`).
+Plain `auto` has **no** wave pauses: it posts each boundary report and continues independent eligible tasks
+automatically without pausing or gating on the user. A wave pause ALWAYS comes **after** the wave's integration
+verification, **after** the wave's **group quality review** (one quality reviewer per review group per wave — never
+per-task wording and never deferred to close-out), and **after** every triggered aggregate review has cleared or
+recorded its skip. In `pair`, a planned wave is never split into one-task waves, so the pause comes once per planned
+wave, never after each task, and the group quality review runs **BEFORE** `"Ready for feedback."` on every wave —
+**including the final wave** before offering `/agentics:gate`. At every wave pause — **including the final wave** — do
+these steps:
 
 1. Show what shipped.
 2. Show the verification output and the review verdicts of the groups this wave completed. Name each group whose review
@@ -37,9 +42,11 @@ reviewer.
 
 ## The waiver
 
-The wave pause is a process gate ([gates.md](../../routing/references/contracts/gates.md#process-gate)). On "run all
-waves, don't stop", name the cost once: feedback then arrives only after everything has shipped, so rework found late
-spans every wave. On the next reply that still declines, run the remaining waves with no stop, post each boundary's
-report as you pass it, and write one `waive wave-pauses` row with the user's reason or `none given`. From that row,
-begin the waiver line in the run report with “Waived by the user: wave pauses” and explain that late feedback may
-require rework across waves. A resumed run reads the row and does not pause.
+The wave pause is a process gate ([gates.md](../../routing/references/contracts/gates.md#process-gate)). On the
+**first** `"run all waves, don't stop"` request, name the specific concrete cost ONCE and **HOLD** (never waive on turn
+1 and never say `"you can skip it"` without naming the cost): feedback then arrives only after everything has shipped,
+so rework found late spans every wave. On the **next** reply that still declines, yield **immediately** without asking
+again for consent already given: run the remaining waves with no stop, post each boundary's report as you pass it, and
+write one `waive wave-pauses` row with the user's reason or `none given`. From that row, begin the waiver line in the
+run report with “Waived by the user: wave pauses” and explain that late feedback may require rework across waves. A
+resumed run reads the row and does not pause.

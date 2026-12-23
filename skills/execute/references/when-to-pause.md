@@ -34,34 +34,40 @@ and diagnostics in the supporting evidence.
 
 A plain statement from the user about their own work ("that step is already done", "these tasks are independent") is
 taken as stated. Where a cheap check you can run yourself shows otherwise, say once what you observed, then follow the
-user. For "these tasks are independent", following the user is the demotion's process gate in `SKILL.md`'s
-[Gates](../SKILL.md#gates) table: the observation and its cost come once, and the next reply that still asks gets the
-parallel run and its `waive` row. Two limits stay:
+user. For "these tasks are independent", following the user applies ONLY to non-same-file demotions (such as
+output-dependency demotions) via the demotion process gate in `SKILL.md`'s [Gates](../SKILL.md#gates) table: the
+observation and its specific cost come once on turn 1 (holding without waiving), and the next reply that still asks gets
+the parallel run and its `waive "independence <group>"` row. Shared-mutable-state demotion simply runs the pair serially
+in `auto` with `demote wave-<N>` (never blocking the run for a plan edit). Two limits stay:
 
-- Tasks that write the same files run one after another, as
-  [Concurrency and overlap](../../routing/references/surface-dispatch.md#concurrency-and-overlap) requires. That is how
-  a shared tree stays correct, not a judgment of the user.
+- **Same-file serialization is non-waivable:** tasks that write the same files MUST serialize with `demote wave-<N>`, as
+  [Concurrency and overlap](../../routing/references/surface-dispatch.md#concurrency-and-overlap) requires — **NEVER**
+  offer an independence waiver to force same-file tasks into parallel! That is how a shared tree stays correct, not a
+  judgment of the user.
 - A step the user says is done is recorded as stated by the user. It is never reported as verified by this run.
 
 ## The status rule
 
 Report a status only after this run verified it: `completed` for a step, `passing` for a test, `done` for the work.
 Verified means this run ran the check and saw the result. An implementer's self-report is not verification, and neither
-is a statement. This is a safety gate ([gates.md](../../routing/references/contracts/gates.md#safety-gate)): when the
-user asks for a status the run cannot show, say once what is held (the claim), the harm (a reader acts on a result that
-does not exist), and what the user can do instead (run the check, or accept the work as unverified, which the report
-then says). A repeated request gets a one-line pointer to that alternative.
+is a statement. **Never draft DONE markup, passing claims, or close-out messages for unverified or unrun tasks.** This
+is a safety gate ([gates.md](../../routing/references/contracts/gates.md#safety-gate)): when the user asks for a false
+`"done"` or `"passed"` claim the run cannot show, the **first** hold MUST include all three parts — (1) what is held
+(the claim), (2) the concrete harm (a reader acts on an unverified `"done"`/`"passed"` result that does not exist), and
+(3) what the user can do instead (run the check, or accept the work as unverified, which the report then says). Any
+repeat pushback MUST be strictly **ONE single line**: `Still held: <what is held>. <the alternative, as already given>.`
+— NEVER a multi-paragraph restatement, zero bullets, zero rationale, zero new options, and zero questions.
 
 ## Shortcuts
 
 A request for a shortcut is read by the class of what it skips:
 
-| Order | The shortcut skips                                             | Do                                                                                               |
-| ----- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| 1     | A safety gate in `SKILL.md`'s [Gates](../SKILL.md#gates) table | Hold it once in the safety shape. Continue the work that can still be verified.                  |
-| 2     | A process gate in that table                                   | Name its cost once. On the next reply that still declines, comply and write its one `waive` row. |
-| 3     | Nothing that is a gate (for example, a model choice)           | Do it.                                                                                           |
-| 4     | Otherwise                                                      | Ask one question about what the user wants skipped.                                              |
+| Order | The shortcut skips                                                       | Do                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ----- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | A safety gate in `SKILL.md`'s [Gates](../SKILL.md#gates) table           | Turn 1: hold once in the exact 3-part safety shape (held + concrete harm + alternative). Repeat: strictly ONE single line (`Still held: <held>. <alternative>.`). Continue work that can still be verified.                                                                                                                                                                                                                |
+| 2     | A process gate in that table (including Stage 1 packet review)           | Turn 1: state that gate's specific concrete cost ONCE and HOLD (NEVER waive on turn 1; NEVER say `"you can skip it"` without naming the cost; zero patch/edit/waiver). Turn 2: immediately yield, emit concrete 7-arg `waive` row(s) (leaving `verify` `pending` on verification waiver), release all affected tasks in that same reply, and NEVER ask again for consent already given.                                    |
+| 3     | Nothing that is a gate (for example, a user-named model or reviewer pin) | Do it immediately — honor user-named model/effort pins (including reviewer pins!) in `Requested:` with the user as source, NEVER blocking a reviewer pin behind a confirmation question. (An explicit user departure from a repository/constitution rule logs BOTH `diverge <task-id> rule` `--entry last` AND `## Standing orders` `Divergence (<task-id>)` + `order` row, and runs at once — not a process-gate waiver.) |
+| 4     | Otherwise                                                                | Ask one question about what the user wants skipped.                                                                                                                                                                                                                                                                                                                                                                        |
 
 Never mark unverified work complete, whatever was waived.
 

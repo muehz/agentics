@@ -36,9 +36,11 @@ run the suite to answer this.
 
 ## Choose the next action
 
-Use Step 1's **Gap / Blocked task(s) / May proceed / Question / Resolve** report. Hold affected tasks and all transitive
-dependents. Independent, fully specified tasks with available verification continue. A command that resolves never
-bypasses a dependency. Choose the smallest authorized bootstrap:
+Use Step 1's **Gap / Blocked task(s) / May proceed / Question / Resolve** report. Hold **only** the affected unready
+task(s) and their transitive dependents. **Mixed readiness:** when independent, fully specified tasks have available
+verification, **dispatch those independent runnable tasks immediately** in the same turn while holding only the unready
+task(s) — never block runnable independent tasks behind an unready sibling. A command that resolves never bypasses a
+dependency. Choose the smallest authorized bootstrap:
 
 1. **Setup already in the plan.** Run that prerequisite task first, serially, through an implementer like any task. Its
    own checker need not preexist.
@@ -46,12 +48,15 @@ bypasses a dependency. Choose the smallest authorized bootstrap:
    implementer; the controller writes no code (**The controller rule**). Exercise the repaired loop before you release
    dependent work.
 3. **No harness.** Choose `/agentics:tdd` for automated behavior tests or `/agentics:scaffold feedback-loops author` to
-   launch and exercise the real application.
+   launch and exercise the real application. For a missing test harness, select `/agentics:tdd` and dispatch an
+   **implementer** to bootstrap the stdlib test loop first as a bounded prerequisite packet — **NEVER** offer to write
+   or convert test files in the controller (**The controller rule**) and **NEVER** re-ask approval on an
+   already-approved plan.
     - Name both routes and their purposes in **Resolve**. Recommend the route the task needs.
     - If the user already authorized the required setup, do these steps:
         1. Define a bounded prerequisite packet with file scope, acceptance criteria, verification command, and
            dependency edges.
-        2. Proceed.
+        2. Proceed (dispatching the implementer).
     - Otherwise, do these steps:
         1. Put only the unsettled scope/tooling choice in **Question**.
         2. Write that choice as a ❓ question with a ➡️ recommendation of the route the task needs.
@@ -90,11 +95,12 @@ use its verbose or report flag (for example `go test -v`). When no count can be 
 - Report the comparison as unresolved with the missing evidence.
 - Never infer "no gap" from matching exit codes.
 
-**Resolve** offers three choices:
+**Resolve** MUST offer **all three** choices together (never dropping choice 1), while dispatching any independent
+runnable tasks immediately:
 
-- Add a setup step to the plan through **Plan divergence**.
-- Run the packet serially in the shared tree.
-- Accept the task as unverified, under **The waiver** below.
+1. Add a setup step to the plan through **Plan divergence**.
+2. Run the packet serially in the shared tree.
+3. Accept the task as unverified, under **The waiver** below.
 
 Never copy credentials into the worktree. Never move the packet into the main checkout unless the user chooses it.
 Shared-worktree packets skip this run.
@@ -102,9 +108,10 @@ Shared-worktree packets skip this run.
 ## Preview, packets, and override
 
 For each task, record its command, working directory, and shell. Also record its probe and observed result, and any gap,
-bootstrap prerequisite, or override. Show this beside Stage 1 evidence in the dispatch preview, even when no feature
-task is eligible. Include the task's evidence and limitations in every worker/reviewer packet. Retain gaps and overrides
-in the run report. Never say that a successful availability probe means tests pass.
+bootstrap prerequisite, or override. Show this beside Stage 1 evidence and concrete `(model, effort)` bindings (with
+separate **`Requested:`** vs **`Observed:`** fields and controlling `model-ladders.md` citations) in the dispatch
+preview, even when no feature task is eligible. Include the task's evidence and limitations in every worker/reviewer
+packet. Retain gaps and overrides in the run report. Never say that a successful availability probe means tests pass.
 
 ## Deferred verification
 

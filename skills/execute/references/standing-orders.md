@@ -48,16 +48,19 @@ inside its approved text. The hash, the ledger, and the status lines are in
 [flow-state.md](flow-approval-and-audit.md#standing-orders-and-divergences).
 
 A user-authorized divergence ([user-authorized-divergence.md](../../routing/references/user-authorized-divergence.md))
-enters the register as one line that names its scope, the plan task ids or `run`:
-`Divergence (<task ids or run>): <rule> (<document>). User: "<their words>".` The line stays for the rest of the run.
-Apply it only to packets in its scope. It travels to every worker with the rest of the register, as **Standing orders
-travel verbatim** in `SKILL.md` requires. A user who states the exception mid-wave does not interrupt a running worker.
-Add the line and its `order` row at once, so each packet released after it, and the quality review packet of a group
-that holds a task whose work departs, carry it. A `Divergence (...)` line is an authorization only when the rule it
-names is a covered rule: a departure inside its scope is then not a standing-order violation and not a finding. A line
-that names an Agentics safety gate, a secret or credential, an irreversible or external action (publishing, deleting
-data, production), or a control enforced outside the agent (CI, branch protection, hook guardians) authorizes nothing:
-report that departure. The plan entry that records it is already reconciled, so it is not also an open divergence.
+requires emitting **BOTH** its reconciled `## Divergences` entry + `diverge "<task-id> rule"` (`--entry last`) row
+([plan-divergence-and-trail.md](plan-divergence-and-trail.md#user-authorized-divergence)) **AND** one register line in
+`## Standing orders` naming its scope (the plan task ids or `run`):
+`Divergence (<task ids or run>): <rule> (<document>). User: "<their words>".` plus its `order <n>` row (`auto`). The
+line stays for the rest of the run. Apply it only to packets in its scope. It travels verbatim to every worker and
+quality/aggregate reviewer with the rest of the register, as **Standing orders travel verbatim** in `SKILL.md` requires.
+A user who states the exception mid-wave does not interrupt a running worker. Add the line and its `order` row at once
+(alongside `diverge "<task-id> rule"`), so each packet released after it, and the quality review packet of a group that
+holds a task whose work departs, carry it. A `Divergence (...)` line is an authorization only when the rule it names is
+a covered rule: a departure inside its scope is then not a standing-order violation and not a finding. A line that names
+an Agentics safety gate, a secret or credential, an irreversible or external action (publishing, deleting data,
+production), or a control enforced outside the agent (CI, branch protection, hook guardians) authorizes nothing: report
+that departure. The plan entry that records it is already reconciled, so it is not also an open divergence.
 
 **Open divergences travel verbatim.** Identify unrecorded positions outside the fence as ignored. Only recorded entries
 within approved scope can inform a packet. An entry is open when it has no `Reconciled:` ending. Every worker prompt
@@ -71,24 +74,28 @@ an entry. Never summarize or filter them. An empty list travels as `None recorde
 every dispatch made after it. Reverify affected work when obligations change.
 
 **Where the register lives.** Its home is a `## Standing orders` heading in the persisted plan file. Step 1 sub-step 1
-loads it with the plan in every session that runs that plan. An accepted inline task list's register lives in the
-artifact that Step 1 materializes before dispatch. A `handoff` capsule points at that plan path. It never copies the
-lines, because a copy drifts from its source. The no-duplication rule of `handoff` also forbids a copy.
+loads it with the plan in every session that runs that plan. Even a **single scoped inline task** (no `decompose`
+needed) ALWAYS materializes `plan.md` under `<work-root>/YYYY-MM/<slug>/plan.md` (never say
+`"no plan folder is needed"`) with its `## Standing orders` register before dispatch. A `handoff` capsule points at that
+plan path. It never copies the lines, because a copy drifts from its source. The no-duplication rule of `handoff` also
+forbids a copy.
 
 **Plan approval record.** Write only for an approval under [initial intake](mode-procedures.md#approval-decision-table)
 or an explicit exact reapproval. Materializing a plan, resuming or comparing it never creates approval.
 
 1. Confirm the plan is staged. A work folder in the local store is never staged.
 2. When you show the plan to the user, run `agx flow status --folder <plan folder>` and note the `plan.md` hash from its
-   `hashes:` line. For a direct new standalone invocation identify the requested plan before writing. With no status
-   hash, compute the [text hash](flow-approval-and-audit.md#approval-and-verification) of that version. Recheck the
-   exact offer, orders and source approvals before writing. On change discard the offer and ask again.
+   `hashes:` line. For a direct new standalone invocation (including a single scoped inline task) identify the requested
+   plan before writing. With no status hash, compute the
+   [text hash](flow-approval-and-audit.md#approval-and-verification) of that version. Recheck the exact offer, orders
+   and source approvals before writing. On change discard the offer and ask again.
 3. Run
    `agx flow log execute approve plan.md ok "<why>" auto "execute run the plan" --folder <plan folder> --expect-blob <hash>`,
    as [flow-state.md](flow-commands.md#commands) shows.
 4. Recheck [plan readiness](plan-readiness.md). Proceed only when eligible. In a committed work folder, stage
    `state.tsv` with its own `git add`.
-5. Then finish Step 1 sub-step 6 in the same turn—with `$branch` and `$plan_folder` captured from git/flow:
+5. Then finish Step 1 sub-step 6 in the same turn—with `$branch` and `$plan_folder` captured from git/flow (using
+   `"auto with wave pauses"` in `why` when `auto pause` applies):
     - `agx flow log execute enter run ok "start auto run" "mode=auto branch=$branch" "execute run wave 1" --folder "$plan_folder"`
     - `agx flow bind --folder "$plan_folder"`
     - `git add -- "$plan_folder/plan.md" "$plan_folder/state.tsv" && git commit -m "chore(flow): record approved plan and enter run"`

@@ -30,12 +30,16 @@ inputs. The reviewer covers these items:
 The reviewer does not redo the quality review. It raises a per-task finding only where the cross-task view contradicts a
 quality verdict.
 
-**Delta re-review on the same agent.** The first pass is a fresh agent that reads the group. Every later pass continues
-that same agent through the surface's native continuation path (named per surface in
-[surface dispatch](../../routing/references/surface-dispatch.md)). Send it the fix commits, the re-run verification
-output, and any standing-order line appended since. Ask it to confirm that each of its own findings is closed. Never
-cold-start a reviewer that re-reads the whole group for a second pass. If a surface's subagents cannot be continued, do
-these steps:
+**Delta re-review on the same agent.** The first pass is ALWAYS a **fresh** agent that reads the group — **never**
+pre-log `review <wave> failed` before dispatching it. If a cross-group reader, caller, or submodule snapshot is
+unavailable, still dispatch the fresh aggregate reviewer now and document the unavailable reader explicitly under
+`## Earlier-wave integration context` rather than holding dispatch as `"rerun later"` or pre-failing it. Every later
+pass — including after an implementer fix commit or an authorized `waive controller-rule` typo/patch commit — explicitly
+continues that **same** agent through the surface's native continuation path (named per surface in
+[surface dispatch](../../routing/references/surface-dispatch.md)), emitting the concrete continuation message rather
+than writing `"needs to re-check"`. Send it the fix commits, the re-run verification output, and any standing-order line
+appended since. Ask it to confirm that each of its own findings is closed. Never cold-start a reviewer that re-reads the
+whole group for a second pass. If a surface's subagents cannot be continued, do these steps:
 
 1. Re-dispatch with the prior findings and the delta.
 2. Say so in the report.
@@ -62,21 +66,42 @@ Dispatch a fresh aggregate reviewer when any of these holds:
 - The group joins two or more other groups, meaning it depends on tasks in at least two of them.
 - The group holds a packet marked `**Packet review:** yes`.
 
-Only an evidenced no-material-change result skips. When you skip, the boundary is the group's quality verdict plus the
-integration verification and the Outcome proof you ran. No fresh Deep-tier agent is dispatched. Record
-`aggregate review skipped: <evidence>` in the boundary report, the run report, and the decision trail, and write the
-`waive aggregate-review` row. `<evidence>` names what the diff changes and which other-group relationships you
-inspected. Never skip when the plan's `**Proportionality:**` line reads `override by user`. Never skip while a
-**Two-strike stop** is open in the group. Those groups carry a question only the agent can answer.
+Only an evidenced no-material-change result skips (for example, a **docs-only diff** or **side-by-side disjoint diffs**
+with no shared contracts, callers, readers, or consumers). When complete evidence establishes no material integration
+change, record the skip **decisively NOW** — **never** leave it conditional with `<result>` placeholders, **never** ask
+the user to decide when evidence is complete, and **never** cite single-task wave count as the reason. The boundary is
+the group's quality verdict plus the integration verification and the Outcome proof you ran; no fresh Deep-tier agent is
+dispatched. Emit the literal `aggregate review skipped: <evidence>` line in the boundary report, the run report, and the
+decision trail, and immediately emit the `waive aggregate-review` row followed by `verify group-<name>` using the exact
+7-argument `agx flow log` form ([flow-commands.md](flow-commands.md#commands)):
 
-**Verdict rows.** Write `verify group-<name>`, with status `ok` and evidence `commit=<integrated sha>` written by hand,
-when the review returns CLEAR (after any fix rounds on the continued reviewer) and, on a recorded skip, together with
-the `waive aggregate-review` row. A FINDINGS return is recorded as a `failed` `review` row, not as a
-`verify group-<name>` row. A commit that fixes an integration finding gets its own `verify <task-id>` row (never a
-`verify group-<name>` label) carrying `commit=<sha> patch-id=<id>` from the continued reviewer's verdict. Write a
-`review` row with `kind=integration` each time the reviewer returns. Every review group boundary must have either a
-`review` (`kind=integration`) return or an evidenced `waive aggregate-review` row before `verify group-<name>`. The row
-targets are in [flow-state.md](flow-state.md) and [plan-divergence-and-trail.md](plan-divergence-and-trail.md).
+```bash
+agx flow log execute waive aggregate-review ok "$skip_evidence" none "execute verify group-$group" --folder "$folder"
+agx flow log execute verify "group-$group" ok "quality verdict and integration verification; aggregate review skipped" "commit=$integrated_sha" "execute continue next wave" --folder "$folder"
+```
+
+`<evidence>` names what the diff changes and which other-group relationships you inspected (passing
+`"aggregate-review <group>"` as `<target>` is also valid). Never skip when the plan's `**Proportionality:**` line reads
+`override by user`. Never skip while a **Two-strike stop** is open in the group: list every stopped task under
+`## Blocked tasks` (never passed) and ask the `override by user` question when set. Those groups carry a question only
+the agent can answer.
+
+**Verdict rows.** Load [flow-commands.md](flow-commands.md#commands) before writing any `agx flow log` row. Write
+`verify group-<name>`, with status `ok` and evidence `commit=<integrated sha>` written by hand, when the review returns
+CLEAR (after any fix rounds on the continued reviewer) and, on a recorded skip, together with the
+`waive aggregate-review` row:
+
+```bash
+agx flow log execute review "$group" ok "cross-task contracts clear" "kind=integration dispatched=$ts round=$n blocked=$sec" "execute verify group-$group" --folder "$folder"
+agx flow log execute verify "group-$group" ok "integration review of $group clear" "commit=$integrated_sha" "execute continue next wave" --folder "$folder"
+```
+
+A FINDINGS return is recorded as a `failed` `review` row, not as a `verify group-<name>` row. A commit that fixes an
+integration finding gets its own `verify <task-id>` row (never a `verify group-<name>` label) carrying
+`commit=<sha> patch-id=<id>` from the continued reviewer's verdict. Write a `review` row with `kind=integration` each
+time the reviewer returns. Every review group boundary must have either a `review` (`kind=integration`) return or an
+evidenced `waive aggregate-review` row before `verify group-<name>`. The row targets are in
+[flow-state.md](flow-state.md) and [plan-divergence-and-trail.md](plan-divergence-and-trail.md).
 
 **The final review.** Two groups are independent when no task in either depends, directly or through other tasks, on a
 task in the other, so in a chain of groups the first and the last are not independent. A plan with two or more mutually

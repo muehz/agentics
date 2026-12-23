@@ -64,19 +64,26 @@ Run it, or change any model?
   implementation target does not bind them. The graft implementer keeps that target when there is one, and otherwise
   takes the base candidate's model.
 - **An unattended run without a model named for every candidate and the judge does not run arena.** It does not pick a
-  lineup, and it does not do the task once instead. Report that the task needs an arena lineup, hold that task and its
-  dependents, and continue independent work.
+  lineup, and it does not do the task once instead. Report that the task needs an arena lineup, hold **only** that arena
+  task and its dependents, and **immediately continue independent non-dependent tasks** in this turn (emitting their
+  dispatch preview, implementer/reviewer packets, and `agx flow log` commands now rather than deferring them).
 
 [model-ladders.md](../../routing/references/model-ladders.md) still owns effort and effort pins, unavailable selections
 and reporting. Without an effort pin or a plan target, a model runs at its documented base effort. Record the lineup,
-and for each role any pin and its scope, the requested binding, the actual binding and limitations. Claim an actual
-model or effort only with provider confirmation.
+and for each role any pin and its scope, the concrete `(model, effort)` **Requested:** binding, the **Observed:**
+(`Actual:`) binding separately (`unconfirmed / pending return` until provider confirms), and limitations. Claim an
+actual model or effort only with provider confirmation.
 
 ## Phases
 
 Before launching any candidate, track one entry per arena phase under
-[workflow steps](../../routing/references/contracts/workflow-steps.md). After the [lineup](#lineup) is settled, the
-arena runs without user stops, except where the one re-run is spent or another rule requires a stop.
+[workflow steps](../../routing/references/contracts/workflow-steps.md). **Once the lineup is named (on turn 1 or turn
+2), deliver the complete arena flow end-to-end without stopping early** (Phase A frame, Phase B worktree fan-out and
+candidate dispatches, Phase C cross-judge dispatch, Phase D base pick, Phase E graft implementer at the task's target,
+Phase F quality review + synthesis note before merge, merge, isolated `verify <task>`, and worktree cleanup) — **never**
+stop at `"Blocked before fan-out"` or after `git worktree add` (even in a read-only/no-tools turn, emit the complete
+ordered arena flow labelled **proposed / not performed**). After the [lineup](#lineup) is settled, the arena runs
+without user stops, except where the one re-run is spent or another rule requires a stop.
 
 1. Frame
 2. Fan out
@@ -171,17 +178,19 @@ Two convergence signals end the phase early:
 
 ### Phase F: verify
 
-The synthesized artifact clears the same quality review as any other execute output. The arena does not earn a pass. At
-a top clamp, a same-model or shared-effort reviewer is still a separate review, and an additional reviewer is only a
-recommendation. Verification can find a problem the arena did not catch. If Phase A was wrong, re-frame and re-run, when
-the run's one re-run is unspent; otherwise stop and ask. If one candidate caught it and the graft missed it, return to
-Phase E; a failed graft counts on the task's failure ladder ([two-strike-stop.md](two-strike-stop.md)). Do not hide the
-problem.
+**Both the synthesis note (base, grafts, rejections, dropouts, convergence signal, verification) and the separate
+quality review MUST complete before merging** the base/graft head into the branch. The synthesized artifact clears the
+same quality review as any other execute output. The arena does not earn a pass. At a top clamp, a same-model or
+shared-effort reviewer is still a separate review, and an additional reviewer is only a recommendation. Verification can
+find a problem the arena did not catch. If Phase A was wrong, re-frame and re-run, when the run's one re-run is unspent;
+otherwise stop and ask. If one candidate caught it and the graft missed it, return to Phase E; a failed graft counts on
+the task's failure ladder ([two-strike-stop.md](two-strike-stop.md)). Do not hide the problem.
 
-Once the review clears, the base candidate's head reaches the branch the isolated way
-([isolated-packets.md](isolated-packets.md)). Merge that head into the branch, so the candidate's commits keep their
-SHAs and patch-ids. Never use a rebase, a cherry-pick, or a copy of its files. The task's `verify` row uses the isolated
-form `base=<dispatch base> head=<graft head> integrated=<sha> patch-id=<id>`. The fields in that form mean this:
+Only **after** both the synthesis note is written and the quality review clears does the base candidate's head reach the
+branch the isolated way ([isolated-packets.md](isolated-packets.md)). Merge that head into the branch, so the
+candidate's commits keep their SHAs and patch-ids. Never use a rebase, a cherry-pick, or a copy of its files. The task's
+`verify` row uses the isolated form `base=<dispatch base> head=<graft head> integrated=<sha> patch-id=<id>`. The fields
+in that form mean this:
 
 - `<dispatch base>` is the commit every candidate's worktree started from.
 - `<graft head>` is the commit the graft implementer returned. When Phase E grafted nothing, it is the base candidate's
