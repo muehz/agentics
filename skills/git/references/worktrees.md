@@ -186,8 +186,9 @@ For example, `C:\repo\custom-worktrees` becomes `custom-worktrees`, so the ignor
 
 For an exact destination, do these steps:
 
-1. Check that destination rather than its parent.
-2. Ignore that destination rather than its parent.
+1. Check that exact destination (`$IGNORE_PATH`) rather than its parent.
+2. Ignore only that exact destination (`/$IGNORE_PATH/`) rather than broadening to its parent directory—including in any
+   conditional `.git/info/exclude` fallback you mention.
 
 For an external location, do these steps:
 
@@ -202,9 +203,10 @@ first `worktree` line of `git worktree list --porcelain`. When it lies inside, d
    forward slashes.
 
 **MUST check that git ignores a project-local location before you create a worktree.** When git does not ignore it yet,
-add it to the repository's local exclude file. That file is `info/exclude` inside the common git directory, so one rule
-covers the main working tree and every linked worktree, and nothing is committed. Never append the rule to `.gitignore`,
-and never commit a `.gitignore` for it.
+add the exact requested path `/$IGNORE_PATH/` to the repository's local exclude file—never broadening the rule to a
+parent directory, even in a conditional fallback note or command. That file is `info/exclude` inside the common git
+directory, so one rule covers the main working tree and every linked worktree, and nothing is committed. Never append
+the rule to `.gitignore`, and never commit a `.gitignore` for it.
 
 ```bash
 if ! git -C "$CHECK_ROOT" check-ignore -q -- "$IGNORE_PATH/worktree-probe"; then

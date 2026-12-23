@@ -50,9 +50,9 @@ destroys user state with no code review to catch a slip. The confirmation steps 
 
 ### 1. Snapshot and audit
 
-Record free space (`df -h .` / `Get-PSDrive -Name (Get-Location).Drive.Name`). Build the audit **only from live
-`git worktree list --porcelain` output**—never from hand-typed paths or assumed state, stopping if unavailable. Skip the
-main checkout.
+Record free space (`df -h .` / `Get-PSDrive -Name (Get-Location).Drive.Name`). Build the audit **only from
+`git worktree list --porcelain` output** (live or supplied in session context)—never from hand-typed paths or assumed
+state, stopping if unavailable. Skip the main checkout.
 
 The integration branch comes from the resolver that [Fork code](worktrees.md#fork-code) links, never from an assumed
 name. Run it once, from the directory where prune was invoked, and read its `base-branch` and `base-ref` lines. Resolve
@@ -100,7 +100,9 @@ one round, and leave its push remote question unasked. The ➡️ for the base b
 (`gh pr list --state merged --json baseRefName`). Then pass the answers to the resolver and run it again, as that file
 describes. When its `fetched` field reads that the ref is absent locally, stop and report it. Do not substitute a guess.
 
-State the `base-branch` and the `compared against` line when you present the audit.
+State the `base-branch` and **always print the literal `compared against: <BASE>` line** (or
+`compared against: nothing, so every worktree reads unmerged` when unresolved) verbatim when presenting the audit—even
+when the worktree and base facts come from session context rather than a fresh shell run.
 
 Where a remote exists, add PR state per branch. In the same call, capture `branch` with
 `git -C "$wt" branch --show-current` for that worktree. If it is nonempty, run `gh pr list --state all "--head=$branch"`

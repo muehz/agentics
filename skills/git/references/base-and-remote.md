@@ -126,8 +126,9 @@ Each name is the first source in its list that exists.
 
     Otherwise it is `unresolved`.
 
-- **Protected set.** The default branch of every remote, the resolved base branch, and any branch the host reports as
-  protected. Each branch is listed once. When the host cannot be read, the first two still apply.
+- **Protected set.** The default branch of every remote, the resolved base branch (including a stacked PR's open-PR
+  base), and any branch the host reports as protected. Each branch is listed once. When the host cannot be read, the
+  first two still apply.
 
 - **Host reads.** The pull request base, the fork parent and branch protection come from `gh`. The procedure calls `gh`
   only when it is installed, it is signed in, and a remote URL names a host it is signed in to. A local path names no

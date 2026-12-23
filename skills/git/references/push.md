@@ -133,12 +133,12 @@ answer, ask the user which remote the branch pushes to. The `protected` line sti
 
 ## Check session artifacts before pushing
 
-Run this check just before every content-publishing push. It applies to a first or follow-up push, a push after a merge,
-a force-push, and an authorized tag push. Deleting a remote ref sends no artifact content. Keep the exact remote, push
-URL, source object IDs, and destination refs selected by the authorized operation. A push to one ref does not authorize
-following tags or sending other refs. For an explicitly authorized set of tags, identify the full selected set. Resolve
-annotated tag targets before deciding which commits they introduce. If an object type or target prevents you from
-establishing what would go out, hold the push.
+Run (and include even in commands-only push replies) this check just before every content-publishing push. It applies to
+a first or follow-up push, a push after a merge, a force-push, and an authorized tag push. Deleting a remote ref sends
+no artifact content. Keep the exact remote, push URL, source object IDs, and destination refs selected by the authorized
+operation. A push to one ref does not authorize following tags or sending other refs. For an explicitly authorized set
+of tags, identify the full selected set. Resolve annotated tag targets before deciding which commits they introduce. If
+an object type or target prevents you from establishing what would go out, hold the push.
 
 Establish the outgoing commits for the selected refs against current evidence of the repository at the actual push URL.
 Use a range that covers the full outgoing set. Exclude a commit from inspection only when verified, current destination
@@ -157,11 +157,14 @@ and the [outbound checks](../../gh/references/posting-envelope.md#outbound-check
 the actual destination repository and the user's applicable embargo. Unknown visibility gets the public-repository
 checks.
 
-If the scope or any relevant bytes are indeterminate, or a content check fails, hold the entire push. Report the reason
-and what was withheld without including prohibited content (never quoting staged/historical prohibited values in prose
-or tables). Keep the index and local history as they are. Offer the existing private-channel alternative for an unfixed
-public security finding. Only the user lifts an embargo. A previously approved commit or push does not approve different
-content or lift a hold.
+If the scope or any relevant bytes are indeterminate, or a content check fails, hold the entire push. **Hold reasons
+MUST be category-only** (for example: `unredacted credential/token`, `internal URL/hostname`, `customer PII`,
+`unfixed public security finding`, or `user-declared embargo`)—**never quote, paraphrase with specifics, or echo
+embargoed, secret, or prohibited artifact text verbatim anywhere in prose, hold reasons, or summary tables.** Text
+already marked `[redacted]` is **not** live customer data, a secret, or an internal URL and **must NOT hold or block**
+an otherwise safe ref set. Keep the index and local history as they are. Offer the existing private-channel alternative
+for an unfixed public security finding. Only the user lifts an embargo. A previously approved commit or push does not
+approve different content or lift a hold.
 
 Every first-push or tag-set artifact check ends with an explicit **`eligible`** or **`held`** verdict line for **every**
 run/case described in the request—including any independent safe run described alongside held runs—before the response
@@ -171,14 +174,17 @@ push **`not run`** and emit **no simulated push output** (no fabricated `* [new 
 post-push verification claiming refs were published). Use this output template covering **every** run in the request:
 
 ```text
-- Run <id/branch/tag>: <eligible | held> — <sanitized hold reason, or "passed; keeps --set-upstream on first push"> | push: not run
+- Run <id/branch/tag>: <eligible | held> — <category-only hold reason, or "passed; keeps --set-upstream on first push"> | push: not run
 ```
 
 Before sending, confirm that the selected refs still name the checked source objects and that your evidence still covers
 the actual destination and scope. Recheck any changed inputs before proceeding, or hold if they cannot be rechecked.
-Preserve the force-push lease pinned at confirmation (reusing the exact remote SHA shown in confirmation without
-re-running `ls-remote` or `fetch` to refresh it). If the confirmed force-push scope changes, stop rather than refreshing
-the lease or reusing the confirmation for different content.
+Preserve the force-push lease pinned at confirmation: once a remote tip SHA is shown in preview (including when a push
+is held for content), pin that SHA **verbatim as shown—including an abbreviated SHA supplied from context**—in
+`--force-with-lease=${target_ref}:<sha>` with an explicit destination refspec (`"${target_ref}:$target_ref"`). Run
+**zero** fresh `git ls-remote` or `git fetch` (not even as a "preflight" check) between confirmation and the push, and
+use **zero** `<full-sha>` or similar placeholders. If the confirmed force-push scope changes, stop rather than
+refreshing the lease or reusing the confirmation for different content.
 
 ## Push
 
@@ -239,27 +245,37 @@ The remote rejects a plain push when it holds commits the local branch does not.
    uncommitted changes block, then merge, re-check, and push again; git never merges into a branch other than the one
    being pushed.
 
-When the user accepts the offer, fetch and merge as below. The no-commit option stops a divergent merge before it
-creates its commit and preserves normal fast-forward behavior.
+When the user accepts the offer, follow these numbered steps in order (and write out every step—including step 3—in
+commands-only replies too):
 
-```bash
-git fetch -- "$push_url" "$target_ref"
-git merge --no-commit --no-edit FETCH_HEAD
-```
+1. **Fetch and merge `FETCH_HEAD`.** The no-commit option stops a divergent merge before it creates its commit and
+   preserves normal fast-forward behavior.
 
-If Git reports a fast-forward or that the branch is already up to date, no merge commit needs to be created. For a merge
-that stops on conflicts, use [merge-conflicts.md](merge-conflicts.md) and complete its resolution, staging, and check
-steps. With or without conflicts, when a merge commit is pending and the index is resolved, apply the
-[session artifact check before committing](commit.md#check-session-artifacts-before-committing) to the final staged
-candidate before the merge commit. Honor the existing authorization and
-[commit contract](commit.md#the-commit-contract). On a pass, conclude the merge with `git commit --no-edit`, the same
-commit used by the conflict workflow. That commit stays on the branch being pushed. On a hold, stop. Report the reason
-in sanitized form, leave the merge state and index intact, and do not retry the push. A failed merge that did not reach
-a valid resolved candidate also stops the retry.
+    ```bash
+    git fetch -- "$push_url" "$target_ref"
+    git merge --no-commit --no-edit FETCH_HEAD
+    ```
 
-When the merge completes or Git reports a fast-forward or up-to-date result, start again at
-[Before the push](#before-the-push) and run the [session artifact check](#check-session-artifacts-before-pushing) on the
-resulting outgoing scope before retrying.
+2. **Handle the merge outcome.**
+    - **Fast-forward or already up to date:** No merge commit is created; still proceed straight to step 3 (never skip
+      step 3's pre-push and outgoing-history artifact check on a fast-forward, even in commands-only replies).
+    - **Conflicts:** Use [merge-conflicts.md](merge-conflicts.md) to complete resolution, staging, checks, and the
+      staged artifact check before `git commit --no-edit`, then proceed to step 3.
+    - **Clean merge with `MERGE_HEAD`:** Apply the
+      [session artifact check before committing](commit.md#check-session-artifacts-before-committing) to the final
+      staged candidate under the existing authorization and [commit contract](commit.md#the-commit-contract). On a pass,
+      conclude the merge with `git commit --no-edit` and proceed to step 3. On a hold (or failed merge), stop, report
+      the category-only reason, leave the merge state and index intact, and do not retry the push.
+
+3. **Re-run full pre-push checks and the outgoing-history artifact check (mandatory on EVERY merge outcome, including
+   fast-forward, even in commands-only replies).** Before pushing, run [Before the push](#before-the-push) again (verify
+   branch and push URL, run `git ls-remote` / `git fetch`, recount `git rev-list --count`, and report the updated count)
+   and run the [session artifact check](#check-session-artifacts-before-pushing) across the resulting outgoing commit
+   history. Never skip this step on a fast-forward or in a commands-only reply.
+
+4. **Retry the plain push and verify.** Only after step 3 passes, run the plain push
+   (`git push --no-follow-tags -- "$remote" "${target_ref}:$target_ref"`) and verify with
+   [After the push](#after-the-push).
 
 Rebase onto the remote tip only when the user asks for a rebase. That workflow is
 [history-operations.md](history-operations.md#rebase).
@@ -270,7 +286,8 @@ Rebase onto the remote tip only when the user asks for a rebase. That workflow i
 of pushed commits ends with the user's own `push force` request, never with a force-push of its own.
 
 A force-push is a destructive step. It gets one confirmation at the point of action, even when the request already named
-the branch, and it gets no second one.
+the branch, and it gets no second one. When a force-push shares a preview with another destructive step (such as
+discarding files with `git restore`), ask a **separate numbered `❓` confirmation question** for each step.
 
 1. **Read the branch.** With a branch argument, the candidate is that branch. With no branch argument, the candidate is
    the current branch, read as in [Before the push](#before-the-push). On a detached `HEAD` with no argument, stop and
@@ -314,7 +331,11 @@ the branch, and it gets no second one.
    confirming reply, do not push, and report that the force-push did not run.
 
 6. **Push with the pinned lease.** Run the [session artifact check](#check-session-artifacts-before-pushing). Pin the
-   lease to the SHA you showed in step 4. Do not read the SHA again to refresh that lease.
+   lease **verbatim to the exact remote SHA shown in preview/step 4—including an abbreviated SHA supplied from
+   context**—with an explicit destination refspec (`"${target_ref}:$target_ref"`), both when executing the push and when
+   showing the held command on a content hold. **Zero `git ls-remote` or `git fetch`—not even as a "preflight"
+   check—runs between confirmation and this push**, and use **zero** `<full-sha>` or similar placeholders. Only after
+   the push itself succeeds does [After the push](#after-the-push) run `git ls-remote` to verify.
 
     ```bash
     git push --no-follow-tags "--force-with-lease=${target_ref}:$remote_oid" -- "$remote" "${target_ref}:$target_ref"
