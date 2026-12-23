@@ -30,6 +30,15 @@ into modules, a different seam for the data, or a different owner for the policy
 are one candidate. Require a second, genuinely different shape even when the first looks sufficient. The first idea is
 rarely the best, and it is still free to discard an alternative now.
 
+When running parallel design-it-twice exploration (such as in `deepen`) and session context states subagent dispatch is
+available, issue **2–4 parallel structurally distinct whole-shape designer dispatches** with different constraints, and
+never falsely claim no subagent tool exists when dispatch capability is stated. When stated subagent dispatch **cannot
+actually execute** in the session (for example, in a read-only or single-agent tool environment, or after a missing-tool
+error or refusal), **do not stop after printing designer briefs**: in that **same turn**, write the 2–4 distinct
+designer briefs AND follow them with concrete design drafts explicitly labeled **`self-read (not independent)`**, a
+verdict for each of the four flags in [design-red-flags.md](design-red-flags.md) per design, a **depth comparison**
+across the designs, and a **provisional recommendation**.
+
 ## Screen before you compare
 
 Screen every candidate against [design-red-flags.md](design-red-flags.md) for a shallow module, information leakage,

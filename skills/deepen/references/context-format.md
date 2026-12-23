@@ -32,8 +32,22 @@
 
 ## Rules
 
-- **Be opinionated.** When multiple words exist for the same concept, pick the best one and list the others as aliases
-  to avoid.
+- **Be opinionated and keep one canonical entry per concept.** When multiple words exist for the same concept, pick the
+  best one and list the others as aliases to avoid. Before adding or updating an entry in an existing glossary,
+  reconcile against any existing entry for the same concept or alias so only one canonical name remains (move retired
+  synonyms into its `_Avoid_` list and remove or update any superseded entry). Keep **zero mutual `_Avoid_` bans between
+  legitimately distinct sibling terms**—`_Avoid_` is strictly for retired aliases of the same concept (never ban A in
+  B's entry while banning B in A's entry).
+- **Never write an overloaded noun before splitting it.** When a user uses one domain noun for two distinct concepts
+  (for example, both a customer-facing document and a retry/delivery attempt), challenge it with a blockquoted `❓`/`➡️`
+  split question first—never silently write the overloaded relationship or field into the glossary before the split
+  settles. When the user resolves the split or ambiguity on a follow-up turn, deliver the **exact final entry text**
+  (writing it if writable, or giving the exact diff/replacement snippet if read-only) immediately **before** any
+  follow-up question. **Never claim `"Recorded"` or `"Updated"` unless a file was actually written.**
+- **Never invent unsourced meanings.** When drafting an undefined term with no definition in the user's literal words or
+  an inspected source, write `(draft — to confirm) meaning pending: <user's question/context>` rather than inventing
+  generic candidate meanings to write or recommend, and **name only sources actually inspected** (never cite `"code"` on
+  a language-only turn where code was not read).
 - **Flag conflicts explicitly.** If people use a term ambiguously, call it out in "Flagged ambiguities" with a clear
   resolution.
 - **Keep definitions tight.** One sentence max. Define what it IS, not what it does.
@@ -76,6 +90,9 @@ accepts both `GLOSSARY.md` and `CONTEXT.md` naming:
 - Only a resolved glossary means a single context
 - If the contract resolves neither, create the default root `CONTEXT.md` lazily when the first term is resolved
 
-When multiple contexts exist, infer which one the current topic relates to. If unclear, ask as a ❓ question naming the
-candidate contexts. The ➡️ recommends the context whose relationships the topic's main use follows, per
-[context-map.md](context-map.md).
+When multiple contexts exist, inspect the context map and target file path **first—before opening any `CONTEXT.md` or
+`GLOSSARY.md` glossary**—then **read only that owning context's glossary** (for example, `packages/<ctx>/CONTEXT.md`);
+never open sibling contexts' glossaries unless the topic explicitly straddles or compares contexts. Report honestly
+which glossaries were opened—never claim "I read only X" if other glossaries were read. If unclear which context owns
+the topic, ask as a blockquoted `❓` question naming the candidate contexts. The `➡️` recommends the context whose
+relationships the topic's main use follows, per [context-map.md](context-map.md).

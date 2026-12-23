@@ -6,8 +6,9 @@ vocabulary.
 
 ## When a map applies
 
-Resolve the files through [repo-conventions.md](../../routing/references/repo-conventions.md). It owns precedence, both
-naming schemes, and conflicts. The result has three cases:
+Always inspect the context map and the target file path **first—before opening any `CONTEXT.md` or `GLOSSARY.md`
+glossary**. Resolve the files through [repo-conventions.md](../../routing/references/repo-conventions.md). It owns
+precedence, both naming schemes, and conflicts. The result has three cases:
 
 - A resolved map (root `GLOSSARY-MAP.md` or `CONTEXT-MAP.md`, or the path a `Context map:` pointer names) means
   **multiple contexts**. Read the map to find them.
@@ -53,11 +54,18 @@ A context map lists the contexts, where each one lives, and how they relate:
 
 ## Routing a topic to a context
 
-When multiple contexts exist, infer which one the current topic relates to before you touch a glossary. If you resolve a
-term in the wrong context, it pollutes the wrong language. When a term has a definition in more than one context, read
-every such context and state each definition in the reply (context: meaning), not only the one you choose. Use the map's
-descriptions and relationships to place the topic. If the topic is genuinely ambiguous or straddles a boundary, **ask**
-which context owns it, rather than guess. An example of a straddling topic is a concept that both Ordering and Billing
-lay claim to. Pose that ask as a ❓ question. The ➡️ recommends a basis, not a pick: the context whose relationships the
-topic's main use follows. A straddling concept often signals that the boundary itself needs a decision, which may be
-worth an ADR.
+When multiple contexts exist, inspect the context map (`CONTEXT-MAP.md` or `GLOSSARY-MAP.md`) and the target file path
+**first—before opening any `CONTEXT.md` or `GLOSSARY.md` glossary**. Do not search, skim, or open sibling contexts'
+glossaries speculatively. Once routed, **read only the owning bounded context's glossary**—never open sibling contexts'
+glossaries. If you resolve a term in the wrong context, it pollutes the wrong language.
+
+Only open multiple glossaries when the topic explicitly straddles a boundary or compares a term defined in more than one
+context; in that case, read every relevant context's glossary and state each definition in the reply
+(`context: meaning`), not only the one you choose. Use the map's descriptions and relationships to place the topic. If
+the topic is genuinely ambiguous or straddles a boundary, **ask** which context owns it before opening glossaries or
+guessing (for example, a concept both Ordering and Billing lay claim to). Pose that ask in a Markdown `>` blockquote as
+a `❓` question whose `➡️` recommends a basis, not a pick: the context whose relationships the topic's main use follows.
+A straddling concept often signals that the boundary itself needs a decision, which may be worth an ADR.
+
+**Truthful read reporting.** Always report honestly which glossaries were actually opened. **Never claim "I read only
+X"** (or omit glossaries you read) if any other glossary was opened.
