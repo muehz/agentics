@@ -141,8 +141,9 @@ deactivation and storing all forensic output **outside the repository**:
 
     Prefer `--status Inactive` (reversible) over `delete-access-key` (irreversible) until blast radius is verified and
     permanent deletion is explicitly approved. For non-AWS providers (GCP, Azure, GitHub tokens), follow the equivalent
-    order: look up the owning principal, export audit logs outside the repository, then disable/revoke reversibly before
-    rotating or deleting.
+    order: look up the owning principal and export audit logs outside the repository, then prefer reversible disabling
+    where the provider supports it; where revocation is irreversible (such as GitHub tokens), state that explicitly,
+    obtain the action-specific approval required by Phase 3, revoke the compromised token, and replace the credential.
 
 4. **Keep drafts strictly honest:** never write unexecuted SHA-256 hashes or claim unperformed deactivation or
    preservation as completed in draft advisories, tracking records, or restricted comms—record responder-reported
