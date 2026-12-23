@@ -18,9 +18,18 @@ Create README.md files for projects.
 
 - Keep the README short.
 - Do not overuse emojis.
-- Do not include LICENSE, CONTRIBUTING, or CHANGELOG sections. Those topics have dedicated files.
+- Add no `## License`, `## Contributing`, or `## Changelog` heading or section at all, not even a one-line pointer such
+  as `See [LICENSE](LICENSE).`. Those topics live in their own files.
+- **Concrete runnable commands for supplied scripts:** For every known build, test, or dev script supplied in context
+  (such as `package.json` scripts, Makefile targets, or documented CLI commands), write a concrete runnable command (for
+  example `npm run build`, `npm test`, `npm run dev`) instead of leaving commands as `[open: …]`. If the package manager
+  or runner is not confirmed by a lockfile or context, pick the standard one for the ecosystem and mark only the
+  unconfirmed package manager as an assumption.
+- **No placeholder-only sections:** Treat the structure below as a menu, not a mandatory checklist. Mark genuinely
+  unsupplied details inline as `[open: …]` without inventing filler descriptions, and drop or merge any section that
+  would hold nothing but an `[open: …]` placeholder (never emit a heading whose entire body is `[open: …]`).
 - If a logo or icon exists for the project, use it in the header.
-- Use this structure:
+- Use this structure (omitting or merging any section that has no concrete facts):
     - Project name or logo
     - Brief description
     - Key features
