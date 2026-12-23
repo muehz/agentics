@@ -121,12 +121,15 @@ embedded charter. The declared fallback for a genuinely refused or missing dispa
     **Reviewer fallback, no-shell, and supplied output.** When a reviewer genuinely cannot be dispatched (never merely
     for no shell), run the reviewer pass yourself only after the finder candidate list block is complete (an in-session
     finder with a dispatchable reviewer still gets a fresh dispatched reviewer): take only candidate identities,
-    locations, and mutants, ignore finder reasoning, and run every command. In any fallback, no-shell, or
-    supplied-output run, emit **one complete, standalone proof record per candidate explicitly labelled
-    wrapper-composed** (never label wrapper synthesis as a reviewer record). When supplied context **already provides**
-    command outputs (e.g., passing test or `go build ./...` exit 0), **record and quote them in full as given** and
-    label wrapper lines **wrapper-derived** — **never** mark already-supplied output as `"unrun"` or `"not supplied"`.
-    Mark only genuinely absent proof `unproven` naming every missing fact.
+    locations, and mutants, ignore finder reasoning, and run every command. Whenever a dispatched reviewer returns a
+    proof record for a candidate (including in a no-shell or supplied-output run), preserve that returned record
+    verbatim as Step 7 requires — never overwrite it with a wrapper-composed summary. Only for a candidate where **no**
+    reviewer produced a proof record (fallback, or a no-shell or supplied-output run with no returned reviewer record
+    for that candidate), emit **one complete, standalone proof record explicitly labelled wrapper-composed** (never
+    label wrapper synthesis as a reviewer record). When supplied context **already provides** command outputs (e.g.,
+    passing test or `go build ./...` exit 0), **record and quote them in full as given** and label wrapper-synthesized
+    lines **wrapper-derived** — **never** mark already-supplied output as `"unrun"` or `"not supplied"`. Mark only
+    genuinely absent proof `unproven` naming every missing fact.
 
     Run per candidate in its worktree. Every test runner (Go and non-Go) must use fresh/uncached runs, **exact
     single-test selection** (Go `-run '^<Name>$'` / `'^<Parent>$/^<Sub>$'`, pytest `--cache-clear -v <file>::<test>` or
