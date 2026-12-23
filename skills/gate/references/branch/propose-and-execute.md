@@ -213,9 +213,10 @@ Require authorization under [Answers](#answers) for the push and specific PR wri
 
 **Before anything leaves the machine.** Check repo visibility and apply the
 [outbound text rule](../../SKILL.md#cross-cutting-rules-all-four-modes) to body, evidence, and finding sentences. On a
-public repo, withhold unfixed or **accepted High/Critical** security findings from the PR body, state what was withheld,
-deliver them in-session naming GitHub Private Vulnerability Reporting or a draft Security Advisory, and **still push and
-open the draft PR**. Redact sensitive internal/private hostnames literally as `[redacted]`.
+public repo, withhold **any** unfixed security finding (regardless of severity, including accepted, deferred, or Minor
+findings) from the PR body per [outbound checks](../../../gh/references/posting-envelope.md#outbound-checks), state what
+was withheld, deliver them in-session naming GitHub Private Vulnerability Reporting or a draft Security Advisory, and
+**still push and open the draft PR**. Redact sensitive internal/private hostnames literally as `[redacted]`.
 
 **The push.** Run [push.md](../../../git/references/push.md#before-the-push) (never force-push). On an existing open PR
 with new commits, push to it. On an existing open PR with an unchanged head (`no new commits`), commit nothing, push
