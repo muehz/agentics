@@ -137,8 +137,8 @@ Standard investigator for each batch of up to 20 unverified keeps, a number Step
     **every** comments summary, table, and closing report — **never** substitute informal labels or prose roll-ups such
     as `Delete`, `Keep`, `Skip`, `Pass`, or `"agreed with all five"`. Every exception-protected finder skip (such as a
     license header or issue link) gets `keep verified: <evidence>` citing the concrete license or issue-link evidence,
-    never an outside-vocabulary "skip" label. It also returns every compiler, type-checker, or linter suppression in
-    scope that the finder missed. Reject:
+    never an outside-vocabulary "skip" label. It also returns every compiler, type-checker, or linter suppression of a
+    correctness or safety rule in scope that the finder missed. Reject:
     - any edit beyond comment removal. The finder writes no application code.
     - scope escapes,
     - deletions of exception-protected comments,
@@ -147,8 +147,8 @@ Standard investigator for each batch of up to 20 unverified keeps, a number Step
 
     Verify every keep. A keep survives only with proof that it concerns something this codebase cannot change. Check the
     claim. Read nearby code. Trace callers. Check the dependency's or protocol's documentation. Also audit for compiler,
-    type-checker, and linter suppressions the finder missed. Scoped lint, compiler, and TypeScript suppressions of
-    correctness or safety rules stay actionable `MUST KILL`s.
+    type-checker, and linter suppressions of correctness or safety rules the finder missed. Scoped lint, compiler, and
+    TypeScript suppressions of correctness or safety rules stay actionable `MUST KILL`s.
 
     **Reviewer fallback.** When the reviewer genuinely cannot be dispatched (never merely because a shell is absent),
     perform the full audit yourself **in the same turn** after the finder pass, using the diff, the Reject list, the
@@ -169,11 +169,12 @@ Standard investigator for each batch of up to 20 unverified keeps, a number Step
     the run `self-read (not independent)`, and delete any keep still unverified. Give the investigator each keep's
     file:line, the comment, and the missing evidence, and ask for a verdict per keep (`verified: <evidence>` or
     `unverified`) from the code, its history, and the dependency's documentation. Delete every `keep refuted` and every
-    keep still `unverified` after that answer. Surface **every** compiler, type-checker, or linter suppression flag in
-    scope (whether found by the finder or missed by it) as an actionable **`MUST KILL` flag** in Step 4 — never
-    downgrade it to an `"open suppression"` label and never offer `"leave it open"` as an option before the user
-    declines a fix (only a declined, unfixable, or out-of-scope suppression becomes an open item in Step 6; never drop
-    it silently).
+    keep still `unverified` after that answer. Surface **every** compiler, type-checker, or linter suppression of a
+    correctness or safety rule in scope (whether found by the finder or missed by it; exception-protected
+    `// prettier-ignore` and verified faulty, pedantic, or style-only rule suppressions remain exempt) as an actionable
+    **`MUST KILL` flag** in Step 4 — never downgrade it to an `"open suppression"` label and never offer
+    `"leave it open"` as an option before the user declines a fix (only a declined, unfixable, or out-of-scope
+    suppression becomes an open item in Step 6; never drop it silently).
 
     **A rejected item.** Restore each file that holds a rejected edit, inside or outside the scope. A snapshotted file
     is restored from its saved copy. A file the finder created is deleted. A path on the pre-finder list that the user
