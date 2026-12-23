@@ -99,7 +99,7 @@ function testRow(
 const okRow = testRow(lane, "routing_accuracy", 4.5, 4.5);
 const barRow = testRow(lane, "routing_accuracy", 3.75, 4.0);
 const dropRow = testRow(lane, "routing_accuracy", 4.0, 4.75);
-const otherRow = testRow(lane, "output_quality", 3.5, 4.0);
+const otherRow = testRow(lane, "output_quality", 3.25, 4.0);
 const otherLaneRow = testRow("claude/m2", "routing_accuracy", 3.75, 4.0);
 const beatsControl = testRow(lane, "routing_accuracy", 3.75, 3.5);
 
@@ -265,21 +265,27 @@ test("rows follow the rubric order, one per criterion, at each criterion's passi
   });
 });
 
-test("split criterion floor: execution criteria at 3.75 are ok, while 3.50 flags bar", () => {
+test("split criterion floor: execution criteria at 3.50 are ok, while below 3.50 flags bar", () => {
   for (const crit of [
     "output_quality",
     "workflow_completeness",
     "reference_utilization",
   ] as const) {
-    const atFloor = rowFor(crit, 3.75, 4.0);
-    assert.equal(atFloor.Bar, 3.75, crit);
+    const atFloor = rowFor(crit, 3.5, 4.0);
+    assert.equal(atFloor.Bar, 3.5, crit);
     assert.equal(atFloor.Flag, DecideOK, crit);
 
-    const belowFloorFrom4 = rowFor(crit, 3.5, 4.0);
+    const aboveFloor = rowFor(crit, 3.75, 4.0);
+    assert.equal(aboveFloor.Flag, DecideOK, crit);
+
+    const belowFloorFrom4 = rowFor(crit, 3.25, 4.0);
     assert.equal(belowFloorFrom4.Flag, DecideFlagBar, crit);
 
-    const belowFloorFrom375 = rowFor(crit, 3.5, 3.75);
-    assert.equal(belowFloorFrom375.Flag, DecideFlagBar, crit);
+    const belowFloorFrom350 = rowFor(crit, 3.25, 3.5);
+    assert.equal(belowFloorFrom350.Flag, DecideFlagBar, crit);
+
+    const nearBelowFloor = rowFor(crit, 3.49, 3.5);
+    assert.equal(nearBelowFloor.Flag, DecideFlagBar, crit);
   }
 });
 

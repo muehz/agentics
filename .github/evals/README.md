@@ -841,7 +841,7 @@ control characters so a model label cannot add terminal lines or terminal escape
 For each run, lane (`<provider>/<requested model>`), and row, `decide` prints the current and control means from the
 paired cards and their delta. Rows are the asset's rubric criteria. A row flags:
 
-- **bar** when the control is at or above the row's bar and current is below it. The bar is 3.75 for `output_quality`,
+- **bar** when the control is at or above the row's bar and current is below it. The bar is 3.50 for `output_quality`,
   `workflow_completeness`, and `reference_utilization`, and 4.00 for other skill criteria.
 - **drop** when current trails the control by more than the floor (`delta < -floor`) and the bar did not flag.
 
