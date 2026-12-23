@@ -108,7 +108,8 @@ First argument word selects the mode; the rest names a PR number, file path, or 
    dispatch via [surface-dispatch.md](../routing/references/surface-dispatch.md) carrying
    [What every dispatch carries](../routing/SKILL.md#what-every-dispatch-carries) (read-only; mode finding shape).
    Multi-dispatch modes state their dispatch count before starting.
-3. **PR signals.** For a supplied diff with no PR ID, use supplied context only. With a PR ID, run the
+3. **PR signals.** For a supplied diff with no PR ID, use supplied context only. Defer live reads until any step 5
+   bare-invocation question resolves. Otherwise, with a PR ID, run the
    [shared signal read](../triage/references/source-detection.md#pr-signal-read); for PR-wide settlement, apply
    [feedback classification](../triage/SKILL.md#feedback-classification) before step 4 (even in `feedback`). Explicit
    feedback requests draft locally at any thread count, and `feedback` owns a lone attended thread; otherwise use triage
@@ -116,11 +117,12 @@ First argument word selects the mode; the rest names a PR number, file path, or 
    independent local assessments and [named-thread scope](#feedback).
 4. **Match [Don't use when](#dont-use-when)** and act by its kind.
 5. **Bare invocation.** The no-target feature-branch exception applies **only** when the user explicitly typed
-   `interactive` on an ahead branch (review it and name its base). Any bare request with no mode word—including
-   no-target `"review this"` on an ahead branch or a bare request with one clear target—calls **zero** diff/inspection
-   tools, asks **one** question, and waits: offer fitting modes (`➡️ axes` for a branch/ref; `➡️ interactive` for a PR,
-   file, or supplied diff) when clear, or ask what to review when missing/ambiguous. On “you decide”, name and run that
-   local recommendation. Never guess a target or pick `post`. Apply [Which mode?](#which-mode) to a new request.
+   `interactive` on an ahead branch (review it and name its base). A bare request with no mode word or mode-specific
+   intent (not matched by Inference rules 1–4 or a settlement ask)—including no-target `"review this"` on an ahead
+   branch or bare `/agentics:review <target>`—calls **zero** diff/inspection tools, asks **one** question, and waits:
+   offer fitting modes (`➡️ axes` for a branch/ref; `➡️ interactive` for a PR, file, or supplied diff) when clear, or
+   ask what to review when missing/ambiguous. On “you decide”, name and run that local recommendation. Never guess a
+   target or pick `post`. Apply [Which mode?](#which-mode) to a new request.
 6. **Mode precondition.** `post`: PR number (+ authenticated `gh` or supplied PR facts/local review). `interactive`:
    supplied non-empty diff, local branch vs [base resolver](../git/references/base-and-remote.md) (never itself), or PR
    via `gh pr view`/`gh pr diff` or supplied facts
@@ -240,11 +242,13 @@ prompt). First match decides:
    confirmation question.
 4. **Not named, unattended:** do not post; deliver locally.
 
-On previews (rows 2–3), clear yes posts unchanged, revision re-shows and re-asks, no delivers locally. For any named
-post—even without tools or after a local review—load post/feedback references, include `gh repo view --json visibility`,
-run/show the security pass and exact dispatch counts (always stating planned AND actual per-domain/pool scorer batch
-counts `ceil(N / 20)` even when nothing dispatched), score via five anchors, emit the complete placeholder-free comment
-or no-issues update body with truthful security coverage, and mark `not posted` when tools are absent.
+On previews (rows 2–3), clear yes posts unchanged, revision re-shows and re-asks, no delivers locally. For named `post`
+mode—even without tools or after a local review—load `post` references, include `gh repo view --json visibility`,
+run/show the security pass and exact dispatch counts (planned AND actual per-domain/pool scorer batch counts
+`ceil(N / 20)` even when nothing dispatched), score via five anchors, emit the complete placeholder-free comment or
+no-issues update body with truthful security coverage (or local draft + unrun lookups if OIDs/IDs are missing), and
+mark `not posted` when tools are absent. Named `feedback` replies stay thread-scoped under [feedback](#feedback)
+(outbound checks, reply format, preserved dictated text).
 
 ## post
 
