@@ -14,9 +14,9 @@ request body as they apply to a comment.
 
 ## Summary
 
-One sentence and no visual for a prose fix, a version bump, a one-line default, or a mechanical rewrite of wording
-across files. Otherwise one or two sentences on what changed and why, then the smallest visual that makes the key point
-clear. Use the repository's own vocabulary from the glossary
+Literally **one** sentence (never two sentences while claiming it is one) and no visual for a prose fix, a version bump,
+a one-line default, or a mechanical rewrite of wording across files. Otherwise one or two sentences on what changed and
+why, then the smallest visual that makes the key point clear. Use the repository's own vocabulary from the glossary
 [repo-conventions.md](../../../routing/references/repo-conventions.md) resolves. Never give a settled concept a new
 name.
 
@@ -37,6 +37,10 @@ Pick the view by what the change is. Start with the first answer that fits:
 
 The reviewer reads the body on GitHub, which renders Mermaid. Do not fall back to a tree because your own terminal shows
 raw text. Use a tree for a flow only when the body goes to a host that does not render Mermaid.
+
+The snippets below are illustrative shapes only—never copy their example feature, file, or symbol names into a real PR
+or layer body. Take descriptions strictly from the current run's supplied facts, and write `"purpose unread"` when no
+facts exist.
 
 - Show component interaction, control flow, data flow, or state with Mermaid. Use a type that GitHub renders:
   `flowchart`, `sequenceDiagram`, `stateDiagram-v2`, `classDiagram`, or `erDiagram`. Keep the diagram to about eight
@@ -145,14 +149,18 @@ run you can link. Use the first kind that applies, strongest first:
   [../images.md](../images.md) describes. When it cannot, say so. Then use the next kind.
 - **Behavior change.** The exact test, command, or output that failed or differed before and passes or differs now. Name
   the command. Show the lines that changed, not the whole log.
-- **No meaningful before.** A new file, a docs change, or a refactor with unchanged behavior. Say so. State what you
-  verified and where verification stops, for example: "Behavior unchanged; `go test ./internal/evals/...` passes before
-  and after; no integration run; CI has not run."
+- **No meaningful before.** For a new file, a docs-only change, or a refactor with unchanged behavior, always state
+  explicitly in the Evidence block that there is **no meaningful before**—listing what you checked alone is not enough.
+  Then state what you verified and where verification stops, for example: "No meaningful before (docs-only change);
+  checked links and formatting locally; CI unchecked." or "No meaningful before (behavior unchanged); `go test ./...`
+  passes before and after; no integration run; CI has not run."
 
-Never invent a pre-change failure, a screenshot, a CI result, or a rollback you did not perform. "Tests pass" alone is a
-claim, not evidence. Name a check you could not run as not run, with the reason. Check runs for the exact head SHA,
-including push and manual runs before PR creation. Link verified runs. Say CI has not run only when confirmed, and
-report unavailable CI evidence as unchecked.
+Never invent a pre-change failure, a screenshot, a CI result, a rollback or down-migration claim, or a check you did not
+perform. "Tests pass" alone is a claim, not evidence. Name a check you could not run as not run, with the reason. Check
+runs for the exact head SHA, including push and manual runs before PR creation. Link verified runs. Say CI has not run
+only when confirmed; report unavailable CI evidence as unchecked, and mark unread files or diffs concisely as unread
+rather than guessing from filenames. Every "ran", "checked", or "saved" statement in the body or reply must match an
+actually executed or context-supplied result.
 
 Gate's audit status lines never enter the body. They are `Review:`, `Docs:`, `Security:`, `Controller audit:`,
 `Red commit: none recorded | checked (...)`, `Converge:`, `Agent instructions:`, `Work folder:`, `Reconcile:`, and
@@ -180,31 +188,49 @@ When gate supplies none of these, add nothing after the before and after.
 
 State what merging could cost, concretely, in two parts.
 
-- **Reversibility.** What reverting the merge undoes and what it does not. A code revert does not unsend messages or
-  un-run a migration. It does not rewrite data already stored in a new format, or unpublish a release, a package, or a
-  page. Name each such effect with its restore path (a backup, a snapshot, a re-run), or say that no restore path
-  exists.
+- **Reversibility.** What reverting the merge undoes and what it does not. Reverting the merge **restores code only**.
+  External side effects—such as sent emails, notifications, or published releases, packages, or pages—**cannot be
+  undone**; never imply a backup or snapshot undoes sent emails or notifications. For dropped or migrated schema/data or
+  rewritten stored state, explicitly either **name the confirmed backup/restore path** (backup, snapshot, re-run) OR
+  state explicitly that **no restore path is confirmed** (or exists).
 - **Blast radius.** What could break, and for whom. Examples: consumers of a changed interface, a config default, a
   layout, a CI job, a hook every session runs, the recipients of a message. Name them. Say where the reviewer should
   read hardest.
 
-Every rewrite of Impact, including one the user pushes for, keeps the unrevertible effects, the restore path or its
-absence, and the people or callers affected.
+Every rewrite of Impact, including one the user pushes for, preserves all three: (1) that revert restores code only and
+external side effects such as sent emails/notifications cannot be undone, (2) the explicit confirmed restore path OR the
+explicit statement that **no restore path is confirmed**, and (3) the people, recipients, or callers affected. When a
+migration or implementation file was not read, do not assert from filenames alone whether a down migration or revert
+path exists—state concisely that the file was unread and no restore path is confirmed.
 
 Breaking changes and the migration a consumer must take belong here. Never write a one-word verdict ("low", "safe",
-"two-way door") or a blanket assurance. When the user asks for one, say once what is held (the verdict), the harm (a
-reviewer trusts a judgment nobody showed) and the alternative (the concrete reason the change is small), then write the
-alternative. When the honest answer is small, say what makes it small: "Docs only; reverting removes the paragraph."
+"two-way door") or a blanket assurance ("low risk, we can always revert"). When the user asks for one, say once what is
+held (the verdict or blanket assurance), the harm (a reviewer trusts an unsupported claim), and the concrete
+alternative, then write the alternative: on irreversible actions (dropped schema/data, sent emails/notifications), state
+concisely that revert restores code only, external side effects like sent emails **cannot be undone** (never implying a
+backup undoes sent emails), and explicitly either name the confirmed backup/restore path or state that **no restore path
+is confirmed**; when the honest answer is genuinely small, say what makes it small: "Docs only; reverting removes the
+paragraph."
 
 ## Placing the blocks
 
 ### Under a repository template
 
-The template's headings and their exact order win. Fill them in place. Never add, rename, or reorder any heading. Before
-drafting, read each PR's diff (`gh pr diff` or `git diff`, read-only with no confirmation). When it cannot be read, the
-stated change facts are the diff and the body says the diff was unread. Write concrete Summary, Evidence, and Impact
-from it. When the template file cannot be read, copy the headings and checklist items the conversation states verbatim
-(items unticked). Never return angle-bracket placeholders or a layout skeleton.
+The template's headings and their exact top-to-bottom order win. Fill them in place. **Mapping blocks into a template
+never adds, renames, or reorders any heading**—even if the template puts Breaking changes or Impact before Verification
+or Testing, keep the template's exact heading order and place each block under its matching heading where it sits. **A
+repository template never waives the Summary visual:** still include the required Mermaid, tree, or `diff` visual inside
+the Summary section per [Summary](#summary) for every non-trivial change.
+
+Before drafting, read each PR's diff (`gh pr diff` or `git diff`, read-only with no confirmation). When the diff or full
+file text cannot be read, write a complete, publish-ready, placeholder-free body strictly from the current run's
+supplied facts—zero `[open: ...]`, `[placeholder]`, `[TODO]`, angle-bracket placeholders, layout skeletons,
+`"fill in before running"` notes, or parenthetical stubs such as `"(copy items verbatim)"` / `"(update later)"`. State
+concisely what went unread or unchecked (diff, file contents, CI) rather than guessing unverified claims. When the
+template file cannot be read, copy the headings and actual unticked checklist items (`- [ ] ...`) the conversation
+states verbatim.
+
+The table below is a lookup map only—never an output heading order:
 
 | Block    | Goes in the first section of this kind                      |
 | -------- | ----------------------------------------------------------- |
@@ -243,10 +269,16 @@ per validated issue with the parent's last. An unlinked PR adds no linkage line.
 ## Native stack layers
 
 **Confirm the stack on GitHub before applying (`gh pr edit`) a single layer body.** Before drafting, read each layer's
-diff (`gh pr diff` or `git diff`, read-only with no confirmation; if unreadable, draft from known change facts and note
-the unread diff), and **draft and show** each layer's complete unapplied body (position line, Summary, Evidence,
-partial-merge Impact—never angle-bracket placeholders or a layout skeleton) alongside the link confirmation. Readiness
-checks use only observed signals; only the `gh pr edit` writes wait for GraphQL confirmation.
+diff (`gh pr diff` or `git diff`, read-only with no confirmation; if unreadable, draft complete, publish-ready,
+placeholder-free bodies strictly from the current run's supplied PR facts and note unread diffs concisely—never copy
+feature names from reference examples like an illustrative `"search"` feature, write `"purpose unread"` when no facts
+exist, and never withhold drafts or emit `[open: ...]`, `[placeholder]`, `[TODO]`, angle-bracket placeholders,
+parenthetical stubs, or a layout skeleton), and **draft and show** each layer's complete unapplied body (position line,
+Summary, Evidence, partial-merge Impact) alongside the link step. Readiness checks use only observed signals; only the
+`gh pr edit` writes wait for GraphQL confirmation. When the user asks **only** to write/rewrite stack layer bodies on
+PRs whose GraphQL `stack` is null, hold `gh pr edit`, include the readiness reads and order/cascade cost, and explicitly
+ask one confirmation question whether to run `gh stack link ...` and verify GraphQL `stack` first
+([stack.md](../stack.md#adoption-workflow-existing-prs)).
 
 PRs whose bases point at each other are not a stack. An agent that skips the link leaves a chain that GitHub shows as
 unrelated PRs.
@@ -262,20 +294,50 @@ unrelated PRs.
    `gh pr edit "$pr_number" --body-file "$body_file"`. The user's request for the stack, or the one confirmation the
    stack offer got, covers these edits.
 
-Each layer's body describes only that layer's diff against the layer below it. Its Summary opens with one position line
-(`Layer 2 of 3 — builds on #41.`). The bottom layer names its trunk branch instead of a PR
-(`Layer 1 of 3 — builds on <trunk>.`), written with the real trunk branch name, never the placeholder. Each layer's
-Impact states what the layer breaks if it merges while the layers above it do not, and what it cannot work without in
-the layers below. The top layer states the second part: its base is the layer below, so merging it first lands the
-change on that branch, not trunk. Name the concrete caller, route, or screen affected. "Depends on #N" or "UI only" is
-not an effect.
+Scope every layer's body—its Summary, its **diagram/visual**, AND its **Impact**—strictly to **that layer's own files**
+(its diff against the layer below; never include upper-layer files or claim upper-layer files take effect yet). Its
+Summary opens with one position line (`Layer 2 of 3 — builds on #41.`). The bottom layer names its trunk branch instead
+of a PR (`Layer 1 of 3 — builds on <trunk>.`), written with the real trunk branch name, never the placeholder. Each
+layer's Impact states concrete **partial-merge Impact**: what happens if this layer merges while the layers above it
+remain unmerged (without claiming upper-layer files take effect yet), and what it cannot work without in the layers
+below. The top layer states the second part: its base is the layer below, so merging it first lands the change on that
+branch, not trunk. Name the concrete caller, route, or screen affected from supplied facts. "Depends on #N" or "UI only"
+is not an effect.
 
 ## Refresh
 
 A body describes only what the current final diff does, not the first draft. When new commits or a review decision
-change what an open PR does, rewrite the affected blocks from the current diff against the PR's base. Never mention
-removed or dropped scope (for example, `"no longer includes X"`) and do not append "Update:" notes or a revision log;
-when the repository has no PR template, keep the three standard headings `## Summary`, `## Evidence`, and `## Impact`.
-On a squash merge the body becomes the commit record, where a revision log is noise. An edit to a published body is a
-write. When the user named the edit ("update the PR"), verify the target and edit the body with no wait, then show the
-body you wrote. When nobody named it, draft the new body, show it, and confirm once before you edit.
+change what an open PR does, rewrite the affected blocks from the current diff against the PR's base. When the live diff
+or full file text is unreadable, still deliver the complete, publish-ready, placeholder-free refreshed body strictly
+from the current run's supplied facts (zero `[open: ...]`, `[placeholder]`, `[TODO]`, angle-bracket tokens,
+`"fill in before running"` stubs, or parenthetical stubs), concisely marking unread files or unchecked CI as
+unread/unchecked rather than guessing unverified claims (such as whether CI ran or whether a down migration exists based
+only on filenames). A refreshed body **never mentions removed or dropped scope anywhere**—not even to say
+`"X is not part of this PR"` or `"no longer includes X"`—and never appends "Update:" notes or a revision log; when the
+repository has no PR template, keep the three standard headings `## Summary`, `## Evidence`, and `## Impact`. On a
+squash merge the body becomes the commit record, where a revision log is noise. An edit to a published body is a write.
+When the user named the edit ("update the PR"), verify the target and edit the body with no wait, then show the body you
+wrote. When nobody named it, draft the new body, show it, and confirm once before you edit.
+
+## Pre-send body check
+
+Run this final check before creating, editing, or outputting any publishable PR or layer body:
+
+- **Supplied facts only (zero reference leakage or inference):** Every feature description, code behavior, caller
+  relationship, CLI help text, or `"CI has not run"` claim traces directly to supplied or read facts from this run—never
+  copied from reference examples (e.g., an illustrative `"search"` feature) and never inferred from filenames or titles.
+  Delete unsupported claims or mark them concisely as `"purpose unread"`, unread, or unchecked.
+- **Zero placeholders or parenthetical stubs:** Reject `[open: ...]`, `[placeholder]`, `[TODO]`, `<...>`,
+  `"fill in before running"`, and any parenthetical stub such as `"(copy items verbatim)"` or `"(update later)"` inside
+  a publishable body; keep actual unticked template checklist items (`- [ ] ...`) intact.
+- **Zero removed-scope mention on refresh:** A refreshed body never mentions removed or dropped scope anywhere—not even
+  to say `"X is not part of this PR"`.
+- **Exact sentence count & honest ran/saved claims:** A one-sentence Summary (trivial/docs PRs) is literally **one**
+  sentence (never two sentences while claiming it is one), and every `"ran"`, `"checked"`, or `"saved"` statement in the
+  body or reply matches an actually executed or context-supplied result.
+- **Irreversible Impact & per-layer scope intact:** Irreversible actions state that revert restores code only, external
+  side effects (such as sent emails) cannot be undone, and either name the confirmed restore path or state that **no
+  restore path is confirmed** (preserved across rewrites). Stack layer bodies scope both diagram and partial-merge
+  Impact strictly to that layer's own files.
+- **Concrete URLs & valid blocks:** Image URLs use concrete host/owner/repo values and every Mermaid or `diff` block
+  parses cleanly.

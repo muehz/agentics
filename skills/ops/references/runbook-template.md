@@ -85,11 +85,18 @@ location, credentials, context. Be explicit.
 ## Steps
 
 <!--
-Numbered, atomic steps with verify-after-each-step baked in. Write a command
-once, in one bash block, when it is the same in Bash and PowerShell (most
-kubectl, gh, git and terraform calls). Add a labeled PowerShell block only
-where the syntax differs (environment variables, pipes, path separators);
-step 2 below shows that shape, with a label above each block.
+Numbered, atomic steps with verify-after-each-step baked in. Whenever Bash and
+PowerShell commands are byte-identical (most kubectl, gh, git, and terraform
+calls), write ONE unlabeled code block (no Bash/PowerShell labels, no duplicate
+second block—applies to both Steps and Rollback). Add labeled Bash and
+PowerShell blocks ONLY where syntax differs (environment variables, pipes, path
+separators, platform tools); step 2 below shows that shape.
+
+Whenever the operator must capture a value or revision BEFORE running a
+state-changing command (for example, to support an undo/rollback), put the
+read/capture command in its own separate code block (or preceding step) ahead
+of the state-changing command so copy-pasting under pressure cannot lose
+rollback state.
 
 Every step follows this shape:
 
@@ -104,7 +111,7 @@ Every step follows this shape:
 
 ### 1. <First action, one sentence>
 
-```bash
+```
 <command 1> <args>
 ```
 
@@ -155,14 +162,16 @@ If any verification check fails: proceed to **Rollback**.
 
 <!--
 How to undo if the procedure didn't work or made things worse. Mirrors
-the Steps section's shape: numbered, atomic, verified.
+the Steps section's shape: numbered, atomic, verified. Use ONE unlabeled code
+block whenever Bash and PowerShell undo commands are byte-identical (never
+emit duplicate identical Bash and PowerShell rollback blocks).
 
 If any step is irreversible, state that explicitly with a warning.
 -->
 
 ### 1. <First undo action>
 
-```bash
+```
 <undo command 1>
 ```
 
@@ -257,9 +266,13 @@ placeholder as a dead link.
 
 - Aim for 5–15 steps. Beyond 15, the runbook gets hard to follow under stress.
 - Every step needs a **Verify** line and an **If verify fails** line. This pattern is non-negotiable.
-- Put each command in a fenced block. Make it exact and copy-pasteable. Write it once when it is the same in Bash and
-  PowerShell, and add a labeled block per shell only where the syntax differs, as the cross-platform rule in
-  [shared-principles.md](shared-principles.md#cross-platform-commands) says.
+- Put each command in a fenced block. Make it exact and copy-pasteable. Whenever Bash and PowerShell commands are
+  byte-identical, emit **ONE unlabeled code block** (no Bash/PowerShell labels, no duplicate second block) in both
+  **Steps** and **Rollback**. Add labeled Bash and PowerShell blocks only where syntax differs, as the cross-platform
+  rule in [shared-principles.md](shared-principles.md#cross-platform-commands) says.
+- Whenever the operator must read or capture a value or revision before running a state-changing command (such as an
+  undo/rollback), put the capture command in its own separate code block (or preceding step) ahead of the state-changing
+  command so copy-pasting under pressure cannot lose rollback state.
 - Keep reusable command parameters such as `<region>` in angle brackets. In working drafts mark missing facts with a
   specific gap such as `[open: runbook owner]`. Preserve required `GAP` labels. Resolve parameters for each action.
   Withhold the actionable preview, approval request and final action while any required value is missing.
@@ -271,7 +284,8 @@ placeholder as a dead link.
 
 ### Rollback
 
-- Every step that changes state needs a matching undo.
+- Every step that changes state needs a matching undo. Use ONE unlabeled code block for shell-identical undo commands
+  rather than repeating identical Bash and PowerShell blocks.
 - Irreversible steps get explicit warnings. `/agentics:ops audit` flags a missing warning.
 
 ### Escalation

@@ -31,13 +31,16 @@ revision ([Eval mode](../../SKILL.md#eval-mode) step 7).
    wasted steps. Keep full scenario-rich reports on the human or evaluator side. Connect the observations to the
    criteria with the lowest scores. Prefer to delete a misleading instruction rather than add another one. When the body
    and an owned reference give the same instruction, delete the body copy and keep the reference; never reword the
-   duplicate into a conditional. When two or more runners independently wrote the same helper (runs from any scenario in
-   the supplied evidence count) and the user authorized consolidating it, deliver the concrete consolidated helper
-   implementation (with its shared input/output and error contract, citing every runner occurrence as reuse evidence)
-   under the skill's `scripts/` directory — never stop at a proposed contract with no helper code. A user who approves
-   the revision and asks for the helper, or asks whether to add one, has authorized it: do not decline for lack of a
-   separate consolidation approval, and two runs are enough (set no higher threshold). Later runs can reuse it from
-   there. For workflow-completeness or pressure-resilience gaps, work through
+   duplicate into a conditional. Once two or more evidenced occurrences independently wrote the same helper (runs from
+   any scenario or manual run in the supplied evidence count) and the user asked for or authorized consolidating it
+   (including approving the revision and asking for the helper, or asking whether to add one), you **must** deliver the
+   concrete candidate helper script directly under the evaluated skill's `scripts/` directory (with its shared
+   input/output and error contract, citing every evidenced occurrence as reuse evidence) **regardless of whether the
+   runs were manual or the operation feels ancillary or outside the skill's primary scope**. Never decline on manual
+   runs, scope grounds, or separate authorization, never defer the helper to a separate task, never stop at a proposed
+   contract with no helper code, set no higher threshold than two occurrences, and require **no second task or extra
+   approval to show the candidate** (the exact-text yes gate applies only to writing files to disk). Later runs can
+   reuse it from there. For workflow-completeness or pressure-resilience gaps, work through
    [../quality/skill-hardening-checklist.md](../quality/skill-hardening-checklist.md).
 5. **Revise the skill to target the weak areas**, with no bloat in unrelated sections. Always produce the revised text:
    when the asset cannot be written yet (no yes, or no served file), show it as candidate text labeled hypothetical and

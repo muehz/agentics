@@ -50,12 +50,29 @@ or retained evidence is unavailable in the session). Never refresh a probe date 
 documentation. Set a verification date only on a claim this run checked against retained evidence. Never infer unknown
 historical precision.
 
+Never state an unsupported environment, workflow, or session claim as fact:
+
+- Do not claim `"this is not a git repository"` without observed error output from a git command run in this session.
+- Do not assert that a document, script, or check runs in CI without inspecting the CI configuration in this session.
+- Do not write today's fetch or verification date into a verification row without actually fetching and retaining the
+  first-party text in this session.
+- Do not assert that sections `"were never reviewed"` when the conversation simply holds no record; say
+  `"I have no record of a review or reader test for these sections"` instead.
+
+**When target files cannot be read directly in-session.** If workspace files are unreadable in this session but claim
+lines and verification evidence are supplied in context, do not stop at a blanket `blocked` reply. Still deliver the
+full claim ledger entries and exact replacement rows (including exact replacement wording) for every supplied claim,
+marking **only** the unseen files or unread remainder as blocked in **Unresolved Items** (overall status `partial`).
+Reserve `blocked` for runs where neither readable files nor supplied claim evidence allow any claim to be reconciled.
+
 ### Batch discipline
 
-Work in small, disjoint batches. A batch is normally three to five files. Capture the baseline revision. Preserve
-unrelated changes. For every changed file, run focused verification and `git diff --check`. At every batch boundary,
-recompute the remaining queue. Do this because merges, deletions, and behavior changes invalidate an old file list.
-Record why you left reviewed files unchanged, so you can explain a claim-level audit at file level.
+Work in small, disjoint batches. A batch is normally three to five files. Capture the baseline revision when Git is
+available (if Git was not run or could not be checked, report what was actually observed rather than claiming
+`"this is not a git repository"`). Preserve unrelated changes. For every changed file, run focused verification and
+`git diff --check` when Git is available. At every batch boundary, recompute the remaining queue. Do this because
+merges, deletions, and behavior changes invalidate an old file list. Record why you left reviewed files unchanged, so
+you can explain a claim-level audit at file level.
 
 ### Instruction-file copies
 
@@ -107,8 +124,8 @@ That rule, in `SKILL.md` under **Refresh against code**, takes precedence over t
 
 Return a plain-English markdown report, not JSON. Once the repository scan has run (or repo facts are supplied), report
 concrete fixes rather than placeholder diffs. Print a numbered section **only** when it has concrete items to report.
-Leave any empty or inapplicable section out completely—even in a plan or status preview, never print an empty heading, a
-`None` / `not applicable` placeholder, or a closing "Omitted because empty/not applicable" note listing skipped
+Leave any empty or inapplicable section out completely. Even in a plan or status preview, never print an empty heading,
+a `None` / `not applicable` placeholder, or a closing "Omitted because empty/not applicable" note listing skipped
 sections. Keep the original numbers of the sections you print, so a reader can refer to a section by number. The
 sections are:
 
@@ -118,8 +135,9 @@ Always print this section.
 
 - Repository name and overall status: `success`, `partial`, or `blocked`
 - `success`: all applicable updates completed with no unresolved items
-- `partial`: at least one update completed, but unresolved items remain
-- `blocked`: no safe implementation-backed update can proceed
+- `partial`: at least one update or supplied-claim reconciliation completed, while unresolved items or unseen files
+  remain
+- `blocked`: no safe implementation-backed update or supplied-claim reconciliation can proceed
 
 ### 2. Files Updated
 
