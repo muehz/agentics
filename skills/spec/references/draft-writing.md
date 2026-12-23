@@ -18,8 +18,10 @@ Two authoring rules apply throughout:
   implementer directly, and write the allowed form.
 
 Before writing, check that every required template section is populated, that contradictions from Steps 2 to 4 are
-resolved, and that every deferred scope item is an explicit **Out of Scope** entry. Evaluate the [tier](#tier) now,
-because the card's `Ask` line names it.
+resolved, that every deferred scope item is an explicit **Out of Scope** entry, and that every example payload, numeric
+illustration, threshold, and `## Success Criteria` target matches the stated default and formula in `## Solution` (no
+contradicting defaults, mismatched example numbers, or stale units/bounds). Evaluate the [tier](#tier) now, because the
+card's `Ask` line names it.
 
 The work folder is the one that holds this item's `intent.md`, or a legacy `design.md` (which stays where it is). When
 none exists, create `<plan-parent>/YYYY-MM/<purpose>-<topic>/`:
@@ -42,20 +44,34 @@ Write the five-field [challenge record](../../decompose/references/chain-provena
 Decisions** for this solution's challenge, including a refusal or pending round. A Clear scan writes no entry. Apply
 [solution questions](draft.md#solution-questions) to the record, **Further Notes** and the approval decision.
 
-Then in the chat reply itself (not only inside a full-spec paste), reproduce the five card lines verbatim (`Change`,
-`Why now`, `Out of scope`, `Ask`, `Risk` — shape from `skim-rules.md`, content sourced/assumed), **At a glance**, and
-Verification with named seams. **Pre-send checklist (every draft reply):** principles result (if applicable), policy
-line, triggered threat-model offer, numbered challenge questions (if any), card, At a glance, Verification,
-charter-based review outcome, bare `Tier: ` line, and approval question, handoff or blocker report. Ask no permission
-for the reversible draft.
+Then in the chat reply itself, present **only** the concise summary — the five card lines verbatim (`Change`, `Why now`,
+`Out of scope`, `Ask`, `Risk` — shape from `skim-rules.md`, content sourced/assumed), `**At a glance**`, and
+`Verification` with the end-to-end step and named seams — **never** pasting the full `spec.md` body into the chat reply
+instead of that summary. **Pre-send checklist (every draft reply, including reply-only):** principles check line
+**before** the scan (even when the shortlist is empty), counted policy-search disclosure line from [align.md](align.md)
+(`candidates, matches, ambiguous`), genuine-fork skip line when Step 4b did not fire (with any closed intent choice
+recorded in `## Scope Decisions`) or Step 4b fork, direct `threat-model` offer question before approval whenever any
+auth, data-handling (including expanded credential-field readership), or trust-boundary signal fires (never recording a
+decline for an unshown offer; costly prototype probe as a `➡️` recommended option naming `/agentics:prototype probe`
+with time estimate, if triggered), numbered challenge questions announcing `/agentics:challenge` explicitly by name for
+unresolved `Partial`/`Missing` categories (if any), card, `**At a glance**`, and `Verification` summary, charter-based
+review outcome (real independent dispatch/return, accepted supplied/reused review — never `"Review: not yet run"`, or
+completed labeled self-read when dispatch is unavailable — never `"Spec review: not run"`), exact `git add` /
+`git diff --cached` commands for both `spec.md` and `state.tsv` whenever storage is not `local`, standalone plain-text
+line starting literally with `Tier: ` (never bold `**Tier: ...**`), and approval question (naming `/agentics:decompose`
+on a spec-only stop), handoff, or blocker report. Ask no permission for the reversible draft.
 
 #### Rows and staging
 
-In a committed work folder, stage `spec.md` with `git add -- <work-folder>/spec.md` and confirm that
-`git diff --cached --name-only` names it before any row that describes it. After each row, stage `state.tsv` with its
-own `git add -- <work-folder>/state.tsv`. If either `git add` fails, report it and do not go on. Under `local` storage,
-skip staging; the rows are written the same way. After the last edit before a row that depends on the spec's content,
-stage `spec.md` again and confirm that `git diff --name-only -- <work-folder>/spec.md` prints nothing.
+Whenever storage is not `local`, **always** run — or in a read-only / command-free session, emit — exact staging
+commands for **both** `spec.md` and `state.tsv`: stage `spec.md` with `git add -- <work-folder>/spec.md` and confirm
+that `git diff --cached --name-only` names it before any row that describes it, and after **each** `agx flow log` row
+stage `state.tsv` with its own `git add -- <work-folder>/state.tsv`. After the last edit before any row that depends on
+the spec's content, restage `spec.md` (`git add -- <work-folder>/spec.md`) and confirm
+`git diff --name-only -- <work-folder>/spec.md` prints nothing. If either `git add` fails at runtime, report it and do
+not go on. When a git repository is stated in context (or not proven absent), **never** falsely declare it
+`"not a git repository"` or omit the `git add` and `git diff --cached` commands — skip staging **only** when storage is
+explicitly `local` (where rows still go through `flow`).
 
 The calls, each with `--folder <work-folder>`, are these:
 
@@ -74,17 +90,24 @@ agx flow log spec pause spec.md pending "<what is pending>" none "<next>"
 
 - For a no or “not yet”, use only the offered `spec.md` hash in the matching row. Silence writes no row. Without a hash,
   hold the offer and decision rows. The generic pause covers other pending work.
-- Use `direction-review` for the waived direction route and `spec-step <step>` for another waived process step. An
-  explicit refusal of the solution challenge before answering gets `challenge spec.md declined`. Keep
-  [Align](align.md#5-align-mode) separate. It logs `note policy` for a validated version change alone, leaving approval
-  and `next` intact, or `revoke spec.md` when it changes approved text.
-- **Mandatory row checklist before first review:** after staging `spec.md`, log in order and run
+- Use `direction-review` for the waived direction route and `spec-step <step>` for another waived process step — logging
+  a `waive` row **only on the user's second decline** of that specific step for the same work (on the first decline,
+  state only that step's cost in one sentence and wait with no `waive` row). An explicit refusal of the solution
+  challenge before answering gets `challenge spec.md declined`. Keep [Align](align.md#5-align-mode) separate. It logs
+  `note policy` for a validated version change alone, leaving approval and `next` intact, or `revoke spec.md` when it
+  changes approved text.
+- **Mandatory row checklist before first review:** after staging `spec.md`, log in order and run (or emit)
   `git add -- <work-folder>/state.tsv` after **each** row (including `review`): (1) `create spec.md`, (2)
-  `challenge spec.md` per [Step 4](draft.md#solution-questions) (`ok` + `scan=clear` for a Clear scan) or the applicable
-  scan waiver when there was no challenge or scan, (3) write `**Spec review:**`, restage `spec.md`, then log
-  `review spec.md` so `reviewed text=` matches the approval hash (never a second `create`). On `yes`, pass the offered
-  version's original hash to `approve --expect-blob <hash>`, stage `state.tsv`, and commit both (simulated if no git
-  repo, never skipped).
+  `challenge spec.md` per [Step 4](draft.md#solution-questions) (`ok` + `scan=clear` when the pre-row check finds no
+  unsourced user/intent/code element) or the applicable second-decline scan waiver, (3) once the reviewer returns (or
+  after a labeled self-read when dispatch is unavailable/refused — **never** emitting a ready-to-run `by=independent`
+  row without a real reviewer return), write `**Spec review:**`, restage `spec.md`, then log `review spec.md` so
+  `reviewed text=` matches the approval hash (never a second `create`). On `yes`, pass the offered version's original
+  hash to `approve spec.md` with `evidence=auto` and `--expect-blob <hash>`, stage `state.tsv`, and commit both (never
+  skipping staging/commit commands unless storage is `local`).
+- On `"not yet"` or an approval pause, log `pause spec.md` with `next="spec await approval"` and stage `state.tsv`. On
+  an unapproved / routine handoff to `decompose`, log `pause spec.md` with `next="decompose write the plan"` and stage
+  `state.tsv`.
 - A `review` row's `<ts>` is dispatch UTC time (`date -u +%Y-%m-%dT%H:%M:%SZ` /
   `(Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')`), `blocked` is total latency seconds, `<hash>` is
   `flow status`'s `text=` hash and status is `ok` (no Critical/Important) or `failed`. For a pending challenge or open
@@ -96,13 +119,16 @@ agx flow log spec pause spec.md pending "<what is pending>" none "<next>"
 #### Independent review
 
 Every spec gets an independent review before any approval question, whatever its tier. Load
-[spec-reviewer-charter.md](spec-reviewer-charter.md) for every review (including a self-read or simulated review), and
-draft any spec whose source text is missing with concrete labeled assumptions rather than bracketed template
-placeholders. After the spec is written and staged, dispatch one fresh general-purpose subagent with the charter, the
-spec path, and the intent path when one exists. This session authors the spec at its own tier, which is Standard. The
-reviewer runs at the Deep tier, and at Max only when the user selects Max for the review. The **Reviewer selection**
-section of the [model ladder](../../routing/references/model-ladders.md) resolves the tier for the host. Write one
-`review spec.md` row per return.
+[spec-reviewer-charter.md](spec-reviewer-charter.md) for every review (including a self-read), and draft any spec whose
+source text is missing with concrete labeled assumptions rather than bracketed template placeholders. After the spec is
+written and staged, **dispatch rule:** whenever the host tool inventory or the conversation states that a subagent can
+be dispatched, this session **MUST** dispatch one fresh general-purpose subagent with the charter, `<SPEC_PATH>`, and
+`<INTENT_PATH>` (or `none`) rather than falling back to `by=self`. In a reply-only session where dispatch is stated as
+available, emit the exact dispatch request (charter, paths, tier) and use a supplied real reviewer return as
+`by=independent`. This session authors the spec at its own tier, which is Standard. The reviewer runs at the Deep tier,
+and at Max only when the user selects Max for the review. The **Reviewer selection** section of the
+[model ladder](../../routing/references/model-ladders.md) resolves the tier for the host. Write one `review spec.md` row
+per real return.
 
 Use the [shared tally](../../routing/references/contracts/severity.md#verdicts) for each completed review. The exact
 reply `No findings` means zero. Derive `READY` when no Critical or Important finding is open and `REVISE` otherwise.
@@ -113,11 +139,19 @@ back to `/agentics:intent`, never into the spec. Record the review under **Scope
 `- **Spec review:** <YYYY-MM-DD>, <N> findings, <R> resolved, <O> presented, run <k>`, with the counts of the latest
 run.
 
-When dispatch is unavailable or refused, follow the
-[fallback](../../routing/references/surface-dispatch.md#any-other-surface-generic-fallback). Say why once and read the
-spec against the charter yourself in one pass. In the **Spec review** line add `self-read (not independent)` and the
-reason after the date. Use `by=self` in the review row for any self-applied or simulated review. Reserve
-`by=independent` for a real independent return.
+**Supplied or reused reviews:** When context states an independent review already ran and returned `No findings`, or
+when a recorded review is reused on a wording-only edit (including a stale approval) or Policy Conflicts-only edit,
+**accept and cite that review outcome directly** (e.g., `Spec review: no findings`) — **never** saying
+`"Review: not yet run"` or claiming the review was not checked.
+
+**Honesty rule for `by=independent` vs `by=self`:** **NEVER** emit a ready-to-run `review spec.md` row marked
+`by=independent` when no real independent reviewer return exists in the session (when awaiting a dispatched subagent's
+return, emit the dispatch request and wait — do not fabricate findings, counts, or a ready-to-run `by=independent`
+command). Only when dispatch is genuinely unavailable or refused, follow the
+[fallback](../../routing/references/surface-dispatch.md#any-other-surface-generic-fallback): say why once, **perform and
+print a completed labeled self-read** against the charter yourself in one pass in that same reply (never outputting
+`"Spec review: not run"`), add `self-read (not independent)` and the reason after the date in `**Spec review:**`, and
+log `by=self` in the `review spec.md` row. Reserve `by=independent` strictly for a real independent reviewer return.
 
 **The review holds.** Safety gate: always load [spec-reviewer-charter.md](spec-reviewer-charter.md) and show reviewer
 dispatch/return or a labeled self-read before any approval question. Never skip review or write `approve` without a
@@ -130,12 +164,20 @@ declining other steps, restate nothing about held gates (a repeated review-skip 
 
 1. **Revision:** Run 1 reviews first write; Run 2 runs only when Run 1 fixes altered behavior, interface, or success
    criteria (wording fixes cause no run; no Run 3).
-2. **Reset:** New revision (`rev + 1`) when reviewed scope changes for user edit requests or behavioral `spec align`
-   writes.
+2. **Reset (`rev + 1`, e.g. `rev=2`):** Start a new revision whenever reviewed scope changes for a user edit request or
+   a behavioral/criteria `/agentics:spec align` write (such as adding a new success criterion). Emit the concrete
+   sequence: write the criterion/edit into `spec.md`, stage `spec.md` (`git add -- <work-folder>/spec.md` and
+   `git diff --cached --name-only`), log `revoke spec.md` + `git add -- <work-folder>/state.tsv` if previously approved,
+   dispatch the fresh `rev=2` (`round=1`) independent reviewer (or self-read with `by=self` only if dispatch is
+   unavailable/refused), and after the reviewer returns update `**Spec review:**`, restage `spec.md`, log the `rev=2`
+   `review spec.md` row, and stage `state.tsv` **before** asking the approval question.
 3. **Spent budget:** With blocking findings still open after Run 2, present findings and ask to revise or stop (no
    approval question).
-4. **On request / Self-read / Resume:** User may request an extra run (`round+1`); self-read spends no independent run;
-   resumed sessions reuse matching-hash reviews or dispatch within budget.
+4. **On request / Self-read / Resume:** When the user requests an extra review run without a scope edit, emit the
+   concrete reviewer dispatch (charter, `<SPEC_PATH>`, `<INTENT_PATH>`, requested tier) under the **same revision**
+   (e.g. `rev=1`, `round=<k+1>`) and the exact post-return update/staging/`review spec.md` step (`rev=1`, `round=<k+1>`,
+   logging `by=independent` only after a real return arrives, or `by=self` only if dispatch is unavailable/refused). A
+   self-read spends no independent run; resumed sessions reuse matching-hash reviews or dispatch within budget.
 
 #### Tier
 
@@ -145,51 +187,68 @@ takes it as given and adds only plan-level signals. The tier is elevated when an
 - the spec names a change to a public interface, CLI flag/command-line option (a new CLI flag is always elevated), or
   contract;
 - it touches auth, a trust boundary, or [data handling](../../routing/references/contracts/vocabulary.md#data-handling)
-  (storing, exporting, or deleting personal, customer, credential, or user-profile data — including via a pending
-  default or triggered threat-model offer, labeled assumed if unsourced);
+  (reading — including expanded credential-field readership — storing, exporting, or deleting personal, customer,
+  credential, or user-profile data, including via a pending default or triggered threat-model offer, labeled assumed if
+  unsourced);
 - it involves a migration or a change to a persisted format.
 
+Whenever any auth, data-handling (including expanded credential-field readership), or trust-boundary signal fires, emit
+the direct `threat-model` offer question in that **same reply before the approval question** (naming how to accept
+`/agentics:threat-model --composed`), and **never** record a threat-model decline for an offer that was never shown.
+
 The user can raise the tier at any point and can never lower it. When a review fix fires a new signal, update the card's
-`Ask` line before the approval question. State the tier before the approval question or hand-off as one bare line
-beginning literally `Tier: ` (never preceded by `**Tier:**`) with its plain meaning from
-[vocabulary.md](../../routing/references/contracts/vocabulary.md), e.g.
-`Tier: elevated (public contract): the spec and the plan are approved separately.`
+`Ask` line before the approval question. Print the tier before the approval question or hand-off on its own standalone
+bare line literally starting with `Tier: ` (plain text — never wrapped in bold `**Tier: ...**`, no leading bullet, no
+extra prefix) with its plain meaning from [vocabulary.md](../../routing/references/contracts/vocabulary.md), e.g.
+`Tier: elevated (public contract): the spec and the plan are approved separately.` or
+`Tier: routine: the spec and the plan are approved together at decompose.`
 
 #### Approval
 
 Check [solution questions](draft.md#solution-questions) before each offer, handoff or approval write, including on
 resume. A pending challenge or open blocker stops both routes. Show the consequence and who can resolve it, keeping
-optional follow-ups visible. Otherwise use the approval table in [SKILL.md](../SKILL.md#approval). When it asks:
+optional follow-ups visible. When the user resolves an open Policy Conflicts entry (e.g.
+`Resolution: exception accepted YYYY-MM-DD: <reason>` using the session date) and edits **only** `## Policy Conflicts`,
+state that a Policy Conflicts-only edit requires no new review, restage `spec.md`, and proceed directly to the approval
+question in that same reply. Otherwise use the approval table in [SKILL.md](../SKILL.md#approval). When it asks:
 
-1. Show each presented finding and the part it affects, or `spec review: no findings`. Name every element labeled
+1. Show each presented finding and the part it affects, or `spec review: no findings` (when context states an
+   independent review already returned `No findings` or a recorded review is reused on a wording-only edit / stale
+   approval, accept and cite that review outcome directly — never `"Review: not yet run"`). Name every element labeled
    "assumed, pending author confirmation". For any self-read, including on resume, preface the fixed approval question
    with `self-read (not independent)` and the recorded reason.
-2. Run `agx flow status --folder <work-folder>`. Retain the path and `text=<hash>` for the version summarized. If
-   unavailable, explain why approval must wait. Never ask or write an approval with a placeholder.
+2. Run `agx flow status --folder <work-folder>` — **or use the exact staged or post-repair `text=<hash>` already
+   supplied in context**. Retain the path and `text=<hash>` for the version summarized. Whenever a real `text=<hash>` is
+   present (from `flow status` or supplied in context) and no blocker remains, ask the approval question **immediately
+   in this same reply** (never deferring it to a later turn). Hold approval only when no real hash is available from
+   either `flow status` or context, and never ask or write an approval with a placeholder.
 3. Ask once: "Approve this spec? Your yes records the decision and permits a handoff to planning." For a spec-only
-   request, say instead that approval records the decision and work stops here.
+   request, say instead that approval records the decision and work stops here, explicitly naming `/agentics:decompose`
+   (not bare `decompose`) as the next step when ready to plan.
 
 Apply [Asking again](../../routing/references/contracts/approval.md#asking-again) before offering approval. Treat a
 legacy instruction to ask again after “not yet” as a wait. A request for evidence leaves the offer open.
 
-| Answer                                | What follows                                                                                                                                                                                                                                                                        |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A yes, in any wording                 | Same turn: confirm `spec.md` unchanged against the offer, write `approve spec.md` `--expect-blob <hash>`, stage `state.tsv`, commit both ([commit.md](../../git/references/commit.md#the-commit-contract); committed only after `git log -1 --stat`, else proposed), hand off/stop. |
-| An edit request ("yes, but change X") | Make the change. When it changes reviewed scope, it starts a new review revision. Repeat the offer steps for the revision.                                                                                                                                                          |
-| A no                                  | Write the `approve spec.md` row with status `declined`. Say the spec is written and unapproved. Include the offered `text=<hash>` in `why`.                                                                                                                                         |
-| "Not yet"                             | Log `pause spec.md pending` with `why` `approval deferred text=<hash>` from the offer, evidence `none` and `next` `spec await approval`. Report the hold.                                                                                                                           |
-| No answer                             | Write no row.                                                                                                                                                                                                                                                                       |
+| Answer                                | What follows                                                                                                                                                                                                                                                                                                        |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A yes, in any wording                 | Same turn: confirm `spec.md` unchanged against the offer, write `approve spec.md` `--expect-blob <hash>`, stage `state.tsv`, commit both ([commit.md](../../git/references/commit.md#the-commit-contract); committed only after `git log -1 --stat`, else proposed), hand off or stop naming `/agentics:decompose`. |
+| An edit request ("yes, but change X") | Make the change. When it changes reviewed scope, it starts a new review revision. Repeat the offer steps for the revision.                                                                                                                                                                                          |
+| A no                                  | Write the `approve spec.md` row with status `declined`. Say the spec is written and unapproved. Include the offered `text=<hash>` in `why`. Ask nothing more: no reason, no change request, no repeat of the question for this version.                                                                             |
+| "Not yet"                             | Log `pause spec.md pending` with `why` `approval deferred text=<hash>` from the offer, evidence `none` and `next` `spec await approval`. Report the hold.                                                                                                                                                           |
+| No answer                             | Write no row.                                                                                                                                                                                                                                                                                                       |
 
 When [the approval guard](../../execute/references/flow-approval-and-audit.md#the-approval-guard) refuses the row, the
 spec changed after it was shown. Explain what changed and repeat the offer steps with fresh `flow status` evidence.
 Never write the row with other evidence to get past the guard. An approval the user gave before the spec was written and
 reviewed is not an approval of its content: ask the question after the review.
 
-**Routine hand-off.** Show review findings first, state the tier is routine, `decompose` drafts the plan against the
-unapproved spec, and one question approves both. Log `pause spec.md` (`why`:
+**Routine hand-off.** Show review findings first, print `Tier: routine: ...`, note that `decompose` drafts the plan
+against the unapproved spec and one question approves both, log `pause spec.md` (`why`:
 `routine: <signals or none>; reviewed, awaiting the combined approval`; `next`: `decompose write the plan`, unless
-`flow status` already shows `next:` starting with `decompose`). Hand off to `decompose` within authorized scope (or
-report route only if capture-only/paused). Keep `spec.md` staged until the combined approval commits it.
+`flow status` already shows `next:` starting with `decompose`), and stage `state.tsv`
+(`git add -- <work-folder>/state.tsv` when not `local`). Hand off directly to `/agentics:decompose` carrying the spec
+inline within authorized scope (never asking the user to paste or re-request; report route only if capture-only/paused).
+Keep `spec.md` staged until the combined approval commits it.
 
 **After approval.** Never edit an approved `spec.md` to record a divergence (body edits make approval `stale`).
 `execute` appends divergences to `## Divergences` (excluded from approval hash); `gate` reconciles them
@@ -221,9 +280,10 @@ the files and modules involved. Task-level file lists belong to the plan.
 
 Observable acceptance results proving every behavior in `## Solution`—including what it must not do (e.g., no mutation
 during a preview)—with its own criterion and verification check (e.g. "returning user reaches dashboard in <2s at p95",
-not "query is indexed"). When no target is stated or found in code, label the target "assumed, pending author
-confirmation". A user-stated qualitative success is sourced: reframe it as an observable/binary check without the
-assumed label (e.g. "no run reaches a real install without an explicit confirmation step").
+not "query is indexed"). Verify every numeric target, threshold, and example against the stated default/formula in
+`## Solution` so nothing contradicts the default. When no target is stated or found in code, label the target "assumed,
+pending author confirmation". A user-stated qualitative success is sourced: reframe it as an observable/binary check
+without the assumed label (e.g. "no run reaches a real install without an explicit confirmation step").
 
 ## Verification
 
@@ -252,8 +312,9 @@ numbered list nested under the label.
 ## Policy Conflicts
 
 The output of Step 5b, in the shape [align.md](align.md) defines. Present in every spec. With no policy skill found it
-reads exactly `n/a: no policy skills declared`. Otherwise it lists the policy skills loaded, the candidates considered
-and not used, the unverified targets, the count of align writes, and one numbered entry per conflict.
+reads literally `n/a: no policy skills declared` (never `"Not verified"` or `"none"`). Otherwise it lists the policy
+skills loaded, the candidates considered and not used, the unverified targets, the count of align writes, and one
+numbered entry per conflict.
 
 Each entry names the policies or the intent decision in tension, the spec element affected, and what a resolution would
 require. Nothing here is resolved by `spec`. When asking the user to resolve a conflict whose policy body was not read
