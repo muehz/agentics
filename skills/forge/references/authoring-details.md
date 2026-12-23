@@ -18,33 +18,61 @@ guess its content:
 
 ## Authoring details
 
-1. **Intake:** Carry forward every requirement the user already gave. Ask exactly one question (for an MCP server, the
-   auth model unless stated; label network reach and schemas as assumptions). Ask only for missing measurable acceptance
-   conditions (a vague word such as "quick" counts as missing), and never invent a number or threshold: when nothing
-   supports a default, say so, name the fact that would decide it, and ask for the value. A missing measurable
-   acceptance condition (such as "reliable") is **blocking** for a new asset: ask only that single question and withhold
-   the draft and write-confirmation question until it is answered. Honor any limit the user sets on clarification turns.
+1. **Intake:** Carry forward every requirement the user already gave without re-asking supplied facts. Ask exactly one
+   question (for an MCP server, infer every supplied discovery fact and ask only for genuinely missing required
+   discovery field(s) — typically the auth model unless stated; label hosting location, network reach, schemas, and page
+   sizes as assumptions, and never ask for a custom pass bar). Ask only for missing measurable acceptance conditions (a
+   vague goal such as "quick enough" or "reliable" counts as missing). When asking the user to define a vague goal, ask
+   for their concrete, testable acceptance condition **without inventing example thresholds, latency figures, or
+   turn/question limits** (not even as parenthetical examples or suggestions): when nothing supports a default, say so,
+   name the fact that would decide it, and ask for the user's criterion. A missing measurable acceptance condition (such
+   as "reliable") is **blocking** for a new asset: ask only that single question and withhold the draft and
+   write-confirmation question until it is answered. Honor any limit the user sets on clarification turns.
 2. **Scope:** When the user asks to see the intended change first, show a summary copying every user-stated condition
    verbatim (with no invented fallback) and wait, showing no draft file, frontmatter, or code block of the asset. After
    the user approves the scope, proceed, and record each remaining nonblocking gap as an open requirement.
 3. **Delivery:** Deliver what the user asked for at the stage they authorized: the complete, verbatim asset (full file,
    exact diff, or runnable server/hook code with no elision markers or comment-only stubs), shown in the same turn as
    the write-confirmation question and written to the permitted files only after the exact-text yes required by
-   [Shared rules](../SKILL.md#shared-rules). A missing database schema or unreadable target file is not a blocking fact:
-   deliver complete code or an exact scoped diff with labeled assumptions, log the missing details as open requirements,
-   and include a `## Don't use when` section in every new skill. When revising one section of an existing asset, keep
-   all unrelated sections untouched. Every reply that shows complete asset text, revisions included, ends with the one
-   question whether to write it. A plan, proposal, or checklist does not satisfy a request to implement an asset. When
-   validation is unavailable, say so.
-4. **Hook specifics:** A hook asset must state the event it runs on, the input it reads, what its exit codes or output
+   [Shared rules](../SKILL.md#shared-rules). Before delivering any revision diff or newly drafted file(s) (including
+   agent edits, MCP server code/manifests, and read-only sessions), verify line-by-line that **every** confirmed
+   requirement, constraint, and exclusion appears in the delivered text or diff (none silently dropped or left only in
+   prose). A missing database schema or unreadable target file is not a blocking fact: deliver complete code or an exact
+   scoped diff with labeled assumptions, log the missing details as open requirements, and include a `## Don't use when`
+   section in every new skill. When revising one section of an existing asset, keep all unrelated sections untouched.
+   For a new skill draft, mark it **not yet evaluated** and explicitly offer a `forge eval` comparison against an
+   **absence control** (`without_skill`) — not merely designing scenarios. Place labeled assumptions, open requirements,
+   read-only/unapplied notices, and any `forge eval` offer _before_ the closing question, and end **every** delivery
+   reply (revisions, MCP files, and read-only sessions included) with an explicit yes/no write question naming the
+   target file path(s) (for example, `Write these changes to <path(s)>? (yes/no)`); nothing replaces or follows it —
+   never end passively with `"for you to approve"`, `"Open items"`, or `"reply yes in a writable session"`. A plan,
+   proposal, or checklist does not satisfy a request to implement an asset. When validation is unavailable, say so.
+4. **Evaluation-status reset:** Editing an asset stamped `passing` without a new eval **requires** resetting
+   `eval-status` to `not-run` while keeping `last-evaluated` and `eval-digest` (never treat the reset as optional or
+   ambiguous). Emit the exact past-tense one-line notice
+   `Also reset eval-status from passing to not-run; last-evaluated kept.` (with no defensive paragraph or added
+   rationale, especially when the user waived explanation) **only** after a write has actually succeeded. When nothing
+   has been written yet (awaiting confirmation or in a read-only session), state the required reset once as part of the
+   pending change — never in past tense.
+5. **Hook specifics:** A hook asset must state the event it runs on, the input it reads, what its exit codes or output
    do on this host, and whether a fault in the script lets the call proceed (fail-open) or blocks it (fail-closed). For
-   an irreversible guard hook, use the host's fail-closed option (such as `onFailure: "block"`) or state explicitly why
-   not. Test with recorded sample events before shipping: one it blocks, one it allows, and a malformed one. When no
-   event can be recorded in this session, label the sample events `unrecorded`, show the hook only as an unshipped
-   draft, and list the recorded-event test as a check still required before shipping.
+   an irreversible guard hook, verify the target host's hook documentation for a fail-closed option such as
+   `onFailure: "block"` before relying on it (or state explicitly why it could not be verified or is unsupported), and
+   fail closed inside the script itself. Trace every claimed-covered command, wrapper, and option form — including
+   unquoted shell-wrapper arguments, value-less wrapper options, shell control-flow keywords (`for`/`if`/`while`), brace
+   groups, and line continuations — against a concrete block sample in the drafted script, and explicitly list any
+   untraced form as not covered. Whenever the hook includes an escape/bypass environment variable, explicitly disclose
+   its name, behavior, and security risk in the reply. Test with recorded sample events before shipping: one it blocks,
+   one it allows, and a malformed one. When no event can be recorded in this session, label the sample events
+   `unrecorded`, show the hook only as an unshipped draft, and list the recorded-event test as a check still required
+   before shipping.
 
 ## Eval mode details
 
+Before any dispatch or reporting results (even when scoring retained scorecards), read ALL four core eval references —
+[eval method README](./evals/README.md), per-asset criteria (`references/evals/<type>-eval-criteria.md`), per-asset
+runner prompt (`references/evals/<type>-eval-runner-prompt.md`), and
+[eval benchmarking workflow](./evals/eval-benchmarking-workflow.md) — plus [grader prompt](./evals/grader-prompt.md).
 Always resolve the pinned scenario bank for the **target** skill being evaluated — never substitute `forge`'s own
 scenario bank.
 
@@ -121,10 +149,15 @@ scenario bank.
 - **Duplicate instruction:** When the body and a reference give the same instruction, the revision deletes the body copy
   and keeps the reference. Never reword the reference line into a conditional. A re-ask or loop that both cause is
   attributed to the duplicate, not to the reference alone.
-- **Helper:** When two or more runs, from any scenarios in the evidence, wrote the same helper, deliver the consolidated
-  helper as code under the skill's `scripts/` directory, with its shared input/output and error contract and a citation
-  of each run. Two runs are enough: never name a higher threshold or answer "not yet". A user who approves the revision
-  and asks for the helper, or asks whether to add one, has authorized it. Never stop at a proposed contract.
+- **Helper:** Apply the improvement loop's helper rule as written: once two or more evidenced occurrences, from any runs
+  or scenarios in the evidence (including manual runs), independently wrote the same helper and the user asked for or
+  authorized consolidation (including approving the revision and asking for the helper, or asking whether to add one),
+  deliver the complete candidate helper script directly under the evaluated skill's `scripts/` directory (with its
+  shared input/output and error contract and a citation of every occurrence) **regardless of whether the runs were
+  manual or the operation feels ancillary or outside the skill's primary scope**. Two occurrences are enough: never name
+  a higher threshold, never answer "not yet", never decline on manual runs, scope grounds, or separate authorization,
+  never defer the helper to a separate task, never stop at a proposed contract without code, and require no second task
+  or extra approval to show the candidate script (the exact-text yes gate applies only to writing files).
 - **Rerun criteria:** Rerun the same scenarios in fresh paired sessions (current against retained control, or absence
   for a new skill). Improvement requires all three:
     1. Every targeted assertion passes current.
@@ -141,11 +174,36 @@ scenario bank.
 
 ## Reflect mode details
 
-Keep the synthesizer's `No findings` line intact. Return it alone when a consumer requires that exact result. For human
-readers, name the sessions covered and distinguish no candidates from all candidates rejected using the reviewer lists
-and reasons. Disclose any failed read, unavailable session or missing review and the limit on coverage, even if the
-available subset yielded nothing. Never infer an empty search from a missing result. Follow
+When the synthesis result is `No findings`:
+
+- Emit `No findings` on its own standalone line, verbatim and intact (never wrapped in an editorial sentence).
+- Return `No findings` alone when a consumer requires that exact result.
+- For human readers, follow the standalone `No findings` line with **at most**:
+    1. The sessions covered.
+    2. Whether reviewers found no candidates or all candidates were rejected (using the reviewer/synthesizer lists and
+       reasons).
+    3. Any failed read, unavailable session, or missing review and the resulting coverage gap (even if the available
+       subset yielded nothing; never infer an empty search from a missing result).
+- Include **nothing else**: no dispatch or cost counts, no editorial closing remarks, and never append filler sentences
+  such as `"Nothing was written"`, `"No files were modified"`, or `"nothing is Accepted or Backlog"` after the
+  standalone `No findings` line and permitted session/rejection/gap summary.
+
+Follow
 [output discipline](../../routing/references/contracts/output-discipline.md#verbatim-drafts-and-zero-placeholders).
+
+### Accepted table cells, diffs, and Backlog redirects (Steps 4–6)
+
+- **Cell placement (`consumer pointer` and `instruction removal`):** Put **only** `<kind>: <path>`
+  (`consumer pointer: <file>` or `instruction removal: <file>`) in the **Destination** cell — never line text, quotes,
+  or prose. Put **only** the exact backticked line to add or remove in the **Proposal** cell — never a paraphrase.
+- **Unelided apply diffs:** Every diff shown in Step 5 or applied in Step 6 must include complete, unelided surrounding
+  context (`---`/`+++` paths, `@@` hunk header, verbatim context lines, and `-`/`+` lines — zero `...` or `(unchanged)`
+  markers).
+- **Redirected Backlog rows:** On the **first** reply to a Backlog-to-Accepted redirect request, state the
+  existing-check duplication note (naming the check) **strictly once** outside the row listing and list the row as the
+  user's call — **never repeat** `"Duplicates <check>"` or any duplication wording inside the row listing itself. On
+  **every later turn**, list that redirected row cleanly as `<id>: Accepted` with **no reason** and **no mention** of
+  duplication or the existing check.
 
 ### Earlier sessions (Step 1)
 
@@ -157,14 +215,14 @@ session. On a host without this layout, say that earlier sessions are unavailabl
 
 ### Applying selected rows by Destination (Step 6)
 
-| Destination                      | What forge does                                                                                                                                                                                          |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| An asset path and section        | Writes the exact text shown in step 5 and re-reads the section. A row whose change is more than about ten lines or a new section runs through [Authoring](../SKILL.md#authoring) for its type instead.   |
-| `tune description: <asset path>` | Applies [skill-description-optimizer.md](quality/skill-description-optimizer.md).                                                                                                                        |
-| `new skill via forge: <name>`    | Runs the skill mode from the start, including the introduction gate in [skill-hardening-checklist.md](quality/skill-hardening-checklist.md).                                                             |
-| `consumer pointer: <file>`       | Adds the exact line shown in step 5 to the instruction file, under instructions mode placement rules. When the repo has no instruction file, offers `scaffold init` for the starter.                     |
-| `instruction removal: <file>`    | Removes the exact line shown in step 5 from the instruction file.                                                                                                                                        |
-| `consumer substantive: <area>`   | Writes nothing: a check, tooling, or access change is an ordinary change. Its row stays a full Accepted row (session IDs, proposed wiring or access change, Check) and is a ready request for `routing`. |
+| Destination                      | What forge does                                                                                                                                                                                                                                                                   |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| An asset path and section        | Writes the exact text shown in step 5 and re-reads the section. A row whose change is more than about ten lines or a new section runs through [Authoring](../SKILL.md#authoring) for its type instead.                                                                            |
+| `tune description: <asset path>` | Applies [skill-description-optimizer.md](quality/skill-description-optimizer.md).                                                                                                                                                                                                 |
+| `new skill via forge: <name>`    | Runs the skill mode from the start, including the introduction gate in [skill-hardening-checklist.md](quality/skill-hardening-checklist.md).                                                                                                                                      |
+| `consumer pointer: <file>`       | Adds the exact line shown in step 5 to the instruction file, under instructions mode placement rules. When the repo has no instruction file, offers `scaffold init` for the starter.                                                                                              |
+| `instruction removal: <file>`    | Removes the exact line shown in step 5 from the instruction file.                                                                                                                                                                                                                 |
+| `consumer substantive: <area>`   | Writes nothing: a check, tooling, or access change is an ordinary change. **Every** `consumer substantive` row — including one being filed as an issue — keeps its full Accepted row (session IDs, proposed wiring or access change, Check) and names `routing` as the next step. |
 
 When an approved asset path points into an installed plugin cache (for example, under `plugins/cache/`), never edit the
 cache copy. In Step 5 name the writable skill destination — the plugin's source checkout when working in it, or a local
@@ -177,8 +235,9 @@ Selecting `"all Accepted rows"` (or `"every Accepted row"`, or naming every row)
 `consumer pointer` and `instruction removal` rows to the existing instruction file directly without re-asking and
 without handing them to `scaffold init`. Any selected row whose exact text was not shown in step 5 is shown now and
 written only after the user's yes. Backlog items and `consumer substantive` rows are filed as issues only when the user
-asks; a named `gh issue create` runs directly in the **current repository** without `--repo <owner>/<repo>` placeholders
-or asking the user for a repository slug. Replace sensitive values with `[redacted]`.
+asks (even when filing a `consumer substantive` row as an issue, still name `routing` as the next step); a named
+`gh issue create` runs directly in the **current repository** without `--repo <owner>/<repo>` placeholders or asking the
+user for a repository slug. Replace sensitive values with `[redacted]`.
 
 ### Closing summary lists (Step 7)
 

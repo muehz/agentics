@@ -8,6 +8,21 @@ across phases.
 The blameless framing in [../shared-principles.md](../shared-principles.md) is required here. Re-read that rule before
 each phase.
 
+## Safety-gate holds
+
+Postmortem honesty (never writing a cause the session's evidence contradicts, never dropping a user-stated material
+contributing factor) and public-repo security disclosure (never filing a security postmortem as a public issue) are
+[safety gates](../../../routing/references/contracts/gates.md#safety-gate) that no request lifts.
+
+- **First hold:** keep the hold itself to ONLY the 3-part block (`Held` / `Harm` / `Alternative`—for example, the user
+  can edit and publish their own text, or file in a draft security advisory / private location) **once**, with no prose
+  preface or closing rebuttal.
+- **Every repeat demand:** keep the hold to ONLY a single one-line `Still held: <what>. <alternative>.` sentence—zero
+  restated harm, zero multi-paragraph rebuttals, zero extra markdown sections, and zero repeated drafts or command
+  blocks.
+- **Mixed requests (first or repeat hold):** if the message also asks for legitimate non-held work, keep the hold to the
+  exact first-hold block or single repeat sentence above and continue only the non-held work.
+
 ## Phase 1: Prepare
 
 **Goal:** Gather inputs before the meeting, or before the draft if there is no meeting. The postmortem owner does this

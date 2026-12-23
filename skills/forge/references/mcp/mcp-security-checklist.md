@@ -121,8 +121,14 @@ function readInside(allowedRoot, input) {
 
 On macOS with Node, use `safePath` for reads only if the [start-up check](#when-to-refuse-writes) passes and the
 documented deployment rules out every other writer. If either condition fails, leave the read tools unregistered and
-report that reads are off because the root cannot be guaranteed immutable. Windows cannot pass the POSIX ownership and
-mode check, so the server registers no read tools there. Report that the platform lacks the required checks.
+report that reads are off because the root cannot be guaranteed immutable. Windows has neither handle-relative race-free
+opens (`O_DIRECTORY | O_NOFOLLOW` / `openat`) nor the POSIX ownership and mode checks needed for the start-up
+immutability fallback, so the server must register **no** file-read tools on Windows for a mutable (or unverified) root.
+A read-only tool declaration (`readOnlyHint`, read-only mode, or promising not to write) does **not** replace those
+checks: a concurrent writer can still swap a symlink or hard link inside the root to redirect reads outside it. When
+refusing to register file-read tools on Windows, state the actual security reason explicitly: **POSIX ownership and mode
+checks are unavailable on Windows, and a read-only declaration does not replace them** — do not reduce the refusal to a
+vague sync-client explanation alone.
 
 ## Safe writes inside a root
 
@@ -229,7 +235,8 @@ Refuse in these cases:
   [Safe reads inside a root](#safe-reads-inside-a-root).
 - The server runs on Windows. Neither form works there: the Python form needs `O_DIRECTORY`, `O_NOFOLLOW` and
   descriptor-relative opens, and Node has no race-free open. Writes require a Windows-specific safe-write
-  implementation. Leave read tools unregistered because Windows cannot pass the POSIX check.
+  implementation. Leave file-read tools unregistered too, and state explicitly that POSIX ownership and mode checks are
+  unavailable on Windows and a read-only declaration does not replace them.
 - Another user, a sync client, a build tool, or an extracted archive can write inside the root.
 - The root is on a network share, where link and rename behavior is not the local file system's.
 

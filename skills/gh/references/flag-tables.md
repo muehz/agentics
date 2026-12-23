@@ -23,7 +23,7 @@ Tool selection matrices, CLI/MCP flags, Actions commands, direct API calls, and 
 | Supported host               | `github.com`, or any valid host known to `gh auth status --hostname '<host>'`.                                                                             |
 | Unsupported host             | Report `host not supported: <host>` once, name `gh auth login --hostname <host>`, finish local work, and run no `gh` command.                              |
 | Off `github.com` (`gh api`)  | Pass `--hostname {host}` on every call (`gh api` defaults to `github.com`).                                                                                |
-| Off `github.com` (`--repo`)  | Pass `--repo {host}/{owner}/{repo}` so reads and writes never cross hosts.                                                                                 |
+| Off `github.com` (`--repo`)  | Pass the resolved `--repo "<host>/<owner>/<repo>"` (or `"$forge_host/$repo"`); never pass literal `{owner}/{repo}` to `--repo`.                            |
 | Off `github.com` (MCP tools) | MCP tools take no host; switch to the CLI path unless the user confirms the session's MCP server targets that host.                                        |
 
 ## Repository policy settings
@@ -71,12 +71,12 @@ gh api graphql -f query='{ ... }'
 
 ## Stack mode commands and flags
 
-| Command / flag                            | Behavior and safety rule                                                                                                                                                                                    |
-| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `gh stack link --base <trunk> <pr> <b>`   | Links one new branch onto an existing PR (or `gh stack link <N> <b>` into stack `N`). Hand each branch to `git push` first so `link` only links.                                                            |
-| `gh stack init` / `add` / `submit --auto` | Builds a new stack from scratch; hand each branch to `git push` first so `submit --auto` only creates/links PRs.                                                                                            |
-| `--open` on `gh stack link` / `submit`    | Marks new **and existing** PRs (including lower PRs) ready for review; governed by [Repository policy](../SKILL.md#repository-policy). Default creates drafts; verify with `gh pr view <n> --json isDraft`. |
-| `gh stack push` / `gh stack sync`         | **Never run by `gh`**: both force-push.                                                                                                                                                                     |
-| Exit code `9`                             | Stacked PRs are not enabled on the repository; report "base-chained, not a stack: stacked PRs aren't enabled here" and the null `stack` result.                                                             |
+| Command / flag                                  | Behavior and safety rule                                                                                                                                                                                                  |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gh stack link --base <trunk> <pr> <b>`         | Links one new branch onto an existing PR (or `gh stack link <N> <b>` into stack `N`). Hand each branch to `git push` first so `link` only links.                                                                          |
+| `gh stack init` / `add` / `submit --auto`       | Builds a new stack from scratch; hand each branch to `git push` first so `submit --auto` only creates/links PRs.                                                                                                          |
+| `gh stack submit --auto --open` / `link --open` | Marks new **and existing** PRs (including lower PRs) ready for review; only when `policy.draft_prs` is off (never print `--open` while on; never drop `--auto` on `submit`). Verify with `gh pr view <n> --json isDraft`. |
+| `gh stack push` / `gh stack sync`               | **Never run by `gh`**: both force-push.                                                                                                                                                                                   |
+| Exit code `9`                                   | Stacked PRs are not enabled on the repository; report "base-chained, not a stack: stacked PRs aren't enabled here" and the null `stack` result.                                                                           |
 
 Full stack command map, prerequisites, and rebase-ripple rules: [stack.md](stack.md).
