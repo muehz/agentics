@@ -115,8 +115,11 @@ whole procedure draws out what the user knows and no document records, with fewe
 **Paste-it-in path.** If the user already has the procedure, accept all of it rather than draft from questions. The
 procedure can be a wiki page, script, shell history, or doc. To normalize it into the template, do these steps:
 
-1. Split bundled actions into atomic steps.
-2. Give a second shell's block where the command's syntax differs, by the cross-platform rule in `shared-principles.md`.
+1. Split bundled actions into atomic steps, placing any read/capture command that records a value or revision needed for
+   rollback in its own separate code block ahead of the state-changing command.
+2. Use ONE unlabeled code block whenever Bash and PowerShell commands are byte-identical (never duplicate identical Bash
+   and PowerShell blocks); add labeled Bash and PowerShell blocks only where syntax differs, per the cross-platform rule
+   in `shared-principles.md`.
 3. Move placeholders into code blocks.
 4. Add the missing verify and if-verify-fails clauses.
 5. Present the normalized draft with every added or changed clause marked.
@@ -134,9 +137,16 @@ For each step:
     One action per step: split "Drain traffic and update the DNS." into two steps.
 
 2. **Exact commands.** Write concrete executable commands, using `<angle-brackets>` inside code blocks only for values
-   the operator must substitute (such as `<namespace>`, `<pod>`, `<region>`). Write a command once when it is the same
-   in Bash and PowerShell, and once per shell where the syntax differs, per the cross-platform rule in
-   `shared-principles.md`. Operators copy from code blocks, so never leave placeholders in prose.
+   the operator must substitute (such as `<namespace>`, `<pod>`, `<region>`). Operators copy from code blocks, so never
+   leave placeholders in prose.
+    - **No duplicate identical shell blocks.** Whenever Bash and PowerShell commands are byte-identical (such as plain
+      `kubectl`, `gh`, `git`, or `terraform` calls), write **ONE unlabeled code block** (no `**Bash:**` /
+      `**PowerShell:**` labels and no duplicate second block) in both **Steps** and **Rollback**. Emit labeled Bash and
+      PowerShell blocks only where syntax actually differs, per `shared-principles.md`.
+    - **Separate capture blocks before state changes.** Whenever an operator must capture a value, revision, or state
+      _before_ running a state-changing command (such as an undo/rollback, scale-down, or config mutation), put the
+      read/capture command in its own separate code block (or its own preceding step) ahead of the state-changing
+      command so copy-pasting under pressure cannot execute the mutation before rollback state is captured.
 3. **Verify clause.** A specific observable signal that the command had the intended effect, never just "Verify it
    worked."
     - "Command output contains the new revision number."
@@ -155,7 +165,10 @@ Aim for 5 to 15 steps. Past 15, propose splitting the runbook; the user decides.
 
 - All steps numbered, atomic
 - Each step has verify + if-verify-fails
-- Each command given once, or once per shell where the syntax differs
+- Each shell-identical command uses ONE unlabeled code block (no duplicate identical Bash/PowerShell blocks); labeled
+  shell blocks appear only where syntax differs
+- Every pre-mutation read/capture command (values or revisions needed for rollback) sits in its own separate block ahead
+  of the state-changing command
 - More than 15 steps split, or kept at the user's word
 
 ## Phase 5: Verification, Rollback, Escalation
@@ -174,7 +187,10 @@ These checks, unlike step-level verifies, pass only if the whole procedure succe
 
 Every step that changes state needs an undo. Walk through the steps in reverse. For each:
 
-- If it's reversible, document the undo command (once per shell only where the syntax differs)
+- If it's reversible, document the undo command in ONE unlabeled code block when Bash and PowerShell are byte-identical
+  (never emit duplicate identical Bash and PowerShell rollback blocks); add labeled shell blocks only where syntax
+  differs. If rollback depends on a value or revision captured before a forward step, keep that read/capture command in
+  its own separate block ahead of the forward mutation.
 - If it's hard to undo, document the compensation
 - If it's irreversible, **state that explicitly with a warning callout**. The operator needs to know this before they
   execute the forward step.
@@ -204,9 +220,12 @@ Customize the SLA and the on-call names per the user's org.
 
 1. **Self-review.** Walk the whole runbook top-to-bottom as the operator at 3 a.m. Alternatively, walk it as someone who
    has never seen the system. A runbook written from the author's perspective fails that operator. Did the trigger
-   section make it obvious whether this is the right runbook? Are all placeholders in code blocks? Does every state
-   change have a rollback? Is the escalation matrix concrete? Does the runbook mix two procedures ("Failover the
-   database, then verify queue depth.")? If so, split it into two runbooks.
+   section make it obvious whether this is the right runbook? Are all placeholders in code blocks? Are there any
+   duplicate byte-identical Bash and PowerShell blocks in Steps or Rollback (if so, collapse each pair into ONE
+   unlabeled code block)? Is every read/capture command that records a value or revision needed for rollback in its own
+   separate block ahead of the state-changing command? Does every state change have a rollback? Is the escalation matrix
+   concrete? Does the runbook mix two procedures ("Failover the database, then verify queue depth.")? If so, split it
+   into two runbooks.
 2. **Optional prose review.** Invoke `docs` if the runbook is high-stakes (P1-grade) to get a second review for clarity.
 3. **Cross-link.** Add the new runbook to the **Related runbooks** section of any adjacent runbooks. Operators can
    follow links in both directions to the right runbook.
