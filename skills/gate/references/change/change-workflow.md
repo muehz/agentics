@@ -123,11 +123,13 @@ To record your acknowledgment, reply in your own words naming the irreversible p
 ```
 
 A reply that names the irreversible part or dropped object in the user's own words acknowledges it, in any language
-(never require a literal keyword). A bulk reply (e.g., "use the recommended answers" or answers covering multiple
-questions) never acknowledges irreversibility: **immediately apply every field answered in that bulk reply** (NEVER
-re-ask already-answered items such as schedule window, restore steps, or approvers) and ask separately **ONLY** for the
-irreversibility acknowledgment. While the acknowledgment remains open, **still render and write the record with status
-`Draft`** (NOT `blocked` or unwritten), with the acknowledgment marked open and verdict `pending`.
+(never require a literal keyword) — even when accompanied by answers to other questions. A blanket or bulk reply that
+does not name the irreversible part in the user's own words (e.g., "use the recommended answers", "yes to all", or
+multi-question answers that give only a generic affirmative for irreversibility) never acknowledges irreversibility:
+**immediately apply every field answered in that reply** (NEVER re-ask already-answered items such as schedule window,
+restore steps, or approvers) and ask separately **ONLY** for the irreversibility acknowledgment. While the
+acknowledgment remains open, **still render and write the record with status `Draft`** (NOT `blocked` or unwritten),
+with the acknowledgment marked open and verdict `pending`.
 
 ## Phase 6: Comms plan
 
@@ -163,11 +165,11 @@ buried in the record.
 
 Render the full record once, from the template, in a fenced block. Under it, name the path it will be written to and ask
 for one confirmation. Any clear affirmative (`"yes"`, `"looks right"`, `"go ahead"`) confirms and proceeds
-**immediately** in that same turn to Step 2 (exact file write), any already-named/chosen adapter post
-(`gh issue list ... --jq ...`, `gh issue create`/`comment`), the exact 7-cell `agx flow log` rows, and
-`git add -- '<resolved state.tsv>'` — **never** withhold writing the file over a self-raised date question when the date
-is already known from context or `date -u +%F`, and never stall on other self-raised questions. "Yes, but change X" is
-an edit request: revise, render again, and ask again.
+**immediately** in that same turn to Step 2 (exact file write), Step 3 for any already-named/chosen adapter (skipping
+posting for `none`; running `gh issue list ... --jq ...` and `gh issue create`/`comment` for `github`), the exact 7-cell
+`agx flow log` rows, and `git add -- '<resolved state.tsv>'` — **never** withhold writing the file over a self-raised
+date question when the date is already known from context or `date -u +%F`, and never stall on other self-raised
+questions. "Yes, but change X" is an edit request: revise, render again, and ask again.
 
 **The path.** The default is `change-records/<YYYY-MM-DD>-<slug>.md`, or the folder the user named. When the folder does
 not exist, the confirmation says it will be created; it is not a second question. When the user says the repository is
@@ -192,12 +194,14 @@ no file exists: say that the deploy hook needs a written record, so a chat-only 
 
 ### Step 3: Post through an adapter
 
-When the user named an adapter up front — or as soon as the user names an adapter (e.g., `github`) in reply to the
-question below — proceed **directly** in that same turn to running/emitting the concrete `gh issue list ... --jq ...`
-filter command (if not already run), `gh issue create`, the 7-cell `agx flow log` verdict row (with `next` starting with
-a valid phase or `done`, never free prose), and `git add -- '<resolved state.tsv>'` with **ZERO second confirmation
-question** (pausing only if the idempotency lookup finds an existing issue or outbound checks redacted/withheld text).
-Otherwise ask one question:
+When the user named an adapter up front — or as soon as the user names one in reply to the question below — dispatch on
+that selection per the table below in that same turn with **ZERO second confirmation question**: for `none`, keep the
+file as the record without posting; for `github`, run/emit the concrete `gh issue list ... --jq ...` filter command (if
+not already run) and proceed directly to `gh issue create` (pausing only if the idempotency lookup finds an existing
+issue or outbound checks redacted/withheld text); for another known adapter, follow its file in
+[adapters/](adapters/README.md); for an unknown name, list available adapters and ask again. Once the selected adapter
+step finishes (or for `none`), emit the 7-cell `agx flow log` verdict row (with `next` starting with a valid phase or
+`done`, never free prose) and `git add -- '<resolved state.tsv>'`. Otherwise ask one question:
 
 ```text
 ❓ **Q1** - **Post the record**: Post this change record to an external system? Answer `github` (a GitHub issue with the change-record label), `none` (the file is the record), or the name of another adapter.

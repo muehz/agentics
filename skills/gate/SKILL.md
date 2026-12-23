@@ -112,11 +112,12 @@ Writes a CAB-style change record across eight parts (identify, classify, risk, a
 schedule, submission) from the request, cited runbook, and policy so a fully specified change lands non-`Draft` (`ok`)
 with the `AGX_RELEASE_RECORD` pointer stated once. Ask one question round, render all eight sections once, and on any
 clear affirmative (`"yes"`, `"looks right"`) proceed immediately to the file write (`change-records/<YYYY-MM-DD>-<slug>.md`),
-authorized `gh issue list ... --jq ...` and `gh issue create`/`comment`, 7-cell `agx flow log` (valid phase/`done`
-`next`), and `git add` — never withholding the file over a self-raised date question when known from context or
-`date -u +%F`. Ask which adapter unless named (`none` keeps the file alone); once named (e.g., `github`), proceed
-directly with ZERO second confirmation question. On `main`, log rows with `--folder <work-root>/unassigned` (staged,
-uncommitted).
+any authorized adapter post (for `github`, `gh issue list ... --jq ...` and `gh issue create`/`comment`; for `none`,
+file only), 7-cell `agx flow log` (valid phase/`done` `next`), and `git add` — never withholding the file over a
+self-raised date question when known from context or `date -u +%F`. Ask which adapter unless named (`none` keeps the
+file alone); once named, dispatch on it directly with ZERO second confirmation question (pausing only if idempotency
+finds an existing issue or outbound checks redact/withhold text). On `main`, log rows with
+`--folder <work-root>/unassigned` (staged, uncommitted).
 
 Load [change-workflow.md](references/change/change-workflow.md). Template:
 [change-record-template.md](references/change/change-record-template.md); classification:

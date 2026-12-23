@@ -152,12 +152,15 @@ The adapters README's [confirmation gate](README.md#6-confirmation-gate) decides
 5. what the outbound checks redacted or withheld (or `nothing`), with the changed parts of the body.
 
 Once the user names `github` (up front or in reply to the adapter question) or gives any clear affirmative (`"yes"`,
-`"looks right"`) — or when already authorized per [README.md](README.md#6-confirmation-gate) — proceed **directly** in
-that turn with **ZERO second confirmation question** to emitting/running the `gh issue list ... --jq ...` filter command
-(if not already run), `gh issue create` (or `gh issue comment`), the exact 7-cell `agx flow log` command (with `next`
-starting with a valid phase or `done`, never free prose like `"operator ..."`), and `git add -- '<resolved state.tsv>'`
-without stalling on self-raised questions. On a decline, say "Not posted. The local change record is unchanged.", ask
-nothing again about the same draft, and do not switch to another adapter.
+`"looks right"`) — or when already authorized per [README.md](README.md#6-confirmation-gate) — run/emit the
+`gh issue list ... --jq ...` filter command (if not already run) and outbound checks, and then proceed **directly** in
+that turn with **ZERO second confirmation question** (pausing only if the idempotency check finds an existing issue to
+ask Section 5's `update`/`supersede`/`skip` question first, or if outbound checks redacted/withheld text so the changed
+preview must be confirmed once per [README.md](README.md#6-confirmation-gate)) to `gh issue create` (or
+`gh issue comment`), the exact 7-cell `agx flow log` command (with `next` starting with a valid phase or `done`, never
+free prose like `"operator ..."`), and `git add -- '<resolved state.tsv>'` without stalling on self-raised questions. On
+a decline, say "Not posted. The local change record is unchanged.", ask nothing again about the same draft, and do not
+switch to another adapter.
 
 ## 7. Failure mode
 
