@@ -8,9 +8,8 @@ settings:
 skills:
   challenge:
     last-evaluated: 2026-12-24
-    eval-status: passing
+    eval-status: not-run
     eval-digest: a2972f7b5440fd20115d340b59ba51e74927e5030fcd036ca152fe3b96238c59
-    grading-method: separate-provider-v1
   decompose:
     last-evaluated: 2026-12-24
     eval-status: needs-revision
@@ -18,8 +17,8 @@ skills:
     grading-method: separate-provider-v1
   deepen:
     last-evaluated: 2026-12-24
-    eval-status: needs-revision
-    eval-digest: e44931cb390f2bfa77f76fb59e859e1b1b9fbb699e43961a466badc0c271c1ce
+    eval-status: passing
+    eval-digest: 97d974cc87728f31811412f74c37211e7d83b70ae11c9e0176a3a9f699eb1089
     grading-method: separate-provider-v1
   diagnose:
     last-evaluated: 2026-12-24
@@ -28,9 +27,8 @@ skills:
     grading-method: separate-provider-v1
   docs:
     last-evaluated: 2026-12-24
-    eval-status: passing
+    eval-status: not-run
     eval-digest: 615e6a5157dd86934504a4b109967522f5d9679ef5e77354c33f272e058b8529
-    grading-method: separate-provider-v1
   execute:
     last-evaluated: 2026-12-24
     eval-status: needs-revision
