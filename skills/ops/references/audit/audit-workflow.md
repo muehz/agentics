@@ -221,15 +221,23 @@ threshold <M> days)
 
 Some checks need user knowledge the audit cannot verify alone. These are a missing severity grade, an escalation
 target's fate (keep, replace, or drop), and who takes over an unverifiable owner. Don't guess. Ask each as a ❓ question
-with a ➡️ recommendation per Checks 1, 2, and 5 above. Mark the finding "pending user decision". Continue with other
-checks.
+in one blockquote, keeping number and title in **separate** bold spans—`❓ **Q1** - **Title**:` (NEVER
+`❓ **Q1 - Title:**`)—always followed by a `➡️` recommendation line per Checks 1, 2, and 5 above:
+
+> ❓ **Q1** - **<Title>**: <question body>
+>
+> ➡️ <grounded recommendation>
+
+Mark the finding "pending user decision". Continue with other checks.
 
 ## After the audit
 
-Present the path forward as one ❓ question with these options in its body. Give it a ➡️ recommendation based on the
-audit's findings:
+Present the path forward as one ❓ question (`❓ **Q1** - **Next step**:`, separate bold spans—NEVER
+`❓ **Q1 - Next step:**`) with these options in its body and a ➡️ recommendation based on the audit's findings:
 
-1. **Patch the runbook.** Apply the drafted edits inline. Use the standard write-and-commit flow.
+1. **Patch the runbook.** Apply the drafted edits inline. Use the standard write-and-commit flow. Preserve existing
+   requester/untested source attribution (`reported by requester; not a drill result`, `not yet tested`) across all
+   edits to bullets, steps, and escalation tables—never drop attribution when revising text.
 2. **Schedule a drill.** If drift suggests the runbook may not work as written, `/agentics:ops drill <path>` costs less
    than more inspection of the code.
 3. **Retire the runbook.** Use this when the scope drift or owner-gone findings suggest the runbook is no longer

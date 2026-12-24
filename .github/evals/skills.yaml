@@ -78,8 +78,8 @@ skills:
     grading-method: separate-provider-v1
   ops:
     last-evaluated: 2026-12-24
-    eval-status: needs-revision
-    eval-digest: cadcc07e2790f4465fcbfb864b218418562f56836ddc757f2db1c554fb93f018
+    eval-status: passing
+    eval-digest: 156b2e8bf2afcfceb009c8e401884cf4c872c1fffa94eb3c608c16b828cc7105
     grading-method: separate-provider-v1
   principles:
     last-evaluated: 2026-12-24
@@ -98,9 +98,8 @@ skills:
     grading-method: separate-provider-v1
   review:
     last-evaluated: 2026-12-24
-    eval-status: passing
+    eval-status: not-run
     eval-digest: cdac9f5a40af6e9b00210f4970d9cfa243f058014e8e449cb833362e483fe71d
-    grading-method: separate-provider-v1
   routing:
     last-evaluated: 2026-12-24
     eval-status: needs-revision
@@ -123,9 +122,8 @@ skills:
     grading-method: separate-provider-v1
   threat-model:
     last-evaluated: 2026-12-24
-    eval-status: passing
+    eval-status: not-run
     eval-digest: 1c97b668f4c27aa0fb7664429420fc16619888e531e7509afd988f72d823b08d
-    grading-method: separate-provider-v1
   triage:
     last-evaluated: 2026-12-24
     eval-status: needs-revision

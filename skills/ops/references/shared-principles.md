@@ -137,7 +137,9 @@ technically accurate it is.
    the exact command, with placeholders clearly marked.
 5. **Rollback paths.** Every state change has an undo. If undo is impossible, say so in a clear warning.
 6. **Escalation triggers.** "If step N fails after retry, page <role>. Don't keep trying."
-7. **A last-tested date.** Untested runbooks decay. Readers use the date to judge how far to trust the runbook.
+7. **A last-tested date.** Untested runbooks decay. Readers use the date to judge how far to trust the runbook. Preserve
+   requester/untested source attribution (`reported by requester; not a drill result`, `not yet tested`) across all
+   follow-up edits to bullets, steps, and escalation tables.
 8. **An owner.** A real person. "Platform team" is not an owner.
 
 ### What makes a bad runbook worse than no runbook

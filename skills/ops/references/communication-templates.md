@@ -3,9 +3,12 @@
 Drafts for the comms lead. The skill drafts every template and presents it to the user. It **posts a template only after
 explicit confirmation**. Edit the fields in `<>` before you confirm.
 
-**Truthful drafts only.** Fill draft comms strictly from facts reported or verified in this session. Never insert
-unreported comms or paging statuses (e.g., "Paged", "Notified", "Sent"), unreported customer symptoms, unexecuted
-hashes, or completed-action claims—mark every unreported field `[open: …]` with the specific gap.
+**Truthful drafts and cadence discipline.** Fill draft comms strictly from facts reported or verified in this session.
+Never insert unreported comms or paging statuses (e.g., "Paged", "Notified", "Sent"), unreported customer symptoms,
+unexecuted hashes, or completed-action claims—mark every unreported field `[open: …]` with the specific gap. Keep every
+draft's next-update interval strictly consistent with the declared severity cadence (**+30 min for P1, +60 min for P2,
+on status change for P3**). A `Next update:` line inside a draft does **not** count as the Phase 1 cadence-authorization
+offer.
 
 ## Internal status update (Slack / Teams / chat)
 
@@ -19,7 +22,7 @@ Status: <investigating | identified | mitigating | monitoring | resolved>
 Started: <UTC timestamp>
 Impact: <user-facing / internal / unknown — one line>
 Current actions: <one or two bullet points>
-Next update: <UTC timestamp or "on status change">
+Next update: <UTC timestamp matching declared severity cadence (+30 min P1, +60 min P2) or "on status change" for P3>
 
 Tracking: <link to tracking issue>
 IC: <name or handle>
@@ -37,7 +40,7 @@ We are currently <action verb: investigating | working on a fix | monitoring aft
 
 <One sentence on user-visible impact, e.g. "Some users may see slow page loads or errors when signing in.">
 
-We will post the next update by <UTC timestamp + format e.g. "16:30 UTC">.
+We will post the next update by <UTC timestamp matching declared severity cadence (+30 min P1, +60 min P2), e.g. "16:30 UTC">.
 ```
 
 **Resolved variant:**
@@ -111,7 +114,7 @@ What we know: <one line, often "alert fired — root cause unknown">
 IC: <name>
 Channel for updates: <#channel>
 
-Standby; first real update by <UTC time, typically +30 min>.
+Standby; first real update by <UTC time matching declared severity cadence: +30 min for P1, +60 min for P2, or "on status change" for P3>.
 ```
 
 ## Postmortem-publish announcement

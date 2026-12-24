@@ -42,7 +42,8 @@ Game-day mode adds an environment pre-flight in Phase 1 and inject mechanics in 
 _(scenario)_
 
 1. **Confirm the runbook path** (`/agentics:ops drill runbooks/<name>.md`). If multiple runbooks could apply, ask which
-   one as a ❓ question. Add a ➡️ recommendation drawn from the best name or symptom match. _(runbook)_
+   one as a ❓ question in exact separate-bold-span format (`❓ **Q1** - **Title**:`, NEVER `❓ **Q1 - Title:**`) with a
+   ➡️ recommendation drawn from the best name or symptom match. _(runbook)_
 2. **Pick a scenario** from [drill-scenarios.md](drill-scenarios.md), or accept the user's custom scenario. Confirm the
    scenario in chat. _(scenario)_
 3. **Pick the focus.** Each scenario can emphasize different things: _(scenario)_
@@ -52,7 +53,8 @@ _(scenario)_
     - **Comms.** Is the cadence held? Is the customer-facing message clear?
     - **Hand-off.** Is the postmortem path clean?
 4. **Set the drill mode** (tabletop or game day). If the request already specifies `tabletop` or `game day`, honor it
-   directly and skip Q1 below. Otherwise ask:
+   directly and skip Q1 below. Otherwise ask (keep number and title in **separate** bold spans—`❓ **Q1** - **Title**:`,
+   NEVER `❓ **Q1 - Title:**`—followed by `➡️`):
 
     > ❓ **Q1** - **Drill mode**: Tabletop (verbal walkthrough) or game day (real execution in a non-production
     > environment)?
@@ -90,8 +92,10 @@ _(scenario)_
 **Goal:** Use the same role structure as a real incident: IC, comms lead, scribe, and subject experts. Use drills to
 rotate roles. _(scenario)_
 
-1. **Identify the facilitator** (both drill types). The facilitator is separate from the participants and runs the
-   clock.
+1. **Identify the facilitator** (both drill types). The facilitator is separate from the participants and tracks the
+   agreed time-box. In chat-facilitated drills, the skill has **no background timer or clock**: never promise automatic
+   timed execution ("the facilitator calls each inject at the elapsed time")—explicitly tell participants that each
+   inject is delivered on the participants' next message when they report elapsed time or ask to advance.
     - Runbook drill: the facilitator takes notes and intervenes only if the operator strays from the runbook. The
       facilitator is often the runbook's owner or a senior on-call.
     - Scenario drill: the facilitator drives injects and observes. The facilitator does not intervene unless someone
@@ -140,8 +144,11 @@ _(scenario)_ The facilitator narrates the scenario inject. The IC declares. The 
 out loud. The scribe takes notes as if it is real. The team writes comms drafts but does not send them (or sends them to
 a private drill channel).
 
-Cadence, in elapsed drill time. The skill has no clock: when it facilitates in chat, it delivers the next inject on the
-participant's next message, at the elapsed time the participants report, and says which inject comes next and when.
+**Cadence in elapsed drill time (no background timer).** This skill has no clock and cannot trigger timed injects
+automatically. Never promise timed execution (e.g., "the facilitator calls each inject at the elapsed time" or "I will
+send the next inject in 10 minutes"). Explicitly state in chat that when facilitating here, each next inject is
+delivered on the participants' next message when they report elapsed drill time or ask to advance, and state which
+inject comes next and at what target elapsed time:
 
 1. **T+0:** The facilitator delivers the initial inject. ("PagerDuty fires at 14:32 UTC: payment-api 5xx rate at 8% over
    the last 5 minutes.")
@@ -340,8 +347,9 @@ findings> |
 **Goal:** Action items ship. A drill program that produces 30 untracked action items per year is worse than no drill
 program. The team learns that the program is only for show.
 
-**Goal:** Decide what to do with the deltas. Present the three paths as one ❓ question. Base the ➡️ recommendation on
-the findings (re-author when > 5 HIGH or any CRITICAL; otherwise patch). _(runbook)_
+**Goal:** Decide what to do with the deltas. Present the three paths as one ❓ question (`❓ **Q1** - **Title**:`,
+separate bold spans—NEVER `❓ **Q1 - Title:**`) with a ➡️ recommendation based on the findings (re-author when > 5 HIGH
+or any CRITICAL; otherwise patch). _(runbook)_
 
 ### Action items
 

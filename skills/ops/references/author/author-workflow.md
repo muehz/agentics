@@ -12,6 +12,14 @@ what the draft contains.
 
 A section the user asks for that the template lacks, such as detection, goes in as an extra section after Steps.
 
+**Source attribution across all edits.** Keep requester-stated timings, SLAs, or test claims explicitly attributed
+(e.g., `reported by requester; not a drill result`) and keep `Last tested: not yet tested; ...` unless the user gives a
+real drill date. **Never drop requester or untested attribution across follow-up edits** when revising, tightening, or
+updating runbook bullets, steps, or escalation tables.
+
+**Question format.** Format every numbered ❓ question with number and title in **separate** bold spans
+(`❓ **Q1** - **Title**:`, NEVER `❓ **Q1 - Title:**`), always followed by a `➡️` recommendation line.
+
 ## Phase 1: Scaffold
 
 **Goal:** Create the file with template structure in place. Populate the header.
@@ -206,7 +214,9 @@ Each row needs a concrete trigger and a concrete action. The default escalation 
 | Procedure takes longer than the SLA (default 30 min) | Page secondary on-call; reassess severity                            |
 | Operator is unsure at any step                       | Stop. Page <named on-call>. Ambiguity in production is worth a page. |
 
-Customize the SLA and the on-call names per the user's org.
+Customize the SLA and the on-call names per the user's org. Preserve requester/untested attribution (such as
+`reported by requester; not a drill result` or `not yet tested`) in escalation-table rows, steps, and bullets across
+every follow-up revision.
 
 **Exit criteria:**
 

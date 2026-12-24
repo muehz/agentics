@@ -244,7 +244,9 @@ placeholder as a dead link.
 ### Header
 
 - Write the **Title** as a verb phrase ("Failover the payments primary", not "Payments failover").
-- **Last tested** is required. `/agentics:ops audit` checks freshness against this date.
+- **Last tested** is required. `/agentics:ops audit` checks freshness against this date. Preserve requester/untested
+  source attribution (`reported by requester; not a drill result`, `not yet tested`) in header fields, bullets, steps,
+  and escalation tables across every follow-up edit—never drop attribution when revising text.
 - The **Owner** must be a real person (a handle), not a team name.
 
 ### Purpose

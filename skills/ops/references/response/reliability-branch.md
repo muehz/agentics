@@ -25,7 +25,13 @@ Run reversible mitigations first. Run an irreversible one only with explicit IC 
 | **Failover** (region, primary, replica)     | Yes (re-failover) | 5–30 min    | Infrastructure-level fault localized to one zone or instance         |
 | **Scale up / scale out**                    | Yes               | 1–10 min    | Capacity-driven; load spike or resource exhaustion                   |
 | **Manual data fix**                         | Often no          | varies      | Data corruption — only after evidence preservation and IC approval   |
-| **Restart / cycle**                         | Yes               | 1–5 min     | Last resort if you do not yet know why; expect re-occurrence         |
+| **Restart / cycle**                         | Yes               | 1–5 min     | Last resort when a stuck-process signal exists; expect re-occurrence |
+
+**When containment is `unavailable`:** Traffic shed and scale up/out have a target only on a capacity/load signal;
+restart/cycle has a target only on a stuck-process signal; manual data fix / stop-write / read-only have a target only
+on a data-corruption signal. When the report already rules out deploy rollback, feature flag, and failover AND shows no
+stuck-process, capacity, or data-corruption signal, do **not** mark containment `pending` for generic untried rows—Phase
+4 row 3 fires immediately on the first reply (`containment: unavailable` + `/agentics:diagnose` handoff brief).
 
 ## Rollback playbook
 
