@@ -15,14 +15,14 @@ establish selectors, not successful model execution.
   each family. Claude Code 2.1.293 accepted `--model haiku` with `--effort medium` and `--effort high` and answered both
   (2026-10-07), which shows flag acceptance only, not that the alias resolves to a specific version or applies the
   effort.
-- **Codex:** `gpt-6-luna`, `gpt-6.1-terra`, `gpt-6.2-sol`, and `gpt-6.2-astra` are the current Codex rungs. The T3 Codex
-  catalog lists `gpt-6.1-terra`, `gpt-6.2-sol`, and `gpt-6.2-astra` with `low`, `medium`, `high`, `xhigh`, `max`, and
-  `ultra` effort; the ladder uses `low` through `high` for defaults, and additional host-supported efforts remain
-  available to explicit pins. A signature check of `codex-cli 0.167.2` (2026-11-12; binary strings, `--help`, and vendor
-  docs; no model was run) confirmed that `spawn_agent` takes `model` and `reasoning_effort`, omitting `reasoning_effort`
-  inherits the parent effort, and no accepted value list is recorded for either parameter. The `spawn_agent` tool text
-  tells the agent to leave `model` unset unless the user explicitly asks for a different model; that text does not
-  change this ladder's tier binding. No per-model execution probe is claimed.
+- **Codex:** `gpt-6-luna`, `gpt-6.1-terra`, `gpt-6.2-sol`, and `gpt-6.3-astra` are the current Codex rungs. The T3 Codex
+  catalog lists `gpt-6.1-terra`, `gpt-6.2-sol`, and `gpt-6.3-astra` with `low`, `medium`, `high`, `xhigh`, `max`, and
+  `ultra` effort (`gpt-6.3-astra` checked 2026-12-24); the ladder uses `low` through `high` for defaults, and additional
+  host-supported efforts remain available to explicit pins. A signature check of `codex-cli 0.167.2` (2026-11-12; binary
+  strings, `--help`, and vendor docs; no model was run) confirmed that `spawn_agent` takes `model` and
+  `reasoning_effort`, omitting `reasoning_effort` inherits the parent effort, and no accepted value list is recorded for
+  either parameter. The `spawn_agent` tool text tells the agent to leave `model` unset unless the user explicitly asks
+  for a different model; that text does not change this ladder's tier binding. No per-model execution probe is claimed.
 - **Copilot CLI and VS Code:** The five role defaults (`gpt-6-luna`, `gemini-helium`, `gpt-6.2-sol`,
   `claude-sonnet-5.6`, `claude-opus-5.6`) and backup-only entries (`gemini-4-neon`, `claude-haiku-5.5`) are Agentics
   policy at `high` effort; no per-model execution or effort probe is claimed. Copilot CLI 1.0.88 has no `--long-context`
@@ -65,9 +65,9 @@ surface, as recorded above. If a provider check shows a default rung unavailable
 | Claude Code `opus`            | `sonnet`             | `opus`             | `fable`             | `fable` ⟂           |
 | Claude Code `fable`           | `opus`               | `fable`            | `fable` ⟂           | `fable` ⟂           |
 | Codex `gpt-6-luna`            | `gpt-6-luna` ⟂       | `gpt-6-luna`       | `gpt-6.1-terra`     | `gpt-6.2-sol`       |
-| Codex `gpt-6.1-terra`         | `gpt-6-luna`         | `gpt-6.1-terra`    | `gpt-6.2-sol`       | `gpt-6.2-astra`     |
-| Codex `gpt-6.2-sol`           | `gpt-6.1-terra`      | `gpt-6.2-sol`      | `gpt-6.2-astra`     | `gpt-6.2-astra` ⟂   |
-| Codex `gpt-6.2-astra`         | `gpt-6.2-sol`        | `gpt-6.2-astra`    | `gpt-6.2-astra` ⟂   | `gpt-6.2-astra` ⟂   |
+| Codex `gpt-6.1-terra`         | `gpt-6-luna`         | `gpt-6.1-terra`    | `gpt-6.2-sol`       | `gpt-6.3-astra`     |
+| Codex `gpt-6.2-sol`           | `gpt-6.1-terra`      | `gpt-6.2-sol`      | `gpt-6.3-astra`     | `gpt-6.3-astra` ⟂   |
+| Codex `gpt-6.3-astra`         | `gpt-6.2-sol`        | `gpt-6.3-astra`    | `gpt-6.3-astra` ⟂   | `gpt-6.3-astra` ⟂   |
 | Cursor `Claude Haiku 5.5`     | `Claude Haiku 5.5` ⟂ | `Claude Haiku 5.5` | `Grok 4.7`          | `Claude Opus 5.6`   |
 | Cursor `Grok 4.7`             | `Claude Haiku 5.5`   | `Grok 4.7`         | `Claude Opus 5.6`   | `Claude Opus 5.6` ⟂ |
 | Cursor `Claude Opus 5.6`      | `Grok 4.7`           | `Claude Opus 5.6`  | `Claude Opus 5.6` ⟂ | `Claude Opus 5.6` ⟂ |
@@ -77,7 +77,7 @@ surface, as recorded above. If a provider check shows a default rung unavailable
 
 Other boundary cases:
 
-- Codex Astra at `medium` keeps `gpt-6.2-astra` at `medium` for Standard. It advances a clamped Deep reviewer to `high`
+- Codex Astra at `medium` keeps `gpt-6.3-astra` at `medium` for Standard. It advances a clamped Deep reviewer to `high`
   and keeps Max at the supported `high`. Astra at `high` keeps `high` for Standard. Standard never resets to `low`.
 - A `spec.md` or `plan.md` author and its independent reviewer follow the Standard and Deep columns above (see
   **Reviewer selection**). A Claude Code `sonnet` driver authors on `sonnet` and dispatches the reviewer on `opus`. A

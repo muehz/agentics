@@ -37,8 +37,8 @@ You: I'll run four tasks in two waves. I'll commit each task locally and save th
  self-containment check. Two packet reviewers go out in one batch, at Deep.]
 [Sub-step 9, preview: wave 1 (2 tasks), wave 2 (2 tasks); groups wave-1, wave-2, no cycle; Stage 1 dispatched for
  task-1 and task-3, skipped for task-2 and task-4 (unmarked, Standard, self-contained); 8 dispatches in all;
- Codex planning driver gpt-6.2-astra/high. Approved targets for task-1 and task-3 (Deep), task-2 and task-4 (Standard):
- gpt-6.2-astra/high each, no fallbacks. Separate Deep packet reviewers request gpt-6.2-astra/high at the top clamp.
+ Codex planning driver gpt-6.3-astra/high. Approved targets for task-1 and task-3 (Deep), task-2 and task-4 (Standard):
+ gpt-6.3-astra/high each, no fallbacks. Separate Deep packet reviewers request gpt-6.3-astra/high at the top clamp.
  This host does not expose actual bindings.]
 ```
 
@@ -142,7 +142,7 @@ You: The installer checks and reviews passed. I can continue with the documentat
 
 ```text
 User: The session driver is now gpt-6-luna/high.
-[task-4 keeps its binding. Request task-3's approved gpt-6.2-astra/high explicitly. The reviewer pin stays.]
+[task-4 keeps its binding. Request task-3's approved gpt-6.3-astra/high explicitly. The reviewer pin stays.]
 [Release task-3: its prerequisite group has cleared both reviews.]
 [task-3 and task-4 each commit (3a4b5c6, 5e6f7a8), get pending rows, and pass their own commands. Wave verification:
  `npm test` → 31 passed.]
