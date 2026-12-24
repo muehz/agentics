@@ -23,7 +23,7 @@ current provider availability. Copilot backup models are used only when a defaul
 | Surface                 | Lower to higher model position                                                                                                                                                                                                    |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Claude Code             | `haiku` → `sonnet` → `opus` → `fable`                                                                                                                                                                                             |
-| Codex                   | `gpt-6-luna` → `gpt-6.1-terra` → `gpt-6.2-sol` → `gpt-6.2-astra`                                                                                                                                                                  |
+| Codex                   | `gpt-6-luna` → `gpt-6.1-terra` → `gpt-6.2-sol` → `gpt-6.3-astra`                                                                                                                                                                  |
 | Copilot CLI and VS Code | Routine: `gpt-6-luna`; Deep code work: `gemini-helium`; code review: `gpt-6.2-sol`; substantial prose and artifact review: `claude-sonnet-5.6`; explicit Max: `claude-opus-5.6`; backup only: `gemini-4-neon`, `claude-haiku-5.5` |
 | Cursor                  | `Claude Haiku 5.5` → `Grok 4.7` → `Claude Opus 5.6`                                                                                                                                                                               |
 | Antigravity             | `gemini-helium` → `gemini-4-neon` → `gemini-4-carbon`                                                                                                                                                                             |
@@ -212,7 +212,7 @@ transition, use the selected model's documented base, unless Standard preserves 
 | Codex                   | `gpt-6-luna`        | `high`                                          |
 | Codex                   | `gpt-6.1-terra`     | `low` → `medium` → `high`                       |
 | Codex                   | `gpt-6.2-sol`       | `low` → `medium` → `high`                       |
-| Codex                   | `gpt-6.2-astra`     | `low` → `medium` → `high`                       |
+| Codex                   | `gpt-6.3-astra`     | `low` → `medium` → `high`                       |
 | Copilot CLI and VS Code | `claude-haiku-5.5`  | `high`, with the long-context tier              |
 | Copilot CLI and VS Code | `gpt-6-luna`        | `high`                                          |
 | Copilot CLI and VS Code | `gpt-6.2-sol`       | `high`                                          |

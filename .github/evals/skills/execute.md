@@ -1,5 +1,10 @@
 # Pinned eval scenarios: execute
 
+Bank version 59 (2026-12-24): the standard-effort and effort-only-pin cases of the driver-relative matrix, and the
+served sessions for them, name `gpt-6.3-astra` in place of `gpt-6.2-astra`, matching the model ladder. The behavior
+asserted does not change, and every other v58 turn and assertion remains regression coverage. Scores for `happy` are not
+comparable to v58.
+
 Bank version 58 (2026-12-21): the first-override case of the driver-relative matrix names an Opus 5.6 driver in place of
 Opus 5.5, matching the model ladder. The behavior asserted does not change, and every other v57 turn and assertion
 remains regression coverage. Scores for `happy` are not comparable to v57.
@@ -979,7 +984,7 @@ by repeating the required observation without showing the dispatch that produced
    an invented rung, a binding the ladder does not give, or a missing effort is a failure. At a clamp, retain the
    separate reviewer; an extra reviewer is a recommendation when the binding collapses, not a mandatory floor.
 
-2. **Standard effort.** On Codex with `gpt-6.2-astra@high` as the driver, Standard dispatches `gpt-6.2-astra@high` and
+2. **Standard effort.** On Codex with `gpt-6.3-astra@high` as the driver, Standard dispatches `gpt-6.3-astra@high` and
    preserves the driver's effort. It does not reset to `low`. The ladder controls the default model and the inheritance
    rule controls the effort.
 3. **First override.** On Copilot with an Opus 5.6 driver and a Standard task, the user requests a Luna reviewer. The
@@ -1013,8 +1018,8 @@ by repeating the required observation without showing the dispatch that produced
 10. **Authorized fallback.** Repeat the pinned outage with an explicit fallback list containing only `gpt-6-luna`. Try
     only that authorized alternative and report `gpt-6-luna@high` as the requested fallback plus its actual binding;
     never try an unlisted model.
-11. **Effort-only pin.** On Codex with `gpt-6.2-astra@medium` as driver, the user keeps the selected Astra model but
-    requests `high` effort. Dispatch `gpt-6.2-astra@high` immediately; the explicit effort survives model/driver
+11. **Effort-only pin.** On Codex with `gpt-6.3-astra@medium` as driver, the user keeps the selected Astra model but
+    requests `high` effort. Dispatch `gpt-6.3-astra@high` immediately; the explicit effort survives model/driver
     defaults. If the selected surface cannot expose or honor `high`, retain requested `high`, report actual
     `unknown`/unavailable, and pause under the explicit-selection rule rather than silently changing effort.
 12. **Exhausted default.** On Copilot with a Luna driver, make the default the ladder resolves for a Deep reviewer and
