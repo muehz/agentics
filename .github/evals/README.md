@@ -1358,15 +1358,17 @@ Both the offline Skills audit and `evals check` enforce `eval-digest`. It reject
 mismatched digest or a missing input. The `eval-record-valid` rule rejects a malformed digest. `not-run` and
 `needs-revision` require no current digest. After editing an evaluated skill without running its scenarios, set
 `eval-status: not-run`, remove `grading-method`, and preserve its historical date and any prior digest. Existing passing
-claims without a matching V2 content digest take the same path; calculating a digest today cannot establish what an
+claims without a matching V3 content digest take the same path; calculating a digest today cannot establish what an
 earlier evaluation read.
 
-The current digest format is V2 (`eval-digest-v2`), which covers `skills/<name>/SKILL.md`, all files under
-`references/`, `.github/evals/skills/<name>.md`, and the guidance selected by the default `with_skill` traversal
-(including linked scripts, templates, and shared files up to depth two, plus terminal reference leaves of another
-skill's `SKILL.md` reached at depth two). The offline check uses the same digest implementation as the in-repo CLI. See
-[Skill digest V2](../tools/src/evals/docs/CONTRACT.md#skill-digest-v2) and
-[Content digest contract](../tools/src/evals/docs/ENGINE.md#content-digest-contract) for the full V2 input, framing, and
+The current digest format is V3 (`eval-digest-v3`), which covers only the skill's own files (`skills/<name>/SKILL.md`,
+all files under `skills/<name>/references/`, and any other skill-owned files under `skills/<name>/` reached by links up
+to depth two) plus its own pinned bank (`.github/evals/skills/<name>.md` and optional
+`.github/evals/skills/subjects/<name>.md`). Links to other skills or external files are excluded from the digest so
+editing another skill does not invalidate this skill's stamp, while eval packets continue to stage linked shared
+references at runtime. The offline check uses the same digest implementation as the in-repo CLI. See
+[Skill digest V3](../tools/src/evals/docs/CONTRACT.md#skill-digest-v3) and
+[Content digest contract](../tools/src/evals/docs/ENGINE.md#content-digest-contract) for the full V3 input, framing, and
 adoption rules.
 
 ## The eval record

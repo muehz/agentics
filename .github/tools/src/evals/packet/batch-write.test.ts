@@ -482,18 +482,28 @@ test("buildConfigurationBatch and buildLegacyBatch stage depth-3 shared skill re
   const selected = serial.inputs
     .filter(({ role }) => role === "skill" || role === "shared")
     .map(({ path }) => path);
+  const ownedSelected = serial.inputs
+    .filter(({ role }) => role === "skill")
+    .map(({ path }) => path);
   assert.deepEqual(
     [...files.keys()].sort(),
     [
-      ...selected,
+      ...ownedSelected,
       ".github/evals/skills/docs.md",
       "skills/docs/references/guide.md",
       "skills/docs/references/deep.md",
     ].sort(),
   );
-  assert.deepEqual(guidance, new Set(selected));
+  assert.deepEqual(guidance, new Set(ownedSelected));
+  for (const rel of ["skills/docs/scripts/run.sh"]) {
+    assert.ok(selected.includes(rel), rel);
+    const file = path.join(repo, rel);
+    const original = await fs.readFile(file);
+    await fs.appendFile(file, "edit\n");
+    assert.notEqual(computeDigest(tree, "docs"), digest, rel);
+    await fs.writeFile(file, original);
+  }
   for (const rel of [
-    "skills/docs/scripts/run.sh",
     "templates/page.txt",
     "skills/principles/SKILL.md",
     "skills/principles/references/cohesion.md",
@@ -502,7 +512,7 @@ test("buildConfigurationBatch and buildLegacyBatch stage depth-3 shared skill re
     const file = path.join(repo, rel);
     const original = await fs.readFile(file);
     await fs.appendFile(file, "edit\n");
-    assert.notEqual(computeDigest(tree, "docs"), digest, rel);
+    assert.equal(computeDigest(tree, "docs"), digest, rel);
     await fs.writeFile(file, original);
   }
   assert.equal(

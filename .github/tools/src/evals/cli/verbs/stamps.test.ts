@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import test from "node:test";
@@ -251,13 +252,14 @@ async function actualStamps(sandbox: Sandbox, args: string[]): Promise<string> {
   return result.stdout.toString();
 }
 
-test("digest, check and stamps agree on shared guidance, a root template and unrelated edits", async () => {
+test("digest, check and stamps agree on owned guidance, cross-skill links and unrelated edits", async () => {
   const s = createSandbox();
   try {
     s.initGit();
     tinyCheckout(s, { repoRoot: process.cwd() });
     const names = ["alpha", "beta", "gamma"];
     const asset = "skills/alpha/SKILL.md";
+    const ownedTemplate = "skills/alpha/templates/template.txt";
     const guide = "skills/beta/references/guide.md";
     const yaml = ".github/evals/skills.yaml";
     const initial = record({
@@ -274,8 +276,9 @@ test("digest, check and stamps agree on shared guidance, a root template and unr
     s.write(
       asset,
       s.read(asset).toString() +
-        "[guide](../beta/references/guide.md) [template](../../template.txt)\n",
+        "[own](templates/template.txt) [guide](../beta/references/guide.md) [template](../../template.txt)\n",
     );
+    s.write(ownedTemplate, "owned template\n");
     s.write("template.txt", "template\n");
     let base = commit(s, "linked inputs", 1);
 
@@ -303,15 +306,29 @@ test("digest, check and stamps agree on shared guidance, a root template and unr
       return values;
     }
     let before = await digests();
-    // Independently framed bank, entrypoint, both guides and template, in byte order.
-    assert.equal(
-      before.get("alpha"),
-      "07acd0c3777ec57e9c2066a98554f343ea5d05669d91af5a76f38505953d5bff",
-    );
+    // Independently framed bank, entrypoint, owned guide and owned template,
+    // in byte order, excluding beta's guide and the external root template.
+    const expectedAlpha = createHash("sha256").update("eval-digest-v3\n");
+    for (const rel of [
+      ".github/evals/skills/alpha.md",
+      "skills/alpha/SKILL.md",
+      "skills/alpha/references/guide.md",
+      ownedTemplate,
+    ]) {
+      const normalized = Buffer.from(
+        s.read(rel).toString("latin1").replaceAll("\r\n", "\n"),
+        "latin1",
+      );
+      expectedAlpha
+        .update(`${Buffer.byteLength(rel)}:${rel}${normalized.length}:`)
+        .update(normalized);
+    }
+    assert.equal(before.get("alpha"), expectedAlpha.digest("hex"));
     let day = 1;
     for (const [path, changed] of [
-      [guide, ["alpha", "beta"]],
-      ["template.txt", ["alpha"]],
+      [guide, ["beta"]],
+      [ownedTemplate, ["alpha"]],
+      ["template.txt", []],
       ["unrelated.txt", []],
     ] as const) {
       s.write(path, "changed " + path + "\n");

@@ -253,33 +253,33 @@
     {
       "name": "passing with nested reference",
       "files": {
-        ".github/evals/skills.yaml": "model-ladders-reviewed: 2026-10-12\nsettings: {copilot-model: echo, copilot-version: 2.0}\nskills: {echo: {last-evaluated: 2026-10-12, eval-status: passing, grading-method: separate-provider-v1, eval-digest: cd0599c74127886a748da9686c4720e3af4a922065f19e8079b5bd1354b75559}}\n",
+        ".github/evals/skills.yaml": "model-ladders-reviewed: 2026-10-12\nsettings: {copilot-model: echo, copilot-version: 2.0}\nskills: {echo: {last-evaluated: 2026-10-12, eval-status: passing, grading-method: separate-provider-v1, eval-digest: b2465b0b4b99c0a20f3f3d587a5beaa3bbdaa3b2f767204621790ff1762b17e0}}\n",
         "skills/echo/references/nested/Ω.md": "café\r\n"
       },
       "verdict": "pass",
       "failures": [],
-      "digest": "cd0599c74127886a748da9686c4720e3af4a922065f19e8079b5bd1354b75559"
+      "digest": "b2465b0b4b99c0a20f3f3d587a5beaa3bbdaa3b2f767204621790ff1762b17e0"
     },
     {
       "name": "stale after nested reference changes",
       "files": {
-        ".github/evals/skills.yaml": "model-ladders-reviewed: 2026-10-12\nsettings: {copilot-model: echo, copilot-version: 2.0}\nskills: {echo: {last-evaluated: 2026-10-12, eval-status: passing, grading-method: separate-provider-v1, eval-digest: cd0599c74127886a748da9686c4720e3af4a922065f19e8079b5bd1354b75559}}\n",
+        ".github/evals/skills.yaml": "model-ladders-reviewed: 2026-10-12\nsettings: {copilot-model: echo, copilot-version: 2.0}\nskills: {echo: {last-evaluated: 2026-10-12, eval-status: passing, grading-method: separate-provider-v1, eval-digest: b2465b0b4b99c0a20f3f3d587a5beaa3bbdaa3b2f767204621790ff1762b17e0}}\n",
         "skills/echo/references/nested/Ω.md": "new\n"
       },
       "verdict": "fail",
       "failures": [
         ["eval-digest", ".github/evals/skills.yaml"]
       ],
-      "digest": "348b0825949d03c9a9a8dfc0df28e3f51e947781c0f8c2a40fe398e40cbd2ad5"
+      "digest": "4fbe4d846c8682836615fb1b1c7574e49555dfdd93ad5455b603db430efed6e2"
     },
     {
       "name": "historical stamp does not require freshness",
       "files": {
-        ".github/evals/skills.yaml": "model-ladders-reviewed: 2026-10-12\nsettings: {copilot-model: echo, copilot-version: 2.0}\nskills: {echo: {last-evaluated: 2026-10-12, eval-status: not-run, eval-digest: cd0599c74127886a748da9686c4720e3af4a922065f19e8079b5bd1354b75559}}\n"
+        ".github/evals/skills.yaml": "model-ladders-reviewed: 2026-10-12\nsettings: {copilot-model: echo, copilot-version: 2.0}\nskills: {echo: {last-evaluated: 2026-10-12, eval-status: not-run, eval-digest: b2465b0b4b99c0a20f3f3d587a5beaa3bbdaa3b2f767204621790ff1762b17e0}}\n"
       },
       "verdict": "pass",
       "failures": [],
-      "digest": "03ca728b107d2d477c970e9b735ed452c3bbeca2c6d0954d60d2b67dae7893f5"
+      "digest": "b71439b60c4ea8060c7aa1d7feaabab60c7b284504a1817f0708da2fea0fc82f"
     }
   ]
 }

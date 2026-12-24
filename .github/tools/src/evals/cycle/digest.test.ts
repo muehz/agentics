@@ -433,10 +433,11 @@ test("negative: digestAsset refuses an unknown kind before reading anything", ()
 test("negative: the recording holds exactly the digest inputs with their raw bytes", () => {
   const root = tempDir();
   const skill =
-    "---\r\nname: a\r\n---\r\n[guide](references/r.md) [run](../../run.sh)\r\n";
+    "---\r\nname: a\r\n---\r\n[guide](references/r.md) [run](scripts/run.sh) [ext](../../ext.sh)\r\n";
   write(root, "skills/a/SKILL.md", skill);
-  write(root, "skills/a/references/r.md", "[again](../../../run.sh)\n");
-  write(root, "run.sh", "raw\r\n");
+  write(root, "skills/a/references/r.md", "[again](../scripts/run.sh)\n");
+  write(root, "skills/a/scripts/run.sh", "raw\r\n");
+  write(root, "ext.sh", "external not hashed\r\n");
   write(root, "skills/a/scripts/x.sh", "not an input\n");
   write(root, ".github/evals/skills/a.md", "bank\n");
   const reads: string[] = [];
@@ -452,9 +453,9 @@ test("negative: the recording holds exactly the digest inputs with their raw byt
   assert.equal(snapshot.digest, computeRootDigest(root, "a"));
   assert.deepEqual([...snapshot.files.keys()].sort(), [
     ".github/evals/skills/a.md",
-    "run.sh",
     "skills/a/SKILL.md",
     "skills/a/references/r.md",
+    "skills/a/scripts/run.sh",
   ]);
   assert.equal(
     Buffer.from(snapshot.files.get("skills/a/SKILL.md")!).toString(),
@@ -462,10 +463,14 @@ test("negative: the recording holds exactly the digest inputs with their raw byt
   );
   assert.equal(
     Buffer.from(snapshot.files.get("skills/a/references/r.md")!).toString(),
-    "[again](../../../run.sh)\n",
+    "[again](../scripts/run.sh)\n",
   );
-  assert.deepEqual(snapshot.files.get("run.sh"), Buffer.from("raw\r\n"));
+  assert.deepEqual(
+    snapshot.files.get("skills/a/scripts/run.sh"),
+    Buffer.from("raw\r\n"),
+  );
   assert.equal(snapshot.files.has("skills/a/scripts/x.sh"), false);
+  assert.equal(snapshot.files.has("ext.sh"), false);
   // One read per input: a second read could see bytes the hash did not.
   assert.deepEqual(reads.sort(), [...snapshot.files.keys()].sort());
 });
@@ -561,12 +566,14 @@ test("the overlay checks snapshot spelling for the target and keeps current sibl
   const current = dirTree(checkout().root);
   const snapshot = oldSnapshot("[other](../beta/SKILL.md)\n");
   const tree = dirTree(snapshot);
-  const capture = (old: Tree) =>
-    digestAsset(overlayFs("skills/alpha/", old, current), "skill", "alpha");
+  const overlay = overlayFs("skills/alpha/", tree, current);
   assert.deepEqual(
-    capture(tree).files.get("skills/beta/SKILL.md"),
+    overlay.readFile("skills/beta/SKILL.md"),
     current.readFile("skills/beta/SKILL.md"),
   );
+  const capture = (old: Tree) =>
+    digestAsset(overlayFs("skills/alpha/", old, current), "skill", "alpha");
+  assert.equal(capture(tree).files.has("skills/beta/SKILL.md"), false);
   for (const [path, alias] of [
     [".", "Skills"],
     ["skills", "Alpha"],
@@ -722,9 +729,15 @@ for (const mode of ["legacy", "paired"]) {
     );
   });
 
-  test(`${mode} requires a distinct staged source for a mixed-case root link even with identical bytes`, async () => {
-    const { sandbox, packet, generated, verify } = await stageMissingPrompt();
-    sandbox.write("Prompt.md", generated);
+  test(`${mode} requires a distinct staged source when a mixed-case root link was selected`, async () => {
+    const { sandbox, packet, generated, current, verify } =
+      await stageMissingPrompt();
+    if (mode === "legacy")
+      current.legacyInputs!.get("happy")!.push("Prompt.md");
+    else
+      current
+        .packets!.get("happy")!
+        .inputs.push({ path: "Prompt.md", role: "shared" });
     assert.equal(
       (await rejection(verify())).message,
       mismatch("with_skill", "happy", "Prompt.md"),
@@ -736,15 +749,10 @@ for (const mode of ["legacy", "paired"]) {
         (await verify()).digest,
         computeRootDigest(sandbox.root, "alpha"),
       );
-      write(packet, "Prompt.md", "changed\n");
-      assert.equal(
-        (await rejection(verify())).message,
-        mismatch("with_skill", "happy", "Prompt.md"),
-      );
     }
   });
 
-  test(`${mode} ignores a generated root prompt but checks nested prompt guidance`, async () => {
+  test(`${mode} ignores a generated root prompt but checks nested owned prompt guidance`, async () => {
     const run = guidanceCycle();
     const { sandbox, config, source } = run;
     const lanes = [lane("with_skill", ".")];
@@ -755,9 +763,9 @@ for (const mode of ["legacy", "paired"]) {
     }
     sandbox.write(
       target,
-      `${sandbox.read(target)}\n[root](../../prompt.md) [dir](../../docs) [nested](../../docs/prompt.md) [missing](../../missing/dir)\n`,
+      `${sandbox.read(target)}\n[root](../../prompt.md) [dir](docs) [nested](docs/prompt.md) [missing](missing/dir)\n`,
     );
-    sandbox.write("docs/prompt.md", "nested\n");
+    sandbox.write("skills/alpha/docs/prompt.md", "nested\n");
     await preparePackets(config, lanes, {
       reader: unusedReader,
       validateManifest: async () => {},
@@ -771,17 +779,15 @@ for (const mode of ["legacy", "paired"]) {
         : null,
     );
     const packet = path.join(config.outputDir, "packets/happy");
-    write(packet, "docs/prompt.md", "changed\n");
+    write(packet, "skills/alpha/docs/prompt.md", "changed\n");
     assert.equal(
       (await rejection(verify())).message,
-      mismatch("with_skill", "happy", "docs/prompt.md"),
+      mismatch("with_skill", "happy", "skills/alpha/docs/prompt.md"),
     );
-    write(packet, "docs/prompt.md", "nested\n");
-    // Even identical generated bytes cannot serve as a staged source.
-    sandbox.write("prompt.md", readFileSync(path.join(packet, "prompt.md")));
+    write(packet, "skills/alpha/docs/prompt.md", "nested\n");
     assert.equal(
-      (await rejection(verify())).message,
-      mismatch("with_skill", "happy", "prompt.md"),
+      (await verify()).digest,
+      computeRootDigest(sandbox.root, "alpha"),
     );
   });
 }
@@ -923,7 +929,7 @@ test("a run without providers records a null provider list", async () => {
   assert.equal(record.providers, null);
 });
 
-test("old_skill follows its own links and uses shared files from the evaluated tree", async () => {
+test("old_skill digests only its own snapshot files while still staging shared files from the evaluated tree", async () => {
   const { sandbox, config, source } = guidanceCycle();
   const old = oldSnapshot(
     "[local](scripts/run.sh) [shared](../beta/shared.md)\n",
@@ -950,25 +956,23 @@ test("old_skill follows its own links and uses shared files from the evaluated t
   });
   const verify = () => verifyPackets(config, lanes, source, noArtifacts);
   const digest = (await verify()).control!.digest;
-  // Only the with_skill packet selected current.md; its injection cannot
-  // make the control digest depend on current.md or on the links it follows.
+  // The control digest depends only on old_skill's owned snapshot files + bank.
   const merged = tempDir();
   for (const rel of [target, local])
     write(merged, rel, readFileSync(path.join(old, rel)));
-  for (const rel of [bank, shared]) write(merged, rel, sandbox.read(rel));
+  write(merged, bank, sandbox.read(bank));
   assert.equal(digest, computeRootDigest(merged, "alpha"));
   const packet = path.join(config.outputDir, control.root, "packets/happy");
+  assert.equal(readFileSync(path.join(packet, shared), "utf8"), "evaluated\n");
   rmSync(path.join(packet, local));
   assert.equal(
     (await rejection(verify())).message,
     mismatch("old_skill", "happy", local),
   );
   write(packet, local, "snapshot\n");
+  // Editing a linked file in another skill does not invalidate old_skill's digest.
   sandbox.write(shared, "changed\n");
-  assert.equal(
-    (await rejection(verify())).message,
-    mismatch("old_skill", "happy", shared),
-  );
+  assert.equal((await verify()).control!.digest, digest);
 });
 
 test("negative: an old_skill control is digested from its snapshot and its packets are checked against it", async () => {

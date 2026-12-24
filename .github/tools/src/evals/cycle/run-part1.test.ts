@@ -438,9 +438,9 @@ test("negative: packet bytes equal digested bytes", async () => {
 
 for (const mode of ["legacy", "paired"]) {
   for (const [change, rel] of [
-    ["add", "scripts/run.sh"],
-    ["remove", "scripts/run.sh"],
-    ["change CRLF to LF", "scripts/run.sh"],
+    ["add", "skills/alpha/scripts/run.sh"],
+    ["remove", "skills/alpha/scripts/run.sh"],
+    ["change CRLF to LF", "skills/alpha/scripts/run.sh"],
     ["remove", "prompt.md"],
     ["overwrite", "prompt.md"],
   ] as const) {

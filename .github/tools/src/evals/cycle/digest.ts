@@ -142,7 +142,7 @@ export function checkPacketAgreement(
         if (want || selected.includes(rel)) throw mismatch(rel);
         continue;
       }
-      // A legacy harness can select a distinct file outside V2 guidance.
+      // A legacy harness can select a distinct file outside V3 guidance.
       if (!want && !guidance) continue;
     }
     if (!want) {
