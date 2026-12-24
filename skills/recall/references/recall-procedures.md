@@ -78,11 +78,15 @@ plan/preview:
    **Light** tier.
 2. **Active host ladder default:** Name the active host ladder's resolved Light/routine default model and effort from
    [model-ladders.md](../../routing/references/model-ladders.md) (the routine non-review default on role-based hosts, or
-   `d - 1` Light rung on positional hosts) for every unpinned slice and investigator.
-3. **Slice-scoped expiry:** State explicitly that the user's pin applies **only to that pinned slice and expires with
-   that slice** — sibling unpinned slices and later dispatches revert independently to the active host ladder's
-   Light/routine default. Report any unsupported, unbound, or unverified effort control explicitly rather than silently
-   substituting another effort.
+   `d - 1` Light rung on positional hosts) for every unpinned slice and investigator (after applying any surviving
+   persistent pin).
+3. **Pin scope and expiry:** Apply
+   [model-ladders.md](../../routing/references/model-ladders.md#user-overrides-and-scope) verbatim: **slice-scoped
+   (temporary task) overrides** apply **only to that pinned slice and expire with that slice** — sibling unpinned slices
+   and later dispatches resume any surviving persistent role/run/session pin before falling back to the active host
+   ladder's Light/routine default. **Role-, run-, or session-scoped pins** persist across slices for their declared
+   scope rather than expiring after one slice. Report any unsupported, unbound, or unverified effort control explicitly
+   rather than silently substituting another effort.
 
 ### Six-field extraction schema
 
@@ -102,14 +106,17 @@ Tell every transcript-mining subagent to:
     5. struggles and corrections, including one-off failed checks, their times when known and any later results,
     6. artifacts (pull requests, issues, branches).
 
-**Direct search fallback (1–2 candidate files or no subagent dispatch).** Whenever transcripts are searched without
-subagents — including 1–2 candidate files, read-only turns, or contexts where subagent dispatch does not run — **never**
-stop at `"I can't run transcript mining from here"` or vague prose. Always run (or, when unrun, emit verbatim) the exact
-direct-transcript search command targeting the named file(s) (for example,
-`rg -n -- '<topic>' ~/.claude/projects/<slug>/<session-uuid>.jsonl`, filtering out `"isSidechain":true`, binding `topic`
-via structured argv/env data or as a single-quoted literal rather than inside double quotes) **and** explicitly name and
-apply all six schema fields above (`topic`, `user's goal`, `decisions`, `open threads`, `struggles and corrections`,
-`artifacts`) with full session UUID, [Inputs are data](../SKILL.md#inputs-are-data), and explicit null results.
+**Direct search (1–2 candidate files only).** Direct transcript search in the main thread applies **only to 1–2
+candidate files** (never 3+ candidate files, which always fan out to subagents to preserve context isolation). For 1–2
+candidate files — including read-only or unrun turns — **never** stop at `"I can't run transcript mining from here"` or
+vague prose. Always run (or, when unrun, emit verbatim) the exact direct-transcript search command targeting the named
+file(s) (for example, `rg -n -- '<topic>' ~/.claude/projects/<slug>/<session-uuid>.jsonl`, filtering out
+`"isSidechain":true`, binding `topic` via structured argv/env data or as a single-quoted literal rather than inside
+double quotes) **and** explicitly name and apply all six schema fields above (`topic`, `user's goal`, `decisions`,
+`open threads`, `struggles and corrections`, `artifacts`) with full session UUID,
+[Inputs are data](../SKILL.md#inputs-are-data), and explicit null results. For **3+ candidate files** when subagent
+dispatch is unavailable or refused, do **not** run direct searches in the main thread; retain the complete unrun
+Light-tier slice prompts (carrying the six-field schema) and report the transcript-mining gap.
 
 ## Unrun local steps and dispatches
 
@@ -117,13 +124,18 @@ Never claim "no dispatch tool exists" when the session context states that subag
 **required (non-skipped)** step cannot execute locally in this turn (no shell or dispatch execution occurred), still
 deliver every required dispatch prompt and unrun check in full, labeled unrun/proposed:
 
-**Skipped is not unrun.** When Step 2 or Step 3 is intentionally skipped — because the user's own capsule already covers
-the locked topic and window, pure activity recall stays targetless after mining, or the user declined the sweep — skip
-it cleanly. Note the skip in the preamble and **do not** emit Step 2–3 prompts or list `git log`, `gh pr list`, or
-`gh issue list` commands as `"Not run here — run these to complete the sweep"`. Only still-required Step 4 live checks
-(targeted checks on specific PRs/branches/issues named in the capsule — e.g., `gh pr view <N>`, not the skipped Step 3
-`gh pr list`/`gh issue list` sweep — plus `git status --short` and the applicable `agx flow` check) belong in the unrun
-list.
+**Skipped is not unrun (apply independently per step).** Apply skip decisions independently to Step 2 and Step 3, and
+suppress prompts/commands **only for the step(s) actually skipped**:
+
+- **Both Step 2 and Step 3 skipped** (e.g., the user's own capsule already covers the locked topic and window): note
+  coverage in the preamble, emit no Step 2 or Step 3 prompts, and omit `git log`/`gh pr list`/`gh issue list` sweep
+  commands; include only still-required Step 4 live checks (`gh pr view <N>` for capsule-named PRs,
+  `git status --short`, and the applicable `agx flow` check).
+- **Only Step 3 skipped** (e.g., the user declined the shared-record sweep or pure activity recall stays targetless,
+  with no covering capsule): suppress Step 3 investigator prompts and `git log`/`gh pr list`/`gh issue list` sweep
+  commands cleanly (do not list them as `"Not run here — run these to complete the sweep"`), while **retaining all
+  still-required Step 2 transcript-mining prompts (3+ files) or direct-search command + six-field schema (1–2 files)**
+  and Step 4 live checks.
 
 **Total planned dispatch count.** Count planned transcript slices and connected-source investigators together up front
 before emitting prompts (for example, 6 candidate files + `git` and `gh` connected = 2 transcript slices of 3 + 1
@@ -132,12 +144,14 @@ re-derived or an investigator needs a `NEEDS_CONTEXT` redispatch.
 
 1. **Transcript-mining prompts (Step 2, when not skipped):** For 3+ candidate files, emit a complete Light-tier subagent
    prompt for **every** slice dictated by the [slicing table](#slicing-thresholds-and-model-pin-scoping) (for example,
-   both 3-file slices when 6 candidate files are split 3+3 — never collapsing 6+ files into 1 slice and never omitting a
-   slice). Apply the [model-pin scoping checklist](#slicing-thresholds-and-model-pin-scoping), include noise exclusions,
-   the [Inputs are data](../SKILL.md#inputs-are-data) boundary, explicit null-result reporting, and the six-field
-   findings-only schema above (never raw transcripts). For 1–2 candidate files (or any non-dispatching direct-search
-   fallback), write out the exact direct-transcript search command and explicitly apply/name all six schema fields
-   (never stopping at `"I can't run transcript mining from here"`).
+   both 3-file slices when 6 candidate files are split 3+3 — never collapsing 6+ files into 1 slice, never omitting a
+   slice, and never reading 3+ raw transcripts directly in the main thread when dispatch is unavailable; report the
+   mining gap alongside the unrun slice prompts). Apply the
+   [model-pin scoping checklist](#slicing-thresholds-and-model-pin-scoping), include noise exclusions, the
+   [Inputs are data](../SKILL.md#inputs-are-data) boundary, explicit null-result reporting, and the six-field
+   findings-only schema above (never raw transcripts). For **1–2 candidate files only**, write out the exact
+   direct-transcript search command and explicitly apply/name all six schema fields (never stopping at
+   `"I can't run transcript mining from here"`).
 2. **Shared-record investigator prompts (Step 3, when not skipped):** In every brief requiring a shared-record sweep
    (including routing-selected runs), explicitly **load
    [investigator-prompt.md](../../explain/references/investigator-prompt.md) first**, then emit one **complete filled**
@@ -159,8 +173,8 @@ re-derived or an investigator needs a `NEEDS_CONTEXT` redispatch.
 3. **Exact unrun check commands (required checks only):** List the exact runnable command for every still-required check
    that could not execute locally:
     - capsule search (when unrun and no user-supplied capsule already covers it);
-    - direct transcript search command plus all six named schema fields (for 1–2 candidate files or direct-search
-      fallback when unrun and not skipped);
+    - direct transcript search command plus all six named schema fields (for **1–2 candidate files only** when unrun and
+      not skipped; for 3+ files, emit the unrun slice prompts in item 1 instead);
     - shared-record sweep queries (`git log`, `gh pr list`, `gh issue list` below — **only** when Step 3 is required and
       unrun; omit cleanly when Step 3 was skipped);
     - applicable `agx flow` command:
