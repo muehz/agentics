@@ -93,11 +93,12 @@ Explore organically, not by rigid heuristics. Note where you feel friction:
 
 When refactoring a real diff or existing code:
 
-- Once a target scope directory is named or chosen, immediately analyze the modules inside it and present concrete
-  module-level candidates (Files, Problem, Solution, Benefits, and the pick question) in that same turn from available
-  facts/context—**never say `"I won't present candidates"`**, **never present the whole directory as one vague
-  candidate**, and **never tell the user to run shell commands and paste output or rerun `/agentics:deepen` in another
-  session**.
+- On the **refactor path**, once a target scope directory is named or chosen, immediately analyze the modules inside it
+  in that same turn from available facts/context: present concrete module-level candidates (Files, Problem, Solution,
+  Benefits, and the pick question) when qualifying shallow-module opportunities exist, or preserve Step 2's plain
+  no-candidates exit when none fail the deletion test. **Never** say `"I won't present candidates"`, **never** present
+  the whole directory as one vague candidate, and **never** tell the user to run shell commands and paste output or
+  rerun `/agentics:deepen` in another session.
 - Read the principles index first per [principles-check.md](../../routing/references/contracts/principles-check.md), and
   read any shortlisted principle leaf **in full** before citing it or applying its self-test questions against the code
   or diff.

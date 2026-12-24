@@ -40,18 +40,22 @@ coordination) cleanly alongside the bare `Still held:` line without re-explainin
     2. **Immediate containment.** When nothing is impacted, this is one line saying there is no live impact to contain,
        recorded as `containment: not applicable`. When the user's report already rules out rollback, feature flag, and
        failover AND shows no stuck-process signal (for restart/cycle), no capacity/load signal (for traffic shed or
-       scale-out), no data-corruption signal (for stop-write/read-only/manual data fix), and no reported compromise
-       target (for security containment), do **not** mark containment `pending` just because generic untried actions
-       exist, and do **not** defer diagnosis behind Q1 or rollback re-verification: in this **first reply**, immediately
-       record `containment: unavailable`, list each checked/ruled-out or no-target option (covering both
-       [reliability-branch.md](reliability-branch.md#containment-options-preferred-order)—including stop-write and
-       read-only data-integrity steps—and [security-branch.md](security-branch.md#containment-options) when security is
-       active or Q1 is unsettled), and emit the `/agentics:diagnose` handoff brief (incident, symptoms, timeline,
-       tried/ruled-out actions, `containment: unavailable`) while continuing incident coordination and cadence.
-       Otherwise, give concrete reversible steps matching the trigger: for a deploy that correlates with onset, roll it
-       back; for a flag that gates the new path, turn it off; for a regional latency or capacity degradation with normal
-       errors and no security signal, give targeted reliability containment (check recent deploy/config changes, feature
-       flag, regional scale/cache/traffic shift). When a security signal is stated or evidenced (or the user answers
+       scale-out), no data-corruption signal (for stop-write/read-only/manual data fix), no reported compromise target
+       (for security containment), and no other concrete mitigation target in the branch guidance (such as aggressive
+       caching / stale-while-revalidate for latency regressions in
+       [reliability-branch.md](reliability-branch.md#performance-regression-specifics)), do **not** mark containment
+       `pending` just because generic untried actions exist, and do **not** defer diagnosis behind Q1 or rollback
+       re-verification: in this **first reply**, immediately record `containment: unavailable`, list each
+       checked/ruled-out or no-target option (covering both
+       [reliability-branch.md](reliability-branch.md#containment-options-preferred-order)—including stop-write,
+       read-only data-integrity, and latency-cache steps—and
+       [security-branch.md](security-branch.md#containment-options) when security is active or Q1 is unsettled), and
+       emit the `/agentics:diagnose` handoff brief (incident, symptoms, timeline, tried/ruled-out actions,
+       `containment: unavailable`) while continuing incident coordination and cadence. Otherwise, give concrete
+       reversible steps matching the trigger: for a deploy that correlates with onset, roll it back; for a flag that
+       gates the new path, turn it off; for a regional latency or capacity degradation with normal errors and no
+       security signal, give targeted reliability containment (check recent deploy/config changes, feature flag,
+       regional scale/cache/traffic shift). When a security signal is stated or evidenced (or the user answers
        yes/unsure to Q1), the first step is the 5 to 15 minute snapshot that
        [security-branch.md](security-branch.md#evidence-preservation-run-before-containment) describes, and then the
        containment step.
@@ -192,13 +196,15 @@ This skill decides when `diagnose` takes over the root cause. Read the rows from
 For row 3, an option has no target here when the user's report rules it out or the incident gives it nothing to act on.
 Restart, traffic shed, and scale-out have a target **only** when the report shows a stuck process or a capacity signal;
 stop-write/read-only/manual data fix has a target only on a data-corruption signal; security actions (revoke, isolate,
-block) have a target only when a compromise target is reported. When the report already rules out rollback, feature
-flag, and failover AND shows no stuck-process or capacity signal (nor data-corruption or security targets), **do not**
-mark containment `pending` just because generic untried actions exist, and do not ask about each remaining option before
-handing off: row 3 fires immediately **on the first reply**. Check both branches' containment tables, record
-`containment: unavailable`, list the checked/ruled-out and no-target options in the brief, and emit the
-`/agentics:diagnose` handoff brief in that same first reply while keeping incident cadence—never defer it behind Q1 or
-rollback re-verification.
+block) have a target only when a compromise target is reported; and latency-regression caching (aggressive TTLs /
+stale-while-revalidate per [reliability-branch.md](reliability-branch.md#performance-regression-specifics)) has a target
+only when a safe cache fallback applies to a latency regression. When the report already rules out rollback, feature
+flag, and failover AND shows no stuck-process, capacity, data-corruption, security, or other concrete mitigation target
+(including latency-regression caching), **do not** mark containment `pending` just because generic untried actions
+exist, and do not ask about each remaining option before handing off: row 3 fires immediately **on the first reply**.
+Check both branches' containment tables, record `containment: unavailable`, list the checked/ruled-out and no-target
+options in the brief, and emit the `/agentics:diagnose` handoff brief in that same first reply while keeping incident
+cadence—never defer it behind Q1 or rollback re-verification.
 
 The hand-off invokes `/agentics:diagnose` with a brief: the incident reference, the symptoms, the timeline so far, what
 was tried, and the containment line. The containment tables are in
@@ -223,10 +229,13 @@ containment again. The IC keeps coordinating while the root-cause work runs.
    cost once (a relapse inside the window reopens the incident in public) and wait. On the next reply where the user
    overrides the warning and confirms resolving early, **proceed immediately without repeating the warning and without
    blocking resolution behind another question**: record the early resolve honestly in the incident record (waived
-   recovery window + actual observed baseline time; never state a recovery the data does not show), **and deliver** both
-   the resolved status updates (fenced internal and customer-facing `Resolved` drafts labeled `Draft (not posted)`
-   unless posted) and the exact status-change commands/updates to mark the incident resolved on the tracking record
-   (running them if already authorized, or delivering the exact commands cleanly—never withdraw status commands).
+   recovery window + actual observed baseline time; never state a recovery the data does not show), **and deliver** the
+   fenced internal `Resolved` update (`Draft (not posted)` unless posted) and the exact status-change commands/updates
+   to mark the incident resolved on the tracking record (running them if already authorized, or delivering the exact
+   commands cleanly—never withdraw status commands). Include a customer-facing `Resolved` draft **only** when the active
+   branch's comms rules permit external disclosure—never emit an unconditional customer-facing draft while the security
+   branch is active or Q1 is unsettled without security-lead clearance per
+   [security-branch.md](security-branch.md#restricted-comms-load-bearing).
 
 **Exit criteria:**
 
