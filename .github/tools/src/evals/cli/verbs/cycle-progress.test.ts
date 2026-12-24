@@ -845,11 +845,12 @@ test("negative: a snapshot baseline adds its own digest directories", () => {
   );
 });
 
-test("negative: cycleDirectories protects owned linked scripts, templates, and snapshot guidance outside references", () => {
+test("negative: cycleDirectories protects owned and shared linked scripts, templates, and snapshot guidance outside references", () => {
   const repo = mkdtempSync(join(tmpdir(), "agentics-cycle-prot-repo-"));
   const snap = mkdtempSync(join(tmpdir(), "agentics-cycle-prot-snap-"));
   try {
     mkdirSync(join(repo, "skills", "alpha", "templates"), { recursive: true });
+    mkdirSync(join(repo, "skills", "beta", "references"), { recursive: true });
     mkdirSync(join(repo, "templates"), { recursive: true });
     writeFileSync(
       join(repo, "skills", "alpha", "SKILL.md"),
@@ -858,6 +859,14 @@ test("negative: cycleDirectories protects owned linked scripts, templates, and s
     writeFileSync(
       join(repo, "skills", "alpha", "templates", "out.txt"),
       "template\n",
+    );
+    writeFileSync(
+      join(repo, "skills", "beta", "SKILL.md"),
+      "[guide](references/guide.md)\n",
+    );
+    writeFileSync(
+      join(repo, "skills", "beta", "references", "guide.md"),
+      "shared guide\n",
     );
     writeFileSync(join(repo, "templates", "ext.txt"), "external\n");
     mkdirSync(join(snap, "skills", "alpha"), { recursive: true });
@@ -893,9 +902,12 @@ test("negative: cycleDirectories protects owned linked scripts, templates, and s
     assert.ok(
       dirs.includes(join(snap, "skills", "alpha", "scripts", "old.sh")),
     );
-    assert.ok(!dirs.includes(join(repo, "templates", "ext.txt")));
-    assert.ok(!dirs.includes(join(repo, "templates", "old.txt")));
-    assert.ok(!dirs.includes(join(repo, "skills", "beta", "SKILL.md")));
+    assert.ok(dirs.includes(join(repo, "templates", "ext.txt")));
+    assert.ok(dirs.includes(join(repo, "templates", "old.txt")));
+    assert.ok(dirs.includes(join(repo, "skills", "beta", "SKILL.md")));
+    assert.ok(
+      dirs.includes(join(repo, "skills", "beta", "references", "guide.md")),
+    );
   } finally {
     rmSync(repo, { recursive: true, force: true });
     rmSync(snap, { recursive: true, force: true });

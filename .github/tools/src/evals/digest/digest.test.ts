@@ -788,7 +788,7 @@ test("a skill's declared subject input is protected before the file exists", (t)
   );
 });
 
-test("negative: cross-skill and external links do not affect the digest or protected paths", (t) => {
+test("negative: cross-skill and external links do not affect the digest while remaining protected from progress writes", (t) => {
   const sandbox = createSandbox();
   t.after(() => sandbox.dispose());
   sandbox.write(
@@ -810,11 +810,12 @@ test("negative: cross-skill and external links do not affect the digest or prote
   const before = computeRootDigest(sandbox.root, "a");
   const protectedRepo = digestProtectedPaths(sandbox.root, "a").repo;
   assert.ok(protectedRepo.includes("skills/a/scripts/run.sh"));
-  assert.ok(!protectedRepo.includes("skills/b/SKILL.md"));
+  assert.ok(protectedRepo.includes("skills/b/SKILL.md"));
+  assert.ok(protectedRepo.includes("skills/b/references/leaf.md"));
   assert.ok(
-    !protectedRepo.includes("skills/routing/references/contracts/gates.md"),
+    protectedRepo.includes("skills/routing/references/contracts/gates.md"),
   );
-  assert.ok(!protectedRepo.includes("templates/shared.txt"));
+  assert.ok(protectedRepo.includes("templates/shared.txt"));
 
   // Editing or removing linked files owned by another skill or outside skills/a/
   // must leave skills/a's digest completely unchanged.

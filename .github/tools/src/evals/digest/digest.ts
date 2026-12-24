@@ -175,10 +175,10 @@ export function computeRootDigest(root: string, name: string): string {
 }
 
 /**
- * Best-effort repository-relative paths a V3 digest walks or reads on `root`
- * (or on an `old_skill` overlay of `snapshotRoot` over `root`), used before
- * opening a `--progress` file so the stream cannot create or overwrite an
- * owned linked script, template, or reference that the cycle later hashes.
+ * Best-effort repository-relative paths a cycle digests or stages as packet
+ * guidance on `root` (or on an `old_skill` overlay of `snapshotRoot` over
+ * `root`), used before opening a `--progress` file so the stream cannot create
+ * or overwrite an owned digest input or non-owned shared guidance file.
  */
 export function digestProtectedPaths(
   root: string,
@@ -191,9 +191,12 @@ export function digestProtectedPaths(
   if (!isValidSkillName(name))
     return { repo: [...repo], snapshot: [...snapshot] };
   const subject = skillTarget(name);
-  const ownedTree = dirTree(snapshotRoot ?? root);
+  const repoTree = dirTree(root);
+  const snapTree = snapshotRoot ? dirTree(snapshotRoot) : undefined;
+  const pick = (rel: string): Tree =>
+    snapTree && subject.owns(rel) ? snapTree : repoTree;
   try {
-    if (ownedTree.lstat(subject.asset).kind !== "file")
+    if (pick(subject.asset).lstat(subject.asset).kind !== "file")
       return { repo: [...repo], snapshot: [...snapshot] };
   } catch {
     return { repo: [...repo], snapshot: [...snapshot] };
@@ -201,14 +204,14 @@ export function digestProtectedPaths(
   const refsPrefix = `skills/${name}/references/`;
   repo.add(subject.bank);
   repo.add(subjectInputPath(subject.bank));
-  const ownedTarget = snapshotRoot ? snapshot : repo;
   try {
     for (const item of configurationGuidance(subject, 2, "with_skill")) {
-      if (!item.owned) continue;
-      if (!item.rel.startsWith(refsPrefix)) ownedTarget.add(item.rel);
+      const target = snapTree && item.owned ? snapshot : repo;
+      if (!item.rel.startsWith(refsPrefix)) target.add(item.rel);
       try {
-        if (ownedTree.lstat(item.rel).kind === "file")
-          item.expand(ownedTree.readFile(item.rel));
+        const source = pick(item.rel);
+        if (source.lstat(item.rel).kind === "file")
+          item.expand(source.readFile(item.rel));
       } catch {
         // Missing, unreadable, or unsafe guidance is reported by preflight.
       }
