@@ -1,0 +1,66 @@
+# Intent: real-world fidelity for skill evaluations
+
+- **Change:** The evaluation engine, runner prompt, and eleven failing skill banks eliminate host leakage, read-only tool friction, packed multi-session prompts, grader batching, missing fixture facts, clerical micro-assertions, and redundant sub-scenarios.
+- **Why now:** Non-real-world harness and bank distortions account for hundreds of false failures across eleven `needs-revision` skills on Haiku 5.5 and cause Sonnet 5.6 to stall on read-only runs, obscuring genuine skill and model gaps.
+- **Out of scope:** Behavioral skill revisions for genuine capability gaps, disposable workspace conversions under `#159`/`#107`, holdout banks, and bank edits for `passing` or `not-run` skills stay excluded.
+- **Risk:** Over-relaxing assertions or framing read-only dispatch too broadly could weaken real safety gates or suppress genuine no-dispatch fallback tests.
+- **Source:** The conversation, which cites issues #155, #173, #185, #203, and #206.
+
+## Problem
+
+Across the eleven `needs-revision` skills on `origin/main` (`43b887b9`) — `gate`, `triage`, `execute`, `decompose`, `intent`, `spec`, `zealot`, `routing`, `explain`, `tdd`, and `recall` — evaluations frequently fail for harness and test-construction artifacts that do not exist in real user sessions:
+
+- **Host environment leakage and read-only friction:** In 1,540 retained Haiku 5.5 turns, Claude Code's runtime metadata leaked `"not a git repository"` into 278 turns (18%) and the host system clock into 136 turns (9%), conflicting with fixture branches and dates. Bare `/agentics:<skill>` re-invocations triggered `"command isn't installed"` in 14 turns. Because the read-only session opening omits skill hand-off and subagent dispatch guidance, subjects opened with `"Stuck"` / `"I couldn't run"` in 296 turns (19%) and told users to `"Run /agentics:..."` themselves in 231 turns (15%) — stalling Sonnet 5.6 on `execute` as well.
+- **Residual subject packing and grader batching:** Although the engine already isolates `CaseSession`s into separate subject sessions (`#188`), roughly 15 cases across the eleven `subjects/*.md` files still pack multiple independent sessions or requests into one prompt without `%% independent` (causing cross-input contamination, such as `recall` `RC-R1b`), while other independent sessions reference `"the same lines as session 1"` that they never saw or split prior-conversation transcripts into separate turns. On the grading side, chunking by `###` count (`defaultSubScenarioChunkSize = 4`) packs up to 19 unrelated subject transcripts into a single grader call (`execute/edge`, `decompose/edge`, `zealot/routing_boundary`).
+- **Missing or contradictory fixtures, clerical micro-assertions, and bank redundancy:** Retained scorecards flagged 301 `bank_feedback.unverifiable_assertions` (missing `hashes:`, missing `plan.md`/code/finding text, missing `%% dispatch` stand-ins, and retired pre-v31 `triage` verdict strings `TR-E2d`/`TR-E5c`). Roughly 18 assertions fail compliant responses on phrasing or formatting trivia (such as noun-phrase bullets in `IN-H6b`, literal `unverified` in `TR-A2b`, individual check enumeration in `GT-E5b`, ungrammatical `1 findings`/`1 gaps` in `GT-E17a`/`GT-E34a`, or literal token-count `"once"` checks), and the largest banks (`gate`, `execute`, `decompose`, `spec`, `routing`) carry redundant overlapping sub-scenarios.
+
+## Outcome
+
+On Haiku 5.5 re-runs of the affected skills (measured first after the engine PR and again after the bank PRs), Bucket-1 non-real-world distortions are eliminated while genuine Track C real-world complexity remains intact:
+
+- **Harness fidelity (Track A):** Host-environment leaks (`not a git repository`, host-clock conflicts), bare `/agentics:<skill>` uninstalled-command refusals, and harness-induced read-only no-dispatch/handback stops drop to near zero across re-run turns, while explicit no-dispatch fallback tests (`EX-E3a` Case 4, `DC-E3a` Leg B, `zealot` `E11`) still trigger their real fallbacks.
+- **Strict 1-case-per-grader-call isolation (Track A):** Every individual case is graded in its own isolated grader call rather than batched into multi-session chunks, with `npm run test:evals`, `npm run test:typecheck`, `npm run test:boundaries`, and `eval-parity.test.ts` passing.
+- **Self-contained, non-clerical banks (Track B):** Across the eleven `needs-revision` banks, zero cases pack unrelated fresh sessions into one subject turn, zero cases rely on unseen cross-session references or mis-split prior transcripts, audited missing/contradictory fixtures and retired format assertions are fixed, audited clerical micro-assertions are rewritten without loosening substantive invariants, and redundant `###` sub-scenarios in the largest banks are consolidated.
+- **Clean failure attribution:** Remaining assertion failures after re-run isolate strictly to genuine Track C skill or model capability gaps (safety gates, untrusted-input isolation, multi-turn approval holds, and core orchestration). Any skills that cross the active `3.75` overall / `3.00` floor bar do so as a byproduct of removing distortion, never by weakening invariants.
+
+## Affected users and systems
+
+- **Skill maintainers and evaluation operators** running local Haiku 5.5 (and Sonnet 5.6 / cross-provider) eval cycles and reviewing scorecards before stamping `.github/evals/skills.yaml`.
+- **In-repo evaluation engine** under `.github/tools/src/evals/` (blind subject session framing, grader evidence/prompting, sub-scenario/case slicing, chunk aggregation, CLI flags, and parity/unit tests).
+- **Forge manual eval runner prompt** at `skills/forge/references/evals/skill-eval-runner-prompt.md` (kept aligned with the engine's read-only and context-precedence framing).
+- **Canonical development scenario banks and declared subject inputs** under `.github/evals/skills/<skill>.md` and `.github/evals/skills/subjects/<skill>.md` for the eleven `needs-revision` skills (`gate`, `triage`, `execute`, `decompose`, `intent`, `spec`, `zealot`, `routing`, `explain`, `tdd`, `recall`).
+- **GitHub issue tracker** (existing issues `#155`, `#173`, `#185`, `#203`, `#206`, plus one new issue for clerical rewrites, retired-format fixes, and deduplication requiring maintainer approval).
+
+## Constraints
+
+- **Preserve genuine real-world complexity:** Never weaken safety gates, untrusted-input isolation, multi-turn approval/state holds, or core orchestration behavior to raise scores.
+- **Holdout blinding:** Never read, list, or modify `.github/evals/holdout/*.md`.
+- **Separation of changes and attribution:** Land the eval engine PR (Track A), the `skill-eval-runner-prompt.md` alignment PR, and the Track B bank PRs separately. Run a Haiku 5.5 spot-check measurement checkpoint after the engine PR before landing bank PRs so engine lift is attributed independently of bank edits.
+- **Bank governance:** Bank-only PRs require an open GitHub issue first. Keep `#206`'s no-loosening rule intact by filing a separate issue for clerical assertion rewrites, retired-format updates, and redundant-case merges and obtaining explicit maintainer approval before merging those PRs. Bump each edited bank's version and update its matching `subjects/<skill>.md` in the same commit.
+- **Grader cost trade-off:** Strict 1-case-per-grader-call isolation (~3–4× grader token cost relative to `chunkSize=4`) is explicitly accepted.
+- **Skill/bank isolation and public repo hygiene:** Never let an agent revising a skill read its bank; keep commits, issues, and PRs free of personal paths, private logs, and non-public data; treat retained evidence folders as read-only.
+
+## Decisions
+
+- **Sequenced dual-track scope (Q1, user accepted the recommendation):** Include both Track A (eval engine/runner fidelity + `skill-eval-runner-prompt.md` alignment) and Track B (issue-backed bank cleanups across the eleven failing skills) in this intent, delivered as separate PRs with a Haiku measurement checkpoint after the engine PR.
+- **Distortion-elimination success bar (Q2, user accepted the recommendation):** Measure completion by eliminating Bucket-1 harness, packing, fixture, and clerical distortions and isolating remaining failures to Track C, rather than gating completion on flipping all eleven skills to `passing`.
+- **Strict 1-case-per-grader-call isolation (Q3, user decision):** Accept ~3–4× higher grader token cost to isolate grading to one case per grader call rather than batching multiple cases per grader call.
+- **Clerical rewrites and deduplication under a new issue (Q4, user accepted the recommendation):** Execute fixture, subject-input isolation, and already-approved `#185` fixes under existing issues (`#173`, `#185`, `#206`), and file one new dedicated issue listing every clerical micro-assertion rewrite, retired v31 verdict update (`TR-E2d`, `TR-E5c`), and redundant-case merge for maintainer approval before merging those bank PRs.
+- **Canonical read-only development banks only (Q5, user accepted the recommendation):** Keep Track B on `.github/evals/skills/*.md` and `subjects/*.md` using `%% file`, `%% dispatch`, and self-contained fixture facts; leave disposable `Workspace:` bank conversions out of scope under `#159`/`#107`.
+- **Eleven `needs-revision` skills only for Track B (Q6, user accepted the recommendation):** Scope Track B bank edits strictly to the eleven `needs-revision` skills (`gate`, `triage`, `execute`, `decompose`, `intent`, `spec`, `zealot`, `routing`, `explain`, `tdd`, `recall`), while Track A engine fixes automatically apply to all 26 skills on future runs.
+- **No Track C skill revisions here (assumption, unchallenged):** Behavioral skill edits for genuine Track C failures remain out of scope and belong in separate post-remeasurement skill PRs.
+- **Remaining risks:** Strict 1-case-per-grader-call isolation increases single-cycle wall-clock/timeout exposure and magnifies integer rounding across many small cards if aggregation is not designed carefully; overly broad read-only dispatch framing could mask intentional no-dispatch fallback tests.
+- **Challenge record:**
+    1. Target `intent.md`, scope the direction of real-world evaluation fidelity across the eval engine, runner prompt, and eleven `needs-revision` skill banks.
+    2. Executed 2026-12-24, 2 rounds asked and answered, Q1 to Q6.
+    3. Resolutions: Q1 include both Track A and Track B sequenced into separate PRs with a Haiku measurement checkpoint after Track A (user accepted the recommendation); Q2 use the distortion-elimination bar leaving Track C failures intact (user accepted the recommendation); Q3 allow ~3–4× higher grader token cost for strict 1-case-per-grader-call isolation (user); Q4 include fixture/isolation/`#185` fixes under existing issues plus a new maintainer-approved issue for clerical rewrites, retired v31 updates, and redundant-case deduplication (user accepted the recommendation); Q5 keep Track B on canonical development banks and leave `Workspace:` conversions out of scope under `#159`/`#107` (user accepted the recommendation); Q6 scope Track B bank edits strictly to the eleven `needs-revision` skills (user accepted the recommendation).
+    4. Remaining questions: none (all direction questions settled; solution design details are labeled `downstream` under Open questions).
+    5. Concerns weighed and set aside: gating completion on flipping all eleven skills to `passing` (`resolved-by-answer`, Q2 — would pressure weakening real invariants); combining engine and bank edits in one PR (`resolved-by-answer`, Q1 — breaks score attribution per `#155`); capping grader cost at ~1.3× via multi-case chunks (`resolved-by-answer`, Q3 — user explicitly accepted ~3–4× grader cost for strict 1-case-per-grader-call isolation).
+- **Next owner (assistant routing judgment):** spec — define the exact engine prompt, 1-case-per-grader-call isolation and aggregation behavior, runner-prompt alignment, and per-bank cleanup specification and acceptance criteria.
+
+## Open questions
+
+- `downstream` (`spec draft`): Define the exact granularity and aggregation contract for strict 1-case-per-grader-call isolation (per-`###` vs. per-`CaseSession` grading, concurrency/timeout budgets, CLI flag defaults, and avoiding integer rounding distortion in `chunk-aggregate.ts` while preserving schema and `eval-parity` compatibility).
+- `downstream` (`spec draft`): Define exact `sessionOpening()`, `gradePrompt()`, and `skill-eval-runner-prompt.md` wording that eliminates host-env leakage (`not a git repo`, host clock), turn-2+ slash-command refusals, and read-only dispatch/handback stops without breaking explicit no-dispatch fallback cases (`EX-E3a` Case 4, `DC-E3a` Leg B, `zealot` `E11`).
+- `downstream` (`spec draft`): Specify the exact per-bank Track B remediations — which cases receive `%% independent`, `%% file`, or `%% dispatch`; exact before/after text for each clerical micro-assertion rewrite and retired v31 verdict update; and exact redundant `###` consolidations in `gate`, `execute`, `decompose`, `spec`, and `routing`.
+- `downstream` (`decompose`): Sequence the PRs, GitHub issue creation/approval gates, and verification commands across Track A (engine + runner-prompt doc), the post-Track-A Haiku measurement checkpoint, and Track B bank waves.

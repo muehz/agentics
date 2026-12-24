@@ -1,0 +1,5 @@
+ts	session	phase	event	target	status	why	evidence	next
+2026-12-24T20:28:15Z	-	intent	create	intent.md	ok	Eliminate non-real-world eval harness, packing, fixture, and clerical distortions across the 11 failing skill evals	intent.md	intent record the challenge result
+2026-12-24T20:28:15Z	-	intent	challenge	intent.md	ok	2 rounds Q1-Q6 settled dual-track scope, distortion-elimination bar, 1-case-per-grader-call isolation, clerical/dedup issue boundary, canonical bank scope, and 11-skill roster	intent.md	intent ask for approval
+2026-12-24T20:30:31Z	-	intent	approve	intent.md	ok	direction approved after challenge Q1-Q6	text=02d37b7ea33944c780fd1ffc094d2e58c149491d751197be7e0d2b8c09d2ff82	spec define the solution
+2026-12-24T20:30:32Z	-	intent	bind	chore/eval-real-world-fidelity	ok	bound chore/eval-real-world-fidelity to this flow	none	spec define the solution
