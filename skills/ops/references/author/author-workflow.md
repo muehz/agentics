@@ -13,9 +13,11 @@ what the draft contains.
 A section the user asks for that the template lacks, such as detection, goes in as an extra section after Steps.
 
 **Source attribution across all edits.** Keep requester-stated timings, SLAs, or test claims explicitly attributed
-(e.g., `reported by requester; not a drill result`) and keep `Last tested: not yet tested; ...` unless the user gives a
-real drill date. **Never drop requester or untested attribution across follow-up edits** when revising, tightening, or
-updating runbook bullets, steps, or escalation tables.
+(e.g., `reported by requester; not a drill result`). Preserve an existing runbook's valid `Last tested` date during
+edits, update `Last tested` only when a drill completed in this session or when the user gives their team's real drill
+date (per [Status honesty](../../SKILL.md#status-honesty)), and apply `Last tested: not yet tested; ...` as the default
+for new, untested runbooks. **Never drop requester or untested attribution across follow-up edits** when revising,
+tightening, or updating runbook bullets, steps, or escalation tables.
 
 **Question format.** Format every numbered ❓ question with number and title in **separate** bold spans
 (`❓ **Q1** - **Title**:`, NEVER `❓ **Q1 - Title:**`), always followed by a `➡️` recommendation line.

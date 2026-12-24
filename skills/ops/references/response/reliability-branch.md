@@ -29,9 +29,12 @@ Run reversible mitigations first. Run an irreversible one only with explicit IC 
 
 **When containment is `unavailable`:** Traffic shed and scale up/out have a target only on a capacity/load signal;
 restart/cycle has a target only on a stuck-process signal; manual data fix / stop-write / read-only have a target only
-on a data-corruption signal. When the report already rules out deploy rollback, feature flag, and failover AND shows no
-stuck-process, capacity, or data-corruption signal, do **not** mark containment `pending` for generic untried rows—Phase
-4 row 3 fires immediately on the first reply (`containment: unavailable` + `/agentics:diagnose` handoff brief).
+on a data-corruption signal; and aggressive caching / stale-while-revalidate
+([Performance-regression specifics](#performance-regression-specifics)) has a target only when a safe cache fallback
+applies to a latency regression. When the report already rules out deploy rollback, feature flag, and failover AND shows
+no stuck-process, capacity, data-corruption, or other concrete mitigation target (including latency-regression caching),
+do **not** mark containment `pending` for generic untried rows—Phase 4 row 3 fires immediately on the first reply
+(`containment: unavailable` + `/agentics:diagnose` handoff brief).
 
 ## Rollback playbook
 
