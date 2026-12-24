@@ -1,7 +1,15 @@
 # Contributing to Agentics
 
-This guide is for **people** contributing to this repository. It covers what lives here, how to set up locally, what to
-run before opening a pull request, and how changes are versioned and described.
+> [!IMPORTANT]
+>
+> **Agentics is currently closed to outside contributions** while the project settles. Please do not open pull requests;
+> they will be closed without being merged. This page will be updated when contributions open.
+>
+> You can still open an issue to ask a question or report a bug. Report vulnerabilities privately, as described in
+> [SECURITY.md](SECURITY.md).
+
+This guide describes how work is done in this repository. It covers what lives here, how to set up locally, what to run
+before opening a pull request, and how changes are versioned and described.
 
 [`AGENTS.md`](AGENTS.md) is a different document with a different audience. It orients **AI coding assistants** working
 in this checkout: the commands, where each kind of change is documented, and the facts they cannot find by reading the
