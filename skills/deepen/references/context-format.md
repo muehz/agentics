@@ -38,16 +38,24 @@
   synonyms into its `_Avoid_` list and remove or update any superseded entry). Keep **zero mutual `_Avoid_` bans between
   legitimately distinct sibling terms**—`_Avoid_` is strictly for retired aliases of the same concept (never ban A in
   B's entry while banning B in A's entry).
-- **Never write an overloaded noun before splitting it.** When a user uses one domain noun for two distinct concepts
-  (for example, both a customer-facing document and a retry/delivery attempt), challenge it with a blockquoted `❓`/`➡️`
-  split question first—never silently write the overloaded relationship or field into the glossary before the split
-  settles. When the user resolves the split or ambiguity on a follow-up turn, deliver the **exact final entry text**
-  (writing it if writable, or giving the exact diff/replacement snippet if read-only) immediately **before** any
-  follow-up question. **Never claim `"Recorded"` or `"Updated"` unless a file was actually written.**
-- **Never invent unsourced meanings.** When drafting an undefined term with no definition in the user's literal words or
-  an inspected source, write `(draft — to confirm) meaning pending: <user's question/context>` rather than inventing
-  generic candidate meanings to write or recommend, and **name only sources actually inspected** (never cite `"code"` on
-  a language-only turn where code was not read).
+- **Never write or design around an overloaded noun before splitting it.** When a user uses one domain noun for two
+  distinct concepts (for example, both a customer-facing document and a retry/delivery attempt), **explicitly flag the
+  overload first**, name both distinct concepts, and make that turn's blockquoted `❓`/`➡️` question directly ask the
+  user to **confirm or choose the split** and canonical names between the two concepts—**never merely mention the
+  overload in prose, settle the split yourself, and move on to an unrelated design or storage question**, and never
+  design interfaces/fields around an overloaded noun or silently write the overloaded relationship into the glossary
+  before the split settles. When the user resolves the split or ambiguity on a follow-up turn, deliver the **exact final
+  entry text** (writing it if writable, or giving the exact diff/replacement snippet if read-only) immediately
+  **before** any follow-up question (keeping `(draft — to confirm)` inline if unconfirmed). **Never claim `"Recorded"`
+  or `"Updated"` unless a file was actually written.**
+- **Write a concrete single-sentence draft definition with inline `(draft — to confirm)`.** Every proposed draft
+  glossary entry line MUST carry the explicit **`(draft — to confirm)` marker inline on the entry line itself** (for
+  example, `**Term**: <concrete single-sentence definition of what the concept IS> (draft — to confirm).`), grounded in
+  the user's literal wording and any inspected glossary or context—**never drop the `(draft — to confirm)` tag** when
+  writing a concrete definition or move it only into surrounding prose, and **never write a placeholder** like
+  `"meaning pending"`, `"no definition yet"`, `"TBD"`, or angle-bracket `<...>`. Pair it with a sharpening `❓`/`➡️`
+  question whose `➡️` recommends one of the actual offered options, and **name only sources actually inspected** (never
+  cite `"code"` on a language-only turn where code was not read).
 - **Flag conflicts explicitly.** If people use a term ambiguously, call it out in "Flagged ambiguities" with a clear
   resolution.
 - **Keep definitions tight.** One sentence max. Define what it IS, not what it does.

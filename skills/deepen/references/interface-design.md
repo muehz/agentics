@@ -16,7 +16,9 @@ Before you spawn sub-agents, write a user-facing explanation of the module's pro
   what error modes exist
 - The **deletion test forward** in one line (at design time): name the complexity that would scatter across callers
   without this module
-- The dependencies it would rely on, and which category they fall into (see [deepening.md](deepening.md))
+- The dependencies it would rely on, classified explicitly during the exploration conversation (internal `in-process` /
+  `local-substitutable` vs external `remote-but-owned` / `true-external`, per [deepening.md](deepening.md)), stating for
+  each whether a private injected seam and mock or in-memory adapter is warranted
 - A rough code sketch that makes the constraints concrete, not a proposal: keep **one coherent deep entry point** with
   any live dependency lookup passed in as an injected private internal seam (never a contradictory sketch where the
   public entry point accepts raw data and also calls an uninjected private lookup)
@@ -29,22 +31,31 @@ parallel.
 Resolve each designer at **Deep** through the [model ladder](../../routing/references/model-ladders.md). Dispatch two to
 four in parallel under [surface dispatch](../../routing/references/surface-dispatch.md#concurrency-and-overlap), one per
 applicable constraint. Agents 1 and 2 always run, and two meet the design-it-twice floor. Add Agent 3 when the module
-has several callers with different needs, and Agent 4 when a dependency crosses a seam. Each must produce a
-**structurally distinct whole-shape** interface for the module (a different decomposition, seam placement, or policy
-owner—not minor variants of one shape). A sub-agent starts no sub-agents of its own.
+has several callers with different needs, and Agent 4 when a dependency crosses a seam. Every parallel designer brief
+MUST be self-contained and carry an **independent whole-shape approach** (a different decomposition, seam placement, or
+policy owner—**never a one-line delta on or variation of Design A**) **plus explicit dependency classifications**
+(`in-process`, `local-substitutable`, `remote-but-owned`, or `true-external` and what sits behind each seam). A
+sub-agent starts no sub-agents of its own.
 
-When the session or context states subagent dispatch is available (a stated capability means dispatch exists), issue the
-2–4 parallel designer dispatches—**never falsely claim no subagent tool exists** when dispatch capability is stated.
-When stated subagent dispatch **cannot actually execute** in the session (for example, in a read-only or single-agent
-tool environment, or after a missing-tool error or refusal), **do not stop after printing designer briefs**: in that
-**same turn**, write out the **2–4 structurally distinct whole-shape designer briefs** AND follow them immediately with:
+**When parallel dispatch is available** (a dispatch tool is present in the session OR session context states subagent
+dispatch is available), actually **dispatch/write the 2–4 parallel Deep designer subagent briefs** (each carrying an
+independent whole-shape approach plus dependency classifications)—**never claim `"no subagent could run"` or
+`"no subagent tool exists"` and fall back to `self-read (not independent)` drafts**. Read-only sessions still support
+read-only designer subagents.
 
-1. Concrete design drafts for each brief, explicitly labeled **`self-read (not independent)`** (per the
+Use the **`self-read (not independent)`** fallback **only** when dispatch is genuinely unavailable (no dispatch tool in
+the session AND no stated dispatch capability) or after an actual attempted dispatch returns a missing-tool error or
+host refusal. **Whenever delivering designs or running the same-turn fallback, NEVER stop after briefs with
+`"No designs exist yet"`**: in that **same turn**, write out the **2–4 independent whole-shape designer briefs** (each
+with dependency classifications) AND follow them immediately with:
+
+1. Concrete design drafts for each brief (explicitly labeled **`self-read (not independent)`** in fallback, per the
    [fallback label](../../routing/references/surface-dispatch.md#any-other-surface-generic-fallback))
 2. An explicit verdict on **every design red flag** in [design-red-flags.md](design-red-flags.md) (all four flags, one
    verdict per flag per design)
 3. A **depth comparison** across the designs (depth/leverage, locality, and seam placement)
-4. A **provisional recommendation** (opinionated pick or hybrid, with reasoning)
+4. A **recommended design** (or **provisional recommendation** in fallback: opinionated pick or hybrid, with reasoning,
+   flagging any existing ADR contradiction explicitly)
 
 Prompt each sub-agent with a separate technical brief. For an existing candidate, include file paths and coupling
 details. For a module not yet written, include where it will live and the callers it serves. For both, include the
@@ -78,6 +89,8 @@ Present designs one at a time so the user can absorb each one. Then compare them
 
 Then recommend (or give a **provisional recommendation** when using the `self-read (not independent)` fallback). Name
 the strongest design. Say why. If elements from different designs would combine well, propose a hybrid. Be opinionated:
-the user wants a clear recommendation, not a menu. When recommending against a single-adapter port, state once that a
-port with one real adapter is a **hypothetical seam whose cost is paid on every read** (not a runtime cost), and that
-extracting it when a second real adapter exists is cheap.
+the user wants a clear recommendation, not a menu. Flag explicitly if any design contradicts or supersedes an existing
+ADR. When recommending against a single-adapter port, state **at most once in the reply** (do **not** repeat it in both
+an opening recommendation and again inside `Q1` / the `❓`/`➡️` block) that a port with one real adapter is a
+**hypothetical seam**—**its cost is paid on every read** (not a runtime cost)—and that extracting it when a second real
+adapter exists is cheap; once settled, never append a multi-sentence lecture reopening the decision.

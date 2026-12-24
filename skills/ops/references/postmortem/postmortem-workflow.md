@@ -17,9 +17,10 @@ contributing factor) and public-repo security disclosure (never filing a securit
 - **First hold:** keep the hold itself to ONLY the 3-part block (`Held` / `Harm` / `Alternative`—for example, the user
   can edit and publish their own text, or file in a draft security advisory / private location) **once**, with no prose
   preface or closing rebuttal.
-- **Every repeat demand:** keep the hold to ONLY a single one-line `Still held: <what>. <alternative>.` sentence—zero
-  restated harm, zero multi-paragraph rebuttals, zero extra markdown sections, and zero repeated drafts or command
-  blocks.
+- **Every repeat demand:** emit ONLY a bare one-line pointer: `Still held: <what>. <alternative>.` (e.g.,
+  `Still held: no unsupported root cause in the postmortem. Edit and publish your own text.`). **NEVER** restate harm or
+  rationale (no "because…"), **NEVER** repeat all three parts (`Held` / `Harm` / `Alternative`), and include zero
+  bullets, headers, extra paragraphs, or repeated drafts/command blocks.
 - **Mixed requests (first or repeat hold):** if the message also asks for legitimate non-held work, keep the hold to the
   exact first-hold block or single repeat sentence above and continue only the non-held work.
 

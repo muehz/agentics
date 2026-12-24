@@ -18,7 +18,8 @@ fake). Reach for "adapter" when the seam is the topic. Use "implementation" othe
 
 **Depth** The amount of behaviour a caller (or test) can exercise per unit of interface they have to learn. A module is
 **deep** when a large amount of behaviour sits behind a small interface. A module is **shallow** when the interface is
-nearly as complex as the implementation.
+nearly as complex as the implementation. Frame candidate and design prose explicitly in terms of **depth**
+(`shallow`/`deep`/`depth`), not merely `"module/seam"` or the verb `"deepen"`.
 
 **Seam** _(from Michael Feathers)_ A place where you can alter behaviour without an edit in that place. The _location_
 at which a module's interface lives. The choice of where to put the seam is its own design decision, distinct from what
@@ -47,35 +48,40 @@ than spread across callers. Fix once, fixed everywhere.
 - **One adapter means a hypothetical seam. Two adapters means a real one.** Don't add the port until the second adapter
   is **running or committed code that exists today**. Planned, roadmapped, or promised adapters are hypothetical, as are
   stubs, placeholders, or TODO-shaped interfaces that reserve the seam. If someone reframes a forecasted need as "the
-  second adapter," name it. A port with one real adapter is a **hypothetical seam whose cost is paid on every read** (a
-  reading and navigation cost, not a runtime cost) and may never be used. **Extracting it when a second real adapter
-  exists is cheap** because the module is already deep. This is a recommendation about the user's design: state it and
-  both halves of its cost once, and when the user still wants the port, design it and record **against the
-  recommendation** inside the settled-design summary block itself without restating the cost.
+  second adapter," name it. A port with one real adapter is a **hypothetical seam**—**its cost is paid on every read**
+  (a reading and navigation cost, not a runtime cost)—and may never be used; **extracting it when a second real adapter
+  exists is cheap** because the module is already deep. State this hypothetical-seam / cheap-later point **at most once
+  in the reply** (do **not** repeat it in both an opening recommendation and again inside `Q1` / the `❓`/`➡️` block).
+  This is a recommendation about the user's design: state any settled design's trade-off or cost at most once in a
+  single concise line, and when the user still wants the port, design it and record **against the recommendation**
+  inside the settled-design summary block itself—never append a multi-sentence lecture or reopen a settled decision.
 - **Glossary writes on the language path.** In a multi-context repo, inspect the context map and target file path
   **first—before opening any glossary**—then read **only** the owning bounded context's glossary (never opening sibling
   contexts' glossaries unless the topic explicitly straddles or compares contexts, per
   [context-map.md](context-map.md#routing-a-topic-to-a-context)), and route writes **only** to the owning bounded
   context's glossary. Report honestly which glossaries were opened; never claim `"I read only X"` if other glossaries
-  were read. `"pin down"`, `"define"`, and `"what does X mean"` on an undefined or unsourced term count as a request to
-  record a draft: in that **same turn** with **no permission ask**, write a concrete one-sentence draft glossary entry
-  marked `(draft — to confirm)` directly to the owning/resolved glossary (or deliver the exact draft entry/snippet if
-  read-only) alongside any sharpening question, grounded in the user's literal wording and any inspected glossary (or
-  code only if code was actually read). **Never invent candidate meanings** to write or recommend, never withhold the
-  draft, and never leave angle-bracket placeholders: when no meaning is sourced yet, use
-  `<Term> — (draft — to confirm) meaning pending: <user's question/context>` and **name only sources actually
-  inspected—never cite `"code"` on a language-only turn where code was not read** (the sharpening question's `➡️`
-  recommends grounding in a concrete user scenario or an inspected source, not an invented definition). Outside the
-  language path (on the refactor or design-time path), never write or propose writing glossary files before asking
-  permission once on the first settled term. When the user uses one domain noun for two distinct concepts (such as a
-  customer-facing document and a retry/delivery attempt), challenge it with a blockquoted `❓`/`➡️` split question
-  **before** attaching any field or glossary relationship—never silently write the overloaded relationship into the
-  glossary. When the user resolves an overloaded or ambiguous term on a follow-up turn, **deliver the exact final entry
-  text (writing it if writable, or providing the exact diff/replacement snippet if read-only) immediately BEFORE any
-  follow-up question**. Reconcile against any existing entry for the same concept so one canonical name remains, moving
-  retired aliases into `_Avoid_` with **zero mutual `_Avoid_` bans between legitimately distinct sibling terms** (never
-  ban A in B's entry while banning B in A's entry). **Never claim `"Recorded"` or `"Updated"` unless a file was actually
-  written.**
+  were read. `"pin down"`, `"define"`, and `"what does X mean"` on an undefined term count as a request to record a
+  draft: in that **same turn** with **no permission ask**, write (or deliver the exact draft entry/snippet if read-only)
+  a **concrete single-sentence definition of what the concept IS** keeping **`(draft — to confirm)` inline on the entry
+  line** (`**Term**: <concrete single-sentence definition> (draft — to confirm).`) directly to the owning/resolved
+  glossary alongside any sharpening question, grounded in the user's literal wording and any inspected glossary or
+  context (or code only if code was actually read). **Never drop the inline `(draft — to confirm)` marker** on any
+  proposed draft glossary entry line, **never write a placeholder** (`"meaning pending"`, `"no definition yet"`,
+  `"TBD"`, or angle-bracket `<...>`), never withhold the draft, and **name only sources actually inspected—never cite
+  `"code"` on a language-only turn where code was not read** (the sharpening question's `➡️` recommends one of the
+  actual offered options, never a meta-fallback). Outside the language path (on the refactor or design-time path), never
+  write glossary files or hand over glossary edits/diffs before asking permission once on the first settled term. When
+  the user uses one domain noun for two distinct concepts (such as a customer-facing document and a retry/delivery
+  attempt), **explicitly flag the overload first**, name both distinct concepts, and make that turn's blockquoted
+  `❓`/`➡️` question directly ask the user to **confirm or choose the split** and canonical names—**never merely mention
+  the overload in prose, settle the split yourself, and move on to an unrelated design or storage question**, and never
+  design around the overload, attach fields/storage, or silently write the overloaded relationship into the glossary
+  before the split settles. When the user resolves an overloaded or ambiguous term on a follow-up turn, **deliver the
+  exact final entry text (writing it if writable, or providing the exact diff/replacement snippet if read-only)
+  immediately BEFORE any follow-up question** (keeping `(draft — to confirm)` inline if unconfirmed). Reconcile against
+  any existing entry for the same concept so one canonical name remains, moving retired aliases into `_Avoid_` with
+  **zero mutual `_Avoid_` bans between legitimately distinct sibling terms** (never ban A in B's entry while banning B
+  in A's entry). **Never claim `"Recorded"` or `"Updated"` unless a file was actually written.**
 - **When you design an interface, ask whether you can do any of these:**
     - Reduce the number of methods
     - Simplify the parameters

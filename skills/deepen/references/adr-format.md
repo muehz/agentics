@@ -32,10 +32,14 @@ Only include these when they add genuine value. Most ADRs won't need them.
 
 ## When a decision changes
 
-The code is the source of truth for _what_ the system does; an ADR records _why_. When the code moves on from an ADR,
-write a new ADR for the new decision, record the previous approach in its **Considered Options** (why it was adopted and
-why it was replaced), and either mark the old ADR `superseded by ADR-NNNN` or remove it and let Git keep its history,
-matching the repository's convention. Remove any ADR that no longer passes the bar below.
+The code is the source of truth for _what_ the system does; an ADR records _why_. For unsolicited `deepen` refactor
+candidates, respect an existing ADR unless concrete recurring friction justifies reopening it, keeping the contradiction
+cleanly in focus without hedging; changed constraints and recorded **Revisit when** conditions (such as a load
+threshold, a vendor change, or an expired constraint) remain valid reasons to revisit or supersede an ADR even before
+recurring implementation friction appears. When the code moves on from an ADR, write a new ADR for the new decision,
+record the previous approach in its **Considered Options** (why it was adopted and why it was replaced), and either mark
+the old ADR `superseded by ADR-NNNN` or remove it and let Git keep its history, matching the repository's convention.
+Remove any ADR that no longer passes the bar below.
 
 ## Numbering
 
@@ -56,16 +60,20 @@ there was no real alternative, there's nothing to record beyond "we did the obvi
 obvious or routine decisions is real: **a log of obvious decisions hides the surprising ones** (burying the load-bearing
 trade-offs future readers actually need; never argue the opposite).
 
-**When the user asks whether a decision warrants an ADR**, give a **single one-line verdict** applying the three-part
-test (**no multi-line per-criterion checklist**) and state the cost of logging obvious decisions: **a log of obvious
-decisions hides the surprising ones**.
+**When the user asks whether a decision warrants an ADR, or whenever advising against an unnecessary ADR for an obvious
+or reversible decision**, give a **single one-line verdict** explicitly evaluating the three-part worth-recording test
+(**hard to reverse**, **surprising without context**, **real trade-off**) (**no multi-line per-criterion checklist**,
+and never justify an ADR merely as `"because you asked"`) and state once clearly: **a log of obvious decisions hides the
+surprising ones**.
 
-In `deepen`, when the user requests a decision record directly, apply the three-part test in a single one-line verdict
-(no multi-line per-criterion checklist) and **hand it off immediately to `docs` (`build` mode) at the resolved existing
-ADR directory**—never hold the handoff over doubts, a failing test, or glossary overlap. Put any failing-test cost ("a
-log of obvious decisions hides the surprising ones") or other doubt **after the handoff as a one-line non-blocking
-note**. In `docs`, write a directly requested decision record instead of handing it off, and state the three-part test
-result in one line (naming which part failed if it does).
+In `deepen`, when the user requests a decision record directly, evaluate it explicitly against the three-part
+worth-recording test (**hard to reverse**, **surprising without context**, **real trade-off**) in a single one-line
+verdict (no multi-line per-criterion checklist; never justify it merely as `"because you asked"`) and **hand it off
+immediately and unconditionally to `docs` (`build` mode) at the resolved existing ADR directory**—**never decline,
+defer, or make a qualifying or directly requested handoff conditional** on doubts, open questions, a failing test, or
+glossary overlap. Put any failing-test cost ("a log of obvious decisions hides the surprising ones") or other doubt
+**after the handoff as a one-line non-blocking note**. In `docs`, write a directly requested decision record instead of
+handing it off, and state the three-part test result in one line (naming which part failed if it does).
 
 ### What qualifies
 

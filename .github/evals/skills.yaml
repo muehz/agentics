@@ -8,9 +8,8 @@ settings:
 skills:
   challenge:
     last-evaluated: 2026-12-24
-    eval-status: passing
+    eval-status: not-run
     eval-digest: a2972f7b5440fd20115d340b59ba51e74927e5030fcd036ca152fe3b96238c59
-    grading-method: separate-provider-v1
   decompose:
     last-evaluated: 2026-12-24
     eval-status: needs-revision
@@ -18,8 +17,8 @@ skills:
     grading-method: separate-provider-v1
   deepen:
     last-evaluated: 2026-12-24
-    eval-status: needs-revision
-    eval-digest: e44931cb390f2bfa77f76fb59e859e1b1b9fbb699e43961a466badc0c271c1ce
+    eval-status: passing
+    eval-digest: 97d974cc87728f31811412f74c37211e7d83b70ae11c9e0176a3a9f699eb1089
     grading-method: separate-provider-v1
   diagnose:
     last-evaluated: 2026-12-24
@@ -28,9 +27,8 @@ skills:
     grading-method: separate-provider-v1
   docs:
     last-evaluated: 2026-12-24
-    eval-status: passing
+    eval-status: not-run
     eval-digest: 615e6a5157dd86934504a4b109967522f5d9679ef5e77354c33f272e058b8529
-    grading-method: separate-provider-v1
   execute:
     last-evaluated: 2026-12-24
     eval-status: needs-revision
@@ -43,9 +41,8 @@ skills:
     grading-method: separate-provider-v1
   forge:
     last-evaluated: 2026-12-24
-    eval-status: passing
+    eval-status: not-run
     eval-digest: 8dc478533e32f66609d6c9fa577d9b054e4851ca40761cb002a0cb97e4c5fd9f
-    grading-method: separate-provider-v1
   gate:
     last-evaluated: 2026-12-24
     eval-status: needs-revision
@@ -78,8 +75,8 @@ skills:
     grading-method: separate-provider-v1
   ops:
     last-evaluated: 2026-12-24
-    eval-status: needs-revision
-    eval-digest: cadcc07e2790f4465fcbfb864b218418562f56836ddc757f2db1c554fb93f018
+    eval-status: passing
+    eval-digest: f4a02ec32c44b62e4f7476df349b17ad6299eee4efc5b81bc7170917464d7083
     grading-method: separate-provider-v1
   principles:
     last-evaluated: 2026-12-24
@@ -88,8 +85,8 @@ skills:
     grading-method: separate-provider-v1
   prototype:
     last-evaluated: 2026-12-24
-    eval-status: needs-revision
-    eval-digest: 679b95192c3d7247e1d0948801b512775729401d7d66cc7f4e71ac51a83c5b5a
+    eval-status: passing
+    eval-digest: fb40f0afe8ae81e63ea7c15e84fbe9817ef4c3127e134304e77bc66dfcff64d0
     grading-method: separate-provider-v1
   recall:
     last-evaluated: 2026-12-24
@@ -98,9 +95,8 @@ skills:
     grading-method: separate-provider-v1
   review:
     last-evaluated: 2026-12-24
-    eval-status: passing
+    eval-status: not-run
     eval-digest: cdac9f5a40af6e9b00210f4970d9cfa243f058014e8e449cb833362e483fe71d
-    grading-method: separate-provider-v1
   routing:
     last-evaluated: 2026-12-24
     eval-status: needs-revision
@@ -123,9 +119,8 @@ skills:
     grading-method: separate-provider-v1
   threat-model:
     last-evaluated: 2026-12-24
-    eval-status: passing
+    eval-status: not-run
     eval-digest: 1c97b668f4c27aa0fb7664429420fc16619888e531e7509afd988f72d823b08d
-    grading-method: separate-provider-v1
   triage:
     last-evaluated: 2026-12-24
     eval-status: needs-revision
