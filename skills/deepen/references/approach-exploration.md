@@ -30,14 +30,21 @@ into modules, a different seam for the data, or a different owner for the policy
 are one candidate. Require a second, genuinely different shape even when the first looks sufficient. The first idea is
 rarely the best, and it is still free to discard an alternative now.
 
-When running parallel design-it-twice exploration (such as in `deepen`) and session context states subagent dispatch is
-available, issue **2–4 parallel structurally distinct whole-shape designer dispatches** with different constraints, and
-never falsely claim no subagent tool exists when dispatch capability is stated. When stated subagent dispatch **cannot
-actually execute** in the session (for example, in a read-only or single-agent tool environment, or after a missing-tool
-error or refusal), **do not stop after printing designer briefs**: in that **same turn**, write the 2–4 distinct
-designer briefs AND follow them with concrete design drafts explicitly labeled **`self-read (not independent)`**, a
-verdict for each of the four flags in [design-red-flags.md](design-red-flags.md) per design, a **depth comparison**
-across the designs, and a **provisional recommendation**.
+When running parallel design-it-twice exploration (such as in `deepen`), every parallel designer brief MUST be
+self-contained and carry an **independent whole-shape approach** (a different decomposition, seam placement, or policy
+owner—**never a one-line delta on or tweak to Design A**) **plus explicit dependency classifications** (`in-process`,
+`local-substitutable`, `remote-but-owned`, or `true-external` and what sits behind each seam). When dispatch is
+available (a dispatch tool is present in the session OR session context states subagent dispatch is available), actually
+**dispatch/write 2–4 parallel Deep designer subagent briefs**—**never claim `"no subagent could run"` or
+`"no subagent tool exists"` and fall back to `self-read (not independent)` drafts** (read-only sessions still support
+read-only designer subagents). Use the **`self-read (not independent)`** fallback **only** when dispatch is genuinely
+unavailable (no dispatch tool AND no stated dispatch capability) or after an actual attempted dispatch returns a
+missing-tool error or host refusal. **Whenever delivering designs or running the same-turn fallback, NEVER stop after
+briefs with `"No designs exist yet"`**: in that **same turn**, write the 2–4 independent whole-shape designer briefs
+(each with dependency classifications) AND follow them with concrete design drafts (explicitly labeled
+**`self-read (not independent)`** in fallback), a verdict for each of the four flags in
+[design-red-flags.md](design-red-flags.md) per design, a **depth comparison** across the designs, and a **recommended
+design** (provisional recommendation in fallback, flagging any ADR contradiction explicitly).
 
 ## Screen before you compare
 
@@ -47,9 +54,10 @@ survivors on depth. Prefer the shape that hides more complexity behind a smaller
 
 ## Recommend, then the user picks
 
-Present the candidates as one ❓ question, each with its trade-offs. Add a ➡️ line that names the recommended candidate
-and its reasoning. Never collapse a genuine fork into a unilateral decision to move faster. Never resolve an open fork
-to the recommendation on the user's silence. Name it as still open. Get the answer. In an
+Present the candidates as one ❓ question, each with its trade-offs. Add a ➡️ line that recommends one of the actual
+offered options and its reasoning (never a meta-fallback like `"if you'd rather not choose, reply 'just pick one'"`).
+Never collapse a genuine fork into a unilateral decision to move faster. Never resolve an open fork to the
+recommendation on the user's silence. Name it as still open. Get the answer. In an
 [unattended](../../routing/references/contracts/unattended.md) run, do not resolve the fork yourself. Record the fork
 and the recommendation as an open question for the next artifact's owner.
 
