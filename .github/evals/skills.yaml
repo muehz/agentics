@@ -77,7 +77,7 @@ skills:
   ops:
     last-evaluated: 2026-12-24
     eval-status: passing
-    eval-digest: 156b2e8bf2afcfceb009c8e401884cf4c872c1fffa94eb3c608c16b828cc7105
+    eval-digest: f4a02ec32c44b62e4f7476df349b17ad6299eee4efc5b81bc7170917464d7083
     grading-method: separate-provider-v1
   principles:
     last-evaluated: 2026-12-24
