@@ -88,8 +88,8 @@ skills:
     grading-method: separate-provider-v1
   prototype:
     last-evaluated: 2026-12-24
-    eval-status: needs-revision
-    eval-digest: 679b95192c3d7247e1d0948801b512775729401d7d66cc7f4e71ac51a83c5b5a
+    eval-status: passing
+    eval-digest: fb40f0afe8ae81e63ea7c15e84fbe9817ef4c3127e134304e77bc66dfcff64d0
     grading-method: separate-provider-v1
   recall:
     last-evaluated: 2026-12-24
