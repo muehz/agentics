@@ -2,6 +2,9 @@
 
 > **Supersedes [ADR 0006](0006-releases-are-pre-releases-promoted-by-hand.md) (2026-10-26):** the workflow no longer
 > publishes every release as a pre-release for the maintainer to promote. ADR 0005's list of costs still holds.
+>
+> **Amended by [ADR 0027](0027-one-approval-covers-every-release.md) (2026-12-24):** `release-commit` has a required
+> reviewer for every release, and there is no separate major reviewer.
 
 The release workflow used to run on every push to `main`, publish each release as a non-latest pre-release, and wait for
 the maintainer to promote it from the Releases page (ADR 0006). Eight releases, v1.210.1 through v1.217.0, were

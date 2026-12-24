@@ -6,6 +6,9 @@
 > **Amended by [ADR 0007](0007-release-version-is-computed-from-subjects.md) (2026-10-11):** the workflow depends on the
 > `github-release` environment again, for one purpose: a computed major release waits there for a reviewer before the
 > release commit is pushed. Publication stays a manual act.
+>
+> **Amended by [ADR 0027](0027-one-approval-covers-every-release.md) (2026-12-24):** the workflow no longer depends on
+> the `github-release` environment.
 
 > **Superseded in part by [ADR 0010](0010-releases-are-dispatched-and-published-as-real-releases.md) (2026-10-26):** the
 > workflow publishes a real release when a maintainer dispatches it. The costs below still apply.

@@ -507,7 +507,7 @@ The maintainer release workflow computes the plugin version, assembles a verifie
 when a maintainer dispatches it on `main` (ADR 0010). By default that is a real, latest release; a `prerelease` dispatch
 input publishes a non-latest pre-release that the maintainer promotes by hand. The version is a function of the squash
 subjects since the last tag ([ADR 0007](adr/0007-release-version-is-computed-from-subjects.md)). The `level` job reads
-the head and computes the level, a computed major waits at `approve-major`, and the `release` job runs the pinned
+the head and computes the level, the `release` job waits for a reviewer whatever that level is, and then runs the pinned
 semantic-release from the root install, configured by `.github/release/.releaserc.json`. That run writes the five
 manifest version fields, commits them as `chore(release): vX.Y.Z [skip ci]`, tags the commit, and pushes with a GitHub
 App token that bypasses the `main` ruleset. The token is minted after `npm ci --ignore-scripts` and reaches only the

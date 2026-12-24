@@ -1,7 +1,16 @@
 # Contributing to Agentics
 
-This guide is for **people** contributing to this repository. It covers what lives here, how to set up locally, what to
-run before opening a pull request, and how changes are versioned and described.
+> [!IMPORTANT]
+>
+> **Agentics is generally closed to outside contributions** while the project settles. You can still open a pull
+> request, but the bar for merging it is high, and there is no guarantee that it will ever be merged. This page will be
+> updated when that changes.
+>
+> Issues are open for questions and bug reports. Report vulnerabilities privately, as described in
+> [SECURITY.md](SECURITY.md).
+
+This guide describes how work is done in this repository. It covers what lives here, how to set up locally, what to run
+before opening a pull request, and how changes are versioned and described.
 
 [`AGENTS.md`](AGENTS.md) is a different document with a different audience. It orients **AI coding assistants** working
 in this checkout: the commands, where each kind of change is documented, and the facts they cannot find by reading the
@@ -647,9 +656,10 @@ line without `!` in the title, and any change to a plugin version field in the f
 merge adds to the next release as `Release level: <none|patch|minor|major>`. The preview reads only the title and the
 breaking-change footer, and the release level follows from those alone.
 
-A major waits for the `github-release` reviewer before the release commit is pushed. The release commit changes only the
-five manifest version fields, is authored by the release App, and is tagged `v<version>`. The `prepare` job verifies
-that shape before anything is built from it. A maintainer dispatches the workflow when a release is wanted, as [CI](#ci)
+Every release waits for the `release-commit` reviewer before the release commit is pushed, and the waiting job is named
+for its level ([ADR 0027](docs/adr/0027-one-approval-covers-every-release.md)). The release commit changes only the five
+manifest version fields, is authored by the release App, and is tagged `v<version>`. The `prepare` job verifies that
+shape before anything is built from it. A maintainer dispatches the workflow when a release is wanted, as [CI](#ci)
 describes.
 
 ### The pull request description is the changelog
