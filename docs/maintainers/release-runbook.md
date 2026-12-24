@@ -31,8 +31,8 @@ These are repository and organization settings. No file in this repository can h
 without them.
 
 - [ ] The release GitHub App is installed on this repository only, with Contents write and Metadata read.
-- [ ] The `release-commit` environment exists and is restricted to `main`, with no required reviewer.
-- [ ] The `github-release` environment exists with a required reviewer. A computed major waits there.
+- [ ] The `release-commit` environment exists, is restricted to `main`, and has a required reviewer. Every release waits
+      there. The job is named for its level, such as `release (major)`, so read it before approving.
 - [ ] `AGX_RELEASE_CLIENT_ID` and `AGX_RELEASE_PRIVATE_KEY` are secrets of the `release-commit` environment, and the
       repository-level copies, including any `AGX_RELEASE_APP_ID`, are deleted.
 - [ ] The App is a bypass actor on the `main` ruleset in `always` mode.

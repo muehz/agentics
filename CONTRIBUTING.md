@@ -655,9 +655,10 @@ line without `!` in the title, and any change to a plugin version field in the f
 merge adds to the next release as `Release level: <none|patch|minor|major>`. The preview reads only the title and the
 breaking-change footer, and the release level follows from those alone.
 
-A major waits for the `github-release` reviewer before the release commit is pushed. The release commit changes only the
-five manifest version fields, is authored by the release App, and is tagged `v<version>`. The `prepare` job verifies
-that shape before anything is built from it. A maintainer dispatches the workflow when a release is wanted, as [CI](#ci)
+Every release waits for the `release-commit` reviewer before the release commit is pushed, and the waiting job is named
+for its level ([ADR 0027](docs/adr/0027-one-approval-covers-every-release.md)). The release commit changes only the five
+manifest version fields, is authored by the release App, and is tagged `v<version>`. The `prepare` job verifies that
+shape before anything is built from it. A maintainer dispatches the workflow when a release is wanted, as [CI](#ci)
 describes.
 
 ### The pull request description is the changelog
