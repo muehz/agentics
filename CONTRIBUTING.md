@@ -2,10 +2,11 @@
 
 > [!IMPORTANT]
 >
-> **Agentics is currently closed to outside contributions** while the project settles. Please do not open pull requests;
-> they will be closed without being merged. This page will be updated when contributions open.
+> **Agentics is generally closed to outside contributions** while the project settles. You can still open a pull
+> request, but the bar for merging it is high, and there is no guarantee that it will ever be merged. This page will be
+> updated when that changes.
 >
-> You can still open an issue to ask a question or report a bug. Report vulnerabilities privately, as described in
+> Issues are open for questions and bug reports. Report vulnerabilities privately, as described in
 > [SECURITY.md](SECURITY.md).
 
 This guide describes how work is done in this repository. It covers what lives here, how to set up locally, what to run
