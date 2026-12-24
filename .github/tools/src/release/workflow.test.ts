@@ -300,7 +300,7 @@ test("a compiled lock change that breaks the contract is reported", () => {
     ],
     [
       "a lost environment",
-      replaceOnce(lock, "    environment: github-release\n", ""),
+      replaceOnce(lock, "    environment: release-commit\n", ""),
       "compiled workflow lost an environment",
     ],
   ];
@@ -389,7 +389,7 @@ test("a comment between steps does not trip the install-step token check", () =>
   const edits = [
     {
       job: "level",
-      nextJob: "approve-major",
+      nextJob: "release",
       nextStep: "            - name: Put the head on a local main branch\n",
     },
     {
@@ -446,7 +446,7 @@ test("a token key in the install step is still reported next to the inserted com
 
 // The job sections each Go setup check reads, in release.md (bounded by the next job) and in the compiled lock.
 const GO_JOBS = {
-  level: "approve-major",
+  level: "release",
   release: "prepare",
   prepare: "stage",
   stage: "agent",

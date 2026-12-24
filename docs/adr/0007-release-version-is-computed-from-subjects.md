@@ -1,5 +1,8 @@
 # The release version is computed from commit subjects
 
+> **Amended by [ADR 0027](0027-one-approval-covers-every-release.md) (2026-12-24):** `approve-major` and the
+> `github-release` environment are removed. One approval on `release-commit` covers every level.
+
 When authors choose a release number in their pull requests, concurrent changes can pick the same version. Computing the
 version from merged subjects gives the release workflow one place to choose the version and tag.
 

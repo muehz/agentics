@@ -75,7 +75,7 @@ export const gateCases: readonly MutationCase[] = [
     "a job token on the level install step reaches npm code",
     replaceIn(
       "level",
-      "approve-major",
+      "release",
       "              if: steps.resume.outputs.mode == 'analyze'\n              run: npm ci --ignore-scripts\n",
       "              if: steps.resume.outputs.mode == 'analyze'\n              run: npm ci --ignore-scripts\n              env:\n                  GH_TOKEN: ${{ github.token }}\n",
     ),
@@ -95,7 +95,7 @@ export const gateCases: readonly MutationCase[] = [
     "listing drafts as published releases in the level job skips a stranded stage",
     replaceIn(
       "level",
-      "approve-major",
+      "release",
       "--limit 1000 --exclude-drafts",
       "--limit 1000",
     ),
@@ -122,39 +122,44 @@ export const gateCases: readonly MutationCase[] = [
     "release must not hold contents: write",
   ),
   contractCase(
-    "prepare without !cancelled() skips whenever approve-major was skipped",
+    "prepare without !cancelled() skips after a skipped ancestor",
     replaceIn("prepare", "stage", "if: ${{ !cancelled() && ", "if: ${{ "),
-    "prepare must run after a skipped approve-major",
+    "prepare must test its direct upstream",
   ),
   contractCase(
-    "stage without !cancelled() skips whenever approve-major was skipped",
+    "stage without !cancelled() skips after a skipped ancestor",
     replaceIn("stage", "agent", "if: ${{ !cancelled() && ", "if: ${{ "),
-    "stage must run after a skipped approve-major",
+    "stage must test its direct upstream",
   ),
   contractCase(
-    "agent without !cancelled() skips whenever approve-major was skipped",
+    "agent without !cancelled() skips after a skipped ancestor",
     replaceIn("agent", "", "if: ${{ !cancelled() && ", "if: ${{ "),
-    "agent must run after a skipped approve-major",
+    "agent must test its direct upstream",
   ),
   contractCase(
-    "an unconditional major approval lets a major release skip the reviewer",
+    "an unconditional major approval releases a major the approver was not shown",
     replaceIn(
       "release",
       "prepare",
-      "AGX_MAJOR_APPROVED: ${{ needs.approve-major.result == 'success' && 'true' || 'false' }}",
+      "AGX_MAJOR_APPROVED: ${{ needs.level.outputs.level == 'major' }}",
       "AGX_MAJOR_APPROVED: 'true'",
     ),
-    "release must derive AGX_MAJOR_APPROVED from the approve-major result",
+    "release must derive AGX_MAJOR_APPROVED from the level the approver saw",
   ),
   contractCase(
-    "dropping the approve-major result clause lets release run after a failed approval",
+    "a fixed release job name hides the level from the approver",
     replaceIn(
       "release",
       "prepare",
-      'contains(fromJSON(\'["success","skipped"]\'), needs.approve-major.result) && ',
-      "",
+      "name: release (${{ needs.level.outputs.level || needs.level.outputs.mode }})",
+      "name: release",
     ),
-    "release must run only after approve-major succeeded or was skipped",
+    'release missing "name: release (${{ needs.level.outputs.level || needs.level.outputs.mode }})"',
+  ),
+  contractCase(
+    "no run summary leaves the level unstated before approval",
+    replaceIn("level", "release", ' >> "$GITHUB_STEP_SUMMARY"', ""),
+    'level missing ">> \\"$GITHUB_STEP_SUMMARY\\""',
   ),
   contractCase(
     "dropping the level result clause lets release run after a failed level job",
@@ -165,19 +170,9 @@ export const gateCases: readonly MutationCase[] = [
     "a secret in the level job reaches an unprivileged job",
     replaceIn(
       "level",
-      "approve-major",
+      "release",
       "                  command: resume-check\n",
       "                  command: resume-check\n                  token: ${{ secrets.AGX_RELEASE_PRIVATE_KEY }}\n",
-    ),
-    "secrets reach only the release job",
-  ),
-  contractCase(
-    "a secret in the approve-major job reaches a job that only waits for a reviewer",
-    replaceIn(
-      "approve-major",
-      "release",
-      "              run: echo",
-      "              env:\n                  KEY: ${{ secrets.AGX_RELEASE_PRIVATE_KEY }}\n              run: echo",
     ),
     "secrets reach only the release job",
   ),
@@ -187,9 +182,9 @@ export const gateCases: readonly MutationCase[] = [
       replaceFirst(
         s,
         "    prepare:\n",
-        "    prepare:\n        environment: github-release\n",
+        "    prepare:\n        environment: release-commit\n",
       ),
-    "only approve-major and release may name an environment",
+    "only the release job may name an environment",
   ),
   contractCase(
     "dropping the release job's environment leaves the App secrets ungated",
@@ -199,21 +194,11 @@ export const gateCases: readonly MutationCase[] = [
       "        environment: release-commit\n",
       "",
     ),
-    "exactly approve-major and release may name an environment",
+    "exactly the release job may name an environment",
   ),
   contractCase(
     "running the release job off main lets a branch dispatch commit a release",
     replaceIn("release", "prepare", "github.ref == 'refs/heads/main' && ", ""),
     `release missing "github.ref == 'refs/heads/main'"`,
-  ),
-  contractCase(
-    "gating approve-major on something other than a major level",
-    replaceIn(
-      "approve-major",
-      "release",
-      "needs.level.outputs.level == 'major'",
-      "needs.level.outputs.level != 'none'",
-    ),
-    `approve-major missing "needs.level.outputs.level == 'major'"`,
   ),
 ];

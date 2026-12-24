@@ -209,20 +209,19 @@ jobs:
                   level=none
                   if [ -f "$AGX_RELEASE_OUT/plan.json" ]; then level="$(jq -r .type "$AGX_RELEASE_OUT/plan.json")"; fi
                   printf 'level=%s\n' "$level" >> "$GITHUB_OUTPUT"
-
-    approve-major:
-        needs: [level]
-        if: ${{ github.ref == 'refs/heads/main' && needs.level.outputs.mode == 'analyze' && needs.level.outputs.level == 'major' }}
-        runs-on: ubuntu-slim
-        environment: github-release
-        permissions: {}
-        steps:
-            - name: A maintainer approved this major release
-              run: echo "Major release approved by a required reviewer."
+            # The maintainer approves the release job next, so the level is on
+            # the run page before that prompt.
+            - name: Show the level
+              env:
+                  MODE: ${{ steps.resume.outputs.mode }}
+                  LEVEL: ${{ steps.plan.outputs.level }}
+              run: |
+                  printf 'Release mode: %s. Level: %s.\n' "$MODE" "${LEVEL:-not computed}" >> "$GITHUB_STEP_SUMMARY"
 
     release:
-        needs: [level, approve-major]
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.level.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.approve-major.result) && (needs.level.outputs.mode == 'resume' || (needs.level.outputs.mode == 'analyze' && needs.level.outputs.level != 'none')) }}
+        name: release (${{ needs.level.outputs.level || needs.level.outputs.mode }})
+        needs: [level]
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.level.result == 'success' && (needs.level.outputs.mode == 'resume' || (needs.level.outputs.mode == 'analyze' && needs.level.outputs.level != 'none')) }}
         runs-on: ubuntu-latest
         environment: release-commit
         permissions:
@@ -303,7 +302,7 @@ jobs:
                   GIT_COMMITTER_NAME: ${{ steps.identity.outputs.name }}
                   GIT_COMMITTER_EMAIL: ${{ steps.identity.outputs.email }}
                   AGX_RELEASE_OUT: ${{ runner.temp }}/release-plan
-                  AGX_MAJOR_APPROVED: ${{ needs.approve-major.result == 'success' && 'true' || 'false' }}
+                  AGX_MAJOR_APPROVED: ${{ needs.level.outputs.level == 'major' }}
               run: |
                   node node_modules/semantic-release/bin/semantic-release.js --no-ci -e ./.github/release/.releaserc.json
             # The checkout drops its credentials, so both remote calls in the
