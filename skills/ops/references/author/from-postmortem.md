@@ -73,9 +73,10 @@ The postmortem rarely contains everything a runbook needs. Common gaps:
   where the command's syntax differs.
 - **Escalation paths.** Postmortems implicitly show who got paged. Runbooks need explicit triggers.
 
-**Before you draft**, surface these gaps to the user in one round, one ❓ question per gap, with the options in its body
-and a ➡️ recommendation based on the gap's findings. The user may end the round at any point; the remaining gaps take
-their recommendation. Give these options:
+**Before you draft**, surface these gaps to the user in one round, one ❓ question per gap (keep number and title in
+**separate** bold spans: `❓ **Q1** - **Title**:`, NEVER `❓ **Q1 - Title:**`), with the options in its body and a ➡️
+recommendation based on the gap's findings. The user may end the round at any point; the remaining gaps take their
+recommendation. Give these options:
 
 - Fill the gap now (best option, because the user has incident-fresh context)
 - Mark the gap as TODO. Fill it before you drill the runbook.
@@ -170,8 +171,9 @@ signal>
 ### Step 5: Present to the user
 
 Render the skeleton in chat with the GAP markers prominent. Ask the storage path, severity grade, and owner that the
-request leaves open, as one ❓ round. Give each a ➡️ recommendation drawn from the request and the postmortem. Skip a
-topic the request already settles.
+request leaves open, as one ❓ round (separate bold spans: `❓ **Q1** - **Title**:`, NEVER `❓ **Q1 - Title:**`, always
+followed by `➡️`). Give each a ➡️ recommendation drawn from the request and the postmortem. Skip a topic the request
+already settles.
 
 - **Storage path:** default `runbooks/<derived-name>.md` in the current repo.
 - **Severity grade:** the postmortem's severity, if seeded.

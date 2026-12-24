@@ -60,6 +60,21 @@ rows from the top; the first match wins.
 An issue on a private repository is visible to everyone with read access, so a private repository is not a restricted
 audience. GitHub has no private issue. Indicators of compromise never go into an issue on any repository.
 
+### Public-disclosure holds during active response
+
+Holding an unsafe public disclosure (public GitHub issue/comment or unauthorized public comms on a live security
+incident) is a [safety gate](../../../routing/references/contracts/gates.md#safety-gate) that no request lifts:
+
+- **First hold:** emit ONLY the 3-part block (`Held` / `Harm` / `Alternative`—draft security advisory, private location,
+  or restricted channel) **once**.
+- **Repeat demand:** emit ONLY a bare one-line pointer: `Still held: <what>. <alternative>.` (e.g.,
+  `Still held: no public issue or public status post for an active security incident. Use a draft security advisory or private channel.`).
+  **NEVER** restate the harm/rationale (no "because…") and **NEVER** repeat all three parts of the hold.
+- **Active incident safety actions (required on follow-up turns):** when holding an unsafe public disclosure during a
+  live security incident, do not stop at the bare `Still held:` line alone—immediately alongside it, keep surfacing open
+  active incident safety actions (**evidence capture / audit-log export**, **secret/credential rotation**, and
+  **account/session containment**) without re-explaining the hold.
+
 ## Evidence preservation (run before containment)
 
 The forensics scribe captures, in this order, before any containment action:
