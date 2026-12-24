@@ -247,20 +247,20 @@ for (const rel of ["skills/alpha/references", "skills/alpha/references/item"]) {
   );
 }
 
-test("editing shared guidance invalidates the dependent passing skill only", (t) => {
+test("negative: editing linked guidance in another skill does not invalidate a passing skill", (t) => {
   const s = checkout();
   t.after(() => s.dispose());
   s.write("skills/alpha/SKILL.md", "[guide](../beta/references/guide.md)");
+  s.write("skills/beta/SKILL.md", "beta skill");
   s.write("skills/beta/references/guide.md", "before");
-  s.write("skills/gamma/SKILL.md", "independent");
-  s.write(".github/evals/skills/gamma.md", "bank");
+  s.write(".github/evals/skills/beta.md", "beta bank");
   const alpha = record("passing", computeRootDigest(s.root, "alpha"));
   const claims =
     alpha +
-    `  gamma:
+    `  beta:
     last-evaluated: 2026-11-07
     eval-status: passing
-    eval-digest: ${computeRootDigest(s.root, "gamma")}
+    eval-digest: ${computeRootDigest(s.root, "beta")}
     grading-method: separate-provider-v1
 `;
   s.write(".github/evals/skills.yaml", claims);
@@ -271,7 +271,7 @@ test("editing shared guidance invalidates the dependent passing skill only", (t)
       rule: "eval-digest",
       path: ".github/evals/skills.yaml",
       message:
-        "skills.alpha: passing evaluation does not match current content; re-evaluate or set not-run",
+        "skills.beta: passing evaluation does not match current content; re-evaluate or set not-run",
     },
   ]);
   assert.equal(s.read(".github/evals/skills.yaml").toString(), claims);

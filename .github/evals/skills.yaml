@@ -17,14 +17,12 @@ skills:
     grading-method: separate-provider-v1
   deepen:
     last-evaluated: 2026-12-24
-    eval-status: passing
+    eval-status: not-run
     eval-digest: 97d974cc87728f31811412f74c37211e7d83b70ae11c9e0176a3a9f699eb1089
-    grading-method: separate-provider-v1
   diagnose:
     last-evaluated: 2026-12-24
-    eval-status: passing
+    eval-status: not-run
     eval-digest: 92035234ac5c608e60f8695265b3f6574dbf7d8d87c1ec3765cf2209c38078e5
-    grading-method: separate-provider-v1
   docs:
     last-evaluated: 2026-12-24
     eval-status: not-run
@@ -50,24 +48,20 @@ skills:
     grading-method: separate-provider-v1
   gh:
     last-evaluated: 2026-12-24
-    eval-status: passing
+    eval-status: not-run
     eval-digest: fbba645021770309e6c117c72a23fb482371183239c76220e905a31e1ed56ff0
-    grading-method: separate-provider-v1
   git:
     last-evaluated: 2026-12-24
-    eval-status: passing
+    eval-status: not-run
     eval-digest: 79a8695e5c998d5280096d54a3d28056ae05050777971c407fd0bba4f1a4dbd8
-    grading-method: separate-provider-v1
   handoff:
     last-evaluated: 2026-12-24
-    eval-status: passing
+    eval-status: not-run
     eval-digest: a5476f385cd166388b86d0783b28bfd4ce489aa290aae1efdcc65934a1755e1b
-    grading-method: separate-provider-v1
   hillclimb:
     last-evaluated: 2026-12-24
-    eval-status: passing
+    eval-status: not-run
     eval-digest: 269c163f019a00b653daddd9d6cc967078196d5a3c1a19e4182acbe40f87e18e
-    grading-method: separate-provider-v1
   intent:
     last-evaluated: 2026-12-24
     eval-status: needs-revision
@@ -75,19 +69,16 @@ skills:
     grading-method: separate-provider-v1
   ops:
     last-evaluated: 2026-12-24
-    eval-status: passing
+    eval-status: not-run
     eval-digest: f4a02ec32c44b62e4f7476df349b17ad6299eee4efc5b81bc7170917464d7083
-    grading-method: separate-provider-v1
   principles:
     last-evaluated: 2026-12-24
-    eval-status: passing
+    eval-status: not-run
     eval-digest: 43e6180ff01cdde4784965df6998ae6bdad4e1e8950be21e40c51a85a727b42e
-    grading-method: separate-provider-v1
   prototype:
     last-evaluated: 2026-12-24
-    eval-status: passing
+    eval-status: not-run
     eval-digest: fb40f0afe8ae81e63ea7c15e84fbe9817ef4c3127e134304e77bc66dfcff64d0
-    grading-method: separate-provider-v1
   recall:
     last-evaluated: 2026-12-24
     eval-status: needs-revision
@@ -104,9 +95,8 @@ skills:
     grading-method: separate-provider-v1
   scaffold:
     last-evaluated: 2026-12-24
-    eval-status: passing
+    eval-status: not-run
     eval-digest: 8f7f68cd1cf4d03deea48a004180cac302f173f0d25d43a2ed71239c8cfcec2d
-    grading-method: separate-provider-v1
   spec:
     last-evaluated: 2026-12-24
     eval-status: needs-revision

@@ -142,13 +142,11 @@ export function captureDigest(tree: DigestTree, name: string) {
   }
   tree.prefetch?.(paths);
   for (const path of paths) files.set(path, tree.readFile(path));
+  const subject = skillTarget(name);
   const guidance = new Set<string>();
-  for (const item of configurationGuidance(
-    skillTarget(name),
-    2,
-    "with_skill",
-  )) {
-    const { rel } = item;
+  for (const item of configurationGuidance(subject, 2, "with_skill")) {
+    const { rel, owned } = item;
+    if (!owned) continue;
     guidance.add(rel);
     const kind = lookup(rel);
     if (kind !== "file") {
@@ -159,7 +157,7 @@ export function captureDigest(tree: DigestTree, name: string) {
     files.set(rel, bytes);
     item.expand(bytes);
   }
-  const hash = createHash("sha256").update("eval-digest-v2\n", "ascii");
+  const hash = createHash("sha256").update("eval-digest-v3\n", "ascii");
   for (const path of sortBytes([...files.keys()])) {
     const content = normalizeCRLF(files.get(path)!);
     hash.update(`${Buffer.byteLength(path)}:${path}${content.length}:`);
@@ -177,10 +175,10 @@ export function computeRootDigest(root: string, name: string): string {
 }
 
 /**
- * Best-effort repository-relative paths a V2 digest walks or reads on `root`
+ * Best-effort repository-relative paths a V3 digest walks or reads on `root`
  * (or on an `old_skill` overlay of `snapshotRoot` over `root`), used before
- * opening a `--progress` file so the stream cannot create or overwrite a
- * linked script, template, or reference that the cycle later hashes.
+ * opening a `--progress` file so the stream cannot create or overwrite an
+ * owned linked script, template, or reference that the cycle later hashes.
  */
 export function digestProtectedPaths(
   root: string,
@@ -193,12 +191,9 @@ export function digestProtectedPaths(
   if (!isValidSkillName(name))
     return { repo: [...repo], snapshot: [...snapshot] };
   const subject = skillTarget(name);
-  const repoTree = dirTree(root);
-  const snapTree = snapshotRoot ? dirTree(snapshotRoot) : undefined;
-  const pick = (rel: string): Tree =>
-    snapTree && subject.owns(rel) ? snapTree : repoTree;
+  const ownedTree = dirTree(snapshotRoot ?? root);
   try {
-    if (pick(subject.asset).lstat(subject.asset).kind !== "file")
+    if (ownedTree.lstat(subject.asset).kind !== "file")
       return { repo: [...repo], snapshot: [...snapshot] };
   } catch {
     return { repo: [...repo], snapshot: [...snapshot] };
@@ -206,14 +201,14 @@ export function digestProtectedPaths(
   const refsPrefix = `skills/${name}/references/`;
   repo.add(subject.bank);
   repo.add(subjectInputPath(subject.bank));
+  const ownedTarget = snapshotRoot ? snapshot : repo;
   try {
     for (const item of configurationGuidance(subject, 2, "with_skill")) {
-      const target = snapTree && item.owned ? snapshot : repo;
-      if (!item.rel.startsWith(refsPrefix)) target.add(item.rel);
+      if (!item.owned) continue;
+      if (!item.rel.startsWith(refsPrefix)) ownedTarget.add(item.rel);
       try {
-        const source = pick(item.rel);
-        if (source.lstat(item.rel).kind === "file")
-          item.expand(source.readFile(item.rel));
+        if (ownedTree.lstat(item.rel).kind === "file")
+          item.expand(ownedTree.readFile(item.rel));
       } catch {
         // Missing, unreadable, or unsafe guidance is reported by preflight.
       }

@@ -242,17 +242,21 @@ Paths are relative to the Agentics checkout root.
 | `skills/forge/references/evals/`            | The runner prompt and criteria that packets include                            |
 | `.claude-plugin/plugin.json`                | Identifies the repository root and the plugin                                  |
 
-### Skill digest V2
+### Skill digest V3
 
-The [content digest](ENGINE.md#content-digest-contract) covers the skill's `SKILL.md`, all its `references/`, its bank
-and the guidance selected by the default `with_skill` traversal. This includes linked scripts, templates and shared
-files up to depth two, plus local reference leaves of another skill's index reached at depth two. Exact path spelling
-matters. Symlinks in selected paths are invalid. The eval record and artifact fixtures stay outside the digest.
+The [content digest](ENGINE.md#content-digest-contract) covers only the skill's own files and its own pinned bank:
+`skills/<name>/SKILL.md`, all files recursively under `skills/<name>/references/`, any other skill-owned files under
+`skills/<name>/` reached by links up to depth two (such as linked scripts or templates),
+`.github/evals/skills/<name>.md`, and the optional `.github/evals/skills/subjects/<name>.md`. Links to other skills
+(`skills/<other>/...`) or files outside `skills/<name>/` do not enter the digest, so editing another skill never
+invalidates this skill's stamp; runtime packets continue to stage linked shared references for evaluation. Exact path
+spelling matters, and symlinks in selected paths are invalid. The eval record and artifact fixtures stay outside the
+digest.
 
-V2 is breaking. The version marker changes every digest, even for unchanged inputs. The output remains one line of 64
-lowercase hex characters. When adopting V2, reset each V1 `passing` entry to `not-run`, retain `last-evaluated` and
-`eval-digest`, and remove `grading-method`. Keep historical runs intact. Only a fresh eligible evaluation with a
-matching V2 digest can restore a pass. There is no V1 fallback or automatic migration.
+V3 is breaking. The version marker (`eval-digest-v3`) changes every digest, even for unchanged inputs. The output
+remains one line of 64 lowercase hex characters. When adopting V3, reset each prior `passing` entry to `not-run`, retain
+`last-evaluated` and `eval-digest`, and remove `grading-method`. Keep historical runs intact. Only a fresh eligible
+evaluation with a matching V3 digest can restore a pass. There is no V1 or V2 fallback or automatic migration.
 
 ## Data the engine owns
 

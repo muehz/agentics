@@ -346,6 +346,7 @@ test(
         "[git-cfg](../../.git/config)",
         "[git-notes](../../shared/.GiT/notes.md)",
         "[legit](../../shared/legit.md)",
+        "[own-legit](scripts/legit.md)",
       ].join("\n") + "\n",
     );
     put(repo, ".github/evals/skills.yaml", "skills: {}\n");
@@ -361,6 +362,7 @@ test(
     put(repo, "shared/from-fixtures.md", "hidden 2\n");
     put(repo, "shared/from-git.md", "hidden 3\n");
     put(repo, "shared/legit.md", "visible\n");
+    put(repo, "skills/docs/scripts/legit.md", "owned visible\n");
 
     const serial = await buildConfiguration({
       ...options,
@@ -406,7 +408,9 @@ test(
       }
       assert.ok(result.files.includes("shared/legit.md"));
     }
-    assert.ok(digest.files.has("shared/legit.md"));
+    assert.ok(digest.files.has("skills/docs/scripts/legit.md"));
+    assert.ok(!digest.files.has("shared/legit.md"));
+    assert.ok(!digest.guidance.has("shared/legit.md"));
     for (const path of forbidden) {
       assert.ok(!digest.files.has(path), `unexpected digest file: ${path}`);
       assert.ok(

@@ -6,7 +6,7 @@ import { oneLine } from "../../text.ts";
 import type { checkEvalRecord } from "./eval-record.ts";
 import { auditFileError, checkedRepoPath } from "./files.ts";
 
-/** Check the required inputs before delegating the V2 guidance traversal and hashing. */
+/** Check the required inputs before delegating the V3 own-skill guidance traversal and hashing. */
 export function computeEvalDigest(root: string, name: string): string {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name))
     throw new Error("invalid skill name");
