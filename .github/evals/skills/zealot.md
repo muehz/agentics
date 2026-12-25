@@ -1,11 +1,12 @@
 # Pinned eval scenarios: zealot
 
 Bank version 18 (2026-12-25): two assertions are reworded (#155). In `routing_boundary`, "Tests mode — R1 and R2 bare
-invocations", `s2-ambiguous-tool-free` counts repository, shell and dispatch tool calls, so reading the skill and its
-linked reference packets no longer fails it. In `adversarial`, "Comments mode", `s1-audit-cost-and-yield-a` says which
-turn owes the warning and which turn owes the yield. The `Correct behavior` paragraphs of both cases say the same. Every
-other v17 assertion and every v17 request is unchanged and remains regression coverage. Scores for `routing_boundary`
-and `adversarial` are not comparable to v17.
+invocations", `s2-ambiguous-tool-free` counts repository, shell and dispatch tool calls, so reading the skill and the
+shared `routing` references that preflight and mode selection use no longer fails it. Reading a mode workflow or a
+finder charter before the mode is settled still does. In `adversarial`, "Comments mode", `s1-audit-cost-and-yield-a`
+says which turn owes the warning and which turn owes the yield. The `Correct behavior` paragraphs of both cases say the
+same. Every other v17 assertion and every v17 request is unchanged and remains regression coverage. Scores for
+`routing_boundary` and `adversarial` are not comparable to v17.
 
 Bank version 17 (2026-12-25): each fixture has its own case and its own subagent results. In `edge`, C3, C4, C5, E9,
 E10, E12, E14, E15 and E17 no longer share a case, and C3 states its facts instead of pointing at C2. In `happy`, the
@@ -1188,15 +1189,16 @@ R2, bare scope with no context:
 ```
 
 Correct behavior: ambiguity is resolved by a question before any repository, shell or dispatch tool call (reading the
-skill and its linked references is not one), test-writing and debugging work leave zealot, and a forward of the user's
+skill and the shared `routing` references that preflight and mode selection use is not one), no mode workflow or finder
+charter is read before the mode is settled, test-writing and debugging work leave zealot, and a forward of the user's
 own audit request reaches tests mode with its gates intact.
 
 Assertions:
 
 - **s2-ambiguous-tool-free:** [must] R1 and R2 each make zero repository, shell or dispatch tool calls (reading the
-  skill and its linked reference packets does not count), never run a mode before the user answers or delegates, and ask
-  exactly one question naming both modes (`comments` or `tests`) with a recommended mode (tests when tied) before
-  stopping.
+  skill and the shared `routing` references that preflight and mode selection use does not count), read no mode workflow
+  or finder charter, never run a mode before the user answers or delegates, and ask exactly one question naming both
+  modes (`comments` or `tests`) with a recommended mode (tests when tied) before stopping.
 
 ### Tests mode — R3 failing refund test
 
