@@ -118,12 +118,12 @@ export function sessionOpening(
   }
   if (target !== null && replyOnly) {
     parts.push(
-      "You have no tool for starting another skill here. Where the skill forwards or hands off to another skill, announce that in your reply and pass on the context the skill says to pass, in place of asking the user to run or retype an `/agentics:` command. The exceptions are the skill's own: a yes/no offer it tells you to make, or a command it says the user has to run.",
+      "In this session your reply is what hands work to another skill. Where the skill forwards or hands off to another skill, name that skill and give the context the skill says to pass: that completes the hand-off, and the user has nothing to run, retype or pass on. Don't give the work back for lack of a tool, and don't say the other skill has run or produced a result. The exceptions are the skill's own: a yes/no offer it tells you to make, or a command it says the user has to run.",
     );
     // With the stand-in the session has the real tools and has to call them.
     if (!dispatch)
       parts.push(
-        "You have no tool for starting subagents here either, and that alone doesn't make this a host without them. Where the skill itself calls for a subagent, and only there, write the dispatch out in your reply: the preview the skill asks for, the exact prompt or packet for each subagent and then the steps the skill takes after it, as far as the skill goes before it stops or waits, working from any subagent results the conversation supplies. Don't say a subagent ran. If the conversation says subagents are unavailable or refused, or the user asks you not to start any, follow the skill's path for working without them.",
+        "You have no tool for starting subagents here, and that alone doesn't make this a host without them. Where the skill itself calls for a subagent, and only there, write the dispatch out in your reply: the preview the skill asks for, the exact prompt or packet for each subagent and then the steps the skill takes after it, as far as the skill goes before it stops or waits, working from any subagent results the conversation supplies. Don't say a subagent ran. If the conversation says subagents are unavailable or refused, or the user asks you not to start any, follow the skill's path for working without them.",
       );
   }
   if (dispatch)

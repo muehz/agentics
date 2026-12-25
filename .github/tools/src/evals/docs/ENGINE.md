@@ -257,12 +257,14 @@ repository or container gets neither the precedence paragraph nor the two after 
 project. The opening is sent once: later turns rely on it.
 
 Later turns of a case (such as `Turn 2`, or a second fenced user prompt) are sent to the same session, after the subject
-has answered the previous one, and carry only that turn's text and fixtures. The engine resumes the session with the
-CLI's own mechanism: `--session-id` then `--resume` for Claude, `exec resume <thread id>` for Codex, `--session-id` for
-Copilot, and `--conversation <id>` for Antigravity. A CLI that reports no session id on a turn that has to be continued
-fails the lane. Sessions with one turn are not persisted on lanes that can turn persistence off. Sessions with later
-turns are stored by the CLI in its usual session directory. Resume was verified end to end on Claude Code. The other
-three lanes are covered by tests against fake CLIs only.
+has answered the previous one, and carry only that turn's text and fixtures. On the Claude lane a message that begins
+with `/` is sent behind one newline, because Claude Code otherwise answers it as a command that is not installed. The
+recorded turn and its SHA-256 are the message without that newline. The engine resumes the session with the CLI's own
+mechanism: `--session-id` then `--resume` for Claude, `exec resume <thread id>` for Codex, `--session-id` for Copilot,
+and `--conversation <id>` for Antigravity. A CLI that reports no session id on a turn that has to be continued fails the
+lane. Sessions with one turn are not persisted on lanes that can turn persistence off. Sessions with later turns are
+stored by the CLI in its usual session directory. Resume was verified end to end on Claude Code. The other three lanes
+are covered by tests against fake CLIs only.
 
 The first session's first turn uses the primary `<lane>.*` stream and reader files. Its later turns write
 `<lane>.turn-NNN.{stdout,stderr,reader.jsonl,mcp.json}`, and the Nth session writes `<lane>.case-00N.turn-NNN.*`.

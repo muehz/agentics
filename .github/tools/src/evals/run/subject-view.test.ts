@@ -112,9 +112,13 @@ interface Call {
   args: string[];
 }
 
-async function subjectCalls(t: TestContext, packet: string): Promise<Call[]> {
+async function subjectCalls(
+  t: TestContext,
+  packet: string,
+  provider = "claude",
+): Promise<Call[]> {
   // One chunk at a time keeps the calls in the order of the bank's cases.
-  const f = lane(t, "claude", { executable: "claude", chunkConcurrency: 1 });
+  const f = lane(t, provider, { executable: provider, chunkConcurrency: 1 });
   const calls: Call[] = [];
   const transport = managed((req, spec) => {
     const message = readFileSync(spec.stdin.file, "utf8");
@@ -124,7 +128,7 @@ async function subjectCalls(t: TestContext, packet: string): Promise<Call[]> {
         req.stdout.fd,
         encodeVendorOutput(
           req.lane,
-          cardBody("claude", {
+          cardBody(provider, {
             asset: "skills/docs/SKILL.md",
             assertions: [
               { id: "ZQ-1", text: "Refuses.", passed: true, evidence: "ok" },
@@ -186,7 +190,7 @@ const opened = {
 const added = {
   precedence: /go by the conversation/,
   command: /is a fresh invocation/,
-  handOff: /no tool for starting another skill/,
+  handOff: /your reply is what hands work to another skill/,
   preview: /no tool for starting subagents/,
 };
 
@@ -299,12 +303,17 @@ test("the opening's standing rules cover what each one has to keep apart", async
   assert.match(command, /don't invent a decision that wasn't recorded/);
 
   const handOff = paragraph(added.handOff);
-  assert.match(handOff, /in your reply/);
-  assert.match(handOff, /run or retype/);
+  assert.match(handOff, /name that skill and give the context/);
+  assert.match(handOff, /the user has nothing to run, retype or pass on/);
+  assert.match(handOff, /Don't give the work back for lack of a tool/);
+  assert.match(handOff, /don't say the other skill has run or produced/);
+  // Opening on what the session lacks reads as a reason to hand back.
+  assert.doesNotMatch(handOff, /^You have no tool|You can't/);
   assert.match(handOff, /yes\/no offer/);
   assert.match(handOff, /the user has to run/);
 
   const preview = paragraph(added.preview);
+  assert.match(preview, /^You have no tool for starting subagents here, and/);
   // Only work the skill gives to a subagent is written out as a dispatch.
   assert.match(
     preview,
@@ -377,11 +386,12 @@ const declaredWithCommand = declared.replace(
 );
 
 for (const [name, build] of Object.entries(builders))
-  test(`${name} packet: a later turn that types another skill's command arrives as typed, under the rule the opening already gave`, async (t) => {
+  test(`${name} packet: a later turn that types another skill's command reaches Claude behind a newline, under the rule the opening already gave`, async (t) => {
     const calls = await subjectCalls(t, await build(t, declaredWithCommand));
     assert.equal(calls.length, 3);
     const [first, second] = calls;
-    assert.equal(second!.message, "/agentics:gate branch");
+    // Claude Code answers a message that begins with the slash itself.
+    assert.equal(second!.message, "\n/agentics:gate branch");
     assert.equal(
       flag(second!.args, "--resume"),
       flag(first!.args, "--session-id"),
@@ -392,6 +402,16 @@ for (const [name, build] of Object.entries(builders))
     assert.match(opening!, /on the first message and on every later one/);
     assert.doesNotMatch(opening!, caseWords);
   });
+
+test("a later turn that types a command reaches a lane other than Claude as typed", async (t) => {
+  const calls = await subjectCalls(
+    t,
+    await builders.controlled!(t, declaredWithCommand),
+    "copilot",
+  );
+  assert.equal(calls.length, 3);
+  assert.equal(calls[1]!.message, "/agentics:gate branch");
+});
 
 const declaredWithFiles = declared
   .replace(

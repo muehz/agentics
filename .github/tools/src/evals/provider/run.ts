@@ -17,7 +17,7 @@ import {
   managedOutcomeFacts,
   waitFailureText,
 } from "../process/outcome.ts";
-import { buildArgv, readerMcpConfig } from "./argv.ts";
+import { buildArgv, claudeStdin, readerMcpConfig } from "./argv.ts";
 import { hookEnvironment } from "./hook-environment.ts";
 import { offlineHookExecutable, unqualifiedHooks } from "./hook-policy.ts";
 import {
@@ -456,7 +456,9 @@ export async function runProvider(
               })}\n`,
               "utf8",
             )
-          : assembled;
+          : request.lane === "claude"
+            ? claudeStdin(assembled)
+            : assembled;
       input = await ops.preparePrompt(framed);
     } catch (error) {
       throw new Error(`prepare provider prompt: ${errorMessage(error)}`, {

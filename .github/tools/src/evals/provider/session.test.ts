@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildArgv } from "./argv.ts";
+import { buildArgv, claudeStdin } from "./argv.ts";
 import {
   continueConversation,
   openConversation,
@@ -113,6 +113,21 @@ test("a subject conversation does not load the host's Claude skills; a grader ca
       argv("claude", conversation).includes("--disable-slash-commands"),
     );
   assert.ok(!argv("claude").includes("--disable-slash-commands"));
+});
+
+test("Claude reads a message that begins with a slash behind one newline, and any other message as written", () => {
+  const sent = (message: string) =>
+    Buffer.from(claudeStdin(Buffer.from(message))).toString();
+  assert.equal(sent("/agentics:docs fix it"), "\n/agentics:docs fix it");
+  assert.equal(sent("/"), "\n/");
+  for (const message of [
+    "",
+    " /agentics:docs",
+    "\n/agentics:docs",
+    "Run /agentics:docs",
+    "<context>\n/agentics:docs\n</context>",
+  ])
+    assert.equal(sent(message), message);
 });
 
 test("Codex drops --ephemeral for a resumable thread and resumes it by id", () => {
