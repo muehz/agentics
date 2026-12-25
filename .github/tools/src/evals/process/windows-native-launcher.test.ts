@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, readdirSync, renameSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  readdirSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+} from "node:fs";
 import {
   mkdir,
   mkdtemp,
@@ -12,7 +19,7 @@ import {
 } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -1087,6 +1094,291 @@ test(
       countAfterTight,
       1,
       "tight startup budget must skip cold compilation without invoking csc.exe",
+    );
+  },
+);
+
+async function runDefaultCacheResolverSubprocess(
+  systemRoot: string,
+  env: Record<string, string>,
+  unset: readonly string[] = [],
+): Promise<string | null> {
+  const moduleHref = new URL("./windows-native-launcher.ts", import.meta.url)
+    .href;
+  const script =
+    "const [href, root, unsetJson] = process.argv.slice(1);" +
+    "for (const name of JSON.parse(unsetJson)) {" +
+    "  for (const key of Object.keys(process.env)) {" +
+    "    if (key.toUpperCase() === name.toUpperCase()) delete process.env[key];" +
+    "  }" +
+    "}" +
+    "const { resolveWindowsManagedLauncher } = await import(href);" +
+    "const out = await resolveWindowsManagedLauncher(root, { SYSTEMROOT: root, TEMP: process.env.TEMP ?? '', TMP: process.env.TMP ?? '' });" +
+    "process.stdout.write(JSON.stringify(out));";
+  const child = spawn(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      script,
+      moduleHref,
+      systemRoot,
+      JSON.stringify(unset),
+    ],
+    {
+      env,
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
+  let stdout = "";
+  let stderr = "";
+  child.stdout.on("data", (chunk: Buffer) => {
+    stdout += chunk.toString("utf8");
+  });
+  child.stderr.on("data", (chunk: Buffer) => {
+    stderr += chunk.toString("utf8");
+  });
+  const [code] = (await once(child, "close")) as [number | null];
+  assert.equal(code, 0, stderr);
+  return JSON.parse(stdout) as string | null;
+}
+
+test(
+  "default Windows launcher cache uses LOCALAPPDATA or USERPROFILE without touching TEMP/TMP",
+  { ...winOnly, timeout: 45_000 },
+  async (t) => {
+    const base = await mkdtemp(join(tmpdir(), "agentics-win-default-cache-"));
+    t.after(() =>
+      rm(base, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 50,
+      }),
+    );
+    const systemRoot = (process.env.SYSTEMROOT ?? process.env.SystemRoot)!;
+
+    // 1. LOCALAPPDATA set: compiles into %LOCALAPPDATA%\agentics\managed-launcher
+    // and leaves private TEMP/TMP completely empty even on a cold build.
+    const localAppData = join(base, "local-app-data");
+    const privateTemp1 = join(base, "private-temp-1");
+    await mkdir(localAppData, { recursive: true });
+    await mkdir(privateTemp1, { recursive: true });
+    const resolvedLocal = await runDefaultCacheResolverSubprocess(
+      systemRoot,
+      {
+        SYSTEMROOT: systemRoot,
+        LOCALAPPDATA: localAppData,
+        TEMP: privateTemp1,
+        TMP: privateTemp1,
+      },
+      ["USERPROFILE"],
+    );
+    assert.ok(resolvedLocal, "expected compile into LOCALAPPDATA cache");
+    assert.equal(
+      dirname(resolvedLocal).toLowerCase(),
+      join(
+        realpathSync.native(localAppData),
+        "agentics",
+        "managed-launcher",
+      ).toLowerCase(),
+    );
+    assert.match(
+      basename(resolvedLocal).toLowerCase(),
+      /^agentics-managed-launcher-[0-9a-f]{16}\.exe$/,
+    );
+    assert.equal(existsSync(resolvedLocal), true);
+    assert.deepEqual(
+      readdirSync(privateTemp1),
+      [],
+      "cold compilation must not leave artifacts in caller TEMP/TMP",
+    );
+
+    // 2. LOCALAPPDATA unset, USERPROFILE set (e.g. allowlisted test worker env):
+    // falls back to %USERPROFILE%\AppData\Local\agentics\managed-launcher and keeps TEMP/TMP empty.
+    const userProfile = join(base, "user-profile");
+    const profileLocal = join(userProfile, "AppData", "Local");
+    const privateTemp2 = join(base, "private-temp-2");
+    await mkdir(profileLocal, { recursive: true });
+    await mkdir(privateTemp2, { recursive: true });
+    const resolvedProfile = await runDefaultCacheResolverSubprocess(
+      systemRoot,
+      {
+        SYSTEMROOT: systemRoot,
+        USERPROFILE: userProfile,
+        TEMP: privateTemp2,
+        TMP: privateTemp2,
+      },
+      ["LOCALAPPDATA"],
+    );
+    assert.ok(
+      resolvedProfile,
+      "expected compile into USERPROFILE AppData\\Local",
+    );
+    assert.equal(
+      dirname(resolvedProfile).toLowerCase(),
+      join(
+        realpathSync.native(profileLocal),
+        "agentics",
+        "managed-launcher",
+      ).toLowerCase(),
+    );
+    assert.equal(existsSync(resolvedProfile), true);
+    assert.deepEqual(
+      readdirSync(privateTemp2),
+      [],
+      "USERPROFILE fallback must not write into caller TEMP/TMP",
+    );
+
+    // 3. Negative: when neither LOCALAPPDATA nor USERPROFILE\AppData\Local exists,
+    // or when LOCALAPPDATA is relative/UNC, return null and never write into TEMP/TMP.
+    for (const [label, extraEnv, unset] of [
+      ["unset-both", {}, ["LOCALAPPDATA", "USERPROFILE"]],
+      ["empty-both", { LOCALAPPDATA: "", USERPROFILE: "" }, []],
+      [
+        "relative-localappdata",
+        { LOCALAPPDATA: "relative\\cache", USERPROFILE: userProfile },
+        [],
+      ],
+      [
+        "unc-localappdata",
+        { LOCALAPPDATA: "\\\\localhost\\share", USERPROFILE: userProfile },
+        [],
+      ],
+      [
+        "missing-appdata-local",
+        { USERPROFILE: join(base, "empty-profile") },
+        ["LOCALAPPDATA"],
+      ],
+    ] as const) {
+      const privateTemp = join(base, `private-temp-${label}`);
+      await mkdir(privateTemp, { recursive: true });
+      if (label === "missing-appdata-local") {
+        await mkdir(join(base, "empty-profile"), { recursive: true });
+      }
+      const refused = await runDefaultCacheResolverSubprocess(
+        systemRoot,
+        {
+          SYSTEMROOT: systemRoot,
+          TEMP: privateTemp,
+          TMP: privateTemp,
+          ...extraEnv,
+        },
+        unset,
+      );
+      assert.equal(
+        refused,
+        null,
+        `${label} must fall back instead of caching in TEMP`,
+      );
+      assert.deepEqual(
+        readdirSync(privateTemp),
+        [],
+        `${label} must leave TEMP/TMP completely empty`,
+      );
+    }
+  },
+);
+
+test(
+  "negative: Windows launcher cache refuses junctions, non-directory segments, and invalid target artifacts",
+  { ...winOnly, timeout: 30_000 },
+  async (t) => {
+    const base = await mkdtemp(join(tmpdir(), "agentics-win-cache-tamper-"));
+    t.after(() =>
+      rm(base, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 50,
+      }),
+    );
+    const systemRoot = (process.env.SYSTEMROOT ?? process.env.SystemRoot)!;
+
+    // 1. Junction at %LOCALAPPDATA%\agentics\managed-launcher must be refused.
+    const junctionLocal = join(base, "junction-local");
+    const junctionTarget = join(base, "junction-target");
+    const privateTemp1 = join(base, "temp-junction");
+    await mkdir(join(junctionLocal, "agentics"), { recursive: true });
+    await mkdir(junctionTarget, { recursive: true });
+    await mkdir(privateTemp1, { recursive: true });
+    symlinkSync(
+      junctionTarget,
+      join(junctionLocal, "agentics", "managed-launcher"),
+      "junction",
+    );
+    const junctionResult = await runDefaultCacheResolverSubprocess(
+      systemRoot,
+      {
+        SYSTEMROOT: systemRoot,
+        LOCALAPPDATA: junctionLocal,
+        TEMP: privateTemp1,
+        TMP: privateTemp1,
+      },
+      ["USERPROFILE"],
+    );
+    assert.equal(
+      junctionResult,
+      null,
+      "junction cache directory must be refused",
+    );
+    assert.deepEqual(readdirSync(junctionTarget), []);
+    assert.deepEqual(readdirSync(privateTemp1), []);
+
+    // 2. Non-directory file at %LOCALAPPDATA%\agentics must be refused.
+    const fileLocal = join(base, "file-local");
+    const privateTemp2 = join(base, "temp-file");
+    await mkdir(fileLocal, { recursive: true });
+    await mkdir(privateTemp2, { recursive: true });
+    await writeFile(join(fileLocal, "agentics"), "not-a-directory", "utf8");
+    const fileResult = await runDefaultCacheResolverSubprocess(
+      systemRoot,
+      {
+        SYSTEMROOT: systemRoot,
+        LOCALAPPDATA: fileLocal,
+        TEMP: privateTemp2,
+        TMP: privateTemp2,
+      },
+      ["USERPROFILE"],
+    );
+    assert.equal(
+      fileResult,
+      null,
+      "file-blocked cache namespace must be refused",
+    );
+    assert.deepEqual(readdirSync(privateTemp2), []);
+
+    // 3. Zero-byte file or directory planted at the exact target .exe path must be refused.
+    const goodDir = join(base, "good-cache");
+    const env = { SYSTEMROOT: systemRoot, TEMP: goodDir, TMP: goodDir };
+    const built = await resolveWindowsManagedLauncher(systemRoot, env, {
+      cacheDir: goodDir,
+    });
+    assert.ok(built, "expected baseline compilation");
+    const exeName = basename(built);
+
+    const zeroDir = join(base, "zero-byte-cache");
+    await mkdir(zeroDir, { recursive: true });
+    await writeFile(join(zeroDir, exeName), "");
+    const zeroResult = await resolveWindowsManagedLauncher(systemRoot, env, {
+      cacheDir: zeroDir,
+    });
+    assert.equal(
+      zeroResult,
+      null,
+      "zero-byte cached executable must be refused",
+    );
+
+    const dirAtTarget = join(base, "dir-at-target-cache");
+    await mkdir(join(dirAtTarget, exeName), { recursive: true });
+    const dirResult = await resolveWindowsManagedLauncher(systemRoot, env, {
+      cacheDir: dirAtTarget,
+    });
+    assert.equal(
+      dirResult,
+      null,
+      "directory at target .exe path must be refused",
     );
   },
 );
