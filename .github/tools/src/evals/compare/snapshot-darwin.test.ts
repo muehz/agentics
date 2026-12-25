@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
-import { join } from "node:path";
+import { basename, dirname, join, sep } from "node:path";
 import { after, test } from "node:test";
 import { compareObservations, type Observation } from "./diff.ts";
 import { snapshotLimits, type SnapshotLimits } from "./snapshot-contract.ts";
 import {
   buildSnapshotHelper,
+  darwinToolchain,
   disposeSnapshotHelper,
   snapshotDarwin,
   snapshotHelper,
@@ -934,30 +935,496 @@ test(
   },
 );
 
+const moduleHref = new URL("./snapshot-darwin.ts", import.meta.url).href;
+
+function runChildSnapshot(
+  tmpDir: string,
+  root: string,
+): {
+  status: number | null;
+  stderr: string;
+  helperPath: string;
+  dev: number;
+  ino: number;
+  mtimeMs: number;
+  ctimeMs: number;
+  files: Record<string, string>;
+} {
+  const script = `
+    import fs from "node:fs";
+    import * as m from ${JSON.stringify(moduleHref)};
+    const files = m.snapshotDarwin(${JSON.stringify(root)}, []);
+    const helperPath = m.snapshotHelper().path;
+    const st = fs.lstatSync(helperPath);
+    const out = {};
+    for (const [k, v] of files) out[k] = v.bytes.toString();
+    process.stdout.write(JSON.stringify({
+      helperPath,
+      dev: st.dev,
+      ino: st.ino,
+      mtimeMs: st.mtimeMs,
+      ctimeMs: st.ctimeMs,
+      files: out,
+    }));
+  `;
+  const result = spawnSync(
+    process.execPath,
+    ["--input-type=module", "-e", script],
+    {
+      encoding: "utf8",
+      env: { ...process.env, TMPDIR: tmpDir },
+    },
+  );
+  if (result.status !== 0) {
+    return {
+      status: result.status,
+      stderr: result.stderr,
+      helperPath: "",
+      dev: 0,
+      ino: 0,
+      mtimeMs: 0,
+      ctimeMs: 0,
+      files: {},
+    };
+  }
+  const parsed = JSON.parse(result.stdout) as {
+    helperPath: string;
+    dev: number;
+    ino: number;
+    mtimeMs: number;
+    ctimeMs: number;
+    files: Record<string, string>;
+  };
+  return { status: result.status, stderr: result.stderr, ...parsed };
+}
+
 test(
-  "the helper directory is private and removed on dispose and at exit",
+  "private helper builds clean up on dispose and exit while the shared helper persists in the verified cache",
   { skip, timeout: 60000 },
   (t) => {
     const parent = scratch(t);
     const helper = buildSnapshotHelper({ parent });
     const dir = fs.readdirSync(parent).map((name) => join(parent, name))[0]!;
-    assert.equal(fs.statSync(dir).mode & 0o777, 0o700);
+    assert.equal(fs.lstatSync(dir).mode & 0o7777, 0o700);
+    assert.equal(fs.lstatSync(helper.path).mode & 0o7777, 0o700);
     assert.ok(fs.existsSync(helper.path));
     helper.dispose();
     assert.equal(fs.existsSync(dir), false);
-    // The shared helper is removed when its process exits.
-    const child = spawnSync(
+
+    // The shared helper persists in the verified per-user cache after exit and dispose.
+    const cacheTmp = scratch(t, "snap-cache-tmp-");
+    const uid = process.geteuid!();
+    const expectedCacheDir = join(
+      cacheTmp,
+      `agentics-snapshot-darwin-cache-${uid}`,
+    );
+    const cachedChild = spawnSync(
       process.execPath,
       [
+        "--input-type=module",
         "-e",
-        `import('${new URL("./snapshot-darwin.ts", import.meta.url).href}')
-         .then((m) => process.stdout.write(m.snapshotHelper().path))`,
+        `import * as m from ${JSON.stringify(moduleHref)};
+         const p = m.snapshotHelper().path;
+         m.disposeSnapshotHelper();
+         process.stdout.write(p);`,
       ],
-      { encoding: "utf8" },
+      { encoding: "utf8", env: { ...process.env, TMPDIR: cacheTmp } },
     );
-    assert.equal(child.status, 0, child.stderr);
-    assert.ok(child.stdout.endsWith("/snapshot-darwin"), child.stdout);
-    assert.equal(fs.existsSync(child.stdout), false);
+    assert.equal(cachedChild.status, 0, cachedChild.stderr);
+    assert.equal(dirname(cachedChild.stdout), expectedCacheDir);
+    assert.ok(basename(cachedChild.stdout).startsWith("snapshot-darwin-"));
+    assert.equal(fs.lstatSync(expectedCacheDir).mode & 0o7777, 0o700);
+    assert.equal(fs.lstatSync(cachedChild.stdout).mode & 0o7777, 0o700);
+    assert.equal(fs.existsSync(cachedChild.stdout), true);
+
+    // A private fallback build (when the cache directory is refused) is still removed at exit.
+    const fallbackTmp = scratch(t, "snap-fallback-tmp-");
+    const badCacheDir = join(
+      fallbackTmp,
+      `agentics-snapshot-darwin-cache-${uid}`,
+    );
+    fs.mkdirSync(badCacheDir, { mode: 0o755 });
+    fs.chmodSync(badCacheDir, 0o755);
+    const fallbackChild = spawnSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `import * as m from ${JSON.stringify(moduleHref)};
+         process.stdout.write(m.snapshotHelper().path);`,
+      ],
+      { encoding: "utf8", env: { ...process.env, TMPDIR: fallbackTmp } },
+    );
+    assert.equal(fallbackChild.status, 0, fallbackChild.stderr);
+    assert.ok(
+      fallbackChild.stdout.endsWith("/snapshot-darwin"),
+      fallbackChild.stdout,
+    );
+    assert.notEqual(dirname(fallbackChild.stdout), badCacheDir);
+    assert.equal(fs.existsSync(fallbackChild.stdout), false);
+    assert.equal(fs.existsSync(dirname(fallbackChild.stdout)), false);
+  },
+);
+
+test("darwinToolchain memoizes per DEVELOPER_DIR", { skip }, (t) => {
+  const original = process.env.DEVELOPER_DIR;
+  t.after(() => {
+    if (original === undefined) delete process.env.DEVELOPER_DIR;
+    else process.env.DEVELOPER_DIR = original;
+  });
+
+  const devWithClang = scratch(t, "snap-dev-ok-");
+  const fakeClang = join(devWithClang, "usr", "bin", "clang");
+  fs.mkdirSync(dirname(fakeClang), { recursive: true });
+  fs.writeFileSync(fakeClang, "");
+
+  process.env.DEVELOPER_DIR = devWithClang;
+  assert.equal(darwinToolchain(), true);
+  // Deleting the binary under the same DEVELOPER_DIR proves the result is memoized.
+  fs.rmSync(fakeClang);
+  assert.equal(
+    darwinToolchain(),
+    true,
+    "expected memoized true result under unchanged DEVELOPER_DIR",
+  );
+
+  // Switching DEVELOPER_DIR uses a distinct cache entry and also memoizes false.
+  const devEmpty = scratch(t, "snap-dev-empty-");
+  process.env.DEVELOPER_DIR = devEmpty;
+  assert.equal(darwinToolchain(), false);
+  const laterClang = join(devEmpty, "usr", "bin", "clang");
+  fs.mkdirSync(dirname(laterClang), { recursive: true });
+  fs.writeFileSync(laterClang, "");
+  assert.equal(
+    darwinToolchain(),
+    false,
+    "expected memoized false result under unchanged DEVELOPER_DIR",
+  );
+
+  if (original === undefined) delete process.env.DEVELOPER_DIR;
+  else process.env.DEVELOPER_DIR = original;
+  assert.equal(darwinToolchain(), true);
+});
+
+test(
+  "shared helper cache is reused across separate processes without recompiling",
+  { skip, timeout: 60000 },
+  (t) => {
+    const tmp = scratch(t, "snap-cross-proc-");
+    const root = scratch(t);
+    fs.writeFileSync(join(root, "hello"), "world");
+
+    const first = runChildSnapshot(tmp, root);
+    assert.equal(first.status, 0, first.stderr);
+    assert.equal(first.files.hello, "world");
+
+    const second = runChildSnapshot(tmp, root);
+    assert.equal(second.status, 0, second.stderr);
+    assert.equal(second.files.hello, "world");
+
+    const cacheDir = join(
+      tmp,
+      `agentics-snapshot-darwin-cache-${process.geteuid!()}`,
+    );
+    assert.equal(dirname(first.helperPath), cacheDir);
+    assert.equal(second.helperPath, first.helperPath);
+    assert.equal(second.dev, first.dev);
+    assert.equal(second.ino, first.ino);
+    assert.equal(second.mtimeMs, first.mtimeMs);
+    assert.equal(second.ctimeMs, first.ctimeMs);
+    assert.deepEqual(fs.readdirSync(cacheDir), [basename(first.helperPath)]);
+  },
+);
+
+test(
+  "concurrent cold-cache processes race safely and converge on one valid binary",
+  { skip, timeout: 60000 },
+  async (t) => {
+    const tmp = scratch(t, "snap-race-cache-");
+    const root = scratch(t);
+    fs.writeFileSync(join(root, "item"), "payload");
+
+    const script = `
+      import fs from "node:fs";
+      import * as m from ${JSON.stringify(moduleHref)};
+      const files = m.snapshotDarwin(${JSON.stringify(root)}, []);
+      const helperPath = m.snapshotHelper().path;
+      const st = fs.lstatSync(helperPath);
+      process.stdout.write(JSON.stringify({
+        helperPath,
+        dev: st.dev,
+        ino: st.ino,
+        value: files.get("item")?.bytes.toString(),
+      }));
+    `;
+
+    const spawnWorker = () =>
+      new Promise<{
+        status: number | null;
+        stdout: string;
+        stderr: string;
+      }>((resolve, reject) => {
+        const child = spawn(
+          process.execPath,
+          ["--input-type=module", "-e", script],
+          {
+            stdio: ["ignore", "pipe", "pipe"],
+            env: { ...process.env, TMPDIR: tmp },
+          },
+        );
+        let stdout = "";
+        let stderr = "";
+        child.stdout.on("data", (chunk: Buffer) => {
+          stdout += chunk.toString("utf8");
+        });
+        child.stderr.on("data", (chunk: Buffer) => {
+          stderr += chunk.toString("utf8");
+        });
+        child.once("error", reject);
+        child.once("exit", (status) => resolve({ status, stdout, stderr }));
+      });
+
+    const [a, b] = await Promise.all([spawnWorker(), spawnWorker()]);
+    assert.equal(a.status, 0, a.stderr);
+    assert.equal(b.status, 0, b.stderr);
+
+    const parsedA = JSON.parse(a.stdout) as {
+      helperPath: string;
+      dev: number;
+      ino: number;
+      value: string;
+    };
+    const parsedB = JSON.parse(b.stdout) as {
+      helperPath: string;
+      dev: number;
+      ino: number;
+      value: string;
+    };
+    assert.equal(parsedA.value, "payload");
+    assert.equal(parsedB.value, "payload");
+    assert.equal(parsedA.helperPath, parsedB.helperPath);
+    assert.equal(parsedA.dev, parsedB.dev);
+    assert.equal(parsedA.ino, parsedB.ino);
+
+    const uid = process.geteuid!();
+    const cacheDir = join(tmp, `agentics-snapshot-darwin-cache-${uid}`);
+    assert.equal(dirname(parsedA.helperPath), cacheDir);
+    assert.deepEqual(fs.readdirSync(cacheDir), [basename(parsedA.helperPath)]);
+    const st = fs.lstatSync(parsedA.helperPath);
+    assert.equal(st.isFile(), true);
+    assert.equal(st.uid, uid);
+    assert.equal(st.mode & 0o7777, 0o700);
+  },
+);
+
+test(
+  "security: symlinked, non-directory, or loosely-moded cache directory is refused",
+  { skip, timeout: 60000 },
+  (t) => {
+    const uid = process.geteuid!();
+    const root = scratch(t);
+    fs.writeFileSync(join(root, "ok"), "yes");
+
+    // 1. Symlink pointing to a valid 0700 target directory (only O_NOFOLLOW catches this).
+    const linkTmp = scratch(t, "snap-sec-linkdir-");
+    const targetDir = scratch(t, "snap-sec-target-");
+    fs.chmodSync(targetDir, 0o700);
+    const linkedCacheDir = join(
+      linkTmp,
+      `agentics-snapshot-darwin-cache-${uid}`,
+    );
+    fs.symlinkSync(targetDir, linkedCacheDir);
+    const linkRun = runChildSnapshot(linkTmp, root);
+    assert.equal(linkRun.status, 0, linkRun.stderr);
+    assert.equal(linkRun.files.ok, "yes");
+    assert.equal(linkRun.helperPath.startsWith(linkedCacheDir + sep), false);
+    assert.equal(linkRun.helperPath.startsWith(targetDir + sep), false);
+    assert.deepEqual(fs.readdirSync(targetDir), []);
+    assert.equal(fs.existsSync(linkRun.helperPath), false);
+
+    // 2. Real cache directories with loose modes (0755 and 0777).
+    for (const mode of [0o755, 0o777]) {
+      const modeTmp = scratch(t, `snap-sec-mode-${mode.toString(8)}-`);
+      const badDir = join(modeTmp, `agentics-snapshot-darwin-cache-${uid}`);
+      fs.mkdirSync(badDir, { mode });
+      fs.chmodSync(badDir, mode);
+      const modeRun = runChildSnapshot(modeTmp, root);
+      assert.equal(modeRun.status, 0, modeRun.stderr);
+      assert.equal(modeRun.files.ok, "yes");
+      assert.equal(modeRun.helperPath.startsWith(badDir + sep), false);
+      assert.deepEqual(fs.readdirSync(badDir), []);
+      assert.equal(fs.existsSync(modeRun.helperPath), false);
+    }
+
+    // 3. Regular file at the cache directory path.
+    const fileTmp = scratch(t, "snap-sec-filedir-");
+    const fileAtCacheDir = join(
+      fileTmp,
+      `agentics-snapshot-darwin-cache-${uid}`,
+    );
+    fs.writeFileSync(fileAtCacheDir, "not a directory", { mode: 0o700 });
+    fs.chmodSync(fileAtCacheDir, 0o700);
+    const fileRun = runChildSnapshot(fileTmp, root);
+    assert.equal(fileRun.status, 0, fileRun.stderr);
+    assert.equal(fileRun.files.ok, "yes");
+    assert.notEqual(fileRun.helperPath, fileAtCacheDir);
+    assert.equal(fs.existsSync(fileRun.helperPath), false);
+  },
+);
+
+test(
+  "security: symlinked, non-regular, or loosely-moded cached binary is refused and never executed",
+  { skip, timeout: 60000 },
+  (t) => {
+    const uid = process.geteuid!();
+    const tmp = scratch(t, "snap-sec-bin-");
+    const root = scratch(t);
+    fs.writeFileSync(join(root, "f"), "ok");
+
+    // Prime the cache once to learn the exact content-addressed path.
+    const primed = runChildSnapshot(tmp, root);
+    assert.equal(primed.status, 0, primed.stderr);
+    const cachedPath = primed.helperPath;
+    const cacheDir = dirname(cachedPath);
+    const realBinary = fs.readFileSync(cachedPath);
+
+    const decoyDir = scratch(t, "snap-sec-decoy-");
+    const marker = join(decoyDir, "executed");
+    const decoyScript = join(decoyDir, "decoy.sh");
+    fs.writeFileSync(
+      decoyScript,
+      `#!/bin/sh\necho executed > ${JSON.stringify(marker)}\nexit 0\n`,
+      { mode: 0o700 },
+    );
+    fs.chmodSync(decoyScript, 0o700);
+
+    const verifyRefused = (label: string) => {
+      const run = runChildSnapshot(tmp, root);
+      assert.equal(run.status, 0, `${label}: ${run.stderr}`);
+      assert.equal(run.files.f, "ok", label);
+      assert.notEqual(run.helperPath, cachedPath, label);
+      assert.equal(run.helperPath.startsWith(cacheDir + sep), false, label);
+      assert.equal(
+        fs.existsSync(marker),
+        false,
+        `${label}: decoy was executed`,
+      );
+      assert.equal(fs.existsSync(run.helperPath), false, label);
+    };
+
+    // 1. Symlink pointing to a valid 0700 executable decoy (only O_NOFOLLOW catches this).
+    fs.rmSync(cachedPath, { recursive: true, force: true });
+    fs.symlinkSync(decoyScript, cachedPath);
+    verifyRefused("symlinked cached binary");
+
+    // 2. Directory at the cached binary path (0700, non-regular).
+    fs.rmSync(cachedPath, { recursive: true, force: true });
+    fs.mkdirSync(cachedPath, { mode: 0o700 });
+    fs.chmodSync(cachedPath, 0o700);
+    verifyRefused("directory at cached binary path");
+
+    // 3. FIFO at the cached binary path (0700, non-regular, must not block).
+    fs.rmSync(cachedPath, { recursive: true, force: true });
+    assert.equal(spawnSync("/usr/bin/mkfifo", [cachedPath]).status, 0);
+    fs.chmodSync(cachedPath, 0o700);
+    verifyRefused("FIFO at cached binary path");
+
+    // 4. Loose or non-executable modes on a regular file at the cached binary path.
+    for (const mode of [0o755, 0o777, 0o600]) {
+      fs.rmSync(cachedPath, { recursive: true, force: true });
+      fs.copyFileSync(decoyScript, cachedPath);
+      fs.chmodSync(cachedPath, mode);
+      verifyRefused(`mode ${mode.toString(8)} cached binary`);
+    }
+
+    // 5. Mid-process tampering with cached binary or cache dir is detected before reuse.
+    fs.rmSync(cachedPath, { recursive: true, force: true });
+    fs.writeFileSync(cachedPath, realBinary, { mode: 0o700 });
+    fs.chmodSync(cachedPath, 0o700);
+    const savedTmpdir = process.env.TMPDIR;
+    t.after(() => {
+      disposeSnapshotHelper();
+      if (savedTmpdir === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = savedTmpdir;
+    });
+    process.env.TMPDIR = tmp;
+    disposeSnapshotHelper();
+    assert.equal(snapshotHelper().path, cachedPath);
+
+    fs.chmodSync(cachedPath, 0o755);
+    const afterBinTamper = snapshotHelper();
+    assert.notEqual(afterBinTamper.path, cachedPath);
+    assert.equal(afterBinTamper.path.startsWith(cacheDir + sep), false);
+
+    fs.chmodSync(cachedPath, 0o700);
+    disposeSnapshotHelper();
+    assert.equal(snapshotHelper().path, cachedPath);
+    fs.chmodSync(cacheDir, 0o755);
+    const afterDirTamper = snapshotHelper();
+    assert.notEqual(afterDirTamper.path, cachedPath);
+    assert.equal(afterDirTamper.path.startsWith(cacheDir + sep), false);
+    assert.equal(fs.lstatSync(cacheDir).uid, uid);
+    fs.chmodSync(cacheDir, 0o700);
+  },
+);
+
+test(
+  "security: hooks build never reads from or writes to the production cache",
+  { skip, timeout: 60000 },
+  (t) => {
+    const tmp = scratch(t, "snap-hooks-iso-");
+    const cacheDir = join(
+      tmp,
+      `agentics-snapshot-darwin-cache-${process.geteuid!()}`,
+    );
+    const savedTmpdir = process.env.TMPDIR;
+    t.after(() => {
+      disposeSnapshotHelper();
+      if (savedTmpdir === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = savedTmpdir;
+    });
+    process.env.TMPDIR = tmp;
+    disposeSnapshotHelper();
+
+    // Cold cache: hooks:true must not create or write into the production cache.
+    const coldHooked = buildSnapshotHelper({ hooks: true });
+    try {
+      assert.equal(fs.existsSync(cacheDir), false);
+      assert.equal(
+        fs.readFileSync(coldHooked.path).includes("AGENTICS_SNAPSHOT_HOOK"),
+        true,
+      );
+    } finally {
+      coldHooked.dispose();
+    }
+
+    // Warm production cache: production helper has no test hooks.
+    const prod = snapshotHelper();
+    assert.equal(dirname(prod.path), cacheDir);
+    assert.equal(
+      fs.readFileSync(prod.path).includes("AGENTICS_SNAPSHOT_HOOK"),
+      false,
+    );
+    const prodStat = fs.lstatSync(prod.path);
+
+    // Warm cache: hooks:true must not reuse or modify the production cache entry.
+    const warmHooked = buildSnapshotHelper({ hooks: true });
+    try {
+      assert.notEqual(warmHooked.path, prod.path);
+      assert.notEqual(dirname(warmHooked.path), cacheDir);
+      assert.equal(
+        fs.readFileSync(warmHooked.path).includes("AGENTICS_SNAPSHOT_HOOK"),
+        true,
+      );
+      assert.equal(
+        fs.readFileSync(prod.path).includes("AGENTICS_SNAPSHOT_HOOK"),
+        false,
+      );
+      assert.equal(fs.lstatSync(prod.path).ino, prodStat.ino);
+      assert.deepEqual(fs.readdirSync(cacheDir), [basename(prod.path)]);
+    } finally {
+      warmHooked.dispose();
+    }
   },
 );
 
