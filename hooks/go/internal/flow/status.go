@@ -73,7 +73,7 @@ func (p *program) status(args []string) int {
 		a.key, a.want = evidenceOf("approve", a.target, fields[2]).approved()
 		a.state, a.current, a.body = t.checkApproval(p.dir, a.target, a.key, a.want, revoked[a.target])
 		if a.state == "stale" {
-			pointer, prior := approvedPointer(p.dir, loc, a.target, a.key, a.want)
+			pointer, prior := approvedPointer(p.repo, loc, a.target, a.key, a.want)
 			a.pointer = pointer
 			if target == "plan.md" {
 				a.prior = prior
@@ -84,7 +84,7 @@ func (p *program) status(args []string) int {
 		}
 		checked[target] = a
 	}
-	readiness, planAdvice := t.planReadiness(p.dir, approvals, revoked, checked)
+	readiness, planAdvice := t.planReadiness(p.repo, approvals, revoked, checked)
 	var approvalLines, staleLines, unconfirmedLines []string
 	for _, target := range targets {
 		a := checked[target]

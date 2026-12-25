@@ -391,6 +391,20 @@ func TestHoldsTellsNestedRepositoriesApart(t *testing.T) {
 	}
 }
 
+// The history search runs in the repository that holds the work folder, so the
+// path it looks for starts at that repository's root.
+func TestStalePointerInANestedCheckout(t *testing.T) {
+	repo := newRepo(t)
+	nested := nestedWorkRoot(t, repo)
+	const folder = "docs/specs/2026-10/x"
+	writeFile(t, repo, folder+"/spec.md", "v1\n")
+	approveAuto(t, repo, folder, "spec.md")
+	commitAll(t, nested, "approved")
+	approved := gitOut(t, nested, "rev-parse", "HEAD")
+	writeFile(t, repo, folder+"/spec.md", "v2\n")
+	wantPointer(t, staleLineOf(t, repo, folder, "spec.md"), foundPointer(t, nested, approved, "2026-10/x/spec.md"))
+}
+
 func TestStreamingStalePointerNonBlobAndSingleCatFile(t *testing.T) {
 	repo := newRepo(t)
 	writeFile(t, repo, folderX+"/spec.md", "v1\n")
