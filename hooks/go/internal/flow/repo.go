@@ -626,7 +626,7 @@ func (v *repoView) usesFilesRefs() bool {
 	if v.gitDirText == "" || v.commonText == "" {
 		return false
 	}
-	if _, set := os.LookupEnv("GIT_REFERENCE_BACKEND"); set {
+	if !plainGitEnviron(os.Environ()) {
 		return false
 	}
 	if _, err := os.Stat(filepath.Join(v.commonText, "reftable")); err == nil {

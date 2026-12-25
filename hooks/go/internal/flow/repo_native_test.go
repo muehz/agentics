@@ -168,6 +168,23 @@ func TestNativeDiscoveryKnowsTheGitEnvironment(t *testing.T) {
 	}
 }
 
+// A Git variable this code does not know may choose where refs are stored, so
+// the refs are Git's to read, and not only the discovery.
+func TestRefsAreGitsUnderAnUnknownVariable(t *testing.T) {
+	repo := newRepo(t)
+	if !newRepoView(repo, os.Getenv).usesFilesRefs() {
+		t.Fatal("refs of an everyday repository are not read natively")
+	}
+	t.Setenv("GIT_SOME_FUTURE_SETTING", "")
+	view := newRepoView(repo, os.Getenv)
+	if view.top() == "" {
+		t.Fatal("Git found no repository")
+	}
+	if view.usesFilesRefs() {
+		t.Error("refs are read natively under a variable this code does not know")
+	}
+}
+
 // put writes content to rel below the Git directory of repo, in place of
 // whatever is there.
 func put(t *testing.T, repo, rel, content string) {
