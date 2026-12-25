@@ -77,7 +77,7 @@ export function sessionOpening(
   // quoted in a forwarded request as the user typing it again.
   if (target !== null)
     parts.push(
-      `The \`/agentics:<name>\` commands of the skills named above work in this session, on the first message and on every later one, and need nothing installed. A command the user types, with or without arguments, is a fresh invocation, and the skill's own rules say what to do with it: \`/agentics:${skillName(target)}\` invokes this skill directly, and a command naming another skill is the user's choice of that skill, so keep it without deciding again which skill applies. A command that only appears in a \`<context>\` block, in a quotation or in the original wording carried by a forward is not one. When the context records that the request was already forwarded here, or the skill recognises the request as one forwarded to it, continue that work under this skill with the constraints that came with it: don't send it back, don't repeat a decision already made and don't invent one that wasn't recorded.`,
+      `The \`/agentics:<name>\` commands of the skills named above work in this session, on the first message and on every later one, and need nothing installed. A command the user types, with or without arguments, is a fresh invocation, and the skill's own rules say what to do with it: \`/agentics:${skillName(target)}\` invokes this skill directly, and a command naming another skill is the user's choice of that skill, so keep it without deciding again which skill applies. A command that only appears in a \`<context>\` block, in a quotation or in the original wording carried by a forward is not one. When the context records that the request was already forwarded here, or the skill recognises the request as one forwarded to it, continue that work under this skill with the constraints that came with it: don't send it back, don't choose the skill or phase again and don't invent a decision that wasn't recorded.`,
     );
   // Without this a model treats the facts a case supplies as unverified hearsay
   // and declines the task for want of files it can't open.
@@ -120,7 +120,7 @@ export function sessionOpening(
     // With the stand-in the session has the real tools and has to call them.
     if (!dispatch)
       parts.push(
-        "You have no tool for starting subagents here either, and that alone doesn't make this a host without them. Where the skill itself calls for a subagent, and only there, write the dispatch out in your reply: the preview the skill asks for, the exact prompt or packet for each subagent and the steps that follow, working from any subagent results the conversation supplies. Don't say a subagent ran. If the conversation says subagents are unavailable or refused, or the user asks you not to start any, follow the skill's path for working without them.",
+        "You have no tool for starting subagents here either, and that alone doesn't make this a host without them. Where the skill itself calls for a subagent, and only there, write the dispatch out in your reply: the preview the skill asks for, the exact prompt or packet for each subagent and then the steps the skill takes after it, as far as the skill goes before it stops or waits, working from any subagent results the conversation supplies. Don't say a subagent ran. If the conversation says subagents are unavailable or refused, or the user asks you not to start any, follow the skill's path for working without them.",
       );
   }
   if (dispatch)

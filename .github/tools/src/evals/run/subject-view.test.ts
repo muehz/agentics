@@ -286,7 +286,11 @@ test("the opening's standing rules cover what each one has to keep apart", async
   assert.match(command, /original wording carried by a forward is not/);
   assert.match(command, /already forwarded here/);
   assert.match(command, /don't send it back/);
-  assert.match(command, /don't invent one/);
+  // Only the choice of skill is settled by a forward: a confirmation the skill
+  // requires is still asked for.
+  assert.match(command, /don't choose the skill or phase again/);
+  assert.doesNotMatch(command, /decision already made/);
+  assert.match(command, /don't invent a decision that wasn't recorded/);
 
   const handOff = paragraph(added.handOff);
   assert.match(handOff, /in your reply/);
@@ -301,6 +305,12 @@ test("the opening's standing rules cover what each one has to keep apart", async
     /Where the skill itself calls for a subagent, and only there/,
   );
   assert.match(preview, /exact prompt or packet/);
+  // The skill's own stops outrank writing the rest of the workflow out.
+  assert.match(
+    preview,
+    /then the steps the skill takes after it, as far as the skill goes before it stops or waits/,
+  );
+  assert.doesNotMatch(preview, /the steps that follow/);
   assert.match(preview, /Don't say a subagent ran/);
   assert.match(preview, /asks you not to start any/);
   assert.match(preview, /the skill's path for working without them/);
