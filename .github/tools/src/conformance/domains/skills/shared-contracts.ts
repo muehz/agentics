@@ -94,20 +94,32 @@ const ALL_CONSUMERS: ReadonlySet<string> = new Set(
   CONTRACTS.flatMap(({ consumers }) => consumers),
 );
 
-/**
- * Formatting-tolerant anchor prefilter covering every pattern in `CONTRACTS[].copies`.
- * A doc or paragraph without any of these phrases (and without both `shortlist` and `principle`) cannot match any
- * local policy copy.
- */
-const SC_EXACT_PRE =
-  /todo[\s*_"“”]+list|instead[\s*_"“”]+of[\s*_"“”]+replacing|task-specific|does[\s*_"“”]+not[\s*_"“”]+count[\s*_"“”]+as[\s*_"“”]+evidence|run[\s*_"“”]+can[\s*_"“”]+observe|observation[\s*_"“”]+can[\s*_"“”]+settle/i;
-const SC_SHORTLIST_PRE = /shortlist/i;
-const SC_PRINCIPLE_PRE = /principle/i;
+const INLINE_LINK = /\[([^\]\n]+)\]\([^)\n]+\)/g;
+const CODE_SPAN = /(\x60+)([^\x60]+)\1/g;
+const KEPT_CODE_SPAN = /^(?:\/?principles|prototype|applies when)$/i;
+const EMPHASIS_OR_QUOTES = /[*_"“”]/g;
+const WHITESPACE = /\s+/g;
 
-function mayContainPolicyCopy(text: string): boolean {
+/**
+ * Single-word prefilter applied after Markdown link unwrapping, code-span rewriting, and emphasis/quote stripping.
+ * Every pattern in `CONTRACTS[].copies` requires one of these substrings, and none of the remaining normalization
+ * steps (curly-apostrophe folding, whitespace collapse, trimming, lowercasing) can create one.
+ */
+const CANDIDATE_WORD_PRE =
+  /todo|replacing|task-specific|evidence|observ|shortlist/i;
+
+/**
+ * Exact post-normalization anchor prefilter covering every pattern in `CONTRACTS[].copies`.
+ * A normalized paragraph without any of these phrases (and without both `shortlist` and `principle`) cannot match
+ * any local policy copy.
+ */
+const NORMALIZED_POLICY_PRE =
+  /todo list|instead of replacing|task-specific|does not count as evidence|run can observe|observation can settle/;
+
+function mayContainNormalizedPolicyCopy(normalized: string): boolean {
   return (
-    SC_EXACT_PRE.test(text) ||
-    (SC_SHORTLIST_PRE.test(text) && SC_PRINCIPLE_PRE.test(text))
+    NORMALIZED_POLICY_PRE.test(normalized) ||
+    (normalized.includes("shortlist") && normalized.includes("principle"))
   );
 }
 
@@ -124,27 +136,20 @@ function checkCanonicalFile(tree: SkillsTreeModel, rel: string): void {
   }
 }
 
-function normalizeParagraph(paragraph: string): string {
-  return paragraph
-    .replace(/\[([^\]\n]+)\]\([^)\n]+\)/g, "$1")
-    .replace(/(\x60+)([^\x60]+)\1/g, (_span, _ticks, content: string) =>
-      /^(?:\/?principles|prototype|applies when)$/i.test(content.trim())
-        ? content
-        : " ",
-    )
-    .replace(/[*_"“”]/g, "")
-    .replace(/’/g, "'")
-    .replace(/\s+/g, " ")
-    .trim()
-    .toLowerCase();
-}
-
 function candidatePolicyParagraphs(prose: string): string[] {
-  if (!mayContainPolicyCopy(prose)) return [];
   const out: string[] = [];
   for (const paragraph of prose.split(/\n[ \t]*\n/)) {
-    if (!mayContainPolicyCopy(paragraph)) continue;
-    out.push(normalizeParagraph(paragraph));
+    let text = paragraph;
+    if (text.includes("](")) text = text.replace(INLINE_LINK, "$1");
+    if (text.includes("`"))
+      text = text.replace(CODE_SPAN, (_span, _ticks, content: string) =>
+        KEPT_CODE_SPAN.test(content.trim()) ? content : " ",
+      );
+    text = text.replace(EMPHASIS_OR_QUOTES, "");
+    if (!CANDIDATE_WORD_PRE.test(text)) continue;
+    if (text.includes("’")) text = text.replaceAll("’", "'");
+    const normalized = text.replace(WHITESPACE, " ").trim().toLowerCase();
+    if (mayContainNormalizedPolicyCopy(normalized)) out.push(normalized);
   }
   return out;
 }
@@ -169,8 +174,6 @@ function audit(root: string, tree = new SkillsTreeModel(root)): Failure[] {
   for (const { rel, text, scanned } of tree.docs().values()) {
     if (!scanned) continue;
     const isConsumer = ALL_CONSUMERS.has(rel);
-    if (!isConsumer && !text.includes("<!--") && !mayContainPolicyCopy(text))
-      continue;
     const prose = tree.contractProse(text);
     const paragraphs = candidatePolicyParagraphs(prose);
     const links = isConsumer

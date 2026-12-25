@@ -653,3 +653,57 @@ test("sharedFiles reuses verified regular text and byte sizes while respecting s
     },
   );
 });
+
+test("preloadFiles caches regular files via opened descriptors while refusing directories and symlinks", async (t) => {
+  const root = fixture(t);
+  const outside = fixture(t);
+  writeFile(root, skill, "original\n");
+  writeFile(outside, "secret.md", "outside-secret\n");
+
+  const targets = [skill, "skills/alpha", "skills/missing/SKILL.md"];
+  let hasDirLink = false;
+  let hasFileLink = false;
+  if (canLinkDirectory()) {
+    hasDirLink =
+      linkDirectory(outside, path.join(root, "skills", "linked-dir")) !==
+      undefined;
+    if (hasDirLink) targets.push("skills/linked-dir/secret.md");
+  }
+  const leafLink = path.join(root, "skills", "alpha", "leaf-link.md");
+  try {
+    symlinkSync(path.join(outside, "secret.md"), leafLink, "file");
+    hasFileLink = true;
+    targets.push("skills/alpha/leaf-link.md");
+  } catch {
+    // File symlinks may require Developer Mode on Windows; directory link and directory checks still run.
+  }
+
+  const model = new SkillsTreeModel(root);
+  await model.preloadFiles(targets);
+
+  // On Windows, preloadFiles populated the physical cache; verify by mutating disk before read.
+  writeFile(root, skill, "mutated-after-preload\n");
+  assert.equal(
+    model.read(skill),
+    process.platform === "win32" ? "original\n" : "mutated-after-preload\n",
+  );
+  // Directory and missing entries were not cached as regular files.
+  assert.throws(() => model.read("skills/alpha"), { name: "RepoFileError" });
+  assert.throws(() => model.read("skills/missing/SKILL.md"), {
+    kind: "missing",
+  });
+  // Symlinks still fail closed even after preloadFiles saw their paths.
+  if (hasDirLink) {
+    assert.throws(() => model.read("skills/linked-dir/secret.md"), {
+      kind: "symlink",
+      message: "skills/linked-dir: passes through a link",
+    });
+  }
+  if (hasFileLink) {
+    assert.throws(() => model.read("skills/alpha/leaf-link.md"), {
+      kind: "symlink",
+      message: "skills/alpha/leaf-link.md: passes through a link",
+    });
+    assert.equal(model.fileSize("skills/alpha/leaf-link.md"), undefined);
+  }
+});
