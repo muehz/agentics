@@ -184,6 +184,26 @@ func TestCleanBoundStatusAndAuditSkipPatchID(t *testing.T) {
 	}
 }
 
+// The unassigned state file keeps the rows of every small fix, so an audit that
+// diffed the commit of each would cost more with every fix the repository had.
+func TestSmallFixAuditReadsNoOtherBranchesCommits(t *testing.T) {
+	repo, base := smallFixRepo(t, "fix/a")
+	git(t, repo, "switch", "-q", "-c", "fix/b", "main")
+	logSkip(t, repo, "fix/b", base)
+	for i := range 3 {
+		other := commitFile(t, repo, fmt.Sprintf("src/b%d.txt", i), fmt.Sprintf("b%d\n", i), fmt.Sprintf("fix b%d", i))
+		logOK(t, repo, unassignedFolder, "execute", "commit", "user", "ok", "user commit", "auto:"+other, "gate go")
+	}
+	git(t, repo, "switch", "-q", "fix/a")
+	logVerifyFix(t, repo, "ok", commitFile(t, repo, "src/a.txt", "a\n", "fix a"))
+
+	c := countCost(t)
+	wantLines(t, auditOf(t, repo, "--base", base), []string{smallFixNote, "audit: clean"})
+	if c.gitStarts["show"] != 0 {
+		t.Errorf("the audit of fix/a diffed the commits of fix/b: %v", c.gitStarts)
+	}
+}
+
 func TestBatchPatchIDsOfMultipleAndMissingFallback(t *testing.T) {
 	t.Parallel()
 	repo := newRepo(t)

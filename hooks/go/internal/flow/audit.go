@@ -193,14 +193,15 @@ func (p *program) audit(args []string) int {
 	// the supersession and commit checks read: a small fix's record alone.
 	var evidence, naming []trailRow
 	checked := t
-	preloaded := batchPatchIDsOf(gitDir, t.attestedCommitSHAs())
-	patchID := patchIDsIn(gitDir, preloaded)
 	if smallFix {
+		// The rows of every small fix share this trail, so the commits are read
+		// as the record asks for them, never all at once.
+		patchID := patchIDsIn(gitDir, nil)
 		record := smallFixRecord(t.rows, branch, scan.all, branchPatchIDSet,
 			func(r trailRow) bool { return t.commitAttested(r, patchID) })
 		checked, evidence, naming = t.within(record.rows), record.counting, record.naming
 	} else {
-		evidence = t.accounting(patchID)
+		evidence = t.accounting(patchIDsIn(gitDir, batchPatchIDsOf(gitDir, t.attestedCommitSHAs())))
 		naming = t.valid()
 	}
 
